@@ -368,7 +368,7 @@ epic, not new global tasks.
 | RD-02 | Desktop authorization and broker signaling | RD-01; TASK-036 identity audit | Extend existing broker for authenticated session negotiation/termination and audit; separate view/input/clipboard grants from execution delivery; test expiry, revocation, replay, endpoint substitution and reconnect. Assess enrollment hardening without rebuilding existing protections |
 | RD-03 | ICE/STUN, managed and self-hosted TURN | RD-01, RD-02; TASK-043 | Prove direct connectivity and explicit relay fallback under controlled NAT/failure scenarios; interchangeable Cloudflare and self-hosted providers, short-lived credential handling, bounded recovery and truthful route diagnostics; verify pricing/terms/quotas before rollout |
 | RD-04 | Windows, macOS, Wayland and X11 capture/input | RD-01, RD-02; platform qualification | The private Win11 x64 sender and Linux X11 preview passed physical display switching, mixed-DPI fullscreen, clicks and typing in standard Control. Release artifacts, approved administrator input on both displays, other roles and architectures remain open. |
-| RD-05 | Codec abstraction, H.264/AV1 and NLV-1 benchmarking | RD-01, RD-03, RD-04 | Capability negotiation and explicit compatibility fallback; qualified H.264/AV1 paths where practical; versioned Nucleon integration; repeatable codec-only and end-to-end comparisons at comparable visual quality, without assuming NLV-1 wins |
+| RD-05 | Codec abstraction, H.264/AV1 and NLV-1 benchmarking | RD-01, RD-03, RD-04 | Capability negotiation and compatibility fallback; [optional codec installation tip](../../../architecture/native-remote-desktop.md#optional-codec-installation) with an OS-specific install action and persistent dismissal; qualified H.264/AV1 paths where practical; versioned Nucleon integration; repeatable codec-only and end-to-end comparisons at comparable visual quality |
 | RD-06 | RDP/VNC compatibility providers | RD-01, RD-02; existing adapter inventory | Resolver capabilities for Windows RDP, macOS Screen Sharing/VNC and Linux RDP/VNC; disclose existing-desktop versus separate-login semantics; test each provider's authentication, permissions and lifecycle without forcing its media through WebRTC |
 | RD-07 | Dedicated Qt view, Canvas, Tiling and CLI/API | RD-02, RD-04; RD-03 for later ICE/TURN routes; TASK-045 generic seams | Select machine/session independently in each workspace surface; show status, route/codec and recovery; shared lifecycle/authorization through CLI/API; disconnect releases the view/session as intended without stopping unrelated workloads |
 | RD-08 | Observability, integration/performance qualification and deployment | RD-02–RD-07, incrementally | Publish sanitized diagnostics and repeatable native acceptance evidence across the supported matrix; test network degradation, resource bounds and cleanup; document self-managed BYOC, optional Cloud administration and Cloud-independent on-prem signaling/TURN |
@@ -377,6 +377,16 @@ RD-08 instrumentation starts with the first vertical slice; its final acceptance
 depends on the selected release scope. RD-05 starts with a baseline codec and adds
 AV1/NLV-1 comparisons later. RDP/VNC compatibility can progress independently once
 shared authorization and provider contracts exist; it does not block a native MVP.
+
+RD-05 now has a viewer contract for available codecs, a saved codec preference,
+and provider-backed install tips in Notifications and Remote Desktop settings.
+The app fixture covers multiple choices, retry with the chosen preference, and
+persistent dismissal. The optional Linux viewer build adds lossless fallback
+and a checksum-pinned Cisco OpenH264 download. Its isolated viewer fixture
+connects without a decoder installed, downloads the official binary during the
+fallback session, and decodes H.264 on reconnect. The encrypted channel tests
+cover both codecs. Windows sender integration, live paired verification with
+the updated macOS sender, and release qualification remain open.
 
 ## Milestones and recommended MVP
 

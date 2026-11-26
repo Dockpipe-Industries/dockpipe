@@ -644,6 +644,84 @@ private slots:
         QVERIFY(!dialog.captureOptions().contains("clipboard_files"));
     }
 
+    void codecTipUsesInstalledProviderActionAndRespectsDismissal()
+    {
+        if (qEnvironmentVariableIsEmpty("DOCKPIPE_DISPLAY_FIXTURE_ROOT"))
+            QSKIP("Requires the explicit contained display fixture.");
+
+        QTemporaryDir root;
+        qputenv("DOCKPIPE_DESKTOP_WIDGET_ROOT", root.path().toUtf8());
+        RemoteAccessMonitor access;
+        QTRY_COMPARE(access.state(), RemoteAccessMonitor::State::Unlocked);
+        RemoteDesktopWidget page;
+        page.setAccessMonitor(&access);
+        auto resolver = provider();
+        PackageSurfaceActionMeta action;
+        action.id = "install-codec-h264";
+        action.scope = "surface";
+        action.workflowId = "fixture-codec-install";
+        resolver.surface.actions.append(action);
+        page.setResolvers({resolver});
+        page.show();
+        auto *machine = page.findChild<QComboBox *>("desktopMachine");
+        QTRY_COMPARE(machine->count(), 1);
+        machine->setCurrentIndex(0);
+        QTRY_VERIFY(page.findChild<QPushButton *>("desktopConnect")->isEnabled());
+        QTest::mouseClick(page.findChild<QPushButton *>("desktopConnect"), Qt::LeftButton);
+
+        auto *display = page.findChild<PackageDisplayWidget *>();
+        QTRY_VERIFY(display->hasPackageSurface());
+        auto *surface = display->findChild<QWidget *>("installedConsumerDisplay");
+        QVERIFY(surface);
+        QVERIFY(!surface->property("launchOptions").toJsonObject().contains("codec"));
+        QSignalSpy tips(&page, &RemoteDesktopWidget::codecTipChanged);
+        QSignalSpy setup(&page, &RemoteDesktopWidget::providerSetupRequested);
+        const QJsonArray available{QJsonObject{{"id", "vp8"}, {"title", "VP8"}},
+            QJsonObject{{"id", "vp9"}, {"title", "VP9"}}};
+        const auto recommend = [surface, available](const QString &id) {
+            surface->setProperty("codecOptions", QJsonObject{{"schema", "dockpipe.desktop.codecs/v1"},
+                {"available", available}, {"recommended_install", QJsonObject{{"id", id},
+                    {"title", "H.264"}, {"reason", "Hardware decoding can reduce CPU use."}}}});
+        };
+        recommend("unregistered");
+        QTRY_VERIFY(!tips.isEmpty());
+        QVERIFY(tips.last().at(0).toString().isEmpty());
+        page.installRecommendedCodec("unregistered");
+        QVERIFY(setup.isEmpty());
+
+        recommend("h264");
+        QTRY_COMPARE(tips.last().at(0).toString(), QString("h264"));
+        page.installRecommendedCodec("h264");
+        QCOMPARE(setup.count(), 1);
+        QCOMPARE(setup.first().at(0).toString(), QString("fixture-codec-install"));
+        QCOMPARE(setup.first().at(2).toString(), QString("install-codec-h264"));
+        page.dismissCodecTip("h264");
+        QVERIFY(tips.last().at(0).toString().isEmpty());
+        QVERIFY(QSettings().value("remote/desktopHiddenCodecTips/h264").toBool());
+
+        QTimer::singleShot(0, &page, [&page] {
+            auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
+            QVERIFY(dialog);
+            auto *picker = dialog->findChild<QComboBox *>("desktopCodec");
+            QCOMPARE(picker->count(), 3);
+            QVERIFY(dialog->findChild<QPushButton *>("desktopInstallCodec")->isVisible());
+            QVERIFY(!dialog->findChild<QCheckBox *>("desktopShowCodecTip")->isChecked());
+            picker->setCurrentIndex(picker->findData(QStringLiteral("vp9")));
+            dialog->accept();
+        });
+        QTest::mouseClick(page.findChild<QPushButton *>("desktopSettings"), Qt::LeftButton);
+        QCOMPARE(QSettings().value("remote/desktopCodec").toString(), QString("vp9"));
+        page.disconnectDesktop();
+        QTRY_VERIFY(!display->hasPackageSurface());
+
+        QTest::mouseClick(page.findChild<QPushButton *>("desktopConnect"), Qt::LeftButton);
+        QTRY_VERIFY(display->hasPackageSurface());
+        surface = display->findChild<QWidget *>("installedConsumerDisplay");
+        QCOMPARE(surface->property("launchOptions").toJsonObject().value("codec").toString(), QString("vp9"));
+        page.disconnectDesktop();
+        QTRY_VERIFY(!display->hasPackageSurface());
+    }
+
     void fileClipboardCanBeEnabledIndependentlyOfImages()
     {
         RemoteDesktopSettingsDialog dialog({{"clipboard_images", true}, {"clipboard_files", true}}, {}, "auto");

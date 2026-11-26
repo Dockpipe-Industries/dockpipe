@@ -120,7 +120,8 @@ private:
     void syncPackageSurfaces(const QVector<ResolverMeta> &providers);
     void removePackageSurface(const QString &id);
     static SessionLaunchOptions workflowLaunchOptions(const WorkflowMeta &meta);
-    bool launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options);
+    bool launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options,
+        bool showDestination = true);
     void launchSurfaceWorkflow(const QString &workflowId, const QString &surfaceId,
                                const QString &actionId, const QString &resourceId);
     QMap<QString, QPointer<PackageSurfacePage>> m_surfacePages;

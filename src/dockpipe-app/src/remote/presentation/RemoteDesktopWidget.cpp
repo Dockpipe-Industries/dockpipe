@@ -27,11 +27,54 @@
 #include <QUuid>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace {
 bool digest(const QJsonValue &value)
 {
     static const QRegularExpression expression(QStringLiteral("^[0-9a-f]{64}$"));
     return value.isString() && expression.match(value.toString()).hasMatch();
+}
+
+bool validCodecId(const QString &id)
+{
+    static const QRegularExpression expression(QStringLiteral("\\A[a-z][a-z0-9-]{0,31}\\z"));
+    return id != QStringLiteral("auto") && expression.match(id).hasMatch();
+}
+
+QString codecTipPreference(const QString &id)
+{
+    return QStringLiteral("remote/desktopHiddenCodecTips/") + id;
+}
+
+QJsonObject validatedCodecOptions(const QJsonObject &report)
+{
+    const auto codecs = report.value("available").toArray();
+    if (report.value("schema") != QJsonValue("dockpipe.desktop.codecs/v1")
+        || !report.value("available").isArray() || codecs.size() > 16)
+        return {};
+
+    QStringList ids;
+    for (const auto &entry : codecs) {
+        const auto option = entry.toObject();
+        const auto id = option.value("id").toString();
+        const auto title = option.value("title").toString();
+        if (!validCodecId(id) || title.trimmed().isEmpty() || title.size() > 64 || ids.contains(id))
+            return {};
+        ids.append(id);
+    }
+
+    QJsonObject result{{"available", codecs}};
+    if (report.value("native_codec_settings") == QJsonValue(true))
+        result.insert("native_codec_settings", true);
+    const auto recommendation = report.value("recommended_install").toObject();
+    const auto id = recommendation.value("id").toString();
+    const auto title = recommendation.value("title").toString();
+    const auto reason = recommendation.value("reason").toString();
+    if (validCodecId(id) && !ids.contains(id) && !title.trimmed().isEmpty() && title.size() <= 64
+        && !reason.trimmed().isEmpty() && reason.size() <= 240)
+        result.insert("recommended_install", recommendation);
+    return result;
 }
 
 bool validCatalog(const QJsonObject &catalog)
@@ -254,6 +297,7 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
         if (m_closing)
             return;
         m_connected = false;
+        updateCodecTip();
         const auto decoderFailure = m_display->surfaceMetadata(QByteArrayLiteral("decoderFailure"));
         const auto code = decoderFailure.value("code").toString();
         if (code == "hardware-unavailable" || code == "hardware-failed")
@@ -261,7 +305,8 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
         else
             m_status->setText(error.left(4096));
         updateActions();
-        QTimer::singleShot(0, this, [this] { if (!m_connected && !m_closing) m_display->clearDisplay(); });
+        if (m_display->surfaceMetadata(QByteArrayLiteral("codecManagement")).value("available") != QJsonValue(true))
+            QTimer::singleShot(0, this, [this] { if (!m_connected && !m_closing) m_display->clearDisplay(); });
     });
     connect(m_display, &PackageDisplayWidget::displayCloseCompleted, this, [this](const QJsonObject &result) {
         if (!m_closing)
@@ -320,8 +365,41 @@ void RemoteDesktopWidget::showDesktopSettings()
     dialog.setProviderRestrictions(restrictions.clipboardUnavailable, restrictions.virtualDesktopUnavailable,
         restrictions.showLocalCursor, restrictions.clipboardImagesUnavailable, restrictions.clipboardFilesUnavailable);
     dialog.setPhysicalDisplays(displays, previousDisplay);
+    const auto codecs = codecOptionsFor(catalog);
+    const auto recommendation = codecs.value("recommended_install").toObject();
+    const auto recommendedId = recommendation.value("id").toString();
+    const auto codecPreference = QStringLiteral("remote/desktopCodec");
+    const auto previousCodec = preferences.value(codecPreference, QStringLiteral("auto")).toString();
+    const bool installable = (m_connected && recommendation.value("native_install") == QJsonValue(true))
+        || !codecInstallWorkflow(catalog, recommendedId).isEmpty();
+    dialog.setCodecOptions(codecs.value("available").toArray(), previousCodec,
+        installable ? recommendation.value("title").toString() : QString(),
+        !preferences.value(codecTipPreference(recommendedId)).toBool());
+    connect(&dialog, &RemoteDesktopSettingsDialog::installCodecRequested, this,
+        [this, recommendedId] { installRecommendedCodec(recommendedId); });
+    const bool nativeControls = (m_connected && codecs.value("native_codec_settings") == QJsonValue(true))
+        || (!m_connected && catalog.value("target") == m_displayCatalog.value("target")
+            && m_display->surfaceMetadata(QByteArrayLiteral("codecManagement")).value("available") == QJsonValue(true));
+    if (nativeControls) {
+        auto *controls = new QPushButton(tr("Optional codecs and licenses…"), &dialog);
+        dialog.layout()->addWidget(controls);
+        connect(controls, &QPushButton::clicked, this, [this, &dialog] {
+            dialog.reject();
+            m_display->showOptionalCodecSettings();
+        });
+    }
+    connect(&dialog, &RemoteDesktopSettingsDialog::codecTipVisibilityChanged, this,
+        [this, recommendedId](bool enabled) {
+            QSettings().setValue(codecTipPreference(recommendedId), !enabled);
+            updateCodecTip();
+        });
     if (dialog.exec() != QDialog::Accepted)
         return;
+    const bool codecChanged = !codecs.isEmpty() && dialog.codecSelection() != previousCodec;
+    if (codecChanged) {
+        preferences.setValue(codecPreference, dialog.codecSelection());
+        updateCodecTip();
+    }
     auto capture = dialog.captureOptions();
     auto presentation = dialog.presentationOptions();
     if (restrictions.clipboardUnavailable && m_captureOptions.contains("clipboard_text"))
@@ -364,7 +442,7 @@ void RemoteDesktopWidget::showDesktopSettings()
     restrictions.apply(capture, presentation);
     const bool presentationDeferred = m_connected && presentationChanged
         && !m_display->updatePresentationOptions(presentation);
-    if (m_connected && (captureChanged || decoderChanged || presentationDeferred || physicalDisplayChanged)) {
+    if (m_connected && (captureChanged || decoderChanged || codecChanged || presentationDeferred || physicalDisplayChanged)) {
         m_preferencesNotice->setText(tr("Some settings will apply on the next connection."));
         m_preferencesNotice->show();
     }
@@ -415,6 +493,15 @@ void RemoteDesktopWidget::exitFullscreen()
 
 void RemoteDesktopWidget::refreshDecoderStatus()
 {
+    if (m_connected) {
+        const auto report = validatedCodecOptions(m_display->surfaceMetadata(QByteArrayLiteral("codecOptions")));
+        if (m_codecCatalog != m_displayCatalog || m_codecPackageRoot != m_displayPackageRoot || m_codecOptions != report) {
+            m_codecCatalog = m_displayCatalog;
+            m_codecPackageRoot = m_displayPackageRoot;
+            m_codecOptions = report;
+            updateCodecTip();
+        }
+    }
     const auto metadata = m_display->surfaceMetadata(QByteArrayLiteral("decoderStatus"));
     const auto backend = metadata.value("backend").toString();
     QString description;
@@ -432,9 +519,75 @@ void RemoteDesktopWidget::refreshDecoderStatus()
         m_decoderStatus->setText(tr("Decoder: %1").arg(description));
 }
 
+QJsonObject RemoteDesktopWidget::codecOptionsFor(const QJsonObject &catalog) const
+{
+    const auto *provider = providerFor(catalog);
+    if (!provider || provider->surface.nativeDisplay.packageRoot != m_codecPackageRoot
+        || catalog.value("target") != m_codecCatalog.value("target")
+        || catalog.value("provider") != m_codecCatalog.value("provider"))
+        return {};
+    return m_codecOptions;
+}
+
+QString RemoteDesktopWidget::codecInstallWorkflow(const QJsonObject &catalog, const QString &codecId) const
+{
+    const auto *provider = providerFor(catalog);
+    if (!provider || !validCodecId(codecId))
+        return {};
+
+    const auto actionId = QStringLiteral("install-codec-") + codecId;
+    for (const auto &action : provider->surface.actions) {
+        if (action.id == actionId && action.scope == QStringLiteral("surface"))
+            return action.workflowId;
+    }
+    return {};
+}
+
+void RemoteDesktopWidget::installRecommendedCodec(const QString &codecId)
+{
+    const auto catalog = m_connected ? m_displayCatalog : selectedCatalog();
+    const auto recommendation = codecOptionsFor(catalog).value("recommended_install").toObject();
+    if (codecId != recommendation.value("id").toString())
+        return;
+
+    if (m_connected && recommendation.value("native_install") == QJsonValue(true)
+        && m_display->installOptionalCodec(codecId)) {
+        refreshDecoderStatus();
+        return;
+    }
+
+    const auto workflow = codecInstallWorkflow(catalog, codecId);
+    if (!workflow.isEmpty())
+        emit providerSetupRequested(workflow, providerFor(catalog)->surface.id, QStringLiteral("install-codec-") + codecId);
+}
+
+void RemoteDesktopWidget::dismissCodecTip(const QString &codecId)
+{
+    if (!validCodecId(codecId))
+        return;
+    QSettings().setValue(codecTipPreference(codecId), true);
+    updateCodecTip();
+}
+
+void RemoteDesktopWidget::updateCodecTip()
+{
+    const auto recommendation = codecOptionsFor(m_displayCatalog).value("recommended_install").toObject();
+    const auto id = recommendation.value("id").toString();
+    const QSettings preferences;
+    const bool installable = recommendation.value("native_install") == QJsonValue(true)
+        || !codecInstallWorkflow(m_displayCatalog, id).isEmpty();
+    if (m_connected && preferences.value(QStringLiteral("remote/desktopCodec"), QStringLiteral("auto")) == QStringLiteral("auto")
+        && installable && !preferences.value(codecTipPreference(id)).toBool()) {
+        emit codecTipChanged(id, recommendation.value("title").toString(), recommendation.value("reason").toString());
+        return;
+    }
+    emit codecTipChanged({}, {}, {});
+}
+
 void RemoteDesktopWidget::setResolvers(const QVector<ResolverMeta> &resolvers)
 {
     m_resolvers = resolvers;
+    updateCodecTip();
     updateActions();
 }
 
@@ -729,10 +882,20 @@ void RemoteDesktopWidget::openDisplay(const QJsonObject &identity, const QString
     display.options = {{"schema", "dockpipe.remote.desktop-display/v1"}, {"cli", m_cli}, {"state_directory", m_stateDirectory},
         {"catalog", catalog}, {"mode", mode}, {"capture", capture}, {"display", presentation},
         {"decoder", m_decoderMode}};
+    const auto codecs = codecOptionsFor(catalog);
+    if (!codecs.isEmpty()) {
+        auto preferred = QSettings().value(QStringLiteral("remote/desktopCodec"), QStringLiteral("auto")).toString();
+        const auto available = codecs.value("available").toArray();
+        const auto matches = [&preferred](const QJsonValue &entry) { return entry.toObject().value("id") == QJsonValue(preferred); };
+        if (std::none_of(available.begin(), available.end(), matches))
+            preferred = QStringLiteral("auto");
+        display.options.insert("codec", preferred);
+    }
     if (administrator)
         display.options.insert("schema", QStringLiteral("dockpipe.remote.desktop-administrator-display/v1"));
     m_preferencesNotice->hide();
     m_displayCatalog = catalog;
+    m_displayPackageRoot = display.nativePackage.packageRoot;
     m_connected = true;
     m_status->setText(administrator
         ? tr("Opening the selected desktop with administrator control…")
@@ -747,6 +910,7 @@ void RemoteDesktopWidget::disconnectDesktop()
         return;
     m_connected = false;
     m_closing = true;
+    updateCodecTip();
     m_status->setText(tr("Closing the selected desktop…"));
     updateActions();
     m_display->requestClose();

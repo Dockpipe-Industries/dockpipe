@@ -18,6 +18,7 @@ public:
     enum class WorkflowOutcome { Completed, Failed, Stopped };
     void notifyWorkflow(const QString &title, const QString &logPath, WorkflowOutcome outcome);
     void notifyRemoteWorkflow(const QString &title, const QString &jobId, WorkflowOutcome outcome);
+    void setDesktopCodecTip(const QString &codecId, const QString &title, const QString &reason);
     int unreadCount() const;
     QWidget *createMachinesNotice(QWidget *parent);
     void machinesEntered();
@@ -28,6 +29,8 @@ signals:
     void workflowLogsRequested(const QString &title, const QString &logPath);
     void workflowHistoryRequested();
     void remoteJobRequested(const QString &jobId);
+    void desktopCodecInstallRequested(const QString &codecId);
+    void desktopCodecTipDismissed(const QString &codecId);
 
 private:
     void updateState();
@@ -43,6 +46,10 @@ private:
         QString remoteJob;
     };
     QVector<WorkflowNotice> m_workflows;
+    QString m_desktopCodecId;
+    QString m_desktopCodecTitle;
+    QString m_desktopCodecReason;
+    bool m_desktopCodecUnread = false;
     quint64 m_nextId = 0;
     RemoteAccessMonitor &m_monitor;
     QPointer<QLabel> m_notificationDetail;

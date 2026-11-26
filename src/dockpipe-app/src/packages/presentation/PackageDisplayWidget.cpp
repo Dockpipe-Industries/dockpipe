@@ -83,6 +83,21 @@ bool PackageDisplayWidget::updatePresentationOptions(const QJsonObject &options)
     return true;
 }
 
+bool PackageDisplayWidget::installOptionalCodec(const QString &id)
+{
+    bool started = false;
+    if (m_surface && !m_closing && m_surface->metaObject()->indexOfMethod("installOptionalCodec(QString)") >= 0)
+        QMetaObject::invokeMethod(m_surface, "installOptionalCodec", Qt::DirectConnection,
+            Q_RETURN_ARG(bool, started), Q_ARG(QString, id));
+    return started;
+}
+
+void PackageDisplayWidget::showOptionalCodecSettings()
+{
+    if (m_surface && !m_closing && m_surface->metaObject()->indexOfMethod("showOptionalCodecSettings()") >= 0)
+        QMetaObject::invokeMethod(m_surface, "showOptionalCodecSettings", Qt::DirectConnection);
+}
+
 QJsonObject PackageDisplayWidget::surfaceMetadata(const QByteArray &propertyName) const
 {
     if (!m_surface || m_closing || propertyName.isEmpty() || propertyName.size() > 64

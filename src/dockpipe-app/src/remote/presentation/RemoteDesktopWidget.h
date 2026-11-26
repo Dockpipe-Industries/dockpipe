@@ -34,10 +34,13 @@ public:
 public slots:
     void refresh();
     void disconnectDesktop();
+    void installRecommendedCodec(const QString &codecId);
+    void dismissCodecTip(const QString &codecId);
 
 signals:
     void installProviderRequested();
     void providerSetupRequested(const QString &workflowId, const QString &surfaceId, const QString &actionId);
+    void codecTipChanged(const QString &codecId, const QString &title, const QString &reason);
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -60,6 +63,9 @@ private:
     void enterFullscreen();
     void exitFullscreen();
     void refreshDecoderStatus();
+    void updateCodecTip();
+    QJsonObject codecOptionsFor(const QJsonObject &catalog) const;
+    QString codecInstallWorkflow(const QJsonObject &catalog, const QString &codecId) const;
 
     QComboBox *m_machine;
     QComboBox *m_mode;
@@ -93,6 +99,10 @@ private:
     QJsonObject m_captureOptions;
     QJsonObject m_presentationOptions;
     QString m_decoderMode;
+    QJsonObject m_codecCatalog;
+    QJsonObject m_codecOptions;
+    QString m_displayPackageRoot;
+    QString m_codecPackageRoot;
     QPointer<QDialog> m_fullscreenWindow;
     bool m_compactPresentation = false;
     RemoteCommand m_command;

@@ -464,6 +464,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_remoteDesktopWidget = new RemoteDesktopWidget;
     m_remoteDesktopWidget->setAccessMonitor(m_remoteAccess);
     connect(m_remoteDesktopWidget, &RemoteDesktopWidget::installProviderRequested, this, &MainWindow::onManagePackages);
+    connect(m_remoteDesktopWidget, &RemoteDesktopWidget::codecTipChanged, m_notifications, &NotificationBell::setDesktopCodecTip);
+    connect(m_notifications, &NotificationBell::desktopCodecInstallRequested, m_remoteDesktopWidget, &RemoteDesktopWidget::installRecommendedCodec);
+    connect(m_notifications, &NotificationBell::desktopCodecTipDismissed, m_remoteDesktopWidget, &RemoteDesktopWidget::dismissCodecTip);
     connect(m_remoteDesktopWidget, &RemoteDesktopWidget::providerSetupRequested, this, [this](const QString &workflow, const QString &surface, const QString &action) {
         launchSurfaceWorkflow(workflow, surface, action, {});
     });

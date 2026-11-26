@@ -4,6 +4,7 @@
 #include "RemoteAccessMonitor.h"
 
 #include <QAction>
+#include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFrame>
@@ -66,6 +67,40 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
         m_unlockAction->setEnabled(!m_monitor.busy());
         notifications->addAction(tr("Security settings…"), this, &NotificationBell::securitySettingsRequested);
         notifications->addAction(tr("Check again"), &m_monitor, &RemoteAccessMonitor::refresh);
+        if (!m_desktopCodecId.isEmpty()) {
+            addHeading(*notifications, tr("REMOTE DESKTOP"));
+            const auto codecId = m_desktopCodecId;
+            auto *tip = new QWidget(notifications);
+            auto *layout = new QVBoxLayout(tip);
+            auto *description = new QLabel(m_desktopCodecReason, tip);
+            description->setTextFormat(Qt::PlainText);
+            description->setWordWrap(true);
+            description->setFixedWidth(300);
+            layout->addWidget(description);
+
+            auto *install = new QPushButton(tr("Install %1").arg(m_desktopCodecTitle), tip);
+            install->setObjectName(QStringLiteral("desktopCodecTipInstall"));
+            layout->addWidget(install);
+            connect(install, &QPushButton::clicked, this, [this, notifications, codecId] {
+                notifications->hide();
+                m_desktopCodecUnread = false;
+                updateState();
+                emit desktopCodecInstallRequested(codecId);
+            });
+
+            auto *dismiss = new QCheckBox(tr("Don’t show this again"), tip);
+            dismiss->setObjectName(QStringLiteral("desktopCodecTipDismiss"));
+            layout->addWidget(dismiss);
+            connect(dismiss, &QCheckBox::toggled, this, [this, notifications, codecId](bool checked) {
+                if (checked) {
+                    notifications->hide();
+                    emit desktopCodecTipDismissed(codecId);
+                }
+            });
+            auto *action = new QWidgetAction(notifications);
+            action->setDefaultWidget(tip);
+            notifications->addAction(action);
+        }
         addHeading(*notifications, tr("WORKFLOW ACTIVITY"));
         if (m_workflows.isEmpty()) {
             auto *empty = notifications->addAction(tr("No completed workflows in this app session"));
@@ -102,6 +137,7 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
             notifications->addAction(tr("Mark all as read"), this, [this]() {
                 for (auto &notice : m_workflows)
                     notice.unread = false;
+                m_desktopCodecUnread = false;
                 updateState();
             });
         }
@@ -118,12 +154,23 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
 
 int NotificationBell::unreadCount() const
 {
-    int count = 0;
+    int count = m_desktopCodecUnread ? 1 : 0;
     for (const auto &notice : m_workflows) {
         if (notice.unread)
             ++count;
     }
     return count;
+}
+
+void NotificationBell::setDesktopCodecTip(const QString &codecId, const QString &title, const QString &reason)
+{
+    if (codecId == m_desktopCodecId && title == m_desktopCodecTitle && reason == m_desktopCodecReason)
+        return;
+    m_desktopCodecId = codecId;
+    m_desktopCodecTitle = title;
+    m_desktopCodecReason = reason;
+    m_desktopCodecUnread = !codecId.isEmpty();
+    updateState();
 }
 
 void NotificationBell::notifyRemoteWorkflow(const QString &title, const QString &jobId, WorkflowOutcome outcome)
