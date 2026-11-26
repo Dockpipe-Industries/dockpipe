@@ -31,6 +31,41 @@ An equal-version MSI in the same install scope must be removed before that
 ARM64 package can be installed. The ARM64 GUI still needs its matching pinned
 Browser SDK and Qt runtime. The default release pipeline builds the amd64 MSI.
 
+To build a separate boot-worker MSI, pass `-BootWorker` and the target
+`-Architecture` with just the built CLI. It produces
+`dockpipe-boot-worker_<version>_windows_<architecture>.msi` and installs the
+service executable under `Program Files\Dockpipe Worker`. This package has
+its own upgrade family. The desktop install and `PATH` are independent.
+
+Run `assets/scripts/smoke-test.ps1 -MsiPath <path> -ExpectBootWorker` on a clean,
+elevated Windows test lane to verify installation and removal. The MSI also
+installs `Register-BootWorker.ps1`. After pairing the standard worker account,
+ensure the account has the Windows **Log on as a service** right and wait for
+its current workflows to finish. Run this script from elevated 64-bit Windows
+PowerShell with the state path from `dockpipe remote info` for that account.
+Windows authenticates the service account, and the service validates its private
+pairing. Site policy controls the logon right.
+[Windows service account requirements](https://learn.microsoft.com/en-us/windows/win32/ad/installing-a-service-on-a-host-computer).
+
+To upgrade a registered boot worker, wait for its current workflows to finish,
+then run the installed `Update-BootWorker.ps1 -MsiPath <newer-boot-worker-msi>`
+from elevated 64-bit Windows PowerShell. It validates the package, stops the
+service for installation, and preserves the service account and startup mode.
+Exit code `3010` means Windows needs a reboot to complete the upgrade. The
+script leaves the existing automatic service stopped until that reboot.
+
+To remove a registered worker, wait for active workflows to finish. In elevated
+Windows PowerShell, remove this specific service before uninstalling the MSI.
+
+```powershell
+Stop-Service -Name DockpipeWorker
+sc.exe delete DockpipeWorker
+```
+
+Confirm Windows has removed `DockpipeWorker`, then uninstall Dockpipe Boot
+Worker. The pairing stays in the original private state directory. To resume use
+of the previous scheduled worker, re-enable its task after service removal.
+
 To bundle Windows administrator input, supply `-DesktopInputService`,
 `-DesktopInputHelper`, and `-DesktopInputNotices` from the signed native desktop
 provider build. This variant installs to Program Files on Windows 11 and
@@ -68,3 +103,9 @@ starts the installed Qt app, checks its sibling CLI and the background worker
 executable, exercises GUI shell feature removal/restoration, and uninstalls.
 Portable ZIPs include the CLI and background worker host. These native checks
 must pass on Windows.
+
+The MSI job verifies WiX 3.14.1 against its pinned SHA-256 before extracting
+it. It also builds and smoke-tests the amd64 boot-worker MSI from the release
+CLI. The candidate is available in the workflow run as
+`qualification-windows-boot-worker-amd64`. This separate artifact supports
+enrolled-worker migration and boot testing.

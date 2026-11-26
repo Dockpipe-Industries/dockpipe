@@ -1,0 +1,10 @@
+name: windows-boot-worker-proof
+platforms: [windows]
+vault: none
+docker_preflight: false
+steps:
+  - id: prove-boot-worker
+    kind: host
+    cwd: repo
+    shell: powershell
+    run: prove.ps1

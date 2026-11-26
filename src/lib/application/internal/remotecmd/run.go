@@ -97,7 +97,8 @@ const usage = `dockpipe remote <command> [options]
   guest-release --id <grant>                       End the host's guest grant during teardown
   remove  --id <node>                             Remove a saved worker enrollment
   service --role broker|worker                    Install a user service; --replace updates and restarts it
-All commands accept --state <directory>. Remote nodes currently target Linux/macOS.
+  worker-service --state <directory>             Run the Windows boot worker under Service Control Manager
+All commands accept --state <directory>. Workers support Linux, macOS, and Windows.
 Locked operator actions re-authenticate before sending. Use --auth never for unattended
 or background commands; denial never retries an HTTP request or changes worker execution.
 Hardware-key commands use native FIDO2: --interaction terminal (default) or gui.
@@ -265,6 +266,10 @@ func Run(args []string, checkDependencies func(string) error) error {
 		defer stop()
 		return prepareFeature(ctx, *activationRequest, os.Stdout)
 	}
+	if command == "worker-service" && !filepath.IsAbs(*state) {
+		return errors.New("remote worker-service requires an explicit absolute worker state directory")
+	}
+
 	root, err := stateRoot(*state)
 	if err != nil {
 		return err
@@ -276,7 +281,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	// Setup hands the terminal to dependency installers and provider authentication.
 	// An outer spinner would overwrite their prompts even when nested operations are quiet.
 	options := infrastructure.OperationOptions{Spinner: command != "setup" && command != "pair" && command != "approve" && command != "security-key-register" && command != "unlock" && command != "security-policy" && command != "terminal" && command != "desktop" && command != "desktop-worker" && command != "desktop-relay" && command != "desktop-administrator-relay" && command != "desktop-cleanup" && command != "network-proxy" && command != "network-worker"}
-	if *authentication == "auto" || desktopWorkerService {
+	if *authentication == "auto" || desktopWorkerService || command == "worker-service" {
 		options.Spinner = false
 	}
 	return infrastructure.RunOperationWithOptions(os.Stderr, "remote."+command, "Remote "+command, nil, options, func() error {
@@ -361,6 +366,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 				return err
 			}
 			return remoteio.RunWorker(ctx, root, executable, config)
+		case "worker-service":
+			return runBootWorkerService(root)
 		case "service-worker-desktop":
 			return superviseDesktopWorker(ctx, root, *activationRequest, *expectedDigest, *desktopStdio)
 		case "service":

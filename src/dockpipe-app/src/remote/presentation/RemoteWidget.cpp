@@ -794,10 +794,10 @@ QWidget *RemoteWidget::buildConnection()
     m_pairingCode->setStyleSheet(QStringLiteral("font-size: 26px; font-weight: 600; padding: 12px 0;"));
     m_pairingCode->hide();
     layout->addWidget(m_pairingCode);
-    auto *recoveryToggle = new QPushButton(tr("Already paired? Manage access"));
-    recoveryToggle->setObjectName("machineConnectionRecovery");
-    recoveryToggle->setCheckable(true);
-    layout->addWidget(recoveryToggle, 0, Qt::AlignLeft);
+    m_workerServiceRecovery = new QPushButton(tr("Already paired? Manage access"));
+    m_workerServiceRecovery->setObjectName("machineConnectionRecovery");
+    m_workerServiceRecovery->setCheckable(true);
+    layout->addWidget(m_workerServiceRecovery, 0, Qt::AlignLeft);
     auto *recovery = new QWidget;
     auto *recoveryLayout = pageLayout(recovery);
     recoveryLayout->addWidget(textLabel(tr("Restart receiving workflows without pairing again. Keep this computer awake while work runs."), "hintText"));
@@ -820,7 +820,7 @@ QWidget *RemoteWidget::buildConnection()
     recoveryLayout->addLayout(serviceActions);
     layout->addWidget(recovery);
     recovery->hide();
-    connect(recoveryToggle, &QPushButton::toggled, recovery, &QWidget::setVisible);
+    connect(m_workerServiceRecovery, &QPushButton::toggled, recovery, &QWidget::setVisible);
     m_connectionDone = new QPushButton(tr("Done"));
     m_connectionDone->setObjectName(QStringLiteral("connectionSetupDone"));
     connect(m_connectionDone, &QPushButton::clicked, this, &RemoteWidget::leaveManagementPage);
@@ -850,7 +850,19 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
             hint->setText(tr("The background service registration could not be inspected. Check its configuration before retrying remote work."));
     };
     update(info.value("broker").toObject().value("service").toObject(), m_brokerServiceHint, m_updateBrokerService);
-    update(info.value("worker").toObject().value("service").toObject(), m_workerServiceHint, m_updateWorkerService);
+    const auto workerService = info.value("worker").toObject().value("service").toObject();
+    if (workerService.value("manager").toString() == "windows-service") {
+        const bool running = workerService.value("state").toString() == "current"
+            && workerService.value("status").toString() == "running";
+        m_workerServiceHint->setText(running ? tr("The Windows work service is running.")
+            : tr("Check the Dockpipe Worker in Windows Services."));
+        m_workerServiceHint->show();
+        m_updateWorkerService->hide();
+        m_workerServiceRecovery->setChecked(false);
+    } else {
+        update(workerService, m_workerServiceHint, m_updateWorkerService);
+    }
+    m_workerServiceRecovery->setVisible(workerService.value("manager").toString() != "windows-service");
 }
 
 void RemoteWidget::removeMachine(const QString &node)

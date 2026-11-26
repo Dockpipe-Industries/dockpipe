@@ -376,6 +376,10 @@ jobs:
         shell: pwsh
         run: python workflows/shared/launch.py workflows/package/windows-msi/test-release.yml
 
+      - name: Verify boot-worker logon audit rules
+        shell: powershell
+        run: .\workflows\qualify\product\platforms\windows\test_boot_worker_proof.ps1
+
       - name: Install Windows Qt
         if: needs.meta.outputs.build_msi == 'true'
         shell: pwsh
@@ -418,6 +422,14 @@ jobs:
         if: needs.meta.outputs.build_msi == 'true'
         shell: pwsh
         run: Copy-Item bin/msi-dist/*.msi release/artifacts/
+      - name: Upload Windows boot-worker qualification MSI
+        if: needs.meta.outputs.build_msi == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: qualification-windows-boot-worker-amd64
+          path: bin/boot-worker-msi/dockpipe-boot-worker_${{ needs.meta.outputs.version }}_windows_amd64.msi
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v7
         with:
           name: release-windows-amd64

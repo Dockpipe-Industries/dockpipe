@@ -18,8 +18,27 @@ type WorkerJournal struct {
 }
 
 func RunWorker(ctx context.Context, root, executable string, config contract.WorkerConfig) error {
+	return runWorker(ctx, root, executable, config, true, nil)
+}
+
+// RunWorkflowWorker serves an enrollment from a noninteractive operating system
+// service. Interactive features need a worker in the user's desktop session.
+func RunWorkflowWorker(ctx context.Context, root, executable string, config contract.WorkerConfig) error {
+	return RunWorkflowWorkerWithReadiness(ctx, root, executable, config, nil)
+}
+
+// RunWorkflowWorkerWithReadiness runs a noninteractive worker.
+// onReady runs after local initialization while the worker state lock is held.
+func RunWorkflowWorkerWithReadiness(ctx context.Context, root, executable string, config contract.WorkerConfig, onReady func()) error {
+	return runWorker(ctx, root, executable, config, false, onReady)
+}
+
+func runWorker(ctx context.Context, root, executable string, config contract.WorkerConfig, interactive bool, onReady func()) error {
 	if config.Schema != contract.Version || !contract.ValidID(config.Node) || len(config.Token) != 64 {
 		return errors.New("invalid worker identity")
+	}
+	if !interactive {
+		config.Features = false
 	}
 	if err := ValidateWorkerAuthority(config); err != nil {
 		return err
@@ -75,18 +94,20 @@ func RunWorker(ctx context.Context, root, executable string, config contract.Wor
 		}()
 		defer func() { stopFeatures(); <-featuresDone; <-terminalsDone }()
 	}
-	networkContext, stopNetwork := context.WithCancel(ctx)
-	networkDone := make(chan struct{})
-	go func() {
-		defer close(networkDone)
-		runNetworkService(networkContext, root, func(networkContext context.Context) error {
-			return RunNetworkWorker(networkContext, root, config, client, nil)
-		})
-	}()
-	defer func() {
-		stopNetwork()
-		<-networkDone
-	}()
+	if interactive {
+		networkContext, stopNetwork := context.WithCancel(ctx)
+		networkDone := make(chan struct{})
+		go func() {
+			defer close(networkDone)
+			runNetworkService(networkContext, root, func(networkContext context.Context) error {
+				return RunNetworkWorker(networkContext, root, config, client, nil)
+			})
+		}()
+		defer func() {
+			stopNetwork()
+			<-networkDone
+		}()
+	}
 	monitorContext, stopMonitoring := context.WithCancel(ctx)
 	monitorDone := make(chan struct{})
 	go func() {
@@ -101,6 +122,10 @@ func RunWorker(ctx context.Context, root, executable string, config contract.Wor
 	if err != nil {
 		return err
 	}
+	if onReady != nil && ctx.Err() == nil {
+		onReady()
+	}
+
 	for ctx.Err() == nil {
 		var job *contract.Job
 		err := waitForWorkerConnection(ctx, func() error {

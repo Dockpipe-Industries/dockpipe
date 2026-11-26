@@ -28,7 +28,9 @@ type serviceDefinition struct {
 }
 
 type serviceInfo struct {
-	State string `json:"state"`
+	State   string `json:"state"`
+	Manager string `json:"manager,omitempty"`
+	Status  string `json:"status,omitempty"`
 }
 
 func prepareService(ctx context.Context, root, role string) (serviceDefinition, error) {
@@ -153,6 +155,16 @@ func executableFingerprint(path string) (string, error) {
 }
 
 func describeService(root, role string) *serviceInfo {
+	if role == "worker" {
+		boot, err := describeBootWorkerService(root)
+		if err != nil {
+			return &serviceInfo{State: "unavailable"}
+		}
+		if boot != nil {
+			return boot
+		}
+	}
+
 	definition, err := prepareService(context.Background(), root, role)
 	if err != nil {
 		return &serviceInfo{State: "unavailable"}

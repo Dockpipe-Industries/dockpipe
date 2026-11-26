@@ -292,6 +292,58 @@ executables before arming periodic startup.
 Task Scheduler keeps one instance and can relaunch the worker at the next
 scheduled check after an unexpected exit. Update an older registration using
 **Update worker service** or `dockpipe remote service --role worker --replace`.
+
+### Windows boot worker
+
+Builds with `remote worker-service` can run workflow delivery as an
+automatic Windows service named `DockpipeWorker`. This path uses Windows
+Service Control Manager. The desktop pairing flow still uses the per-user
+scheduled worker. The separate [boot-worker MSI](../../workflows/package/windows-msi/README.md)
+installs the service executable and registration script under Program Files.
+
+Pair a standard Windows account before registering the service. Copy that
+account's `state_directory` from `dockpipe remote info`. From elevated 64-bit
+Windows PowerShell, run the installed setup script with that directory and
+enter the paired account's credentials in the Windows prompt.
+
+If the paired account is running a foreground `dockpipe remote worker`, wait
+for its jobs to finish and stop it from its own terminal before registration.
+The service must acquire the same worker lock. A scheduled worker is handled
+by the registration script during the handoff.
+
+```powershell
+& "$env:ProgramFiles\Dockpipe Worker\Register-BootWorker.ps1" `
+    -StateDirectory 'C:\Path\To\PairedWorkerState'
+```
+
+The setup script verifies and disables the scheduled task associated with the
+specified state before starting the service. The service reads its private
+pairing under the selected account and must acquire the state lock before
+reporting Running. If setup fails, it removes the candidate registration
+before restoring a previously enabled task.
+
+For a paired computer using the boot service, `dockpipe remote info` reports
+`worker.service.manager` as `windows-service` and shows the local service
+status. A running service can still be waiting for a broker connection.
+Dockpipe's scheduled-worker start and replace commands refuse to change the
+registration for that pairing while Windows manages it. Use Windows Services
+for local status or recovery and the boot-worker upgrade script for servicing.
+
+For subsequent upgrades, wait for active workflows to finish and run the
+installed `Update-BootWorker.ps1 -MsiPath <newer-boot-worker-msi>` from elevated
+64-bit Windows PowerShell. The upgrade preserves the existing Windows service
+registration and pairing. If Windows Installer returns `3010`, restart Windows
+when ready and verify the worker completes a fresh broker workflow.
+
+The selected account needs the Windows **Log on as a service** right. After
+successful setup, the service starts automatically at boot. Verify its SCM status,
+check the Application log for `DockpipeWorker`, and confirm a workflow completes
+while Windows remains at the sign-in screen. The boot worker runs headless workflows. Desktop, terminal
+and network session access requires a separate interactive worker.
+[Microsoft's service registration reference](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/new-service).
+
+### Other worker startup backends
+
 On macOS it uses a LaunchAgent.
 Linux uses the systemd user manager,
 an initialized OpenRC user manager (0.62 or newer), or the desktop session's

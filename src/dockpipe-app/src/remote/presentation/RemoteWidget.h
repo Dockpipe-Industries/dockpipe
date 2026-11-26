@@ -125,6 +125,7 @@ private:
     QLabel *m_workerServiceHint = nullptr;
     QPushButton *m_updateBrokerService = nullptr;
     QPushButton *m_updateWorkerService = nullptr;
+    QPushButton *m_workerServiceRecovery = nullptr;
     QLabel *m_pairingAddress = nullptr;
     QPushButton *m_setup = nullptr;
     RemoteCommand m_command;

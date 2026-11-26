@@ -42,6 +42,21 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 	if _, err := os.Stat(filepath.Join(root, config)); err != nil {
 		return err
 	}
+	unlock, err := lockService(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if role == "worker" {
+		boot, err := describeBootWorkerService(root)
+		if err != nil {
+			return fmt.Errorf("check the Windows boot worker before changing worker startup: %w", err)
+		}
+		if boot != nil {
+			return errors.New("this pairing is managed by the Windows boot service; use Windows Services or Update-BootWorker.ps1")
+		}
+	}
+
 	definition, err := prepareService(ctx, root, role)
 	if err != nil {
 		return err
@@ -52,11 +67,6 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 		}
 	}
 
-	unlock, err := lockService(root)
-	if err != nil {
-		return err
-	}
-	defer unlock()
 	if definition.manager == "task-scheduler" {
 		exists, matches, err := readWindowsWorkerTask(ctx, definition.name, definition.content)
 		if err != nil {
