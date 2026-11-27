@@ -81,7 +81,15 @@ if ($boot -ne $actualBoot -or $workerStarted -lt $boot -or $started -lt $workerS
 
 $oldest = Get-WinEvent -LogName Security -Oldest -MaxEvents 1
 if ($oldest.TimeCreated.ToUniversalTime() -gt $boot) {
-    throw 'The retained Security log does not cover the start of this boot.'
+    # Older records can have later timestamps after the guest clock is corrected.
+    # A retained Windows startup audit record covers this boot directly.
+    $startup = @(Get-WinEvent -FilterHashtable @{
+        LogName = 'Security'; ProviderName = 'Microsoft-Windows-Security-Auditing'
+        Id = 4608; StartTime = $boot; EndTime = $workerStarted
+    } -MaxEvents 2 -ErrorAction SilentlyContinue)
+    if ($startup.Count -ne 1) {
+        throw 'The retained Security log does not cover the start of this boot.'
+    }
 }
 $events = @(Get-WinEvent -FilterHashtable @{
     LogName = 'Security'; Id = 4624, 4719, 1102; StartTime = $boot; EndTime = $completed

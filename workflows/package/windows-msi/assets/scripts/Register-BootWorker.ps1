@@ -65,10 +65,21 @@ function Get-WorkerTask {
     return $task
 }
 
+function Wait-BootWorkerStatus {
+    param([string]$Status)
+
+    $controller = Get-Service -Name $serviceName
+    try {
+        $controller.WaitForStatus($Status, [TimeSpan]::FromSeconds(30))
+    } finally {
+        $controller.Dispose()
+    }
+}
+
 function Register-BootWorker {
     param([string]$Command, [PSCredential]$Account, $LegacyTask)
 
-    $newService = $null
+    $serviceCreated = $false
     $restoreTask = $false
     $restartTask = $false
     try {
@@ -77,8 +88,9 @@ function Register-BootWorker {
         }
 
         # Keep automatic startup disarmed until the service owns the worker lock.
-        $newService = New-Service -Name $serviceName -DisplayName 'Dockpipe Worker' `
-            -BinaryPathName $Command -Credential $Account -StartupType Manual
+        New-Service -Name $serviceName -DisplayName 'Dockpipe Worker' `
+            -BinaryPathName $Command -Credential $Account -StartupType Manual | Out-Null
+        $serviceCreated = $true
 
         if ($LegacyTask) {
             $restoreTask = $LegacyTask.Enabled
@@ -97,8 +109,8 @@ function Register-BootWorker {
         }
 
         try {
-            Start-Service -InputObject $newService
-            $newService.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+            Start-Service -Name $serviceName
+            Wait-BootWorkerStatus -Status Running
         } catch {
             $startupFailure = $_
             for ($cause = $startupFailure.Exception; $null -ne $cause; $cause = $cause.InnerException) {
@@ -119,15 +131,14 @@ function Register-BootWorker {
         Write-Host 'Verify a workflow result from the broker before relying on the new service.'
     } catch {
         $failure = $_
-        if ($newService) {
+        if ($serviceCreated) {
             try {
                 Set-Service -Name $serviceName -StartupType Disabled
-                $newService.Refresh()
-                if ($newService.Status -ne 'Stopped') {
-                    Stop-Service -InputObject $newService
-                    $newService.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(30))
-                }
                 $registered = Get-CimInstance -ClassName Win32_Service -Filter "Name = '$serviceName'"
+                if ($registered.State -ne 'Stopped') {
+                    Stop-Service -Name $serviceName
+                    Wait-BootWorkerStatus -Status Stopped
+                }
                 $removed = Invoke-CimMethod -InputObject $registered -MethodName Delete
                 if ($removed.ReturnValue -ne 0) {
                     throw "Windows service removal returned code $($removed.ReturnValue)."
@@ -143,10 +154,6 @@ function Register-BootWorker {
             }
         }
         throw $failure
-    } finally {
-        if ($newService) {
-            $newService.Dispose()
-        }
     }
 }
 

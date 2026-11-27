@@ -562,13 +562,18 @@ function Test-BootWorkerSmokeRejectsUnenrolledService {
 }
 
 function Test-BootWorkerRegistration {
-    param([ValidateSet('success', 'start failure', 'logon failure', 'rollback failure')][string]$Scenario)
+    param([ValidateSet('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure')][string]$Scenario)
 
     $script = Join-Path $repoRoot "workflows/package/windows-msi/assets/scripts/Register-BootWorker.ps1"
     $tokens = $null
     $errors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors)
     Assert-Equal $errors.Count 0 "Parse the boot-worker setup script"
+    $wait = $ast.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Wait-BootWorkerStatus'
+    }, $true)
+    . ([scriptblock]::Create($wait.Extent.Text))
     $registration = $ast.Find({
         param($node)
         $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Register-BootWorker'
@@ -583,7 +588,6 @@ function Test-BootWorkerRegistration {
         Assert-Equal $this.Status $Status 'Observe the SCM result'
         Assert-Equal $Timeout.TotalSeconds 30 'Bound the service transition'
     }
-    $service | Add-Member -MemberType ScriptMethod -Name Refresh -Value { }
     $service | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
     $task = [pscustomobject]@{ Enabled = $true; Running = $true; Commands = $commands }
     $task | Add-Member -MemberType ScriptMethod -Name GetInstances -Value {
@@ -613,21 +617,34 @@ function Test-BootWorkerRegistration {
         Assert-Equal $BinaryPathName $expectedCommand 'Use the installed CLI and existing state'
         Assert-Equal $Credential.UserName 'HOST\worker' 'Pass the selected account to SCM'
         $commands.Add('register')
+    }
+
+    function Get-Service {
+        param($Name)
+        Assert-Equal $Name $serviceName 'Observe the boot service by a fresh controller'
         return $service
     }
 
     function Start-Service {
-        param($InputObject)
+        param($Name)
+        Assert-Equal $Name $serviceName 'Start by name to preserve the caller-owned controller'
         Assert-Equal $task.Running $false 'Stop the old worker before starting SCM'
         $commands.Add('start service')
         if ($Scenario -eq 'logon failure') {
             $logonError = [ComponentModel.Win32Exception]::new(1069)
             throw [InvalidOperationException]::new('fixture SCM wrapper', $logonError)
         }
-        if ($Scenario -ne 'success') {
+        if ($Scenario -notin @('success', 'readback failure')) {
             throw 'fixture startup failure'
         }
-        $InputObject.Status = 'Running'
+        $service.Status = 'Running'
+    }
+
+    function Stop-Service {
+        param($Name)
+        Assert-Equal $Name $serviceName 'Stop by name to preserve the caller-owned controller'
+        $commands.Add('stop service')
+        $service.Status = 'Stopped'
     }
 
     function Set-Service {
@@ -638,7 +655,8 @@ function Test-BootWorkerRegistration {
     function Get-CimInstance {
         param($ClassName, $Filter)
         Assert-Equal $Filter "Name = 'DockpipeWorker'" 'Query only the boot service'
-        return @{ PathName = $expectedCommand; StartMode = 'Auto'; StartName = $credential.UserName; State = $service.Status }
+        $startMode = if ($Scenario -eq 'readback failure') { 'Manual' } else { 'Auto' }
+        return @{ PathName = $expectedCommand; StartMode = $startMode; StartName = $credential.UserName; State = $service.Status }
     }
 
     function Invoke-CimMethod {
@@ -660,6 +678,11 @@ function Test-BootWorkerRegistration {
         Assert-FailsWith -Action { & $register -Command $expectedCommand -Account $credential -LegacyTask $task } `
             -Message $expectedFailure
         Assert-Equal ($commands -join ',') 'register,stop task,start service,startup Disabled,delete service,restart task' 'Roll back before restoring the task'
+        Assert-Equal $task.Running $true 'Restore the previously running worker'
+    } elseif ($Scenario -eq 'readback failure') {
+        Assert-FailsWith -Action { & $register -Command $expectedCommand -Account $credential -LegacyTask $task } `
+            -Message 'Windows did not confirm the expected running boot service and account'
+        Assert-Equal ($commands -join ',') 'register,stop task,start service,startup Automatic,startup Disabled,stop service,delete service,restart task' 'Stop the running service before deleting it and restoring the task'
         Assert-Equal $task.Running $true 'Restore the previously running worker'
     } else {
         Assert-FailsWith -Action { & $register -Command $expectedCommand -Account $credential -LegacyTask $task } `
@@ -785,7 +808,7 @@ try {
     Test-DesktopInputServiceAuthoring
     Test-BootWorkerAuthoring
     Test-BootWorkerSmokeRejectsUnenrolledService -Fixture (Join-Path $testRoot "boot worker smoke")
-    foreach ($scenario in @('success', 'start failure', 'logon failure', 'rollback failure')) {
+    foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure')) {
         Test-BootWorkerRegistration -Scenario $scenario
     }
     foreach ($scenario in @('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')) {

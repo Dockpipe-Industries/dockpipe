@@ -108,8 +108,9 @@ func requireStandardWindowsServiceAccount() error {
 	if err != nil {
 		return errors.New("Could not verify the Windows service account")
 	}
-	system, err := windows.CreateWellKnownSid(windows.WinLocalSystemSid)
-	if err != nil || user.User.Sid.Equals(system) || token.IsElevated() {
+	if user.User.Sid.IsWellKnown(windows.WinLocalSystemSid) ||
+		user.User.Sid.IsWellKnown(windows.WinLocalServiceSid) ||
+		user.User.Sid.IsWellKnown(windows.WinNetworkServiceSid) {
 		return errors.New("Run the Dockpipe Windows service under the standard account that owns its pairing")
 	}
 	administrators, err := windows.CreateWellKnownSid(windows.WinBuiltinAdministratorsSid)
@@ -121,7 +122,8 @@ func requireStandardWindowsServiceAccount() error {
 		return errors.New("Could not verify the Windows service account's privileges")
 	}
 
-	// A filtered administrator token retains the group SID as deny-only.
+	// Service logons can report elevation even for a standard account. Check
+	// the group SID itself, including deny-only SIDs on filtered admin tokens.
 	for _, group := range groups.AllGroups() {
 		if group.Sid.Equals(administrators) {
 			return errors.New("Run the Dockpipe Windows service under a standard account without administrator privileges")
