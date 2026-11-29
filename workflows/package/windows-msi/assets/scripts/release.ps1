@@ -34,6 +34,11 @@ if ($env:DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE) {
 
 $zip = Join-Path $env:TEMP "wix314.zip"
 Invoke-WebRequest -Uri "https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip" -OutFile $zip
+$expectedWixSHA256 = "6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31"
+if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ine $expectedWixSHA256) {
+  throw "WiX 3.14.1 archive did not match the expected SHA-256."
+}
+
 $dest = Join-Path $env:RUNNER_TEMP "wix314-expand"
 if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
@@ -46,4 +51,14 @@ if (-not ((Test-Path -LiteralPath $rootCandle) -or (Test-Path -LiteralPath $binC
   throw "candle.exe not found at WiX zip root or under bin\ at $destFull"
 }
 $buildArgs.WixRoot = $destFull
-& (Join-Path $PSScriptRoot "build.ps1") @buildArgs
+$build = Join-Path $PSScriptRoot "build.ps1"
+& $build @buildArgs
+
+$bootWorkerArgs = @{
+  BootWorker = $true
+  Version = $buildArgs.Version
+  SourceExe = Join-Path $PWD "src/bin/dockpipe.exe"
+  OutDir = Join-Path $PWD "bin/boot-worker-msi"
+  WixRoot = $destFull
+}
+& $build @bootWorkerArgs
