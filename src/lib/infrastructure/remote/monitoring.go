@@ -2,7 +2,6 @@ package remote
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"time"
@@ -12,8 +11,8 @@ import (
 	"dockpipe/src/lib/infrastructure/telemetry"
 )
 
-const MonitoringSchema = "dockpipe.machine_snapshot.v1"
-const MaxMonitoringBytes = 1 << 20
+const MonitoringSchema = telemetry.MachineSchema
+const MaxMonitoringBytes = telemetry.MaxMachineSnapshotBytes
 const MonitoringFreshness = 30 * time.Second
 
 // MonitoringPermission is worker-local opt-in, independent of workflow delivery.
@@ -23,14 +22,11 @@ type MonitoringPermission struct {
 	Docker bool `json:"docker"`
 }
 
-type MachineSnapshot struct {
+type MachineSnapshot = telemetry.MachineSnapshot
+
+type monitoringEntry struct {
+	MachineSnapshot
 	workerFingerprint string
-	Schema            string                    `json:"schema"`
-	Node              string                    `json:"node"`
-	ReceivedAt        time.Time                 `json:"received_at"`
-	State             string                    `json:"state"`
-	Execution         *telemetry.Snapshot       `json:"execution,omitempty"`
-	Docker            *telemetry.DockerSnapshot `json:"docker,omitempty"`
 }
 
 // MonitoringRequest can bind observation to the machine selected from a scoped
@@ -69,43 +65,19 @@ func RunMonitoring(ctx context.Context, root, node string, client *Client) {
 }
 
 func collectMachine(ctx context.Context, permission MonitoringPermission) MachineSnapshot {
-	result := MachineSnapshot{Schema: MonitoringSchema, State: "disabled"}
-	if permission.System {
-		snapshot, err := infrastructure.ReadExecutionSnapshot(ctx, "", true, true)
-		if err == nil {
-			result.Execution = &snapshot
-		}
+	result, err := infrastructure.ReadMachineSnapshot(ctx, permission.System, permission.Docker)
+	if err != nil {
+		result.State = "disabled"
+		result.Execution, result.Docker = nil, nil
 	}
-	if permission.Docker && ctx.Err() == nil {
-		snapshot := infrastructure.CollectDockerInventory(ctx)
-		result.Docker = &snapshot
-	}
-	if permission.System || permission.Docker {
-		result.State = "live"
-	}
+	// Existing v1 brokers may use strict decoding without the local CLI's
+	// additional category diagnostics. Missing categories already mean unavailable.
+	result.Notices = nil
 	return result
 }
 
 func fitMachineSnapshot(snapshot *MachineSnapshot) error {
-	for {
-		data, err := json.Marshal(snapshot)
-		if err != nil {
-			return err
-		}
-		if len(data) <= MaxMonitoringBytes {
-			return nil
-		}
-		if snapshot.Execution != nil && len(snapshot.Execution.Processes) > 0 {
-			snapshot.Execution.Processes = snapshot.Execution.Processes[:len(snapshot.Execution.Processes)/2]
-			snapshot.Execution.Truncated = true
-			continue
-		}
-		if snapshot.Docker != nil && snapshot.Docker.Available {
-			snapshot.Docker = &telemetry.DockerSnapshot{Notices: []string{"Docker inventory exceeds the 1 MiB remote snapshot limit."}}
-			continue
-		}
-		return errors.New("machine snapshot exceeds 1 MiB")
-	}
+	return infrastructure.FitMachineSnapshot(snapshot)
 }
 
 func (b *Broker) publishMonitoring(node string, raw []byte) (any, error) {
@@ -136,15 +108,17 @@ func (b *Broker) publishMonitoring(node string, raw []byte) (any, error) {
 		snapshot.Execution, snapshot.Docker = nil, nil
 	}
 	snapshot.ReceivedAt = time.Now().UTC()
-	snapshot.workerFingerprint = remoteidentity.Fingerprint(b.state.Nodes[node].MachineKey)
 	if err := fitMachineSnapshot(&snapshot); err != nil {
 		return nil, err
 	}
 	if b.monitoring == nil {
-		b.monitoring = map[string]MachineSnapshot{}
+		b.monitoring = map[string]monitoringEntry{}
 	}
 	// Enrollments already have a 64-node limit; retain one <=1 MiB sample/node.
-	b.monitoring[node] = snapshot
+	b.monitoring[node] = monitoringEntry{
+		MachineSnapshot:   snapshot,
+		workerFingerprint: remoteidentity.Fingerprint(b.state.Nodes[node].MachineKey),
+	}
 	return map[string]bool{"accepted": true}, nil
 }
 
@@ -167,5 +141,5 @@ func (b *Broker) observeMachine(request MonitoringRequest) (MachineSnapshot, err
 		delete(b.monitoring, request.Node)
 		return MachineSnapshot{Schema: MonitoringSchema, Node: request.Node, ReceivedAt: snapshot.ReceivedAt, State: "stale"}, nil
 	}
-	return snapshot, nil
+	return snapshot.MachineSnapshot, nil
 }

@@ -66,7 +66,7 @@ type Broker struct {
 	security             *SecurityAuthority
 	pairingChallenges    map[string]hardwarePairingChallenge
 	machineChallenges    map[string]machineChallenge
-	monitoring           map[string]MachineSnapshot
+	monitoring           map[string]monitoringEntry
 	liveLogs             map[string]contract.LiveLog
 	mutex                sync.Mutex
 	path                 string
