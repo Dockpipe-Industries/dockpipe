@@ -1,0 +1,269 @@
+package network
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
+)
+
+const mobileTerminalCallTimeout = 2 * time.Second
+
+// MobileTerminal owns one broker terminal reference and its ordered byte stream.
+type MobileTerminal struct {
+	mutex     sync.Mutex
+	session   *Session
+	reference contract.TerminalReference
+	last      contract.TerminalView
+	cursor    uint64
+	pending   uint64
+	closing   bool
+	released  bool
+}
+
+func (session *Session) OpenMobileTerminal(ctx context.Context, target contract.FeatureTarget, epoch, root string, columns, rows int) (*MobileTerminal, contract.TerminalView, error) {
+	return session.openMobileTerminal(ctx, contract.TerminalOpen{
+		Target: target, Epoch: epoch, Root: root, Columns: columns, Rows: rows,
+	})
+}
+
+func (session *Session) OpenMobileRestrictedTerminal(ctx context.Context, target contract.FeatureTarget, epoch, root string, columns, rows int) (*MobileTerminal, contract.TerminalView, error) {
+	return session.openMobileTerminal(ctx, contract.TerminalOpen{
+		Target: target, Epoch: epoch, Root: root, Restricted: true, Columns: columns, Rows: rows,
+	})
+}
+
+func (session *Session) OpenMobileContainerTerminal(ctx context.Context, target contract.FeatureTarget, epoch, container, shell string, columns, rows int) (*MobileTerminal, contract.TerminalView, error) {
+	return session.openMobileTerminal(ctx, contract.TerminalOpen{
+		Target: target, Epoch: epoch, Container: container, Shell: shell, Columns: columns, Rows: rows,
+	})
+}
+
+func (session *Session) openMobileTerminal(ctx context.Context, request contract.TerminalOpen) (*MobileTerminal, contract.TerminalView, error) {
+	if session.expired() {
+		return nil, contract.TerminalView{}, ErrSessionExpired
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, contract.TerminalView{}, err
+	}
+
+	openContext, stop := context.WithTimeout(ctx, 10*time.Second)
+	defer stop()
+	deadline, _ := openContext.Deadline()
+	nonce, err := remote.Secret()
+	if err != nil {
+		return nil, contract.TerminalView{}, err
+	}
+	request.Schema = contract.TerminalVersion
+	request.Nonce = nonce
+	request.Deadline = deadline.UTC()
+	request.ID, err = request.Digest()
+	if err != nil {
+		return nil, contract.TerminalView{}, err
+	}
+	if err := request.Validate(); err != nil {
+		return nil, contract.TerminalView{}, err
+	}
+
+	terminal := &MobileTerminal{session: session, reference: request.Reference()}
+	view, err := session.client.OpenTerminal(openContext, request)
+	if err == nil {
+		err = terminal.recordStatus(view)
+	}
+	if err != nil {
+		// Use the original reference for cleanup even if the open response was lost.
+		// A replacement open could start a second shell.
+		_, _ = terminal.Close(context.WithoutCancel(ctx))
+		return nil, contract.TerminalView{}, fmt.Errorf("could not confirm terminal open: %w", err)
+	}
+
+	return terminal, terminal.last, nil
+}
+
+func (terminal *MobileTerminal) Poll(ctx context.Context) (contract.TerminalView, error) {
+	terminal.mutex.Lock()
+	defer terminal.mutex.Unlock()
+
+	if terminal.released || terminal.finished() && terminal.cursor >= terminal.last.End {
+		return terminal.last, nil
+	}
+	if err := terminal.checkSession(ctx); err != nil {
+		return contract.TerminalView{}, err
+	}
+
+	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
+	defer cancel()
+	read := terminal.session.client.PollTerminal
+	if terminal.pending != 0 || terminal.closing || terminal.finished() {
+		read = terminal.session.client.ReadTerminal
+	}
+	view, err := read(call, terminal.reference, terminal.cursor)
+	if err != nil {
+		return contract.TerminalView{}, err
+	}
+	start := max(terminal.cursor, view.Oldest)
+	if view.Cursor < start || view.Cursor-start != uint64(len(view.Data)) || view.Truncated != (start > terminal.cursor) {
+		return contract.TerminalView{}, errors.New("terminal output cursor changed unexpectedly")
+	}
+	if err := terminal.recordStatus(view); err != nil {
+		return contract.TerminalView{}, err
+	}
+	terminal.cursor = view.Cursor
+	terminal.last.Cursor = view.Cursor
+	terminal.last.Oldest = view.Oldest
+
+	return view, nil
+}
+
+func (terminal *MobileTerminal) Input(ctx context.Context, data []byte) (contract.TerminalView, error) {
+	terminal.mutex.Lock()
+	defer terminal.mutex.Unlock()
+
+	if err := terminal.checkSession(ctx); err != nil {
+		return contract.TerminalView{}, err
+	}
+	if terminal.last.State != "running" || terminal.closing {
+		return contract.TerminalView{}, errors.New("the terminal is not ready for input")
+	}
+	if terminal.pending != 0 {
+		return contract.TerminalView{}, errors.New("wait for the previous terminal input to be acknowledged")
+	}
+	if len(data) == 0 || len(data) > contract.MaxTerminalInput || !utf8.Valid(data) {
+		return contract.TerminalView{}, errors.New("terminal input must be nonempty UTF-8 within the input limit")
+	}
+	if terminal.last.AckSequence == math.MaxUint64 {
+		return contract.TerminalView{}, errors.New("terminal input sequence is exhausted")
+	}
+
+	terminal.pending = terminal.last.AckSequence + 1
+	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
+	defer cancel()
+	view, err := terminal.session.client.InputTerminal(call, contract.TerminalInput{
+		Reference: terminal.reference, Sequence: terminal.pending, Data: data,
+	})
+	if err == nil {
+		err = terminal.recordStatus(view)
+	}
+	if err != nil {
+		return terminal.last, fmt.Errorf("terminal input acknowledgement is unconfirmed: %w", err)
+	}
+
+	return terminal.last, nil
+}
+
+func (terminal *MobileTerminal) Resize(ctx context.Context, columns, rows int) (contract.TerminalView, error) {
+	terminal.mutex.Lock()
+	defer terminal.mutex.Unlock()
+
+	if err := terminal.checkSession(ctx); err != nil {
+		return contract.TerminalView{}, err
+	}
+	if terminal.pending != 0 || terminal.closing || terminal.finished() {
+		return contract.TerminalView{}, errors.New("the terminal cannot be resized in its current state")
+	}
+
+	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
+	defer cancel()
+	view, err := terminal.session.client.ResizeTerminal(call, contract.TerminalResize{
+		Reference: terminal.reference, Columns: columns, Rows: rows,
+	})
+	if err == nil {
+		err = terminal.recordStatus(view)
+	}
+	if err != nil {
+		return contract.TerminalView{}, err
+	}
+
+	return terminal.last, nil
+}
+
+func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalView, error) {
+	terminal.mutex.Lock()
+	defer terminal.mutex.Unlock()
+
+	if terminal.released {
+		return terminal.last, nil
+	}
+	terminal.closing = true
+	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
+	defer cancel()
+	client := terminal.session.client
+	if !terminal.finished() {
+		view, err := client.CloseTerminal(call, terminal.reference)
+		if err != nil {
+			return terminal.last, err
+		}
+		if err := terminal.recordStatus(view); err != nil {
+			return terminal.last, err
+		}
+	}
+
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for !terminal.finished() {
+		select {
+		case <-call.Done():
+			return terminal.last, call.Err()
+		case <-ticker.C:
+			view, err := client.ReadTerminal(call, terminal.reference, terminal.last.End)
+			if err != nil {
+				return terminal.last, err
+			}
+			if err := terminal.recordStatus(view); err != nil {
+				return terminal.last, err
+			}
+		}
+	}
+	if terminal.last.State == "closed" {
+		if _, err := client.ReleaseTerminal(call, terminal.reference); err != nil {
+			return terminal.last, err
+		}
+		terminal.released = true
+	}
+
+	return terminal.last, nil
+}
+
+func (terminal *MobileTerminal) checkSession(ctx context.Context) error {
+	if terminal.session.expired() {
+		terminal.closing = true
+		return ErrSessionExpired
+	}
+	return ctx.Err()
+}
+
+func (terminal *MobileTerminal) finished() bool {
+	return terminal.last.State == "closed" || terminal.last.State == "unknown"
+}
+
+func (terminal *MobileTerminal) recordStatus(view contract.TerminalView) error {
+	acknowledged := terminal.last.AckSequence
+	if view.AckSequence < acknowledged || (view.AckSequence > acknowledged && view.AckSequence != terminal.pending) {
+		return errors.New("terminal input acknowledgement changed unexpectedly")
+	}
+	if view.End < terminal.last.End || (terminal.finished() && view.State != "closed" && view.State != "unknown") {
+		return errors.New("terminal state changed unexpectedly")
+	}
+	if view.AckSequence > acknowledged {
+		terminal.pending = 0
+	}
+
+	view.Data = nil
+	view.Cursor = terminal.cursor
+	view.Oldest = min(view.Oldest, terminal.cursor)
+	view.Truncated = false
+	terminal.last = view
+	return nil
+}
+
+func (terminal *MobileTerminal) AwaitingInput() bool {
+	terminal.mutex.Lock()
+	defer terminal.mutex.Unlock()
+	return terminal.pending != 0
+}
