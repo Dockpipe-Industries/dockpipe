@@ -2,16 +2,76 @@ package remote
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
 func TestDesktopAdministratorApprovalAndDedicatedRelay(t *testing.T) {
-	broker, viewer, worker, config, _, _, catalog := desktopFixture(t)
-	ctx := t.Context()
+	t.Run("owner", func(t *testing.T) { verifyDesktopAdministratorRelay(t, false) })
+	t.Run("delegated", func(t *testing.T) { verifyDesktopAdministratorRelay(t, true) })
+}
+
+func verifyDesktopAdministratorRelay(t *testing.T, delegated bool) {
+	t.Helper()
+	broker, owner, worker, config, _, _, catalog := desktopFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	viewer := owner
+	var ordinaryGrants, administratorGrants []contract.AccessGrant
+	var rule contract.AccessRule
+	apply := func(grants []contract.AccessGrant) {
+		t.Helper()
+		rule.Grants = grants
+		change := accessPolicyChange{Policy: contract.AccessPolicy{Name: "fleet", Rules: []contract.AccessRule{rule}}}
+		var preview struct {
+			Digest   string                 `json:"digest"`
+			Policy   contract.AccessPolicy  `json:"policy"`
+			Previous *contract.AccessPolicy `json:"previous"`
+		}
+		if err := owner.Call(ctx, "/v1/access-policy-preview", change, &preview); err != nil {
+			t.Fatal(err)
+		}
+		change.ExpectedDigest = preview.Digest
+		if err := owner.Call(ctx, "/v1/access-policy-apply", change, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if delegated {
+		sourceKey := remoteidentityMustNew(t)
+		clientKey := remoteidentityMustNew(t)
+		secret, err := Secret()
+		if err != nil {
+			t.Fatal(err)
+		}
+		rule = contract.AccessRule{
+			Source:          contract.ConnectionMember{Node: "viewer", Fingerprint: remoteidentity.Fingerprint(sourceKey.PublicKey)},
+			ClientKey:       clientKey.PublicKey,
+			ClientTokenHash: Hash(secret),
+			Destination:     contract.ConnectionMember{Node: catalog.Target.Node, Fingerprint: catalog.Target.Fingerprint},
+		}
+		broker.mutex.Lock()
+		broker.state.Nodes[rule.Source.Node] = Enrollment{TokenHash: Hash("viewer enrollment"), MachineKey: sourceKey.PublicKey}
+		broker.mutex.Unlock()
+		ordinaryGrants = []contract.AccessGrant{{Feature: "desktop.view"}, {Feature: "desktop.control"}}
+		administratorGrants = append(ordinaryGrants, contract.AccessGrant{Feature: "desktop.administrator-input"})
+		apply(ordinaryGrants)
+		viewer, err = NewWorkerClient(contract.WorkerConfig{Endpoint: owner.Endpoint, Token: secret, BrokerKey: config.BrokerKey,
+			MachineKey: clientKey.PublicKey, MachinePrivateKey: clientKey.PrivateKey})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer viewer.HTTP.CloseIdleConnections()
+		var session ScopedSession
+		if err := viewer.Call(ctx, ScopedSignInPath, struct{}{}, &session); err != nil {
+			t.Fatal(err)
+		}
+		viewer.Token = session.Token
+	}
 	desktop := desktopIntent(t, catalog)
 	if _, err := viewer.OpenDesktop(ctx, desktop); err != nil {
 		t.Fatal(err)
@@ -71,12 +131,22 @@ func TestDesktopAdministratorApprovalAndDedicatedRelay(t *testing.T) {
 	if pending, err := service.PollDesktopAdministratorService(ctx, contract.DesktopAdministratorServiceRequest{Node: node}); err != nil || pending != nil {
 		t.Fatalf("service polling without a request: pending=%v error=%v", pending, err)
 	}
+	ref := desktop.Reference()
+	if delegated {
+		catalogs, err := viewer.DesktopCatalog(ctx)
+		if err != nil || len(catalogs) != 1 || catalogs[0].AdministratorInput {
+			t.Fatalf("ordinary control advertised administrator input: %+v, %v", catalogs, err)
+		}
+		if _, err := viewer.DesktopAdministratorApproval(ctx, contract.DesktopAdministratorApprovalRequest{Reference: ref, Start: true}); err == nil {
+			t.Fatal("ordinary control could request administrator input")
+		}
+		apply(administratorGrants)
+	}
 	catalogAfter, err := viewer.DesktopCatalog(ctx)
 	if err != nil || len(catalogAfter) != 1 || !catalogAfter[0].AdministratorInput {
 		t.Fatalf("live console service did not advertise its UI capability: %v", err)
 	}
 
-	ref := desktop.Reference()
 	started, err := viewer.DesktopAdministratorApproval(ctx, contract.DesktopAdministratorApprovalRequest{Reference: ref, Start: true})
 	if err != nil {
 		t.Fatal(err)
@@ -151,7 +221,19 @@ func TestDesktopAdministratorApprovalAndDedicatedRelay(t *testing.T) {
 	if err != nil || !bytes.Equal(got, opaque) {
 		t.Fatalf("dedicated relay did not deliver the opaque payload: %v", err)
 	}
-	if err := serviceRelay.Close(); err != nil {
+	if delegated {
+		apply(ordinaryGrants)
+		if _, err := viewer.GrantDesktopAdministratorInput(ctx, envelope); err == nil {
+			t.Fatal("revoked administrator input was renewed")
+		}
+		if _, err := serviceRelay.Read(ctx); err == nil {
+			t.Fatal("revoked administrator relay stayed open")
+		}
+		apply(administratorGrants)
+		if _, err := viewer.GrantDesktopAdministratorInput(ctx, envelope); err == nil {
+			t.Fatal("restoring the policy revived an old local consent")
+		}
+	} else if err := serviceRelay.Close(); err != nil {
 		t.Fatal(err)
 	}
 	view, err := viewer.DesktopStatus(ctx, contract.DesktopRead{Reference: ref})

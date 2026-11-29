@@ -7,6 +7,8 @@ import (
 
 type Job struct {
 	Submission
+	RequestedWorkerFingerprint  string    `json:"requested_worker_fingerprint,omitempty"`
+	RequestedBy                 string    `json:"requested_by,omitempty"`
 	Status                      string    `json:"status"`
 	Session                     string    `json:"session,omitempty"`
 	CancelRequested             bool      `json:"cancel_requested"`

@@ -63,12 +63,17 @@ func (log *boundedLog) appendDiagnostic(message string) {
 }
 
 func ValidateProfiles(profiles map[string]contract.Profile) error {
-	if len(profiles) == 0 || len(profiles) > 32 {
+	if len(profiles) == 0 || len(profiles) > contract.MaxProfiles {
 		return errors.New("configure between 1 and 32 local workflow profiles")
 	}
 	for name, profile := range profiles {
 		if !contract.ValidID(name) || !filepath.IsAbs(profile.Workdir) || profile.TimeoutSeconds < 1 || profile.TimeoutSeconds > 86400 || len(profile.Artifacts) > 32 {
 			return errors.New("invalid worker profile bounds")
+		}
+		if profile.App != nil {
+			if err := profile.App.Validate(); err != nil {
+				return err
+			}
 		}
 		if (profile.Workflow == "") == (profile.WorkflowFile == "") {
 			return errors.New("profile must select exactly one workflow name or absolute workflow_file")
@@ -121,6 +126,9 @@ func execute(ctx context.Context, executable string, profile contract.Profile, l
 	if runtime.GOOS == "windows" {
 		names = append(names, "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT",
 			"USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP")
+	}
+	if profile.App != nil && profile.App.Kind == contract.AppKindDesktop {
+		names = append(names, "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")
 	}
 
 	for _, name := range names {

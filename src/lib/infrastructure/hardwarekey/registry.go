@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -144,19 +145,43 @@ func (r *Registry) FinishRegistration(session webauthn.SessionData, response []b
 }
 
 func (r Registry) BeginAssertion() (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
+	return r.BeginAssertionFor("")
+}
+
+func CredentialFingerprint(id []byte) string {
+	digest := sha256.Sum256(id)
+	return hex.EncodeToString(digest[:])
+}
+
+func (r Registry) BeginAssertionFor(fingerprint string) (*protocol.CredentialAssertion, *webauthn.SessionData, error) {
 	if err := r.Validate(); err != nil {
 		return nil, nil, err
 	}
+
 	verifier, err := authenticator()
 	if err != nil {
 		return nil, nil, err
 	}
-	return verifier.BeginLogin(r)
+
+	if fingerprint == "" {
+		return verifier.BeginLogin(r)
+	}
+
+	for _, key := range r.Keys {
+		if CredentialFingerprint(key.Credential.ID) == fingerprint {
+			return verifier.BeginLogin(r, webauthn.WithAllowedCredentials([]protocol.CredentialDescriptor{key.Credential.Descriptor()}))
+		}
+	}
+	return nil, nil, errors.New("the required hardware key is not registered")
 }
 
 // FinishAssertion returns an updated registry without changing the receiver.
 // The caller commits its counter and the authorized effect atomically.
 func (r Registry) FinishAssertion(session webauthn.SessionData, response []byte) (*Registry, error) {
+	return r.FinishAssertionFor(session, response, "")
+}
+
+func (r Registry) FinishAssertionFor(session webauthn.SessionData, response []byte, fingerprint string) (*Registry, error) {
 	if len(response) > MaxResponseBytes {
 		return nil, errors.New("hardware-key assertion exceeds its bound")
 	}
@@ -172,6 +197,10 @@ func (r Registry) FinishAssertion(session webauthn.SessionData, response []byte)
 	if err != nil || credential.Authenticator.CloneWarning || credential.Flags.BackupEligible || credential.Flags.BackupState {
 		return nil, errors.New("hardware-key assertion verification failed")
 	}
+	if fingerprint != "" && CredentialFingerprint(credential.ID) != fingerprint {
+		return nil, errors.New("the assertion did not use the account's hardware key")
+	}
+
 	updated := r
 	updated.Keys = append([]RegisteredKey(nil), r.Keys...)
 	for index := range updated.Keys {

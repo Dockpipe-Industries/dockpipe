@@ -3,6 +3,8 @@ package remote
 import (
 	"encoding/json"
 	"net/http"
+
+	contract "dockpipe/src/lib/domain/remote"
 )
 
 const operatorResponseHeader = "X-Dockpipe-Operator-Signature"
@@ -18,7 +20,9 @@ func (broker *Broker) serveOperator(w http.ResponseWriter, request *http.Request
 	}
 	var value any
 	var operationError error
-	if request.URL.Path == "/v1/network-catalog" || request.URL.Path == "/v1/network-connect" || request.URL.Path == "/v1/network-pulse" || request.URL.Path == "/v1/network-trust" {
+	if contract.OperatorScope(request.URL.Path) == "remote.network.users" {
+		value, operationError = broker.networkUserOperator(request.URL.Path, body, admission)
+	} else if request.URL.Path == "/v1/network-catalog" || request.URL.Path == "/v1/network-connect" || request.URL.Path == "/v1/network-pulse" || request.URL.Path == "/v1/network-trust" {
 		value, operationError = broker.networkOperator(request.URL.Path, body, admission)
 	} else if desktopOperatorPath(request.URL.Path) {
 		value, operationError = broker.desktopOperator(request.URL.Path, body, admission)
@@ -38,6 +42,12 @@ func (broker *Broker) serveOperator(w http.ResponseWriter, request *http.Request
 	if operationError != nil {
 		status = http.StatusConflict
 		payload = []byte("remote operation rejected\n")
+		if operationError == errAccessDenied {
+			payload = []byte(errAccessDenied.Error())
+		}
+		if reason := groupRejection(operationError.Error()); reason != nil {
+			payload = []byte(reason.Error())
+		}
 	} else if err != nil {
 		status = http.StatusInternalServerError
 		payload = []byte("remote response encoding failed\n")

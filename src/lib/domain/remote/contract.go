@@ -40,7 +40,8 @@ func Endpoint(value string) error {
 }
 
 type Submission struct {
-	// Target and Root pin desktop feature selections without granting delivery.
+	// Target pins a captured profile or bundle to a worker generation. Root
+	// optionally narrows bundle delivery to an advertised machine root.
 	// Legacy node-only callers retain the separately authorized delivery contract.
 	Target     FeatureTarget `json:"target,omitzero"`
 	Root       string        `json:"root,omitempty"`
@@ -52,11 +53,11 @@ type Submission struct {
 
 func (s Submission) Validate() error {
 	if s.Target != (FeatureTarget{}) {
-		if err := s.Target.Validate(); err != nil || s.Target.Node != s.Node || s.BundleHash == "" {
-			return errors.New("captured workflow target requires the exact machine and a delivery bundle")
+		if err := s.Target.Validate(); err != nil || s.Target.Node != s.Node {
+			return errors.New("captured workflow target must match the exact machine")
 		}
-		if s.Root != "" && !ValidID(s.Root) {
-			return errors.New("captured workflow root must be a bounded grant identifier")
+		if s.Root != "" && (s.BundleHash == "" || !ValidID(s.Root)) {
+			return errors.New("captured workflow root requires a delivery bundle and a bounded grant identifier")
 		}
 	} else if s.Root != "" {
 		return errors.New("captured workflow root requires a machine target")
@@ -78,11 +79,12 @@ func (s Submission) Validate() error {
 // Profile selects a preinstalled workflow using worker-local authority.
 // Bundle submissions instead require a separate DeliveryPermission.
 type Profile struct {
-	Workdir        string   `json:"workdir"`
-	Workflow       string   `json:"workflow,omitempty"`
-	WorkflowFile   string   `json:"workflow_file,omitempty"`
-	TimeoutSeconds int      `json:"timeout_seconds"`
-	Artifacts      []string `json:"artifacts,omitempty"`
+	App            *AppPresentation `json:"app,omitempty"`
+	Workdir        string           `json:"workdir"`
+	Workflow       string           `json:"workflow,omitempty"`
+	WorkflowFile   string           `json:"workflow_file,omitempty"`
+	TimeoutSeconds int              `json:"timeout_seconds"`
+	Artifacts      []string         `json:"artifacts,omitempty"`
 }
 
 type Invitation struct {

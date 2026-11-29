@@ -69,7 +69,7 @@ func decodeFeatureRequest(data []byte, now time.Time) (contract.FeatureRequest, 
 	return request, nil
 }
 
-func featureCatalog(ctx context.Context, root string) error {
+func featureCatalog(ctx context.Context, root string, accessChoices bool) error {
 	ctx, cancel := context.WithTimeout(ctx, featureCommandTimeout)
 	defer cancel()
 	client, err := operatorClient(root)
@@ -77,7 +77,11 @@ func featureCatalog(ctx context.Context, root string) error {
 		return err
 	}
 	defer client.HTTP.CloseIdleConnections()
-	catalogs, err := client.FeatureCatalog(ctx)
+	readCatalog := client.FeatureCatalog
+	if accessChoices {
+		readCatalog = client.AccessChoiceCatalog
+	}
+	catalogs, err := readCatalog(ctx)
 	if err != nil {
 		return err
 	}

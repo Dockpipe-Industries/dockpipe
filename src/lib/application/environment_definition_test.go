@@ -11,6 +11,55 @@ import (
 	"dockpipe/src/lib/model/managedenvironment"
 )
 
+func TestBlueGreenEnvironmentDefinitionRoundTrip(t *testing.T) {
+	project := t.TempDir()
+	path := filepath.Join(project, "prod.yaml")
+	source := "schema: dockpipe.environment/v1\nname: prod\nkind: blue-green\nmembers:\n" +
+		"  - node: blue\n    fingerprint: '" + strings.Repeat("a", 64) + "'\n" +
+		"  - node: green\n    fingerprint: '" + strings.Repeat("b", 64) + "'\n"
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	definition, err := readEnvironment(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	group := definition.ConnectionGroup()
+	if group.Name != "prod" || len(group.Members) != 2 || group.Members[1].Node != "green" {
+		t.Fatalf("unexpected group: %+v", group)
+	}
+
+	savedPath := filepath.Join(project, "round-trip.yaml")
+	if err := saveNewEnvironment(savedPath, definition); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := readEnvironment(savedPath)
+	if err != nil || !reflect.DeepEqual(saved, definition) {
+		t.Fatalf("round trip = %+v, %v", saved, err)
+	}
+	entry := inspectEnvironmentDefinition("selected", path, "")
+	if entry.Definition == nil || entry.InstanceID != "" {
+		t.Fatalf("group treated as a provisioned instance: %+v", entry)
+	}
+
+	for name, invalid := range map[string]string{
+		"identical workers":    strings.Replace(source, "node: green", "node: blue", 1),
+		"identical identities": strings.Replace(source, strings.Repeat("b", 64), strings.Repeat("a", 64), 1),
+		"provisioning":         source + "provision:\n  workflow: deploy\n",
+		"other kind":           strings.Replace(source, "kind: blue-green", "kind: vm", 1),
+		"unknown member field": source + "    grant: workflow\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(path, []byte(invalid), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readEnvironment(path); err == nil {
+				t.Fatal("invalid group definition accepted")
+			}
+		})
+	}
+}
+
 func TestEnvironmentDefinitionScopesAndExclusiveCreate(t *testing.T) {
 	user := t.TempDir()
 	project := t.TempDir()

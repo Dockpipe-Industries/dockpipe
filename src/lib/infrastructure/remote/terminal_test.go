@@ -71,6 +71,58 @@ func terminalIntent(t *testing.T, catalog contract.FeatureCatalog) contract.Term
 	return request
 }
 
+func TestTerminalHeartbeatPreservesFreshWorkflowDiscovery(t *testing.T) {
+	broker, admin, worker, config, _, _, terminalCatalog := featureFixture(t)
+	ctx := context.Background()
+	terminalCatalog.Roots[0].Terminal = true
+
+	featureCatalog := terminalCatalog
+	featureCatalog.WorkflowProfiles = []string{"report"}
+	featureCatalog.Apps = []contract.RemoteApp{{
+		Profile: "report", AppPresentation: contract.AppPresentation{Title: "Report", Kind: contract.AppKindBackground},
+	}}
+	if err := worker.Call(ctx, "/v1/features-next", featureCatalog, nil); err != nil {
+		t.Fatal(err)
+	}
+	broker.mutex.Lock()
+	publishedAt := broker.features.catalogs[config.Node].ReceivedAt
+	broker.mutex.Unlock()
+
+	exchange := contract.TerminalExchange{Schema: contract.TerminalVersion, Catalog: terminalCatalog}
+	var reply contract.TerminalExchangeResult
+	if err := worker.Call(ctx, "/v1/terminal-worker", exchange, &reply); err != nil {
+		t.Fatal(err)
+	}
+	exchange.Epoch = reply.Epoch
+	if err := worker.Call(ctx, "/v1/terminal-worker", exchange, &reply); err != nil {
+		t.Fatal(err)
+	}
+
+	workflows, err := admin.InstalledWorkflowCatalog(ctx)
+	if err != nil || len(workflows) != 1 || len(workflows[0].WorkflowProfiles) != 1 ||
+		workflows[0].WorkflowProfiles[0] != "report" || !workflows[0].ReceivedAt.Equal(publishedAt) {
+		t.Fatalf("terminal heartbeat changed the workflow catalog: %+v, %v", workflows, err)
+	}
+	apps, err := admin.FeatureCatalog(ctx)
+	if err != nil || len(apps) != 1 || len(apps[0].Apps) != 1 || apps[0].Apps[0].Profile != "report" {
+		t.Fatalf("terminal heartbeat erased the published app: %+v, %v", apps, err)
+	}
+
+	broker.mutex.Lock()
+	expired := broker.features.catalogs[config.Node]
+	expired.ReceivedAt = time.Now().Add(-2 * contract.FeatureCatalogFreshness)
+	broker.features.catalogs[config.Node] = expired
+	broker.mutex.Unlock()
+	if err := worker.Call(ctx, "/v1/terminal-worker", exchange, &reply); err != nil {
+		t.Fatal(err)
+	}
+	workflows, err = admin.InstalledWorkflowCatalog(ctx)
+	if err != nil || len(workflows) != 1 || !terminalRoot(workflows[0], "project") ||
+		len(workflows[0].WorkflowProfiles) != 0 {
+		t.Fatalf("terminal heartbeat revived expired workflows or interrupted terminal: %+v, %v", workflows, err)
+	}
+}
+
 func awaitTerminal(t *testing.T, client *Client, reference contract.TerminalReference, condition func(contract.TerminalView) bool) contract.TerminalView {
 	t.Helper()
 	deadline := time.Now().Add(4 * time.Second)
@@ -493,7 +545,7 @@ func TestTerminalWorkerUsesRemainingLeaseNotBrokerWallClock(t *testing.T) {
 	identity := remoteidentityMustNew(t)
 	service := &terminalWorkerService{root: root, instance: strings.Repeat("e", 64), epoch: strings.Repeat("f", 64),
 		config: contract.WorkerConfig{Node: "clock-fixture", MachineKey: identity.PublicKey}, records: map[string]*terminalWorkerRecord{}}
-	if err := service.configure(permissions, permissionFingerprint(permissions)); err != nil {
+	if err := service.configure(context.Background(), permissions, permissionFingerprint(permissions)); err != nil {
 		t.Fatal(err)
 	}
 	defer service.shutdown()

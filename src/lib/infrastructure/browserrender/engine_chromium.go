@@ -1,0 +1,375 @@
+//go:build linux && (amd64 || arm64)
+
+package browserrender
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"image/png"
+	"math"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+type chromiumEngine struct {
+	control   *engineCDP
+	sessionID string
+	width     int
+	height    int
+	active    chan struct{}
+	stop      func() error
+	closeOnce sync.Once
+	closeErr  error
+}
+
+func (engine *chromiumEngine) initialize(ctx context.Context) error {
+	if err := engine.control.request(ctx, "", "Browser.setDownloadBehavior", map[string]string{
+		"behavior": "deny",
+	}, nil); err != nil {
+		return err
+	}
+
+	var target struct {
+		ID string `json:"targetId"`
+	}
+	if err := engine.control.request(ctx, "", "Target.createTarget", map[string]string{
+		"url": "about:blank",
+	}, &target); err != nil {
+		return err
+	}
+	if target.ID == "" {
+		return errors.New("Chromium did not create a renderer target")
+	}
+
+	var attachment struct {
+		SessionID string `json:"sessionId"`
+	}
+	if err := engine.control.request(ctx, "", "Target.attachToTarget", map[string]any{
+		"targetId": target.ID,
+		"flatten":  true,
+	}, &attachment); err != nil {
+		return err
+	}
+	if attachment.SessionID == "" {
+		return errors.New("Chromium did not attach a renderer session")
+	}
+	engine.sessionID = attachment.SessionID
+
+	return engine.setViewport(ctx, engine.width, engine.height)
+}
+
+func (engine *chromiumEngine) setViewport(ctx context.Context, width, height int) error {
+	return engine.request(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{
+		"width":             width,
+		"height":            height,
+		"deviceScaleFactor": 1,
+		"mobile":            false,
+	}, nil)
+}
+
+func (engine *chromiumEngine) Resize(ctx context.Context, width, height int) error {
+	return engine.operate(ctx, func(ctx context.Context) error {
+		if err := engine.setViewport(ctx, width, height); err != nil {
+			return err
+		}
+
+		engine.width, engine.height = width, height
+		return nil
+	})
+}
+
+func (engine *chromiumEngine) EditingHint(ctx context.Context) string {
+	// Only return an input category. Page content and field values stay on the worker.
+	const expression = `(() => {
+		let element = document.activeElement;
+		for (let depth = 0; element && depth < 8; depth++) {
+			const child = element.shadowRoot?.activeElement ?? element.contentDocument?.activeElement;
+			if (!child) break;
+			element = child;
+		}
+		if (!element || element.disabled || element.readOnly) return "none";
+		if (element.tagName === "TEXTAREA" || element.isContentEditable) return "text";
+		if (element.tagName !== "INPUT") return "none";
+		if (element.type === "password") return "password";
+		return ["text", "search", "email", "url", "tel", "number"].includes(element.type) ? "text" : "none";
+	})()`
+
+	var reply struct {
+		Result struct {
+			Value string `json:"value"`
+		} `json:"result"`
+	}
+	err := engine.operate(ctx, func(ctx context.Context) error {
+		return engine.request(ctx, "Runtime.evaluate", map[string]any{
+			"expression": expression, "returnByValue": true, "throwOnSideEffect": true,
+		}, &reply)
+	})
+	if err != nil {
+		return ""
+	}
+
+	switch reply.Result.Value {
+	case "text", "password", "none":
+		return reply.Result.Value
+	default:
+		return ""
+	}
+}
+
+func (engine *chromiumEngine) request(ctx context.Context, method string, params, result any) error {
+	return engine.control.request(ctx, engine.sessionID, method, params, result)
+}
+
+func (engine *chromiumEngine) operate(ctx context.Context, operation func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(ctx, engineOperationTimeout)
+	defer cancel()
+
+	select {
+	case engine.active <- struct{}{}:
+		defer func() { <-engine.active }()
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-engine.control.done:
+		return errors.New("Chromium renderer is closed")
+	}
+
+	return operation(ctx)
+}
+
+func (engine *chromiumEngine) Navigate(ctx context.Context, value string) error {
+	if !validAddress(value) {
+		return errors.New("browser navigation requires a valid HTTP or HTTPS URL without user information")
+	}
+
+	return engine.operate(ctx, func(ctx context.Context) error {
+		var navigation struct {
+			ErrorText  string `json:"errorText"`
+			IsDownload bool   `json:"isDownload"`
+		}
+		if err := engine.request(ctx, "Page.navigate", map[string]string{"url": value}, &navigation); err != nil {
+			return err
+		}
+		if navigation.IsDownload {
+			return errors.New("Chromium renderer downloads are disabled")
+		}
+		if navigation.ErrorText != "" {
+			return errors.New("Chromium could not load the requested page")
+		}
+
+		return nil
+	})
+}
+
+func (engine *chromiumEngine) Capture(ctx context.Context) ([]byte, error) {
+	var pngBytes []byte
+	err := engine.operate(ctx, func(ctx context.Context) error {
+		var screenshot struct {
+			Data string `json:"data"`
+		}
+		if err := engine.captureSurface(ctx, &screenshot); err != nil {
+			return err
+		}
+		if len(screenshot.Data) > base64.StdEncoding.EncodedLen(MaxCaptureBytes) {
+			return errors.New("Chromium screenshot exceeds the renderer frame limit")
+		}
+
+		var err error
+		pngBytes, err = base64.StdEncoding.DecodeString(screenshot.Data)
+		if err != nil || len(pngBytes) == 0 || len(pngBytes) > MaxCaptureBytes {
+			return errors.New("Chromium did not return a bounded screenshot")
+		}
+		size, err := png.DecodeConfig(bytes.NewReader(pngBytes))
+		if err != nil || size.Width != engine.width || size.Height != engine.height {
+			return errors.New("Chromium screenshot does not match the renderer viewport")
+		}
+
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return pngBytes, nil
+}
+
+func (engine *chromiumEngine) captureSurface(ctx context.Context, result any) error {
+	const attempts = 5
+	params := map[string]any{
+		"format":                "png",
+		"fromSurface":           true,
+		"captureBeyondViewport": false,
+	}
+
+	for attempt := 1; ; attempt++ {
+		err := engine.request(ctx, "Page.captureScreenshot", params, result)
+		var failure *engineCDPError
+		if attempt == attempts || !errors.As(err, &failure) ||
+			failure.Code != -32000 || failure.Message != "Not attached to an active page" {
+			return err
+		}
+
+		// Chromium can commit a cross-process navigation before the new
+		// renderer has an active capture surface.
+		delay := time.NewTimer(75 * time.Millisecond)
+		select {
+		case <-delay.C:
+		case <-ctx.Done():
+			delay.Stop()
+			return ctx.Err()
+		}
+	}
+}
+
+func (engine *chromiumEngine) Input(ctx context.Context, action Action) error {
+	return engine.operate(ctx, func(ctx context.Context) error {
+		if err := engine.validateAction(action); err != nil {
+			return err
+		}
+
+		switch action.Kind {
+		case "tap":
+			params := map[string]any{
+				"x": action.X, "y": action.Y, "button": "left", "clickCount": 1,
+			}
+			return engine.pressAndRelease(ctx, "Input.dispatchMouseEvent", params, "mousePressed", "mouseReleased")
+		case "scroll":
+			return engine.request(ctx, "Input.dispatchMouseEvent", map[string]any{
+				"type": "mouseWheel", "x": action.X, "y": action.Y,
+				"deltaX": action.DeltaX, "deltaY": action.DeltaY,
+			}, nil)
+		case "key":
+			code := engineKeys[action.Key]
+			params := map[string]any{"key": action.Key, "code": action.Key, "windowsVirtualKeyCode": code}
+			if action.Key == "Enter" {
+				params["type"] = "keyDown"
+				params["text"] = "\r"
+				if err := engine.request(ctx, "Input.dispatchKeyEvent", params, nil); err != nil {
+					return err
+				}
+				delete(params, "text")
+				params["type"] = "keyUp"
+				return engine.request(ctx, "Input.dispatchKeyEvent", params, nil)
+			}
+			return engine.pressAndRelease(ctx, "Input.dispatchKeyEvent", params, "rawKeyDown", "keyUp")
+		case "text":
+			return engine.request(ctx, "Input.insertText", map[string]string{"text": action.Text}, nil)
+		case "reload":
+			return engine.request(ctx, "Page.reload", nil, nil)
+		case "back":
+			return engine.moveHistory(ctx, -1)
+		case "forward":
+			return engine.moveHistory(ctx, 1)
+		default:
+			return fmt.Errorf("unsupported Chromium renderer input")
+		}
+	})
+}
+
+func (engine *chromiumEngine) Location(ctx context.Context) (string, error) {
+	var history struct {
+		CurrentIndex int `json:"currentIndex"`
+		Entries      []struct {
+			URL string `json:"url"`
+		} `json:"entries"`
+	}
+	err := engine.operate(ctx, func(ctx context.Context) error {
+		return engine.request(ctx, "Page.getNavigationHistory", nil, &history)
+	})
+	if err != nil {
+		return "", err
+	}
+	if history.CurrentIndex >= 0 && history.CurrentIndex < len(history.Entries) {
+		address := history.Entries[history.CurrentIndex].URL
+		if validAddress(address) {
+			return address, nil
+		}
+	}
+	return "", nil
+}
+
+func (engine *chromiumEngine) validateAction(action Action) error {
+	switch action.Kind {
+	case "tap", "scroll":
+		if !finite(action.X) || !finite(action.Y) ||
+			action.X < 0 || action.X >= float64(engine.width) ||
+			action.Y < 0 || action.Y >= float64(engine.height) {
+			return errors.New("browser input position is outside the viewport")
+		}
+		if action.Kind == "scroll" && (!finite(action.DeltaX) || !finite(action.DeltaY) ||
+			math.Abs(action.DeltaX) > maxViewportWidth || math.Abs(action.DeltaY) > maxViewportHeight) {
+			return errors.New("browser scroll distance exceeds the allowed input range")
+		}
+	case "key":
+		if _, supported := engineKeys[action.Key]; !supported {
+			return errors.New("browser key is unsupported")
+		}
+	case "text":
+		if action.Text == "" || len(action.Text) > 4096 || !utf8.ValidString(action.Text) {
+			return errors.New("browser text input must be valid UTF-8 with 1 to 4096 bytes")
+		}
+	case "back", "forward", "reload":
+	default:
+		return errors.New("browser input action is unsupported")
+	}
+
+	return nil
+}
+
+var engineKeys = map[string]int{
+	"Backspace": 8, "Tab": 9, "Enter": 13, "Escape": 27,
+	"End": 35, "Home": 36, "ArrowLeft": 37, "ArrowUp": 38,
+	"ArrowRight": 39, "ArrowDown": 40, "Delete": 46,
+}
+
+func finite(value float64) bool {
+	return !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+func (engine *chromiumEngine) pressAndRelease(ctx context.Context, method string, params map[string]any, press, release string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	params["type"] = press
+	pressErr := engine.request(ctx, method, params, nil)
+
+	params["type"] = release
+	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+	defer cancel()
+
+	return errors.Join(pressErr, engine.request(releaseCtx, method, params, nil))
+}
+
+func (engine *chromiumEngine) moveHistory(ctx context.Context, offset int) error {
+	var history struct {
+		CurrentIndex int `json:"currentIndex"`
+		Entries      []struct {
+			ID int `json:"id"`
+		} `json:"entries"`
+	}
+	if err := engine.request(ctx, "Page.getNavigationHistory", nil, &history); err != nil {
+		return err
+	}
+
+	position := history.CurrentIndex + offset
+	if position < 0 || position >= len(history.Entries) {
+		return nil
+	}
+
+	return engine.request(ctx, "Page.navigateToHistoryEntry", map[string]int{
+		"entryId": history.Entries[position].ID,
+	}, nil)
+}
+
+func (engine *chromiumEngine) Close() error {
+	engine.closeOnce.Do(func() {
+		engine.control.close()
+		engine.closeErr = engine.stop()
+	})
+
+	return engine.closeErr
+}

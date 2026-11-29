@@ -75,6 +75,22 @@ func TestRemoteInfoLegacyAndBoundResolver(t *testing.T) {
 	}
 }
 
+func TestRemoteInfoReportsScopedEndpointWithoutPrivateMaterial(t *testing.T) {
+	root := privateConnectionDirectory(t)
+	const endpoint = "https://accounts.example"
+	const secret = "scoped-client-secret-never-public"
+	writeConnectionFixture(t, root, "scoped-operator.json", scopedOperatorConfig{Endpoint: endpoint, Token: secret})
+
+	info, err := describeRemote(root)
+	if err != nil || info.ScopedEndpoint != endpoint || info.Broker != nil || info.Worker != nil {
+		t.Fatalf("scoped remote info: %+v, %v", info, err)
+	}
+	data, err := json.Marshal(info)
+	if err != nil || strings.Contains(string(data), secret) {
+		t.Fatalf("invalid or sensitive scoped remote info: %v", err)
+	}
+}
+
 func TestHostedConnectionAdoptionAndRouting(t *testing.T) {
 	root := privateConnectionDirectory(t)
 	metadata := infrastructure.ResolverMetadata{Name: "example.hosted", Title: "Example Hosted", RemoteSetup: "hosted", Capability: "remote.broker"}
@@ -208,5 +224,26 @@ func TestWorkerPairingDoesNotGrantOperatorAccess(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, "operator.json")); !os.IsNotExist(err) {
 		t.Fatal("worker credentials were promoted to operator credentials")
+	}
+}
+
+func TestLocalOwnerAndScopedClientRequireSeparateState(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "remote")
+	if err := remoteio.WritePrivate(filepath.Join(root, "operator.json"), OperatorConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := configureScopedOperator(root); err == nil {
+		t.Fatal("scoped registration accepted the owner state directory")
+	}
+	scoped := filepath.Join(root, "scoped-operator.json")
+	if _, err := os.Stat(scoped); !os.IsNotExist(err) {
+		t.Fatalf("rejected registration altered the scoped state: %v", err)
+	}
+
+	if err := remoteio.WritePrivate(scoped, scopedOperatorConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	if client, err := operatorClient(root); err == nil || client != nil {
+		t.Fatal("overlapping credentials selected an implicit role")
 	}
 }

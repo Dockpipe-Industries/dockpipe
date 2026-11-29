@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -129,14 +130,31 @@ func featureOperatorPath(path string) bool {
 }
 
 func (broker *Broker) featureOperator(path string, raw []byte, admission operatorAdmission) (any, error) {
+	value, err := broker.runFeatureOperator(path, raw, admission)
+	if err != nil {
+		return nil, err
+	}
+
+	return broker.containerFeatureReply(value, admission.scopedClient)
+}
+
+func (broker *Broker) runFeatureOperator(path string, raw []byte, admission operatorAdmission) (any, error) {
 	broker.reclaimFeatures(time.Now())
 	if path == "/v1/features-catalog" {
 		var request struct {
-			Schema              string `json:"schema"`
-			IncludeWorkflowOnly bool   `json:"include_workflow_only,omitempty"`
+			Schema                    string `json:"schema"`
+			IncludeWorkflowOnly       bool   `json:"include_workflow_only,omitempty"`
+			IncludeApps               bool   `json:"include_apps,omitempty"`
+			IncludeWorkflowProfiles   bool   `json:"include_workflow_profiles,omitempty"`
+			IncludeAccessChoices      bool   `json:"include_access_choices,omitempty"`
+			IncludeScopedControls     bool   `json:"include_scoped_container_controls,omitempty"`
+			IncludeRestrictedTerminal bool   `json:"include_restricted_terminals,omitempty"`
 		}
 		if decodeFeature(raw, &request) != nil || request.Schema != contract.FeatureVersion {
 			return nil, errors.New("invalid feature catalog request")
+		}
+		if request.IncludeAccessChoices && admission.scopedClient != "" {
+			return nil, errAccessDenied
 		}
 		catalogs := []contract.FeatureCatalog{}
 		for _, catalog := range broker.features.catalogs {
@@ -144,8 +162,39 @@ func (broker *Broker) featureOperator(path string, raw []byte, admission operato
 				continue
 			}
 			if broker.featureCatalogCurrent(catalog) {
+				if request.IncludeAccessChoices && catalog.DockerRead {
+					snapshot, err := broker.observeMachine(MonitoringRequest{Node: catalog.Target.Node, Fingerprint: catalog.Target.Fingerprint})
+					if err == nil && snapshot.State == "live" && snapshot.Docker != nil {
+						for _, container := range snapshot.Docker.Containers {
+							if validMachineNonce(container.ID) {
+								catalog.AccessContainers = append(catalog.AccessContainers, contract.FeatureContainerChoice{ID: container.ID, Name: container.Names})
+							}
+						}
+					}
+				}
+				if !request.IncludeApps {
+					catalog.Apps = nil
+				}
 				if !catalog.WorkflowOnly {
 					catalog = broker.publishTerminalCatalog(catalog)
+				}
+				if admission.scopedClient != "" {
+					grants := broker.accessGrants(admission.scopedClient, catalog.Target.Node, catalog.Target.Fingerprint)
+					if len(grants) == 0 {
+						continue
+					}
+					catalog = scopedCatalog(catalog, grants, request.IncludeWorkflowProfiles)
+					if !request.IncludeScopedControls && len(catalog.ScopedContainerControls) != 0 {
+						catalog.DockerControl = false
+						catalog.ScopedContainerControls = nil
+					}
+				}
+				if !request.IncludeRestrictedTerminal {
+					catalog.Roots = slices.Clone(catalog.Roots)
+					for index := range catalog.Roots {
+						catalog.Roots[index].RestrictedTerminal = false
+						catalog.Roots[index].RestrictedTerminalWrite = false
+					}
 				}
 				catalogs = append(catalogs, catalog)
 			}
@@ -161,7 +210,13 @@ func (broker *Broker) featureOperator(path string, raw []byte, admission operato
 		if (contract.FeatureAccess(request.Action) == "read") != (path == "/v1/features-read-submit") {
 			return nil, errors.New("feature access does not match authenticated route")
 		}
+		if admission.scopedClient != "" && !broker.featureAllowed(admission.scopedClient, request) {
+			return nil, errAccessDenied
+		}
 		if previous, exists := broker.features.state.Operations[request.ID]; exists {
+			if admission.scopedClient != "" && !sameOperatorSession(broker.features.admissions[request.ID], admission) {
+				return nil, errAccessDenied
+			}
 			return previous, nil
 		}
 		now := time.Now().UTC()
@@ -213,6 +268,11 @@ func (broker *Broker) featureOperator(path string, raw []byte, admission operato
 		return nil, errors.New("invalid feature operation reference")
 	}
 	operation, exists := broker.features.state.Operations[reference.ID]
+	if admission.scopedClient != "" &&
+		(!exists || !sameOperatorSession(broker.features.admissions[reference.ID], admission) ||
+			!broker.featureAllowed(admission.scopedClient, operation.Request)) {
+		return nil, errAccessDenied
+	}
 	if !exists && path == "/v1/features-write-status" {
 		if retained, ok := broker.retainedFeatureStatus(reference); ok {
 			return retained, nil
@@ -228,7 +288,7 @@ func (broker *Broker) featureOperator(path string, raw []byte, admission operato
 			return nil, errors.New("feature status route cannot renew this operation")
 		}
 		if previous, exists := broker.features.admissions[reference.ID]; exists &&
-			previous.session == admission.session && previous.generation == admission.generation {
+			sameOperatorSession(previous, admission) {
 			broker.features.admissions[reference.ID] = admission
 		}
 		if previous, exists := broker.features.recoveries[reference.ID]; exists && previous.session == admission.session && previous.generation == admission.generation {
@@ -323,7 +383,14 @@ func featureCatalogAllows(catalog contract.FeatureCatalog, request contract.Feat
 
 func (broker *Broker) featureLease(operation contract.FeatureOperation) contract.FeaturePulse {
 	admission, exists := broker.features.admissions[operation.Request.ID]
-	if !exists || broker.security == nil || broker.security.CheckAdmission(admission) != nil || operation.CancelRequested || !time.Now().Before(operation.Request.Deadline) {
+	if !exists || operation.CancelRequested || !time.Now().Before(operation.Request.Deadline) {
+		return contract.FeaturePulse{Cancel: true}
+	}
+	if admission.scopedClient != "" {
+		if broker.checkOperatorAdmission(admission) != nil || !broker.featureAllowed(admission.scopedClient, operation.Request) {
+			return contract.FeaturePulse{Cancel: true}
+		}
+	} else if broker.security == nil || broker.security.CheckAdmission(admission) != nil {
 		return contract.FeaturePulse{Cancel: true}
 	}
 	catalog, exists := broker.features.catalogs[operation.Request.Target.Node]
@@ -348,11 +415,16 @@ func (broker *Broker) featureWorker(node, path string, raw []byte) (any, error) 
 	if path == "/v1/features-next" {
 		broker.reclaimFeatures(time.Now())
 		var catalog contract.FeatureCatalog
-		if decodeFeature(raw, &catalog) != nil || catalog.Validate() != nil || catalog.Target.Node != node || catalog.Target.Fingerprint != remoteidentity.Fingerprint(enrollment.MachineKey) {
+		if decodeFeature(raw, &catalog) != nil || catalog.Validate() != nil || len(catalog.ScopedTerminalContainers)+len(catalog.AccessContainers)+len(catalog.ScopedContainerControls) != 0 || catalog.Target.Node != node || catalog.Target.Fingerprint != remoteidentity.Fingerprint(enrollment.MachineKey) {
 			return nil, errors.New("invalid authenticated feature catalog")
 		}
-		if enrollment.GuestGrant != "" && !catalog.WorkflowOnly {
+		if enrollment.GuestGrant != "" && (!catalog.WorkflowOnly || len(catalog.Apps) != 0) {
 			return nil, errors.New("disposable guests can only advertise workflow delivery")
+		}
+		for _, app := range catalog.Apps {
+			if !slices.Contains(catalog.WorkflowProfiles, app.Profile) {
+				return nil, errors.New("remote app must identify an advertised worker profile")
+			}
 		}
 
 		catalog.ReceivedAt = time.Now().UTC()

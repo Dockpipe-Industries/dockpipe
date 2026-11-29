@@ -74,6 +74,42 @@ func edgeDigest(edge contract.EdgeConfig) string {
 }
 
 func operatorClient(root string) (*remoteio.Client, error) {
+	scoped, err := usesScopedOperator(root)
+	if err != nil {
+		return nil, err
+	}
+	if scoped {
+		return scopedOperatorClient(root)
+	}
+	return localOperatorClient(root)
+}
+
+func usesScopedOperator(root string) (bool, error) {
+	_, err := os.Lstat(filepath.Join(root, "scoped-operator.json"))
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if err := requireScopedOperatorDirectory(root); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+func requireScopedOperatorDirectory(root string) error {
+	_, err := os.Lstat(filepath.Join(root, "operator.json"))
+	if err == nil {
+		return errors.New("scoped client and local broker owner must use separate remote state directories")
+	}
+	if !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func localOperatorClient(root string) (*remoteio.Client, error) {
 	connection, err := readConnection(root)
 	if err != nil {
 		return nil, err
