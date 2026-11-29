@@ -5,8 +5,11 @@ outbound HTTPS requests and invokes the existing local CLI. No SSH server, inbou
 inbound shell endpoint or automatic Git operation is involved. Source delivery is an explicit,
 bounded snapshot; it does not synchronize an entire checkout.
 
-The Dockpipe app exposes remote setup and pairing in **Machines**, delivery in **Workflows**,
-and results in **Executions → Runs & logs → Remote jobs**. The current single-operator implementation has Linux loopback
+In **Environments → Network**, see your current network, connect this computer
+to a network, or author an access policy. To host a network, choose **Advanced →
+Create a network**. To approve computers joining a network you manage, use
+**Advanced → Allow computers to join**. The **Workflows** page handles delivery,
+and **Executions → Runs & logs → Remote jobs** shows results. The current single-operator implementation has Linux loopback
 and local UI test evidence. Darwin builds and launchd manifests alone do not establish
 complete native Mac pairing, sleep/wake or end-to-end provider acceptance.
 Remote broker initialization and provider setup require Linux or macOS.
@@ -35,7 +38,7 @@ host. Its title is **Cloudflare Tunnel remote edge**. The worker only needs the 
 The resolver was previously published as `cloudflare`; existing installs of that name
 are not renamed automatically. New setup commands use the qualified identity below.
 
-In **Machines → Set up remote access**, choose **Install provider** (or **Add provider**)
+In **Environments → Network → Advanced → Create a network**, choose **Install provider** (or **Add provider**)
 to open the Marketplace filtered to remote-access resolver packages. Select a package
 and choose **Install**. The Dockpipe app uses the catalog's pinned version and checksum,
 returns to setup, refreshes installed providers and selects the package you installed.
@@ -113,10 +116,18 @@ logins; coordinate any existing foreground owner and active containers first.
 See [Homebrew service semantics](https://docs.brew.sh/Manpage#services-subcommand).
 This is user-login startup, not operation before the operating system unlocks.
 
-After installing a new Dockpipe version, open **Machines**. The Dockpipe app reports when a
-registered service differs from the current CLI installation, including when the binary
-has changed at the same path. **Update broker service…** or **Update worker service…**
-asks before replacing the service definition and restarting it. This can interrupt active
+After installing a new Dockpipe version, open **Connection settings** in
+**Environments**. Connection setup shows whether the computer manages
+connections, receives work, or does both. It shows the local connection
+manager's computer name or the configured address of the manager the worker
+uses. The address describes the configuration and can be shown before the
+connection is healthy.
+
+The app reports when a registered service differs from the current CLI
+installation, including when the binary has changed at the same path.
+**Update connection service…** updates the broker. **Update work service…**
+updates the worker. Both ask before replacing the service definition and
+restarting it. This can interrupt active
 remote work and replaces custom service settings; pairing credentials and provider state
 are preserved. Package installation alone does not migrate an existing user service.
 
@@ -208,6 +219,178 @@ after registration. Losing every registered key requires deliberate local owner
 recovery; there is no password fallback or remote reset endpoint. Key removal,
 manufacturer trust rotation and automated revocation metadata are not yet exposed.
 
+### Sign in as a named network admin
+
+Use a separate scoped client on each paired computer. Run
+`dockpipe remote client-init` on each computer and add its public client key
+and token hash to the access policy. Each computer keeps its own machine
+identity and feature grants.
+
+On the broker owner computer, use `dockpipe remote network-users keys` to list
+registered hardware credential fingerprints. Choose the intended admin's
+registered key and create the named account:
+
+```bash
+dockpipe remote network-users set --issuer dockpipe:hardware-key \
+  --subject network-admin --role admin --credential <fingerprint>
+dockpipe remote network-users bind --issuer dockpipe:hardware-key \
+  --subject network-admin --client-key <first-client-key>
+dockpipe remote network-users bind --issuer dockpipe:hardware-key \
+  --subject network-admin --client-key <second-client-key>
+```
+
+Each change requires the broker owner's OS-authenticated session and a fresh
+security-key assertion. Bind each client to one account. Binding closes its
+existing client-only session. Once bound, a client must sign in with that
+account's key. Removing the account preserves the client binding so it stays
+locked out.
+
+Use **Unlock remote access** in the desktop app or run
+`dockpipe remote unlock` on each computer. Verify the account name and touch
+the same security key on each computer. Each sign-in creates a separate broker
+session. Desktop and CLI operations use the access policy for that computer.
+
+The owner or a signed-in named network admin may remove a membership with a
+fresh key assertion:
+
+```bash
+dockpipe remote network-users remove --issuer dockpipe:hardware-key --subject network-admin
+```
+
+Removal revokes every session for the user and starts closing their active
+scoped connections. Restoring the membership requires a fresh sign-in.
+Use `dockpipe remote network-users list` to see the stored memberships.
+
+### Sign in through an OpenID Connect provider
+
+An operator can configure a trusted external OIDC issuer alongside the
+broker's built-in issuer. For the external provider, register
+`https://<broker-host>/v1/scoped-oidc-callback` as the provider's HTTPS
+redirect URI and route that path to the broker. Use Authorization Code with
+S256 PKCE. Place `oidc.json` in the broker's private remote state directory
+with owner-only permissions, then restart the broker.
+
+```json
+{
+  "issuer": "https://identity.example.com",
+  "client_id": "dockpipe-network",
+  "redirect_uri": "https://broker.example.com/v1/scoped-oidc-callback",
+  "client_secret_env": "DOCKPIPE_REMOTE_OIDC_SECRET"
+}
+```
+
+For a confidential client, provide the referenced variable in the broker
+service environment. Omit `client_secret_env` for a public PKCE client.
+Provider discovery must succeed when the broker starts with OIDC configured.
+
+On the broker owner computer, create a membership using the provider's
+exact issuer and the user's stable subject for this client. Bind that
+membership to each enrolled client public key.
+
+```bash
+dockpipe remote network-users set --issuer https://identity.example.com \
+  --subject <provider-subject> --role member
+dockpipe remote network-users bind --issuer https://identity.example.com \
+  --subject <provider-subject> --client-key <client-public-key>
+```
+
+On a bound computer, open **Environments → Network → Sign in to network**,
+then choose
+**Continue in browser**. Return to Dockpipe after the browser confirms
+sign-in. From Terminal, run `dockpipe remote unlock` and open the HTTPS link
+it prints. The enrolled computer receives a session with the existing network
+policy grants. The account's provider claims cannot change its broker role.
+
+Assign an already registered hardware key with `--credential` when an
+OIDC admin needs to make privileged membership changes. Those changes
+still require a fresh assertion from that key. Removing the membership
+ends the sessions on its bound computers.
+
+### Sign in with the broker's built-in OpenID Connect issuer
+
+Place an owner-only `oidc-issuer.json` file in the broker's private remote
+state directory, then restart the broker.
+
+```json
+{
+  "issuer": "https://broker.example.com/oidc",
+  "client_id": "dockpipe-network"
+}
+```
+
+Route the issuer's discovery, authorization, token, and signing-key endpoints
+and the broker's `/v1/scoped-oidc-builtin-callback` path through the same HTTPS
+edge. The broker registers one public client with S256 PKCE and derives its
+exact callback URI from the issuer origin. Keep the issuer URL and its
+private signing state stable across restarts.
+
+Create a named membership for the built-in issuer, assign a registered
+hardware key, and bind the membership to the enrolled client's public key.
+
+```bash
+dockpipe remote network-users set --issuer https://broker.example.com/oidc \
+  --subject network-member --role member --credential <fingerprint>
+dockpipe remote network-users bind --issuer https://broker.example.com/oidc \
+  --subject network-member --client-key <client-public-key>
+```
+
+Open **Environments → Network → Sign in to network** or run
+`dockpipe remote unlock`.
+Complete the native security-key prompt. The app opens the broker's HTTPS
+confirmation page in a separate Dockpipe browser modal. If the embedded
+browser cannot load it, the app offers a system browser. The CLI prints the
+link for the user to open.
+The broker uses separate memberships and callbacks for the two issuers.
+The same subject at different issuers identifies two accounts. Accounts
+receive only the broker grants assigned to their enrolled clients.
+
+The native sign-in assertion is single-use and bound to the sign-in.
+Privileged membership changes require a new assertion. Removing a
+membership revokes its sessions without affecting a separate membership
+at the other issuer.
+
+### Back up a self-hosted broker
+
+The broker reads `oidc-issuer.json` and stores its issuer signing key in
+`oidc-signing-<issuer-hash>.json` in its private remote state directory.
+`broker.json` holds network memberships, enrolled-client bindings, and access
+policy. Run `dockpipe remote info --auth never` as the broker account to see
+the effective directory. External OIDC keeps provider accounts and credentials
+at the provider. The broker still stores local memberships, policy, and its
+`oidc.json` connector settings. Supply the referenced external client secret
+separately through the broker service environment after recovering a backup.
+
+On Linux or macOS, stop the local broker, then use **Environments → Network →
+Advanced → Back up this broker** or run:
+
+```bash
+dockpipe remote backup --output ./dockpipe-broker.dpbak
+```
+
+The export is encrypted with your passphrase. Save the file and passphrase
+separately. To recover later, choose a new, private directory:
+
+```bash
+dockpipe remote backup-restore --input ./dockpipe-broker.dpbak \
+  --destination ./restored-broker
+```
+
+Restore prepares the directory for review. Start the broker with that state
+only after reconfiguring the host's service and public HTTPS edge. Active
+sign-ins and pending pairing requests must be started again.
+
+
+### Host authorization and user permissions
+
+The network account model is also the boundary for remote host approvals.
+A future per-user approval grant should control which requests a signed-in
+account can see, request, or approve from desktop and mobile clients across
+the network. The destination OS remains the final authority for its operation.
+Linux integrates through PAM for configured actions. macOS integrates through
+a dedicated Authorization Services right. Each host checks the signed
+approval against the approved operation and its local security policy. The
+named-session feature supplies the account identity for this policy.
+
 ### Pair without transferring a file
 
 Use the same updated CLI version on the broker and worker. On the broker, open a
@@ -247,6 +430,27 @@ Denial, pairing-close, identity changes, restart and consumed challenges invalid
 approval. Counters and enrollment publish together; uncertain persistence stops
 broker requests until restart and inspection.
 
+For a phone requesting scoped access, the pairing approval screen on the
+broker also lets you select machines, features, and any required scope IDs.
+Use **Apply to machines** to copy the current machine's selected permissions
+to several destinations, then edit any machine individually. Limited folder,
+container, and workflow selections are specific to each destination. You can
+copy browser address restrictions across machines.
+The security key confirms the exact selection and saves enrollment and grants
+together. The phone can then connect using the same pending request.
+
+On the computer that runs the broker, an unlocked Dockpipe app shows pending
+requests under **Action required** in the notification bell. Select **Review
+pairing request** to open the matching request with its verification code.
+On the phone, open **Pairing** in the sign-in header to continue a pending
+connection. Use **Check pairing** on that screen to check approval. The
+phone offers **Connect** after the owner approves it.
+
+To allow a host shell, enable Terminal on the destination computer, then
+choose **Full terminal access** and its starting folders in the pairing
+approval. The shell has the worker account's permissions. Existing pairings
+can add or remove the same grant through the network access policy editor.
+
 Before requesting approval, the worker privately saves its generated token and
 Ed25519 installation identity. The broker likewise persists an independent
 installation identity. The worker verifies the signed pairing response and pins
@@ -279,9 +483,14 @@ close the window and deny all pending requests. Cancelling the worker's wait
 preserves its private identity for retry; it does not revoke a request already
 approved by the broker. `remote nodes` reports enrollment, not live presence.
 
-The Dockpipe app's **Connect this computer** flow starts the worker user service
-after approval. If startup fails, **Start worker service** retries using the saved
-pairing. CLI users can install and start the background worker with
+In the app, **Connect to a network…** pairs this computer with an existing
+network. After approval, register the separate outbound client in
+**Settings → Security**. Network access follows the broker's security matrix.
+CLI pairing without either `--allow-delivery` or `--allow-features` also
+grants no inbound execution.
+
+For an execution worker, prepare its local capabilities explicitly with the
+CLI when pairing, then install and start the background service with
 `dockpipe remote service --role worker`. With a custom state directory, pass the
 same `--state` used for pairing. The worker uses that pairing after restarts.
 
@@ -291,7 +500,59 @@ console window. Dockpipe verifies the task definition and the installed
 executables before arming periodic startup.
 Task Scheduler keeps one instance and can relaunch the worker at the next
 scheduled check after an unexpected exit. Update an older registration using
-**Update worker service** or `dockpipe remote service --role worker --replace`.
+**Update work service…** or `dockpipe remote service --role worker --replace`.
+
+### Windows boot worker
+
+Builds with `remote worker-service` can run workflow delivery as an
+automatic Windows service named `DockpipeWorker`. This path uses Windows
+Service Control Manager. The desktop pairing flow still uses the per-user
+scheduled worker. The separate [boot-worker MSI](../../workflows/package/windows-msi/README.md)
+installs the service executable and registration script under Program Files.
+
+Pair a standard Windows account before registering the service. Copy that
+account's `state_directory` from `dockpipe remote info`. From elevated 64-bit
+Windows PowerShell, run the installed setup script with that directory and
+enter the paired account's credentials in the Windows prompt.
+
+If the paired account is running a foreground `dockpipe remote worker`, wait
+for its jobs to finish and stop it from its own terminal before registration.
+The service must acquire the same worker lock. A scheduled worker is handled
+by the registration script during the handoff.
+
+```powershell
+& "$env:ProgramFiles\Dockpipe Worker\Register-BootWorker.ps1" `
+    -StateDirectory 'C:\Path\To\PairedWorkerState'
+```
+
+The setup script verifies and disables the scheduled task associated with the
+specified state before starting the service. The service reads its private
+pairing under the selected account and must acquire the state lock before
+reporting Running. If setup fails, it removes the candidate registration
+before restoring a previously enabled task.
+
+For a paired computer using the boot service, `dockpipe remote info` reports
+`worker.service.manager` as `windows-service` and shows the local service
+status. A running service can still be waiting for a broker connection.
+Dockpipe's scheduled-worker start and replace commands refuse to change the
+registration for that pairing while Windows manages it. Use Windows Services
+for local status or recovery and the boot-worker upgrade script for servicing.
+
+For subsequent upgrades, wait for active workflows to finish and run the
+installed `Update-BootWorker.ps1 -MsiPath <newer-boot-worker-msi>` from elevated
+64-bit Windows PowerShell. The upgrade preserves the existing Windows service
+registration and pairing. If Windows Installer returns `3010`, restart Windows
+when ready and verify the worker completes a fresh broker workflow.
+
+The selected account needs the Windows **Log on as a service** right. After
+successful setup, the service starts automatically at boot. Verify its SCM status,
+check the Application log for `DockpipeWorker`, and confirm a workflow completes
+while Windows remains at the sign-in screen. The boot worker runs headless workflows. Desktop, terminal
+and network session access requires a separate interactive worker.
+[Microsoft's service registration reference](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.management/new-service).
+
+### Other worker startup backends
+
 On macOS it uses a LaunchAgent.
 Linux uses the systemd user manager,
 an initialized OpenRC user manager (0.62 or newer), or the desktop session's
@@ -367,9 +628,10 @@ Locking blocks new administrative actions and does not cancel admitted jobs or
 revoke worker machine credentials.
 
 The policy is a private, versioned `policy.json` under the OS account's canonical
-security directory (`~/.local/state/dockpipe/security` on Linux, or
-`~/Library/Application Support/Dockpipe/security` on macOS). Its location ignores
-project, Dockpipe-root, HOME and XDG overrides. The desktop reads and updates the
+security directory (`~/.local/state/dockpipe/security` on Linux,
+`~/Library/Application Support/Dockpipe/security` on macOS, or
+`Dockpipe\security` under the Windows Local App Data known folder). Its location ignores
+project, Dockpipe-root and home-directory environment overrides. The desktop reads and updates the
 same policy through the CLI; it has no separate preference copy. One local broker
 owns the canonical authority; concurrent secondary brokers fail closed.
 
@@ -385,6 +647,11 @@ from a supported desktop locker takes precedence over a false logind hint.
 If required screen-lock or suspend signals are unavailable, access remains
 locked. macOS packages include a signed
 `dockpipe-system-auth` helper; a bare CLI without its helper cannot unlock.
+The Windows 11 broker asks Windows Hello to verify the signed-in operator.
+It requires an unlocked local console session shared by the broker and the
+requesting process. The background broker uses a least-privilege Task Scheduler
+registration for that account. Windows uses a fixed timeout from unlock for
+the idle policy. Paired Windows workers can keep working through their broker.
 `security-status` reports capabilities and unavailable integrations.
 
 Canceled requests remain denied. An OS sample interrupted solely by caller
@@ -410,8 +677,7 @@ This changes the local broker protocol. Restart/replace an installed service onl
 through an explicit upgrade operation; no service is restarted automatically.
 Older strict binaries reject the hardened state marker. Preserve state before
 migration and do not attempt an older binary against migrated state. Hosted
-broker operator access and the Windows native authority currently fail closed
-until compatible OS-session adapters are available. Public health metadata and
+broker operator access fails closed without a compatible OS-session adapter. Public health metadata and
 existing worker identity/heartbeat/result paths do not grant operator access.
 
 ### Legacy file invitation recovery
@@ -567,6 +833,21 @@ Pair with `--profiles /private/path/profiles.json`, then submit with `--profile 
 both. Profiles and delivery can be approved together at pairing. Profile submissions cannot replace
 local paths, environment, argv, or workflow definitions.
 
+A current mobile client can list installed workflow profiles through a current
+broker and launch them on a selected machine when `workflows.run` grants access.
+The broker and worker check the captured machine identity and generation.
+The phone can inspect activity and request cancellation for the runs it owns.
+
+To offer a profile in mobile Apps, add an `app` object to the profile in the
+worker's private saved configuration while the worker is stopped. For example,
+`"app": {"title": "Generate report", "kind": "background"}` adds a background
+app. Use `desktop` for a profile that opens a window in the worker's interactive
+desktop session, or `web` with an HTTP or HTTPS `url` for a profile that starts
+a web service. The client needs a `workflows.run` grant for that profile and
+machine. Dockpipe pins the launch to the selected worker identity. Mobile can
+show the launch and its logs. Opening the resulting desktop window or web
+service from mobile requires the corresponding mobile viewer.
+
 Pairing files must be mode 0600; state directories must be private. Default state is the existing
 global Dockpipe data root plus `remote`; all commands accept `--state` for another private directory.
 
@@ -648,6 +929,39 @@ Authentication, authorization, conflicting state, and malformed responses stop t
 The result journal remains available for recovery; restarting delivery never reruns completed work. Offline workers cannot immediately acknowledge cancellation/revocation.
 Native process groups are terminated. Workflows that detach services or create external resources
 must keep their runtime-owned cleanup and are outside native benchmark qualification.
+
+## Blue/green targets
+
+Use a blue/green target to give two independently paired workers one name in
+**Environments**, the shared workspace selector, and **Run on**. Choose
+**Environments → Blue/green targets** and select a paired machine for each
+member, or apply an [Environment YAML definition](environments.md#bluegreen-targets)
+to reuse the same configuration across the app and CLI. Both workers remain
+individually selectable. The group uses the exact
+paired identities, so re-pairing a member requires reviewing the group again.
+
+Fresh broker presence determines which members are online. With one online
+member, new workflows use it. With two online members, choose one explicitly.
+With neither online, the group is unavailable. This does not manage VMs or
+change deployments. A Files or Git workspace opened through the group stays
+bound to the selected worker and its folder grant. Work already submitted
+keeps its worker through later changes to the group.
+
+Apply the definition, then list groups, resolve a member for a feature
+request, or preview a workflow by group name:
+
+```bash
+dockpipe environment apply --file ./prod.environment.yaml
+dockpipe remote group-list
+dockpipe remote group-resolve --group prod
+dockpipe remote submit --group prod --id review-prod --workflow-file ./config.yml --dry-run
+```
+
+When both workers are online, add `--group-member <node>`. Use the concrete
+worker fingerprint and generation from the preview with the expected bundle
+digest when submitting. A changed selection is refused before a job is
+created. Each worker still checks its existing workflow delivery permission
+before downloading or running the bundle.
 
 ## Resolver contract
 

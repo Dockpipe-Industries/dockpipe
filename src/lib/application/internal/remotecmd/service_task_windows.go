@@ -32,51 +32,51 @@ const maxWindowsTaskXML = 32 << 10
 
 var windowsTaskNamePattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
 
-func prepareWindowsWorkerTask(ctx context.Context, name string, arguments []string, fingerprint string) (string, error) {
+func prepareWindowsServiceTask(ctx context.Context, name string, arguments []string, fingerprint string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	owner, err := windowsWorkerTaskOwner()
+	owner, err := windowsServiceTaskOwner()
 	if err != nil {
 		return "", err
 	}
-	return buildWindowsWorkerTask(owner, name, arguments, fingerprint)
+	return buildWindowsServiceTask(owner, name, arguments, fingerprint)
 }
 
-func windowsWorkerTaskOwner() (string, error) {
-	sid, err := windowsWorkerTaskSID()
+func windowsServiceTaskOwner() (string, error) {
+	sid, err := windowsServiceTaskSID()
 	if err != nil {
 		return "", err
 	}
 	return sid.String(), nil
 }
 
-func windowsWorkerTaskSID() (*windows.SID, error) {
+func windowsServiceTaskSID() (*windows.SID, error) {
 	user, err := windows.GetCurrentProcessToken().GetTokenUser()
 	if err != nil {
-		return nil, fmt.Errorf("read Windows worker owner SID: %w", err)
+		return nil, fmt.Errorf("read Windows remote service owner SID: %w", err)
 	}
 	return user.User.Sid, nil
 }
 
-func buildWindowsWorkerTask(owner, name string, arguments []string, fingerprint string) (string, error) {
+func buildWindowsServiceTask(owner, name string, arguments []string, fingerprint string) (string, error) {
 	if !windowsTaskNamePattern.MatchString(name) {
-		return "", errors.New("invalid Windows worker task name")
+		return "", errors.New("invalid Windows remote service task name")
 	}
 	digest, err := hex.DecodeString(fingerprint)
 	if err != nil || len(digest) != 32 {
-		return "", errors.New("invalid Windows worker executable fingerprint")
+		return "", errors.New("invalid Windows remote service executable fingerprint")
 	}
 	if len(arguments) < 2 || !filepath.IsAbs(arguments[0]) {
-		return "", errors.New("Windows worker task requires an absolute executable and arguments")
+		return "", errors.New("Windows remote service task requires an absolute executable and arguments")
 	}
 
 	escaped := make([]string, len(arguments)-1)
 	for index, argument := range arguments {
 		// The scheduler expands these expressions in Exec actions. The reviewed
-		// worker invocation must receive the literal executable and state path.
+		// service invocation must receive the literal executable and state path.
 		if strings.Count(argument, "%") > 1 || strings.Contains(argument, "$(") || strings.ContainsAny(argument, "\x00\r\n") {
-			return "", errors.New("Windows worker task argument contains a scheduler substitution or control character")
+			return "", errors.New("Windows remote service task argument contains a scheduler substitution or control character")
 		}
 		if index > 0 {
 			escaped[index-1] = windows.EscapeArg(argument)
@@ -144,14 +144,14 @@ func buildWindowsWorkerTask(owner, name string, arguments []string, fingerprint 
 </Task>`, windowsTaskNamespace, hex.EncodeToString(digest), name, escape(owner), escape(owner),
 		escape(arguments[0]), escape(strings.Join(escaped, " ")))
 	if len(definition) > maxWindowsTaskXML {
-		return "", errors.New("Windows worker task definition exceeds size limit")
+		return "", errors.New("Windows remote service task definition exceeds size limit")
 	}
 	return definition, nil
 }
 
-func readWindowsWorkerTask(ctx context.Context, name, expected string) (exists bool, matches bool, err error) {
+func readWindowsServiceTask(ctx context.Context, name, expected string) (exists bool, matches bool, err error) {
 	if !windowsTaskNamePattern.MatchString(name) {
-		return false, false, errors.New("invalid Windows worker task name")
+		return false, false, errors.New("invalid Windows remote service task name")
 	}
 	response, err := runWindowsTaskScheduler(ctx, windowsTaskRequest{Action: "read", Name: name})
 	if err != nil || !response.Exists {
@@ -161,11 +161,11 @@ func readWindowsWorkerTask(ctx context.Context, name, expected string) (exists b
 	return true, matches, err
 }
 
-func activateWindowsWorkerTask(ctx context.Context, name, expected string, replace bool) error {
+func activateWindowsServiceTask(ctx context.Context, name, expected string, replace bool) error {
 	if !windowsTaskNamePattern.MatchString(name) {
-		return errors.New("invalid Windows worker task name")
+		return errors.New("invalid Windows remote service task name")
 	}
-	owner, err := windowsWorkerTaskOwner()
+	owner, err := windowsServiceTaskOwner()
 	if err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func activateWindowsWorkerTask(ctx context.Context, name, expected string, repla
 		return err
 	}
 	if definition[windowsTaskOwnerPath] != owner || definition["/Task/RegistrationInfo/URI"] != "\\"+name {
-		return errors.New("Windows worker task definition does not match its current owner or registration name")
+		return errors.New("Windows remote service task definition does not match its current owner or registration name")
 	}
 
 	current, err := runWindowsTaskScheduler(ctx, windowsTaskRequest{Action: "read", Name: name})
@@ -188,14 +188,14 @@ func activateWindowsWorkerTask(ctx context.Context, name, expected string, repla
 			return err
 		}
 		if currentDefinition[windowsTaskOwnerPath] != owner {
-			return errors.New("existing Windows worker task is not bound to the current owner SID")
+			return errors.New("existing Windows remote service task is not bound to the current owner SID")
 		}
-		matches, err = matchWindowsTaskDefinitions(currentDefinition, definition, windowsWorkerTaskAccount)
+		matches, err = matchWindowsTaskDefinitions(currentDefinition, definition, windowsServiceTaskAccount)
 		if err != nil {
 			return err
 		}
 		if !matches && !replace {
-			return errors.New("existing Windows worker task differs; use remote service --role worker --replace")
+			return errors.New("existing Windows remote service task differs; review it before replacement")
 		}
 	}
 	armRegistration := !matches || replace
@@ -211,7 +211,7 @@ func activateWindowsWorkerTask(ctx context.Context, name, expected string, repla
 			return err
 		}
 		if !current.Exists || !matches {
-			return errors.New("registered Windows worker task differs from its expected definition")
+			return errors.New("registered Windows remote service task differs from its expected definition")
 		}
 	}
 
@@ -228,14 +228,14 @@ func activateWindowsWorkerTask(ctx context.Context, name, expected string, repla
 		return err
 	}
 	if !started.Exists {
-		return errors.New("armed Windows worker task is missing")
+		return errors.New("armed Windows remote service task is missing")
 	}
 	matches, err = compareWindowsTask(started.XML, expected)
 	if err != nil {
 		return err
 	}
 	if !matches {
-		return errors.New("armed Windows worker task differs from its expected definition")
+		return errors.New("armed Windows remote service task differs from its expected definition")
 	}
 	return nil
 }
@@ -256,11 +256,11 @@ func compareWindowsTask(actual, expected string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return matchWindowsTaskDefinitions(found, want, windowsWorkerTaskAccount)
+	return matchWindowsTaskDefinitions(found, want, windowsServiceTaskAccount)
 }
 
-func windowsWorkerTaskAccount() (owner, qualifiedAccount string, err error) {
-	sid, err := windowsWorkerTaskSID()
+func windowsServiceTaskAccount() (owner, qualifiedAccount string, err error) {
+	sid, err := windowsServiceTaskSID()
 	if err != nil {
 		return "", "", err
 	}
@@ -304,7 +304,7 @@ func matchWindowsTaskDefinitions(found, want map[string]string, currentAccount f
 
 func windowsTaskSemantics(source string) (map[string]string, error) {
 	if len(source) == 0 || len(source) > maxWindowsTaskXML {
-		return nil, errors.New("invalid Windows worker task XML size")
+		return nil, errors.New("invalid Windows remote service task XML size")
 	}
 	decoder := xml.NewDecoder(strings.NewReader(strings.TrimPrefix(source, "\ufeff")))
 	// Task Scheduler returns a Unicode BSTR. Its XML declaration can retain
@@ -312,7 +312,7 @@ func windowsTaskSemantics(source string) (map[string]string, error) {
 	decoder.CharsetReader = windowsTaskXMLCharsetReader
 	var root windowsTaskElement
 	if err := decoder.Decode(&root); err != nil || root.XMLName != (xml.Name{Space: windowsTaskNamespace, Local: "Task"}) {
-		return nil, errors.New("invalid Windows worker task XML")
+		return nil, errors.New("invalid Windows remote service task XML")
 	}
 	for {
 		token, err := decoder.Token()
@@ -327,7 +327,7 @@ func windowsTaskSemantics(source string) (map[string]string, error) {
 				continue
 			}
 		}
-		return nil, errors.New("unexpected data after Windows worker task XML")
+		return nil, errors.New("unexpected data after Windows remote service task XML")
 	}
 
 	semantics := make(map[string]string)
@@ -342,7 +342,7 @@ func windowsTaskXMLCharsetReader(charset string, body io.Reader) (io.Reader, err
 	if strings.EqualFold(charset, "UTF-16") || strings.EqualFold(charset, "UTF-16LE") {
 		return body, nil
 	}
-	return nil, errors.New("unexpected Windows worker task XML encoding")
+	return nil, errors.New("unexpected Windows remote service task XML encoding")
 }
 
 // Optional values that the scheduler may insert or omit are compared using
@@ -376,11 +376,11 @@ var windowsTaskDefaults = map[string]string{
 func recordWindowsTaskElement(element windowsTaskElement, parent string, semantics map[string]string, seen map[string]bool) error {
 	key := parent + "/" + element.XMLName.Local
 	if element.XMLName.Space != windowsTaskNamespace || strings.Count(key, "/") > 12 {
-		return errors.New("Windows worker task has an unexpected namespace or element depth")
+		return errors.New("Windows remote service task has an unexpected namespace or element depth")
 	}
 	if seen[key] {
 		if key == "/Task/Principals/Principal" || key == windowsTaskOwnerPath {
-			return errors.New("Windows worker task has an ambiguous owner")
+			return errors.New("Windows remote service task has an ambiguous owner")
 		}
 		semantics[key+"#multiple"] = "true"
 		return nil
@@ -405,7 +405,7 @@ func recordWindowsTaskElement(element windowsTaskElement, parent string, semanti
 	case "/Task/Actions/Exec/Arguments":
 		arguments, err := windows.DecomposeCommandLine("dockpipe.exe " + value)
 		if err != nil {
-			return errors.New("invalid Windows worker task argument quoting")
+			return errors.New("invalid Windows remote service task argument quoting")
 		}
 		encoded, err := json.Marshal(arguments[1:])
 		if err != nil {
@@ -578,7 +578,7 @@ try {
                     Start-Sleep -Milliseconds 80
                 }
                 if ($task.State -in 2,4) {
-                    $reply = @{error = 'existing worker task did not stop for replacement'}
+                    $reply = @{error = 'existing task did not stop for replacement'}
                     break
                 }
             }

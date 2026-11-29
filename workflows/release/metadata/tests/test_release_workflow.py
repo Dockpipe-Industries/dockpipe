@@ -145,7 +145,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_artifact_verification_has_no_deployment_or_production_credentials(self):
         for name, job in self.jobs.items():
-            if name in ("publish", "publish-staging", "devto"):
+            if name in ("publish", "publish-staging", "devto", "sign-windows-msi"):
                 continue
             self.assertNotIn("environment", job, name)
             self.assertNotIn("secrets.", yaml.dump(job), name)
@@ -155,12 +155,13 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertNotIn("forgepipe_sdk_tag", self.workflow["on"]["workflow_dispatch"]["inputs"])
 
         assembly = self.jobs["assemble"]
-        self.assertEqual(assembly["needs"], ["meta", "build-unix", "build-msi", "build-flatpak"])
+        self.assertEqual(assembly["needs"], ["meta", "build-unix", "build-msi", "build-flatpak", "sign-windows-msi"])
         self.assertEqual(self.jobs["publish"]["needs"], ["meta", "assemble"])
         self.assertEqual(self.jobs["devto"]["needs"], ["meta", "publish"])
         self.assertIn("needs.build-unix.result == 'success'", assembly["if"])
         self.assertIn("needs.build-msi.result == 'success'", assembly["if"])
         self.assertIn("needs.build-msi.result == 'skipped'", assembly["if"])
+        self.assertIn("needs.sign-windows-msi.result == 'success'", assembly["if"])
         self.assertIn("needs.build-flatpak.result == 'success'", assembly["if"])
         self.assertEqual(self.jobs["build-flatpak"]["uses"], "./.github/workflows/flatpak.yml")
         flatpak = yaml.load((Path(__file__).resolve().parents[4] / '.github/workflows/flatpak.yml').read_text(), Loader=yaml.BaseLoader)
@@ -208,6 +209,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         ci = yaml.load((Path(__file__).resolve().parents[4] / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
         call = ci["jobs"]["staging-release"]
         self.assertEqual(call["needs"], ["test", "test-windows"])
+        self.assertEqual(call["permissions"]["id-token"], "write")
         self.assertNotIn("cockpit-native", ci["jobs"])
         compatibility = yaml.load(
             (Path(__file__).resolve().parents[4] / '.github/workflows/cockpit-sdk-compatibility.yml').read_text(),
@@ -282,6 +284,34 @@ class ReleaseWorkflowTests(unittest.TestCase):
         triggers = self.workflow["on"]
         self.assertEqual(triggers["push"]["branches"], ["master"])
         self.assertEqual(triggers["workflow_dispatch"]["inputs"]["dry_run"]["default"], "true")
+
+    def test_release_msi_is_signed_before_it_enters_the_release_artifact_set(self):
+        build_steps = self.jobs["build-msi"]["steps"]
+        collect = next(step for step in build_steps if step.get("name") == "Collect MSI")
+        unsigned = next(step for step in build_steps if step.get("name") == "Upload MSI for signing")
+        self.assertIn("needs.meta.outputs.dry_run == 'true'", collect["if"])
+        self.assertIn("needs.meta.outputs.dry_run == 'false'", unsigned["if"])
+        self.assertFalse(unsigned["with"]["name"].startswith("release-"))
+
+        signing = self.jobs["sign-windows-msi"]
+        self.assertEqual(signing["needs"], ["meta", "build-msi"])
+        self.assertEqual(signing["permissions"], {"id-token": "write"})
+        for branch in ("staging", "master"):
+            self.assertIn(f"github.ref == 'refs/heads/{branch}'", signing["if"])
+        for channel in ("staging", "production"):
+            self.assertIn(f"'windows-signing-{channel}'", signing["environment"])
+        self.assertIn("needs.meta.outputs.dry_run == 'false'", signing["if"])
+
+        download, login, sign, verify, upload = signing["steps"]
+        for step in (download, login, sign, upload):
+            self.assertRegex(step["uses"], r"@[a-f0-9]{40}$")
+        self.assertEqual(download["with"]["name"], unsigned["with"]["name"])
+        self.assertNotIn("client-secret", login["with"])
+        self.assertEqual(login["with"]["allow-no-subscriptions"], "true")
+        self.assertIn("signing-input", sign["with"]["files"])
+        self.assertIn("Get-AuthenticodeSignature", verify["run"])
+        self.assertIn("TimeStamperCertificate", verify["run"])
+        self.assertTrue(upload["with"]["name"].startswith("release-"))
 
     def test_runtime_release_does_not_fetch_optional_catalog_or_cockpit(self):
         steps = self.jobs["build-unix"]["steps"]

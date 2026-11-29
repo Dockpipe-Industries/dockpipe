@@ -27,6 +27,7 @@ type remoteInfo struct {
 	StateDirectory string          `json:"state_directory"`
 	Broker         *connectionInfo `json:"broker,omitempty"`
 	Worker         *workerInfo     `json:"worker,omitempty"`
+	ScopedEndpoint string          `json:"scoped_endpoint,omitempty"`
 }
 
 // describeRemote reads configuration only; it neither probes services nor emits
@@ -37,6 +38,17 @@ func describeRemote(root string) (remoteInfo, error) {
 		return remoteInfo{}, err
 	}
 	result := remoteInfo{StateDirectory: absoluteRoot}
+
+	var scoped scopedOperatorConfig
+	if err := remoteio.ReadPrivate(filepath.Join(root, "scoped-operator.json"), &scoped); err == nil {
+		if err := contract.Endpoint(scoped.Endpoint); err != nil {
+			return result, err
+		}
+		result.ScopedEndpoint = scoped.Endpoint
+	} else if !os.IsNotExist(err) {
+		return result, err
+	}
+
 	connection, err := readConnection(root)
 	if err != nil {
 		return result, err

@@ -341,6 +341,36 @@ selection. Choose the best qualified codec for the workload and compatible hardw
 NLV-1 is not automatically the default. Adaptive selection remains a later extension
 with bounded switching and visible fallback reasons.
 
+### Optional codec installation
+
+In Auto mode, connect immediately using an available codec that both endpoints
+support. After connecting, show a non-blocking tip in the app's Notifications
+when this device is missing a qualified codec that would improve the session and
+Dockpipe has a supported installation route for this operating system. Name the
+codec and explain the expected benefit, such as hardware decoding for lower CPU
+use. Keep the recommendation specific to the device and the session.
+
+The tip offers **Install codec** and a **Don't show this again** checkbox. The
+install button starts the download from the approved source and uses the normal
+OS confirmation if required. Show progress and the result in the app. Save the
+checkbox preference for that codec on this device. The codec remains available
+to install under **Settings → Remote Desktop → Codecs**, where the user can
+also turn the tips back on.
+
+Keep the active session on its negotiated codec while the download runs. Recheck
+local codec availability after installation and include a successfully installed
+codec in Auto negotiation on the next connection. A declined, failed, or canceled
+installation leaves the active fallback usable.
+
+The optional Linux amd64 viewer currently starts with a software lossless
+fallback. Updated macOS and Windows senders cap that path at 960×540 and 15 fps.
+The viewer installs Cisco OpenH264 directly into the current user's private data
+on request. The codec controls show the vendor notice and license and allow the
+user to disable or re-enable the installed binary. Older senders support H.264
+only and need the optional decoder until they are updated.
+
+### Codec and session benchmarks
+
 Maintain separate codec-only and transport/end-to-end benchmarks. Use repeatable
 inputs and comparable visual quality targets, recording exact versions, settings,
 hardware, acceleration, protocol, direct/relay route and network conditions. Include:

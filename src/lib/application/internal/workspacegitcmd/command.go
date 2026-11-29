@@ -8,13 +8,22 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
 	"dockpipe/src/lib/infrastructure"
+	"dockpipe/src/lib/infrastructure/hostedreview"
+	"dockpipe/src/lib/infrastructure/workspacegit"
 )
 
 func Run(args []string) error {
+	if len(args) > 0 && args[0] == "--hosted-review" {
+		return runHostedReview(args[1:], false)
+	}
+	if len(args) > 0 && args[0] == "--github-device-review" {
+		return runHostedReview(args[1:], true)
+	}
 	if len(args) != 2 || args[0] != "--request" {
 		return errors.New("usage: dockpipe git --request <project-action.json>")
 	}
@@ -62,4 +71,47 @@ func Run(args []string) error {
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(result)
+}
+
+func runHostedReview(args []string, signIn bool) error {
+	if signIn && len(args) != 3 {
+		return errors.New("usage: dockpipe git --github-device-review <GitHub repository URL> <pull request number> <GitHub App client ID>")
+	}
+	if !signIn && len(args) != 2 {
+		return errors.New("usage: dockpipe git --hosted-review <GitHub repository URL> <pull request number>")
+	}
+	number, err := strconv.Atoi(args[1])
+	if err != nil || number <= 0 {
+		return errors.New("enter a positive pull request number")
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	repository := workspacegit.HostedRepository{Provider: "github", WebURL: args[0]}
+	var review hostedreview.Review
+	if signIn {
+		flow, err := hostedreview.StartGitHubDeviceSignIn(ctx, args[2])
+		if err != nil {
+			return err
+		}
+		if err := json.NewEncoder(os.Stdout).Encode(map[string]string{
+			"event": "github-device-sign-in", "code": flow.UserCode(), "url": flow.VerificationURL(),
+		}); err != nil {
+			return err
+		}
+		token, err := flow.Wait(ctx)
+		if err != nil {
+			return err
+		}
+		review, err = hostedreview.ReadGitHubAuthenticated(ctx, repository, number, token)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(review)
+	}
+	review, err = hostedreview.ReadGitHub(ctx, repository, number)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(review)
 }

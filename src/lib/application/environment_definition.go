@@ -62,7 +62,10 @@ func readEnvironment(path string) (managedenvironment.Definition, error) {
 	if len(data) > maxEnvironmentDefinitionBytes {
 		return managedenvironment.Definition{}, errors.New("environment definition exceeds 64 KiB")
 	}
+	return decodeEnvironment(data)
+}
 
+func decodeEnvironment(data []byte) (managedenvironment.Definition, error) {
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 	var definition managedenvironment.Definition
@@ -87,6 +90,10 @@ func saveNewEnvironment(path string, definition managedenvironment.Definition) e
 		return err
 	}
 
+	return saveNewEnvironmentYAML(path, encoded.Bytes())
+}
+
+func saveNewEnvironmentYAML(path string, data []byte) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
@@ -95,7 +102,7 @@ func saveNewEnvironment(path string, definition managedenvironment.Definition) e
 	if statErr != nil {
 		return errors.Join(statErr, file.Close())
 	}
-	_, writeErr := encoded.WriteTo(file)
+	_, writeErr := file.Write(data)
 	if err := errors.Join(writeErr, file.Close()); err != nil {
 		if current, statErr := os.Lstat(path); statErr == nil && os.SameFile(identity, current) {
 			return errors.Join(err, os.Remove(path))

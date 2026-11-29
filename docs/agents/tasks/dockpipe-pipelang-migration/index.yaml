@@ -1,0 +1,38 @@
+schema: 1
+id: TASK-060
+topic: Full Dockpipe migration to PipeLang
+entrypoint: overview.md
+
+dispatch:
+  readiness: deferred
+  ownership: unclaimed
+
+routes:
+  orientation:
+    read: [overview.md]
+  architecture:
+    read: [overview.md, core-and-cli.md, ../open-federated-application-network/overview.md, ../pipelang-reactive-application-language/overview.md]
+  core_and_cli:
+    read: [overview.md, core-and-cli.md]
+  workspace_apps:
+    read: [module-plan.md, workspace-apps.md]
+  runtime_apps:
+    read: [module-plan.md, runtime-apps.md]
+  desktop_and_delivery:
+    read: [module-plan.md, desktop-and-delivery.md]
+  defect_triage:
+    read: [module-plan.md, ../remote-node-onboarding/staging-desktop-triage.md]
+
+documents:
+  - path: overview.md
+    role: full product migration program, feature and story drafts, quality gates, and local issue structure
+  - path: core-and-cli.md
+    role: CLI, engine, runtime, broker, worker, packaging, SDK, and platform port stories
+  - path: module-plan.md
+    role: public service boundaries, module coverage, rollout order, and staging defect dispositions
+  - path: workspace-apps.md
+    role: Git, Files, language tools, dashboards, and workspace graph stories
+  - path: runtime-apps.md
+    role: Environments, remote access, workflow, browser, terminal, desktop, container, and monitoring stories
+  - path: desktop-and-delivery.md
+    role: application host, notifications, settings, packages, host SDK, and qualification stories

@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 
+	"dockpipe/src/lib/infrastructure/osauth"
 	"dockpipe/src/lib/infrastructure/packageplatform"
 	"dockpipe/src/lib/infrastructure/process"
 )
@@ -28,7 +29,9 @@ type serviceDefinition struct {
 }
 
 type serviceInfo struct {
-	State string `json:"state"`
+	State   string `json:"state"`
+	Manager string `json:"manager,omitempty"`
+	Status  string `json:"status,omitempty"`
 }
 
 func prepareService(ctx context.Context, root, role string) (serviceDefinition, error) {
@@ -97,18 +100,29 @@ func prepareService(ctx context.Context, root, role string) (serviceDefinition, 
 		}
 		content = "# Dockpipe executable sha256: " + fingerprint + "\n" + content
 	case "windows":
-		if role != "worker" {
-			return serviceDefinition{}, errors.New("remote broker services currently support Linux and macOS")
+		if role == "broker" {
+			platform, err := osauth.New()
+			if err != nil {
+				return serviceDefinition{}, err
+			}
+			if _, err := platform.SecurityDirectory(); err != nil {
+				return serviceDefinition{}, err
+			}
 		}
-		workerHost := filepath.Join(filepath.Dir(executable), "dockpipe-worker.exe")
-		hostFingerprint, err := executableFingerprint(workerHost)
+
+		backgroundHost := filepath.Join(filepath.Dir(executable), "dockpipe-worker.exe")
+		hostFingerprint, err := executableFingerprint(backgroundHost)
 		if err != nil {
-			return serviceDefinition{}, fmt.Errorf("the Windows background worker executable is unavailable; install the complete Dockpipe package: %w", err)
+			return serviceDefinition{}, fmt.Errorf("the Windows background service executable is unavailable; install the complete Dockpipe package: %w", err)
 		}
 
 		fingerprint = fmt.Sprintf("%x", sha256.Sum256([]byte(fingerprint+hostFingerprint)))
-		arguments = []string{workerHost, "--cli", executable, "--state", root}
-		content, err = prepareWindowsWorkerTask(ctx, name, arguments, fingerprint)
+		arguments = []string{backgroundHost, "--cli", executable, "--state", root}
+		if role == "broker" {
+			arguments = append(arguments, "--role", "broker")
+		}
+
+		content, err = prepareWindowsServiceTask(ctx, name, arguments, fingerprint)
 		if err != nil {
 			return serviceDefinition{}, err
 		}
@@ -153,6 +167,16 @@ func executableFingerprint(path string) (string, error) {
 }
 
 func describeService(root, role string) *serviceInfo {
+	if role == "worker" {
+		boot, err := describeBootWorkerService(root)
+		if err != nil {
+			return &serviceInfo{State: "unavailable"}
+		}
+		if boot != nil {
+			return boot
+		}
+	}
+
 	definition, err := prepareService(context.Background(), root, role)
 	if err != nil {
 		return &serviceInfo{State: "unavailable"}
@@ -171,7 +195,7 @@ func describeService(root, role string) *serviceInfo {
 
 func inspectServiceDefinition(definition serviceDefinition) *serviceInfo {
 	if definition.manager == "task-scheduler" {
-		exists, matches, err := readWindowsWorkerTask(context.Background(), definition.name, definition.content)
+		exists, matches, err := readWindowsServiceTask(context.Background(), definition.name, definition.content)
 		switch {
 		case err != nil:
 			return &serviceInfo{State: "unavailable"}

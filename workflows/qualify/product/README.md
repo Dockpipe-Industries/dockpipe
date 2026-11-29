@@ -34,6 +34,18 @@ than a green full-product result.
 
 ## Run
 
+For a manual Linux or macOS desktop check, launch a built candidate with a
+private, reusable test slot. Use the same slot when launching its replacement.
+The test launcher closes the earlier app it owns and labels the new window.
+Set the candidate's CLI and isolated application profile in the environment
+before launching it.
+
+```bash
+python3 workflows/qualify/product/assets/scripts/test-launcher.py \
+  --slot /absolute/path/to/private-test-slot --label "Network sign-in" \
+  /absolute/path/to/dockpipe-launcher
+```
+
 Select an absolute Dockpipe executable and a private plan conforming to
 [DRIVER.md](DRIVER.md). Each target pins the installed product artifact. Each
 driver pins its entrypoint and imported helper files; platform configuration

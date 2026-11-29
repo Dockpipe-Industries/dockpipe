@@ -251,6 +251,20 @@ tasks:
     readiness: active
     ownership: claimed
 
+- id: TASK-059
+  topic: Pipe Network Protocol (PNP)
+  path: docs/agents/tasks/open-federated-application-network/index.yaml
+  dispatch:
+    readiness: deferred
+    ownership: unclaimed
+
+- id: TASK-060
+  topic: Full Dockpipe migration to PipeLang
+  path: docs/agents/tasks/dockpipe-pipelang-migration/index.yaml
+  dispatch:
+    readiness: deferred
+    ownership: unclaimed
+
 maintenance:
 - Keep tasks open-only and core-owned; external_backlogs route independent owners without claiming their
   work.
