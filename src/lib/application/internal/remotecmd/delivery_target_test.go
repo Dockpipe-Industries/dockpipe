@@ -24,3 +24,18 @@ func TestCapturedDeliveryFlagsFailBeforeStateOrSourceAccess(t *testing.T) {
 		}
 	}
 }
+
+func TestConnectionGroupFlagsRequireWorkflowAndReviewedTarget(t *testing.T) {
+	for _, arguments := range [][]string{
+		{"nodes", "--group", "prod"},
+		{"submit", "--profile", "profile", "--group", "prod"},
+		{"submit", "--group-member", "green", "--workflow-file", "missing.yml"},
+		{"submit", "--group", "prod", "--node", "green", "--workflow-file", "missing.yml"},
+		{"submit", "--group", "prod", "--workflow-file", "missing.yml", "--expected-digest", strings.Repeat("c", 64)},
+	} {
+		err := Run(arguments, nil)
+		if err == nil || !strings.Contains(err.Error(), "group") {
+			t.Fatalf("invalid group selection reached delivery: %v %v", arguments, err)
+		}
+	}
+}

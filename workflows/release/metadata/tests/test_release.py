@@ -85,6 +85,32 @@ class ReleaseTests(unittest.TestCase):
             artifacts_module.stage_store(store, self.root / "bad-payload")
         self.assertFalse((self.root / "bad-payload").exists())
 
+    @unittest.skipUnless(os.name == "posix", "Tests POSIX staging recovery")
+    def test_stage_store_recovers_only_its_interrupted_transaction(self):
+        store = self.root / "store"
+        self.store(store)
+        destination = self.root / "staged"
+        scope = hashlib.sha256(os.fsencode(destination.name)).hexdigest()[:24]
+        prefix = f".dockpipe-release-stage-{scope}-"
+        abandoned = self.root / f"{prefix}abandoned"
+        abandoned.mkdir(mode=0o700)
+        (abandoned / "owner").write_bytes(artifacts_module.release_staging_owner(abandoned, scope))
+        (abandoned / "partial.tar.gz").write_bytes(b"partial archive")
+        unrelated = self.root / f"{prefix}foreign"
+        unrelated.mkdir(mode=0o700)
+        (unrelated / "owner").write_bytes(b"different owner")
+        destination.mkdir()
+        with self.assertRaises(FileExistsError):
+            artifacts_module.stage_store(store, destination)
+        self.assertEqual(list(destination.iterdir()), [])
+        self.assertFalse(abandoned.exists())
+        self.assertEqual((unrelated / "owner").read_bytes(), b"different owner")
+        destination.rmdir()
+
+        artifacts_module.stage_store(store, destination)
+        self.assertEqual((destination / "packages/workflows/workflow.tar.gz").read_bytes(), b"workflow")
+        self.assertEqual(list(self.root.glob(f"{prefix}*")), [unrelated])
+
     def test_store_accepts_no_core_and_empty_optional_inventory(self):
         store = self.root / "optional-store"
         store.mkdir()

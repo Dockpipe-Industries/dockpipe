@@ -99,6 +99,7 @@ set(DOCKPIPE_APP_SOURCES
     src/observability/presentation/ResourceLinkItem.cpp
     src/environments/infrastructure/EnvironmentDefinitionsClient.cpp
     src/environments/presentation/EnvironmentsPage.cpp
+    src/environments/presentation/AccessMatrixDialog.cpp
     src/execution/presentation/ContextRowWidget.cpp
     src/execution/presentation/EditContextDialog.cpp
     src/shell/infrastructure/SetupTerminal.cpp
@@ -110,7 +111,6 @@ set(DOCKPIPE_APP_SOURCES
     src/remote/presentation/RemoteDesktopSettingsDialog.cpp
     src/remote/presentation/RemoteDesktopRecoveryDialog.cpp
     src/remote/presentation/RemoteSecurityWidget.cpp
-    src/remote/presentation/HardwareKeyDialog.cpp
     src/execution/presentation/RemoteRunDialog.cpp
     src/execution/presentation/ActivityWidget.cpp
     src/observability/presentation/ExecutionExplorer.cpp
@@ -296,6 +296,8 @@ if(BUILD_TESTING)
     target_link_libraries(project-git-test PRIVATE Qt6::Widgets)
     add_test(NAME project-git COMMAND project-git-test)
     set_tests_properties(project-git PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45 SKIP_RETURN_CODE 77)
+    add_test(NAME project-git-responsive COMMAND project-git-test --responsive)
+    set_tests_properties(project-git-responsive PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45 SKIP_RETURN_CODE 77)
 endif()
 
 if(BUILD_TESTING)
@@ -388,6 +390,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 
 set(DOCKPIPE_UI_SOURCES
+    src/remote/presentation/HardwareKeyDialog.cpp
+    src/remote/presentation/RemoteSignInDialogs.cpp
     src/remote/presentation/RemoteDesktopWidget.cpp
     src/remote/presentation/RemoteDesktopSettingsDialog.cpp
     src/remote/presentation/RemoteDesktopRecoveryDialog.cpp
@@ -409,7 +413,8 @@ set(DOCKPIPE_UI_SOURCES
     src/execution/infrastructure/SessionManager.cpp
     src/workspace-graph/infrastructure/WorkspaceGraphPage.cpp src/workspace-graph/infrastructure/WorkspaceGraphReader.cpp src/workspace-graph/presentation/WorkspaceGraphNode.cpp
     src/workspace-graph/presentation/WorkspaceGraphView.cpp src/workspace-graph/presentation/WorkspaceGraphWidget.cpp src/workspace-graph/presentation/WorkspaceGraphLayout.cpp
-    src/git/presentation/GitCommitQueueModel.cpp src/git/presentation/GitCommitGraphDelegate.cpp src/git/presentation/GitDiffWidget.cpp src/git/presentation/GitCommitPreviewDialog.cpp src/git/presentation/GitHistoryWidget.cpp src/git/presentation/GitRepositoryWidget.cpp src/git/presentation/GitConflictWidget.cpp
+    src/git/presentation/GitCommitQueueModel.cpp src/git/presentation/GitCommitGraphDelegate.cpp src/git/presentation/GitDiffWidget.cpp src/git/presentation/GitCommitPreviewDialog.cpp src/git/presentation/GitHistoryWidget.cpp src/git/presentation/GitRepositoryWidget.cpp src/git/presentation/HostedReviewDialog.cpp src/git/presentation/GitConflictWidget.cpp
+    resources/hosted-review/hosted-review.qrc
     src/shared-ui/presentation/LauncherStatusBar.cpp
     src/git/infrastructure/RemoteGitContext.cpp
     src/git/infrastructure/ProjectGitClient.cpp src/remote/infrastructure/RemoteCommand.cpp
@@ -441,7 +446,7 @@ target_include_directories(dockpipe-launcher-ui PUBLIC
     "$<INSTALL_INTERFACE:include/dockpipe-launcher>"
     "$<INSTALL_INTERFACE:include>"
     "$<INSTALL_INTERFACE:include/dockpipe-launcher/syntax>")
-target_link_libraries(dockpipe-launcher-ui PUBLIC Qt6::Widgets Qt6::Network SpatialWeb::Browser PRIVATE dockpipe-syntax Qt6::Concurrent Qt6::OpenGLWidgets Qt6::QuickWidgets)
+target_link_libraries(dockpipe-launcher-ui PUBLIC Qt6::Widgets Qt6::Network SpatialWeb::Browser PRIVATE dockpipe-syntax Qt6::Concurrent Qt6::OpenGLWidgets Qt6::QuickWidgets Qt6::WebEngineWidgets)
 if(WIN32)
     target_link_libraries(dockpipe-launcher-ui PRIVATE user32 gdi32 advapi32 shell32 ole32)
 elseif(APPLE)
@@ -563,6 +568,7 @@ if(BUILD_TESTING)
     add_executable(environments-page-test tests/EnvironmentsPageTest.cpp
         src/environments/infrastructure/EnvironmentDefinitionsClient.cpp
         src/environments/presentation/EnvironmentsPage.cpp
+        src/environments/presentation/AccessMatrixDialog.cpp
         src/observability/presentation/ResourceCanvas.cpp src/observability/presentation/ResourceLinkItem.cpp)
     target_link_libraries(environments-page-test PRIVATE dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
     add_test(NAME environments-page COMMAND environments-page-test)

@@ -45,11 +45,43 @@ type windowsPlatform struct {
 
 func New() (Platform, error) { return &windowsPlatform{}, nil }
 
-func (*windowsPlatform) Authenticate(ctx context.Context, _ int) error {
+func (*windowsPlatform) Authenticate(ctx context.Context, peerPID int) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return errors.New("OS-authenticated remote unlock is unavailable on Windows")
+
+	if err := requireWindowsUnlockSession(peerPID); err != nil {
+		return err
+	}
+
+	if err := requestWindowsHello(ctx); err != nil {
+		return err
+	}
+
+	if err := requireWindowsUnlockSession(peerPID); err != nil {
+		return err
+	}
+
+	return ctx.Err()
+}
+
+func requireWindowsUnlockSession(peerPID int) error {
+	if peerPID <= 0 || uint64(peerPID) > math.MaxUint32 {
+		return errors.New("Windows Hello requires a verified local process")
+	}
+
+	var peerSession uint32
+	if windows.ProcessIdToSessionId(uint32(peerPID), &peerSession) != nil ||
+		peerSession == 0 || peerSession == math.MaxUint32 || peerSession != windows.WTSGetActiveConsoleSessionId() {
+		return errors.New("Windows Hello requires the requesting app to be on the active Windows desktop")
+	}
+
+	locked, known := windowsConsoleLock()
+	if locked || !known {
+		return errors.New("Unlock the Windows desktop and try remote access again")
+	}
+
+	return nil
 }
 
 func (*windowsPlatform) SecurityDirectory() (string, error) { return securityDirectory() }

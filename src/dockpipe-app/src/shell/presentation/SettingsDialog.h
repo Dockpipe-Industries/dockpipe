@@ -10,6 +10,8 @@ class QCheckBox;
 class QTabWidget;
 class RemoteSecurityWidget;
 class QComboBox;
+class QBoxLayout;
+class QFormLayout;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -21,6 +23,9 @@ public:
     void showSecurityPage();
     void accept() override;
     void reject() override;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     void browseRepoRoot();
@@ -46,6 +51,10 @@ private:
     QCheckBox *m_voiceCommands = nullptr;
     QCheckBox *m_hardwareAcceleration = nullptr;
     QTabWidget *m_tabs = nullptr;
+    QComboBox *m_sectionPicker = nullptr;
+    QFormLayout *m_themeForm = nullptr;
+    QFormLayout *m_pathsForm = nullptr;
+    QBoxLayout *m_remotePresets = nullptr;
     RemoteSecurityWidget *m_remoteSecurity = nullptr;
     QComboBox *m_themeMode = nullptr;
     QComboBox *m_language = nullptr;

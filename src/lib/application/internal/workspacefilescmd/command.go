@@ -46,16 +46,35 @@ func Run(arguments []string) error {
 		}
 		input = file
 	}
-	stopReadCancellation := context.AfterFunc(ctx, func() { _ = input.Close() })
-	defer stopReadCancellation()
 	return handle(ctx, input, os.Stdout)
+}
+
+// A CLI request has exactly one bounded reader. Return on cancellation even
+// when its stdin producer keeps a blocking pipe open. No request is admitted
+// until the complete byte stream has been read.
+func readRequest(ctx context.Context, input io.Reader) ([]byte, error) {
+	type result struct {
+		data []byte
+		err  error
+	}
+	finished := make(chan result, 1)
+	go func() {
+		data, err := io.ReadAll(io.LimitReader(input, maxRequestBytes+1))
+		finished <- result{data: data, err: err}
+	}()
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case loaded := <-finished:
+		return loaded.data, loaded.err
+	}
 }
 
 func handle(ctx context.Context, input io.Reader, output io.Writer) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	data, err := io.ReadAll(io.LimitReader(input, maxRequestBytes+1))
+	data, err := readRequest(ctx, input)
 	if err := ctx.Err(); err != nil {
 		return err
 	}

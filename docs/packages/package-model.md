@@ -780,12 +780,12 @@ as `auto` in the optional `codec` preference on the next display launch. The
 host sends this preference only after a report from the same endpoint and
 provider. The provider revalidates it against current capabilities at launch.
 
-For workflow-based installation, the installed resolver must declare a
+A recommendation is actionable only when its installed resolver declares a
 surface action named `install-codec-<id>` with a workflow. The provider checks
 local readiness and operating system support before recommending that action.
 The displayed tip never supplies a URL, executable, or workflow identifier.
-Installation runs through the package surface and leaves the active media
-session on its negotiated codec.
+Installation uses the existing package-surface workflow flow and leaves the
+active media session running on its negotiated codec.
 
 An already loaded native display can also report `native_codec_settings: true`
 and mark a recommendation with `native_install: true`. These flags enable the

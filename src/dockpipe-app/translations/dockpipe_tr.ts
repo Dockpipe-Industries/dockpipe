@@ -7208,6 +7208,14 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>Bu iş akışı için paylaşılan makineyi kullanın veya bir çalışan seçin.</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>Tarayıcı açılıyor…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>Uzaktan erişimin kilidini aç…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9375,6 +9383,10 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>Gerekli yerel kilitleme yetenekleri kullanılamıyor; kilit açma reddedilecek.</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>Eşleştirilmiş bir bilgisayar görev almaya devam edebilir. Uzak erişimi bağlantıları yöneten bilgisayardan yönetin.</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10264,16 +10276,6 @@ Eylem: %5
         <translation>Güvenlik ilkesini kaydet</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>Kilidi açma tamamlanmadı. %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>Uzaktan erişim kilitlenemedi. %1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe uzaktan erişim güvenlik durumunu okuyamadı.</translation>
@@ -10336,8 +10338,8 @@ Eylem: %5
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>Boşta kalma kilidi: yerel boşta algılama kullanılamıyor; ihtiyatlı süre sınırı uygulanıyor.</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>Uzak erişim, kilidi açtıktan %1 saniye sonra yeniden kilitlenir.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10369,19 +10371,32 @@ Eylem: %5
         <translation>Uyku kilidi</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>Uzaktan erişim kilitli; bu ana bilgisayarda güvenlik denetimleri kullanılamıyor.</translation>
+        <source>Lock after unlock</source>
+        <translation>Kilidi açtıktan sonra kilitle</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>Bu ana bilgisayarda uzaktan erişim güvenliği kullanılamıyor.</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Windows Hello ile kilidi aç…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe paylaşılan uzaktan erişim ilkesini güncelleyemedi. %1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>Bu bilgisayarda uzak erişim kontrolleri kullanılamıyor. Bu bilgisayar görev alıyorsa uzak erişim ayarlarını bağlantıları yöneten bilgisayardan değiştirin.</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe uzak erişim ilkesini güncelleyemedi.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>Uzak erişim kilitlenemedi. Yeniden denemeden önce ayrıntıları inceleyin.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>Uzak erişimin kilidi açılamadı. Yeniden denemeden önce ayrıntıları inceleyin.</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>Teknik ayrıntılar</translation>
     </message>
 </context>
 <context>
@@ -10838,8 +10853,8 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>Bağlayacağınız bilgisayarda gösterilen adresi girin.</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>Bu bilgisayarı onaylayacak kişinin verdiği aracı adresini girin.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11556,6 +11571,34 @@ Bu makine artık kullanılabilir envanterde değil.</translation>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>Arka plan çalışanının başlatılması istendi. Bu bilgisayarı yönetici bilgisayarınızdaki Çalıştırılacak yer bölümünde kontrol edin.</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>Mevcut bir aracının adresini kullanarak bu bilgisayarı eşleştirin.</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>Dockpipe Cloud üzerinden eşleştirme planlanıyor.</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>Barındırılan bir aracıya bağlan</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Gelişmiş</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>Bu bilgisayarda bir aracı barındırın veya eşleştirme anahtarlarını yönetin.</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>Aracı barındır…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← Bağlantı kurulumu</translation>
     </message>
 </context>
 <context>

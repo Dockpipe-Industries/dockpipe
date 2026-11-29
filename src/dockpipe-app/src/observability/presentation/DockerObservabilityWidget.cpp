@@ -4,6 +4,7 @@
 #include "DockpipeChoices.h"
 #include "CanvasIcons.h"
 #include "DockerResourceInspector.h"
+#include "ResponsiveWidth.h"
 #include "SetupTerminal.h"
 #include <QDialog>
 #include <QButtonGroup>
@@ -18,6 +19,7 @@
 #include <QMessageBox>
 
 #include <QHeaderView>
+#include <QGridLayout>
 #include <QElapsedTimer>
 #include <QHBoxLayout>
 #include <QJsonArray>
@@ -31,11 +33,13 @@
 #include <QRegularExpression>
 #include <QPushButton>
 #include <QScrollBar>
+#include <QScroller>
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStyle>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTableWidgetItem>
@@ -343,22 +347,24 @@ void DockerObservabilityWidget::buildUi()
     inspectorLayout->setContentsMargins(0, 0, 0, 0);
     inspectorLayout->addWidget(m_inspector);
     m_canvas = new ResourceCanvas("docker", tr("Containers"),
-        tr("Solid arrows: declared dependencies · Dashed lines: network or storage attachments"), m_canvasInspectorHost, this, false);
+        tr("Solid arrows: declared dependencies · Dashed lines: network or storage attachments"), m_canvasInspectorHost, this);
     m_canvas->setDetailsLabel(tr("Inspector"));
     m_canvas->addKindFilter("container", tr("Containers"));
     m_canvas->addKindFilter("network", tr("Networks"));
     m_canvas->addKindFilter("volume", tr("Volumes"));
     m_canvas->addInactiveFilter();
     m_canvas->addDependencyFilter();
+    m_canvas->setResponsiveControls(true);
     auto *canvasLayout = new QVBoxLayout(this);
     canvasLayout->setContentsMargins(0, 0, 0, 0);
-    auto *machineBar = new QHBoxLayout;
+    auto *machineBar = new QGridLayout;
+    m_machineBar = machineBar;
     machineBar->setContentsMargins(20, 12, 20, 4);
     m_machine = new MonitoringMachineSelector;
     m_machineLabel = new QLabel(tr("Machine"));
-    machineBar->addWidget(m_machineLabel);
-    machineBar->addWidget(m_machine);
-    machineBar->addStretch();
+    machineBar->addWidget(m_machineLabel, 0, 0);
+    machineBar->addWidget(m_machine, 0, 1);
+    machineBar->setColumnStretch(2, 1);
     auto *viewButtons = new QButtonGroup(this);
     auto *dashboardButton = new QPushButton(tr("List"));
     dashboardButton->setObjectName("dockerDashboardView");
@@ -371,6 +377,7 @@ void DockerObservabilityWidget::buildUi()
     viewButtons->addButton(dashboardButton);
     viewButtons->addButton(canvasButton);
     auto *viewSwitcher = new QFrame;
+    m_viewSwitcher = viewSwitcher;
     viewSwitcher->setObjectName("dockerViewSwitcher");
     auto *viewLayout = new QHBoxLayout(viewSwitcher);
     viewLayout->setContentsMargins(3, 3, 3, 3);
@@ -379,8 +386,11 @@ void DockerObservabilityWidget::buildUi()
     dashboardButton->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::List));
     viewLayout->addWidget(canvasButton);
     viewLayout->addWidget(dashboardButton);
-    machineBar->addWidget(viewSwitcher);
-    canvasLayout->addLayout(machineBar);
+    machineBar->addWidget(viewSwitcher, 0, 3);
+    auto *machineHost = new QWidget;
+    machineHost->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    machineHost->setLayout(machineBar);
+    canvasLayout->addWidget(machineHost);
     connect(m_machine, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
         if (m_featureTarget.isEmpty())
             changeMachine();
@@ -392,6 +402,8 @@ void DockerObservabilityWidget::buildUi()
     dashboardScroll->setFrameShape(QFrame::NoFrame);
     dashboardScroll->setWidgetResizable(true);
     dashboardScroll->setWidget(m_dashboard);
+    dashboardScroll->setObjectName("dockerDashboardScroll");
+    QScroller::grabGesture(dashboardScroll->viewport(), QScroller::TouchGesture);
     m_dashboardScroll = dashboardScroll;
     m_views->addWidget(dashboardScroll);
     canvasLayout->addWidget(m_views);
@@ -453,10 +465,15 @@ void DockerObservabilityWidget::buildUi()
         }
     });
     connect(m_inspector, &DockerResourceInspector::inventoryRequested, this, [this]() {
-        if (m_dashboardView)
+        if (m_dashboardView) {
             m_tabs->setFocus();
-        else
+        } else {
+            if (m_compact)
+                m_inventory->resize(qMax(1, width() - 24), qMax(1, height() - 48));
+            else
+                m_inventory->resize(900, 560);
             m_inventory->show();
+        }
     });
     connect(m_inspector, &DockerResourceInspector::startRequested, this, &DockerObservabilityWidget::onStartSelectedContainer);
     connect(m_inspector, &DockerResourceInspector::stopRequested, this, &DockerObservabilityWidget::onStopSelectedContainer);
@@ -472,6 +489,7 @@ QWidget *DockerObservabilityWidget::buildListDashboard()
     layout->setSpacing(20);
 
     auto *header = new QHBoxLayout;
+    m_dashboardHeader = header;
     auto *titles = new QVBoxLayout;
     titles->setSpacing(4);
     auto *heading = new QLabel(tr("Containers"));
@@ -479,6 +497,7 @@ QWidget *DockerObservabilityWidget::buildListDashboard()
     titles->addWidget(heading);
     auto *description = new QLabel(tr("Manage containers, networks, and persistent storage."));
     description->setObjectName("dockerPageDescription");
+    description->setWordWrap(true);
     titles->addWidget(description);
     header->addLayout(titles, 1);
     m_listMonitoringHost = new QWidget;
@@ -487,9 +506,10 @@ QWidget *DockerObservabilityWidget::buildListDashboard()
     header->addWidget(m_listMonitoringHost);
     layout->addLayout(header);
 
-    auto *summary = new QHBoxLayout;
+    auto *summary = new QGridLayout;
+    m_summary = summary;
     summary->setSpacing(12);
-    const auto addMetric = [summary](const QString &title, const QString &caption, QLabel *&value) {
+    const auto addMetric = [this, summary](const QString &title, const QString &caption, QLabel *&value) {
         auto *card = new QFrame;
         card->setObjectName("dockerSummaryCard");
         auto *cardLayout = new QVBoxLayout(card);
@@ -503,8 +523,12 @@ QWidget *DockerObservabilityWidget::buildListDashboard()
         cardLayout->addWidget(value);
         auto *hint = new QLabel(caption);
         hint->setObjectName("dockerMetricCaption");
+        hint->setWordWrap(true);
         cardLayout->addWidget(hint);
-        summary->addWidget(card, 1);
+        const int column = m_summaryCards.size();
+        m_summaryCards.append(card);
+        summary->addWidget(card, 0, column);
+        summary->setColumnStretch(column, 1);
     };
     addMetric(tr("Containers"), tr("Across all states"), m_containerCount);
     addMetric(tr("Running"), tr("Currently active"), m_runningCount);
@@ -523,6 +547,7 @@ QWidget *DockerObservabilityWidget::buildListDashboard()
     inventoryLayout->setContentsMargins(16, 16, 16, 12);
     inventoryLayout->setSpacing(16);
     auto *toolbar = new QHBoxLayout;
+    m_inventoryToolbar = toolbar;
     toolbar->setSpacing(12);
     m_search = new QLineEdit;
     m_search->setObjectName("dockerContainerSearch");
@@ -566,8 +591,42 @@ QWidget *DockerObservabilityWidget::buildListDashboard()
 void DockerObservabilityWidget::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
+    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    if (compact != m_compact)
+        updateCompactLayout(compact);
     if (m_dashboardView)
         updateDashboardLayout();
+}
+
+void DockerObservabilityWidget::updateCompactLayout(bool compact)
+{
+    m_compact = compact;
+    const int target = compact ? dockpipe::ui::touchTarget : 0;
+    const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    m_machineBar->addWidget(m_viewSwitcher, compact ? 1 : 0, compact ? 0 : 3, 1, compact ? 4 : 1);
+    m_viewSwitcher->setSizePolicy(compact ? QSizePolicy::Expanding : QSizePolicy::Preferred, QSizePolicy::Preferred);
+    for (auto *button : m_viewSwitcher->findChildren<QPushButton *>())
+        button->setMinimumHeight(target);
+    for (auto *field : QList<QWidget *>{m_machine, m_search, m_stateFilter, m_tabs->tabBar()})
+        field->setMinimumHeight(target);
+    m_tabs->tabBar()->setStyleSheet(compact
+        ? QStringLiteral("QTabBar::tab { min-height: %1px; }").arg(target) : QString());
+    m_dashboardHeader->setDirection(direction);
+    m_inventoryToolbar->setDirection(direction);
+    const int columns = compact ? 2 : 4;
+    for (int index = 0; index < m_summaryCards.size(); ++index) {
+        m_summary->addWidget(m_summaryCards.at(index), index / columns, index % columns);
+        m_summary->setColumnStretch(index, index < columns ? 1 : 0);
+    }
+    m_inspector->setCompactPresentation(compact);
+    for (auto *table : {m_containers, m_networks, m_volumes}) {
+        const bool containers = table == m_containers;
+        table->horizontalHeader()->setStretchLastSection(!containers && !compact);
+        table->horizontalHeader()->setSectionResizeMode(0, compact ? QHeaderView::Stretch
+            : (containers ? QHeaderView::Interactive : QHeaderView::ResizeToContents));
+        for (int column = 2; column < table->columnCount(); ++column)
+            table->setColumnHidden(column, compact);
+    }
 }
 
 void DockerObservabilityWidget::updateDashboardLayout()
@@ -706,9 +765,9 @@ void DockerObservabilityWidget::updateInspector()
         selection.status = tr("Container · %1").arg(table->item(row, 1)->data(Qt::ToolTipRole).toString());
     }
     if (isRemoteTarget())
-        selection.canExec = selection.canExec && m_featureCatalog.value("docker_exec").toBool()
+        selection.canExec = selection.canExec && RemoteFeatureClient::canOpenContainerTerminal(m_featureCatalog, selectedContainerId())
             && !m_featureCatalog.value("terminal_epoch").toString().isEmpty();
-    if (!canControlTarget()) {
+    if (!canControlTarget(selectedContainerId())) {
         selection.canStart = false;
         selection.canStop = false;
     }
@@ -783,7 +842,7 @@ void DockerObservabilityWidget::openExec(const QString &shell)
     if (state != "running" && state != "healthy" && state != "unhealthy")
         return;
     if (isRemoteTarget()) {
-        if (m_featureCatalog.value("docker_exec").toBool()
+        if (RemoteFeatureClient::canOpenContainerTerminal(m_featureCatalog, selectedContainerId())
             && m_featureCatalog.value("target").toObject() == m_featureTarget
             && !m_featureCatalog.value("terminal_epoch").toString().isEmpty())
             emit remoteExecRequested(m_featureCatalog, selectedContainerId(), shell);
@@ -1642,7 +1701,7 @@ void DockerObservabilityWidget::onContainersContextMenuRequested(const QPoint &p
     startAction->setEnabled(state == QStringLiteral("exited") || state == QStringLiteral("created"));
     stopAction->setEnabled(state == QStringLiteral("healthy") || state == QStringLiteral("unhealthy") || state == QStringLiteral("running")
                            || state == QStringLiteral("paused") || state == QStringLiteral("restarting"));
-    if (m_containerActionBusy || !canControlTarget()) {
+    if (m_containerActionBusy || !canControlTarget(containerId)) {
         startAction->setEnabled(false);
         stopAction->setEnabled(false);
     }
@@ -1705,9 +1764,9 @@ void DockerObservabilityWidget::onStopSelectedContainer()
 
 void DockerObservabilityWidget::runContainerAction(const QString &action)
 {
-    if (!canControlTarget())
-        return;
     const QString id = selectedContainerId();
+    if (!canControlTarget(id))
+        return;
     const QString name = selectedContainerName();
     if (id.isEmpty() || m_containerActionBusy || !m_selectedResource.startsWith("container:"))
         return;

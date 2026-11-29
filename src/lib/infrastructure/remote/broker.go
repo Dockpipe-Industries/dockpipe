@@ -13,6 +13,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -30,37 +31,49 @@ type Enrollment struct {
 }
 
 type BrokerState struct {
-	GuestGrants      map[string]guestGrant     `json:"guest_grants,omitempty"`
-	OperatorSecurity string                    `json:"operator_security,omitempty"`
-	Identity         *remoteidentity.Identity  `json:"machine_identity,omitempty"`
-	PairingKeys      *hardwarekey.Registry     `json:"pairing_keys,omitempty"`
-	TerminalArchive  bool                      `json:"terminal_archive,omitempty"`
-	Pairings         map[string]PairingSession `json:"pairings,omitempty"`
-	PairingUntil     time.Time                 `json:"pairing_until,omitempty"`
-	Schema           string                    `json:"schema"`
-	AdminHash        string                    `json:"admin_hash"`
-	Nodes            map[string]Enrollment     `json:"nodes"`
-	Jobs             map[string]contract.Job   `json:"jobs"`
+	AccessPolicy       *contract.AccessPolicy                  `json:"access_policy,omitempty"`
+	Groups             map[string]contract.ConnectionGroup     `json:"groups,omitempty"`
+	GuestGrants        map[string]guestGrant                   `json:"guest_grants,omitempty"`
+	OperatorSecurity   string                                  `json:"operator_security,omitempty"`
+	Identity           *remoteidentity.Identity                `json:"machine_identity,omitempty"`
+	NetworkUserClients map[string]contract.NetworkUserIdentity `json:"network_user_clients,omitempty"`
+	NetworkUsers       []contract.NetworkMembership            `json:"network_users,omitempty"`
+	PairingKeys        *hardwarekey.Registry                   `json:"pairing_keys,omitempty"`
+	TerminalArchive    bool                                    `json:"terminal_archive,omitempty"`
+	Pairings           map[string]PairingSession               `json:"pairings,omitempty"`
+	PairingUntil       time.Time                               `json:"pairing_until,omitempty"`
+	Schema             string                                  `json:"schema"`
+	AdminHash          string                                  `json:"admin_hash"`
+	Nodes              map[string]Enrollment                   `json:"nodes"`
+	Jobs               map[string]contract.Job                 `json:"jobs"`
 }
 
 type Broker struct {
-	networks          *networkBroker
-	terminals         *terminalBroker
-	desktops          *desktopBroker
-	features          *featureBroker
-	edge              *EdgeSupervisor
-	operatorTokenHash string
-	security          *SecurityAuthority
-	pairingChallenges map[string]hardwarePairingChallenge
-	machineChallenges map[string]machineChallenge
-	monitoring        map[string]MachineSnapshot
-	liveLogs          map[string]contract.LiveLog
-	mutex             sync.Mutex
-	path              string
-	state             BrokerState
-	poisoned          bool
-	pairingRateStart  time.Time
-	pairingRateCount  int
+	oidc                 *NetworkOIDC
+	builtinOIDC          atomic.Pointer[BuiltinOIDC]
+	builtinConnector     *NetworkOIDC
+	oidcSignIns          map[string]*scopedOIDCTransaction
+	oidcExchanges        int
+	mobileApprovals      MobileApprovalHandler
+	scopedSessions       map[string]scopedSessionRecord
+	networkKeyChallenges map[string]networkKeyChallenge
+	networks             *networkBroker
+	terminals            *terminalBroker
+	desktops             *desktopBroker
+	features             *featureBroker
+	edge                 *EdgeSupervisor
+	operatorTokenHash    string
+	security             *SecurityAuthority
+	pairingChallenges    map[string]hardwarePairingChallenge
+	machineChallenges    map[string]machineChallenge
+	monitoring           map[string]MachineSnapshot
+	liveLogs             map[string]contract.LiveLog
+	mutex                sync.Mutex
+	path                 string
+	state                BrokerState
+	poisoned             bool
+	pairingRateStart     time.Time
+	pairingRateCount     int
 }
 
 func Hash(value string) string {
@@ -81,6 +94,29 @@ func NewBroker(root string) (*Broker, error) {
 	b.state = state
 	if len(b.state.Nodes) > 64 || len(b.state.Jobs) > contract.MaxJobs || b.state.Schema != contract.Version || len(b.state.AdminHash) != 64 || b.state.Nodes == nil || b.state.Jobs == nil {
 		return nil, errors.New("invalid broker state")
+	}
+	if b.state.AccessPolicy != nil && b.state.AccessPolicy.Validate() != nil {
+		return nil, errors.New("invalid stored broker access policy")
+	}
+	if len(b.state.NetworkUserClients) > contract.MaxAccessRules {
+		return nil, errors.New("named client capacity reached")
+	}
+	for key, identity := range b.state.NetworkUserClients {
+		binding := contract.NetworkUserBinding{NetworkUserIdentity: identity, ClientKey: key}
+		if err := binding.Validate(); err != nil {
+			return nil, err
+		}
+	}
+	if err := validateNetworkMemberships(b.state.NetworkUsers); err != nil {
+		return nil, err
+	}
+	if len(b.state.Groups) > contract.MaxConnectionGroups {
+		return nil, errors.New("invalid broker group capacity")
+	}
+	for name, group := range b.state.Groups {
+		if name != group.Name || group.Validate() != nil {
+			return nil, errors.New("invalid stored connection group")
+		}
 	}
 	if b.state.Identity == nil {
 		identity, err := remoteidentity.New()
@@ -160,6 +196,13 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
+	if r.URL.Path == ScopedOIDCCallbackPath || r.URL.Path == ScopedBuiltinOIDCCallbackPath {
+		b.serveOIDCCallback(w, r)
+		return
+	}
+	if b.serveBuiltinOIDC(w, r) {
+		return
+	}
 	if r.URL.Path == contract.NetworkRelayPath {
 		b.serveNetworkRelay(w, r)
 		return
@@ -189,6 +232,10 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = MaxMonitoringBytes
 	}
 	switch r.URL.Path {
+	case contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath, ScopedSignInBeginPath, ScopedOIDCBeginPath, ScopedOIDCRedeemPath:
+		limit = 1024
+	case ScopedSignInPath, ScopedOIDCAuthorizePath, contract.NetworkUserChangeFinishPath:
+		limit = hardwarekey.MaxResponseBytes + 1024
 	case "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
 		limit = 1024
 	case "/v1/job-log-publish":
@@ -197,7 +244,9 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case contract.DesktopAdministratorGrantPath, contract.DesktopAdministratorApprovalPath,
 		contract.DesktopAdministratorRelayTicketPath, contract.DesktopAdministratorServicePath, "/v1/pairing-request", "/v1/guest-grant", "/v1/guest-grant-revoke", "/v1/guest-enroll", "/v1/guest-release":
 		limit = 4096
-	case "/v1/machine-challenge", "/v1/approve-begin":
+	case "/v1/access-policy-preview", "/v1/access-policy-apply":
+		limit = 128 << 10
+	case ScopedSignOutPath, ScopedStatusPath, "/v1/group-list", "/v1/group-save", "/v1/group-preview", "/v1/machine-challenge", "/v1/approve-begin":
 		limit = 1024
 	case "/v1/approve":
 		limit = hardwarekey.MaxResponseBytes + 1024
@@ -243,8 +292,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.respond(w, func() (any, error) { return b.pair(body) })
 		return
 	}
-	if r.URL.Path == contract.DesktopAdministratorServicePath ||
-		r.URL.Path == contract.DesktopAdministratorRelayTicketPath && !matches(token, b.state.AdminHash) {
+	if r.URL.Path == contract.DesktopAdministratorServicePath {
 		b.serveDesktopAdministratorService(w, r.URL.Path, body, token)
 		return
 	}
@@ -262,6 +310,54 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			b.respond(w, func() (any, error) { return b.worker(node, r.URL.Path, body) })
 			return
 		}
+	}
+	if len(token) == 64 {
+		session := Hash(token)
+		if record, ok := b.scopedSessions[session]; ok && b.scopedSessionCurrent(record) {
+			b.serveSignedMachine(w, r, "scoped:"+session, record.key, body, func() (any, error) {
+				switch r.URL.Path {
+				case contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath:
+					if b.mobileApprovals == nil {
+						return nil, errAccessDenied
+					}
+					return b.mobileApprovals(r.Context(), session, record.key, r.URL.Path, body)
+				case ScopedStatusPath:
+					return struct{}{}, nil
+				case ScopedSignOutPath:
+					delete(b.scopedSessions, session)
+					b.revokeScopedConnections()
+					return struct{}{}, nil
+				}
+				admission := operatorAdmission{scopedClient: record.key, session: session,
+					deadline: time.Now().Add(20 * time.Second)}
+				return b.scopedOperator(r.Context(), admission, r.URL.Path, body)
+			})
+			return
+		}
+	}
+	switch r.URL.Path {
+	case ScopedSignInPath, ScopedSignInBeginPath, ScopedOIDCBeginPath, ScopedOIDCAuthorizePath, ScopedOIDCRedeemPath, "/v1/machine-challenge":
+		if rule, ok := b.scopedClient(token); ok {
+			b.serveSignedMachine(w, r, "enrollment:"+rule.ClientKey, rule.ClientKey, body, func() (any, error) {
+				switch r.URL.Path {
+				case ScopedSignInBeginPath:
+					return b.beginNamedSignIn(rule, body)
+				case ScopedOIDCBeginPath:
+					return b.beginScopedOIDC(rule, body)
+				case ScopedOIDCAuthorizePath:
+					return b.authorizeScopedOIDC(rule, body)
+				case ScopedOIDCRedeemPath:
+					return b.redeemScopedOIDC(rule, body)
+				default:
+					return b.signInScoped(rule, body)
+				}
+			})
+			return
+		}
+	}
+	if r.URL.Path == contract.DesktopAdministratorRelayTicketPath {
+		b.serveDesktopAdministratorService(w, r.URL.Path, body, token)
+		return
 	}
 	http.Error(w, "unauthorized", http.StatusUnauthorized)
 }
@@ -303,6 +399,10 @@ func (b *Broker) pair(raw []byte) (any, error) {
 }
 
 func (b *Broker) operator(path string, raw []byte) (any, error) {
+	return b.operatorFor(path, raw, "")
+}
+
+func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, error) {
 	if path == "/v1/submit" && b.edge != nil && b.edge.maintenanceActive() {
 		return nil, errors.New("connector maintenance pauses new workflow submissions")
 	}
@@ -334,8 +434,26 @@ func (b *Broker) operator(path string, raw []byte) (any, error) {
 			return nil, errors.New("invalid activation identity")
 		}
 		return b.edge.status(request.ID)
+	case "/v1/access-policy-preview", "/v1/access-policy-apply":
+		return b.manageAccessPolicy(raw, path == "/v1/access-policy-apply")
+	case "/v1/access-policy-status":
+		return b.state.AccessPolicy, nil
+	case "/v1/group-list":
+		return b.listGroups(), nil
+	case "/v1/group-save":
+		return b.saveGroup(raw)
+	case "/v1/group-preview":
+		var request contract.GroupPreview
+		if err := decodeFeature(raw, &request); err != nil {
+			return nil, err
+		}
+		return b.resolveGroup(request)
 	case "/v1/observe":
-		return b.observeMachine(raw)
+		var request MonitoringRequest
+		if err := Decode(raw, &request); err != nil {
+			return nil, errors.New("invalid monitoring request")
+		}
+		return b.observeMachine(request)
 	case "/v1/remove":
 		return b.removeNode(raw)
 	case "/v1/pairing-open", "/v1/pairing-close", "/v1/pairings", "/v1/approve", "/v1/deny":
@@ -350,7 +468,9 @@ func (b *Broker) operator(path string, raw []byte) (any, error) {
 			if !b.enrollmentActive(enrollment, time.Now()) {
 				status = "revoked"
 			}
-			nodes = append(nodes, contract.NodeStatus{Node: name, Status: status, Fingerprint: remoteidentity.Fingerprint(enrollment.MachineKey)})
+			fingerprint := remoteidentity.Fingerprint(enrollment.MachineKey)
+			group := b.nodeAccessGroup(contract.ConnectionMember{Node: name, Fingerprint: fingerprint})
+			nodes = append(nodes, contract.NodeStatus{Node: name, Status: status, Fingerprint: fingerprint, AccessGroup: group})
 		}
 		sort.Slice(nodes, func(i, j int) bool { return nodes[i].Node < nodes[j].Node })
 		return nodes, nil
@@ -368,10 +488,25 @@ func (b *Broker) operator(path string, raw []byte) (any, error) {
 		if err := request.Submission.Validate(); err != nil {
 			return nil, err
 		}
+		if err := request.GroupSelection.ValidateSelection(); err != nil {
+			return nil, err
+		}
+		if request.Group != "" && request.Target == (contract.FeatureTarget{}) {
+			return nil, errors.New("group delivery requires its reviewed worker identity")
+		}
+		if request.Group != "" && request.Profile != "" {
+			return nil, errors.New("captured profiles require a directly selected machine")
+		}
+		if clientKey != "" && !b.clientAllowsWorkflow(clientKey, request.Submission, request.Target.Fingerprint) {
+			return nil, errAccessDenied
+		}
 		previous, _, err := b.lookupJob(request.ID)
 		if err == nil {
-			if previous.Submission != request.Submission {
+			if previous.Submission != request.Submission || previous.RequestedBy != clientKey {
 				return nil, errors.New("job ID already binds different work")
+			}
+			if clientKey != "" && !b.clientAllowsWorkflow(clientKey, previous.Submission, previous.RequestedWorkerFingerprint) {
+				return nil, errAccessDenied
 			}
 			if err := b.storeBundle(request); err != nil {
 				return nil, err
@@ -391,8 +526,16 @@ func (b *Broker) operator(path string, raw []byte) (any, error) {
 		if node.GuestGrant != "" && request.BundleHash == "" {
 			return nil, errors.New("disposable guests only accept delivered workflows")
 		}
-		if err := b.validateDeliveryTarget(request.Submission); err != nil {
+		if request.Group != "" {
+			preview := contract.GroupPreview{GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}
+			if _, err := b.resolveGroupFor(preview, clientKey); err != nil {
+				return nil, err
+			}
+		} else if err := b.validateDeliveryTarget(request.Submission); err != nil {
 			return nil, err
+		}
+		if b.state.AccessPolicy != nil && !b.workerAllowsWorkflow(request.Submission) {
+			return nil, errAccessDenied
 		}
 		jobs, retired, err := b.jobsForAdmission()
 		if err != nil {
@@ -404,6 +547,10 @@ func (b *Broker) operator(path string, raw []byte) (any, error) {
 		job, _, err := contract.Queue(jobs).Submit(request.Submission, true, time.Now())
 		if err != nil {
 			return nil, err
+		}
+		job.RequestedBy = clientKey
+		if clientKey != "" {
+			job.RequestedWorkerFingerprint = b.features.catalogs[request.Node].Target.Fingerprint
 		}
 		jobs[job.ID] = job
 		b.state.Jobs = jobs
@@ -438,7 +585,11 @@ func (b *Broker) operator(path string, raw []byte) (any, error) {
 			node.Revoked = true
 			b.state.Nodes[request.ID] = node
 			delete(b.monitoring, request.ID)
-			return map[string]string{"revoked": request.ID}, b.save()
+			if err := b.save(); err != nil {
+				return nil, err
+			}
+			b.revokeScopedConnections()
+			return map[string]string{"revoked": request.ID}, nil
 		}
 		job, archived, err := b.lookupJob(request.ID)
 		if err != nil {
@@ -491,7 +642,12 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 		if !changed {
 			return b.withResult(*selected)
 		}
-		if targetErr := b.validateDeliveryTarget(selected.Submission); targetErr != nil {
+		targetErr := b.validateDeliveryTarget(selected.Submission)
+		if b.state.AccessPolicy != nil && !b.workerAllowsWorkflow(selected.Submission) ||
+			!b.scopedJobAllowed(*selected) {
+			targetErr = errAccessDenied
+		}
+		if targetErr != nil {
 			// No assignment has left the broker. Record the refusal as a terminal
 			// failure so this obsolete queued target cannot stop the worker loop.
 			result := &contract.Result{Status: "failure", ExitCode: -1, Log: targetErr.Error()}
@@ -536,10 +692,13 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 			if err := b.validateDeliveryTarget(job.Submission); err != nil {
 				return nil, err
 			}
+			if !b.scopedJobAllowed(job) {
+				return nil, errAccessDenied
+			}
 			return b.loadBundle(job)
 		}
 		if path == "/v1/pulse" {
-			return map[string]bool{"cancel": job.CancelRequested || job.HasAcknowledgedInterruption() || b.validateDeliveryTarget(job.Submission) != nil}, nil
+			return map[string]bool{"cancel": job.CancelRequested || job.HasAcknowledgedInterruption() || b.validateDeliveryTarget(job.Submission) != nil || !b.scopedJobAllowed(job)}, nil
 		}
 		if request.Result == nil {
 			return nil, errors.New("result required")

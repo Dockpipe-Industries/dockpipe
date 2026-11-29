@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
 """Validate optional stores and prepare the independent CLI/desktop release catalog."""
 import argparse
+from contextlib import contextmanager
+import ctypes
+import errno
 import hashlib
 import json
+import os
 import re
 import shutil
+import stat
+import sys
+import tempfile
 from pathlib import Path
 
 PLATFORMS = ("linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64")
@@ -60,20 +67,107 @@ def verify_store(directory):
     return len(entries)
 
 
+def publish_staged_store(staged, destination):
+    if os.name == "nt":
+        staged.rename(destination)
+        return
+
+    system = ctypes.CDLL(None, use_errno=True)
+    source_name = os.fsencode(staged)
+    destination_name = os.fsencode(destination)
+    if sys.platform == "linux":
+        rename = getattr(system, "renameat2", None)
+        at_current_directory = -100
+        rename_no_replace = 1
+        arguments = (ctypes.c_int(at_current_directory), ctypes.c_char_p(source_name),
+                     ctypes.c_int(at_current_directory), ctypes.c_char_p(destination_name),
+                     ctypes.c_uint(rename_no_replace))
+        if rename is None:
+            # Some Linux C libraries expose the kernel operation only through syscall.
+            syscall_number = {"x86_64": 316, "aarch64": 276}.get(os.uname().machine)
+            if syscall_number is None:
+                raise OSError(errno.ENOTSUP, "Atomic release staging requires renameat2", destination)
+            result = system.syscall(ctypes.c_long(syscall_number), *arguments)
+        else:
+            result = rename(*arguments)
+    elif sys.platform == "darwin":
+        rename = system.renamex_np
+        rename.argtypes = (ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint)
+        rename_exclusive = 4
+        result = rename(source_name, destination_name, rename_exclusive)
+    else:
+        raise OSError(errno.ENOTSUP, "Atomic release staging is unavailable on this platform", destination)
+    if result != 0:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code), destination)
+
+
+
+@contextmanager
+def release_staging_directory(destination):
+    parent = destination.parent
+    scope = hashlib.sha256(os.fsencode(destination.name)).hexdigest()[:24]
+    prefix = f".dockpipe-release-stage-{scope}-"
+    if os.name == "nt":
+        with tempfile.TemporaryDirectory(dir=parent, prefix=prefix) as temporary:
+            yield Path(temporary)
+        return
+
+    import fcntl
+
+    # A parent-directory lock serializes recovery and creation without leaving a
+    # lock file in the release estate. The kernel releases it on process exit.
+    descriptor = os.open(parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        for entry in parent.glob(f"{prefix}*"):
+            reclaim_release_staging(entry, scope)
+        with tempfile.TemporaryDirectory(dir=parent, prefix=prefix) as temporary:
+            staging = Path(temporary)
+            (staging / "owner").write_bytes(release_staging_owner(staging, scope))
+            yield staging
+    finally:
+        os.close(descriptor)
+
+
+def release_staging_owner(staging, scope):
+    info = staging.lstat()
+    return f"dockpipe-release-stage/v1 {scope} {info.st_dev} {info.st_ino}\n".encode("ascii")
+
+
+def reclaim_release_staging(staging, scope):
+    info = staging.lstat()
+    if not stat.S_ISDIR(info.st_mode) or stat.S_IMODE(info.st_mode) != 0o700 or info.st_uid != os.geteuid():
+        return
+    marker = staging / "owner"
+    try:
+        marker_info = marker.lstat()
+    except FileNotFoundError:
+        return
+    expected = release_staging_owner(staging, scope)
+    if (stat.S_ISREG(marker_info.st_mode) and marker_info.st_uid == info.st_uid
+            and marker_info.st_size == len(expected) and marker.read_bytes() == expected):
+        shutil.rmtree(staging)
+
+
 def stage_store(directory, destination):
-    """Stage explicitly selected optional packages; never install legacy core."""
+    """Stage explicitly selected optional packages and publish the finished directory."""
     verify_store(directory)
     manifest = json.loads((directory / "packages-store-manifest.json").read_text())
-    destination.mkdir(parents=True, exist_ok=False)
-    for kind in ("resolvers", "workflows"):
-        entries = manifest["packages"].get(kind, [])
-        if not entries:
-            continue
-        package_directory = destination / "packages" / kind
-        package_directory.mkdir(parents=True)
-        for entry in entries:
-            name = entry["tarball"]
-            shutil.copyfile(directory / name, package_directory / name)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    with release_staging_directory(destination) as temporary:
+        staged = temporary / "store"
+        staged.mkdir()
+        for kind in ("resolvers", "workflows"):
+            entries = manifest["packages"].get(kind, [])
+            if not entries:
+                continue
+            package_directory = staged / "packages" / kind
+            package_directory.mkdir(parents=True)
+            for entry in entries:
+                name = entry["tarball"]
+                shutil.copyfile(directory / name, package_directory / name)
+        publish_staged_store(staged, destination)
 
 
 def prepare(directory, version, candidate="", source_sha=""):

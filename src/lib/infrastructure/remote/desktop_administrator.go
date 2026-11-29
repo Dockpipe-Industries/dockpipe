@@ -136,11 +136,12 @@ func (broker *Broker) grantDesktopAdministratorInput(raw []byte, admission opera
 	if consent.Operator != operator || record == nil || record.open.Reference() != consent.Reference || record.open.Mode != "control" ||
 		record.state != "running" || record.viewer.fingerprint != consent.PeerFingerprint ||
 		!desktopOwner(record, admission) || time.UnixMilli(consent.Deadline).After(record.open.Deadline) ||
-		broker.desktopLease(record) == 0 || broker.security.CheckAdmission(admission) != nil {
+		broker.desktopLease(record) == 0 || broker.checkOperatorAdmission(admission) != nil ||
+		!broker.desktopAdministratorAllowed(admission, consent.Reference.Target) {
 		return nil, errors.New("administrator input requires the current operator and exact running desktop")
 	}
 
-	if approved.tokenHash != "" {
+	if approved.tokenHash != "" || admission.scopedClient != "" {
 		approval := record.administratorApproval
 		if approval == nil || approval.Consent == nil || approval.Denied ||
 			Hash(string(approval.Consent.Payload)) != Hash(string(envelope.Payload)) {

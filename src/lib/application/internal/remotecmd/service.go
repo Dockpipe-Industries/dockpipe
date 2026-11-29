@@ -68,12 +68,13 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 	}
 
 	if definition.manager == "task-scheduler" {
-		exists, matches, err := readWindowsWorkerTask(ctx, definition.name, definition.content)
+		exists, matches, err := readWindowsServiceTask(ctx, definition.name, definition.content)
 		if err != nil {
 			return err
 		}
 		if exists && !matches && !replace {
-			return fmt.Errorf("worker task %s differs from this Dockpipe installation; review it, then use remote service --role worker --replace", definition.name)
+			return fmt.Errorf("%s task %s differs from this Dockpipe installation; review it, then use remote service --role %s --replace",
+				role, definition.name, role)
 		}
 	} else {
 		if _, _, err := readServiceForReplacement(definition, replace); err != nil {
@@ -110,7 +111,7 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 func activateService(ctx context.Context, definition serviceDefinition, replace bool) error {
 	switch definition.manager {
 	case "task-scheduler":
-		return activateWindowsWorkerTask(ctx, definition.name, definition.content, replace)
+		return activateWindowsServiceTask(ctx, definition.name, definition.content, replace)
 	case "openrc":
 		return activateOpenRCWorker(ctx, definition, replace)
 	case "xdg-autostart":

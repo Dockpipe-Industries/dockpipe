@@ -1,6 +1,7 @@
 #include "RemoteDesktopWidget.h"
 #include "RemoteAccessMonitor.h"
 #include "PackageDisplayWidget.h"
+#include "ResponsiveWidth.h"
 #include "RemoteDesktopSettingsDialog.h"
 
 #include <QApplication>
@@ -13,6 +14,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QStandardItemModel>
 #include <QSignalSpy>
@@ -73,6 +75,8 @@ int fixture(const QStringList &arguments)
         auto value = catalog();
         if (mode == "view-only")
             value["input"] = false;
+        if (mode == "administrator-ready")
+            value["administrator_input"] = true;
         if (mode == "foreign") {
             auto target = value.value("target").toObject();
             target["fingerprint"] = QString(64, 'f');
@@ -117,24 +121,30 @@ private slots:
     void controlsFitNarrowWorkspaceAcrossPresentationChanges()
     {
         RemoteDesktopWidget page;
-        // A 1180-pixel workspace leaves roughly 960 pixels beside navigation.
         page.resize(960, 600);
         page.show();
         for (const bool compact : {false, true, false}) {
             page.setCompactPresentation(compact);
-            QApplication::processEvents();
-            QVERIFY(page.minimumSizeHint().width() <= 960);
-            QCOMPARE(page.width(), 960);
-            for (const auto *name : {"desktopMachine", "desktopMode", "desktopConnect", "desktopDisconnect",
-                     "desktopRefresh", "desktopUnlock", "desktopKeepConnected", "desktopSettings", "desktopFullscreen"}) {
-                auto *control = page.findChild<QWidget *>(name);
-                QVERIFY(control);
-                if (control->isVisibleTo(&page))
+            for (const int width : {960, 390, 960}) {
+                page.resize(width, 800);
+                QApplication::processEvents();
+                QCOMPARE(page.width(), width);
+                for (const auto *name : {"desktopMachine", "desktopMode", "desktopConnect", "desktopDisconnect",
+                         "desktopRefresh", "desktopUnlock", "desktopKeepConnected", "desktopSettings",
+                         "desktopFullscreen", "desktopSetup", "desktopRecoveryButton"}) {
+                    auto *control = page.findChild<QWidget *>(name);
+                    QVERIFY(control);
+                    if (!control->isVisibleTo(&page))
+                        continue;
+
                     QVERIFY2(page.rect().contains(QRect(control->mapTo(&page, QPoint()), control->size())), name);
-            }
-            for (const auto *name : {"desktopKeepConnected", "desktopSettings"}) {
-                auto *control = page.findChild<QWidget *>(name);
-                QVERIFY2(control && control->isVisibleTo(&page), name);
+                    if (width == 390)
+                        QVERIFY2(control->height() >= dockpipe::ui::touchTarget, name);
+                }
+                for (const auto *name : {"desktopKeepConnected", "desktopSettings"}) {
+                    auto *control = page.findChild<QWidget *>(name);
+                    QVERIFY2(control && control->isVisibleTo(&page), name);
+                }
             }
         }
     }
@@ -189,6 +199,41 @@ private slots:
         page.show();
         QVERIFY(!page.findChild<PackageDisplayWidget *>()->hasPackageSurface());
         QVERIFY(!page.findChild<QPushButton *>("desktopDisconnect")->isEnabled());
+    }
+    void administratorControlRequiresAnExplicitRequest()
+    {
+        qputenv("DOCKPIPE_DESKTOP_WIDGET_MODE", "administrator-ready");
+        QTemporaryDir root;
+        qputenv("DOCKPIPE_DESKTOP_WIDGET_ROOT", root.path().toUtf8());
+        RemoteAccessMonitor access;
+        QTRY_COMPARE(access.state(), RemoteAccessMonitor::State::Unlocked);
+        RemoteDesktopWidget page;
+        page.setAccessMonitor(&access);
+        page.setResolvers({provider()});
+        page.show();
+
+        auto *machine = page.findChild<QComboBox *>("desktopMachine");
+        auto *connectButton = page.findChild<QPushButton *>("desktopConnect");
+        QTRY_COMPARE(machine->count(), 1);
+        machine->setCurrentIndex(0);
+        QTRY_VERIFY(connectButton->isEnabled());
+        auto *mode = page.findChild<QComboBox *>("desktopMode");
+        QCOMPARE(mode->currentData().toString(), QStringLiteral("control"));
+        const int administrator = mode->findData(QStringLiteral("administrator"));
+        QVERIFY(administrator >= 0);
+        QVERIFY(qobject_cast<QStandardItemModel *>(mode->model())->item(administrator)->isEnabled());
+
+        mode->setCurrentIndex(administrator);
+        bool prompted = false;
+        QTimer::singleShot(0, &page, [&prompted] {
+            if (auto *dialog = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+                prompted = dialog->defaultButton() == dialog->button(QMessageBox::No);
+                dialog->button(QMessageBox::No)->click();
+            }
+        });
+        QTest::mouseClick(connectButton, Qt::LeftButton);
+        QVERIFY(prompted);
+        QVERIFY(!page.findChild<PackageDisplayWidget *>()->hasPackageSurface());
     }
     void discoveryIsBoundedAndDoesNotBlockWidgets()
     {
@@ -577,6 +622,8 @@ private slots:
         if (qEnvironmentVariableIsEmpty("DOCKPIPE_DISPLAY_FIXTURE_ROOT"))
             QSKIP("Requires the explicit contained display fixture.");
         QFETCH(QString, mode);
+        if (mode == "control")
+            qputenv("DOCKPIPE_DESKTOP_WIDGET_MODE", "administrator-ready");
         qputenv("DOCKPIPE_DESKTOP_WIDGET_PROVIDER", "example.rdp.viewer");
         qputenv("DOCKPIPE_DISPLAY_CLOSE_FIXTURE", "closed");
         QSettings preferences;
@@ -604,7 +651,10 @@ private slots:
         QVERIFY(surface);
         const auto options = surface->property("launchOptions").toJsonObject();
         QCOMPARE(options.value("schema").toString(), QStringLiteral("dockpipe.remote.desktop-display/v1"));
-        QCOMPARE(options.value("catalog").toObject(), catalog());
+        auto expectedCatalog = catalog();
+        if (mode == "control")
+            expectedCatalog.insert("administrator_input", true);
+        QCOMPARE(options.value("catalog").toObject(), expectedCatalog);
         QCOMPARE(options.value("mode").toString(), mode);
         QCOMPARE(options.value("cli").toString(), QCoreApplication::applicationFilePath());
         QCOMPARE(options.value("state_directory").toString(), root.path());
@@ -852,6 +902,14 @@ private slots:
         QTRY_VERIFY(display->hasPackageSurface());
         QPointer<QWidget> surface = display->findChild<QWidget *>("installedConsumerDisplay");
         QVERIFY(surface);
+        for (const int width : {390, 960}) {
+            page.resize(width, 800);
+            QTRY_COMPARE(page.width(), width);
+            QVERIFY(surface);
+            QVERIFY(!surface->property("closeRequested").toBool());
+            QCOMPARE(display->parentWidget(), &page);
+            QVERIFY(display->height() > 500);
+        }
         QCOMPARE(surface->property("captureOptions").toJsonObject(), (QJsonObject{{"quality", "high"}, {"frame_rate", 30}, {"clipboard_text", true}}));
         if (!keepConnected && !revoke) {
             auto *status = page.findChild<QLabel *>("desktopDecoderStatus");

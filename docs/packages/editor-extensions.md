@@ -16,11 +16,12 @@ inlay hints, class symbols, and compiler diagnostics after an unsaved edit.
 VSIX installation, distribution and other platforms have separate qualification
 requirements.
 
-The native Dockpipe Files editor has a **PipeLang server…** action. Select
+In the desktop app, open **Notifications → Configure PipeLang server…**. Select
 absolute paths to Node, the standalone PipeLang language server, and the
 PipeLang model compiler. You can also select a source root for imports. The
-editor keeps these selections for the session and uses the shared server for
-diagnostics and hover in `.pipe` documents. A Linux x64 Qt smoke passed against
+editor uses these selections for the session. The shared server provides
+diagnostics and hover in `.pipe` documents. Startup and connection failures
+appear in Notifications. A Linux x64 Qt smoke passed against
 the extracted server and installed compiler, including unsaved edits and
 diagnostics in split views.
 

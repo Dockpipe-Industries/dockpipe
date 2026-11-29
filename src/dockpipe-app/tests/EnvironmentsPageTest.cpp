@@ -1,21 +1,40 @@
 #include "EnvironmentsPage.h"
+#include "AccessMatrixDialog.h"
+#include "AccessScopePicker.h"
+#include <algorithm>
 #include "ResourceCanvas.h"
+#include "ResponsiveWidth.h"
 
 #include <QApplication>
+#include <QClipboard>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDesktopServices>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
+#include <QGraphicsView>
+#include <QGroupBox>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
+#include <QMenu>
+#include <QProcess>
+#include <QPointer>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QSignalSpy>
 #include <QTabBar>
+#include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimer>
 #include <QTreeWidget>
 #include <QUrl>
 #include <cstdio>
@@ -24,6 +43,26 @@ namespace {
 
 const QString demoInstanceId(32, QLatin1Char('a'));
 const QString demoContainerId(64, QLatin1Char('b'));
+
+int policyReviewFixture(const QStringList &arguments)
+{
+    if (arguments.size() < 5 || arguments.at(3) != "--file")
+        return 2;
+
+    const QString digest(64, QLatin1Char('a'));
+    if (arguments.size() == 7 && arguments.at(5) == "--approve" && arguments.at(6) == digest) {
+        QFile approval(arguments.at(4) + ".applied");
+        return approval.open(QIODevice::WriteOnly) && approval.write("confirmed") == 9 ? 0 : 3;
+    }
+    if (arguments.size() != 5)
+        return 2;
+
+    const auto output = QJsonDocument(QJsonObject{
+        {"digest", digest}, {"previous", QJsonValue::Null},
+        {"policy", QJsonObject{{"name", "network"}, {"access_groups", QJsonArray{"build"}}}},
+    }).toJson(QJsonDocument::Compact);
+    return std::fwrite(output.constData(), 1, output.size(), stdout) == size_t(output.size()) ? 0 : 3;
+}
 
 int definitionsFixture(const QStringList &arguments)
 {
@@ -54,6 +93,24 @@ int definitionsFixture(const QStringList &arguments)
         duplicate["scope"] = "explicit";
         duplicate["path"] = directory.absoluteFilePath("other-vm.yaml");
         entries.append(duplicate);
+    }
+    if (directory.dirName() == "blue-green") {
+        const QJsonArray members{
+            QJsonObject{{"node", "blue"}, {"fingerprint", QString(64, 'a')}},
+            QJsonObject{{"node", "green"}, {"fingerprint", QString(64, 'b')}},
+        };
+        entries = {QJsonObject{
+            {"scope", "explicit"}, {"path", directory.absoluteFilePath("prod.yaml")},
+            {"definition", QJsonObject{{"schema", "dockpipe.environment/v1"}, {"name", "prod"},
+                {"kind", "blue-green"}, {"members", members}}},
+        }};
+    }
+    if (directory.dirName() == "access-policy") {
+        entries = {QJsonObject{
+            {"scope", "explicit"}, {"path", directory.absoluteFilePath("fleet.yaml")},
+            {"definition", QJsonObject{{"schema", "dockpipe.environment/v1"}, {"name", "fleet"},
+                {"kind", "access-policy"}, {"access", QJsonArray{}}}},
+        }};
     }
     if (directory.dirName() == "vm-observed" || directory.dirName() == "container-observed"
         || directory.dirName() == "container-running") {
@@ -101,6 +158,277 @@ class EnvironmentsPageTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void policyReviewRequiresExplicitApprovalAndRefreshesInventory()
+    {
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        EnvironmentDefinition definition;
+        definition.path = QDir(workspace.path()).filePath("access.yaml");
+        definition.scope = QStringLiteral("explicit");
+        EnvironmentsPage page;
+        page.show();
+        QSignalSpy refreshed(&page, &EnvironmentsPage::machineRefreshRequested);
+        const auto receipt = definition.path + ".applied";
+        page.previewAccessPolicy(definition, [] { return true; });
+        QTRY_VERIFY(page.findChild<QPushButton *>("applyReviewedAccessPolicy"));
+        QVERIFY(!QFileInfo::exists(receipt));
+        page.findChild<QPushButton *>("applyReviewedAccessPolicy")->click();
+        QTRY_COMPARE(refreshed.count(), 1);
+        QVERIFY(QFileInfo::exists(receipt));
+    }
+
+    void canvasShowsAccessGroupsWithoutReplacingMachineCards()
+    {
+        EnvironmentsPage page;
+        page.resize(1100, 690);
+        page.show();
+        auto *canvas = page.findChild<ResourceCanvas *>();
+        QVERIFY(canvas);
+
+        ResourceNode member{"agent", "machine", "Build agent", {}, "Paired", 1};
+        member.accessGroup = QStringLiteral("engineering");
+        page.setMachineInventory({member, {"other", "machine", "Other computer", {}, "Paired", 1}}, {});
+        const auto snapshot = canvas->snapshot().value("nodes").toArray();
+        QCOMPARE(snapshot.size(), 2);
+        QCOMPARE(snapshot.at(0).toObject().value("access_group").toString(), QStringLiteral("engineering"));
+        QVERIFY(!snapshot.at(1).toObject().contains("access_group"));
+
+        auto *view = canvas->findChild<QGraphicsView *>();
+        QVERIFY(view && view->scene());
+        for (auto *item : view->scene()->items()) {
+            if (item->data(0).toString() != "engineering")
+                continue;
+
+            QVERIFY(item->isVisible());
+            canvas->accessGroupSelected(QStringLiteral("engineering"));
+            auto *details = page.findChild<QLabel *>("environmentCanvasDefinition");
+            QVERIFY(details && details->text().contains("Build agent"));
+            QVERIFY(!details->text().contains("Other computer"));
+            return;
+        }
+        QFAIL("The canvas did not render the access-group boundary.");
+    }
+
+    void networkMenuShowsCurrentContextAndKeepsCreationAdvanced()
+    {
+        EnvironmentsPage page;
+        page.resize(390, 680);
+        page.show();
+        auto *network = page.findChild<QPushButton *>("environmentsNetwork");
+        QVERIFY(network && network->menu());
+        QVERIFY(network->height() >= dockpipe::ui::touchTarget);
+        auto *connectNetwork = network->findChild<QAction *>("connectNetwork");
+        auto *createNetwork = network->findChild<QAction *>("createNetwork");
+        auto *allowEnrollment = network->findChild<QAction *>("allowNetworkEnrollment");
+        auto *signIn = network->findChild<QAction *>("signInToNetwork");
+        auto *backup = network->findChild<QAction *>("backupNetworkBroker");
+        QVERIFY(connectNetwork && createNetwork && allowEnrollment && signIn && backup);
+        QVERIFY(!signIn->isVisible());
+        QVERIFY(!backup->isVisible());
+        QVERIFY(network->menu()->actions().contains(connectNetwork));
+        QVERIFY(!network->menu()->actions().contains(createNetwork));
+        QVERIFY(!allowEnrollment->isEnabled());
+
+        page.setNetworkContext({}, QStringLiteral("https://joined.example"), true,
+                               QStringLiteral("https://accounts.example"));
+        QVERIFY(network->text().contains("accounts.example"));
+        QVERIFY(network->menu()->actions().at(1)->text().contains("joined.example"));
+        QSignalSpy signingIn(&page, &EnvironmentsPage::networkSignInRequested);
+        page.setNetworkSignIn(EnvironmentsPage::NetworkSignIn::Ready);
+        QVERIFY(signIn->isVisible() && signIn->isEnabled());
+        signIn->trigger();
+        QCOMPARE(signingIn.count(), 1);
+        page.setNetworkSignIn(EnvironmentsPage::NetworkSignIn::Busy);
+        QVERIFY(!signIn->isEnabled());
+        page.setNetworkSignIn(EnvironmentsPage::NetworkSignIn::SignedIn, QStringLiteral("QA & support"));
+        QVERIFY(!signIn->isEnabled());
+        QVERIFY(signIn->text().contains("QA && support"));
+
+        page.setNetworkContext(QStringLiteral("https://office.example"), QStringLiteral("https://work.example"),
+                               true, {}, true);
+        QCOMPARE(network->toolTip(), QStringLiteral("Current network: https://office.example"));
+        QVERIFY(network->text().contains("office.example"));
+        QVERIFY(network->menu()->actions().at(1)->text().contains("work.example"));
+        QVERIFY(allowEnrollment->isEnabled());
+        QVERIFY(backup->isVisible());
+        QSignalSpy backingUp(&page, &EnvironmentsPage::brokerBackupRequested);
+        backup->trigger();
+        QCOMPARE(backingUp.count(), 1);
+
+        page.setNetworkContext({}, QStringLiteral("https://joined.example"), true);
+        QVERIFY(network->text().contains("joined.example"));
+        QVERIFY(!network->menu()->actions().at(1)->isVisible());
+        QVERIFY(!allowEnrollment->isEnabled());
+        QVERIFY(!backup->isVisible());
+
+        QSignalSpy joining(&page, &EnvironmentsPage::connectNetworkRequested);
+        QSignalSpy creating(&page, &EnvironmentsPage::createNetworkRequested);
+        connectNetwork->trigger();
+        createNetwork->trigger();
+        QCOMPARE(joining.count(), 1);
+        QCOMPARE(creating.count(), 1);
+    }
+
+    void virtualMachineFormCanOpenAnotherComputersDesktop()
+    {
+        EnvironmentsPage page;
+        page.show();
+        auto *add = page.findChild<QPushButton *>("primaryButton");
+        QVERIFY(add);
+        QSignalSpy openDesktop(&page, &EnvironmentsPage::remoteVmHostDesktopRequested);
+        QSignalSpy apply(&page, &EnvironmentsPage::applyRequested);
+
+        QTimer::singleShot(0, &page, [&page] {
+            auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!picker)
+                return;
+            for (auto *tile : picker->findChildren<QPushButton *>("environmentTypeTile")) {
+                if (tile->property("environmentKind").toString() != QStringLiteral("vm"))
+                    continue;
+                QTimer::singleShot(0, &page, [] {
+                    auto *form = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+                    if (!form)
+                        return;
+                    if (auto *remoteDesktop = form->findChild<QPushButton *>("environmentRemoteVmHostDesktop"))
+                        remoteDesktop->click();
+                    else
+                        form->reject();
+                });
+                tile->click();
+                return;
+            }
+            picker->reject();
+        });
+        add->click();
+        QCOMPARE(openDesktop.count(), 1);
+        QCOMPARE(apply.count(), 0);
+    }
+
+    void compactInventoryAndDetailsStayReachable()
+    {
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        EnvironmentsPage page;
+        page.resize(390, 680);
+        page.setWorkspace(workspace.path());
+        page.setActive(true);
+        page.show();
+
+        auto *views = page.findChild<QTabBar *>("environmentViewTabs");
+        auto *panes = page.findChild<QTabBar *>("environmentListPanes");
+        auto *list = page.findChild<QTreeWidget *>("environmentDefinitionsList");
+        auto *inspector = page.findChild<QWidget *>("environmentInspector");
+        auto *canvas = page.findChild<ResourceCanvas *>();
+        QVERIFY(canvas);
+        auto *canvasDetails = canvas->findChild<QPushButton *>("environmentsDetailsButton");
+        auto *add = page.findChild<QPushButton *>("primaryButton");
+        auto *groups = page.findChild<QPushButton *>("environmentBlueGreenTargets");
+        QVERIFY(views && panes && list && inspector && canvasDetails && add && groups);
+        QTRY_VERIFY(list->topLevelItemCount() > 0);
+        QCOMPARE(page.width(), 390);
+
+        const auto fitsPage = [&page](QWidget *widget) {
+            QVERIFY(widget->isVisible());
+            const auto bounds = [&page, widget] { return QRect(widget->mapTo(&page, QPoint()), widget->size()); };
+            const auto diagnostic = [&page, widget, &bounds] {
+                const auto geometry = bounds();
+                return QStringLiteral("%1 at %2,%3 (%4×%5) exceeds Environments width %6 and height %7")
+                    .arg(widget->objectName()).arg(geometry.x()).arg(geometry.y()).arg(geometry.width())
+                    .arg(geometry.height()).arg(page.width()).arg(page.height());
+            };
+            QTRY_VERIFY2(page.rect().contains(bounds()), qPrintable(diagnostic()));
+        };
+        for (auto *action : {add, groups, canvasDetails}) {
+            fitsPage(action);
+            QVERIFY(action->height() >= dockpipe::ui::touchTarget);
+        }
+        canvasDetails->click();
+        auto *canvasInspector = canvas->findChild<QWidget *>("environmentsDetailsPanel");
+        QVERIFY(canvasInspector);
+        fitsPage(canvasInspector);
+
+        QTest::mouseClick(views, Qt::LeftButton, Qt::NoModifier, views->tabRect(1).center());
+        QVERIFY(panes->isVisible());
+        fitsPage(list);
+        QVERIFY(list->isColumnHidden(1) && list->isColumnHidden(2));
+        QCOMPARE(list->horizontalScrollBar()->maximum(), 0);
+        auto *selected = list->topLevelItem(0);
+        const QRect row = list->visualItemRect(selected);
+        QVERIFY(row.height() >= dockpipe::ui::touchTarget);
+        QTest::mouseClick(list->viewport(), Qt::LeftButton, Qt::NoModifier, row.center());
+        QTest::mouseClick(panes, Qt::LeftButton, Qt::NoModifier, panes->tabRect(1).center());
+        QVERIFY(!list->isVisible());
+        QVERIFY(inspector->isVisible());
+        auto *definition = inspector->findChild<QLabel *>("environmentListDefinition");
+        QVERIFY(definition && definition->text().contains("demo-vm.yaml"));
+        auto *apply = inspector->findChild<QPushButton *>("applyEnvironmentDefinition");
+        QVERIFY(apply);
+        fitsPage(apply);
+        QVERIFY(apply->height() >= dockpipe::ui::touchTarget);
+
+        page.resize(1100, 680);
+        QTRY_VERIFY(list->isVisible() && inspector->isVisible());
+        QVERIFY(!panes->isVisible());
+        QVERIFY(!list->isColumnHidden(1) && !list->isColumnHidden(2));
+        QCOMPARE(list->currentItem(), selected);
+        QVERIFY(inspector->mapTo(&page, QPoint()).x() > list->mapTo(&page, QPoint()).x());
+    }
+
+    void compactEnvironmentPickerAndAccessRuleReflow()
+    {
+        EnvironmentsPage page;
+        page.resize(390, 680);
+        page.show();
+        auto *add = page.findChild<QPushButton *>("primaryButton");
+        QVERIFY(add);
+        bool compactTiles = false;
+        bool wideTiles = false;
+        QTimer::singleShot(0, &page, [&] {
+            auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!picker)
+                return;
+
+            const auto tiles = picker->findChildren<QPushButton *>("environmentTypeTile");
+            if (tiles.size() == 3) {
+                compactTiles = picker->width() <= page.width() && tiles.at(0)->x() == tiles.at(1)->x()
+                    && tiles.at(1)->y() >= tiles.at(0)->geometry().bottom();
+                picker->resize(700, 540);
+                QCoreApplication::processEvents();
+                wideTiles = tiles.at(0)->x() != tiles.at(1)->x() && tiles.at(0)->y() == tiles.at(1)->y();
+            }
+            picker->reject();
+        });
+        add->click();
+        QVERIFY(compactTiles && wideTiles);
+
+        AccessMatrixDialog matrix({}, {}, &page);
+        matrix.show();
+        QVERIFY(matrix.width() <= page.width());
+        auto *addRule = matrix.findChild<QPushButton *>("accessMatrixAddRule");
+        QVERIFY(addRule && addRule->height() >= dockpipe::ui::touchTarget);
+        bool ruleDraftPreserved = false;
+        QTimer::singleShot(0, &matrix, [&] {
+            auto *rule = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!rule)
+                return;
+
+            auto *category = rule->findChild<QComboBox *>("accessRuleCategory");
+            auto *tabs = rule->findChild<QTabWidget *>();
+            auto *source = rule->findChild<QLineEdit *>("accessRuleSource");
+            if (category && category->isVisible() && tabs && source && rule->width() <= matrix.width()) {
+                source->setText("workstation");
+                category->setCurrentIndex(3);
+                rule->resize(700, 550);
+                QCoreApplication::processEvents();
+                ruleDraftPreserved = !category->isVisible() && tabs->tabBar()->isVisible()
+                    && tabs->currentIndex() == 3 && source->text() == QStringLiteral("workstation");
+            }
+            rule->reject();
+        });
+        addRule->click();
+        QVERIFY(ruleDraftPreserved);
+    }
+
     void hostsAndExistingVmsShareTheInventory()
     {
         QTemporaryDir workspace;
@@ -259,6 +587,357 @@ private slots:
         QCOMPARE(definitions.last().error, QStringLiteral("missing"));
     }
 
+    void remoteDefinitionAction_data()
+    {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("action");
+        QTest::newRow("blue-green") << QString("blue-green") << QString("prod") << QString("Apply");
+        QTest::newRow("access-policy") << QString("access-policy") << QString("fleet") << QString("Preview access policy");
+    }
+
+    void remoteDefinitionAction()
+    {
+        QFETCH(QString, kind);
+        QFETCH(QString, name);
+        QFETCH(QString, action);
+
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        QDir directory(workspace.path());
+        QVERIFY(directory.mkdir(kind));
+        EnvironmentsPage page;
+        page.setWorkspace(directory.absoluteFilePath(kind));
+        page.setActive(true);
+
+        auto *list = page.findChild<QTreeWidget *>("environmentDefinitionsList");
+        QVERIFY(list);
+        QTRY_COMPARE(list->topLevelItemCount(), 1);
+        list->setCurrentItem(list->topLevelItem(0));
+        auto *apply = page.findChild<QPushButton *>("applyEnvironmentDefinition");
+        QVERIFY(apply && apply->isEnabled());
+        QCOMPARE(apply->text(), action);
+        EnvironmentDefinition selected;
+        connect(&page, &EnvironmentsPage::applyRequested, this,
+            [&](const EnvironmentDefinition &definition) { selected = definition; });
+        apply->click();
+        QCOMPARE(selected.name, name);
+        QCOMPARE(selected.kind, kind);
+        QVERIFY(selected.instanceId.isEmpty());
+    }
+
+    void fullTerminalRequiresExplicitStartingFolders()
+    {
+        const auto destination = [] { return qMakePair(QStringLiteral("worker"), QString(64, 'a')); };
+        AccessScopePicker empty("terminal.host", "roots", {}, nullptr, destination);
+        QJsonObject grant{{"feature", "terminal.host"}};
+        QVERIFY(!empty.write(grant));
+        QVERIFY(empty.findChild<QComboBox *>("accessScopeMode")->isHidden());
+
+        AccessScopePicker selected("terminal.host", "roots",
+            {{"roots", QJsonArray{"home"}}}, nullptr, destination);
+        QVERIFY(selected.write(grant));
+        QCOMPARE(grant.value("roots").toArray(), QJsonArray{"home"});
+        QVERIFY(!grant.contains("scope"));
+    }
+
+    void accessMatrixSavesDirectionalGrantsThroughCli()
+    {
+        const auto cli = qEnvironmentVariable("DOCKPIPE_TEST_ACCESS_MATRIX_CLI");
+        if (cli.isEmpty())
+            QSKIP("Requires the current Dockpipe CLI for the YAML round trip.");
+
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        const auto directory = QDir(workspace.path());
+        QVERIFY(directory.mkdir("access-policy"));
+        const auto workdir = directory.absoluteFilePath("access-policy");
+        const auto path = QDir(workdir).absoluteFilePath("fleet.yaml");
+        QFile source(path);
+        QVERIFY(source.open(QIODevice::WriteOnly));
+        QVERIFY(source.write("# Preserve this note\nschema: dockpipe.environment/v1\nname: fleet\nkind: access-policy\naccess: []\n") > 0);
+        source.close();
+
+        EnvironmentsPage page;
+        page.setWorkspace(workdir);
+        page.setPairedMachines({QJsonObject{{"node", "build-worker"}, {"fingerprint", QString(64, 'b')}}});
+        page.show();
+        page.setActive(true);
+        auto *list = page.findChild<QTreeWidget *>("environmentDefinitionsList");
+        QTRY_COMPARE(list->topLevelItemCount(), 1);
+        list->setCurrentItem(list->topLevelItem(0));
+        auto *edit = page.findChild<QPushButton *>("editEnvironmentAccessMatrix");
+        QVERIFY(edit && edit->isEnabled());
+        int applies = 0;
+        connect(&page, &EnvironmentsPage::applyRequested, this, [&applies] { ++applies; });
+
+        const auto previous = qgetenv("DOCKPIPE_BIN");
+        qputenv("DOCKPIPE_BIN", QFile::encodeName(cli));
+        struct RestoreBinary {
+            QByteArray value;
+            ~RestoreBinary() { qputenv("DOCKPIPE_BIN", value); }
+        } restore{previous};
+
+        edit->click();
+        QTRY_VERIFY(page.findChild<AccessMatrixDialog *>());
+        QPointer<AccessMatrixDialog> matrix = page.findChild<AccessMatrixDialog *>();
+        auto *add = matrix->findChild<QPushButton *>("accessMatrixAddRule");
+        QVERIFY(add);
+        bool filled = false;
+        QTimer::singleShot(0, &page, [&filled] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+
+            auto *paste = dialog->findChild<QPushButton *>("accessRulePasteRegistration");
+            auto *destination = dialog->findChild<QComboBox *>("accessRulePairedDestination");
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            if (!paste || !destination || destination->count() != 2 || !buttons) {
+                dialog->reject();
+                return;
+            }
+            QApplication::clipboard()->setText(QString::fromUtf8(QJsonDocument(QJsonObject{
+                {"source", QJsonObject{{"node", "workstation"}, {"fingerprint", QString(64, 'a')}}},
+                {"client_key", QString(43, 'A')}, {"client_token_hash", QString(64, 'c')},
+            }).toJson(QJsonDocument::Compact)));
+            paste->click();
+            destination->setCurrentIndex(1);
+            QMetaObject::invokeMethod(destination, "activated", Qt::DirectConnection, Q_ARG(int, 1));
+
+            const auto setGrant = [dialog](const QString &name, const QMap<QString, QString> &scopes) {
+                auto *grant = dialog->findChild<QGroupBox *>(QStringLiteral("accessGrant-") + name);
+                if (!grant)
+                    return false;
+                grant->setChecked(true);
+                if (auto *mode = grant->findChild<QComboBox *>("accessScopeMode")) {
+                    mode->setCurrentIndex(mode->findData(QStringLiteral("all")));
+                    return scopes.isEmpty();
+                }
+                for (auto iterator = scopes.cbegin(); iterator != scopes.cend(); ++iterator) {
+                    auto *field = grant->findChild<QLineEdit *>(iterator.key());
+                    if (!field)
+                        return false;
+                    field->setText(iterator.value());
+                }
+                return true;
+            };
+            filled = setGrant("files.read", {})
+                && setGrant("files.write", {})
+                && setGrant("git.read", {})
+                && setGrant("git.write", {})
+                && setGrant("git.publish", {})
+                && setGrant("desktop.view", {}) && setGrant("desktop.control", {})
+                && setGrant("desktop.administrator-input", {})
+                && setGrant("containers.read", {}) && setGrant("containers.control", {})
+                && setGrant("terminal.host", {{"roots", "project"}})
+                && setGrant("terminal.restricted", {})
+                && setGrant("terminal.container", {})
+                && setGrant("workflows.run", {})
+                && setGrant("browser.connect", {})
+                && setGrant("monitoring.system", {}) && setGrant("monitoring.containers", {});
+            if (filled)
+                buttons->button(QDialogButtonBox::Ok)->click();
+            if (dialog->isVisible())
+                dialog->reject();
+        });
+        add->click();
+        QVERIFY(filled);
+        QCOMPARE(matrix->rules().size(), 1);
+        matrix->findChild<QDialogButtonBox *>("accessMatrixButtons")->button(QDialogButtonBox::Save)->click();
+        QTRY_VERIFY(matrix.isNull());
+        QCOMPARE(applies, 0);
+
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        const auto yaml = source.readAll();
+        QVERIFY(yaml.contains("# Preserve this note"));
+        source.close();
+        QProcess inspect;
+        inspect.start(cli, {"environment", "access-matrix", "--file", path});
+        QVERIFY(inspect.waitForFinished(5000));
+        QCOMPARE(inspect.exitCode(), 0);
+        const auto readback = QJsonDocument::fromJson(inspect.readAllStandardOutput()).object().value("rules").toArray();
+        QCOMPARE(readback.size(), 1);
+        const auto rule = readback.first().toObject();
+        QCOMPARE(rule.value("source").toObject().value("node").toString(), QStringLiteral("workstation"));
+        QCOMPARE(rule.value("destination").toObject().value("fingerprint").toString(), QString(64, 'b'));
+        QCOMPARE(rule.value("grants").toArray().size(), 17);
+        const auto grants = rule.value("grants").toArray();
+        const auto files = std::find_if(grants.cbegin(), grants.cend(), [](const QJsonValue &entry) {
+            return entry.toObject().value("feature").toString() == "files.read";
+        });
+        QVERIFY(files != grants.cend());
+        QCOMPARE((*files).toObject().value("scope").toString(), QStringLiteral("all"));
+        QVERIFY(!(*files).toObject().contains("roots"));
+        const auto restricted = std::find_if(grants.cbegin(), grants.cend(), [](const QJsonValue &entry) {
+            return entry.toObject().value("feature").toString() == "terminal.restricted";
+        });
+        QVERIFY(restricted != grants.cend());
+        QCOMPARE((*restricted).toObject().value("scope").toString(), QStringLiteral("all"));
+
+    }
+
+    void savesNewAccessPolicyToUserProfile()
+    {
+        const auto cli = qEnvironmentVariable("DOCKPIPE_TEST_ACCESS_MATRIX_CLI");
+        if (cli.isEmpty())
+            QSKIP("Requires the current Dockpipe CLI for creating policy YAML.");
+
+        QTemporaryDir workspace;
+        QTemporaryDir profile;
+        QVERIFY(workspace.isValid() && profile.isValid());
+        struct RestoreEnvironment {
+            QByteArray binary = qgetenv("DOCKPIPE_BIN");
+            QByteArray root = qgetenv("DOCKPIPE_GLOBAL_ROOT");
+            ~RestoreEnvironment()
+            {
+                qputenv("DOCKPIPE_BIN", binary);
+                qputenv("DOCKPIPE_GLOBAL_ROOT", root);
+            }
+        } restore;
+        qputenv("DOCKPIPE_BIN", QFile::encodeName(cli));
+        qputenv("DOCKPIPE_GLOBAL_ROOT", QFile::encodeName(profile.path()));
+
+        EnvironmentsPage page;
+        page.setWorkspace(workspace.path());
+        page.show();
+        auto *createPolicy = page.findChild<QAction *>("createNetworkAccessPolicy");
+        QVERIFY(createPolicy);
+        auto *list = page.findChild<QTreeWidget *>("environmentDefinitionsList");
+        QVERIFY(list);
+        auto *canvas = page.findChild<ResourceCanvas *>();
+        QVERIFY(canvas && canvas->isVisible());
+        auto *graph = canvas->findChild<QGraphicsView *>();
+        QVERIFY(graph && graph->scene());
+
+        for (const auto &name : {QStringLiteral("access-policy"), QStringLiteral("access-policy-2")}) {
+            createPolicy->trigger();
+            QPointer<AccessMatrixDialog> matrix = page.findChild<AccessMatrixDialog *>();
+            QVERIFY(matrix && matrix->isVisible());
+            auto *buttons = matrix->findChild<QDialogButtonBox *>("accessMatrixButtons");
+            QVERIFY(buttons);
+
+            QTimer::singleShot(0, &page, [] {
+                if (auto *chooser = qobject_cast<QFileDialog *>(QApplication::activeModalWidget()))
+                    chooser->reject();
+            });
+            buttons->button(QDialogButtonBox::Save)->click();
+            QTRY_VERIFY(matrix.isNull());
+
+            const auto path = QDir(profile.path()).filePath("environments/" + name + ".yaml");
+            QFile policy(path);
+            QVERIFY(policy.open(QIODevice::ReadOnly));
+            const auto yaml = policy.readAll();
+            QVERIFY(yaml.contains("name: " + name.toUtf8() + "\n"));
+            QVERIFY(yaml.contains("kind: access-policy"));
+            QTRY_COMPARE(list->currentItem() ? list->currentItem()->data(0, Qt::UserRole).toString() : QString(), path);
+            const auto selected = graph->scene()->selectedItems();
+            QCOMPARE(selected.size(), 1);
+            QCOMPARE(selected.first()->data(0).toString(), path);
+        }
+        QVERIFY(QDir(workspace.path()).entryList({"*.yaml"}, QDir::Files).isEmpty());
+    }
+
+    void createsNewAccessPolicyInGui()
+    {
+        const auto cli = qEnvironmentVariable("DOCKPIPE_TEST_ACCESS_MATRIX_CLI");
+        if (cli.isEmpty())
+            QSKIP("Requires the current Dockpipe CLI for creating policy YAML.");
+
+        QTemporaryDir workspace;
+        QVERIFY(workspace.isValid());
+        const auto path = QDir(workspace.path()).absoluteFilePath("new-fleet.yaml");
+        EnvironmentsPage page;
+        page.setPairedMachines({QJsonObject{{"node", "builder"}, {"fingerprint", QString(64, 'a')}}});
+        page.setWorkspace(workspace.path());
+        page.show();
+        auto *createPolicy = page.findChild<QAction *>("createNetworkAccessPolicy");
+        QVERIFY(createPolicy);
+
+        const auto previous = qgetenv("DOCKPIPE_BIN");
+        qputenv("DOCKPIPE_BIN", QFile::encodeName(cli));
+        struct RestoreBinary {
+            QByteArray value;
+            ~RestoreBinary() { qputenv("DOCKPIPE_BIN", value); }
+        } restore{previous};
+
+        createPolicy->trigger();
+        QPointer<AccessMatrixDialog> matrix = page.findChild<AccessMatrixDialog *>();
+        QVERIFY(matrix && matrix->isVisible());
+        QVERIFY(!QFileInfo::exists(path));
+        auto *tabs = matrix->findChild<QTabWidget *>("accessPolicyTabs");
+        QVERIFY(tabs);
+        tabs->setCurrentIndex(1);
+        auto *addGroup = matrix->findChild<QPushButton *>("accessGroupAdd");
+        QVERIFY(addGroup && addGroup->isEnabled());
+        QTimer::singleShot(0, &page, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            auto *name = dialog->findChild<QLineEdit *>("accessGroupName");
+            auto *members = dialog->findChild<QTreeWidget *>("accessGroupMembers");
+            auto *buttons = dialog->findChild<QDialogButtonBox *>();
+            if (name && members && members->topLevelItemCount() == 1 && buttons) {
+                name->setText("build");
+                members->topLevelItem(0)->setCheckState(0, Qt::Checked);
+                buttons->button(QDialogButtonBox::Ok)->click();
+            }
+            if (dialog->isVisible())
+                dialog->reject();
+        });
+        addGroup->click();
+        QCOMPARE(matrix->draft().value("access_groups").toArray().size(), 1);
+
+        tabs->setCurrentIndex(2);
+        auto *addLink = matrix->findChild<QPushButton *>("accessGroupAddLink");
+        QVERIFY(addLink && addLink->isEnabled());
+        QTimer::singleShot(0, &page, [] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            if (auto *buttons = dialog->findChild<QDialogButtonBox *>())
+                buttons->button(QDialogButtonBox::Ok)->click();
+            if (dialog->isVisible())
+                dialog->reject();
+        });
+        addLink->click();
+        QCOMPARE(matrix->draft().value("access_group_links").toArray().size(), 1);
+
+        bool choseFile = false;
+        QTimer prompts;
+        prompts.setInterval(15);
+        connect(&prompts, &QTimer::timeout, &page, [&] {
+            auto *dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+            if (!dialog)
+                return;
+            if (auto *file = qobject_cast<QFileDialog *>(dialog)) {
+                prompts.stop();
+                auto *filename = file->findChild<QLineEdit *>("fileNameEdit");
+                if (filename) {
+                    filename->setText(QFileInfo(path).fileName());
+                    choseFile = file->selectedFiles() == QStringList{path};
+                    QMetaObject::invokeMethod(file, "accept", Qt::DirectConnection);
+                }
+                if (file->isVisible())
+                    file->reject();
+                return;
+            }
+        });
+        prompts.start();
+        auto *saveAs = matrix->findChild<QPushButton *>("accessMatrixSaveAs");
+        QVERIFY(saveAs);
+        saveAs->click();
+        QVERIFY(choseFile);
+        QTRY_VERIFY(matrix.isNull());
+        QFile yaml(path);
+        QVERIFY2(yaml.open(QIODevice::ReadOnly), qPrintable(QDir(workspace.path()).entryList(QDir::Files).join(", ")));
+        const auto data = yaml.readAll();
+        QVERIFY(data.contains("name: new-fleet"));
+        QVERIFY(data.contains("kind: access-policy"));
+        QVERIFY(data.contains("access: []"));
+        QVERIFY(data.contains("access_groups:") && data.contains("name: build"));
+        QVERIFY(data.contains("access_group_links:") && data.contains("from: ungrouped") && data.contains("to: build"));
+    }
+
     void editorOpensOnlyTheSelectedYaml()
     {
         QTemporaryDir workspace;
@@ -335,6 +1014,8 @@ int main(int argc, char **argv)
 {
     if (argc > 1 && QByteArray(argv[1]) == "environment") {
         QCoreApplication application(argc, argv);
+        if (argc > 2 && QByteArray(argv[2]) == "apply")
+            return policyReviewFixture(application.arguments());
         return definitionsFixture(application.arguments());
     }
 

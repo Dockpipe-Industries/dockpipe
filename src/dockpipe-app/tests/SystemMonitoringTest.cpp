@@ -1,6 +1,7 @@
 #include "DockerObservabilityWidget.h"
 #include "DockerResourceInspector.h"
 #include "ExecutionExplorer.h"
+#include "ResponsiveWidth.h"
 #include "SystemResourceOverview.h"
 #include <QApplication>
 #include <QComboBox>
@@ -39,6 +40,20 @@ bool saveSnapshot(const QString &path, const QJsonObject &snapshot)
     QFile file(path);
     return file.open(QIODevice::WriteOnly | QIODevice::Truncate)
         && file.write(QJsonDocument(snapshot).toJson()) > 0;
+}
+
+bool fitsWidth(QWidget &page, QWidget *widget)
+{
+    if (!widget || !widget->isVisible())
+        return false;
+
+    const int left = widget->mapTo(&page, QPoint()).x();
+    if (left >= 0 && left + widget->width() <= page.width())
+        return true;
+
+    qWarning() << widget->objectName() << "exceeds" << page.objectName() << "width"
+        << page.width() << "at" << left << "with width" << widget->width();
+    return false;
 }
 }
 
@@ -152,6 +167,14 @@ int verifySystemMonitoring(const QString &directory)
         explorer.grab().save(path + ".details.png");
         scroll->verticalScrollBar()->setValue(0);
     }
+    explorer.resize(390, 760);
+    if (!waitFor([&]() {
+        auto *scroll = explorer.findChild<QScrollArea *>("systemObservabilityScroll");
+        return explorer.width() == 390 && scroll->horizontalScrollBar()->maximum() == 0
+            && fitsWidth(explorer, machine) && fitsWidth(explorer, executionRefresh)
+            && fitsWidth(explorer, processes) && fitsWidth(explorer, processTitle);
+    }) || executionRefresh->height() < dockpipe::ui::touchTarget || processTitle->text() != "remote-worker")
+        return 141;
     explorer.resize(1400, 900);
 
     QSettings().setValue("docker/viewMode", "invalid");
@@ -237,6 +260,23 @@ int verifySystemMonitoring(const QString &directory)
         return 135;
     if (qEnvironmentVariableIsSet("DOCKPIPE_DOCKER_NARROW_CAPTURE"))
         dockerView.grab().save(qEnvironmentVariable("DOCKPIPE_DOCKER_NARROW_CAPTURE"));
+    dockerView.resize(390, 760);
+    if (!waitFor([&]() {
+        auto *scroll = dockerView.findChild<QScrollArea *>("dockerDashboardScroll");
+        return dockerView.width() == 390 && scroll->horizontalScrollBar()->maximum() == 0
+            && fitsWidth(dockerView, dashboardButton) && fitsWidth(dockerView, containers)
+            && fitsWidth(dockerView, inspector);
+    }) || dashboardButton->height() < dockpipe::ui::touchTarget || containers->currentRow() != 0)
+        return 142;
+    canvasButton->click();
+    auto *details = canvas->findChild<QPushButton *>("dockerDetailsButton");
+    if (!waitFor([&]() { return fitsWidth(dockerView, details); })
+        || details->height() < dockpipe::ui::touchTarget)
+        return 143;
+    details->click();
+    if (!waitFor([&]() { return fitsWidth(dockerView, canvas->findChild<QWidget *>("dockerDetailsPanel")); }))
+        return 144;
+    dashboardButton->click();
     dockerView.resize(1600, 960);
     auto *dockerRefresh = dockerView.findChild<QPushButton *>("dockerRefresh");
     if (!dockerRefresh)

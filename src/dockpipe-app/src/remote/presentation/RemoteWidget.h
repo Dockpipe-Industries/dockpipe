@@ -29,32 +29,48 @@ public:
     explicit RemoteWidget(QWidget *parent = nullptr);
     void setWorkdir(const QString &workdir);
     void refresh(bool allowAuthentication = false);
+    void refreshScopedMachines();
     void setResolvers(const QVector<ResolverMeta> &resolvers);
     void selectResolver(const QString &name);
     void openMachineSettings(const QString &node);
     void beginEnvironmentPairing();
+    void setPairingNotificationsEnabled(bool enabled);
+    void openPairingReview(const QString &code);
     void beginEnvironmentConnectionSetup();
+    void beginEnvironmentNetworkJoin();
+    void beginEnvironmentHostedNetworkJoin();
+    void beginEnvironmentNetworkCreation();
+    void openBrokerBackup();
 protected:
     void showEvent(QShowEvent *event) override;
 signals:
     void nodesChanged(const QStringList &nodes);
     void pairedMachinesChanged(const QJsonArray &machines);
     void machineInventoryChanged(const QVector<ResourceNode> &nodes, const QVector<ResourceEdge> &edges);
+    void networkContextChanged(const QString &managedEndpoint, const QString &joinedEndpoint, bool known,
+                               const QString &scopedEndpoint, bool localBroker);
+    void pendingPairingsChanged(const QJsonArray &requests);
     void environmentFlowFinished();
-    void installProviderRequested();
+    void installProviderRequested(const QString &capability);
 private:
+    enum class ProviderSetupMode { Choices, Hosted, Local };
+
     QWidget *buildOverview();
     QWidget *buildPairing();
     QWidget *buildConnection();
     void setPairingStep(int step);
+    void updatePairingStepHeight();
+    void resizeManagementDialog(const QSize &preferred);
     void updateManagementPresentation();
     void beginEnvironmentFlow(int page);
     void leaveManagementPage();
     void finishEnvironmentFlow();
+    void openPairingOrConnectionSetup();
     QPushButton *m_pairingBack = nullptr;
     QPushButton *m_setupBack = nullptr;
     QPushButton *m_connectionBack = nullptr;
     QPushButton *m_connectionDone = nullptr;
+    bool m_connectionFromSetup = false;
     QLabel *m_pairingTitle = nullptr;
     QStackedWidget *m_pairingSteps = nullptr;
     QLabel *m_pairingProgress = nullptr;
@@ -68,18 +84,25 @@ private:
     void showPage(int index);
     void updateActions();
     void refreshPairings(bool allowAuthentication = false);
-    void refreshNodes(bool allowAuthentication = false);
+    void updatePairingNotificationPolling();
+    void pollPairingNotifications();
+    void refreshNodes(bool allowAuthentication = false, bool scoped = false);
     void refreshSecurityStatus();
-    void startWorkerService(bool pairingCompleted = false, bool terminalSetupFailed = false);
+    void startWorkerService(bool terminalSetupFailed = false);
     void enableHomeTerminal(bool pairingCompleted);
     void replaceService(const QString &role);
     void updateServiceNotices(const QJsonObject &info);
+    void setSetupProviderMode(ProviderSetupMode mode);
+    void populateSetupProviders();
     void updateSetup();
     void run(const QStringList &arguments, RemoteCommand::Completion completion = {}, int timeoutMs = 150000,
              bool allowAuthentication = true);
+    QJsonArray reviewPairingAccess(const QString &name, const QString &code);
     void decidePairing(bool approve);
     ResourceCanvas *m_canvas = nullptr;
+    QString m_localConnectionRole;
     QString m_graphRemoteEndpoint;
+    QString m_graphRemoteManager;
     void updateMachineGraph();
     void setListView(bool list);
     void updateMachineList();
@@ -114,11 +137,17 @@ private:
     QPushButton *m_detailsToggle = nullptr;
     QString m_workdir;
     QVector<ResolverMeta> m_resolvers;
+    ProviderSetupMode m_setupProviderMode = ProviderSetupMode::Choices;
+    QPushButton *m_hostedSetupToggle = nullptr;
+    QPushButton *m_advancedSetupToggle = nullptr;
+    QWidget *m_providerSetup = nullptr;
+    QWidget *m_advancedSetup = nullptr;
+    QVBoxLayout *m_hostedSetupLayout = nullptr;
+    QVBoxLayout *m_advancedSetupLayout = nullptr;
     QComboBox *m_resolver = nullptr;
     QLineEdit *m_hostname = nullptr;
     QLabel *m_hostnameLabel = nullptr;
     QLabel *m_setupHint = nullptr;
-    QLabel *m_existingConnection = nullptr;
     QPushButton *m_installProvider = nullptr;
     QLabel *m_connectionSummary = nullptr;
     QLabel *m_brokerServiceHint = nullptr;
@@ -126,10 +155,19 @@ private:
     QPushButton *m_updateBrokerService = nullptr;
     QPushButton *m_updateWorkerService = nullptr;
     QPushButton *m_workerServiceRecovery = nullptr;
+#ifdef Q_OS_WIN
+    QPushButton *m_windowsAdministratorInput = nullptr;
+#endif
     QLabel *m_pairingAddress = nullptr;
     QPushButton *m_setup = nullptr;
     RemoteCommand m_command;
     RemoteCommand m_securityStatusCommand;
+    RemoteCommand m_pairingNoticeCommand;
+    QTimer *m_pairingNoticeTimer = nullptr;
+    QString m_requestedPairingCode;
+    bool m_pairingNotificationsEnabled = false;
+    bool m_localPairingOwner = false;
+    quint64 m_pairingNoticeGeneration = 0;
     QPointer<HardwareKeyDialog> m_hardwareKeyDialog;
     QLabel *m_status = nullptr;
     QLabel *m_pairingCode = nullptr;
@@ -144,8 +182,6 @@ private:
     QLineEdit *m_endpoint = nullptr;
     QLabel *m_endpointError = nullptr;
     QLineEdit *m_name = nullptr;
-    QCheckBox *m_allow = nullptr;
-    QCheckBox *m_allowTerminal = nullptr;
     QPlainTextEdit *m_output = nullptr;
     QStackedWidget *m_pages = nullptr;
     QTimer *m_pairingTimer = nullptr;

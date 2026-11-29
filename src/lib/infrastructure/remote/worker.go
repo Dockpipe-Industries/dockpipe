@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"time"
@@ -43,6 +44,15 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 	if err := ValidateWorkerAuthority(config); err != nil {
 		return err
 	}
+	if !interactive {
+		config.Profiles = maps.Clone(config.Profiles)
+		for name, profile := range config.Profiles {
+			if profile.App != nil && profile.App.Kind == contract.AppKindDesktop {
+				profile.App = nil
+				config.Profiles[name] = profile
+			}
+		}
+	}
 	if err := PrivateDirectory(root); err != nil {
 		return err
 	}
@@ -60,7 +70,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 		return errors.New("remote features require paired worker and broker machine identities")
 	}
 	instance := ""
-	workflowOnly := !config.Features && config.Delivery != nil && client.Identity != nil
+	workflowOnly := !config.Features && (config.Delivery != nil || len(config.Profiles) != 0) && client.Identity != nil
 	if config.Features || workflowOnly {
 		instance, err = Secret()
 		if err != nil {
@@ -72,7 +82,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 		discoveryDone := make(chan struct{})
 		go func() {
 			defer close(discoveryDone)
-			publishWorkflowOnly(discoveryContext, client, workflowOnlyTarget(config, instance))
+			publishWorkflowOnly(discoveryContext, client, workflowOnlyTarget(config, instance), config)
 		}()
 		defer func() { stopDiscovery(); <-discoveryDone }()
 	}

@@ -1,14 +1,14 @@
 #pragma once
 
 #include "DesktopPermissionAccess.h"
-#include <QGroupBox>
+#include <QWidget>
 #include <array>
 
 class QLabel;
 class QPushButton;
 class QTimer;
 
-class DesktopPermissionsWidget final : public QGroupBox {
+class DesktopPermissionsWidget final : public QWidget {
     Q_OBJECT
 public:
     explicit DesktopPermissionsWidget(QWidget *parent = nullptr,

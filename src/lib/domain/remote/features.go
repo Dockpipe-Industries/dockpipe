@@ -100,33 +100,62 @@ func FeatureUsesRoot(action string) bool {
 }
 
 type FeatureRoot struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	FilesRead  bool   `json:"files_read"`
-	FilesWrite bool   `json:"files_write"`
-	GitRead    bool   `json:"git_read"`
-	GitWrite   bool   `json:"git_write"`
-	GitPublish bool   `json:"git_publish"`
-	Terminal   bool   `json:"terminal,omitempty"`
+	ID                      string `json:"id"`
+	Name                    string `json:"name"`
+	FilesRead               bool   `json:"files_read"`
+	FilesWrite              bool   `json:"files_write"`
+	GitRead                 bool   `json:"git_read"`
+	GitWrite                bool   `json:"git_write"`
+	GitPublish              bool   `json:"git_publish"`
+	Terminal                bool   `json:"terminal,omitempty"`
+	RestrictedTerminal      bool   `json:"restricted_terminal,omitempty"`
+	RestrictedTerminalWrite bool   `json:"restricted_terminal_write,omitempty"`
 }
 
 type FeatureCatalog struct {
-	Schema             string                       `json:"schema"`
-	Target             FeatureTarget                `json:"target"`
-	Roots              []FeatureRoot                `json:"roots"`
-	DockerRead         bool                         `json:"docker_read"`
-	DockerControl      bool                         `json:"docker_control"`
-	DockerExec         bool                         `json:"docker_exec,omitempty"`
-	DockerRecovery     bool                         `json:"docker_recovery,omitempty"`
-	ReceivedAt         time.Time                    `json:"received_at"`
-	TerminalEpoch      string                       `json:"terminal_epoch,omitempty"`
-	ProcessRecovery    string                       `json:"process_recovery,omitempty"`
-	ContainerTerminals []ContainerTerminalReference `json:"container_terminals,omitempty"`
-	HostTerminals      []HostTerminalReference      `json:"host_terminals,omitempty"`
-	WorkflowOnly       bool                         `json:"workflow_only,omitempty"`
+	Apps                     []RemoteApp                  `json:"apps,omitempty"`
+	AccessContainers         []FeatureContainerChoice     `json:"access_containers,omitempty"`
+	ScopedTerminalContainers []string                     `json:"scoped_terminal_containers,omitempty"`
+	ScopedContainerControls  []string                     `json:"scoped_container_controls,omitempty"`
+	WorkflowDelivery         bool                         `json:"workflow_delivery,omitempty"`
+	WorkflowProfiles         []string                     `json:"workflow_profiles,omitempty"`
+	Schema                   string                       `json:"schema"`
+	Target                   FeatureTarget                `json:"target"`
+	Roots                    []FeatureRoot                `json:"roots"`
+	DockerRead               bool                         `json:"docker_read"`
+	DockerControl            bool                         `json:"docker_control"`
+	DockerExec               bool                         `json:"docker_exec,omitempty"`
+	DockerRecovery           bool                         `json:"docker_recovery,omitempty"`
+	ReceivedAt               time.Time                    `json:"received_at"`
+	TerminalEpoch            string                       `json:"terminal_epoch,omitempty"`
+	ProcessRecovery          string                       `json:"process_recovery,omitempty"`
+	ContainerTerminals       []ContainerTerminalReference `json:"container_terminals,omitempty"`
+	HostTerminals            []HostTerminalReference      `json:"host_terminals,omitempty"`
+	WorkflowOnly             bool                         `json:"workflow_only,omitempty"`
+}
+
+type FeatureContainerChoice struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 func (catalog FeatureCatalog) Validate() error {
+	if !validAccessValues(catalog.WorkflowProfiles, ValidID) {
+		return errors.New("invalid advertised workflow profiles")
+	}
+	if len(catalog.Apps) > MaxProfiles {
+		return errors.New("remote app catalog exceeds the worker profile budget")
+	}
+	apps := make(map[string]bool, len(catalog.Apps))
+	for _, app := range catalog.Apps {
+		if !ValidID(app.Profile) || apps[app.Profile] {
+			return errors.New("invalid or duplicate remote app profile")
+		}
+		if err := app.Validate(); err != nil {
+			return err
+		}
+		apps[app.Profile] = true
+	}
 	if catalog.ProcessRecovery != "" && catalog.ProcessRecovery != "cgroup-v2" && catalog.ProcessRecovery != "host-reboot" && catalog.ProcessRecovery != "unavailable" {
 		return errors.New("invalid worker process recovery mode")
 	}
@@ -154,7 +183,8 @@ func (catalog FeatureCatalog) Validate() error {
 	}
 	seen := map[string]bool{}
 	for _, root := range catalog.Roots {
-		if !ValidID(root.ID) || seen[root.ID] || len(root.Name) == 0 || len(root.Name) > 256 || strings.ContainsAny(root.Name, "\x00\r\n") {
+		if !ValidID(root.ID) || seen[root.ID] || len(root.Name) == 0 || len(root.Name) > 256 || strings.ContainsAny(root.Name, "\x00\r\n") ||
+			root.RestrictedTerminalWrite && !root.RestrictedTerminal || root.RestrictedTerminal && root.Terminal {
 			return errors.New("invalid feature root catalog")
 		}
 		seen[root.ID] = true
@@ -168,6 +198,14 @@ func (catalog FeatureCatalog) Validate() error {
 // Worker publication omits the broker epoch. Only the broker can advertise an
 // actionable terminal to an operator, after the terminal worker has connected.
 func (catalog FeatureCatalog) ValidateOperatorCatalog() error {
+	if !validAccessValues(catalog.ScopedTerminalContainers, featureDigest) ||
+		len(catalog.ScopedTerminalContainers) != 0 && !catalog.DockerExec {
+		return errors.New("invalid scoped container terminal selection")
+	}
+	if !validAccessValues(catalog.ScopedContainerControls, featureDigest) ||
+		len(catalog.ScopedContainerControls) != 0 && !catalog.DockerControl {
+		return errors.New("invalid scoped container control selection")
+	}
 	if err := catalog.Validate(); err != nil {
 		return err
 	}
@@ -175,7 +213,7 @@ func (catalog FeatureCatalog) ValidateOperatorCatalog() error {
 		return errors.New("container terminal catalog is missing its live broker epoch")
 	}
 	for _, root := range catalog.Roots {
-		if root.Terminal && !featureDigest(catalog.TerminalEpoch) {
+		if (root.Terminal || root.RestrictedTerminal) && !featureDigest(catalog.TerminalEpoch) {
 			return errors.New("terminal catalog is missing its live broker epoch")
 		}
 	}

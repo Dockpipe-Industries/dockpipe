@@ -12,6 +12,7 @@
 #include "ProjectGitWidget.h"
 #include "AppCardWidget.h"
 #include "WorkflowLaunchDialog.h"
+#include "PromptDialog.h"
 #include "DockerObservabilityWidget.h"
 #include "RemoteWidget.h"
 #include "RemoteRunDialog.h"
@@ -26,6 +27,7 @@
 #include "WorkflowCanvas.h"
 #include "SettingsDialog.h"
 #include "NotificationBell.h"
+#include "RemoteAccessMonitor.h"
 #include "LogViewerDialog.h"
 #include <QAction>
 #include <QPainter>
@@ -66,9 +68,11 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QToolButton>
+#include <QWebEnginePage>
 #include <QWebEngineView>
 #include <functional>
 #include <cstdio>
+#include <memory>
 
 int verifySystemMonitoring(const QString &directory);
 
@@ -92,6 +96,92 @@ static QPushButton *button(QWidget *parent, const QString &text)
             return candidate;
     }
     return nullptr;
+}
+
+static bool appsFitNarrowWindow()
+{
+    BasicModeWidget apps;
+    apps.setRecentProjects({QStringLiteral("/fixture/recent-project")});
+    apps.setContinueLastVisible(true);
+    apps.resize(320, 620);
+    apps.show();
+    QApplication::processEvents();
+
+    auto *recent = apps.findChild<QListWidget *>(QStringLiteral("basicRecentList"));
+    auto *openProject = button(&apps, QStringLiteral("Open project…"));
+    if (apps.width() != 320 || !recent || recent->sizeHintForRow(0) < 48
+        || !openProject || !openProject->isVisible() || openProject->height() < 48) {
+        std::fprintf(stderr, "Compact project home width=%d recentRowHeight=%d openProjectHeight=%d visible=%d\n",
+            apps.width(), recent ? recent->sizeHintForRow(0) : 0, openProject ? openProject->height() : 0,
+            openProject && openProject->isVisible());
+        return false;
+    }
+
+    WorkflowMeta fixture;
+    fixture.workflowId = QStringLiteral("example-app");
+    fixture.displayName = QStringLiteral("Example app");
+    fixture.cloneable = true;
+    apps.setApps({fixture});
+    apps.showWorkspacePage();
+    QApplication::processEvents();
+
+    auto *list = apps.findChild<QListWidget *>(QStringLiteral("basicAppList"));
+    if (!list || list->count() != 1 || !list->isVisible())
+        return false;
+
+    auto *item = list->item(0);
+    auto *card = list->itemWidget(item);
+    auto *launch = card ? button(card, QStringLiteral("Open app")) : nullptr;
+    if (!launch || !launch->isVisible() || launch->height() < 48
+        || !card->rect().contains(QRect(launch->mapTo(card, QPoint()), launch->size()))
+        || !list->viewport()->rect().contains(list->visualItemRect(item).topRight())) {
+        std::fprintf(stderr, "Compact Apps viewportWidth=%d cardWidth=%d itemRight=%d launchHeight=%d visible=%d\n",
+            list->viewport()->width(), card ? card->width() : 0, list->visualItemRect(item).right(),
+            launch ? launch->height() : 0, launch && launch->isVisible());
+        return false;
+    }
+
+    list->setCurrentItem(item);
+    apps.resize(1024, 768);
+    QApplication::processEvents();
+    return list->currentItem() == item && list->itemWidget(item) == card;
+}
+
+static bool blueGreenWorkspacePinsMember()
+{
+    WorkspaceMachineMenu selector;
+    selector.setAccessUnlocked(true);
+    const QJsonObject blue{{"node", "blue"}, {"fingerprint", "blue-fingerprint"}, {"generation", "blue-generation"}};
+    const QJsonObject green{{"node", "green"}, {"fingerprint", "green-fingerprint"}, {"generation", "green-generation"}};
+    const QJsonArray roots{QJsonObject{{"id", "repo"}, {"name", "Repository"}}};
+    selector.setCatalog(QJsonArray{
+        QJsonObject{{"target", blue}, {"roots", roots}},
+        QJsonObject{{"target", green}, {"roots", roots}}
+    });
+    selector.setConnectionGroups(QJsonArray{QJsonObject{{"name", "prod"}, {"online", QJsonArray{blue}}}});
+    QJsonObject selected;
+    QString selectedRoot;
+    QString selectedGroup;
+    QObject::connect(&selector, &WorkspaceMachineMenu::groupContextRequested, &selector,
+                     [&](const QJsonObject &target, const QString &root, const QString &group) {
+        selected = target;
+        selectedRoot = root;
+        selectedGroup = group;
+        selector.setCurrent(target, root, group);
+    });
+
+    QMetaObject::invokeMethod(selector.menu(), "aboutToShow", Qt::DirectConnection);
+    for (auto *action : selector.menu()->actions()) {
+        if (action->text() == QStringLiteral("prod") && action->menu() && !action->menu()->isEmpty()) {
+            action->menu()->actions().first()->trigger();
+            break;
+        }
+    }
+    if (selected != blue || selectedRoot != "repo" || selectedGroup != "prod")
+        return false;
+
+    selector.setConnectionGroups(QJsonArray{QJsonObject{{"name", "prod"}, {"online", QJsonArray{green}}}});
+    return selector.currentTarget() == blue && selector.text().startsWith(QStringLiteral("prod"));
 }
 
 // Render fixed phases without sleeping or depending on the event-loop timer.
@@ -192,6 +282,93 @@ static int verifyWorkflowNotifications(MainWindow &window, const QString &direct
     return 0;
 }
 
+static int measureBrowserNavigation(int argc, char **argv, const QTemporaryDir &directory)
+{
+    QApplication app(argc, argv);
+    QApplication::setApplicationName("dockpipe-browser-timing");
+    QApplication::setOrganizationName("dockpipe-test");
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
+    applyDockpipeLauncherTheme(app);
+
+    LauncherSettings settings;
+    settings.load();
+    settings.projectFolder = directory.path();
+    settings.uiMode = "advanced";
+    settings.thirdPartyDisclaimerDismissed = true;
+    settings.save();
+    if (!LauncherSettings::saveDashboardTourState(true, false))
+        return 1;
+
+    MainWindow window;
+    window.show();
+    auto *navigation = window.findChild<QListWidget *>("workspaceNavigation");
+    auto *pages = window.findChild<QStackedWidget *>("workspacePages");
+    if (!navigation || !pages || !waitUntil([&] { return window.isVisible() && navigation->currentRow() == 2; }))
+        return 2;
+    if (navigation->count() <= 8 || navigation->item(8)->text() != "Browser"
+        || window.findChild<BrowserWidget *>())
+        return 3;
+
+    QTcpServer site;
+    if (!site.listen(QHostAddress::LocalHost, 0))
+        return 4;
+    QObject::connect(&site, &QTcpServer::newConnection, &site, [&] {
+        while (auto *socket = site.nextPendingConnection()) {
+            QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+                socket->readAll();
+                const QByteArray body = "<!doctype html><title>Dockpipe timing fixture</title>";
+                socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\nContent-Length: "
+                              + QByteArray::number(body.size()) + "\r\n\r\n" + body);
+                socket->disconnectFromHost();
+            });
+            QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        }
+    });
+    const QUrl fixtureUrl(QStringLiteral("http://127.0.0.1:%1/").arg(site.serverPort()));
+
+    for (int sample = 0; sample < 8; ++sample) {
+        navigation->setCurrentRow(1);
+        QElapsedTimer timer;
+        timer.start();
+        navigation->setCurrentRow(8);
+        const qint64 selectionUs = timer.nsecsElapsed() / 1000;
+
+        BrowserWidget *browser = nullptr;
+        if (!waitUntil([&] {
+                browser = window.findChild<BrowserWidget *>();
+                auto *page = pages->currentWidget();
+                return browser && page && (page == browser || page->isAncestorOf(browser)) && browser->activeView();
+            }))
+            return 5;
+
+        auto *view = browser->activeView();
+        const qint64 viewReadyUs = timer.nsecsElapsed() / 1000;
+        if (sample == 0) {
+            bool loaded = false;
+            const auto connection = QObject::connect(view, &QWebEngineView::loadFinished, &window,
+                                                     [&](bool ok) { loaded = ok; });
+            browser->navigate(fixtureUrl);
+            const bool ready = waitUntil([&] { return loaded; });
+            QObject::disconnect(connection);
+            if (!ready)
+                return 6;
+        }
+
+        auto rendererReady = std::make_shared<bool>(false);
+        view->page()->runJavaScript(QStringLiteral("document.title"), [rendererReady](const QVariant &title) {
+            *rendererReady = title.toString() == QStringLiteral("Dockpipe timing fixture");
+        });
+        if (!waitUntil([&] { return *rendererReady; }))
+            return 7;
+
+        std::printf("browser sample=%d selection_us=%lld view_ready_us=%lld renderer_ready_us=%lld\n",
+                    sample, static_cast<long long>(selectionUs), static_cast<long long>(viewReadyUs),
+                    static_cast<long long>(timer.nsecsElapsed() / 1000));
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
@@ -199,6 +376,14 @@ int main(int argc, char **argv)
     qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
     qputenv("DOCKPIPE_GLOBAL_ROOT", directory.filePath("global").toUtf8());
     qputenv("DOCKPIPE_TEST_ROOT", directory.path().toUtf8());
+    if (argc == 2 && QByteArray(argv[1]) == "--measure-browser")
+        return measureBrowserNavigation(argc, argv, directory);
+    if (argc == 2 && QByteArray(argv[1]) == "--apps-responsive") {
+        QApplication app(argc, argv);
+        applyDockpipeLauncherTheme(app);
+        return appsFitNarrowWindow() ? 0 : 1;
+    }
+
     const QString runningContainerId(64, 'a');
     const QString databaseContainerId(64, 'b');
     const QString stoppedContainerId(64, 'c');
@@ -336,7 +521,14 @@ DOCKER_SNAPSHOT
 catalog:list)
   printf '{"workflows":[{"workflow_id":"build","display_name":"Build project","description":"Compile and verify the project","config_path":"%s/work/config.yml"},{"workflow_id":"editor","display_name":"Project editor","category":"app","inputs":[{"field_name":"text","env_name":"DOCKPIPE_VSCODE_INPUT_TEXT","type":"string"},{"field_name":"empty","env_name":"DOCKPIPE_VSCODE_INPUT_EMPTY","type":"string"},{"field_name":"Storage","children":[{"field_name":"Mode","env_name":"FIXTURE_MODE","type":"string","default_value":"ephemeral"},{"field_name":"Clear","env_name":"FIXTURE_CLEAR","type":"string","default_value":"declared-default"}]},{"field_name":"password","env_name":"DOCKPIPE_VSCODE_INPUT_SECRET","type":"string","attributes":{"password":"true","secret":"true"}}]},{"workflow_id":"vscode-noinputs","display_name":"No input launch","category":"app","source":"vscode","source_kind":"launch","source_path":".vscode/launch.json","cloneable":true}],"runtimes":["host"],"resolver_details":[{"name":"example.tunnel","title":"Example Tunnel","version":"1.2.0","capability":"remote.edge","remote_setup":"local"},{"name":"example.hosted","title":"Example Hosted","version":"2.0.0","capability":"remote.broker","remote_setup":"hosted"},{"name":"unrelated.tool","capability":"editor"}]}\n' "$DOCKPIPE_TEST_ROOT" ;;
 remote:info)
-  if [ -f "$DOCKPIPE_TEST_ROOT/stale-service" ]; then
+  if [ -f "$DOCKPIPE_TEST_ROOT/no-remote-connection" ]; then
+    echo '{}'
+  elif [ -f "$DOCKPIPE_TEST_ROOT/boot-worker-state" ]; then
+    state=$(cat "$DOCKPIPE_TEST_ROOT/boot-worker-state")
+    printf '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"windows-fixture","service":{"state":"current","manager":"windows-service","status":"%s"}}}\n' "$state"
+  elif [ -f "$DOCKPIPE_TEST_ROOT/dual-service" ]; then
+    echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"update-required"}}}'
+  elif [ -f "$DOCKPIPE_TEST_ROOT/stale-service" ]; then
     echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}}}'
   elif [ -f "$DOCKPIPE_TEST_ROOT/worker-connection" ]; then
     echo '{"worker":{"endpoint":"https://remote.example.com","node":"mac-mini"}}'
@@ -376,9 +568,17 @@ remote:remove)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/remove-machine-args"
   : > "$DOCKPIPE_TEST_ROOT/machine-removed"
   echo '{"removed":"mac-mini"}' ;;
+remote:unlock-app)
+  : > "$DOCKPIPE_TEST_ROOT/unlock-app-called"
+  echo '{}' ;;
+remote:lock)
+  : > "$DOCKPIPE_TEST_ROOT/full-remote-lock-called"
+  echo '{}' ;;
 remote:security-status)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/security-status-args"
-  echo '{"supported":true,"authority_available":true,"locked":true,"idle_seconds":300,"lock_on_screen_lock":false,"lock_on_sleep":true,"absolute_seconds":3600,"expires_at":"","capabilities":{"idle":true,"screen_lock":false,"sleep":true},"detail":"Fixture status."}' ;;
+  locked=true
+  if [ -f "$DOCKPIPE_TEST_ROOT/unlocked-workspace" ]; then locked=false; fi
+  printf '{"supported":true,"authority_available":true,"locked":%s,"idle_seconds":300,"lock_on_screen_lock":false,"lock_on_sleep":true,"absolute_seconds":3600,"expires_at":"","capabilities":{"idle":true,"screen_lock":false,"sleep":true},"detail":"Fixture status."}\n' "$locked" ;;
 remote:observe)
   if [ "$6" = "auto" ]; then
     printf '%s\n' "$@" >> "$DOCKPIPE_TEST_ROOT/observe-auto-args"
@@ -387,7 +587,13 @@ remote:observe)
   fi
   if [ -f "$DOCKPIPE_TEST_ROOT/monitor-delay" ]; then sleep 0.2; fi
   cat "$DOCKPIPE_TEST_ROOT/monitor.json" ;;
-remote:pairings) echo '[{"node":"studio","code":"ABCD-1234-5678","status":"pending","expires_at":"2026-10-09T07:00:00Z"}]' ;;
+remote:pairings)
+  if [ -f "$DOCKPIPE_TEST_ROOT/notify-pairings" ]; then
+    printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/pairing-notice-args"
+    echo '[{"node":"first","code":"ABCD-1234-5678","status":"pending","expires_at":"2099-01-01T00:00:00Z"},{"node":"second","code":"BBBB-1234-5678","status":"pending","expires_at":"2099-01-01T00:00:00Z"}]'
+  else
+    echo '[{"node":"studio","code":"ABCD-1234-5678","status":"pending","expires_at":"2026-10-09T07:00:00Z"}]'
+  fi ;;
 remote:pairing-open)
   if [ -f "$DOCKPIPE_TEST_ROOT/pairing-open-fails" ]; then
     echo 'Fixture pairing failed' >&2
@@ -402,6 +608,7 @@ remote:approve)
   fi
   echo '{}' ;;
 remote:pair)
+  printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/pair-args"
   echo called >> "$DOCKPIPE_TEST_ROOT/pair-calls"
   if [ -f "$DOCKPIPE_TEST_ROOT/pair-approved" ]; then
     exit 0
@@ -423,7 +630,7 @@ remote:submit)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/submit-args"
   echo '{"submission":{"bundle_hash":"abc123"},"files":["work/config.yml"],"bytes":100}' ;;
 package:list) echo '{"packages":[],"warnings":[],"install_root":"/example/packages"}' ;;
-package:catalog) echo '{"manifest":"https://example.com/pinned/store.json","platform":"test-platform","packages":[{"name":"example.hosted","kind":"resolver","capability":"remote.broker","version":"2.0.0","sha256":"provider-digest","size_bytes":1572864}]}' ;;
+package:catalog) echo '{"manifest":"https://example.com/pinned/store.json","platform":"test-platform","packages":[{"name":"example.tunnel","kind":"resolver","capability":"remote.edge","version":"1.2.0","sha256":"edge-digest"},{"name":"example.hosted","kind":"resolver","capability":"remote.broker","version":"2.0.0","sha256":"provider-digest","size_bytes":1572864}]}' ;;
 package:install)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/provider-install-args"
   echo '{"path":"/example/packages/provider.tar.gz"}' ;;
@@ -485,6 +692,8 @@ exec "$@"
     QApplication app(argc, argv);
     if (!connectionFramesChange())
         return 55;
+    if (!blueGreenWorkspacePinsMember())
+        return 452;
     QApplication::setApplicationName("dockpipe-launcher-test");
     QApplication::setOrganizationName("dockpipe-test");
     applyDockpipeLauncherTheme(app);
@@ -493,6 +702,10 @@ exec "$@"
     if (!saveDockpipeLauncherThemeMode(fixtureTheme))
         return 366;
     applyDockpipeLauncherTheme(app);
+    if (!appsFitNarrowWindow()) {
+        std::fprintf(stderr, "Apps did not fit a compact window or retain its selected card\n");
+        return 1;
+    }
     LauncherSettings settings;
     settings.load();
     settings.projectFolder = directory.path();
@@ -556,9 +769,14 @@ exec "$@"
             || defaultDashboard->snapshot().id != DashboardStore::defaultDashboardId())
             return 235;
     }
-    navigation->setCurrentRow(8);
-    auto *browser = window.findChild<BrowserWidget *>();
     auto *workspacePages = window.findChild<QStackedWidget *>("workspacePages");
+    navigation->setCurrentRow(8);
+    if (!workspacePages || workspacePages->currentWidget()->objectName() != "browserPlaceholder"
+        || window.findChild<BrowserWidget *>())
+        return 450;
+    if (!waitUntil([&]() { return window.findChild<BrowserWidget *>() != nullptr; }))
+        return 451;
+    auto *browser = window.findChild<BrowserWidget *>();
     auto *browserPage = workspacePages ? workspacePages->currentWidget() : nullptr;
     if (!browser || !browserPage || (browserPage != browser && !browserPage->isAncestorOf(browser))
         || navigation->item(8)->isHidden() || !navigation->item(11)->isHidden()
@@ -862,8 +1080,10 @@ exec "$@"
     if (listResults->text() != "1 of 3 containers")
         return 247;
     stateFilter->setCurrentIndex(stateFilter->findData("running"));
-    if (listResults->text() != "2 of 3 containers")
+    if (listResults->text() != "2 of 3 containers") {
+        std::fprintf(stderr, "Docker running filter reported %s.\n", qPrintable(listResults->text()));
         return 248;
+    }
     stateFilter->setCurrentIndex(0);
     if (qEnvironmentVariableIsSet("DOCKPIPE_DOCKER_LOCAL_CAPTURE"))
         dockerPage->grab().save(qEnvironmentVariable("DOCKPIPE_DOCKER_LOCAL_CAPTURE"));
@@ -1021,7 +1241,124 @@ exec "$@"
     if (!addEnvironment || !addEnvironment->isVisible() || remote->isVisible()
         || window.findChild<QPushButton *>("environmentRemoteAccess"))
         return 22;
-    QTimer::singleShot(0, &window, [] {
+    const auto wideSize = window.size();
+    window.resize(390, 640);
+    auto *compactNavigation = window.findChild<QPushButton *>("compactWorkspaceNavigation");
+    auto *compactModeRail = window.findChild<QWidget *>("navigationRail");
+    if (!compactNavigation || !compactModeRail
+        || !waitUntil([&]() { return compactNavigation->isVisible() && !compactModeRail->isVisible(); })
+        || window.width() != 390 || compactNavigation->height() < 48 || !compactNavigation->menu()) {
+        std::fprintf(stderr, "Compact shell at width %d. Navigation %d, height %d, rail %d.\n", window.width(),
+            compactNavigation && compactNavigation->isVisible(), compactNavigation ? compactNavigation->height() : 0,
+            compactModeRail && compactModeRail->isVisible());
+        return 61;
+    }
+    QMetaObject::invokeMethod(compactNavigation->menu(), "aboutToShow", Qt::DirectConnection);
+    const auto navigationActions = compactNavigation->menu()->actions();
+    if (!std::any_of(navigationActions.cbegin(), navigationActions.cend(), [](const QAction *action) {
+            return action->text() == QStringLiteral("Git");
+        }))
+        return 62;
+    const auto workflowNavigation = std::find_if(navigationActions.cbegin(), navigationActions.cend(), [](const QAction *action) {
+        return action->text() == QStringLiteral("Workflows");
+    });
+    if (workflowNavigation == navigationActions.cend())
+        return 64;
+
+    (*workflowNavigation)->trigger();
+    auto *workflowSectionPicker = window.findChild<QComboBox *>("workflowSectionPicker");
+    auto *compactStudio = window.findChild<QWidget *>("workflowStudio");
+    auto *documentControls = compactStudio->findChild<QWidget *>("canvasDocumentControls");
+    auto *runControls = compactStudio->findChild<QWidget *>("canvasRunControls");
+    if (!waitUntil([&]() {
+            return workflowSectionPicker->isVisible() && workflowSectionPicker->height() >= 48
+                && documentControls->isVisible() && compactStudio->rect().contains(documentControls->geometry())
+                && compactStudio->rect().contains(runControls->geometry())
+                && documentControls->geometry().bottom() < runControls->geometry().top();
+        })) {
+        std::fprintf(stderr, "Workflow at width %d. Section selector %d/%d, editor %d×%d, document %d (%d,%d %d×%d), run (%d,%d %d×%d).\n",
+            window.width(), workflowSectionPicker->isVisible(), workflowSectionPicker->height(), compactStudio->width(),
+            compactStudio->height(), documentControls->isVisible(), documentControls->x(), documentControls->y(),
+            documentControls->width(), documentControls->height(), runControls->x(), runControls->y(),
+            runControls->width(), runControls->height());
+        return 64;
+    }
+    bool compactPickerFits = false;
+    QTimer::singleShot(0, &window, [&compactPickerFits] {
+        auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+        if (!picker || picker->objectName() != "workflowPicker")
+            return;
+
+        auto *panes = picker->findChild<QTabBar *>("workflowPickerPanes");
+        auto *run = picker->findChild<QPushButton *>("runPickedWorkflow");
+        compactPickerFits = panes && panes->isVisible() && run && run->height() >= 48
+            && picker->rect().contains(QRect(run->mapTo(picker, QPoint()), run->size())) && picker->width() <= 390;
+        picker->reject();
+    });
+    compactStudio->findChild<QPushButton *>("workflowPickerButton")->click();
+    if (!compactPickerFits) {
+        std::fprintf(stderr, "Workflow picker did not fit the compact shell.\n");
+        return 65;
+    }
+    PromptDialog::Spec promptSpec;
+    promptSpec.message = QStringLiteral("Review the workflow input before continuing. ").repeated(18);
+    PromptDialog prompt(promptSpec, &window);
+    prompt.resize(320, 240);
+    prompt.show();
+    auto *promptScroll = prompt.findChild<QScrollArea *>();
+    auto *acceptPrompt = prompt.findChild<QPushButton *>("primaryButton");
+    if (!promptScroll || !acceptPrompt || !waitUntil([&]() { return acceptPrompt->height() >= 48; }))
+        return 66;
+
+    promptScroll->ensureWidgetVisible(acceptPrompt);
+    const QRect promptAction(acceptPrompt->mapTo(promptScroll->viewport(), QPoint()), acceptPrompt->size());
+    if (prompt.width() != 320 || !promptScroll->viewport()->rect().contains(promptAction))
+        return 67;
+
+    prompt.reject();
+    navigation->setCurrentRow(3);
+    remote->beginEnvironmentPairing();
+    auto *compactPairing = remote->findChild<QDialog *>("machineSetupDialog");
+    auto *compactStart = remote->findChild<QPushButton *>("machinePairingStart");
+    auto *machinePagesAtCompactWidth = remote->findChild<QStackedWidget *>("machinePages");
+    const auto compactActionFits = [&](QWidget *action) {
+        auto *scroll = qobject_cast<QScrollArea *>(machinePagesAtCompactWidth->currentWidget());
+        return scroll && action->isVisible() && action->height() >= 48
+            && scroll->viewport()->rect().contains(QRect(action->mapTo(scroll->viewport(), QPoint()), action->size()));
+    };
+    if (!compactPairing || !compactStart || !machinePagesAtCompactWidth
+        || !waitUntil([&]() { return compactPairing->isVisible() && compactPairing->width() <= window.width()
+            && compactActionFits(compactStart); })) {
+        std::fprintf(stderr, "Machine pairing did not fit the compact shell.\n");
+        return 390;
+    }
+    auto *connectHere = button(compactPairing, "Connect this computer instead");
+    if (!connectHere)
+        return 391;
+    connectHere->click();
+    auto *compactEndpoint = compactPairing->findChild<QLineEdit *>("machinePairingEndpoint");
+    auto *compactRequest = button(compactPairing, "Request pairing");
+    auto *connectionScroll = qobject_cast<QScrollArea *>(machinePagesAtCompactWidth->currentWidget());
+    if (!compactEndpoint || !compactRequest || !connectionScroll)
+        return 391;
+    compactEndpoint->setText("https://compact.example.com");
+    if (!waitUntil([&]() {
+        connectionScroll->ensureWidgetVisible(compactRequest, 0, 8);
+        return compactActionFits(compactRequest) && compactRequest->isEnabled();
+    })) {
+        std::fprintf(stderr, "Connection setup did not keep its request action reachable.\n");
+        return 392;
+    }
+    compactPairing->resize(680, 680);
+    if (compactEndpoint->text() != "https://compact.example.com" || !compactRequest->isEnabled())
+        return 393;
+    compactEndpoint->clear();
+    compactPairing->reject();
+    window.resize(wideSize);
+    if (!waitUntil([&]() { return !compactNavigation->isVisible(); }))
+        return 63;
+    bool environmentPickerFits = false;
+    QTimer::singleShot(0, &window, [&] {
         auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
         if (!picker)
             return;
@@ -1030,14 +1367,31 @@ exec "$@"
         const auto remoteTile = std::find_if(tiles.cbegin(), tiles.cend(), [](const auto *tile) {
             return tile->property("environmentKind").toString() == "machine";
         });
-        if (tiles.size() == 4 && remoteTile != tiles.cend()) {
-            (*remoteTile)->click();
-            return;
-        }
-
+        const bool hasAccessPolicy = std::any_of(tiles.cbegin(), tiles.cend(), [](const auto *tile) {
+            return tile->property("environmentKind").toString() == "access-policy";
+        });
+        environmentPickerFits = tiles.size() == 3 && remoteTile == tiles.cend() && !hasAccessPolicy;
         picker->reject();
     });
     addEnvironment->click();
+    auto *connectNetwork = environments->findChild<QAction *>("connectNetwork");
+    auto *createNetwork = environments->findChild<QAction *>("createNetwork");
+    auto *allowEnrollment = environments->findChild<QAction *>("allowNetworkEnrollment");
+    if (!environmentPickerFits || !connectNetwork || !createNetwork || !allowEnrollment || !allowEnrollment->isEnabled())
+        return 22;
+    connectNetwork->trigger();
+    auto *networkDialog = remote->findChild<QDialog *>("machineSetupDialog");
+    auto *networkEndpoint = remote->findChild<QLineEdit *>("machinePairingEndpoint");
+    if (!networkDialog || !networkEndpoint || !networkEndpoint->isVisible())
+        return 22;
+    networkDialog->reject();
+    createNetwork->trigger();
+    auto *advancedNetwork = remote->findChild<QPushButton *>("advancedBrokerSetup");
+    auto *networkProvider = remote->findChild<QComboBox *>("remoteResolver");
+    if (!advancedNetwork || !advancedNetwork->isChecked() || !networkProvider || !networkProvider->isVisible())
+        return 22;
+    networkDialog->reject();
+    allowEnrollment->trigger();
     auto *pairingDialog = remote->findChild<QDialog *>("machineSetupDialog");
     if (!pairingDialog || !pairingDialog->isVisible() || remote->isVisible()
         || !remote->findChild<QPushButton *>("machinePairingStart")->isVisible())
@@ -1059,10 +1413,17 @@ exec "$@"
     if (!securityStatusArgs.open(QIODevice::ReadOnly)
         || securityStatusArgs.readAll() != "remote\nsecurity-status\n--auth\nnever\n")
         return 247;
-    button(remote, "Refresh")->click();
-    QFile nodesAutoArgs(directory.filePath("nodes-auto-args"));
-    if (!waitUntil([&]() { return nodesAutoArgs.open(QIODevice::ReadOnly); }))
+    auto *refreshNodes = button(remote, "Refresh");
+    if (!refreshNodes || !waitUntil([&]() { return refreshNodes->isEnabled(); })) {
+        std::fprintf(stderr, "Machine refresh was unavailable after closing pairing.\n");
         return 248;
+    }
+    refreshNodes->click();
+    QFile nodesAutoArgs(directory.filePath("nodes-auto-args"));
+    if (!waitUntil([&]() { return nodesAutoArgs.open(QIODevice::ReadOnly); })) {
+        std::fprintf(stderr, "Machine refresh did not invoke the expected CLI command.\n");
+        return 248;
+    }
     if (nodesAutoArgs.readAll() != "remote\nnodes\n--auth\nauto\n")
         return 249;
     if (!waitUntil([&]() { return button(remote, "Refresh")->isEnabled(); }))
@@ -1172,7 +1533,7 @@ exec "$@"
     connectionSettings->setChecked(true);
     remote->refresh();
     if (!waitUntil([&]() { return button(remote, "Refresh")->isEnabled()
-            && button(remote, "Update broker service…")->isVisible(); }))
+            && button(remote, "Update connection service…")->isVisible(); }))
         return 340;
     machines->clearSelection();
     machines->item(0, 0)->setData(Qt::UserRole, "revoked");
@@ -1273,12 +1634,68 @@ exec "$@"
     auto *resolver = remote->findChild<QComboBox *>("remoteResolver");
     auto *hostname = remote->findChild<QLineEdit *>("remoteHostname");
     auto *setupHint = remote->findChild<QLabel *>("remoteSetupHint");
-    if (!resolver || resolver->count() != 2 || !hostname->isVisible()) {
+    auto *hostedSetup = remote->findChild<QPushButton *>("hostedBrokerSetup");
+    auto *advancedSetup = remote->findChild<QPushButton *>("advancedBrokerSetup");
+    auto *registerKey = remote->findChild<QPushButton *>("registerPairingKey");
+    auto *connectComputer = button(remote, "Connect to a network…");
+    const auto setupLabels = machinePages->currentWidget()->findChildren<QLabel *>();
+    const bool cloudOptionVisible = std::any_of(setupLabels.cbegin(), setupLabels.cend(), [](const auto *label) {
+        return label->isVisible() && label->text() == QStringLiteral("Dockpipe Cloud networks are planned.");
+    });
+    if (!resolver || !hostname || !setupHint || !hostedSetup || !advancedSetup || !registerKey
+        || !connectComputer || !connectComputer->isVisible() || !hostedSetup->isVisible()
+        || !advancedSetup->isVisible() || resolver->isVisible() || registerKey->isVisible()
+        || !cloudOptionVisible)
+        return 615;
+    capture("-setup-default");
+
+    connectComputer->click();
+    auto *backToSetup = button(remote, "← Network settings");
+    if (machinePages->currentIndex() != 2 || !backToSetup || !backToSetup->isVisible())
+        return 616;
+    backToSetup->click();
+    if (machinePages->currentIndex() != 3 || resolver->isVisible())
+        return 617;
+
+    const auto opensProviderSetup = [&](QPushButton *action, const QByteArray &expected) {
+        if (!action || !action->isEnabled() || !action->isVisible())
+            return false;
+
+        auto *scroll = qobject_cast<QScrollArea *>(machinePages->currentWidget());
+        if (!scroll)
+            return false;
+
+        app.processEvents();
+        const QRect actionBounds(action->mapTo(scroll->viewport(), QPoint()), action->size());
+        if (!scroll->viewport()->rect().contains(actionBounds))
+            return false;
+
+        QFile::remove(terminalArgs);
+        QTimer::singleShot(0, &window, []() {
+            auto *confirmation = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
+            if (confirmation)
+                confirmation->button(QMessageBox::Yes)->click();
+        });
+        action->click();
+        return waitUntil([&]() {
+            QFile launch(terminalArgs);
+            return launch.open(QIODevice::ReadOnly) && launch.readAll().endsWith(expected);
+        });
+    };
+    const QByteArray setupWorkdir = "--workdir\n" + directory.path().toUtf8() + "\n";
+
+    advancedSetup->click();
+    if (resolver->count() != 1 || resolver->currentData().toString() != "example.tunnel"
+        || !hostname->isVisible() || !registerKey->isVisible()) {
         std::fprintf(stderr, "Provider setup: count=%d, hostnameVisible=%d, page=%d\n",
-                     resolver ? resolver->count() : -1, hostname->isVisible(), machinePages->currentIndex());
+                     resolver->count(), hostname->isVisible(), machinePages->currentIndex());
         return 34;
     }
     capture("-setup-local");
+    if (!opensProviderSetup(button(remote, "Create a network…"),
+            "remote\nsetup\n--resolver\nexample.tunnel\n--hostname\nremote.example.com\n" + setupWorkdir))
+        return 621;
+
     const QString savedMachineHostname = hostname->text();
     hostname->setText("draft.example.com");
     machinesListView->click();
@@ -1292,13 +1709,20 @@ exec "$@"
         return 327;
     hostname->setText(savedMachineHostname);
     window.resize(1180, 780);
-    resolver->setCurrentIndex(1);
-    if (hostname->isVisible() || !button(remote, "Sign in and connect…")->isEnabled()
-        || !setupHint->text().contains("Hosted broker") || !summary->text().contains("example.tunnel"))
+    hostedSetup->click();
+    if (resolver->count() != 1 || resolver->currentData().toString() != "example.hosted"
+        || hostname->isVisible() || registerKey->isVisible() || advancedSetup->isChecked()
+        || !button(remote, "Sign in and connect…")->isEnabled()
+        || !setupHint->text().contains("Your provider runs the connection service")
+        || !summary->text().contains("example.tunnel"))
         return 35;
     capture("-setup-hosted");
-    resolver->setCurrentIndex(0);
-    if (!hostname->isVisible() || !setupHint->text().contains("Broker on this computer"))
+    if (!opensProviderSetup(button(remote, "Sign in and connect…"),
+            "remote\nsetup\n--resolver\nexample.hosted\n" + setupWorkdir))
+        return 622;
+
+    advancedSetup->click();
+    if (!hostname->isVisible() || !setupHint->text().contains("This computer manages connections"))
         return 36;
     if (hostname->text() != QStringLiteral("remote.example.com"))
         return 37;
@@ -1308,12 +1732,14 @@ exec "$@"
     legacy.close();
     hostname->setText(QStringLiteral("edited.example.com"));
     remote->refresh();
-    if (!waitUntil([&]() { return summary->text().contains("Choose your provider"); })
-        || summary->text().contains("older setup") || hostname->text() != "edited.example.com")
+    if (!waitUntil([&]() { return summary->text().contains("https://remote.example.com")
+            && !summary->text().contains("example.tunnel"); })
+        || hostname->text() != "edited.example.com")
         return 39;
+    hostedSetup->click();
     remote->setResolvers({});
     auto *installProvider = remote->findChild<QPushButton *>("installRemoteProvider");
-    auto *setupAction = machinePages->currentWidget()->findChild<QPushButton *>("primaryButton");
+    auto *setupAction = button(remote, "Sign in and connect…");
     if (!installProvider || !setupAction || !waitUntil([&]() { return installProvider->isEnabled(); })
         || installProvider->text() != "Install provider…" || setupAction->isEnabled())
         return 40;
@@ -1339,7 +1765,6 @@ exec "$@"
     if (!providerInstalled || !waitUntil([&]() { return resolver->currentData().toString() == "example.hosted"; })
         || hostname->isVisible() || machinePages->currentIndex() != 3)
         return 41;
-    resolver->setCurrentIndex(0);
     legacy.remove();
     for (auto *back : remote->findChildren<QPushButton *>()) {
         if (back->text() == "← Machines" && back->isVisible()) {
@@ -1435,16 +1860,26 @@ exec "$@"
         return 362;
     capture("-add-machine-complete");
     button(remote, "Done")->click();
-    // Exercise the same entry point on the computer being connected.
+    QFile noConnection(directory.filePath("no-remote-connection"));
+    if (!noConnection.open(QIODevice::WriteOnly))
+        return 618;
+    noConnection.close();
+    remote->refresh();
+    if (!waitUntil([&]() { return summary->text().startsWith("Set up remote access"); }))
+        return 619;
+
     button(remote, "Add machine")->click();
-    button(remote, "Connect this computer instead")->click();
+    if (machinePages->currentIndex() != 3 || !connectComputer->isVisible() || resolver->isVisible())
+        return 620;
+    connectComputer->click();
+    noConnection.remove();
     auto *connectionRecovery = remote->findChild<QPushButton *>("machineConnectionRecovery");
     auto *enableTerminal = remote->findChild<QPushButton *>("machineConnectionEnableTerminal");
     if (!connectionRecovery || !enableTerminal || connectionRecovery->isChecked()
-        || enableTerminal->isVisible() || button(remote, "Start worker service")->isVisible())
+        || enableTerminal->isVisible() || button(remote, "Start receiving work")->isVisible())
         return 356;
     connectionRecovery->click();
-    if (!enableTerminal->isVisible() || !button(remote, "Start worker service")->isVisible())
+    if (!enableTerminal->isVisible() || !button(remote, "Start receiving work")->isVisible())
         return 357;
     if (button(remote, "Request pairing")->isEnabled())
         return 27;
@@ -1453,12 +1888,33 @@ exec "$@"
     if (!pairingEndpoint || !pairingEndpointError || !pairingEndpointError->isHidden())
         return 610;
 
-    auto *allowWorkflows = remote->findChild<QCheckBox *>("machinePairingAllowWorkflows");
-    auto *allowTerminal = remote->findChild<QCheckBox *>("machinePairingAllowTerminal");
-    if (!allowWorkflows || !allowTerminal || allowTerminal->isChecked())
+    if (remote->findChild<QCheckBox *>("machinePairingAllowWorkflows") ||
+        remote->findChild<QCheckBox *>("machinePairingAllowTerminal"))
         return 612;
-    allowWorkflows->setChecked(true);
-    allowTerminal->setChecked(true);
+
+    const QString approvedPath = directory.filePath("pair-approved");
+    QFile clientApproved(approvedPath);
+    if (!clientApproved.open(QIODevice::WriteOnly))
+        return 621;
+    clientApproved.close();
+    pairingEndpoint->setText("https://broker.example.com");
+    auto *pairWithoutSharing = button(remote, "Request pairing");
+    if (!waitUntil([&]() { return pairWithoutSharing->isEnabled(); }))
+        return 622;
+    pairWithoutSharing->click();
+    if (!waitUntil([&]() {
+            for (const auto *label : remote->findChildren<QLabel *>()) {
+                if (label->text().startsWith("Connected to the network."))
+                    return true;
+            }
+            return false;
+        }))
+        return 623;
+    QFile clientArgs(directory.filePath("pair-args"));
+    if (!clientArgs.open(QIODevice::ReadOnly) || clientArgs.readAll().contains("--allow-delivery")
+        || QFile::exists(directory.filePath("service-calls")) || !clientApproved.remove())
+        return 624;
+
     auto *pair = button(remote, "Request pairing");
     pairingEndpoint->setText("htttps://broker.example.com");
     if (pair->isEnabled() || pairingEndpointError->isHidden()
@@ -1496,32 +1952,16 @@ exec "$@"
         return 50;
     approved.close();
     pair->click();
-    if (!waitUntil([&]() { return hasRemoteStatus("Background worker startup requested."); }))
+    if (!waitUntil([&]() { return hasRemoteStatus("Connected to the network."); })
+        || QFile::exists(directory.filePath("service-calls")))
         return 51;
-    QFile terminalGrant(directory.filePath("feature-config-args"));
-    if (!terminalGrant.open(QIODevice::ReadOnly)
-        || terminalGrant.readAll() != "remote\nfeatures-config\n--terminal-home\n--auth\nauto\n")
-        return 613;
-    QFile serviceCalls(directory.filePath("service-calls"));
-    if (!serviceCalls.open(QIODevice::ReadOnly)
-        || serviceCalls.readAll() != "remote\nservice\n--role\nworker\n--auth\nauto\n")
-        return 52;
-    serviceCalls.close();
-    QFile serviceFails(directory.filePath("service-fails"));
-    if (!serviceFails.open(QIODevice::WriteOnly))
-        return 53;
-    serviceFails.close();
-    pair->click();
-    if (!waitUntil([&]() { return hasRemoteStatus("Could not start the worker service. Your pairing is preserved."); }))
-        return 54;
     QFile pairCalls(directory.filePath("pair-calls"));
     if (!pairCalls.open(QIODevice::ReadOnly))
         return 55;
-    const QByteArray completedPairCalls = pairCalls.readAll();
+    const auto completedPairCalls = pairCalls.readAll();
     pairCalls.close();
-    serviceFails.remove();
-    button(remote, "Start worker service")->click();
-    if (!waitUntil([&]() { return hasRemoteStatus("Background worker startup requested."); })
+    button(remote, "Start receiving work")->click();
+    if (!waitUntil([&]() { return hasRemoteStatus("Work service startup requested."); })
         || !pairCalls.open(QIODevice::ReadOnly) || pairCalls.readAll() != completedPairCalls)
         return 56;
     navigation->setCurrentRow(2);
@@ -1735,11 +2175,64 @@ exec "$@"
     button(remote, "← Machines")->click();
     remote->refresh();
     connectionSettings->setChecked(true);
-    auto *repair = button(remote, "Update broker service…");
+    auto *repair = button(remote, "Update connection service…");
     auto *serviceHint = remote->findChild<QLabel *>("brokerServiceHint");
     if (!waitUntil([&]() { return repair->isVisible() && repair->isEnabled() && serviceHint->isVisible(); }))
         return 58;
+
+    QFile dualService(directory.filePath("dual-service"));
+    if (!dualService.open(QIODevice::WriteOnly))
+        return 447;
+    dualService.close();
+    remote->refresh();
+    auto *workRepair = button(remote, "Update work service…");
+    auto *workHint = remote->findChild<QLabel *>("workerServiceHint");
+    if (!waitUntil([&]() {
+            return repair->isEnabled() && workRepair && workRepair->isVisible() && workHint && workHint->isVisible();
+        })
+        || serviceHint->text() == workHint->text()
+        || !summary->text().contains("manages connections.")
+        || !summary->text().contains("receives work as mac-mini")
+        || !summary->text().contains("https://manager.example.com"))
+        return 448;
+    if (!qEnvironmentVariableIsEmpty("DOCKPIPE_UI_CAPTURE")) {
+        auto *card = remote->findChild<QWidget *>("machinesConnectionCard");
+        if (card)
+            card->grab().save(qEnvironmentVariable("DOCKPIPE_UI_CAPTURE") + "-dual-service-update.png");
+    }
+
+    connectionRecovery->setChecked(true);
+    QFile bootWorkerState(directory.filePath("boot-worker-state"));
+    if (!bootWorkerState.open(QIODevice::WriteOnly) || bootWorkerState.write("stopped") != 7)
+        return 640;
+    bootWorkerState.close();
+    remote->refresh();
+    if (!waitUntil([&]() {
+            return repair->isEnabled() && connectionRecovery->isHidden() && !connectionRecovery->isChecked() && !workRepair->isVisible()
+                && workHint->isVisible() && workHint->text().contains("Windows Services");
+        })) {
+        std::fprintf(stderr, "Stopped Windows service state did not settle: %s\n", qPrintable(workHint->text()));
+        return 641;
+    }
+
+    if (!bootWorkerState.open(QIODevice::WriteOnly) || bootWorkerState.write("running") != 7)
+        return 642;
+    bootWorkerState.close();
+    remote->refresh();
+    if (!waitUntil([&]() { return repair->isEnabled() && workHint->text() == "The Windows work service is running."; })) {
+        std::fprintf(stderr, "Running Windows service state did not settle: %s\n", qPrintable(workHint->text()));
+        return 643;
+    }
+    bootWorkerState.remove();
+
+    dualService.remove();
+    remote->refresh();
+    if (!waitUntil([&]() { return !connectionRecovery->isHidden() && !workRepair->isVisible() && repair->isEnabled(); }))
+        return 449;
+
     capture("-service-update");
+    QFile serviceCalls(directory.filePath("service-calls"));
+    QFile serviceFails(directory.filePath("service-fails"));
     if (!serviceCalls.open(QIODevice::ReadOnly))
         return 59;
     const QByteArray beforeRepair = serviceCalls.readAll();
@@ -1762,7 +2255,7 @@ exec "$@"
     serviceFails.close();
     answerConfirmation(QMessageBox::Yes);
     repair->click();
-    if (!waitUntil([&]() { return hasRemoteStatus("The service update did not finish."); }) || !repair->isVisible())
+    if (!waitUntil([&]() { return hasRemoteStatus("The connection service change did not finish."); }) || !repair->isVisible())
         return 62;
     serviceFails.remove();
     answerConfirmation(QMessageBox::Yes);
@@ -1904,6 +2397,77 @@ exec "$@"
     auto *workflowFactory = dashboard->findChild<DashboardWidgetFactory *>();
     if (!sharedMachine || !workflowFactory)
         return 430;
+
+    auto *workspaceButton = window.findChild<QPushButton *>("workspaceSelector");
+    auto *accessMonitor = window.findChild<RemoteAccessMonitor *>();
+    if (!workspaceButton || !workspaceButton->isEnabled() || !accessMonitor)
+        return 440;
+
+    const QJsonObject folderCatalog{{"target", capturedTarget},
+        {"roots", QJsonArray{
+            QJsonObject{{"id", "project"}, {"name", "Main project"}, {"files_read", true}},
+            QJsonObject{{"id", "another"}, {"name", "Another folder"}, {"files_read", true}},
+        }}};
+    sharedMachine->setCatalog({folderCatalog});
+    sharedMachine->setCurrent(capturedTarget, "project");
+    auto *workspaceMenu = workspaceButton->menu();
+    if (!QMetaObject::invokeMethod(workspaceMenu, "aboutToShow", Qt::DirectConnection)
+        || workspaceMenu->actions().size() != 1
+        || workspaceMenu->actions().first()->text() != "Unlock remote access…")
+        return 441;
+
+    QFile notifyPairings(directory.filePath("notify-pairings"));
+    if (!notifyPairings.open(QIODevice::WriteOnly))
+        return 442;
+    notifyPairings.close();
+    QFile unlockedWorkspace(directory.filePath("unlocked-workspace"));
+    if (!unlockedWorkspace.open(QIODevice::WriteOnly))
+        return 442;
+    unlockedWorkspace.close();
+    accessMonitor->refresh();
+    if (!waitUntil([&]() { return accessMonitor->state() == RemoteAccessMonitor::State::Unlocked; }))
+        return 443;
+
+    sharedMachine->setCatalog({folderCatalog});
+    if (!QMetaObject::invokeMethod(workspaceMenu, "aboutToShow", Qt::DirectConnection))
+        return 444;
+    auto *activeFolder = workspaceMenu->actions().value(0);
+    auto *otherFolder = workspaceMenu->actions().value(1);
+    if (!activeFolder || activeFolder->text() != "Main project" || !activeFolder->isChecked()
+        || !otherFolder || otherFolder->text() != "Another folder" || otherFolder->isChecked())
+        return 445;
+
+    auto *pairingNotifications = window.findChild<NotificationBell *>();
+    if (!pairingNotifications || !waitUntil([&]() { return pairingNotifications->pendingActionCount() == 2; }))
+        return 447;
+    QFile noticeArgs(directory.filePath("pairing-notice-args"));
+    if (!noticeArgs.open(QIODevice::ReadOnly)
+        || noticeArgs.readAll() != "remote\npairings\n--auth\nnever\n")
+        return 448;
+    if (!QMetaObject::invokeMethod(pairingNotifications->menu(), "aboutToShow", Qt::DirectConnection))
+        return 449;
+    const auto actions = pairingNotifications->menu()->findChildren<QAction *>("pendingNotificationAction");
+    const auto action = std::find_if(actions.cbegin(), actions.cend(), [](const auto *entry) {
+        return entry->text().contains("second");
+    });
+    if (action == actions.cend())
+        return 450;
+    (*action)->trigger();
+    if (!waitUntil([&]() {
+            const int selected = requests->currentRow();
+            return pairingDialog->isVisible() && pairingSteps->currentIndex() == 2 && selected >= 0
+                && requests->item(selected, 1)->text() == "BBBB-1234-5678";
+        }))
+        return 451;
+    pairingDialog->reject();
+    notifyPairings.remove();
+    unlockedWorkspace.remove();
+    sharedMachine->setCurrent({}, {});
+    accessMonitor->refresh();
+    if (!waitUntil([&]() { return accessMonitor->state() == RemoteAccessMonitor::State::Locked
+            && pairingNotifications->pendingActionCount() == 0; }))
+        return 446;
+
     sharedMachine->setCatalog({capturedCatalog});
     sharedMachine->setCurrent({}, {});
     workflowFactory->setMachineCatalog({capturedCatalog});
@@ -2301,5 +2865,36 @@ exec "$@"
     auto *inputSessions = window.findChild<SessionManager *>();
     if (!inputSessions || !waitUntil([&]() { return !inputSessions->isRunning(configuredClone->id); }))
         return 435;
+
+    auto *lockLauncher = window.findChild<QAction *>("lockLauncher");
+    if (!lockLauncher)
+        return 631;
+    const QString remoteLockMarker = directory.filePath("full-remote-lock-called");
+    const auto visibleLockScreen = []() -> QWidget * {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            if (widget->objectName() == "launcherLockScreen" && widget->isVisible())
+                return widget;
+        }
+        return nullptr;
+    };
+    lockLauncher->trigger();
+    auto *lockScreen = visibleLockScreen();
+    if (!lockScreen || window.isVisible() || QFile::exists(remoteLockMarker))
+        return 632;
+    auto *unlockApp = lockScreen->findChild<QPushButton *>("unlockLauncher");
+    if (!unlockApp)
+        return 633;
+    unlockApp->click();
+    if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }) ||
+        !QFile::exists(directory.filePath("unlock-app-called")) || QFile::exists(remoteLockMarker))
+        return 634;
+
+    QSettings().setValue("security/lockRemoteWithLauncher", true);
+    lockLauncher->trigger();
+    if (!waitUntil([&]() { return QFile::exists(remoteLockMarker) && unlockApp->isEnabled(); }))
+        return 635;
+    unlockApp->click();
+    if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }))
+        return 636;
     return 0;
 }

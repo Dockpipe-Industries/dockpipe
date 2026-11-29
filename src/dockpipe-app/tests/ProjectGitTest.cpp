@@ -4,6 +4,9 @@
 #include "GitCommitQueueModel.h"
 #include "GitHistoryWidget.h"
 #include <QTabWidget>
+#include <QTabBar>
+#include <QComboBox>
+#include <QSplitter>
 #include <QToolButton>
 #include <QTreeWidget>
 #include <QTreeWidgetItemIterator>
@@ -20,6 +23,7 @@
 #include <QPlainTextEdit>
 #include <QProcess>
 #include <QPushButton>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QThread>
 #include <cstdio>
@@ -52,6 +56,107 @@ bool writeFile(const QString &path, const QByteArray &bytes)
     QFile file(path);
     return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size();
 }
+
+bool verifyResponsiveChanges(ProjectGitWidget &widget, QListWidget *files, QPlainTextEdit *diff, QLineEdit *message)
+{
+    auto *panes = widget.findChild<QTabBar *>("gitChangesPaneTabs");
+    auto *diffWidget = widget.findChild<GitDiffWidget *>("projectGitDiff");
+    auto *versions = diffWidget ? diffWidget->findChild<QTabBar *>("gitDiffPaneTabs") : nullptr;
+    auto *sections = widget.findChild<QComboBox *>("gitSectionPicker");
+    auto *splitter = widget.findChild<QSplitter *>("gitChangesSplitter");
+    auto *changes = widget.findChild<QWidget *>("gitChangesPanel");
+    auto *review = widget.findChild<QWidget *>("gitReviewPanel");
+    if (!panes || !versions || !sections || !splitter || !changes || !review || !files->currentItem())
+        return false;
+
+    const QString originalDiff = diff->toPlainText();
+    message->setText(QStringLiteral("Preserve this draft"));
+    for (const int width : {390, 320}) {
+        widget.resize(width, 720);
+        QApplication::processEvents();
+        panes->setCurrentIndex(0);
+        QApplication::processEvents();
+        if (widget.width() != width || !sections->isVisible() || sections->height() < 48 || !panes->isVisible()
+            || !changes->isVisible() || review->isVisible() || panes->height() < 48 || panes->width() > width) {
+            std::fprintf(stderr, "Git width %d requested, %d actual. Section %d/%d, panes %d/%d/%d, Files %d, Review %d.\n",
+                width, widget.width(), sections->isVisible(), sections->height(), panes->isVisible(), panes->height(),
+                panes->width(), changes->isVisible(), review->isVisible());
+            return false;
+        }
+
+        files->itemActivated(files->currentItem());
+        if (!waitForGit(widget))
+            return false;
+        QApplication::processEvents();
+        if (changes->isVisible() || !review->isVisible() || !versions->isVisible() || diff->toPlainText() != originalDiff) {
+            std::fprintf(stderr, "Git review at width %d. Files %d, Review %d (%dpx), versions %d, diff %d (%dpx), same text %d.\n",
+                width, changes->isVisible(), review->isVisible(), review->width(), versions->isVisible(),
+                diffWidget->isVisible(), diffWidget->width(), diff->toPlainText() == originalDiff);
+            return false;
+        }
+    }
+
+    widget.resize(768, 600);
+    QApplication::processEvents();
+    if (splitter->orientation() != Qt::Vertical || panes->isVisible() || sections->isVisible()
+        || !changes->isVisible() || !review->isVisible())
+        return false;
+
+    widget.resize(1180, 760);
+    QApplication::processEvents();
+    return splitter->orientation() == Qt::Horizontal && changes->isVisible() && review->isVisible()
+        && diff->toPlainText() == originalDiff && message->text() == QStringLiteral("Preserve this draft");
+}
+
+int measureChangePreviews(const QString &root, int count)
+{
+    for (int index = 0; index < count; ++index) {
+        const QString path = QDir(root).filePath(QStringLiteral("change-%1.txt").arg(index, 4, 10, QLatin1Char('0')));
+        if (!writeFile(path, QByteArray("fixture change ") + QByteArray::number(index) + '\n'))
+            return 1;
+    }
+
+    ProjectGitWidget widget;
+    widget.resize(1180, 760);
+    widget.show();
+    widget.setWorkdir(root);
+    widget.refresh();
+
+    auto *files = widget.findChild<QListWidget *>("gitChangedFiles");
+    auto *preview = widget.findChild<GitDiffWidget *>("projectGitDiff");
+    auto *diff = preview ? preview->findChild<QPlainTextEdit *>("gitDiffAfterEditor") : nullptr;
+    if (!files || !diff || !waitForGit(widget) || files->count() != count + 2)
+        return 2;
+
+    int row = 0;
+    for (int sample = 0; sample < 8; ++sample) {
+        if (row == files->currentRow())
+            ++row;
+        auto *item = files->item(row);
+        const QString path = item->data(Qt::UserRole).toString();
+        if (!path.startsWith(QStringLiteral("change-")))
+            return 3;
+        const int index = path.sliced(7, 4).toInt();
+        const QString expected = QStringLiteral("fixture change %1").arg(index);
+
+        QElapsedTimer timer;
+        timer.start();
+        files->setCurrentItem(item);
+        const qint64 selectionUs = timer.nsecsElapsed() / 1000;
+        const bool selectionEnabled = files->isEnabled();
+        if (!waitForGit(widget) || diff->toPlainText().trimmed() != expected) {
+            std::fprintf(stderr, "Git sample %d did not render the selected preview (%s).\n",
+                         sample, qPrintable(path));
+            return 4;
+        }
+
+        std::printf("git sample=%d changed_files=%d selection_us=%lld diff_ready_us=%lld list_enabled=%d\n",
+                    sample, files->count(), static_cast<long long>(selectionUs),
+                    static_cast<long long>(timer.nsecsElapsed() / 1000), selectionEnabled);
+        row = row == 0 ? 1 : 0;
+    }
+    return 0;
+}
 }
 
 int main(int argc, char **argv)
@@ -61,6 +166,13 @@ int main(int argc, char **argv)
     QApplication app(argc, argv);
     app.setOrganizationName("DockpipeGitTests");
     app.setApplicationName("ProjectGitTest");
+    const auto arguments = app.arguments();
+    const bool measure = arguments.size() == 3 && arguments.at(1) == QStringLiteral("--measure-changes");
+    if (measure) {
+        QSettings::setDefaultFormat(QSettings::IniFormat);
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, configuration.path());
+    }
+
     applyDockpipeLauncherTheme(app);
     previewDockpipeLauncherTheme(app, qEnvironmentVariable("DOCKPIPE_TEST_THEME") == "light"
         ? LauncherThemeMode::Light : LauncherThemeMode::Dark);
@@ -77,6 +189,16 @@ int main(int argc, char **argv)
         || !writeFile(root.filePath("script.py"), "print('hello')\n")
         || !writeFile(root.filePath("notes.txt"), "Keep this file uncommitted.\n"))
         return 1;
+
+    if (measure) {
+        bool valid = false;
+        const int count = arguments.at(2).toInt(&valid);
+        if (!valid || count < 2 || count > 1000)
+            return 1;
+
+        return measureChangePreviews(root.path(), count);
+    }
+
     ProjectGitWidget widget;
     widget.resize(1180, 760);
     widget.show();
@@ -89,9 +211,34 @@ int main(int argc, char **argv)
     auto *message = widget.findChild<QLineEdit *>("gitCommitMessage");
     if (!waitForGit(widget) || files->count() != 2 || !diff->toPlainText().contains("Keep this file"))
         return 2;
+    if (arguments.contains(QStringLiteral("--responsive"))) {
+        if (!verifyResponsiveChanges(widget, files, diff, message)) {
+            std::fprintf(stderr, "Git responsive pane, width, or state check failed.\n");
+            return 1;
+        }
+        return 0;
+    }
     commit->click();
     if (widget.busy())
         return 3; // Incomplete selections never start a write.
+    const int notesRow = files->currentRow();
+    const int scriptRow = notesRow == 0 ? 1 : 0;
+    files->setCurrentRow(scriptRow);
+    if (!widget.busy() || !files->isEnabled()
+        || !widget.findChild<QTreeWidget *>("gitUnstagedTree")->isEnabled()
+        || widget.findChild<QPushButton *>("gitFile-stage")->isEnabled())
+        return 64;
+    files->setCurrentRow(notesRow);
+    files->setCurrentRow(scriptRow);
+    QElapsedTimer reviewDeadline;
+    reviewDeadline.start();
+    while ((widget.busy() || !diff->toPlainText().contains("print('hello')")) && reviewDeadline.elapsed() < 10000) {
+        QApplication::processEvents();
+        QThread::msleep(10);
+    }
+    if (widget.busy() || !diff->toPlainText().contains("print('hello')"))
+        return 65;
+
     for (int row = 0; row < files->count(); ++row) {
         auto *item = files->item(row);
         if (item->data(Qt::UserRole).toString() == "script.py")

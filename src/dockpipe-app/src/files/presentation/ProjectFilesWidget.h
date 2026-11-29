@@ -59,16 +59,20 @@ public:
     void applyCockpitSettings(const CockpitSettings &settings);
     void openGraph();
     void closeGraph();
+    void configurePipeLangServer();
+    void stopPipeLangServer();
 
 signals:
     void workflowOpenRequested(const QString &path);
     void workflowSaveRequested();
     void fileSaved(const QString &path);
     void dirtyChanged(bool dirty);
+    void pipeLangProblemChanged(const QString &message);
 
 protected:
     void hideEvent(QHideEvent *event) override;
     void showEvent(QShowEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     bool eventFilter(QObject *object, QEvent *event) override;
 
 private:
@@ -89,6 +93,8 @@ private:
     void updateEditorStatus();
     void updateMarkdownPreview();
     void renderMarkdownPreview();
+    void updateResponsiveLayout();
+    void selectEditorPane(bool selected);
     bool navigateExplorer(const QString &directory);
     FileEditorWorkspace *editorWorkspace() const;
     void syncActiveDocument();

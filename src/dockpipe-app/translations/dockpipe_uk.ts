@@ -7208,6 +7208,14 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>Скористайтеся спільним комп’ютером або виберіть робочий вузол для цього процесу.</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>Відкриття браузера…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>Розблокувати віддалений доступ…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9377,6 +9385,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>Потрібні нативні можливості блокування недоступні; розблокування буде відхилено.</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>Спарений комп’ютер і далі може отримувати завдання. Керуйте віддаленим доступом на комп’ютері, який керує з’єднаннями.</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10266,16 +10278,6 @@ Operation: %6</source>
         <translation>Зберегти політику безпеки</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>Розблокування не завершено. %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>Не вдалося заблокувати віддалений доступ. %1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe не вдалося прочитати стан безпеки віддаленого доступу.</translation>
@@ -10338,8 +10340,8 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>Блокування простою: нативне визначення простою недоступне; діє консервативне обмеження тривалості.</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>Віддалений доступ блокується через %1 с після розблокування.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10371,19 +10373,32 @@ Operation: %6</source>
         <translation>Блокування під час сну</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>Віддалений доступ заблоковано; керування безпекою недоступне на цьому хості.</translation>
+        <source>Lock after unlock</source>
+        <translation>Блокувати після розблокування</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>Безпека віддаленого доступу недоступна на цьому хості.</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Розблокувати за допомогою Windows Hello…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe не вдалося оновити спільну політику віддаленого доступу. %1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>На цьому комп’ютері не можна керувати віддаленим доступом. Якщо він отримує завдання, змініть налаштування віддаленого доступу на комп’ютері, який керує з’єднаннями.</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe не вдалося оновити політику віддаленого доступу.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>Не вдалося заблокувати віддалений доступ. Перегляньте подробиці перед повторною спробою.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>Не вдалося розблокувати віддалений доступ. Перегляньте подробиці перед повторною спробою.</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>Технічні подробиці</translation>
     </message>
 </context>
 <context>
@@ -10840,8 +10855,8 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>Уведіть адресу з комп’ютера, до якого підключаєтеся.</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>Введіть адресу брокера, яку вам надала людина, що підтвердить підключення цього комп’ютера.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11558,6 +11573,34 @@ This machine is no longer in the available inventory.</source>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>Запитано запуск фонового робочого процесу. Знайдіть цей комп’ютер у розділі «Запустити на» на керівному комп’ютері.</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>Створіть пару для цього комп’ютера за адресою наявного брокера.</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>Створення пар через Dockpipe Cloud заплановано.</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>Підключитися до розміщеного брокера</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Додатково</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>Розмістіть брокер на цьому комп’ютері або керуйте його ключами створення пар.</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>Розмістити брокер…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← Налаштування підключення</translation>
     </message>
 </context>
 <context>

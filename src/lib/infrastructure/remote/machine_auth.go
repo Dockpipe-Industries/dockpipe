@@ -37,6 +37,12 @@ func machineMessage(kind, nonce, path string, status int, body []byte) []byte {
 }
 
 func (b *Broker) serveMachine(w http.ResponseWriter, r *http.Request, node string, enrollment Enrollment, body []byte) {
+	b.serveSignedMachine(w, r, node, enrollment.MachineKey, body, func() (any, error) {
+		return b.machineOperation(node, enrollment, r.URL.Path, body)
+	})
+}
+
+func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, identity, key string, body []byte, operation func() (any, error)) {
 	if r.URL.Path == "/v1/machine-challenge" {
 		var request machineChallengeRequest
 		if err := Decode(body, &request); err != nil || !validMachineNonce(request.Nonce) {
@@ -53,7 +59,7 @@ func (b *Broker) serveMachine(w http.ResponseWriter, r *http.Request, node strin
 		oldestNonce := ""
 		var oldestExpiry time.Time
 		for nonce, challenge := range b.machineChallenges {
-			if challenge.Node == node {
+			if challenge.Node == identity {
 				nodeNonces++
 				if oldestNonce == "" || challenge.ExpiresAt.Before(oldestExpiry) {
 					oldestNonce, oldestExpiry = nonce, challenge.ExpiresAt
@@ -75,7 +81,7 @@ func (b *Broker) serveMachine(w http.ResponseWriter, r *http.Request, node strin
 		if b.machineChallenges == nil {
 			b.machineChallenges = map[string]machineChallenge{}
 		}
-		b.machineChallenges[nonce] = machineChallenge{Node: node, ExpiresAt: now.Add(20 * time.Second)}
+		b.machineChallenges[nonce] = machineChallenge{Node: identity, ExpiresAt: now.Add(20 * time.Second)}
 		signature, err := b.state.Identity.Sign(machineMessage("challenge", nonce, "", 0, []byte(request.Nonce)))
 		if err != nil {
 			http.Error(w, "machine challenge unavailable", http.StatusServiceUnavailable)
@@ -87,17 +93,26 @@ func (b *Broker) serveMachine(w http.ResponseWriter, r *http.Request, node strin
 	nonce := r.Header.Get(machineNonceHeader)
 	challenge, exists := b.machineChallenges[nonce]
 	delete(b.machineChallenges, nonce)
-	if !exists || challenge.Node != node || !time.Now().Before(challenge.ExpiresAt) ||
-		!remoteidentity.Verify(enrollment.MachineKey, machineMessage("request", nonce, r.URL.Path, 0, body), r.Header.Get(machineSignatureHeader)) {
+	if !exists || challenge.Node != identity || !time.Now().Before(challenge.ExpiresAt) ||
+		!remoteidentity.Verify(key, machineMessage("request", nonce, r.URL.Path, 0, body), r.Header.Get(machineSignatureHeader)) {
 		http.Error(w, "machine identity proof required", http.StatusUnauthorized)
 		return
 	}
-	value, err := b.machineOperation(node, enrollment, r.URL.Path, body)
+	value, err := operation()
 	status := http.StatusOK
 	var response []byte
 	if err != nil {
 		status = http.StatusConflict
 		response = []byte("remote operation rejected\n")
+		if errors.Is(err, errAccessDenied) {
+			response = []byte(errAccessDenied.Error())
+		} else if errors.Is(err, ErrNamedSignInRequired) {
+			response = []byte(ErrNamedSignInRequired.Error())
+		} else if errors.Is(err, ErrOIDCSignInRequired) {
+			response = []byte(ErrOIDCSignInRequired.Error())
+		} else if reason := groupRejection(err.Error()); reason != nil {
+			response = []byte(reason.Error())
+		}
 	} else {
 		response, err = json.Marshal(value)
 		if err != nil {

@@ -1,6 +1,7 @@
 #include "DockerObservabilityWidget.h"
 #include "DockpipeChoices.h"
 #include "MonitoringMachineSelector.h"
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -26,9 +27,15 @@ QString DockerObservabilityWidget::targetNode() const
     return m_featureTarget.isEmpty() ? m_machine->currentData().toString() : m_featureTarget.value("node").toString();
 }
 
-bool DockerObservabilityWidget::canControlTarget() const
+bool DockerObservabilityWidget::canControlTarget(const QString &container) const
 {
-    return !isRemoteTarget() || (!m_featureTarget.isEmpty() && m_featureCanControl);
+    if (!isRemoteTarget())
+        return true;
+    if (m_featureTarget.isEmpty() || !m_featureCanControl)
+        return false;
+
+    return container.isEmpty() || !m_featureCatalog.contains("scoped_container_controls")
+        || m_featureCatalog.value("scoped_container_controls").toArray().contains(container);
 }
 
 bool DockerObservabilityWidget::setFeatureTarget(const QJsonObject &target, bool canControl, QString *error)

@@ -7208,6 +7208,14 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>Utilisez la machine partagée ou choisissez un agent pour ce workflow.</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>Ouverture du navigateur…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>Déverrouiller l’accès distant…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9376,6 +9384,10 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>Les fonctions natives de verrouillage requises ne sont pas disponibles ; le déverrouillage sera refusé.</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>Un ordinateur associé peut toujours recevoir des tâches. Gérez l’accès à distance depuis l’ordinateur qui gère les connexions.</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10265,16 +10277,6 @@ Opération : %6</translation>
         <translation>Enregistrer la politique de sécurité</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>Le déverrouillage n’a pas abouti. %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>L’accès distant n’a pas pu être verrouillé. %1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe n’a pas pu lire l’état de sécurité de l’accès distant.</translation>
@@ -10337,8 +10339,8 @@ Opération : %6</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>Verrouillage après inactivité : détection native de l’inactivité indisponible ; une durée maximale prudente s’applique.</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>L’accès à distance se verrouille %1 secondes après son déverrouillage.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10370,19 +10372,32 @@ Opération : %6</translation>
         <translation>Verrouillage en veille</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>L’accès distant est verrouillé ; les contrôles de sécurité ne sont pas disponibles sur cet hôte.</translation>
+        <source>Lock after unlock</source>
+        <translation>Verrouiller après le déverrouillage</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>La sécurité de l’accès distant n’est pas disponible sur cet hôte.</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Déverrouiller avec Windows Hello…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe n’a pas pu mettre à jour la politique partagée d’accès distant. %1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>Les commandes d’accès à distance sont indisponibles sur cet ordinateur. S’il reçoit des tâches, modifiez les paramètres d’accès à distance sur l’ordinateur qui gère les connexions.</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe n’a pas pu mettre à jour la politique d’accès à distance.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>Impossible de verrouiller l’accès à distance. Consultez les détails avant de réessayer.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>Impossible de déverrouiller l’accès à distance. Consultez les détails avant de réessayer.</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>Détails techniques</translation>
     </message>
 </context>
 <context>
@@ -10839,8 +10854,8 @@ Le service de courtier doit d’abord être mis à jour. Continuer remplace sa c
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>Saisissez l’adresse affichée sur l’ordinateur auquel vous vous connectez.</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>Saisissez l’adresse du courtier fournie par la personne qui approuvera cet ordinateur.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11557,6 +11572,34 @@ Cette machine ne figure plus dans l’inventaire disponible.</translation>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>Le démarrage de l’agent en arrière-plan a été demandé. Recherchez cet ordinateur dans Exécuter sur depuis l’ordinateur qui le gère.</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>Associez cet ordinateur en utilisant l’adresse d’un courtier existant.</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>L’association via Dockpipe Cloud est prévue.</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>Se connecter à un courtier hébergé</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Avancé</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>Hébergez un courtier sur cet ordinateur ou gérez ses clés d’association.</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>Héberger un courtier…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← Configuration de la connexion</translation>
     </message>
 </context>
 <context>

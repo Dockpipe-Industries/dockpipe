@@ -10,6 +10,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -101,6 +102,8 @@ static int runSecurityFixture()
             status["idle_seconds"] = policy.value(QStringLiteral("idle_seconds"));
             status["absolute_seconds"] = policy.value(QStringLiteral("absolute_seconds"));
         }
+        if (directory.exists(QStringLiteral("security-scoped")))
+            status["scoped_client"] = true;
         status["capabilities"] = capabilities;
         const QByteArray json = QJsonDocument(status).toJson(QJsonDocument::Compact) + '\n';
         return output.write(json) == json.size() && output.flush() ? 0 : 10;
@@ -149,6 +152,7 @@ int main(int argc, char **argv)
 
     auto *status = widget.findChild<QLabel *>(QStringLiteral("remoteSecurityStatus"));
     auto *capabilities = widget.findChild<QLabel *>(QStringLiteral("remoteSecurityCapabilities"));
+    auto *idleLabel = widget.findChild<QLabel *>(QStringLiteral("remoteSecurityIdleLabel"));
     auto *idle = widget.findChild<QSpinBox *>(QStringLiteral("remoteSecurityIdleSeconds"));
     auto *absolute = widget.findChild<QSpinBox *>(QStringLiteral("remoteSecurityAbsoluteSeconds"));
     auto *screenLock = widget.findChild<QCheckBox *>(QStringLiteral("remoteSecurityLockOnScreenLock"));
@@ -156,7 +160,10 @@ int main(int argc, char **argv)
     auto *unlock = widget.findChild<QPushButton *>(QStringLiteral("remoteSecurityUnlock"));
     auto *lock = widget.findChild<QPushButton *>(QStringLiteral("remoteSecurityLock"));
     auto *savePolicy = widget.findChild<QPushButton *>(QStringLiteral("remoteSecuritySavePolicy"));
-    CHECK(status && capabilities && idle && absolute && screenLock && sleepLock && unlock && lock && savePolicy);
+    CHECK(status && capabilities && idleLabel && idle && absolute && screenLock && sleepLock && unlock && lock && savePolicy);
+#ifdef Q_OS_WIN
+    CHECK(unlock->text() == QStringLiteral("Unlock with Windows Hello…"));
+#endif
     CHECK(waitUntil([&]() { return status->text().contains(QStringLiteral("locked")); }));
     CHECK(idle->value() == 300 && idle->isEnabled());
     CHECK(absolute->value() == 3600 && absolute->isEnabled());
@@ -165,6 +172,7 @@ int main(int argc, char **argv)
     CHECK(!screenLock->isChecked() && screenLock->isEnabled());
     CHECK(sleepLock->isChecked() && sleepLock->isEnabled());
     CHECK(capabilities->text().contains(QStringLiteral("Idle lock: after 300 seconds")));
+    CHECK(idleLabel->text() == QStringLiteral("Lock after idle"));
     CHECK(capabilities->text().contains(QStringLiteral("Screen lock: unavailable")));
     CHECK(unlock->isEnabled() && lock->isEnabled());
 
@@ -193,7 +201,8 @@ int main(int argc, char **argv)
     CHECK(idleUnavailable.open(QIODevice::WriteOnly));
     idleUnavailable.close();
     widget.refresh();
-    CHECK(waitUntil([&]() { return capabilities->text().contains(QStringLiteral("conservative duration cap applies")); }));
+    CHECK(waitUntil([&]() { return capabilities->text().contains(QStringLiteral("locks 300 seconds after you unlock it")); }));
+    CHECK(idleLabel->text() == QStringLiteral("Lock after unlock"));
     CHECK(idle->isEnabled() && sleepLock->isEnabled() && screenLock->isEnabled());
     CHECK(unlock->isEnabled() && lock->isEnabled());
 
@@ -203,7 +212,7 @@ int main(int argc, char **argv)
     widget.refresh();
     CHECK(waitUntil([&]() { return status->text().contains(QStringLiteral("Required native lock capabilities are unavailable")); }));
     CHECK(idle->isEnabled() && screenLock->isEnabled() && sleepLock->isEnabled());
-    CHECK(savePolicy->isEnabled() && unlock->isEnabled() && lock->isEnabled());
+    CHECK(savePolicy->isEnabled() && !unlock->isEnabled() && lock->isEnabled());
     idle->setValue(480);
     screenLock->setChecked(false);
     CHECK(QMetaObject::invokeMethod(&widget, "savePolicy", Qt::DirectConnection));
@@ -217,18 +226,29 @@ int main(int argc, char **argv)
     unlockFailure.close();
     auto *refreshButton = widget.findChild<QPushButton *>(QStringLiteral("remoteSecurityRefresh"));
     CHECK(refreshButton && waitUntil([&]() { return refreshButton->isEnabled(); }));
+    widget.refresh();
+    CHECK(waitUntil([&]() { return unlock->isEnabled(); }));
     unlock->click();
-    CHECK(waitUntil([&]() { return widget.findChild<QLabel *>(QStringLiteral("remoteSecurityDetail"))
-        ->text().contains(QStringLiteral("Fixture native authentication was unavailable.")); }));
+    auto *detail = widget.findChild<QLabel *>(QStringLiteral("remoteSecurityDetail"));
+    auto *detailsToggle = widget.findChild<QPushButton *>(QStringLiteral("remoteSecurityDetailsToggle"));
+    auto *diagnostics = widget.findChild<QPlainTextEdit *>(QStringLiteral("remoteSecurityDiagnostics"));
+    CHECK(detail && detailsToggle && diagnostics);
+    CHECK(waitUntil([&]() { return detail->text().contains(QStringLiteral("could not be unlocked")); }));
+    CHECK(!detail->text().contains(QStringLiteral("Fixture native authentication")));
+    CHECK(detailsToggle->isVisible() && !diagnostics->isVisible());
+    detailsToggle->click();
+    CHECK(diagnostics->isVisible() && diagnostics->toPlainText().contains(QStringLiteral("Fixture native authentication was unavailable.")));
+    detailsToggle->click();
 
     QFile unsupported(directory.filePath(QStringLiteral("security-unavailable")));
     CHECK(unsupported.open(QIODevice::WriteOnly));
     unsupported.close();
     CHECK(waitUntil([&]() { return refreshButton->isEnabled(); }));
     widget.refresh();
-    CHECK(waitUntil([&]() { return status->text().contains(QStringLiteral("security controls are unavailable on this host")); }));
-    CHECK(!savePolicy->isEnabled() && unlock->isEnabled() && lock->isEnabled());
-    CHECK(!idle->isEnabled() && !absolute->isEnabled());
+    CHECK(waitUntil([&]() { return status->text().contains(QStringLiteral("controls are unavailable on this computer")); }));
+    CHECK(!savePolicy->isEnabled() && !unlock->isEnabled() && !lock->isEnabled());
+    CHECK(!unlock->isVisible() && !lock->isVisible() && !capabilities->isVisible());
+    CHECK(!idle->isEnabled() && !absolute->isEnabled() && !idle->isVisible() && !absolute->isVisible());
 
     CHECK(QFile::remove(directory.filePath(QStringLiteral("security-unavailable"))));
     const QString policyFixturePath = directory.filePath(QStringLiteral("security-policy-status"));
@@ -253,7 +273,7 @@ int main(int argc, char **argv)
         CHECK(refreshPolicy(300, invalidDuration));
         CHECK(status->property("securityState").toString() == QStringLiteral("unavailable"));
         CHECK(!savePolicy->isEnabled() && !absolute->isEnabled());
-        CHECK(unlock->isEnabled() && lock->isEnabled());
+        CHECK(!unlock->isEnabled() && !lock->isEnabled());
         CHECK(refreshPolicy(invalidDuration, 3600));
         CHECK(status->property("securityState").toString() == QStringLiteral("unavailable"));
         CHECK(!savePolicy->isEnabled() && !idle->isEnabled());
@@ -263,6 +283,17 @@ int main(int argc, char **argv)
     CHECK(waitUntil([&]() { return savePolicy->isEnabled(); }));
     CHECK(idle->value() == 300 && absolute->value() == 3600);
 
-    std::puts("Remote security status, CLI policy updates, lock/unlock and unavailable capabilities passed.");
+    CHECK(QFile::remove(directory.filePath(QStringLiteral("security-unlock-fails"))));
+    CHECK(writeFile(directory.filePath(QStringLiteral("security-scoped")), "1"));
+    widget.refresh();
+    CHECK(waitUntil([&]() { return unlock->isEnabled() && unlock->text().contains(QStringLiteral("Sign in")); }));
+    CHECK(!savePolicy->isVisible() && !lock->isEnabled());
+    unlock->click();
+    CHECK(waitUntil([&]() { return lock->isEnabled() && status->text().contains(QStringLiteral("Signed in with scoped access")); }));
+    CHECK(lock->text() == QStringLiteral("Sign out") && !unlock->isEnabled());
+    lock->click();
+    CHECK(waitUntil([&]() { return unlock->isEnabled() && status->text().contains(QStringLiteral("Sign in with your broker-approved access")); }));
+
+    std::puts("Remote security owner and scoped sign-in flows passed.");
     return 0;
 }

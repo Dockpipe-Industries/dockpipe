@@ -6,6 +6,7 @@
 #include "GitDiffWidget.h"
 #include "GitCommitPreviewDialog.h"
 #include "RemoteGitContext.h"
+#include "ResponsivePanes.h"
 
 #include <QComboBox>
 #include <QApplication>
@@ -20,11 +21,13 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
-#include <QSplitter>
 #include <QVBoxLayout>
 #include <QTextDocument>
 
 namespace {
+constexpr int detailPane = 1;
+constexpr int queuePane = 2;
+
 QPushButton *namedButton(const QString &text, const char *name, QBoxLayout *layout)
 {
     auto *button = new QPushButton(text);
@@ -40,36 +43,48 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(14);
-    auto *searchBar = new QHBoxLayout;
+    m_searchBar = new QHBoxLayout;
+    auto *searchEntry = new QHBoxLayout;
     m_query = new QLineEdit;
     m_query->setObjectName("gitHistoryQuery");
+    m_query->setAccessibleName(tr("Search commits"));
     m_query->setPlaceholderText(tr("Search commits…"));
     m_query->setMaxLength(256);
-    searchBar->addWidget(m_query, 1);
-    m_match = new QComboBox;
-    m_match->setObjectName("gitHistoryMatch");
-    m_match->addItem(tr("Keywords"), "keyword");
-    m_match->addItem(tr("SHA / subject starts with"), "prefix");
-    m_match->setToolTip(tr("Keywords search commit subjects and bodies. Prefix matches a SHA or the start of a subject."));
-    searchBar->addWidget(m_match);
-    m_ref = new QComboBox;
-    m_ref->setObjectName("gitHistoryRef");
-    m_ref->addItem(tr("All branches"), "all");
-    m_ref->addItem(tr("Current HEAD"), QString());
-    searchBar->addWidget(m_ref);
-    m_search = namedButton(tr("Search"), "gitHistorySearch", searchBar);
+    searchEntry->addWidget(m_query, 1);
+    m_search = namedButton(tr("Search"), "gitHistorySearch", searchEntry);
     m_search->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Search));
-    auto *cancel = namedButton(tr("Cancel read"), "gitHistoryCancel", searchBar);
+    auto *cancel = namedButton(tr("Cancel read"), "gitHistoryCancel", searchEntry);
     cancel->setVisible(false);
     connect(cancel, &QPushButton::clicked, &m_reader, &ProjectGitClient::cancel);
     connect(&m_reader, &ProjectGitClient::busyChanged, cancel, &QPushButton::setVisible);
-    auto *queueToggle = namedButton(tr("Cherry-pick queue"), "gitQueueToggle", searchBar);
-    queueToggle->setCheckable(true);
-    layout->addLayout(searchBar);
+    m_searchBar->addLayout(searchEntry, 2);
 
-    auto *splitter = new QSplitter;
-    splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(12);
+    auto *filters = new QHBoxLayout;
+    m_match = new QComboBox;
+    m_match->setObjectName("gitHistoryMatch");
+    m_match->setAccessibleName(tr("Commit search match"));
+    m_match->addItem(tr("Keywords"), "keyword");
+    m_match->addItem(tr("SHA / subject starts with"), "prefix");
+    m_match->setToolTip(tr("Keywords search commit subjects and bodies. Prefix matches a SHA or the start of a subject."));
+    m_match->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_match->setMinimumContentsLength(12);
+    filters->addWidget(m_match, 1);
+    m_ref = new QComboBox;
+    m_ref->setObjectName("gitHistoryRef");
+    m_ref->setAccessibleName(tr("Branch to search"));
+    m_ref->addItem(tr("All branches"), "all");
+    m_ref->addItem(tr("Current HEAD"), QString());
+    m_ref->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_ref->setMinimumContentsLength(12);
+    filters->addWidget(m_ref, 1);
+    m_searchBar->addLayout(filters, 2);
+    m_queueToggle = namedButton(tr("Cherry-pick queue"), "gitQueueToggle", m_searchBar);
+    m_queueToggle->setCheckable(true);
+    layout->addLayout(m_searchBar);
+
+    m_panes = new dockpipe::ui::ResponsivePanes;
+    m_panes->tabBar()->setObjectName("gitHistoryPaneTabs");
+    m_panes->tabBar()->setAccessibleName(tr("History panes"));
     auto *history = new QWidget;
     history->setProperty("gitCard", true);
     history->setAttribute(Qt::WA_StyledBackground);
@@ -81,30 +96,34 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
     historyLayout->addWidget(historyHeading);
     m_commits = new QListWidget;
     m_commits->setObjectName("gitHistoryCommits");
+    m_commits->setAccessibleName(tr("Commit graph"));
     m_commits->setItemDelegate(new GitCommitGraphDelegate(m_commits));
     m_commits->setSpacing(0);
     m_commits->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_commits->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_commits, &QListWidget::customContextMenuRequested, this, &GitHistoryWidget::showCommitMenu);
-    m_commits->setMinimumWidth(350);
     historyLayout->addWidget(m_commits, 1);
     auto *paging = new QHBoxLayout;
     m_previous = namedButton(tr("Previous"), "gitHistoryPrevious", paging);
     m_page = new QLabel(tr("Search to load history"));
     m_page->setObjectName("gitHistoryPage");
     m_page->setTextFormat(Qt::PlainText);
+    m_page->setWordWrap(true);
     paging->addWidget(m_page, 1);
     m_next = namedButton(tr("Next"), "gitHistoryNext", paging);
     historyLayout->addLayout(paging);
+    m_review = namedButton(tr("Review commit"), "gitHistoryReview", historyLayout);
+    m_review->hide();
+    connect(m_review, &QPushButton::clicked, this, [this] { m_panes->showPane(detailPane); });
     auto *selection = new QHBoxLayout;
     m_add = namedButton(tr("Add selected to queue"), "gitHistoryAdd", selection);
     m_revert = namedButton(tr("Revert selected…"), "gitHistoryRevert", selection);
     historyLayout->addLayout(selection);
-    splitter->addWidget(history);
+    m_panes->addPane(history, tr("Commits"));
 
     m_detail = new GitDiffWidget;
     m_detail->setObjectName("gitHistoryDetail");
-    splitter->addWidget(m_detail);
+    m_panes->addPane(m_detail, tr("Diff"));
 
     auto *queuePanel = new QWidget;
     queuePanel->setObjectName("gitCherryPickPanel");
@@ -124,8 +143,8 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
     m_queue = new GitCommitQueueModel(this);
     m_queueView = new QListView;
     m_queueView->setObjectName("gitCherryPickQueue");
+    m_queueView->setAccessibleName(tr("Cherry-pick queue"));
     m_queueView->setModel(m_queue);
-    m_queueView->setMinimumWidth(260);
     queueLayout->addWidget(m_queueView, 1);
     auto *ordering = new QHBoxLayout;
     m_up = namedButton(tr("Up"), "gitQueueUp", ordering);
@@ -143,23 +162,24 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
     auto *picking = new QHBoxLayout;
     m_pick = namedButton(tr("Cherry-pick queued…"), "gitQueueStart", picking);
     queueLayout->addLayout(picking);
-    splitter->addWidget(queuePanel);
-    queuePanel->hide();
-    connect(queueToggle, &QPushButton::toggled, queuePanel, &QWidget::setVisible);
-    connect(m_queue, &QAbstractItemModel::rowsInserted, this, [queueToggle] {
-        queueToggle->setChecked(true);
+    m_panes->addPane(queuePanel, tr("Queue"));
+    m_panes->setPaneExpandedVisible(queuePane, false);
+    connect(m_queueToggle, &QPushButton::toggled, this, [this](bool checked) {
+        m_panes->setPaneExpandedVisible(queuePane, checked);
     });
-    connect(m_queue, &QAbstractItemModel::rowsInserted, this, [this, queueToggle] {
-        queueToggle->setText(tr("Cherry-pick queue · %1").arg(m_queue->rowCount()));
+    connect(m_queue, &QAbstractItemModel::rowsInserted, this, [this] {
+        m_queueToggle->setChecked(true);
     });
-    auto updateQueueLabel = [this, queueToggle] {
-        queueToggle->setText(tr("Cherry-pick queue · %1").arg(m_queue->rowCount()));
+    auto updateQueueLabel = [this] {
+        m_queueToggle->setText(tr("Cherry-pick queue · %1").arg(m_queue->rowCount()));
+        m_panes->setPaneTitle(queuePane, tr("Queue · %1").arg(m_queue->rowCount()));
     };
+    connect(m_queue, &QAbstractItemModel::rowsInserted, this, updateQueueLabel);
     connect(m_queue, &QAbstractItemModel::rowsRemoved, this, updateQueueLabel);
     connect(m_queue, &QAbstractItemModel::modelReset, this, updateQueueLabel);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes({440, 600, 300});
-    layout->addWidget(splitter, 1);
+    m_panes->splitter()->setStretchFactor(detailPane, 1);
+    m_panes->setExpandedSizes({440, 600, 300});
+    layout->addWidget(m_panes, 1);
     m_status = new QLabel;
     m_status->setObjectName("gitHistoryStatus");
     m_status->setTextFormat(Qt::PlainText);
@@ -194,6 +214,34 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
     connect(m_queue, &QAbstractItemModel::modelReset, this, &GitHistoryWidget::updateControls);
     connect(&m_reader, &ProjectGitClient::busyChanged, this, &GitHistoryWidget::updateControls);
     updateControls();
+}
+
+void GitHistoryWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const auto widthClass = dockpipe::ui::widthClass(event->size().width());
+    if (event->oldSize().isValid() && widthClass == dockpipe::ui::widthClass(event->oldSize().width()))
+        return;
+
+    const bool compact = widthClass == dockpipe::ui::WidthClass::Compact;
+    m_searchBar->setDirection(widthClass == dockpipe::ui::WidthClass::Expanded
+        ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    m_queueToggle->setVisible(!compact);
+    m_review->setVisible(compact);
+    m_add->setText(compact ? tr("Add to queue") : tr("Add selected to queue"));
+    m_revert->setText(compact ? tr("Revert…") : tr("Revert selected…"));
+
+    const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+    for (auto *button : findChildren<QPushButton *>()) {
+        if (!m_detail->isAncestorOf(button))
+            button->setMinimumSize(minimum, minimum);
+    }
+    for (auto *field : QList<QWidget *>{m_query, m_match, m_ref})
+        field->setMinimumHeight(minimum);
+
+    m_queueView->setStyleSheet(compact
+        ? QStringLiteral("QListView::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
+        : QString());
 }
 
 void GitHistoryWidget::setSnapshot(const QString &workdir, const QJsonObject &snapshot)
@@ -453,6 +501,7 @@ void GitHistoryWidget::updateControls()
     m_previous->setEnabled(ready && sameSearch && m_offset > 0);
     m_next->setEnabled(ready && sameSearch && m_hasMore && m_offset + pageSize <= 100000);
     m_add->setEnabled(ready && !m_commits->selectedItems().isEmpty() && m_queue->rowCount() < GitCommitQueueModel::maximumCommits);
+    m_review->setEnabled(!m_parentBusy && m_commits->currentItem());
     m_revert->setEnabled(writable && m_commits->selectedItems().size() == 1);
     m_pick->setEnabled(writable && m_queue->rowCount() > 0);
     m_queueView->setEnabled(!m_parentBusy);

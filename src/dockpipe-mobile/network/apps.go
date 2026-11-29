@@ -1,0 +1,149 @@
+package network
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"sort"
+	"strings"
+	"unicode/utf8"
+
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
+)
+
+type MobileApp struct {
+	contract.RemoteApp
+	Target contract.FeatureTarget `json:"target"`
+}
+
+type RunDetails struct {
+	ID              string `json:"id"`
+	Machine         string `json:"machine"`
+	Status          string `json:"status"`
+	Log             string `json:"log"`
+	Truncated       bool   `json:"truncated"`
+	CancelRequested bool   `json:"cancelRequested"`
+}
+
+func (session *Session) Apps(ctx context.Context) ([]MobileApp, error) {
+	if session.expired() {
+		return nil, ErrSessionExpired
+	}
+
+	catalogs, err := session.client.FeatureCatalog(ctx)
+	if err != nil {
+		return nil, viewError(err)
+	}
+
+	apps := make([]MobileApp, 0)
+	for _, catalog := range catalogs {
+		for _, app := range catalog.Apps {
+			apps = append(apps, MobileApp{RemoteApp: app, Target: catalog.Target})
+		}
+	}
+	sort.SliceStable(apps, func(i, j int) bool {
+		if apps[i].Title == apps[j].Title {
+			return apps[i].Target.Node < apps[j].Target.Node
+		}
+		return apps[i].Title < apps[j].Title
+	})
+
+	return apps, nil
+}
+
+func (session *Session) LaunchApp(ctx context.Context, target contract.FeatureTarget, profile string) (RunDetails, error) {
+	if target.Validate() != nil || !contract.ValidID(profile) {
+		return RunDetails{}, errors.New("choose an app and an available machine")
+	}
+
+	apps, err := session.Apps(ctx)
+	if err != nil {
+		return RunDetails{}, err
+	}
+	available := false
+	for _, app := range apps {
+		if app.Target == target && app.Profile == profile {
+			available = true
+			break
+		}
+	}
+	if !available {
+		return RunDetails{}, errors.New("this app or machine changed. Refresh Apps and try again")
+	}
+
+	return session.submitProfile(ctx, target, profile)
+}
+
+func (session *Session) submitProfile(ctx context.Context, target contract.FeatureTarget, profile string) (RunDetails, error) {
+	id, err := remote.Secret()
+	if err != nil {
+		return RunDetails{}, err
+	}
+	request := contract.SubmitRequest{Submission: contract.Submission{
+		ID: id, Node: target.Node, Profile: profile, Target: target,
+	}}
+	var job contract.Job
+	if err := session.client.Call(ctx, "/v1/submit", request, &job); err != nil {
+		var status *remote.HTTPError
+		if errors.As(err, &status) && (status.StatusCode == http.StatusForbidden || status.StatusCode == http.StatusUnauthorized) {
+			return RunDetails{}, viewError(err)
+		}
+		// Keep the submitted ID for status checks if the acknowledgement was lost.
+		return RunDetails{ID: id, Machine: target.Node}, errors.New("could not confirm submission. Checking the original run")
+	}
+	if job.Submission != request.Submission {
+		return RunDetails{ID: id, Machine: target.Node}, errors.New("the broker did not confirm the exact selected profile and machine")
+	}
+
+	return runDetails(job), nil
+}
+
+func (session *Session) RunStatus(ctx context.Context, id, machine string) (RunDetails, error) {
+	if session.expired() {
+		return RunDetails{}, ErrSessionExpired
+	}
+	if !contract.ValidID(id) || !contract.ValidID(machine) {
+		return RunDetails{}, errors.New("invalid run identity")
+	}
+
+	var job contract.Job
+	request := map[string]string{"id": id}
+	if err := session.client.Call(ctx, "/v1/job", request, &job); err != nil {
+		return RunDetails{}, viewError(err)
+	}
+	if job.ID != id || job.Node != machine {
+		return RunDetails{}, errors.New("the broker returned a different run")
+	}
+
+	view := runDetails(job)
+	if job.Status == "running" {
+		var log contract.LiveLogView
+		if err := session.client.Call(ctx, "/v1/job-log", request, &log); err == nil && log.ID == id && log.Status == "running" {
+			view.Log, view.Truncated = boundedAppLog(string(log.Log.Data), log.Log.Truncated)
+		}
+	}
+
+	return view, nil
+}
+
+func runDetails(job contract.Job) RunDetails {
+	run := RunDetails{ID: job.ID, Machine: job.Node, Status: job.Status, CancelRequested: job.CancelRequested}
+	if job.Result != nil {
+		run.Log, run.Truncated = boundedAppLog(job.Result.Log, job.Result.LogTruncated)
+	}
+	return run
+}
+
+func boundedAppLog(log string, truncated bool) (string, bool) {
+	log = strings.ToValidUTF8(log, "�")
+	if len(log) > contract.MaxLiveLog {
+		start := len(log) - contract.MaxLiveLog
+		for !utf8.RuneStart(log[start]) {
+			start++
+		}
+		log = log[start:]
+		truncated = true
+	}
+	return log, truncated
+}

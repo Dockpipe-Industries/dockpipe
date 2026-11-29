@@ -7208,6 +7208,14 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>共有マシンを使用するか、このワークフロー用のワーカーを選択してください。</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>ブラウザーを開いています…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>リモートアクセスのロックを解除…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9375,6 +9383,10 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>必要なネイティブロック機能を利用できないため、ロック解除は拒否されます。</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>ペアリング済みのコンピューターは引き続き作業を受け取れます。リモートアクセスは、接続を管理するコンピューターから管理してください。</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10264,16 +10276,6 @@ Operation: %6</source>
         <translation>セキュリティポリシーを保存</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>ロック解除は完了しませんでした。%1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>リモートアクセスをロックできませんでした。%1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe がリモートアクセスのセキュリティ状態を読み取れませんでした。</translation>
@@ -10336,8 +10338,8 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>アイドルロック: ネイティブのアイドル検出を利用できません。保守的な時間制限を適用します。</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>リモートアクセスはロックを解除してから %1 秒後にロックされます。</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10369,19 +10371,32 @@ Operation: %6</source>
         <translation>スリープロック</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>リモートアクセスはロックされています。このホストではセキュリティ操作を利用できません。</translation>
+        <source>Lock after unlock</source>
+        <translation>ロック解除後にロック</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>このホストではリモートアクセスのセキュリティを利用できません。</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Windows Hello でロックを解除…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe が共有リモートアクセスポリシーを更新できませんでした。%1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>このコンピューターではリモートアクセスを管理できません。このコンピューターが作業を受け取る場合は、接続を管理するコンピューターでリモートアクセス設定を変更してください。</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe はリモートアクセスポリシーを更新できませんでした。</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>リモートアクセスをロックできませんでした。再試行する前に詳細を確認してください。</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>リモートアクセスのロックを解除できませんでした。再試行する前に詳細を確認してください。</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>技術情報</translation>
     </message>
 </context>
 <context>
@@ -10838,8 +10853,8 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>接続先のコンピューターに表示されたアドレスを入力してください。</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>このコンピューターを承認する人から受け取ったブローカーのアドレスを入力してください。</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11556,6 +11571,34 @@ This machine is no longer in the available inventory.</source>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>バックグラウンド ワーカーの起動を要求しました。管理側のコンピューターで「実行先」にこのコンピューターが表示されるか確認してください。</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>既存のブローカーのアドレスを使ってこのコンピューターをペアリングします。</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>Dockpipe Cloud でのペアリングは提供予定です。</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>ホスト型ブローカーに接続</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>詳細設定</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>このコンピューターでブローカーをホストするか、そのペアリングキーを管理します。</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>ブローカーをホスト…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← 接続設定</translation>
     </message>
 </context>
 <context>

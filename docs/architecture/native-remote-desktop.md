@@ -363,7 +363,7 @@ codec in Auto negotiation on the next connection. A declined, failed, or cancele
 installation leaves the active fallback usable.
 
 The optional Linux amd64 viewer currently starts with a software lossless
-fallback. The updated macOS sender caps that path at 960×540 and 15 fps.
+fallback. Updated macOS and Windows senders cap that path at 960×540 and 15 fps.
 The viewer installs Cisco OpenH264 directly into the current user's private data
 on request. The codec controls show the vendor notice and license and allow the
 user to disable or re-enable the installed binary. Older senders support H.264

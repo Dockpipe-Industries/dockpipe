@@ -7208,6 +7208,14 @@ Seleziona una scheda per modificarne le proprietà</translation>
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>Usa il computer condiviso o scegli un worker per questo flusso di lavoro.</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>Apertura del browser…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>Sblocca accesso remoto…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9376,6 +9384,10 @@ Limite dell&apos;anteprima Mermaid: i diagrammi successivi ai primi 16 vengono m
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>Le funzionalità native di blocco richieste non sono disponibili; lo sblocco verrà rifiutato.</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>Un computer associato può continuare a ricevere attività. Gestisci l’accesso remoto dal computer che gestisce le connessioni.</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10265,16 +10277,6 @@ Operazione: %6</translation>
         <translation>Salva politica di sicurezza</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>Lo sblocco non è stato completato. %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>Impossibile bloccare l&apos;accesso remoto. %1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe non ha potuto leggere lo stato di sicurezza dell&apos;accesso remoto.</translation>
@@ -10337,8 +10339,8 @@ Operazione: %6</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>Blocco per inattività: rilevamento nativo dell&apos;inattività non disponibile; si applica un limite prudenziale di durata.</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>L’accesso remoto si blocca %1 secondi dopo lo sblocco.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10370,19 +10372,32 @@ Operazione: %6</translation>
         <translation>Blocco in sospensione</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>L&apos;accesso remoto è bloccato; i controlli di sicurezza non sono disponibili su questo host.</translation>
+        <source>Lock after unlock</source>
+        <translation>Blocca dopo lo sblocco</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>La sicurezza dell&apos;accesso remoto non è disponibile su questo host.</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Sblocca con Windows Hello…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe non ha potuto aggiornare la politica condivisa di accesso remoto. %1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>I controlli di accesso remoto non sono disponibili su questo computer. Se riceve attività, usa il computer che gestisce le connessioni per modificare le impostazioni di accesso remoto.</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe non ha potuto aggiornare i criteri di accesso remoto.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>Non è stato possibile bloccare l’accesso remoto. Controlla i dettagli prima di riprovare.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>Non è stato possibile sbloccare l’accesso remoto. Controlla i dettagli prima di riprovare.</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>Dettagli tecnici</translation>
     </message>
 </context>
 <context>
@@ -10839,8 +10854,8 @@ Il servizio broker deve essere aggiornato prima. Continuando, la configurazione 
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>Inserisci l&apos;indirizzo mostrato sul computer a cui ti stai connettendo.</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>Inserisci l’indirizzo del broker fornito dalla persona che approverà questo computer.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11557,6 +11572,34 @@ Questo computer non è più nell&apos;inventario disponibile.</translation>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>È stato richiesto l’avvio del worker in background. Cerca questo computer in Esegui su dal computer che lo gestisce.</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>Associa questo computer usando l’indirizzo di un broker esistente.</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>L’associazione tramite Dockpipe Cloud è prevista.</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>Connetti a un broker ospitato</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Avanzate</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>Ospita un broker su questo computer o gestisci le sue chiavi di associazione.</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>Ospita un broker…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← Configurazione della connessione</translation>
     </message>
 </context>
 <context>

@@ -7208,6 +7208,14 @@ Ctrl / ⌘ + `     출력 전환
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>공유 컴퓨터를 사용하거나 이 워크플로를 실행할 작업자를 선택하세요.</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>브라우저를 여는 중…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>원격 액세스 잠금 해제…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9375,6 +9383,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>필요한 네이티브 잠금 기능을 사용할 수 없어 잠금 해제가 거부됩니다.</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>페어링된 컴퓨터는 계속 작업을 받을 수 있습니다. 연결을 관리하는 컴퓨터에서 원격 액세스를 관리하세요.</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10264,16 +10276,6 @@ Operation: %6</source>
         <translation>보안 정책 저장</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>잠금 해제가 완료되지 않았습니다. %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>원격 액세스를 잠그지 못했습니다. %1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe가 원격 액세스 보안 상태를 읽지 못했습니다.</translation>
@@ -10336,8 +10338,8 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>유휴 잠금: 네이티브 유휴 감지를 사용할 수 없어 보수적인 기간 상한을 적용합니다.</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>원격 액세스는 잠금을 해제한 후 %1초가 지나면 다시 잠깁니다.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10369,19 +10371,32 @@ Operation: %6</source>
         <translation>절전 잠금</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>원격 액세스가 잠겨 있으며 이 호스트에서는 보안 제어를 사용할 수 없습니다.</translation>
+        <source>Lock after unlock</source>
+        <translation>잠금 해제 후 잠그기</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>이 호스트에서는 원격 액세스 보안을 사용할 수 없습니다.</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Windows Hello로 잠금 해제…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe가 공유 원격 액세스 정책을 업데이트하지 못했습니다. %1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>이 컴퓨터에서는 원격 액세스를 제어할 수 없습니다. 이 컴퓨터가 작업을 받는 경우 연결을 관리하는 컴퓨터에서 원격 액세스 설정을 변경하세요.</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe가 원격 액세스 정책을 업데이트하지 못했습니다.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>원격 액세스를 잠글 수 없습니다. 다시 시도하기 전에 세부 정보를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>원격 액세스 잠금을 해제할 수 없습니다. 다시 시도하기 전에 세부 정보를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>기술 세부 정보</translation>
     </message>
 </context>
 <context>
@@ -10838,8 +10853,8 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>연결하려는 컴퓨터에 표시된 주소를 입력하세요.</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>이 컴퓨터를 승인할 사람이 제공한 브로커 주소를 입력하세요.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11556,6 +11571,34 @@ This machine is no longer in the available inventory.</source>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>백그라운드 작업자 시작을 요청했습니다. 관리 컴퓨터의 실행 위치에서 이 컴퓨터를 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>기존 브로커의 주소를 사용하여 이 컴퓨터를 페어링하세요.</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>Dockpipe Cloud 페어링이 예정되어 있습니다.</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>호스팅된 브로커에 연결</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>고급</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>이 컴퓨터에서 브로커를 호스팅하거나 페어링 키를 관리하세요.</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>브로커 호스팅…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← 연결 설정</translation>
     </message>
 </context>
 <context>

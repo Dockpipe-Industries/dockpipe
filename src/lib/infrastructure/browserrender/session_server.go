@@ -1,0 +1,250 @@
+package browserrender
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"net"
+	"sync"
+	"time"
+	"unicode/utf8"
+)
+
+type StartRenderer func(context.Context, ProxyDial, int, int) (Engine, error)
+
+type Renderer struct {
+	start    StartRenderer
+	width    int
+	height   int
+	mutex    sync.Mutex
+	pending  map[string]pendingRenderer
+	sessions chan struct{}
+}
+
+type pendingRenderer struct {
+	ctx  context.Context
+	link chan net.Conn
+}
+
+func ServeRenderer(ctx context.Context, listener net.Listener, width, height int, start StartRenderer) error {
+	if width < 1 || width > 1280 || height < 1 || height > 800 || start == nil {
+		return errors.New("invalid browser renderer configuration")
+	}
+	server := &Renderer{start: start, width: width, height: height, pending: make(map[string]pendingRenderer),
+		sessions: make(chan struct{}, 2)}
+	defer listener.Close()
+	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
+	defer stop()
+	// Two paired sessions, with bounded room for pending attachments.
+	slots := make(chan struct{}, 8)
+	var active sync.WaitGroup
+	ctx, cancel := context.WithCancel(ctx)
+	defer func() {
+		cancel()
+		active.Wait()
+	}()
+	for {
+		conn, err := listener.Accept()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		select {
+		case slots <- struct{}{}:
+			active.Add(1)
+			go func() {
+				defer active.Done()
+				defer func() { <-slots }()
+				server.accept(ctx, conn)
+			}()
+		default:
+			_ = conn.Close()
+		}
+	}
+}
+
+func (server *Renderer) accept(ctx context.Context, conn net.Conn) {
+	transferred := false
+	defer func() {
+		if !transferred {
+			_ = conn.Close()
+		}
+	}()
+
+	_ = conn.SetDeadline(time.Now().Add(exchangeTimeout))
+	var greeting hello
+	if readMessage(conn, maxCommand, &greeting) != nil || !greeting.valid() {
+		return
+	}
+	if greeting.Role == "egress" {
+		transferred = server.attach(ctx, greeting.Secret, conn)
+		return
+	}
+	server.control(ctx, greeting, conn)
+}
+
+func (server *Renderer) attach(ctx context.Context, secret string, conn net.Conn) bool {
+	server.mutex.Lock()
+	pending, ok := server.pending[secret]
+	if ok {
+		delete(server.pending, secret)
+	}
+	server.mutex.Unlock()
+	if !ok || pending.ctx.Err() != nil || writeMessage(conn, maxCommand, View{Ready: true}) != nil {
+		return false
+	}
+	_ = conn.SetDeadline(time.Time{})
+	select {
+	case pending.link <- conn:
+		return true
+	case <-pending.ctx.Done():
+	case <-ctx.Done():
+	}
+	return false
+}
+
+func (server *Renderer) control(parent context.Context, greeting hello, control net.Conn) {
+	select {
+	case server.sessions <- struct{}{}:
+		defer func() { <-server.sessions }()
+	default:
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(parent, sessionLimit)
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() { _ = control.Close() })
+	defer stop()
+
+	link := make(chan net.Conn)
+	secret := greeting.Secret
+	server.mutex.Lock()
+	_, duplicate := server.pending[secret]
+	if !duplicate {
+		server.pending[secret] = pendingRenderer{ctx: ctx, link: link}
+	}
+	server.mutex.Unlock()
+	if duplicate {
+		return
+	}
+	defer func() {
+		server.mutex.Lock()
+		if pending, ok := server.pending[secret]; ok && pending.link == link {
+			delete(server.pending, secret)
+		}
+		server.mutex.Unlock()
+	}()
+
+	if writeMessage(control, maxCommand, View{Ready: true}) != nil {
+		return
+	}
+	attach := time.NewTimer(exchangeTimeout)
+	defer attach.Stop()
+	var egress net.Conn
+	select {
+	case egress = <-link:
+	case <-attach.C:
+		return
+	case <-ctx.Done():
+		return
+	}
+	defer egress.Close()
+	reverse, err := NewReverseDialer(egress)
+	if err != nil {
+		return
+	}
+	defer reverse.Close()
+
+	proxy := newRendererProxy(ctx, reverse.Dial)
+	defer proxy.Close()
+	width, height := greeting.Width, greeting.Height
+	if width == 0 {
+		width, height = server.width, server.height
+	}
+	engine, err := server.start(ctx, proxy.Dial, width, height)
+	if err != nil {
+		_ = writeMessage(control, maxReply, View{Message: "The isolated browser could not start on this machine."})
+		return
+	}
+	defer engine.Close()
+
+	var previousFrame [sha256.Size]byte
+	adaptive, supportsAdaptive := engine.(interface {
+		Resize(context.Context, int, int) error
+		EditingHint(context.Context) string
+	})
+	adaptiveEnabled := false
+	for {
+		_ = control.SetDeadline(time.Now().Add(20 * time.Second))
+		var request Command
+		if readMessage(control, maxCommand, &request) != nil {
+			return
+		}
+		call, stop := context.WithTimeout(ctx, 8*time.Second)
+		var result View
+		switch {
+		case request.Kind == "adaptive":
+			adaptiveEnabled = supportsAdaptive
+			result = View{Ready: true, Adaptive: adaptiveEnabled}
+		case request.Kind == "resize" && adaptiveEnabled:
+			newWidth, newHeight, err := (EngineConfig{Width: request.Width, Height: request.Height}).viewport()
+			if err != nil || request.Width == 0 || adaptive.Resize(call, newWidth, newHeight) != nil {
+				result.Message = "The browser could not resize the page."
+			} else {
+				width, height = newWidth, newHeight
+				result = renderCommand(call, engine, Command{Kind: "view"}, width, height)
+			}
+		default:
+			result = renderCommand(call, engine, request, width, height)
+			if adaptiveEnabled && result.Ready && (request.Kind == "tap" || request.Kind == "key") {
+				result.Editor = adaptive.EditingHint(call)
+			}
+		}
+		stop()
+		if len(result.Image) > 0 {
+			fingerprint := sha256.Sum256(result.Image)
+			if fingerprint == previousFrame && request.Kind == "view" {
+				result.Image = nil
+			}
+			previousFrame = fingerprint
+		}
+		if writeMessage(control, maxReply, result) != nil {
+			return
+		}
+	}
+}
+
+func renderCommand(ctx context.Context, engine Engine, request Command, width, height int) View {
+	var err error
+	switch request.Kind {
+	case "navigate":
+		if !validAddress(request.Address) {
+			return View{Message: "Enter an HTTP or HTTPS address without credentials."}
+		}
+		err = engine.Navigate(ctx, request.Address)
+	case "tap", "scroll", "key", "text", "back", "forward", "reload":
+		if len(request.Text) > 2048 || !utf8.ValidString(request.Text) || len(request.Key) > 20 ||
+			request.X < 0 || request.X >= float64(width) || request.Y < 0 || request.Y >= float64(height) ||
+			request.DeltaX < -2500 || request.DeltaX > 2500 || request.DeltaY < -2500 || request.DeltaY > 2500 {
+			return View{Message: "The browser input is outside the supported bounds."}
+		}
+		err = engine.Input(ctx, Action{
+			Kind: request.Kind, X: request.X, Y: request.Y, DeltaX: request.DeltaX, DeltaY: request.DeltaY,
+			Key: request.Key, Text: request.Text,
+		})
+	case "view":
+	default:
+		return View{Message: "Unsupported browser action."}
+	}
+	if err != nil {
+		return View{Message: "The browser could not complete that action."}
+	}
+	image, err := engine.Capture(ctx)
+	if err != nil || len(image) > maxImage {
+		return View{Message: "The browser could not capture the page."}
+	}
+	address, _ := engine.Location(ctx)
+	return View{Ready: true, Image: image, Width: width, Height: height, Address: address}
+}

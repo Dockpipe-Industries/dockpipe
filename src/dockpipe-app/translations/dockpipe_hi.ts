@@ -7208,6 +7208,14 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>इस वर्कफ़्लो के लिए साझा मशीन का उपयोग करें या कोई वर्कर चुनें।</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>ब्राउज़र खोला जा रहा है…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>दूरस्थ पहुँच अनलॉक करें…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9376,6 +9384,10 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>आवश्यक मूल लॉक क्षमताएँ उपलब्ध नहीं हैं; अनलॉक अस्वीकार किया जाएगा।</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>जोड़ा गया कंप्यूटर अब भी काम प्राप्त कर सकता है। रिमोट एक्सेस उस कंप्यूटर से प्रबंधित करें जो कनेक्शन संभालता है।</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10265,16 +10277,6 @@ Operation: %6</source>
         <translation>सुरक्षा नीति सहेजें</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>अनलॉक पूरा नहीं हुआ। %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>दूरस्थ पहुँच लॉक नहीं की जा सकी। %1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe दूरस्थ पहुँच की सुरक्षा स्थिति नहीं पढ़ सका।</translation>
@@ -10337,8 +10339,8 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>निष्क्रियता लॉक: निष्क्रियता की मूल पहचान उपलब्ध नहीं है; सुरक्षा के लिए अधिकतम अवधि की सीमा लागू है।</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>अनलॉक करने के %1 सेकंड बाद रिमोट एक्सेस लॉक हो जाता है।</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10370,19 +10372,32 @@ Operation: %6</source>
         <translation>स्लीप लॉक</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>दूरस्थ पहुँच लॉक है; इस होस्ट पर सुरक्षा नियंत्रण उपलब्ध नहीं हैं।</translation>
+        <source>Lock after unlock</source>
+        <translation>अनलॉक करने के बाद लॉक करें</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>इस होस्ट पर दूरस्थ पहुँच सुरक्षा उपलब्ध नहीं है।</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Windows Hello से अनलॉक करें…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe साझा दूरस्थ पहुँच नीति अपडेट नहीं कर सका। %1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>इस कंप्यूटर पर रिमोट एक्सेस नियंत्रण उपलब्ध नहीं हैं। अगर इस कंप्यूटर को काम मिलता है, तो रिमोट एक्सेस सेटिंग उस कंप्यूटर से बदलें जो कनेक्शन संभालता है।</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe रिमोट एक्सेस नीति अपडेट नहीं कर सका।</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>रिमोट एक्सेस लॉक नहीं हो सका। फिर से कोशिश करने से पहले विवरण देखें।</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>रिमोट एक्सेस अनलॉक नहीं हो सका। फिर से कोशिश करने से पहले विवरण देखें।</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>तकनीकी विवरण</translation>
     </message>
 </context>
 <context>
@@ -10839,8 +10854,8 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>जिस कंप्यूटर से जुड़ रहे हैं उस पर दिखाया गया पता डालें।</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>इस कंप्यूटर को मंज़ूरी देने वाले व्यक्ति से मिला ब्रोकर पता डालें।</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11557,6 +11572,34 @@ This machine is no longer in the available inventory.</source>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>बैकग्राउंड वर्कर शुरू करने का अनुरोध किया गया। प्रबंधक कंप्यूटर पर “इस पर चलाएँ” में इस कंप्यूटर को देखें।</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>मौजूदा ब्रोकर के पते से इस कंप्यूटर को पेयर करें।</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>Dockpipe Cloud से पेयर करने की सुविधा की योजना है।</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>होस्ट किए गए ब्रोकर से जुड़ें</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>उन्नत</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>इस कंप्यूटर पर ब्रोकर होस्ट करें या उसकी पेयरिंग कुंजियाँ प्रबंधित करें।</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>ब्रोकर होस्ट करें…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← कनेक्शन सेटअप</translation>
     </message>
 </context>
 <context>

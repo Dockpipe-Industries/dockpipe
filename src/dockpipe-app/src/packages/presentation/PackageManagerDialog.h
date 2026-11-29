@@ -17,10 +17,13 @@ class PackageManagerDialog : public QDialog {
 public:
     explicit PackageManagerDialog(const QString &hintWorkdir, QWidget *parent = nullptr);
     ~PackageManagerDialog() override;
-    void showRemoteProviders();
+    void showRemoteProviders(const QString &capability = {});
 
 signals:
     void packageInstalled(const QString &name);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     void loadInstalled();
@@ -42,6 +45,8 @@ private:
     bool m_cancelling = false;
     bool m_inventoryReady = false;
     bool m_remoteProvidersOnly = false;
+    int m_tableRowHeight = 0;
+    QString m_remoteProviderCapability;
     QString m_installingPackage;
     QJsonArray m_installed;
     QJsonArray m_available;

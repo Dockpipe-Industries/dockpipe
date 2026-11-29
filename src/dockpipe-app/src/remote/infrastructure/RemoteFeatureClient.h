@@ -26,6 +26,13 @@ public:
     using Completion = std::function<void(const Result &)>;
     using Cancel = std::function<void()>;
 
+    static bool canOpenContainerTerminal(const QJsonObject &catalog, const QString &container)
+    {
+        return catalog.value("docker_exec").toBool() && catalog.value("docker_read").toBool()
+            && (!catalog.contains("scoped_terminal_containers")
+                || catalog.value("scoped_terminal_containers").toArray().contains(QJsonValue(container)));
+    }
+
     static QJsonObject prepareIntent(const QJsonObject &target, const QString &root,
                                      const QString &action, const QJsonObject &payload);
     static Cancel catalog(QObject *owner, Completion completion, int timeoutMs = 30000);

@@ -1,5 +1,13 @@
 # TASK-046 — Native remote desktop and codec benchmarking
 
+The mobile viewer defaults to View and can explicitly request Control through
+the signed relay when the broker and paired sender both grant input. The mobile
+Qt UI sent 34 ordered click, drag, physical key and Enter events to a disposable
+signed desktop fixture at phone width and confirmed session cleanup. Focused
+race tests cover view-only denial, forged permissions, expiry, queue saturation
+and input release. The signed iPhone build installed, and physical touch and
+keyboard input against a native sender remain to be verified.
+
 The 2026-11-12 contained-client follow-up passed one live Flatpak Platform
 view-only session with strict GNU 15.2 / Qt 6.10.3 admission, three software-decoded
 1920×1080 frames and exact package/Core/native closure. No pixels were saved and
@@ -385,8 +393,44 @@ persistent dismissal. The optional Linux viewer build adds lossless fallback
 and a checksum-pinned Cisco OpenH264 download. Its isolated viewer fixture
 connects without a decoder installed, downloads the official binary during the
 fallback session, and decodes H.264 on reconnect. The encrypted channel tests
-cover both codecs. Windows sender integration, live paired verification with
-the updated macOS sender, and release qualification remain open.
+cover both codecs. Live paired verification with the updated platform senders
+and release qualification remain open.
+
+### Staging Marketplace delivery
+
+The Linux amd64 viewer preview has passed a real view-only session against a
+macOS arm64 sender. Dockpipe 0.6.41 installed the preview from a loopback
+Marketplace in a fresh app profile, and its installed archive matched the
+catalog checksum. The viewer is still absent from the public staging Marketplace.
+
+The [viewer source PR](https://github.com/Dockpipe-Industries/dockpipe-packages/pull/24)
+pins the FFmpeg 7.1.3 and Qt Multimedia 6.10.3 sources for the Linux viewer media
+libraries and stubs. The relocated module loaded all eight private media
+libraries. The package includes the verified source archives and Qt recipes and
+records the actual FFmpeg version and build configuration.
+
+The independent [Linux amd64 dev viewer build](https://github.com/Dockpipe-Industries/dockpipe-packages/actions/runs/45761226137)
+passed the native X11 and channel tests and exported the resolver with the
+standalone Dockpipe CLI. Dockpipe 0.6.41 installed that exact archive in a fresh
+Linux app profile using a loopback HTTPS catalog. The installed checksum matches
+the admitted dev artifact. The [staging promotion integration](https://github.com/Dockpipe-Industries/dockpipe-packages/pull/25)
+checks the successful owning dev build, artifact, manifest and archive digests,
+source-bound distribution review, and installation through the Linux consumer
+before changing the staging pointer.
+The read-only plan passed against all six staging catalogs while preserving
+unrelated packages and each package's declared platform support.
+Verify installation through the public staging Marketplace once those gates pass.
+
+The distribution evidence for this exact viewer verifies the bundled source
+inventory, LGPL notices, direct and transitive shared-library linkage, the
+FFmpeg build configuration, and the installed archive checksum. In a private
+copy, the original viewer module also loaded a modified, ABI-compatible
+`libavutil.so.59` rebuilt from the bundled source and reported its distinctive
+version string. The exact installed Linux viewer also opened an encrypted H.264
+control session to an existing paired macOS sender. The viewer decoded a
+temporary test dialog, sent the expected marker, disconnected, and reported
+native cleanup for the session. Public release review still needs a recorded
+license and relinking decision and H.264/AVC distribution clearance.
 
 ## Milestones and recommended MVP
 

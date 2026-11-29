@@ -31,7 +31,14 @@ func reauthenticateRemote(ctx context.Context) error {
 	return err
 }
 
-func remoteSecurity(ctx context.Context, command string, changes map[string]bool, idle, absolute int, screenLock, sleep bool) error {
+func remoteSecurity(ctx context.Context, root, command string, changes map[string]bool, idle, absolute int, screenLock, sleep bool) error {
+	scoped, err := usesScopedOperator(root)
+	if err != nil {
+		return err
+	}
+	if scoped {
+		return runScopedSecurity(ctx, root, command)
+	}
 	action := "status"
 	switch command {
 	case "unlock":
@@ -82,11 +89,15 @@ func remoteSecurity(ctx context.Context, command string, changes map[string]bool
 		}
 		return json.NewEncoder(os.Stdout).Encode(remoteio.SecurityStatus{
 			RemoteSecurityPolicy: contract.DefaultRemoteSecurityPolicy(), Locked: true,
-			Detail: err.Error(),
+			CanConfigureScoped: canConfigureScoped(root),
+			Detail:             err.Error(),
 		})
 	}
 	if response.Status == nil {
 		return errors.New("remote security authority returned no status")
+	}
+	if action == "status" && !response.Status.AuthorityAvailable {
+		response.Status.CanConfigureScoped = canConfigureScoped(root)
 	}
 	return json.NewEncoder(os.Stdout).Encode(response.Status)
 }

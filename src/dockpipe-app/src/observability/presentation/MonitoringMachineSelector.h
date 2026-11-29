@@ -15,6 +15,7 @@ public:
         setObjectName("monitoringMachine");
         addItem(tr("This computer"), QString());
         setMinimumWidth(180);
+        setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     }
 
     void setNodes(const QStringList &nodes)

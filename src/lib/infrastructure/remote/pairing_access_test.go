@@ -1,0 +1,145 @@
+package remote
+
+import (
+	"context"
+	"testing"
+
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
+)
+
+func TestHardwarePairingCommitsReviewedPhoneAccess(t *testing.T) {
+	root, broker, owner, server := testBroker(t)
+	fixture := loadPairingHardware(t, broker)
+	ctx := context.Background()
+
+	desktopToken, _ := Secret()
+	desktop := remoteidentityMustNew(t)
+	broker.state.Nodes["desktop"] = Enrollment{TokenHash: Hash(desktopToken), MachineKey: desktop.PublicKey}
+	otherToken, _ := Secret()
+	other := remoteidentityMustNew(t)
+	broker.state.Nodes["other-desktop"] = Enrollment{TokenHash: Hash(otherToken), MachineKey: other.PublicKey}
+
+	phoneToken, _ := Secret()
+	clientToken, _ := Secret()
+	request, phone := signedTestPairing(t, "phone", phoneToken)
+	client := remoteidentityMustNew(t)
+	request.Client = &contract.PairingClient{Key: client.PublicKey, TokenHash: Hash(clientToken)}
+	if err := SignPairingRequest(&request, phone); err != nil {
+		t.Fatal(err)
+	}
+	if err := SignPairingClient(&request, client); err != nil {
+		t.Fatal(err)
+	}
+
+	// A phone paired by the old flow can request its initial grants with its
+	// existing device identity.
+	broker.state.Nodes[request.Node] = Enrollment{TokenHash: Hash(phoneToken), MachineKey: phone.PublicKey}
+	if err := broker.save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := owner.Call(ctx, "/v1/pairing-open", nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	public, err := NewClient(server.URL, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer public.HTTP.CloseIdleConnections()
+
+	substituted := request
+	substituted.ClientProof = ""
+	if err := public.Call(ctx, "/v1/pairing-request", substituted, nil); err == nil {
+		t.Fatal("accepted registration without scoped client proof")
+	}
+
+	var status contract.PairingStatus
+	if err := public.Call(ctx, "/v1/pairing-request", request, &status); err != nil {
+		t.Fatal(err)
+	}
+	if status.Status != "pending" || status.Client == nil || *status.Client != *request.Client {
+		t.Fatal("the owner cannot review the phone’s signed registration")
+	}
+
+	nonce, _ := Secret()
+	begin := contract.PairingChallengeRequest{Code: status.Code, Nonce: nonce}
+	var challenge contract.PairingChallenge
+	if err := owner.Call(ctx, "/v1/approve-begin", begin, &challenge); err == nil {
+		t.Fatal("scoped pairing skipped the access review")
+	}
+
+	destination := contract.ConnectionMember{Node: "desktop", Fingerprint: remoteidentity.Fingerprint(desktop.PublicKey)}
+	begin.Grants = []contract.PairingGrant{{
+		Destination: destination, Grants: []contract.AccessGrant{{Feature: "monitoring.system"}},
+	}}
+	if err := owner.Call(ctx, "/v1/approve-begin", begin, &challenge); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyPairingChallenge(challenge, broker.state.Identity.PublicKey, status.Code, nonce); err != nil {
+		t.Fatal(err)
+	}
+	changed := challenge
+	changed.Grants = []contract.PairingGrant{{
+		Destination: destination, Grants: []contract.AccessGrant{{Feature: "terminal.host", Roots: []string{"home"}}},
+	}}
+	if err := VerifyPairingChallenge(changed, broker.state.Identity.PublicKey, status.Code, nonce); err == nil {
+		t.Fatal("the signed confirmation accepted a different permission")
+	}
+
+	// An access change during the hardware-key prompt requires a new review.
+	broker.mutex.Lock()
+	broker.state.AccessPolicy = &contract.AccessPolicy{Name: "updated-network"}
+	broker.mutex.Unlock()
+	stale := contract.PairingApproval{Code: status.Code, ChallengeID: challenge.ID, Response: fixture.Assertion(challenge.Options)}
+	if err := owner.Call(ctx, "/v1/approve", stale, nil); err == nil {
+		t.Fatal("the broker accepted authorization under a stale access policy")
+	}
+	begin.Nonce, _ = Secret()
+	if err := owner.Call(ctx, "/v1/approve-begin", begin, &challenge); err != nil {
+		t.Fatal(err)
+	}
+
+	approval := contract.PairingApproval{Code: status.Code, ChallengeID: challenge.ID, Response: fixture.Assertion(challenge.Options)}
+	if err := owner.Call(ctx, "/v1/approve", approval, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := NewBroker(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := reopened.state.AccessPolicy.Rules
+	if reopened.state.Pairings[status.Code].Status != "approved" || len(rules) != 1 ||
+		reopened.state.AccessPolicy.Name != "updated-network" {
+		t.Fatal("the pairing and its grant were not stored together")
+	}
+	rule := rules[0]
+	if rule.ClientKey != client.PublicKey || rule.ClientTokenHash != Hash(clientToken) ||
+		rule.Destination != destination || len(rule.Grants) != 1 || rule.Grants[0].Feature != "monitoring.system" {
+		t.Fatal("the broker installed a different grant")
+	}
+
+	scoped, err := NewWorkerClient(contract.WorkerConfig{
+		Endpoint: server.URL, Token: clientToken, MachineKey: client.PublicKey,
+		MachinePrivateKey: client.PrivateKey, BrokerKey: broker.state.Identity.PublicKey,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer scoped.HTTP.CloseIdleConnections()
+	var session ScopedSession
+	if err := scoped.Call(ctx, ScopedSignInPath, struct{}{}, &session); err != nil {
+		t.Fatal(err)
+	}
+	scoped.Token = session.Token
+	var nodes []contract.NodeStatus
+	if err := scoped.Call(ctx, "/v1/nodes", struct{}{}, &nodes); err != nil {
+		t.Fatal(err)
+	}
+	if len(nodes) != 1 || nodes[0].Node != "desktop" || nodes[0].Access == nil || !nodes[0].Access.MonitoringSystem {
+		t.Fatal("the phone did not receive exactly the reviewed machine access")
+	}
+	if nodes[0].Access.DesktopView || nodes[0].Access.Browser || nodes[0].Access.MonitoringContainers {
+		t.Fatal("the phone received a feature the owner did not select")
+	}
+}

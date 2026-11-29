@@ -1,0 +1,164 @@
+package main
+
+/*
+#include <stdlib.h>
+*/
+import "C"
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"sync"
+	"time"
+	"unsafe"
+
+	"dockpipe/src/dockpipe-mobile/network"
+)
+
+var connection struct {
+	sync.Mutex
+	session *network.Session
+}
+
+type state struct {
+	SignedIn             bool                  `json:"signedIn"`
+	NetworkOrigin        string                `json:"networkOrigin"`
+	Message              string                `json:"message"`
+	Environments         []network.Environment `json:"environments"`
+	HostApprovalPlatform string                `json:"hostApprovalPlatform"`
+	HostApprovalTest     bool                  `json:"hostApprovalTest"`
+}
+
+func result(environments []network.Environment, err error) *C.char {
+	view := state{SignedIn: connection.session != nil, Environments: environments}
+	if view.SignedIn {
+		view.NetworkOrigin = connection.session.Origin()
+		view.HostApprovalTest = connection.session.CanTestHostApproval()
+		view.HostApprovalPlatform = connection.session.HostApprovalPlatform()
+	}
+	if err != nil {
+		view.Message = err.Error()
+	}
+	data, _ := json.Marshal(view) // The view contains only primitive values.
+	return C.CString(string(data))
+}
+
+//export DockpipeMobileConnect
+func DockpipeMobileConnect(link *C.char, size C.int) *C.char {
+	return connect(link, size, nil, nil)
+}
+
+//export DockpipeMobilePair
+func DockpipeMobilePair(link *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char {
+	*saved = nil
+	*savedSize = 0
+	return connect(link, size, saved, savedSize)
+}
+
+func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char {
+	connection.Lock()
+	defer connection.Unlock()
+
+	if connection.session != nil {
+		return result(nil, errors.New("lock or sign out of the current network before adding another"))
+	}
+	if size <= 0 || size > network.MaxInvitationBytes {
+		return result(nil, errors.New("use a valid Dockpipe pairing link"))
+	}
+
+	data := C.GoBytes(unsafe.Pointer(link), size)
+	defer clear(data)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	session, environments, enrollment, err := network.Pair(ctx, data)
+	defer clear(enrollment)
+	if saved != nil && err == nil {
+		*saved = (*C.char)(C.CBytes(enrollment))
+		*savedSize = C.int(len(enrollment))
+	}
+
+	connection.session = session
+	return result(environments, err)
+}
+
+//export DockpipeMobileUnlock
+func DockpipeMobileUnlock(origin *C.char, enrollment *C.char, size C.int) *C.char {
+	connection.Lock()
+	defer connection.Unlock()
+
+	if connection.session != nil {
+		return result(nil, errors.New("lock the current network before unlocking another"))
+	}
+	if size <= 0 || size > network.MaxInvitationBytes {
+		return result(nil, errors.New("the saved network enrollment is invalid"))
+	}
+
+	data := C.GoBytes(unsafe.Pointer(enrollment), size)
+	defer clear(data)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	session, environments, err := network.Unlock(ctx, C.GoString(origin), data)
+	connection.session = session
+	return result(environments, err)
+}
+
+//export DockpipeMobileFreeEnrollment
+func DockpipeMobileFreeEnrollment(value *C.char, size C.int) {
+	if value == nil {
+		return
+	}
+
+	clear(unsafe.Slice((*byte)(unsafe.Pointer(value)), int(size)))
+	C.free(unsafe.Pointer(value))
+}
+
+//export DockpipeMobileRefresh
+func DockpipeMobileRefresh() *C.char {
+	connection.Lock()
+	defer connection.Unlock()
+
+	if connection.session == nil {
+		return result(nil, errors.New("sign in to refresh environments"))
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	environments, err := connection.session.Environments(ctx)
+	if errors.Is(err, network.ErrSessionExpired) {
+		connection.session = nil
+	}
+	return result(environments, err)
+}
+
+//export DockpipeMobileSignOut
+func DockpipeMobileSignOut() *C.char {
+	connection.Lock()
+	session := connection.session
+	connection.session = nil
+	connection.Unlock()
+
+	var err error
+	if session != nil {
+		abandonMobileBrowser(session)
+		abandonMobileDesktop(session)
+		abandonMobileTerminal(session)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		err = session.SignOut(ctx)
+	}
+
+	connection.Lock()
+	defer connection.Unlock()
+	return result(nil, err)
+}
+
+//export DockpipeMobileFree
+func DockpipeMobileFree(value *C.char) {
+	C.free(unsafe.Pointer(value))
+}
+
+func main() {}

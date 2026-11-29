@@ -108,4 +108,36 @@ The MSI job verifies WiX 3.14.1 against its pinned SHA-256 before extracting
 it. It also builds and smoke-tests the amd64 boot-worker MSI from the release
 CLI. The candidate is available in the workflow run as
 `qualification-windows-boot-worker-amd64`. This separate artifact supports
-enrolled-worker migration and boot testing.
+enrolled-worker migration and boot testing. The public release assembles the
+desktop MSI from the signed release artifact.
+
+### Azure Artifact Signing
+
+Staging and production publication sign the desktop MSI in a dedicated Windows
+job after packaging and the install smoke test. That job uses GitHub OIDC and
+checks for a trusted Authenticode signature with a timestamp before uploading
+the MSI for release assembly and hashing. Manual dry runs build and exercise
+the MSI without signing. The boot-worker qualification artifact is separate.
+
+Configure `windows-signing-staging` for the `staging` branch and
+`windows-signing-production` for `master`. Each GitHub environment uses its
+own Entra application with a federated credential for that environment.
+Match the subject format reported by the repository’s OIDC settings. Grant
+each application **Artifact Signing Certificate Profile Signer** on the
+Public Trust profile it uses. An Azure Basic account can use one shared
+Public Trust profile for both environments.
+
+Set these GitHub environment secrets to the values for the corresponding
+application, account, and profile. The endpoint must match the account region.
+
+| Secret | Value |
+| --- | --- |
+| `AZURE_SIGNING_CLIENT_ID` | Entra application client ID |
+| `AZURE_SIGNING_TENANT_ID` | Entra tenant ID |
+| `AZURE_SIGNING_ENDPOINT` | Regional Artifact Signing endpoint |
+| `AZURE_SIGNING_ACCOUNT` | Artifact Signing account name |
+| `AZURE_SIGNING_PROFILE` | Public Trust certificate profile name |
+
+To verify the published installer on Windows, run
+`Get-AuthenticodeSignature -LiteralPath <msi>` and check for `Valid`, the
+publisher’s signer certificate, and a timestamp certificate.

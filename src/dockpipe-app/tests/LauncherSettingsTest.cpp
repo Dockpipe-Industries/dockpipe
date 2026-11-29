@@ -14,9 +14,11 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QScrollArea>
+#include <QPushButton>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QTabWidget>
+#include <QTabBar>
 #include <QTimer>
 #include <cstdio>
 
@@ -73,6 +75,12 @@ int main(int argc, char **argv)
     auto *showDashboard = dialog.findChild<QCheckBox *>("settingsDefaultDashboardVisible");
     CHECK(showDashboard && showDashboard->isChecked());
     CHECK(settingsTabs->widget(0)->isAncestorOf(showDashboard));
+#ifdef Q_OS_MAC
+    auto *permissions = dialog.findChild<QWidget *>("desktopPermissions");
+    CHECK(permissions && settingsTabs->widget(0)->isAncestorOf(permissions));
+    CHECK(qobject_cast<QFrame *>(permissions->parentWidget()));
+    CHECK(permissions->parentWidget()->property("settingsCard").toBool());
+#endif
     showDashboard->setChecked(false);
     CHECK(!dialog.updatedSettings().defaultDashboardVisible);
     CHECK(LauncherSettings::current().defaultDashboardVisible);
@@ -110,6 +118,28 @@ int main(int argc, char **argv)
         settingsTabs->setCurrentIndex(3);
         CHECK(dialog.grab().save(capture + "-disabled.png"));
     }
+
+    auto *section = dialog.findChild<QComboBox *>("settingsSectionPicker");
+    auto *securityScroll = dialog.findChild<QScrollArea *>("remoteSecurityScroll");
+    auto *securityUnlock = dialog.findChild<QPushButton *>("remoteSecurityUnlock");
+    dialog.resize(320, 620);
+    QApplication::processEvents();
+    CHECK(dialog.width() == 320 && section && section->isVisible() && section->height() >= 48);
+    CHECK(!settingsTabs->tabBar()->isVisible() && section->currentIndex() == 3);
+    for (int index = 0; index < settingsTabs->count(); ++index) {
+        section->setCurrentIndex(index);
+        QApplication::processEvents();
+        CHECK(settingsTabs->currentIndex() == index);
+        auto *page = index == 2 ? securityScroll : qobject_cast<QScrollArea *>(settingsTabs->currentWidget());
+        CHECK(page && page->widget()->width() <= page->viewport()->width());
+        if (index == 2)
+            CHECK(securityUnlock && securityUnlock->height() >= 48);
+    }
+    dialog.resize(800, 700);
+    QApplication::processEvents();
+    CHECK(settingsTabs->tabBar()->isVisible() && !section->isVisible());
+    CHECK(settingsTabs->currentIndex() == 3 && language->currentData().toString() == "fr");
+
     enabled->setChecked(true);
     CHECK(options->isEnabled());
     for (auto *option : options->findChildren<QCheckBox *>())

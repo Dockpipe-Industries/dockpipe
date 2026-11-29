@@ -37,6 +37,9 @@ type SecurityCapabilities struct {
 }
 
 type SecurityStatus struct {
+	NetworkUser        *contract.NetworkMembership `json:"network_user,omitempty"`
+	ScopedClient       bool                        `json:"scoped_client,omitempty"`
+	CanConfigureScoped bool                        `json:"can_configure_scoped,omitempty"`
 	contract.RemoteSecurityPolicy
 	AuthorityAvailable bool                 `json:"authority_available"`
 	Supported          bool                 `json:"supported"`
@@ -71,7 +74,7 @@ type SecurityAuthority struct {
 	policy                  contract.RemoteSecurityPolicy
 	policyPath              string
 	audience                string
-	uid                     string
+	owner                   securityOwner
 	generation              uint64
 	authCancel              context.CancelFunc
 	identity                *remoteidentity.Identity
@@ -92,6 +95,15 @@ type SecurityAuthority struct {
 }
 
 func NewSecurityAuthority(platform osauth.Platform, directory, audience string, uid int) (*SecurityAuthority, error) {
+	return newSecurityAuthority(platform, directory, audience, securityOwner{id: strconv.Itoa(uid), auditKey: "os_uid"})
+}
+
+type securityOwner struct {
+	id       string
+	auditKey string
+}
+
+func newSecurityAuthority(platform osauth.Platform, directory, audience string, owner securityOwner) (*SecurityAuthority, error) {
 	if remoteidentity.Fingerprint(audience) == "" {
 		return nil, errors.New("security authority requires a broker machine identity")
 	}
@@ -111,7 +123,7 @@ func NewSecurityAuthority(platform osauth.Platform, directory, audience string, 
 		policy:              policy,
 		policyPath:          path,
 		audience:            audience,
-		uid:                 strconv.Itoa(uid),
+		owner:               owner,
 		generation:          1,
 		nonces:              map[string]time.Time{},
 		verificationSlots:   make(chan struct{}, 4),
@@ -154,7 +166,7 @@ func (authority *SecurityAuthority) audit(unit, message, failure string) {
 	now := authority.now()
 	operationrecord.LogOperationResult(os.Stderr, operationrecord.OperationResult{
 		Unit: unit, Status: status, Message: message, Error: failure,
-		StartedAt: now, FinishedAt: now, IDs: map[string]string{"os_uid": authority.uid},
+		StartedAt: now, FinishedAt: now, IDs: map[string]string{authority.owner.auditKey: authority.owner.id},
 	})
 }
 
@@ -471,7 +483,7 @@ func (authority *SecurityAuthority) Sign(ctx context.Context, audience, path, di
 	if authority.expiresAt.Before(expires) {
 		expires = authority.expiresAt
 	}
-	proof := operatorProof{Session: authority.session, UID: authority.uid, Audience: audience,
+	proof := operatorProof{Session: authority.session, UID: authority.owner.id, Audience: audience,
 		Scope: contract.OperatorScope(path), Nonce: nonce, Deadline: expires.UnixMilli()}
 	proof.Signature, err = authority.identity.Sign(operatorMessage(proof, path, digest))
 	if err != nil {
@@ -486,10 +498,11 @@ func (authority *SecurityAuthority) Sign(ctx context.Context, audience, path, di
 }
 
 type operatorAdmission struct {
-	nonce      string
-	session    string
-	generation uint64
-	deadline   time.Time
+	scopedClient string
+	nonce        string
+	session      string
+	generation   uint64
+	deadline     time.Time
 }
 
 func (authority *SecurityAuthority) Verify(ctx context.Context, header, path string, body []byte) (operatorAdmission, error) {
@@ -511,7 +524,7 @@ func (authority *SecurityAuthority) Verify(ctx context.Context, header, path str
 	}
 	expires, exists := authority.nonces[proof.Nonce]
 	delete(authority.nonces, proof.Nonce)
-	if !exists || proof.Session != authority.session || proof.UID != authority.uid || proof.Audience != authority.audience ||
+	if !exists || proof.Session != authority.session || proof.UID != authority.owner.id || proof.Audience != authority.audience ||
 		proof.Scope == "" || proof.Scope != contract.OperatorScope(path) || proof.Deadline != expires.UnixMilli() ||
 		!securityBefore(authority.now(), expires) || !remoteidentity.Verify(authority.identity.PublicKey, operatorMessage(proof, path, bodyDigest(body)), proof.Signature) {
 		authority.mutex.Unlock()

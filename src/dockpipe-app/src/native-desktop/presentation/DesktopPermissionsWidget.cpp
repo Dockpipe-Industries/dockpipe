@@ -11,11 +11,13 @@
 
 DesktopPermissionsWidget::DesktopPermissionsWidget(QWidget *parent,
     std::unique_ptr<DesktopPermissionAccess> access)
-    : QGroupBox(tr("macOS permissions"), parent), access_(std::move(access))
+    : QWidget(parent), access_(std::move(access))
 {
     Q_ASSERT(access_);
     setObjectName(QStringLiteral("desktopPermissions"));
     auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
     auto *description = new QLabel(tr("Permissions belong to Dockpipe and are managed by macOS. Request access when you use a feature that needs it. VM displays and Dockpipe's own panels do not need these permissions."));
     description->setWordWrap(true);
     layout->addWidget(description);
@@ -28,6 +30,7 @@ DesktopPermissionsWidget::DesktopPermissionsWidget(QWidget *parent,
     error_ = new QLabel;
     error_->setWordWrap(true);
     layout->addWidget(error_);
+    error_->hide();
     auto *note = new QLabel(tr("Status updates when you return from System Settings. macOS may require restarting Dockpipe after a change."));
     note->setWordWrap(true);
     layout->addWidget(note);
@@ -65,14 +68,16 @@ DesktopPermissionsWidget::PermissionRow DesktopPermissionsWidget::addPermission(
     row->addWidget(settings);
     static_cast<QVBoxLayout *>(layout())->addWidget(container);
     connect(request, &QPushButton::clicked, this, [this, permission] {
-        error_->clear();
+        error_->hide();
         access_->request(permission);
         refresh();
     });
     connect(settings, &QPushButton::clicked, this, [this, permission] {
-        error_->clear();
-        if (!access_->openSettings(permission))
+        error_->hide();
+        if (!access_->openSettings(permission)) {
             error_->setText(tr("Could not open System Settings. Open Privacy & Security from the Apple menu."));
+            error_->show();
+        }
     });
     return {permission, status, request, settings};
 }
@@ -94,7 +99,7 @@ void DesktopPermissionsWidget::refresh()
 
 void DesktopPermissionsWidget::showEvent(QShowEvent *event)
 {
-    QGroupBox::showEvent(event);
+    QWidget::showEvent(event);
     refresh();
     timer_->start();
 }
@@ -102,5 +107,5 @@ void DesktopPermissionsWidget::showEvent(QShowEvent *event)
 void DesktopPermissionsWidget::hideEvent(QHideEvent *event)
 {
     timer_->stop();
-    QGroupBox::hideEvent(event);
+    QWidget::hideEvent(event);
 }

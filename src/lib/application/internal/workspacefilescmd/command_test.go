@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"dockpipe/src/lib/infrastructure/workspacefiles"
 )
@@ -65,5 +67,42 @@ func TestFilesPublicAdapterPreservesCancellation(t *testing.T) {
 	cancel()
 	if err := handle(ctx, bytes.NewReader(data), &bytes.Buffer{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancellation changed into another outcome: %v", err)
+	}
+}
+
+func TestFilesRequestCancelsWhileTheProducerKeepsStdinOpen(t *testing.T) {
+	input, producer := io.Pipe()
+	defer input.Close()
+	defer producer.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var output bytes.Buffer
+	result := make(chan error, 1)
+	go func() {
+		result <- handle(ctx, input, &output)
+	}()
+	supplied := make(chan error, 1)
+	go func() {
+		_, err := io.WriteString(producer, "{")
+		supplied <- err
+	}()
+	select {
+	case err := <-supplied:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the request did not consume its input")
+	}
+	cancel()
+
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) || output.Len() != 0 {
+			t.Fatalf("incomplete request was admitted after cancellation: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("cancellation waited for the stdin producer to close")
 	}
 }

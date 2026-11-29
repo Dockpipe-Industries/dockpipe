@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"dockpipe/src/lib/infrastructure"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 	"dockpipe/src/lib/infrastructure/telemetry"
 )
 
@@ -23,12 +24,20 @@ type MonitoringPermission struct {
 }
 
 type MachineSnapshot struct {
-	Schema     string                    `json:"schema"`
-	Node       string                    `json:"node"`
-	ReceivedAt time.Time                 `json:"received_at"`
-	State      string                    `json:"state"`
-	Execution  *telemetry.Snapshot       `json:"execution,omitempty"`
-	Docker     *telemetry.DockerSnapshot `json:"docker,omitempty"`
+	workerFingerprint string
+	Schema            string                    `json:"schema"`
+	Node              string                    `json:"node"`
+	ReceivedAt        time.Time                 `json:"received_at"`
+	State             string                    `json:"state"`
+	Execution         *telemetry.Snapshot       `json:"execution,omitempty"`
+	Docker            *telemetry.DockerSnapshot `json:"docker,omitempty"`
+}
+
+// MonitoringRequest can bind observation to the machine selected from a scoped
+// catalog. A node-only request selects the current enrollment by name.
+type MonitoringRequest struct {
+	Node        string `json:"node"`
+	Fingerprint string `json:"fingerprint,omitempty"`
 }
 
 // RunMonitoring belongs to the worker lifetime and operates independently of
@@ -127,6 +136,7 @@ func (b *Broker) publishMonitoring(node string, raw []byte) (any, error) {
 		snapshot.Execution, snapshot.Docker = nil, nil
 	}
 	snapshot.ReceivedAt = time.Now().UTC()
+	snapshot.workerFingerprint = remoteidentity.Fingerprint(b.state.Nodes[node].MachineKey)
 	if err := fitMachineSnapshot(&snapshot); err != nil {
 		return nil, err
 	}
@@ -138,19 +148,18 @@ func (b *Broker) publishMonitoring(node string, raw []byte) (any, error) {
 	return map[string]bool{"accepted": true}, nil
 }
 
-func (b *Broker) observeMachine(raw []byte) (any, error) {
-	var request struct {
-		Node string `json:"node"`
-	}
-	if err := Decode(raw, &request); err != nil {
-		return nil, errors.New("invalid monitoring request")
-	}
+func (b *Broker) observeMachine(request MonitoringRequest) (MachineSnapshot, error) {
 	enrollment, ok := b.state.Nodes[request.Node]
 	if !ok || enrollment.Revoked || enrollment.TokenHash == "" {
-		return nil, errors.New("machine is not paired")
+		return MachineSnapshot{}, errors.New("machine is not paired")
 	}
+	currentFingerprint := remoteidentity.Fingerprint(enrollment.MachineKey)
+	if request.Fingerprint != "" && request.Fingerprint != currentFingerprint {
+		return MachineSnapshot{}, errAccessDenied
+	}
+
 	snapshot, ok := b.monitoring[request.Node]
-	if !ok {
+	if !ok || snapshot.workerFingerprint != currentFingerprint {
 		return MachineSnapshot{Schema: MonitoringSchema, Node: request.Node, State: "unavailable"}, nil
 	}
 	if time.Since(snapshot.ReceivedAt) > MonitoringFreshness {

@@ -146,7 +146,7 @@ func TestNetworkWorkerDisabledGrantSingletonAndCancellation(t *testing.T) {
 				defer connection.Close()
 				_, _ = io.Copy(connection, connection)
 			}()
-			connection, err := operator.networkDial(ctx, catalogs[0].Target, listener.Addr().String())
+			connection, err := operator.DialNetworkTCP(ctx, catalogs[0].Target, listener.Addr().String())
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -4,6 +4,8 @@
 #include "PackageDisplayWidget.h"
 #include <QStackedWidget>
 #include "ActivityWidget.h"
+#include "LogViewerDialog.h"
+#include "ResponsiveWidth.h"
 #include <QTableWidget>
 #include "LauncherSettings.h"
 #include "LauncherTranslations.h"
@@ -644,6 +646,38 @@ steps:
     activity->setWorkdir(temporary.path());
     activity->refreshLocal();
     capture("-activity");
+    activityPanel->resize(390, 680);
+    auto *runLocation = activity->findChild<QComboBox *>("runLocation");
+    auto *openLogs = activity->findChild<QPushButton *>("openActivityRunLogs");
+    if (!runLocation || !openLogs || !waitUntil([&]() {
+        return activityPanel->width() == 390 && localRuns->isColumnHidden(1);
+    }))
+        return 60;
+    const auto fitsActivity = [activity](QWidget *widget) {
+        return widget && widget->isVisible() && widget->height() >= dockpipe::ui::touchTarget
+            && activity->rect().contains(QRect(widget->mapTo(activity, QPoint()), widget->size()));
+    };
+    localRuns->selectRow(0);
+    if (!waitUntil([&]() { return fitsActivity(runLocation) && fitsActivity(openLogs) && openLogs->isEnabled(); }))
+        return 61;
+    openLogs->click();
+    auto *logs = activity->findChild<LogViewerDialog *>();
+    if (!logs || !waitUntil([&]() { return logs->isVisible() && logs->width() <= activityPanel->width(); }))
+        return 62;
+    logs->close();
+    runLocation->setCurrentIndex(1);
+    auto *refreshJobs = activity->findChild<QPushButton *>("refreshActivityJobs");
+    auto *cancelJob = activity->findChild<QPushButton *>("cancelActivityJob");
+    auto *downloadResult = activity->findChild<QPushButton *>("downloadActivityResult");
+    if (!waitUntil([&]() {
+        return fitsActivity(refreshJobs) && fitsActivity(cancelJob) && fitsActivity(downloadResult)
+            && refreshJobs->y() < cancelJob->y();
+    }))
+        return 63;
+    activityPanel->resize(1050, 700);
+    if (!waitUntil([&]() { return refreshJobs->y() == cancelJob->y() && !localRuns->isColumnHidden(1); }))
+        return 64;
+    runLocation->setCurrentIndex(0);
     activityPanel->hide();
     const auto cancelDiscard = [&]() {
         QTimer::singleShot(0, &window, [&]() {

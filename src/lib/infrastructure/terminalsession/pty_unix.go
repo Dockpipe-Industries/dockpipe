@@ -24,6 +24,10 @@ type unixTerminal struct {
 }
 
 func startTerminal(ctx context.Context, profile Profile, size Size) (terminalBackend, error) {
+	return startTerminalWithFiles(ctx, profile, size, nil)
+}
+
+func startTerminalWithFiles(ctx context.Context, profile Profile, size Size, files []*os.File) (terminalBackend, error) {
 	master, slave, err := openPTY()
 	if err != nil {
 		return nil, err
@@ -41,6 +45,7 @@ func startTerminal(ctx context.Context, profile Profile, size Size) (terminalBac
 	command := exec.CommandContext(ctx, profile.Executable, profile.Args...)
 	command.Dir = profile.Dir
 	command.Env = append([]string{}, profile.Env...)
+	command.ExtraFiles = files
 	command.Stdin, command.Stdout, command.Stderr = slave, slave, slave
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true, Setctty: true, Ctty: 0}
 	if err = command.Start(); err != nil {

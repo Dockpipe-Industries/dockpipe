@@ -1,29 +1,42 @@
 #include "EnvironmentsPage.h"
 
+#include "AccessMatrixDialog.h"
 #include "CanvasIcons.h"
 #include "DockpipeChoices.h"
+#include "EnvironmentDialog.h"
 #include "ResourceCanvas.h"
+#include "ResponsivePanes.h"
+#include "ResponsiveWidth.h"
 
 #include <QComboBox>
 #include <QCheckBox>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QDesktopServices>
 #include <QDir>
 #include <QFileDialog>
+#include <QFile>
 #include <QFileInfo>
 #include <QFormLayout>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHeaderView>
 #include <QJsonObject>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QLineEdit>
 #include <QLocale>
+#include <QMenu>
+#include <QPlainTextEdit>
 #include <QProcess>
+#include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QResizeEvent>
+#include <QSaveFile>
+#include <QScroller>
 #include <QSignalBlocker>
 #include <QSizePolicy>
 #include <QSpinBox>
@@ -31,10 +44,14 @@
 #include <QStackedWidget>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTabWidget>
+#include <QTemporaryFile>
 #include <QTreeWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <algorithm>
+#include <memory>
+#include <utility>
 
 namespace {
 
@@ -87,6 +104,7 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     m_back->hide();
     frame->addWidget(m_back, 0, Qt::AlignLeft);
     m_sections = new QStackedWidget(this);
+    m_sections->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     frame->addWidget(m_sections, 1);
     m_inventory = new QWidget(m_sections);
     m_sections->addWidget(m_inventory);
@@ -94,21 +112,50 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     auto *layout = new QVBoxLayout(m_inventory);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    auto *toolbar = new QHBoxLayout;
-    toolbar->setContentsMargins(20, 12, 20, 0);
-    auto *tabs = new QTabBar;
-    tabs->setObjectName(QStringLiteral("environmentViewTabs"));
-    tabs->setDrawBase(false);
-    tabs->addTab(tr("Canvas"));
-    tabs->addTab(tr("List"));
-    toolbar->addWidget(tabs);
-    toolbar->addStretch(1);
-    auto *refreshButton = new QPushButton(tr("Refresh"));
-    toolbar->addWidget(refreshButton);
-    auto *add = new QPushButton(tr("Add Environment"));
-    add->setObjectName(QStringLiteral("primaryButton"));
-    toolbar->addWidget(add);
-    layout->addLayout(toolbar);
+    m_toolbar = new QGridLayout;
+    m_viewTabs = new QTabBar;
+    m_viewTabs->setObjectName(QStringLiteral("environmentViewTabs"));
+    m_viewTabs->setDrawBase(false);
+    m_viewTabs->setUsesScrollButtons(false);
+    m_viewTabs->setElideMode(Qt::ElideRight);
+    m_viewTabs->addTab(tr("Canvas"));
+    m_viewTabs->addTab(tr("List"));
+    m_networkButton = new QPushButton;
+    m_networkButton->setObjectName(QStringLiteral("environmentsNetwork"));
+    auto *networkMenu = new QMenu(m_networkButton);
+    m_networkButton->setMenu(networkMenu);
+    m_currentNetwork = networkMenu->addAction(QString());
+    m_currentNetwork->setEnabled(false);
+    m_workNetwork = networkMenu->addAction(QString());
+    m_workNetwork->setEnabled(false);
+    m_networkSignIn = networkMenu->addAction(tr("Sign in to network…"), this,
+        &EnvironmentsPage::networkSignInRequested);
+    m_networkSignIn->setObjectName(QStringLiteral("signInToNetwork"));
+    setNetworkSignIn(NetworkSignIn::Hidden);
+    networkMenu->addSeparator();
+    networkMenu->addAction(tr("Connect to a network…"), this, &EnvironmentsPage::connectNetworkRequested)
+        ->setObjectName(QStringLiteral("connectNetwork"));
+    networkMenu->addAction(tr("Connect to a hosted network…"), this, &EnvironmentsPage::connectHostedNetworkRequested);
+    networkMenu->addAction(tr("New access policy…"), this, &EnvironmentsPage::createAccessMatrix)
+        ->setObjectName(QStringLiteral("createNetworkAccessPolicy"));
+    networkMenu->addAction(tr("Edit active access policy…"), this, &EnvironmentsPage::editActiveAccessMatrix);
+    auto *advanced = networkMenu->addMenu(tr("Advanced"));
+    advanced->addAction(tr("Create a network…"), this, &EnvironmentsPage::createNetworkRequested)
+        ->setObjectName(QStringLiteral("createNetwork"));
+    m_enrollmentAction = advanced->addAction(tr("Allow computers to join…"), this,
+        &EnvironmentsPage::networkEnrollmentRequested);
+    m_enrollmentAction->setObjectName(QStringLiteral("allowNetworkEnrollment"));
+    m_brokerBackup = advanced->addAction(tr("Back up this broker…"), this, &EnvironmentsPage::brokerBackupRequested);
+    m_brokerBackup->setObjectName(QStringLiteral("backupNetworkBroker"));
+    advanced->addAction(tr("Network settings…"), this, &EnvironmentsPage::networkSettingsRequested);
+    setNetworkContext({}, {}, false);
+    m_groupsButton = new QPushButton(tr("Blue/green targets…"));
+    m_groupsButton->setObjectName(QStringLiteral("environmentBlueGreenTargets"));
+    connect(m_groupsButton, &QPushButton::clicked, this, &EnvironmentsPage::blueGreenTargetsRequested);
+    m_refreshButton = new QPushButton(tr("Refresh"));
+    m_addButton = new QPushButton(tr("Add Environment"));
+    m_addButton->setObjectName(QStringLiteral("primaryButton"));
+    layout->addLayout(m_toolbar);
 
     m_status = new QLabel;
     m_status->setObjectName(QStringLiteral("environmentDefinitionsStatus"));
@@ -123,6 +170,7 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
         tr("Hosts, virtual machines, and containers"), buildInspector(true), m_views);
     m_canvas->setDetailsLabel(tr("Details"));
     m_canvas->setCompactDetails(true, 300);
+    m_canvas->setResponsiveControls(true);
     m_views->addWidget(m_canvas);
 
     auto *table = new QWidget;
@@ -131,9 +179,9 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     auto *title = new QLabel(tr("Environments"));
     title->setObjectName(QStringLiteral("sectionTitle"));
     tableLayout->addWidget(title);
-    auto *splitter = new QSplitter(Qt::Horizontal, table);
-    splitter->setChildrenCollapsible(false);
-    m_list = new QTreeWidget(splitter);
+    m_listPanes = new dockpipe::ui::ResponsivePanes(table);
+    m_listPanes->tabBar()->setObjectName(QStringLiteral("environmentListPanes"));
+    m_list = new QTreeWidget;
     m_list->setObjectName(QStringLiteral("environmentDefinitionsList"));
     m_list->setRootIsDecorated(false);
     m_list->setUniformRowHeights(true);
@@ -148,17 +196,18 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     for (const int column : {1, 2, 3})
         m_list->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
 
-    auto *listInspector = buildInspector(false);
-    listInspector->setMinimumWidth(220);
-    splitter->addWidget(listInspector);
-    splitter->setStretchFactor(0, 3);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes({760, 280});
-    tableLayout->addWidget(splitter, 1);
+    auto *listInspector = EnvironmentDialog::scrollContent(buildInspector(false));
+    QScroller::grabGesture(m_list->viewport(), QScroller::TouchGesture);
+    m_listPanes->addPane(m_list, tr("Inventory"));
+    m_listPanes->addPane(listInspector, tr("Details"));
+    m_listPanes->splitter()->setStretchFactor(0, 3);
+    m_listPanes->splitter()->setStretchFactor(1, 1);
+    m_listPanes->setExpandedSizes({760, 280});
+    tableLayout->addWidget(m_listPanes, 1);
     m_views->addWidget(table);
     layout->addWidget(m_views, 1);
 
-    connect(tabs, &QTabBar::currentChanged, this, [this](int index) {
+    connect(m_viewTabs, &QTabBar::currentChanged, this, [this](int index) {
         m_views->setCurrentIndex(index);
         if (m_views->currentWidget() == m_canvas && !m_selectedPath.isEmpty()) {
             const QSignalBlocker block(m_canvas);
@@ -168,9 +217,17 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     connect(m_list, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
         selectDefinition(item ? item->data(0, Qt::UserRole).toString() : QString());
     });
+    connect(m_list, &QTreeWidget::itemActivated, this, [this] {
+        if (m_listPanes->tabBar()->isVisible())
+            m_listPanes->showPane(1);
+    });
     connect(m_canvas, &ResourceCanvas::resourceSelected, this, &EnvironmentsPage::selectDefinition);
-    connect(add, &QPushButton::clicked, this, &EnvironmentsPage::addEnvironment);
-    connect(refreshButton, &QPushButton::clicked, this, &EnvironmentsPage::refresh);
+    connect(m_canvas, &ResourceCanvas::accessGroupSelected, this, [this](const QString &name) {
+        selectDefinition(QStringLiteral("@access-group:") + name);
+        m_canvas->showDetails();
+    });
+    connect(m_addButton, &QPushButton::clicked, this, &EnvironmentsPage::addEnvironment);
+    connect(m_refreshButton, &QPushButton::clicked, this, &EnvironmentsPage::refresh);
     connect(m_back, &QPushButton::clicked, this, [this]() { showControls(m_inventory); });
     connect(&m_client, &EnvironmentDefinitionsClient::loaded, this, &EnvironmentsPage::showDefinitions);
     connect(&m_client, &EnvironmentDefinitionsClient::failed, this, [this](const QString &error) {
@@ -199,7 +256,107 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     connect(&m_vmExpiry, &QTimer::timeout, this, [this]() {
         setVmObservations({}, 0);
     });
+    updateInventoryLayout(false);
     selectDefinition({});
+}
+
+void EnvironmentsPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    if (compact != m_compact)
+        updateInventoryLayout(compact);
+}
+
+void EnvironmentsPage::updateInventoryLayout(bool compact)
+{
+    using dockpipe::ui::touchTarget;
+    m_compact = compact;
+    const int minimumHeight = compact ? touchTarget : 0;
+    m_toolbar->setContentsMargins(compact ? 12 : 20, 12, compact ? 12 : 20, 0);
+    m_toolbar->setColumnStretch(0, compact ? 1 : 0);
+    m_toolbar->setColumnStretch(1, compact ? 0 : 1);
+    m_viewTabs->setMinimumHeight(minimumHeight);
+    m_viewTabs->setStyleSheet(compact
+        ? QStringLiteral("QTabBar::tab { min-width: %1px; min-height: %1px; }").arg(touchTarget)
+        : QString());
+    for (auto *button : {m_addButton, m_refreshButton, m_groupsButton, m_networkButton, m_back})
+        button->setMinimumHeight(minimumHeight);
+
+    if (compact) {
+        m_toolbar->addWidget(m_networkButton, 0, 0, 1, 2);
+        m_toolbar->addWidget(m_viewTabs, 1, 0, Qt::AlignLeft);
+        m_toolbar->addWidget(m_addButton, 1, 1);
+        m_toolbar->addWidget(m_groupsButton, 2, 0);
+        m_toolbar->addWidget(m_refreshButton, 2, 1);
+    } else {
+        m_toolbar->addWidget(m_viewTabs, 0, 0, Qt::AlignLeft);
+        m_toolbar->addWidget(m_networkButton, 0, 2);
+        m_toolbar->addWidget(m_groupsButton, 0, 3);
+        m_toolbar->addWidget(m_refreshButton, 0, 4);
+        m_toolbar->addWidget(m_addButton, 0, 5);
+    }
+
+    m_list->setColumnHidden(1, compact);
+    m_list->setColumnHidden(2, compact);
+    m_list->header()->setSectionResizeMode(3, compact ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
+    for (int index = 0; index < m_list->topLevelItemCount(); ++index)
+        m_list->topLevelItem(index)->setSizeHint(0, QSize(0, compact ? touchTarget : 46));
+    m_canvasActions->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    for (const auto &buttons : {m_edit, m_editAccessMatrix, m_apply, m_resourceControls}) {
+        for (auto *button : buttons)
+            button->setMinimumHeight(minimumHeight);
+    }
+}
+
+void EnvironmentsPage::setNetworkContext(const QString &managedEndpoint, const QString &joinedEndpoint, bool known,
+                                         const QString &scopedEndpoint, bool localBroker)
+{
+    QString endpoint = managedEndpoint.isEmpty() ? joinedEndpoint : managedEndpoint;
+    if (!scopedEndpoint.isEmpty())
+        endpoint = scopedEndpoint;
+
+    const QUrl current(endpoint);
+    QString name = current.host().isEmpty() ? endpoint : current.host();
+    if (current.port() != -1)
+        name += QStringLiteral(":%1").arg(current.port());
+    const QString status = !known ? tr("Network status unavailable")
+        : endpoint.isEmpty() ? tr("No network connected") : tr("Current network: %1").arg(endpoint);
+    const QString title = name.isEmpty() ? tr("Network") : tr("Network · %1").arg(name);
+
+    m_networkButton->setText(m_networkButton->fontMetrics().elidedText(title, Qt::ElideRight, 210));
+    m_networkButton->setAccessibleName(title);
+    m_networkButton->setToolTip(status);
+    m_currentNetwork->setText(status);
+    const bool separateWorkerNetwork = !endpoint.isEmpty() && !joinedEndpoint.isEmpty()
+        && !current.matches(QUrl(joinedEndpoint), QUrl::StripTrailingSlash);
+    m_workNetwork->setText(tr("This computer receives work from %1").arg(joinedEndpoint));
+    m_workNetwork->setVisible(separateWorkerNetwork);
+    m_enrollmentAction->setEnabled(!managedEndpoint.isEmpty());
+    m_brokerBackup->setVisible(localBroker);
+}
+
+void EnvironmentsPage::setNetworkSignIn(NetworkSignIn state, const QString &account)
+{
+    m_networkSignIn->setVisible(state != NetworkSignIn::Hidden);
+    m_networkSignIn->setEnabled(state == NetworkSignIn::Ready);
+
+    switch (state) {
+    case NetworkSignIn::Hidden:
+    case NetworkSignIn::Ready:
+        m_networkSignIn->setText(tr("Sign in to network…"));
+        break;
+    case NetworkSignIn::Busy:
+        m_networkSignIn->setText(tr("Signing in…"));
+        break;
+    case NetworkSignIn::SignedIn:
+        m_networkSignIn->setText(account.isEmpty() ? tr("Signed in")
+            : tr("Signed in as %1").arg(QString(account).replace(QLatin1Char('&'), QStringLiteral("&&"))));
+        break;
+    case NetworkSignIn::Unavailable:
+        m_networkSignIn->setText(tr("Network sign-in unavailable"));
+        break;
+    }
 }
 
 void EnvironmentsPage::setWorkspace(const QString &workdir)
@@ -209,6 +366,7 @@ void EnvironmentsPage::setWorkspace(const QString &workdir)
 
     m_workdir = workdir;
     m_files.clear();
+    m_savedPolicyPath.clear();
     m_client.cancel();
     m_vmExpiry.stop();
     m_vmStates.clear();
@@ -311,6 +469,11 @@ void EnvironmentsPage::setMachineInventory(const QVector<ResourceNode> &nodes, c
     renderDefinitions();
 }
 
+void EnvironmentsPage::setPairedMachines(const QJsonArray &machines)
+{
+    m_pairedMachines = machines;
+}
+
 void EnvironmentsPage::setMachineCapabilities(const QJsonArray &catalog)
 {
     m_machineCapabilities = catalog;
@@ -351,15 +514,14 @@ void EnvironmentsPage::refresh()
 
 void EnvironmentsPage::addEnvironment()
 {
-    QDialog dialog(this);
+    EnvironmentDialog dialog(this);
     dialog.setWindowTitle(tr("Add Environment"));
-    dialog.setMinimumWidth(520);
     auto *layout = new QVBoxLayout(&dialog);
-    auto *tiles = new QGridLayout;
+    auto *options = new QWidget;
+    auto *tiles = new QGridLayout(options);
+    tiles->setContentsMargins(0, 0, 0, 0);
     tiles->setSpacing(10);
-    tiles->setColumnStretch(0, 1);
-    tiles->setColumnStretch(1, 1);
-    layout->addLayout(tiles);
+    layout->addWidget(EnvironmentDialog::scrollContent(options), 1);
 
     struct Choice {
         QString kind;
@@ -368,13 +530,12 @@ void EnvironmentsPage::addEnvironment()
         CanvasIcons::Symbol icon;
     };
     const Choice choices[]{
-        {"machine", tr("Remote machine"), tr("Pair another computer with Dockpipe."), CanvasIcons::Symbol::Globe},
         {"vm", tr("Virtual machine"), tr("Choose an operating system and configure a VM."), CanvasIcons::Symbol::Monitor},
         {"container", tr("Container"), tr("Choose an image and configure a Docker container."), CanvasIcons::Symbol::Apps},
         {"file", tr("Import YAML"), tr("Open existing environment definitions."), CanvasIcons::Symbol::Code},
     };
     QString selected;
-    int index = 0;
+    QVector<QPushButton *> typeButtons;
     for (const auto &choice : choices) {
         auto *tile = new QPushButton;
         tile->setObjectName(QStringLiteral("environmentTypeTile"));
@@ -401,8 +562,7 @@ void EnvironmentsPage::addEnvironment()
             content->addWidget(label);
         }
         content->addStretch();
-        tiles->addWidget(tile, index / 2, index % 2);
-        ++index;
+        typeButtons.append(tile);
 
         connect(tile, &QPushButton::clicked, &dialog, [&dialog, &selected, kind = choice.kind] {
             selected = kind;
@@ -413,12 +573,21 @@ void EnvironmentsPage::addEnvironment()
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     layout->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    dialog.setResponsiveLayout(QSize(640, 450), [tiles, typeButtons, buttons](bool compact) {
+        const int columns = compact ? 1 : 2;
+        tiles->setColumnStretch(0, 1);
+        tiles->setColumnStretch(1, compact ? 0 : 1);
+        for (int index = 0; index < typeButtons.size(); ++index) {
+            auto *tile = typeButtons.at(index);
+            tile->setMinimumHeight(compact ? 100 : 120);
+            tiles->addWidget(tile, index / columns, index % columns);
+        }
+        EnvironmentDialog::arrangeButtons(buttons, compact);
+    });
     if (dialog.exec() != QDialog::Accepted)
         return;
 
-    if (selected == "machine")
-        emit addRemoteMachineRequested();
-    else if (selected == "file")
+    if (selected == "file")
         includeFiles();
     else if (selected == "container")
         createContainerDefinition();
@@ -431,14 +600,23 @@ void EnvironmentsPage::createVmDefinition()
     if (m_generation)
         return;
 
-    QDialog dialog(this);
+    EnvironmentDialog dialog(this);
     dialog.setWindowTitle(tr("Add Virtual Machine"));
     dialog.setObjectName(QStringLiteral("environmentVmForm"));
-    dialog.setMinimumWidth(560);
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *frame = new QVBoxLayout(&dialog);
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
+    frame->addWidget(EnvironmentDialog::scrollContent(body), 1);
     auto *host = new QLabel(tr("Runs on this computer’s VM provider."));
     host->setObjectName(QStringLiteral("hintText"));
+    host->setWordWrap(true);
     layout->addWidget(host);
+    auto *remoteHost = new QPushButton(tr("Open a remote host’s desktop…"));
+    remoteHost->setObjectName(QStringLiteral("environmentRemoteVmHostDesktop"));
+    remoteHost->setAutoDefault(false);
+    remoteHost->setAccessibleDescription(tr("To create a VM on another computer, open its desktop and run this form there."));
+    layout->addWidget(remoteHost, 0, Qt::AlignLeft);
     auto *form = new QFormLayout;
     auto *name = new QLineEdit;
     name->setPlaceholderText(tr("Development VM"));
@@ -491,7 +669,9 @@ void EnvironmentsPage::createVmDefinition()
     create->setObjectName(QStringLiteral("primaryButton"));
     create->setDefault(true);
     constexpr int saveOnly = 2;
+    constexpr int openRemoteHost = 3;
     connect(save, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(saveOnly); });
+    connect(remoteHost, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(openRemoteHost); });
 
     const QRegularExpression whitespace(QStringLiteral("\\s+"));
     const QRegularExpression validName(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"));
@@ -528,11 +708,21 @@ void EnvironmentsPage::createVmDefinition()
     connect(media, &QLineEdit::textChanged, &dialog, update);
     connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
+    frame->addWidget(buttons);
+    dialog.setResponsiveLayout(QSize(620, 500), [form, buttons, remoteHost, name, os, cpus, memory, disk, media, browse, scope](bool compact) {
+        form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
+        for (auto *field : QList<QWidget *>{remoteHost, name, os, cpus, memory, disk, media, browse, scope})
+            field->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+        EnvironmentDialog::arrangeButtons(buttons, compact);
+    });
     selectPreset();
     update();
     name->setFocus();
     const int result = dialog.exec();
+    if (result == openRemoteHost) {
+        emit remoteVmHostDesktopRequested();
+        return;
+    }
     if (result != QDialog::Accepted && result != saveOnly)
         return;
 
@@ -552,19 +742,19 @@ void EnvironmentsPage::createContainerDefinition()
     if (m_generation)
         return;
 
-    QDialog dialog(this);
+    EnvironmentDialog dialog(this);
     dialog.setWindowTitle(tr("Add Container"));
-    dialog.setMinimumWidth(560);
     auto *layout = new QVBoxLayout(&dialog);
     auto *host = new QLabel(tr("Runs on this computer’s Docker engine."));
     host->setObjectName(QStringLiteral("hintText"));
+    host->setWordWrap(true);
     layout->addWidget(host);
 
     auto *tabs = new QTabWidget;
-    layout->addWidget(tabs);
+    layout->addWidget(tabs, 1);
     auto *general = new QWidget;
     auto *form = new QFormLayout(general);
-    tabs->addTab(general, tr("General"));
+    tabs->addTab(EnvironmentDialog::scrollContent(general), tr("General"));
 
     auto *name = new QLineEdit;
     name->setPlaceholderText(tr("Test Docker"));
@@ -603,7 +793,7 @@ void EnvironmentsPage::createContainerDefinition()
 
     auto *advanced = new QWidget;
     auto *options = new QFormLayout(advanced);
-    tabs->addTab(advanced, tr("Advanced"));
+    tabs->addTab(EnvironmentDialog::scrollContent(advanced), tr("Advanced"));
     auto *user = new QComboBox;
     user->addItem(tr("Use the image’s user"), QStringLiteral("image"));
     user->addItem(tr("Non-root user"), QStringLiteral("non-root"));
@@ -674,6 +864,19 @@ void EnvironmentsPage::createContainerDefinition()
         connect(field, &QLineEdit::textChanged, &dialog, update);
     connect(publish, &QCheckBox::toggled, &dialog, update);
     update();
+    dialog.setResponsiveLayout(QSize(640, 520),
+        [form, options, tabs, buttons, general, advanced](bool compact) {
+        for (auto *page : {general, advanced}) {
+            for (auto *field : page->findChildren<QWidget *>(QString{}, Qt::FindDirectChildrenOnly)) {
+                if (!qobject_cast<QLabel *>(field))
+                    field->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+            }
+        }
+        for (auto *section : {form, options})
+            section->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
+        tabs->tabBar()->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+        EnvironmentDialog::arrangeButtons(buttons, compact);
+    });
     name->setFocus();
 
     const int result = dialog.exec();
@@ -819,12 +1022,19 @@ QWidget *EnvironmentsPage::buildInspector(bool canvas)
                 resource->kind == "vm" ? resource->id.mid(virtualMachinePrefix.size()) : resource->id, {});
     });
 
-    auto *actions = new QHBoxLayout;
+    auto *actions = new QBoxLayout(canvas ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    if (canvas)
+        m_canvasActions = actions;
     auto *edit = new QPushButton(tr("Edit YAML"));
     edit->setObjectName(QStringLiteral("editEnvironmentDefinition"));
     m_edit.append(edit);
     actions->addWidget(edit);
     connect(edit, &QPushButton::clicked, this, &EnvironmentsPage::editDefinition);
+    auto *editAccess = new QPushButton(tr("Edit access matrix…"));
+    editAccess->setObjectName(QStringLiteral("editEnvironmentAccessMatrix"));
+    m_editAccessMatrix.append(editAccess);
+    actions->addWidget(editAccess);
+    connect(editAccess, &QPushButton::clicked, this, &EnvironmentsPage::editAccessMatrix);
     auto *apply = new QPushButton(tr("Apply"));
     apply->setObjectName(QStringLiteral("applyEnvironmentDefinition"));
     m_apply.append(apply);
@@ -885,6 +1095,274 @@ void EnvironmentsPage::editDefinition()
     }
 }
 
+void EnvironmentsPage::runAccessPolicyCommand(const QStringList &arguments,
+                                              std::function<void(const QByteArray &, const QString &)> completed,
+                                              int timeoutMs, const QString &command)
+{
+    if (m_accessMatrixCommand) {
+        completed({}, tr("An access matrix operation is already running."));
+        return;
+    }
+
+    QString error;
+    const QString cli = DockpipeChoices::operatorDockpipeBinary(&error);
+    if (cli.isEmpty()) {
+        completed({}, error);
+        return;
+    }
+
+    auto *process = new QProcess(this);
+    m_accessMatrixCommand = process;
+    process->setProgram(cli);
+    process->setArguments(QStringList{command} + arguments);
+    process->setStandardInputFile(QProcess::nullDevice());
+    const auto finish = [this, process, completed](bool ok) {
+        if (m_accessMatrixCommand != process)
+            return;
+
+        m_accessMatrixCommand = nullptr;
+        const auto result = process->readAllStandardOutput();
+        auto diagnostic = QString::fromLocal8Bit(process->readAllStandardError().right(2048)).trimmed();
+        process->deleteLater();
+        if (!ok && diagnostic.isEmpty())
+            diagnostic = tr("Could not read or update the access matrix.");
+        completed(ok ? result : QByteArray{}, ok ? QString{} : diagnostic);
+    };
+    connect(process, &QProcess::errorOccurred, this, [finish](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            finish(false);
+    });
+    connect(process, &QProcess::finished, this, [finish](int code, QProcess::ExitStatus status) {
+        finish(status == QProcess::NormalExit && code == 0);
+    });
+    QTimer::singleShot(timeoutMs, process, [process] {
+        if (process->state() != QProcess::NotRunning)
+            process->kill();
+    });
+    process->start();
+}
+
+void EnvironmentsPage::previewAccessPolicy(const EnvironmentDefinition &definition, std::function<bool()> accessUnlocked)
+{
+    const QStringList arguments = definition.scope == "personal"
+        ? QStringList{"apply", "--name", definition.name}
+        : QStringList{"apply", "--file", definition.path};
+    const auto report = [this](const QString &message) {
+        m_status->setText(message);
+        m_status->show();
+    };
+    runAccessPolicyCommand(arguments, [this, arguments, accessUnlocked, report](const QByteArray &output, const QString &error) {
+        const auto review = QJsonDocument::fromJson(output).object();
+        const auto digest = review.value("digest").toString();
+        static const QRegularExpression hash(QStringLiteral("^[a-f0-9]{64}$"));
+        if (!error.isEmpty() || !hash.match(digest).hasMatch() || !review.value("policy").isObject()
+            || (!review.value("previous").isNull() && !review.value("previous").isObject())) {
+            report(error.isEmpty() ? tr("The broker did not return a valid policy preview.") : error);
+            return;
+        }
+
+        auto *dialog = new EnvironmentDialog(this);
+        dialog->setAttribute(Qt::WA_DeleteOnClose);
+        dialog->setWindowTitle(tr("Review access policy"));
+        auto *layout = new QVBoxLayout(dialog);
+        auto *notice = new QLabel(tr("Applying replaces the broker’s active policy, including its groups, links, and access rules."), dialog);
+        notice->setWordWrap(true);
+        layout->addWidget(notice);
+        auto *tabs = new QTabWidget(dialog);
+        for (const auto &key : {QStringLiteral("policy"), QStringLiteral("previous")}) {
+            const auto policy = review.value(key);
+            auto *details = new QPlainTextEdit(tabs);
+            details->setReadOnly(true);
+            details->setPlainText(policy.isNull() ? tr("No active policy")
+                : QString::fromUtf8(QJsonDocument(policy.toObject()).toJson()));
+            tabs->addTab(details, key == "policy" ? tr("Proposed") : tr("Installed"));
+        }
+        layout->addWidget(tabs, 1);
+        auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel, dialog);
+        auto *apply = buttons->addButton(tr("Apply policy"), QDialogButtonBox::AcceptRole);
+        apply->setObjectName(QStringLiteral("applyReviewedAccessPolicy"));
+        buttons->button(QDialogButtonBox::Cancel)->setDefault(true);
+        layout->addWidget(buttons);
+        connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+        connect(apply, &QPushButton::clicked, dialog, [this, dialog, arguments, digest, accessUnlocked, report] {
+            if (!accessUnlocked()) {
+                dialog->reject();
+                report(tr("Unlock remote access and preview the policy again."));
+                return;
+            }
+            dialog->accept();
+            runAccessPolicyCommand(arguments + QStringList{"--approve", digest},
+                [this, report](const QByteArray &, const QString &error) {
+                    report(error.isEmpty() ? tr("Access policy saved to the broker and active.") : error);
+                    if (error.isEmpty())
+                        emit machineRefreshRequested();
+                }, 150000);
+        });
+        dialog->setResponsiveLayout(QSize(720, 540), [buttons](bool compact) {
+            EnvironmentDialog::arrangeButtons(buttons, compact);
+        });
+        dialog->open();
+    }, 150000);
+}
+
+void EnvironmentsPage::createAccessMatrix()
+{
+    openAccessMatrix({}, {}, {});
+}
+
+void EnvironmentsPage::editActiveAccessMatrix()
+{
+    runAccessPolicyCommand({QStringLiteral("access-policy"), QStringLiteral("--auth"), QStringLiteral("never")},
+        [this](const QByteArray &output, const QString &error) {
+            const auto policy = QJsonDocument::fromJson(output).object();
+            if (!error.isEmpty() || !policy.value("rules").isArray()) {
+                m_status->setText(error.isEmpty() ? tr("There is no active access policy on this network.") : error);
+                m_status->show();
+                return;
+            }
+
+            openAccessMatrix({}, {}, policy);
+        }, 10000, QStringLiteral("remote"));
+}
+
+void EnvironmentsPage::editAccessMatrix()
+{
+    const QString path = m_selectedPath;
+    runAccessPolicyCommand({QStringLiteral("access-matrix"), QStringLiteral("--file"), path}, [this, path](const QByteArray &result, const QString &error) {
+        if (m_selectedPath != path)
+            return;
+
+        const auto view = QJsonDocument::fromJson(result).object();
+        const auto digest = view.value("sha256").toString();
+        if (!error.isEmpty() || digest.isEmpty() || !view.value("rules").isArray()) {
+            m_status->setText(error.isEmpty() ? tr("The access matrix could not be loaded.") : error);
+            m_status->show();
+            return;
+        }
+
+        openAccessMatrix(path, digest, view);
+    });
+}
+
+void EnvironmentsPage::openAccessMatrix(const QString &path, const QString &digest, const QJsonObject &policy)
+{
+    auto *dialog = new AccessMatrixDialog(policy.value("rules").toArray(), m_pairedMachines, this,
+        policy.value("access_groups").toArray(), policy.value("access_group_links").toArray());
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    const bool creating = digest.isEmpty();
+    const auto workdir = m_workdir;
+    const auto policyName = policy.value("name").toString(QStringLiteral("access-policy"));
+    connect(dialog, &AccessMatrixDialog::saveRequested, this,
+        [this, dialog, originalPath = path, digest, creating, workdir, policyName](bool chooseFile) {
+        const bool personal = creating && !chooseFile;
+        const bool newFile = creating || chooseFile;
+        auto path = originalPath;
+        auto name = policyName;
+        if (chooseFile) {
+            const auto suggestedName = creating ? QStringLiteral("access-policy.yaml")
+                : QFileInfo(originalPath).completeBaseName() + QStringLiteral("-copy.yaml");
+            path = QFileDialog::getSaveFileName(dialog, tr("Save access policy as"),
+                QDir(workdir).filePath(suggestedName),
+                tr("Environment definitions (*.yaml *.yml)"), nullptr, QFileDialog::DontConfirmOverwrite);
+            if (path.isEmpty())
+                return;
+            if (QFileInfo(path).suffix().isEmpty())
+                path += QStringLiteral(".yaml");
+            const QFileInfo file(path);
+            name = file.completeBaseName();
+            static const QRegularExpression validName(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"));
+            if (!yamlDefinition(path) || file.exists() || file.isSymLink() || !validName.match(name).hasMatch()
+                || m_files.size() >= maxExplicitFiles) {
+                dialog->setSaving(false, tr("Choose a new YAML filename using letters, numbers, hyphens, or underscores."));
+                return;
+            }
+        }
+        const auto pending = std::make_shared<QTemporaryFile>();
+        const auto draft = QJsonDocument(dialog->draft()).toJson(QJsonDocument::Compact);
+        if (!pending->open() || pending->write(draft) != draft.size() || !pending->flush()) {
+            dialog->setSaving(false, tr("Could not prepare the access matrix for validation."));
+            return;
+        }
+        pending->close();
+
+        QStringList arguments{QStringLiteral("access-matrix"), QStringLiteral("--edit-file"), pending->fileName()};
+        if (creating) {
+            arguments << QStringLiteral("--name") << name;
+            if (personal)
+                arguments << QStringLiteral("--personal");
+        } else {
+            arguments << QStringLiteral("--file") << originalPath << QStringLiteral("--expected-sha256") << digest;
+            if (chooseFile)
+                arguments << QStringLiteral("--copy-name") << name;
+        }
+
+        dialog->setSaving(true);
+        runAccessPolicyCommand(arguments,
+            [this, dialog = QPointer<AccessMatrixDialog>(dialog), pending, path, digest, personal, newFile, workdir]
+            (const QByteArray &result, const QString &error) {
+            if (!dialog || !dialog->isVisible())
+                return;
+            if (!error.isEmpty() || result.isEmpty() || result.size() > 65536) {
+                dialog->setSaving(false, error.isEmpty() ? tr("The validated access matrix could not be saved.") : error);
+                return;
+            }
+
+            auto savedPath = path;
+            if (personal) {
+                const auto saved = QJsonDocument::fromJson(result).object();
+                savedPath = saved.value("path").toString();
+                if (saved.value("scope").toString() != QStringLiteral("personal") || !QDir::isAbsolutePath(savedPath)) {
+                    dialog->setSaving(false, tr("Could not confirm that the access policy was saved to your profile."));
+                    return;
+                }
+            } else if (newFile) {
+                const QFileInfo file(path);
+                QTemporaryFile output(file.absoluteDir().filePath(QStringLiteral(".dockpipe-access-XXXXXX")));
+                if (file.exists() || file.isSymLink() || !output.open() || output.write(result) != result.size()
+                    || !output.flush()) {
+                    dialog->setSaving(false, tr("Could not create the access policy. Check that the file does not already exist."));
+                    return;
+                }
+                output.close();
+                if (!output.rename(path)) {
+                    dialog->setSaving(false, tr("Could not create the access policy. Check that the file does not already exist."));
+                    return;
+                }
+                output.setAutoRemove(false);
+            } else {
+                const QFileInfo file(path);
+                QFile input(path);
+                if (!file.isFile() || file.isSymLink() || file.canonicalFilePath() != QDir::cleanPath(file.absoluteFilePath())
+                    || !input.open(QIODevice::ReadOnly)
+                    || QCryptographicHash::hash(input.read(65537), QCryptographicHash::Sha256).toHex() != digest.toLatin1()) {
+                    dialog->setSaving(false, tr("The YAML file changed. Reopen the matrix to review the current policy."));
+                    return;
+                }
+                input.close();
+
+                if (QCryptographicHash::hash(result, QCryptographicHash::Sha256).toHex() != digest.toLatin1()) {
+                    QSaveFile output(path);
+                    if (!output.open(QIODevice::WriteOnly) || output.write(result) != result.size() || !output.commit()) {
+                        dialog->setSaving(false, tr("Could not save the access policy YAML."));
+                        return;
+                    }
+                }
+            }
+
+            if (newFile && m_workdir == workdir) {
+                if (!personal && !m_files.contains(savedPath))
+                    m_files.append(savedPath);
+                m_savedPolicyPath = savedPath;
+            }
+            dialog->accept();
+            refresh();
+            m_status->setText(tr("Draft saved. Preview it before applying it to the broker."));
+            m_status->show();
+        });
+    });
+    dialog->open();
+}
+
 void EnvironmentsPage::showDefinitions(const QVector<EnvironmentDefinition> &definitions)
 {
     m_definitions = definitions;
@@ -900,6 +1378,28 @@ void EnvironmentsPage::showDefinitions(const QVector<EnvironmentDefinition> &def
         seen.insert(definition.instanceId);
     }
     renderDefinitions();
+
+    if (!m_savedPolicyPath.isEmpty()) {
+        const auto saved = std::find_if(m_definitions.cbegin(), m_definitions.cend(),
+            [this](const auto &definition) { return definition.path == m_savedPolicyPath; });
+        if (saved != m_definitions.cend()) {
+            const auto path = std::exchange(m_savedPolicyPath, QString{});
+            selectDefinition(path);
+            if (m_views->currentWidget() == m_canvas) {
+                const QSignalBlocker blocker(m_canvas);
+                if (m_canvas->focusResource(path))
+                    m_canvas->showDetails();
+                else
+                    m_viewTabs->setCurrentIndex(1);
+            }
+            if (m_views->currentWidget() != m_canvas && m_list->currentItem())
+                m_list->scrollToItem(m_list->currentItem());
+
+            m_status->setText(tr("Draft saved. Preview it before applying it to the broker."));
+            m_status->show();
+        }
+    }
+
     emit containerTargetsChanged();
 }
 
@@ -923,7 +1423,7 @@ void EnvironmentsPage::renderDefinitions()
         const QString runtimeText = runtimeLabel(definition, runtime);
         auto *item = new QTreeWidgetItem(m_list, {name, kind, source, runtimeText.isEmpty() ? status : runtimeText});
         item->setData(0, Qt::UserRole, definition.path);
-        item->setSizeHint(0, QSize(0, 46));
+        item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
 
         ResourceNode node;
         node.id = definition.path;
@@ -978,7 +1478,7 @@ void EnvironmentsPage::renderDefinitions()
         const auto location = node.kind == "machine" || node.kind == "broker" ? tr("Remote") : tr("Local");
         auto *item = new QTreeWidgetItem(m_list, {node.title, resourceKind(node), location, node.state});
         item->setData(0, Qt::UserRole, node.id);
-        item->setSizeHint(0, QSize(0, 46));
+        item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
         nodes.append(node);
     }
     const QString empty = tr("No environments yet. Choose Add Environment to get started.");
@@ -992,7 +1492,17 @@ void EnvironmentsPage::selectDefinition(const QString &path)
         [&path](const auto &definition) { return definition.path == path; });
     const auto resource = std::find_if(m_externalNodes.cbegin(), m_externalNodes.cend(),
         [&path](const auto &node) { return node.id == path; });
-    m_selectedPath = found == m_definitions.cend() && resource == m_externalNodes.cend() ? QString() : path;
+    QStringList groupMembers;
+    const QString groupPrefix = QStringLiteral("@access-group:");
+    const auto groupName = path.startsWith(groupPrefix) ? path.sliced(groupPrefix.size()) : QString();
+    if (!groupName.isEmpty()) {
+        for (const auto &node : m_machineNodes) {
+            if (node.accessGroup == groupName)
+                groupMembers.append(node.title);
+        }
+    }
+    m_selectedPath = found == m_definitions.cend() && resource == m_externalNodes.cend()
+        && groupMembers.isEmpty() ? QString() : path;
     const bool hasDefinition = found != m_definitions.cend();
     const bool editable = hasDefinition && found->error != "missing" && yamlDefinition(m_selectedPath);
     const bool applicable = hasDefinition && found->error.isEmpty() && yamlDefinition(m_selectedPath)
@@ -1001,22 +1511,27 @@ void EnvironmentsPage::selectDefinition(const QString &path)
         button->setVisible(hasDefinition);
         button->setEnabled(editable);
     }
+    for (auto *button : m_editAccessMatrix) {
+        button->setVisible(hasDefinition && found->kind == "access-policy");
+        button->setEnabled(applicable);
+    }
     for (auto *button : m_apply) {
         button->setVisible(hasDefinition);
         button->setEnabled(applicable);
+        button->setText(hasDefinition && found->kind == "access-policy" ? tr("Preview access policy") : tr("Apply"));
     }
     const bool definitionConsole = m_virtualMachineControls && found != m_definitions.cend()
         && !found->runtimeRunId.isEmpty() && runtimeState(*found) == "running";
     const bool containerTerminal = hasDefinition && !found->runtimeContainerId.isEmpty()
         && runtimeState(*found) == "running";
     const bool resourceControls = resource != m_externalNodes.cend() && resource->kind != "broker"
+        && resource->kind != "computer"
         && (resource->kind != "vm" || m_virtualMachineControls);
     const bool resourceConsole = resourceControls && resource->kind == "vm" && resource->state == "running";
     for (auto *button : m_resourceControls) {
         button->setText(containerTerminal ? tr("Open terminal")
             : definitionConsole || resourceConsole ? tr("Open VM console")
             : resourceControls && resource->kind == "vm" ? tr("Manage VM")
-            : resourceControls && resource->kind == "computer" ? tr("Connection settings")
             : tr("Machine settings"));
         button->setVisible(containerTerminal || definitionConsole || resourceControls);
         button->setEnabled(containerTerminal || definitionConsole || resourceControls);
@@ -1081,6 +1596,9 @@ void EnvironmentsPage::selectDefinition(const QString &path)
     } else if (resource != m_externalNodes.cend()) {
         title = resource->title;
         detail = resourceDetails(*resource);
+    } else if (!groupMembers.isEmpty()) {
+        title = groupName;
+        detail = tr("Access group") + QLatin1Char('\n') + groupMembers.join(QLatin1Char('\n'));
     }
     for (auto *label : m_inspectorTitles)
         label->setText(title);
@@ -1102,6 +1620,8 @@ QString EnvironmentsPage::resourceKind(const ResourceNode &node) const
 QString EnvironmentsPage::resourceDetails(const ResourceNode &node) const
 {
     QStringList lines{resourceKind(node)};
+    if (!node.accessGroup.isEmpty())
+        lines << tr("Access group: %1").arg(node.accessGroup);
     if (node.kind != "machine" || node.detail.isEmpty())
         lines << node.state;
     lines << node.detail;
@@ -1128,6 +1648,7 @@ QString EnvironmentsPage::resourceDetails(const ResourceNode &node) const
                 add(tr("Files"), root.value("files_read").toBool());
                 add(tr("Git"), root.value("git_read").toBool());
                 add(tr("Terminal"), root.value("terminal").toBool());
+                add(tr("Restricted terminal"), root.value("restricted_terminal").toBool());
                 const auto name = root.value("name").toString();
                 if (!name.isEmpty())
                     roots.append(name);
@@ -1165,6 +1686,10 @@ QString EnvironmentsPage::definitionKind(const EnvironmentDefinition &definition
         return tr("Virtual machine");
     if (definition.kind == "container")
         return tr("Container");
+    if (definition.kind == "access-policy")
+        return tr("Access policy");
+    if (definition.kind == "blue-green")
+        return tr("Blue/green target");
     return {};
 }
 

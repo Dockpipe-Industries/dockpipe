@@ -10,12 +10,11 @@
 #include <QVBoxLayout>
 
 HardwareKeyDialog::HardwareKeyDialog(QWidget *parent)
-    : QDialog(parent), m_details(new QPlainTextEdit(this)), m_status(new QLabel(this)),
+    : ResponsiveDialog(parent), m_details(new QPlainTextEdit(this)), m_status(new QLabel(this)),
       m_devices(new QComboBox(this)), m_pin(new QLineEdit(this)),
       m_confirm(new QPushButton(tr("Confirm and use security key"), this))
 {
     setWindowModality(Qt::WindowModal);
-    setMinimumWidth(480);
     auto *layout = new QVBoxLayout(this);
     m_details->setReadOnly(true);
     m_details->setMinimumHeight(120);
@@ -25,6 +24,8 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent)
     m_status->setWordWrap(true);
     layout->addWidget(m_status);
     m_devices->setObjectName("hardwareKeyDevice");
+    m_devices->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_devices->setMinimumContentsLength(12);
     layout->addWidget(m_devices);
     m_pin->setObjectName("hardwareKeyPin");
     m_pin->setEchoMode(QLineEdit::Password);
@@ -53,6 +54,14 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent)
     });
     connect(this, &QDialog::rejected, m_pin, &QLineEdit::clear);
     layout->addWidget(buttons);
+    setResponsiveLayout(QSize(520, 390), [this, buttons](bool compact) {
+        buttons->setOrientation(compact ? Qt::Vertical : Qt::Horizontal);
+        const QString touch = compact ? QStringLiteral("min-height: %1px;").arg(dockpipe::ui::touchTarget) : QString();
+        for (auto *button : buttons->buttons())
+            button->setStyleSheet(touch);
+        m_pin->setStyleSheet(touch);
+        m_devices->setStyleSheet(touch);
+    });
 }
 
 void HardwareKeyDialog::showPrompt(const QJsonObject &prompt)

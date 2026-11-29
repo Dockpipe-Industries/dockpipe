@@ -94,7 +94,7 @@ func resolveProcess(ctx context.Context, workdir, script string, input []byte, r
 	command.Stdout = &output
 	command.Stderr = io.Discard
 	command.WaitDelay = time.Second
-	if err := process.Run(command); err != nil {
+	if err := process.RunOwnerBound(command); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -131,7 +131,7 @@ func authenticate(ctx context.Context, workdir, script string, input []byte) err
 	command.Stderr = os.Stderr
 	command.WaitDelay = time.Second
 	fmt.Fprintln(os.Stderr, "[dockpipe] vault: authentication required; complete the browser sign-in to continue")
-	if err := process.Run(command); err != nil {
+	if err := process.RunOwnerBound(command); err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}

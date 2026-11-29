@@ -11,6 +11,8 @@
 #include "ExecutionExplorer.h"
 #include "RemoteAccessMonitor.h"
 #include "RemoteCommand.h"
+#include "ResponsiveDialog.h"
+#include "ResponsivePanes.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <memory>
@@ -23,11 +25,14 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QFrame>
+#include <QGridLayout>
 #include <QHBoxLayout>
+#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QMenu>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QShortcut>
@@ -49,6 +54,7 @@ void MainWindow::setupAdvancedPage(QWidget *page)
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
     auto *header = new QHBoxLayout;
+    m_workflowHeader = header;
     header->setContentsMargins(24, 12, 24, 8);
     auto *title = new QLabel(tr("Workflows"));
     title->setObjectName("workflowSectionTitle");
@@ -61,6 +67,17 @@ void MainWindow::setupAdvancedPage(QWidget *page)
     m_workflowSections->addTab(tr("Running"));
     m_workflowSections->addTab(tr("History"));
     header->addWidget(m_workflowSections);
+    m_workflowSectionPicker = new QComboBox;
+    m_workflowSectionPicker->setObjectName(QStringLiteral("workflowSectionPicker"));
+    m_workflowSectionPicker->setAccessibleName(tr("Workflow section"));
+    m_workflowSectionPicker->setStyleSheet(QStringLiteral("QComboBox { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    for (int index = 0; index < m_workflowSections->count(); ++index)
+        m_workflowSectionPicker->addItem(m_workflowSections->tabText(index));
+
+    connect(m_workflowSectionPicker, &QComboBox::currentIndexChanged, m_workflowSections, &QTabBar::setCurrentIndex);
+    connect(m_workflowSections, &QTabBar::currentChanged, m_workflowSectionPicker, &QComboBox::setCurrentIndex);
+    header->addWidget(m_workflowSectionPicker);
+    m_workflowSectionPicker->hide();
     header->addStretch();
     auto *runLogs = new QPushButton(tr("Logs && remote jobs"));
     runLogs->setObjectName("workflowRunLogsButton");
@@ -70,6 +87,7 @@ void MainWindow::setupAdvancedPage(QWidget *page)
     root->addLayout(header);
     m_workflowViews = new QStackedWidget;
     m_workflowViews->setObjectName("workflowViews");
+    m_workflowViews->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     root->addWidget(m_workflowViews, 1);
     m_workflowEditor = new WorkflowEditorWidget(m_settings.projectFolder,
         DockpipeChoices::preferredDockpipeBinary(m_settings.projectFolder), page);
@@ -222,6 +240,20 @@ void MainWindow::setupAdvancedPage(QWidget *page)
 
 }
 
+void MainWindow::updateWorkflowLayout(bool compact)
+{
+    if (!m_workflowHeader || m_workflowSectionPicker->isHidden() == !compact)
+        return;
+
+    m_workflowHeader->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    m_workflowHeader->setContentsMargins(compact ? 8 : 24, compact ? 8 : 12, compact ? 8 : 24, 8);
+    m_workflowSections->setVisible(!compact);
+    m_workflowSectionPicker->setVisible(compact);
+    auto *logs = m_advancedPage->findChild<QPushButton *>("workflowRunLogsButton");
+    logs->setStyleSheet(compact ? QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
+                                : QString());
+}
+
 void MainWindow::openWorkflowRunLogs(bool remote)
 {
     if (!m_workflowRunLogs) {
@@ -230,6 +262,7 @@ void MainWindow::openWorkflowRunLogs(bool remote)
         m_workflowRunLogs->setWindowTitle(tr("Workflow logs & remote jobs"));
         m_workflowRunLogs->resize(1050, 700);
         auto *layout = new QVBoxLayout(m_workflowRunLogs);
+        layout->setSizeConstraint(QLayout::SetNoConstraint);
         auto *scope = new QLabel(tr("Local logs are scoped to this workspace. Remote jobs includes all broker jobs."));
         scope->setWordWrap(true);
         layout->addWidget(scope);
@@ -241,6 +274,7 @@ void MainWindow::openWorkflowRunLogs(bool remote)
     m_activityWidget->refreshLocal();
     if (remote)
         m_activityWidget->showRemoteJobs();
+    m_workflowRunLogs->resize(m_workflowRunLogs->size().boundedTo((size() - QSize(24, 48)).expandedTo(QSize(1, 1))));
     m_workflowRunLogs->show();
     m_workflowRunLogs->raise();
     m_workflowRunLogs->activateWindow();
@@ -248,12 +282,13 @@ void MainWindow::openWorkflowRunLogs(bool remote)
 
 void MainWindow::setupWorkflowPicker()
 {
-    m_workflowPicker = new QDialog(this);
+    auto *picker = new dockpipe::ui::ResponsiveDialog(this);
+    m_workflowPicker = picker;
     m_workflowPicker->setObjectName("workflowPicker");
     m_workflowPicker->setWindowTitle(tr("Workflows"));
-    m_workflowPicker->resize(960, 650);
     m_recentWorkflowKeys = QSettings().value("workflowStudio/recentWorkflows").toStringList().mid(0, 12);
     auto *pickerLayout = new QVBoxLayout(m_workflowPicker);
+    pickerLayout->setSizeConstraint(QLayout::SetNoConstraint);
     pickerLayout->setContentsMargins(20, 20, 20, 20);
     pickerLayout->setSpacing(12);
     m_hint = new QLabel(tr("Run a saved workflow, or open it on the canvas to make changes."));
@@ -284,8 +319,6 @@ void MainWindow::setupWorkflowPicker()
     m_list->setSpacing(2);
     m_list->setUniformItemSizes(true);
 
-    listOuter->addWidget(m_list, 1);
-
     m_emptyState = new QFrame;
     m_emptyState->setObjectName(QStringLiteral("emptyState"));
     auto *emptyLay = new QVBoxLayout(m_emptyState);
@@ -307,13 +340,11 @@ void MainWindow::setupWorkflowPicker()
     m_emptyState->hide();
     m_list->hide();
 
-    auto *browser = new QSplitter;
-    browser->setChildrenCollapsible(false);
-    listPanel->setMinimumWidth(260);
-    browser->addWidget(listPanel);
+    auto *browser = new dockpipe::ui::ResponsivePanes;
+    browser->tabBar()->setObjectName("workflowPickerPanes");
+    browser->addPane(listPanel, tr("Workflows"));
     auto *previewPanel = new QFrame;
     previewPanel->setObjectName("workflowPreviewPanel");
-    previewPanel->setMinimumWidth(280);
     auto *previewLayout = new QVBoxLayout(previewPanel);
     previewLayout->setContentsMargins(20, 20, 20, 20);
     previewLayout->setSpacing(16);
@@ -339,14 +370,14 @@ void MainWindow::setupWorkflowPicker()
     m_pickerTarget->addItem(m_runTarget->currentText());
     connect(m_pickerTarget, &QComboBox::currentIndexChanged, this, &MainWindow::updateWorkflowPreview);
     previewLayout->addWidget(m_pickerTarget);
-    browser->addWidget(previewPanel);
-    browser->setStretchFactor(0, 1);
-    browser->setStretchFactor(1, 1);
+    browser->addPane(previewPanel, tr("Details"));
+    browser->splitter()->setStretchFactor(0, 1);
+    browser->splitter()->setStretchFactor(1, 1);
     pickerLayout->addWidget(browser, 1);
-    auto *buttons = new QHBoxLayout;
-    auto *file = new QPushButton(tr("Open YAML file…"));
+    auto *buttons = new QGridLayout;
+    auto *file = new QPushButton(tr("Open YAML file…"), picker);
     file->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Folder));
-    auto *refresh = new QPushButton(tr("Refresh"));
+    auto *refresh = new QPushButton(tr("Refresh"), picker);
     auto *cancel = new QPushButton(tr("Cancel"));
     auto *open = new QPushButton(tr("Edit on canvas"));
     m_pickerEdit = open;
@@ -358,21 +389,60 @@ void MainWindow::setupWorkflowPicker()
     // Search Enter must never execute a workflow accidentally.
     for (auto *control : {file, refresh, cancel, open, m_pickerRun})
         control->setAutoDefault(false);
-    buttons->addWidget(file);
-    buttons->addWidget(refresh);
-    buttons->addStretch();
-    buttons->addWidget(cancel);
-    m_pickerClone = new QPushButton(tr("Clone to workflows"));
+    m_pickerClone = new QPushButton(tr("Clone to workflows"), picker);
     m_pickerClone->setObjectName("clonePickedWorkflow");
     m_pickerClone->setAutoDefault(false);
-    buttons->addWidget(m_pickerClone);
     connect(m_pickerClone, &QPushButton::clicked, this, [this]() {
         if (const auto *selected = currentAdvancedDisplayContext())
             cloneWorkflow(selected->workflow);
     });
-    buttons->addWidget(open);
-    buttons->addWidget(m_pickerRun);
+    auto *actions = new QPushButton(tr("More actions"));
+    actions->setAutoDefault(false);
+    auto *actionsMenu = new QMenu(actions);
+    actionsMenu->setStyleSheet(QStringLiteral("QMenu::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    connect(actionsMenu, &QMenu::aboutToShow, this, [actionsMenu, file, refresh, clone = m_pickerClone] {
+        actionsMenu->clear();
+        for (auto *button : {file, refresh, clone}) {
+            if (button == clone && !button->property("workflowCloneAvailable").toBool())
+                continue;
+
+            auto *action = actionsMenu->addAction(button->text(), button, &QPushButton::click);
+            action->setEnabled(button->isEnabled());
+        }
+    });
+    actions->setMenu(actionsMenu);
     pickerLayout->addLayout(buttons);
+    picker->setResponsiveLayout(QSize(960, 650), [this, pickerLayout, buttons, previewLayout, file, refresh, cancel, open, actions](bool compact) {
+        m_workflowPicker->setProperty("compactWorkflowPicker", compact);
+        for (auto *button : {file, refresh, cancel, open, m_pickerRun, m_pickerClone, actions}) {
+            buttons->removeWidget(button);
+            button->setStyleSheet(compact
+                ? QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget) : QString());
+        }
+        const QString fieldStyle = compact ? QStringLiteral("min-height: %1px;").arg(dockpipe::ui::touchTarget) : QString();
+        m_pickerTarget->setStyleSheet(fieldStyle);
+        m_search->setStyleSheet(fieldStyle);
+        pickerLayout->setContentsMargins(compact ? 8 : 20, compact ? 8 : 20, compact ? 8 : 20, compact ? 8 : 20);
+        previewLayout->setContentsMargins(compact ? 8 : 20, compact ? 8 : 20, compact ? 8 : 20, compact ? 8 : 20);
+        file->setVisible(!compact);
+        refresh->setVisible(!compact);
+        m_pickerClone->setVisible(!compact && m_pickerClone->property("workflowCloneAvailable").toBool());
+        actions->setVisible(compact);
+        buttons->setColumnStretch(2, compact ? 0 : 1);
+        if (compact) {
+            buttons->addWidget(actions, 0, 0);
+            buttons->addWidget(cancel, 0, 1);
+            buttons->addWidget(open, 1, 0);
+            buttons->addWidget(m_pickerRun, 1, 1);
+        } else {
+            buttons->addWidget(file, 0, 0);
+            buttons->addWidget(refresh, 0, 1);
+            buttons->addWidget(cancel, 0, 3);
+            buttons->addWidget(m_pickerClone, 0, 4);
+            buttons->addWidget(open, 0, 5);
+            buttons->addWidget(m_pickerRun, 0, 6);
+        }
+    });
     connect(file, &QPushButton::clicked, this, [this]() {
         const QString path = QFileDialog::getOpenFileName(m_workflowPicker, tr("Open workflow"),
             m_settings.projectFolder, tr("Workflow YAML (*.yml *.yaml)"));
@@ -388,6 +458,12 @@ void MainWindow::setupWorkflowPicker()
     connect(open, &QPushButton::clicked, this, &MainWindow::openPickedWorkflow);
     connect(m_pickerRun, &QPushButton::clicked, this, &MainWindow::runPickedWorkflow);
     connect(m_list, &QListWidget::currentItemChanged, this, [this]() { updateWorkflowPreview(); });
+    connect(m_list, &QListWidget::itemActivated, browser, [browser] { browser->showPane(1); });
+    connect(m_list, &QListWidget::itemClicked, browser, [browser] {
+        if (!browser->tabBar()->isHidden())
+            browser->showPane(1);
+    });
+    connect(m_search, &QLineEdit::textEdited, browser, [browser] { browser->showPane(0); });
     connect(m_search, &QLineEdit::returnPressed, m_list, qOverload<>(&QWidget::setFocus));
     updateWorkflowPreview();
 
@@ -397,12 +473,19 @@ void MainWindow::openWorkflowPicker()
 {
     m_pickerTarget->setCurrentIndex(0);
     updateWorkspaceMachineLabels();
+    if (!m_preferredConnectionGroup.isEmpty()) {
+        const int index = m_pickerTarget->findData(QJsonObject{{"group", m_preferredConnectionGroup}});
+        m_preferredConnectionGroup.clear();
+        if (index >= 0)
+            m_pickerTarget->setCurrentIndex(index);
+    }
     if (m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked)
         refreshWorkspaceMachines();
     startWorkflowCatalogDiscovery();
     updateWorkflowPreview();
     m_search->setFocus();
     m_search->selectAll();
+    m_workflowPicker->resize(m_workflowPicker->size().boundedTo((size() - QSize(24, 48)).expandedTo(QSize(1, 1))));
     m_workflowPicker->exec();
     refreshInlineConsole();
 }
@@ -540,20 +623,26 @@ void MainWindow::updateWorkflowPreview()
     bool unavailable = property("workspaceMachineCommitFailed").toBool();
     if (m_workspaceMachineMenu) {
         const auto delivery = m_pickerTarget->currentData().toJsonObject();
+        const auto group = delivery.isEmpty() ? m_workspaceMachineMenu->currentGroup()
+            : delivery.value("group").toString();
         const auto target = delivery.isEmpty() ? m_workspaceMachineMenu->currentTarget() : delivery;
         const auto root = delivery.isEmpty() ? m_workspaceMachineMenu->currentRoot() : QString();
         bool present = false;
-        if (!delivery.isEmpty())
+        if (!delivery.isEmpty() || !group.isEmpty())
             unavailable = m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked;
-        for (const auto &entry : m_workspaceMachineMenu->catalog()) {
-            const auto catalog = entry.toObject();
-            if (catalog.value("target").toObject() != target)
-                continue;
-            present = root.isEmpty();
-            for (const auto &grant : catalog.value("roots").toArray())
-                present = present || grant.toObject().value("id").toString() == root;
+        if (!group.isEmpty()) {
+            present = !connectionGroup(group).value("online").toArray().isEmpty();
+        } else {
+            for (const auto &entry : m_workspaceMachineMenu->catalog()) {
+                const auto catalog = entry.toObject();
+                if (catalog.value("target").toObject() != target)
+                    continue;
+                present = root.isEmpty();
+                for (const auto &grant : catalog.value("roots").toArray())
+                    present = present || grant.toObject().value("id").toString() == root;
+            }
         }
-        unavailable = unavailable || (!target.isEmpty() && !present);
+        unavailable = unavailable || ((!target.isEmpty() || !group.isEmpty()) && !present);
     }
     m_pickerRun->setEnabled(selected && !unavailable && !m_advancedDiscoveryLoading);
     const WorkflowMeta selectedMeta = selected
@@ -561,7 +650,9 @@ void MainWindow::updateWorkflowPreview()
     m_pickerRun->setEnabled(m_pickerRun->isEnabled() && selectedMeta.supported);
     m_pickerRun->setToolTip(selectedMeta.catalogDescription());
     m_pickerEdit->setEnabled(selected && selectedMeta.source != "vscode");
-    m_pickerClone->setVisible(selected && selectedMeta.cloneable);
+    const bool cloneable = selected && selectedMeta.cloneable;
+    m_pickerClone->setProperty("workflowCloneAvailable", cloneable);
+    m_pickerClone->setVisible(cloneable && !m_workflowPicker->property("compactWorkflowPicker").toBool());
     m_pickerClone->setEnabled(!m_workflowCloneBusy);
     if (!selected) {
         m_workflowPreview->setText(tr("<h3>Select a workflow</h3><p>Review its purpose and inputs here, then choose Run or Edit on canvas.</p>"));
@@ -599,10 +690,42 @@ void MainWindow::runPickedWorkflow()
     const Context context = *selected;
     m_pickerRun->setEnabled(false);
     const auto delivery = m_pickerTarget->currentData().toJsonObject();
-    const bool started = delivery.isEmpty() ? launchWorkflow(context) : launchWorkflow(context, delivery, {});
+    const auto group = delivery.value("group").toString();
+    bool started = false;
+    if (!group.isEmpty())
+        started = launchConnectionGroup(context, group);
+    else
+        started = delivery.isEmpty() ? launchWorkflow(context) : launchWorkflow(context, delivery, {});
     if (started)
         m_workflowPicker->accept();
     updateWorkflowPreview();
+}
+
+bool MainWindow::launchConnectionGroup(const Context &context, const QString &group)
+{
+    const auto online = connectionGroup(group).value("online").toArray();
+    if (online.isEmpty() || m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked) {
+        QMessageBox::information(this, tr("Run target unavailable"),
+            tr("No machines in this blue/green target are available. Refresh machines and try again."));
+        return false;
+    }
+
+    auto target = online.first().toObject();
+    QString member;
+    if (online.size() > 1) {
+        QStringList names;
+        for (const auto &entry : online)
+            names.append(entry.toObject().value("node").toString());
+        bool accepted = false;
+        member = QInputDialog::getItem(this, tr("Choose a machine"), group, names, 0, false, &accepted);
+        const int index = names.indexOf(member);
+        if (!accepted || index < 0)
+            return false;
+
+        target = online.at(index).toObject();
+    }
+
+    return !target.value("node").toString().isEmpty() && launchWorkflow(context, target, {}, group, member);
 }
 
 void MainWindow::cloneWorkflow(const QString &workflowId)

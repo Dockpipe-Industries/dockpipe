@@ -7,6 +7,7 @@
 #include <QTimer>
 #include <QJsonObject>
 #include <QSet>
+#include <QUrl>
 #include <functional>
 
 // All remote UI actions use the CLI and its private credential store.
@@ -24,6 +25,7 @@ public:
     bool trackExternalOperation(QObject *owner, std::function<void()> cancel);
     void completeExternalOperation();
     void submitHardwareKeyResponse(const QString &id, const QString &device, const QString &pin);
+    void submitPrivateInput(QByteArray input);
 
 signals:
     void output(const QString &text);
@@ -32,6 +34,8 @@ signals:
     void hardwareKeyPrompt(const QJsonObject &prompt);
     void hardwareKeyStatus(const QString &message);
     void hardwareKeyUnavailable();
+    void browserSignInRequested(const QUrl &url);
+    void builtinSignInRequested(const QUrl &authorization, const QUrl &callback);
 
 private:
     QProcess &process() const;
