@@ -4,6 +4,7 @@
 #include "WorkspaceGraphPage.h"
 #include "CanvasView.h"
 #include "CanvasIcons.h"
+#include "ResponsiveWidth.h"
 #include <QDialog>
 #include <QHideEvent>
 #include <QButtonGroup>
@@ -14,11 +15,12 @@
 #include <QFutureWatcher>
 #include <QFileInfo>
 #include <QGraphicsPathItem>
-#include <QHBoxLayout>
+#include <QGridLayout>
 #include <QJsonArray>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QPointer>
 #include <QSignalBlocker>
 #include <QSet>
@@ -29,6 +31,66 @@
 
 namespace {
 constexpr qint64 metadataBudget = 4 * 1024 * 1024; // UTF-16 path storage; node count also bounds scene objects.
+
+class GraphControlBar final : public QWidget {
+public:
+    GraphControlBar() : m_layout(new QGridLayout(this))
+    {
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+        m_layout->setContentsMargins(0, 0, 0, 0);
+    }
+
+    void addControl(QWidget *widget, bool fullRow = false, bool stretch = false)
+    {
+        const int index = m_controls.size();
+        m_controls.append({widget, fullRow, stretch});
+        m_layout->addWidget(widget, 0, index);
+        m_layout->setColumnStretch(index, stretch ? 1 : 0);
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QWidget::resizeEvent(event);
+        const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+        if (compact == m_compact)
+            return;
+
+        m_compact = compact;
+        constexpr int compactColumns = 3;
+        const QString buttonStyle = compact
+            ? QStringLiteral("min-height: %1px;").arg(dockpipe::ui::touchTarget) : QString();
+        int cell = 0;
+        for (int index = 0; index < m_controls.size(); ++index) {
+            const auto &control = m_controls.at(index);
+            if (auto *button = qobject_cast<QPushButton *>(control.widget)) {
+                button->setStyleSheet(buttonStyle);
+                button->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+            }
+            if (compact) {
+                if (control.fullRow && cell % compactColumns != 0)
+                    cell += compactColumns - cell % compactColumns;
+                m_layout->addWidget(control.widget, cell / compactColumns, cell % compactColumns,
+                    1, control.fullRow ? compactColumns : 1);
+                cell += control.fullRow ? compactColumns : 1;
+            } else {
+                m_layout->addWidget(control.widget, 0, index);
+            }
+            m_layout->setColumnStretch(index, compact ? (index < compactColumns ? 1 : 0) : int(control.stretch));
+        }
+    }
+
+private:
+    struct Control {
+        QWidget *widget;
+        bool fullRow;
+        bool stretch;
+    };
+
+    QGridLayout *m_layout;
+    QVector<Control> m_controls;
+    bool m_compact = false;
+};
 
 // The widget is part of the installed SDK. Keep its asynchronous implementation
 // state in an owned child so separately compiled consumers retain its layout.
@@ -64,15 +126,15 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(10);
-    auto *header = new QHBoxLayout;
+    auto *header = new GraphControlBar;
     auto *back = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Code), tr("Editor"));
     back->setObjectName("closeWorkspaceGraph");
-    header->addWidget(back);
+    header->addControl(back);
     connect(back, &QPushButton::clicked, this, &WorkspaceGraphWidget::closeRequested);
     auto *title = new QLabel(tr("Workspace graph"));
     title->setObjectName("editorEmptyTitle");
-    header->addWidget(title);
-    header->addStretch();
+    title->setWordWrap(true);
+    header->addControl(title, false, true);
     auto *modes = new QButtonGroup(this);
     for (const bool spatial : {false, true}) {
         const QString label = spatial ? tr("Explorer") : tr("Graph");
@@ -85,20 +147,22 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
         mode->setToolTip(spatial ? tr("Explore folders and files in a spatial scene")
                                 : tr("Explore a spatial graph of connected folders and files"));
         modes->addButton(mode);
-        header->addWidget(mode);
+        header->addControl(mode);
         connect(mode, &QPushButton::clicked, this, [this, spatial]() { setSpatial(spatial); });
     }
     auto *parentFolder = new QPushButton(tr("Parent"));
     parentFolder->setObjectName("graphParent");
-    header->addWidget(parentFolder);
+    header->addControl(parentFolder);
     connect(parentFolder, &QPushButton::clicked, this, [this]() {
         if (m_directory != m_workspaceRoot)
             navigate(QDir::cleanPath(QDir(m_directory).filePath("..")));
     });
     auto *root = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Folder), tr("Root"));
-    header->addWidget(root);
+    root->setObjectName("graphRoot");
+    header->addControl(root);
     connect(root, &QPushButton::clicked, this, [this]() { navigate(m_workspaceRoot); });
     auto *options = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::More), tr("Options"));
+    options->setObjectName("graphOptions");
     auto *menu = new QMenu(options);
     auto *animations = menu->addAction(tr("Animate drone navigation"));
     animations->setCheckable(true);
@@ -137,8 +201,8 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
     });
     menu->addAction(CanvasIcons::icon(CanvasIcons::Symbol::Refresh), tr("Refresh view"), this, [this]() { navigate(m_directory); });
     options->setMenu(menu);
-    header->addWidget(options);
-    layout->addLayout(header);
+    header->addControl(options);
+    layout->addWidget(header);
     m_location = new QLabel;
     m_location->setObjectName("editorMuted");
     m_location->setTextFormat(Qt::PlainText);
@@ -158,17 +222,16 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
     m_view->setObjectName("workspaceGraphCanvas");
     m_view->scene()->setItemIndexMethod(QGraphicsScene::BspTreeIndex);
     layout->addWidget(m_view, 1);
-    m_cameraControls = new QWidget;
-    auto *camera = new QHBoxLayout(m_cameraControls);
-    camera->setContentsMargins(0, 0, 0, 0);
+    auto *camera = new GraphControlBar;
+    m_cameraControls = camera;
     auto *hint = new QLabel(tr("Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom"));
     hint->setObjectName("graphCameraHint");
     hint->setWordWrap(true);
-    camera->addWidget(hint, 1);
+    camera->addControl(hint, true, true);
     auto *renderer = new QLabel;
     renderer->setObjectName("graphRenderer");
     renderer->setTextFormat(Qt::PlainText);
-    camera->addWidget(renderer);
+    camera->addControl(renderer);
     m_view->rendererChanged = [this, renderer]() {
         renderer->setText(m_view->hardwareAccelerated() ? tr("GPU") : tr("Software"));
         renderer->setToolTip(m_view->rendererDescription());
@@ -178,14 +241,14 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
     auto *rotate = new QPushButton(tr("Rotate"));
     rotate->setObjectName("graphRotate");
     connect(rotate, &QPushButton::clicked, this, [this]() { m_view->orbit(30, 0); });
-    camera->addWidget(rotate);
+    camera->addControl(rotate);
     auto *reset = new QPushButton(tr("Reset camera"));
+    reset->setObjectName("graphResetCamera");
     connect(reset, &QPushButton::clicked, this, [this]() { m_view->resetCamera(); });
-    camera->addWidget(reset);
+    camera->addControl(reset);
     layout->addWidget(m_cameraControls);
-    m_graphActions = new QWidget;
-    auto *actions = new QHBoxLayout(m_graphActions);
-    actions->setContentsMargins(0, 0, 0, 0);
+    auto *actions = new GraphControlBar;
+    m_graphActions = actions;
     m_expand = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Add), tr("Expand"));
     m_expand->setObjectName("graphExpand");
     connect(m_expand, &QPushButton::clicked, this, [this]() {
@@ -195,14 +258,15 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
         else
             expand(path);
     });
-    actions->addWidget(m_expand);
+    actions->addControl(m_expand);
     m_more = new QPushButton(tr("Load more"));
     m_more->setObjectName("graphLoadMore");
     connect(m_more, &QPushButton::clicked, this, [this]() { loadMore(selection()); });
-    actions->addWidget(m_more);
+    actions->addControl(m_more);
     m_open = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Code), tr("Open file"));
+    m_open->setObjectName("graphOpenFile");
     connect(m_open, &QPushButton::clicked, this, [this]() { activatePath(selection()); });
-    actions->addWidget(m_open);
+    actions->addControl(m_open);
     auto *focus = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Search), tr("Focus"));
     connect(focus, &QPushButton::clicked, this, [this]() {
         if (m_nodes.contains(selection())) {
@@ -210,12 +274,12 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
             m_view->centerOn(m_nodes.value(selection()).item);
         }
     });
-    actions->addWidget(focus);
+    actions->addControl(focus);
     auto *fit = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Fit), tr("Fit"));
     connect(fit, &QPushButton::clicked, this, [this]() {
         m_view->fitInView(m_view->scene()->itemsBoundingRect().adjusted(-40, -40, 40, 40), Qt::KeepAspectRatio);
     });
-    actions->addWidget(fit);
+    actions->addControl(fit);
     auto *cancel = new QPushButton(tr("Cancel read"));
     cancel->setObjectName("graphCancelRead");
     connect(cancel, &QPushButton::clicked, this, [this]() {
@@ -225,11 +289,11 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
         m_status->setText(tr("Read cancelled. Expand the folder again to retry."));
         updateActions();
     });
-    actions->addWidget(cancel);
-    actions->addStretch();
+    actions->addControl(cancel);
     m_count = new QLabel;
     m_count->setObjectName("editorMuted");
-    actions->addWidget(m_count);
+    m_count->setWordWrap(true);
+    actions->addControl(m_count, true, true);
     layout->addWidget(m_graphActions);
     m_status = new QLabel;
     m_status->setWordWrap(true);

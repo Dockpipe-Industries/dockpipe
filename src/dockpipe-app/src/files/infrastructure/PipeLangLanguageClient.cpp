@@ -79,11 +79,15 @@ PipeLangLanguageClient::PipeLangLanguageClient(QObject *parent) : QObject(parent
     connect(&m_process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
         [this](int code, QProcess::ExitStatus exitStatus) {
             const bool expected = m_state == State::Stopping;
+            const bool reportedFailure = m_state == State::Failed;
             m_deadline.stop();
             m_state = State::Stopped;
             clearResults();
-            emit statusChanged(expected && code == 0 && exitStatus == QProcess::NormalExit
-                ? tr("PipeLang server stopped.") : tr("PipeLang server exited (%1). Reconnect explicitly.").arg(code));
+            const QString message = expected && code == 0 && exitStatus == QProcess::NormalExit
+                ? tr("PipeLang server stopped.") : tr("PipeLang server exited (%1). Reconnect explicitly.").arg(code);
+            emit statusChanged(message);
+            if (!expected && !reportedFailure)
+                emit problemChanged(message);
         });
 }
 
@@ -127,7 +131,9 @@ bool PipeLangLanguageClient::start(const Configuration &configuration)
         invalidSelection = tr("source directory: %1").arg(configuration.sourceRoot);
 
     if (!invalidSelection.isEmpty()) {
-        emit statusChanged(tr("Invalid absolute installed PipeLang selection (%1).").arg(invalidSelection));
+        const QString message = tr("Invalid absolute installed PipeLang selection (%1).").arg(invalidSelection);
+        emit statusChanged(message);
+        emit problemChanged(message);
         return false;
     }
 
@@ -193,6 +199,7 @@ void PipeLangLanguageClient::fail(const QString &message)
         m_deadline.start(500);
     }
     emit statusChanged(message);
+    emit problemChanged(message);
 }
 
 void PipeLangLanguageClient::send(const QJsonObject &message)
@@ -423,6 +430,7 @@ void PipeLangLanguageClient::handle(const QJsonObject &message)
         notify(QStringLiteral("initialized"));
         flushDocuments();
         emit statusChanged(tr("PipeLang compiler diagnostics and hover connected."));
+        emit problemChanged({});
         emit ready();
     } else if (m_state == State::Stopping && id == m_shutdownId) {
         if (message.contains("error")) {

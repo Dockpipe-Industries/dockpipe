@@ -1,6 +1,8 @@
 #include "GitRepositoryWidget.h"
+#include "HostedReviewDialog.h"
 #include "CanvasIcons.h"
 #include "RemoteGitContext.h"
+#include "ResponsivePanes.h"
 
 #include <QCheckBox>
 #include <QHBoxLayout>
@@ -10,8 +12,8 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QSplitter>
 #include <QShowEvent>
+#include <QTextDocument>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -25,14 +27,16 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     auto *content = new QVBoxLayout(m_controls);
     content->setContentsMargins(0, 0, 0, 0);
     content->setSpacing(14);
-    auto *toolbar = new QHBoxLayout;
+    m_toolbar = new QHBoxLayout;
     m_remotes = new QLabel;
     m_remotes->setTextFormat(Qt::PlainText);
     m_remotes->setWordWrap(true);
-    toolbar->addWidget(m_remotes, 1);
+    m_remotes->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+    m_toolbar->addWidget(m_remotes, 1);
+    auto *toolbarActions = new QHBoxLayout;
     auto *refreshButton = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Refresh), tr("Refresh"));
     refreshButton->setObjectName("gitRepositoryRefresh");
-    toolbar->addWidget(refreshButton);
+    toolbarActions->addWidget(refreshButton);
     connect(refreshButton, &QPushButton::clicked, this, [this] {
         // An explicit refresh re-reads repository metadata. Automatic status
         // presentation can reuse the catalog already supplied by that status.
@@ -41,15 +45,23 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     });
     auto *fetch = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Download), tr("Fetch"));
     fetch->setObjectName("gitRepositoryFetch");
-    toolbar->addWidget(fetch);
+    toolbarActions->addWidget(fetch);
+    auto *reviews = new QPushButton(tr("Open review…"));
+    reviews->setObjectName("gitHostedReviewOpen");
+    toolbarActions->addWidget(reviews);
+    connect(reviews, &QPushButton::clicked, this, [this] {
+        const auto catalog = property("gitRepositoryRenderedCatalog").toJsonObject();
+        dockpipe::review::openDesktopReview(this, catalog.value("hosted_repositories").toArray());
+    });
     connect(fetch, &QPushButton::clicked, this, [this] {
         emit actionRequested(QJsonObject{{"action", "fetch"}, {"snapshot", m_snapshotToken}});
     });
-    content->addLayout(toolbar);
+    m_toolbar->addLayout(toolbarActions);
+    content->addLayout(m_toolbar);
 
-    auto *splitter = new QSplitter;
-    splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(12);
+    auto *panes = new dockpipe::ui::ResponsivePanes;
+    panes->tabBar()->setObjectName("gitRepositoryPaneTabs");
+    panes->tabBar()->setAccessibleName(tr("Repository panes"));
     auto *branches = new QWidget;
     branches->setProperty("gitCard", true);
     branches->setAttribute(Qt::WA_StyledBackground);
@@ -61,9 +73,13 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     branchLayout->addWidget(branchHeading);
     m_branches = new QListWidget;
     m_branches->setObjectName("gitRepositoryBranches");
+    m_branches->setAccessibleName(tr("Branches"));
+    m_branches->setTextElideMode(Qt::ElideMiddle);
+    m_branches->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     branchLayout->addWidget(m_branches, 1);
     m_branchName = new QLineEdit;
     m_branchName->setObjectName("gitRepositoryBranchName");
+    m_branchName->setAccessibleName(tr("New branch name"));
     m_branchName->setPlaceholderText(tr("New branch name"));
     m_branchName->setMaxLength(1024);
     branchLayout->addWidget(m_branchName);
@@ -75,16 +91,19 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
         if (!name.isEmpty())
             emit actionRequested(QJsonObject{{"action", "branch-create"}, {"name", name}, {"snapshot", m_snapshotToken}});
     });
-    auto *branchActions = new QHBoxLayout;
+    m_branchActions = new QHBoxLayout;
+    auto *switchOrMerge = new QHBoxLayout;
+    m_branchActions->addLayout(switchOrMerge, 2);
     for (const auto &entry : QList<QPair<QString, QString>>{
              {tr("Switch"), "branch-switch"}, {tr("Merge into current"), "merge"}, {tr("Delete"), "branch-delete"}}) {
         auto *button = new QPushButton(entry.first);
         button->setObjectName("gitRepository-" + entry.second);
-        branchActions->addWidget(button);
+        auto *row = entry.second == "branch-delete" ? m_branchActions : switchOrMerge;
+        row->addWidget(button, 1);
         connect(button, &QPushButton::clicked, this, [this, action = entry.second] { requestBranchAction(action); });
     }
-    branchLayout->addLayout(branchActions);
-    splitter->addWidget(branches);
+    branchLayout->addLayout(m_branchActions);
+    panes->addPane(branches, tr("Branches"));
 
     auto *stashes = new QWidget;
     stashes->setProperty("gitCard", true);
@@ -97,26 +116,35 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     stashLayout->addWidget(stashHeading);
     m_stashes = new QListWidget;
     m_stashes->setObjectName("gitRepositoryStashes");
+    m_stashes->setAccessibleName(tr("Stashes"));
+    m_stashes->setTextElideMode(Qt::ElideMiddle);
+    m_stashes->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     stashLayout->addWidget(m_stashes, 1);
     m_stashMessage = new QLineEdit;
     m_stashMessage->setObjectName("gitRepositoryStashMessage");
+    m_stashMessage->setAccessibleName(tr("Stash description"));
     m_stashMessage->setPlaceholderText(tr("Stash description (optional)"));
     m_stashMessage->setMaxLength(4096);
     stashLayout->addWidget(m_stashMessage);
     m_includeUntracked = new QCheckBox(tr("Include untracked files"));
     m_includeUntracked->setObjectName("gitRepositoryStashUntracked");
     stashLayout->addWidget(m_includeUntracked);
-    auto *stashActions = new QHBoxLayout;
+    m_stashActions = new QHBoxLayout;
+    auto *saveOrApply = new QHBoxLayout;
+    auto *popOrDrop = new QHBoxLayout;
+    m_stashActions->addLayout(saveOrApply, 1);
+    m_stashActions->addLayout(popOrDrop, 1);
     for (const auto &entry : QList<QPair<QString, QString>>{
              {tr("Save"), "stash-save"}, {tr("Apply"), "stash-apply"}, {tr("Pop"), "stash-pop"}, {tr("Drop"), "stash-drop"}}) {
         auto *button = new QPushButton(entry.first);
         button->setObjectName("gitRepository-" + entry.second);
-        stashActions->addWidget(button);
+        auto *row = entry.second == "stash-save" || entry.second == "stash-apply" ? saveOrApply : popOrDrop;
+        row->addWidget(button, 1);
         connect(button, &QPushButton::clicked, this, [this, action = entry.second] { requestStashAction(action); });
     }
-    stashLayout->addLayout(stashActions);
-    splitter->addWidget(stashes);
-    content->addWidget(splitter, 1);
+    stashLayout->addLayout(m_stashActions);
+    panes->addPane(stashes, tr("Stashes"));
+    content->addWidget(panes, 1);
     layout->addWidget(m_controls, 1);
     m_status = new QLabel;
     m_status->setObjectName("gitRepositoryStatus");
@@ -129,6 +157,32 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
             QTimer::singleShot(0, this, &GitRepositoryWidget::refresh);
     });
     updateControls();
+}
+
+void GitRepositoryWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    if (event->oldSize().isValid() && compact == (event->oldSize().width() < dockpipe::ui::compactWidth))
+        return;
+
+    const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    m_toolbar->setDirection(direction);
+    m_toolbar->setStretch(0, compact ? 0 : 1);
+    m_branchActions->setDirection(direction);
+    m_stashActions->setDirection(direction);
+
+    const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+    for (auto *button : findChildren<QPushButton *>())
+        button->setMinimumSize(minimum, minimum);
+    for (auto *field : QList<QWidget *>{m_branchName, m_stashMessage, m_includeUntracked})
+        field->setMinimumHeight(minimum);
+
+    const auto itemStyle = compact
+        ? QStringLiteral("QListWidget::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
+        : QString();
+    m_branches->setStyleSheet(itemStyle);
+    m_stashes->setStyleSheet(itemStyle);
 }
 
 void GitRepositoryWidget::setSnapshot(const QString &workdir, const QJsonObject &snapshot)
@@ -274,7 +328,7 @@ void GitRepositoryWidget::renderStashes(const QJsonObject &reply)
         auto *item = new QListWidgetItem(tr("%1  %2").arg(stash.value("selector").toString(), stash.value("subject").toString()), m_stashes);
         item->setData(Qt::UserRole, id);
         item->setData(Qt::UserRole + 1, stash.value("selector").toString());
-        item->setToolTip(id);
+        item->setToolTip(Qt::convertFromPlainText(stash.value("subject").toString() + '\n' + id));
         if (id == selected)
             m_stashes->setCurrentItem(item);
     }

@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QWidget>
 
+class QBoxLayout;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -23,6 +24,7 @@ signals:
     void actionRequested(const QJsonObject &request);
 
 protected:
+    void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
 private:
@@ -44,6 +46,9 @@ private:
     bool m_refreshPending = false;
     bool m_operationActive = false;
     QWidget *m_controls;
+    QBoxLayout *m_toolbar;
+    QBoxLayout *m_branchActions;
+    QBoxLayout *m_stashActions;
     QListWidget *m_branches;
     QListWidget *m_stashes;
     QLineEdit *m_branchName;

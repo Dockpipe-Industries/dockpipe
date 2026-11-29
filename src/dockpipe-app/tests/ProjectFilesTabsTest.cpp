@@ -1,5 +1,6 @@
 #include "FileEditorWorkspace.h"
 #include "ProjectFilesWidget.h"
+#include "ResponsiveWidth.h"
 #include "WorkspaceFilesTestSupport.h"
 #include "WorkspaceFilesController.h"
 #include "SourceEditor.h"
@@ -16,6 +17,7 @@
 #include <QPixmap>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QSplitter>
 #include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
@@ -23,6 +25,7 @@
 #include <QTextDocument>
 #include <QTimer>
 #include <QToolButton>
+#include <QTreeView>
 
 namespace {
 bool writeBytes(const QString &path, const QByteArray &bytes)
@@ -106,6 +109,7 @@ private slots:
     void rapidOpenDiscardsStaleResponse();
     void closingSaveContinuesAfterCompletion();
     void remoteContextDoesNotReuseLocalWorkflow();
+    void compactNavigationPreservesSplitDrafts();
     void captureLayouts();
 };
 
@@ -479,6 +483,67 @@ void ProjectFilesTabsTest::remoteContextDoesNotReuseLocalWorkflow()
     QCOMPARE(localWorkflow.toPlainText(), QString("local shared document\n"));
 }
 
+void ProjectFilesTabsTest::compactNavigationPreservesSplitDrafts()
+{
+    FilesFixture fixture;
+    QVERIFY(fixture.prepare());
+    constexpr int compactViewport = 390;
+    fixture.files.resize(compactViewport, 844);
+    fixture.files.show();
+
+    auto *toggle = fixture.files.findChild<QPushButton *>("filesPaneButton");
+    auto *tree = fixture.files.findChild<QTreeView *>("fileTree");
+    auto *workspace = fixture.workspace();
+    auto *splitter = workspace->findChild<QSplitter *>("filesPaneSplitter");
+    QVERIFY(toggle && tree && splitter);
+    QTRY_VERIFY(toggle->isVisible() && tree->isVisible() && !workspace->isVisible());
+    QCOMPARE(fixture.files.width(), compactViewport);
+    QVERIFY(toggle->height() >= dockpipe::ui::touchTarget);
+    auto firstFile = [tree]() {
+        auto *model = tree->model();
+        return model->match(model->index(0, 0, tree->rootIndex()), Qt::DisplayRole,
+            QStringLiteral("first.txt"), 1, Qt::MatchExactly).value(0);
+    };
+    QTRY_VERIFY(firstFile().isValid());
+    const QRect firstRow = tree->visualRect(firstFile());
+    QVERIFY(firstRow.height() >= dockpipe::ui::touchTarget);
+    QTest::mouseClick(tree->viewport(), Qt::LeftButton, Qt::NoModifier, firstRow.center());
+    QTRY_COMPARE(fixture.files.currentPath(), fixture.path("first.txt"));
+    QTRY_VERIFY(workspace->isVisible() && !tree->isVisible());
+
+    QVERIFY(workspace->openInOtherPane(fixture.path("first.txt")));
+    QVERIFY(FilesTest::open(fixture.files, fixture.path("second.txt")));
+    fixture.replaceText("secondary pane draft\n");
+    QTextDocument *draft = fixture.files.currentDocument();
+    auto *secondaryTabs = workspace->findChild<QTabBar *>("fileTabsSecondary");
+    QVERIFY(secondaryTabs && secondaryTabs->isVisible());
+    QCOMPARE(splitter->orientation(), Qt::Vertical);
+    auto *close = secondaryTabs->tabButton(secondaryTabs->currentIndex(), QTabBar::RightSide)
+        ->findChild<QToolButton *>("fileTabClose");
+    QVERIFY(close && close->width() >= dockpipe::ui::touchTarget && close->height() >= dockpipe::ui::touchTarget);
+    QTRY_VERIFY(close->visibleRegion().contains(close->rect()));
+
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QTRY_VERIFY(tree->isVisible() && !workspace->isVisible());
+    QCOMPARE(tree->currentIndex(), firstFile());
+    QCOMPARE(fixture.files.currentDocument(), draft);
+    QTest::mouseClick(toggle, Qt::LeftButton);
+    QTRY_VERIFY(workspace->isVisible() && !tree->isVisible());
+    QCOMPARE(fixture.files.currentDocument(), draft);
+
+    fixture.files.resize(1280, 800);
+    QTRY_VERIFY(workspace->isVisible() && tree->isVisible() && !toggle->isVisible());
+    QTRY_COMPARE(splitter->orientation(), Qt::Horizontal);
+    QCOMPARE(fixture.files.currentDocument(), draft);
+    QCOMPARE(draft->toPlainText(), QStringLiteral("secondary pane draft\n"));
+    QVERIFY(draft->isModified());
+    QCOMPARE(secondaryTabs->count(), 2);
+
+    fixture.files.resize(compactViewport, 844);
+    QTRY_COMPARE(splitter->orientation(), Qt::Vertical);
+    QTRY_VERIFY(close->visibleRegion().contains(close->rect()));
+}
+
 void ProjectFilesTabsTest::captureLayouts()
 {
     const QString destination = qEnvironmentVariable("DOCKPIPE_FILES_TABS_SCREENSHOT");
@@ -524,9 +589,12 @@ void ProjectFilesTabsTest::captureLayouts()
     QTest::qWait(100);
     QVERIFY(fixture.files.grab().save(prefix + "-stacked.png"));
     fixture.workspace()->split(Qt::Horizontal);
-    fixture.files.resize(1000, 700);
+    fixture.files.resize(390, 844);
     QTest::qWait(100);
     QVERIFY(fixture.files.grab().save(prefix + "-compact.png"));
+    fixture.files.findChild<QPushButton *>("filesPaneButton")->click();
+    QTest::qWait(100);
+    QVERIFY(fixture.files.grab().save(prefix + "-explorer.png"));
 }
 
 int main(int argc, char **argv)

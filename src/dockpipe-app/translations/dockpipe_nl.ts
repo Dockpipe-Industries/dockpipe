@@ -7301,6 +7301,14 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>Gebruik de gedeelde machine of kies een worker voor deze workflow.</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>Browser wordt geopend…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>Externe toegang ontgrendelen…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9516,6 +9524,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>Vereiste native vergrendelingsmogelijkheden zijn niet beschikbaar; ontgrendelen wordt geweigerd.</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>Een gekoppelde computer kan nog steeds taken ontvangen. Beheer externe toegang vanaf de computer die de verbindingen beheert.</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10411,16 +10423,6 @@ Bewerking: %6</translation>
         <translation>Beveiligingsbeleid opslaan</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>Ontgrendelen is niet voltooid. %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>Externe toegang kon niet worden vergrendeld. %1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe kon de beveiligingsstatus van externe toegang niet lezen.</translation>
@@ -10483,8 +10485,8 @@ Bewerking: %6</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>Inactiviteitsvergrendeling: native inactiviteitsdetectie niet beschikbaar; conservatieve tijdslimiet geldt.</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>Externe toegang wordt %1 seconden na ontgrendeling weer vergrendeld.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10516,19 +10518,32 @@ Bewerking: %6</translation>
         <translation>Slaapvergrendeling</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>Externe toegang is vergrendeld; beveiligingsbediening is niet beschikbaar op deze host.</translation>
+        <source>Lock after unlock</source>
+        <translation>Vergrendelen na ontgrendeling</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>Beveiliging van externe toegang is niet beschikbaar op deze host.</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Ontgrendelen met Windows Hello…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe kon het gedeelde beleid voor externe toegang niet bijwerken. %1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>De instellingen voor externe toegang zijn niet beschikbaar op deze computer. Als deze computer taken ontvangt, wijzig je de instellingen op de computer die de verbindingen beheert.</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe kon het beleid voor externe toegang niet bijwerken.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>Externe toegang kon niet worden vergrendeld. Bekijk de details voordat je het opnieuw probeert.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>Externe toegang kon niet worden ontgrendeld. Bekijk de details voordat je het opnieuw probeert.</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>Technische details</translation>
     </message>
 </context>
 <context>
@@ -10985,8 +11000,8 @@ De brokerservice moet eerst worden bijgewerkt. Doorgaan vervangt de configuratie
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>Voer het adres in dat wordt getoond op de computer waarmee u verbinding maakt.</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>Voer het brokeradres in dat u hebt ontvangen van degene die deze computer goedkeurt.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11703,6 +11718,34 @@ Deze machine staat niet meer in de beschikbare inventaris.</translation>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>De start van de achtergrondworker is aangevraagd. Zoek deze computer onder Uitvoeren op vanaf de beherende computer.</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>Koppel deze computer via het adres van een bestaande broker.</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>Koppeling via Dockpipe Cloud is gepland.</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>Verbinding maken met een gehoste broker</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>Geavanceerd</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>Host een broker op deze computer of beheer de koppelingssleutels ervan.</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>Broker hosten…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← Verbindingsconfiguratie</translation>
     </message>
 </context>
 <context>
