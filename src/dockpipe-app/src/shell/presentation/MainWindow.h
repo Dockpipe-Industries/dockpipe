@@ -9,6 +9,8 @@
 
 #include <QFutureWatcher>
 #include <QHash>
+#include <QJsonArray>
+#include <QSet>
 #include <QMainWindow>
 #include <QPointer>
 #include <QSystemTrayIcon>
@@ -52,6 +54,8 @@ class ProjectFilesWidget;
 class ProjectGitWidget;
 class QDialog;
 class QSplitter;
+class QBoxLayout;
+class QResizeEvent;
 class LauncherWorkspaceSurface;
 class PackageSurfacePage;
 class EnvironmentsPage;
@@ -79,6 +83,7 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void changeEvent(QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private slots:
     void onLaunch();
@@ -121,7 +126,8 @@ private:
     void syncPackageSurfaces(const QVector<ResolverMeta> &providers);
     void removePackageSurface(const QString &id);
     static SessionLaunchOptions workflowLaunchOptions(const WorkflowMeta &meta);
-    bool launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options);
+    bool launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options,
+        bool showDestination = true);
     void launchSurfaceWorkflow(const QString &workflowId, const QString &surfaceId,
                                const QString &actionId, const QString &resourceId);
     QMap<QString, QPointer<PackageSurfacePage>> m_surfacePages;
@@ -145,7 +151,11 @@ private:
     void openRemoteContainerExec(const QJsonObject &catalog, const QString &container, const QString &shell);
     void setupWorkspaceMachineMenu(QHBoxLayout *layout);
     void refreshWorkspaceMachines();
-    void chooseWorkspaceMachine(const QJsonObject &target, const QString &root);
+    void refreshConnectionGroups();
+    void openConnectionGroups();
+    void showConnectionGroups();
+    QJsonObject connectionGroup(const QString &name) const;
+    void chooseWorkspaceMachine(const QJsonObject &target, const QString &root, const QString &group = {});
     void updateWorkspaceMachineLabels();
     void updateWorkspaceMachineAccess();
     QJsonObject currentSharedMachineCatalog() const;
@@ -155,6 +165,7 @@ private:
     void offerLanguageRestart();
     void confirmQuitAsync(std::function<void(bool)> completion);
     void setupAdvancedPage(QWidget *page);
+    void updateWorkflowLayout(bool compact);
     void openWorkflowRunLogs(bool remote = false);
     void setupWorkflowPicker();
     void openWorkflowPicker();
@@ -162,7 +173,9 @@ private:
     void runPickedWorkflow();
     void updateWorkflowPreview();
     bool launchWorkflow(const Context &display);
-    bool launchWorkflow(const Context &display, const QJsonObject &target, const QString &root);
+    bool launchConnectionGroup(const Context &display, const QString &group);
+    bool launchWorkflow(const Context &display, const QJsonObject &target, const QString &root,
+                        const QString &group = {}, const QString &groupMember = {});
     void rememberWorkflowRun(const Context &context);
     void setWorkflowConsoleVisible(bool visible);
     void setWorkflowWorkspaceAsync(const QString &workdir, std::function<void(bool)> completion);
@@ -202,6 +215,10 @@ private:
 
     WorkspaceNavigationList *m_navigation = nullptr;
     QFrame *m_navigationRail = nullptr;
+    QPushButton *m_compactNavigation = nullptr;
+    QBoxLayout *m_workspaceBarLayout = nullptr;
+    QLabel *m_workspaceBarLabel = nullptr;
+    void updateWorkspaceLayout(bool dashboardFullscreen);
     QComboBox *m_runTarget = nullptr;
     RemoteDesktopWidget *m_remoteDesktopWidget = nullptr;
     RemoteWidget *m_remoteWidget = nullptr;
@@ -218,6 +235,12 @@ private:
     TerminalWidget *m_terminalWidget = nullptr;
     WorkspaceMachineMenu *m_workspaceMachineMenu = nullptr;
     QStringList m_pairedMachines;
+    QJsonArray m_pairedMachineRecords;
+    QJsonArray m_connectionGroups;
+    QString m_preferredConnectionGroup;
+    bool m_connectionGroupsPending = false;
+    bool m_connectionGroupsRefreshAgain = false;
+    bool m_openConnectionGroupsAfterRefresh = false;
     BrowserLinkRouter *m_browserLinks = nullptr;
     DashboardWidgetFactory *m_dashboardFactory = nullptr;
     DashboardStore m_dashboardStore;
@@ -236,6 +259,7 @@ private:
     DockerObservabilityWidget *m_dockerWidget = nullptr;
     EnvironmentsPage *m_environmentsPage = nullptr;
     QHash<QString, QString> m_environmentRuns;
+    QSet<QString> m_connectionGroupApplyRuns;
 
     WorkflowEditorWidget *m_workflowEditor = nullptr;
     ProjectFilesWidget *m_projectFiles = nullptr;
@@ -248,6 +272,8 @@ private:
     Context m_canvasContext;
     Context m_outputContext;
     QTabBar *m_workflowSections = nullptr;
+    QComboBox *m_workflowSectionPicker = nullptr;
+    QBoxLayout *m_workflowHeader = nullptr;
     QStackedWidget *m_workflowViews = nullptr;
     ExecutionExplorer *m_workflowRuns = nullptr;
     QDialog *m_workflowRunLogs = nullptr;

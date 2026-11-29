@@ -283,7 +283,7 @@ void MainWindow::updateDashboardFullscreen()
     const bool dashboardFullscreen = isFullScreen() && qobject_cast<DashboardPage *>(m_stack->currentWidget());
     updateStatusBarVisibility();
     menuBar()->setVisible(!dashboardFullscreen);
-    m_navigationRail->setVisible(!dashboardFullscreen && m_settings.sidebarVisible);
+    updateWorkspaceLayout(dashboardFullscreen);
     for (const auto &dashboard : m_dashboardPages) {
         if (dashboard)
             dashboard->setFullscreen(isFullScreen());

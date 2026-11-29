@@ -1,5 +1,7 @@
 #include "ResourceCanvas.h"
 #include "MainWindow.h"
+#include "DashboardPage.h"
+#include "ResponsiveWidth.h"
 #include "WorkspaceNavigationList.h"
 #include "WindowCompositor.h"
 #include "LauncherStatusBar.h"
@@ -20,8 +22,11 @@
 #include "RemoteWidget.h"
 #include "RemoteDesktopWidget.h"
 #include "RemoteAccessMonitor.h"
+#include "RemoteCommand.h"
+#include "RemoteCommand.h"
 #include "RemoteWorkflowMonitor.h"
 #include "NotificationBell.h"
+#include <QDateTime>
 #include <QToolBar>
 #include "ActivityWidget.h"
 #include <QTabWidget>
@@ -80,6 +85,7 @@
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSplitter>
+#include <QResizeEvent>
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTimer>
@@ -326,6 +332,142 @@ void MainWindow::paintEvent(QPaintEvent *event)
     QMainWindow::paintEvent(event);
 }
 
+namespace {
+
+class LauncherLockDialog final : public QDialog {
+public:
+    LauncherLockDialog()
+        : QDialog(nullptr, Qt::Dialog | Qt::CustomizeWindowHint | Qt::WindowTitleHint)
+    {
+        setWindowModality(Qt::ApplicationModal);
+    }
+
+    void reject() override {}
+};
+
+class LauncherLock final : public QObject {
+    Q_DECLARE_TR_FUNCTIONS(LauncherLock)
+
+public:
+    explicit LauncherLock(QMainWindow *owner)
+        : QObject(owner), m_command(this)
+    {
+        m_dialog.setObjectName(QStringLiteral("launcherLockScreen"));
+        m_dialog.setWindowTitle(tr("Dockpipe is locked"));
+        m_dialog.resize(420, 210);
+        auto *layout = new QVBoxLayout(&m_dialog);
+        auto *title = new QLabel(tr("Dockpipe is locked"), &m_dialog);
+        layout->addWidget(title);
+        m_feedback = new QLabel(&m_dialog);
+        m_feedback->setWordWrap(true);
+        m_feedback->setTextFormat(Qt::PlainText);
+        layout->addWidget(m_feedback);
+        auto *unlock = new QPushButton(tr("Unlock Dockpipe"), &m_dialog);
+        unlock->setObjectName(QStringLiteral("unlockLauncher"));
+        auto *quit = new QPushButton(tr("Quit Dockpipe"), &m_dialog);
+        const QString touchStyle = QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget);
+        unlock->setStyleSheet(touchStyle);
+        quit->setStyleSheet(touchStyle);
+        layout->addWidget(unlock);
+        layout->addWidget(quit);
+        connect(quit, &QPushButton::clicked, qApp, &QApplication::quit);
+        connect(unlock, &QPushButton::clicked, this, [this] { unlockLauncher(); });
+        connect(&m_command, &RemoteCommand::busyChanged, unlock, [unlock](bool busy) {
+            unlock->setEnabled(!busy);
+        });
+
+        m_idle.setSingleShot(true);
+        m_idle.setInterval(15 * 60 * 1000);
+        connect(&m_idle, &QTimer::timeout, this, [this] {
+            if (QSettings().value("security/lockLauncherWhenIdle", true).toBool())
+                lock();
+        });
+        qApp->installEventFilter(this);
+        if (QSettings().value("security/launcherLocked", false).toBool())
+            QTimer::singleShot(0, this, [this] { lock(); });
+        else
+            m_idle.start();
+    }
+
+    void lock()
+    {
+        if (m_dialog.isVisible())
+            return;
+
+        m_idle.stop();
+        QSettings().setValue("security/launcherLocked", true);
+        m_feedback->clear();
+        const auto *owner = qobject_cast<QWidget *>(parent());
+        if (owner)
+            m_dialog.resize(QSize(420, 210).boundedTo(owner->size()));
+
+        for (auto *window : QApplication::topLevelWidgets()) {
+            if (window != &m_dialog && window->isVisible() && window->windowType() != Qt::ToolTip) {
+                m_hidden.append(window);
+                window->hide();
+            }
+        }
+        m_dialog.show();
+        m_dialog.raise();
+        m_dialog.activateWindow();
+        if (QSettings().value("security/lockRemoteWithLauncher", false).toBool()) {
+            run(QStringLiteral("lock"), [this](bool ok, const QByteArray &) {
+                if (!ok)
+                    m_feedback->setText(tr("Dockpipe is locked. Remote sign-out could not be confirmed."));
+            });
+        }
+    }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (!m_dialog.isVisible() && (event->type() == QEvent::KeyPress ||
+            event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Wheel ||
+            event->type() == QEvent::TouchBegin)) {
+            m_idle.start();
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
+private:
+    void run(const QString &command, RemoteCommand::Completion done)
+    {
+        QString error;
+        const auto program = DockpipeChoices::operatorDockpipeBinary(&error);
+        if (program.isEmpty()) {
+            done(false, error.toUtf8());
+            return;
+        }
+        m_command.run(program, {"remote", command, "--auth", "auto"}, std::move(done), 150000);
+    }
+
+    void unlockLauncher()
+    {
+        run(QStringLiteral("unlock-app"), [this](bool ok, const QByteArray &) {
+            if (!ok) {
+                m_feedback->setText(tr("Unlock was not completed. Try authenticating with your operating system again."));
+                return;
+            }
+            QSettings().setValue("security/launcherLocked", false);
+            m_dialog.hide();
+            for (const auto &window : std::as_const(m_hidden)) {
+                if (window)
+                    window->show();
+            }
+            m_hidden.clear();
+            m_idle.start();
+        });
+    }
+
+    LauncherLockDialog m_dialog;
+    QLabel *m_feedback = nullptr;
+    QList<QPointer<QWidget>> m_hidden;
+    QTimer m_idle;
+    RemoteCommand m_command;
+};
+
+} // namespace
+
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
 {
     prepareLauncherWindowCompositor(*this);
@@ -366,12 +508,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
 
     auto *central = new QWidget(this);
     central->setObjectName(QStringLiteral("mainCentral"));
+    central->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto *outer = new QVBoxLayout(central);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
 
     m_stack = new QStackedWidget;
     m_stack->setObjectName("workspacePages");
+    m_stack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_basicWidget = new BasicModeWidget(this);
     m_advancedPage = new QWidget;
     setupAdvancedPage(m_advancedPage);
@@ -380,6 +524,30 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_stack->addWidget(m_advancedPage);
     m_remoteWidget = new RemoteWidget(this);
     m_remoteWidget->hide();
+    const auto updatePairingNotifications = [this] {
+        m_remoteWidget->setPairingNotificationsEnabled(m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked
+            && !m_remoteAccess->scopedClient());
+    };
+    connect(m_remoteAccess, &RemoteAccessMonitor::changed, m_remoteWidget, updatePairingNotifications);
+    updatePairingNotifications();
+
+    connect(m_remoteWidget, &RemoteWidget::pendingPairingsChanged, m_notifications, [this](const QJsonArray &requests) {
+        QVector<NotificationBell::PendingAction> actions;
+        for (const auto &value : requests) {
+            const auto request = value.toObject();
+            const auto code = request.value("code").toString();
+            const auto node = request.value("node").toString();
+            const auto expires = QDateTime::fromString(request.value("expires_at").toString(), Qt::ISODate);
+            if (request.value("status").toString() == "pending" && !code.isEmpty() && !node.isEmpty() && expires.isValid())
+                actions.append({code, node, tr("Review pairing request"), expires});
+        }
+        m_notifications->setPendingActions(QStringLiteral("network-pairing"), actions);
+    });
+    connect(m_notifications, &NotificationBell::pendingActionRequested, m_remoteWidget,
+            [this](const QString &source, const QString &id) {
+        if (source == QStringLiteral("network-pairing"))
+            m_remoteWidget->openPairingReview(id);
+    });
     connect(m_remoteAccess, &RemoteAccessMonitor::unlockFinished, this, [this](bool unlocked) {
         if (unlocked)
             m_remoteWidget->refresh();
@@ -393,8 +561,49 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_stack->addWidget(m_environmentsPage);
     connect(m_remoteWidget, &RemoteWidget::machineInventoryChanged,
         m_environmentsPage, &EnvironmentsPage::setMachineInventory);
-    connect(m_environmentsPage, &EnvironmentsPage::addRemoteMachineRequested,
+    connect(m_remoteWidget, &RemoteWidget::pairedMachinesChanged,
+        m_environmentsPage, &EnvironmentsPage::setPairedMachines);
+    connect(m_remoteWidget, &RemoteWidget::networkContextChanged,
+        m_environmentsPage, &EnvironmentsPage::setNetworkContext);
+    connect(m_environmentsPage, &EnvironmentsPage::connectNetworkRequested,
+        m_remoteWidget, &RemoteWidget::beginEnvironmentNetworkJoin);
+    connect(m_environmentsPage, &EnvironmentsPage::networkSignInRequested,
+        m_remoteAccess, &RemoteAccessMonitor::unlock);
+    const auto updateNetworkSignIn = [this] {
+        using SignIn = EnvironmentsPage::NetworkSignIn;
+        using Access = RemoteAccessMonitor::State;
+        const auto access = m_remoteAccess->state();
+        SignIn signIn = SignIn::Hidden;
+        if (m_remoteAccess->scopedClient()) {
+            if (access == Access::Unlocked)
+                signIn = SignIn::SignedIn;
+            else if (m_remoteAccess->busy())
+                signIn = SignIn::Busy;
+            else if (access == Access::Locked)
+                signIn = SignIn::Ready;
+            else
+                signIn = SignIn::Unavailable;
+        }
+        m_environmentsPage->setNetworkSignIn(signIn, m_remoteAccess->networkAccount());
+    };
+    connect(m_remoteAccess, &RemoteAccessMonitor::changed, m_environmentsPage, updateNetworkSignIn);
+    updateNetworkSignIn();
+    connect(m_remoteAccess, &RemoteAccessMonitor::unlockFinished, m_environmentsPage, [this](bool succeeded) {
+        if (!succeeded && m_remoteAccess->scopedClient() && m_environmentsPage->isVisible())
+            statusBar()->showMessage(m_remoteAccess->detail().section(QLatin1Char('\n'), -1), 8000);
+    });
+    connect(m_environmentsPage, &EnvironmentsPage::connectHostedNetworkRequested,
+        m_remoteWidget, &RemoteWidget::beginEnvironmentHostedNetworkJoin);
+    connect(m_environmentsPage, &EnvironmentsPage::createNetworkRequested,
+        m_remoteWidget, &RemoteWidget::beginEnvironmentNetworkCreation);
+    connect(m_environmentsPage, &EnvironmentsPage::networkSettingsRequested,
+        m_remoteWidget, &RemoteWidget::beginEnvironmentConnectionSetup);
+    connect(m_environmentsPage, &EnvironmentsPage::networkEnrollmentRequested,
         m_remoteWidget, &RemoteWidget::beginEnvironmentPairing);
+    connect(m_environmentsPage, &EnvironmentsPage::brokerBackupRequested,
+        m_remoteWidget, &RemoteWidget::openBrokerBackup);
+    connect(m_environmentsPage, &EnvironmentsPage::remoteVmHostDesktopRequested,
+        this, [this] { selectPage(desktopPageIndex); });
     connect(m_remoteWidget, &RemoteWidget::environmentFlowFinished,
         m_environmentsPage, &EnvironmentsPage::showInventory);
     connect(m_environmentsPage, &EnvironmentsPage::machineRefreshRequested, this, [this] {
@@ -403,6 +612,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         if (m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked)
             refreshWorkspaceMachines();
     });
+    connect(m_environmentsPage, &EnvironmentsPage::blueGreenTargetsRequested,
+            this, &MainWindow::openConnectionGroups);
     connect(m_environmentsPage, &EnvironmentsPage::resourceControlsRequested, this,
         [this](const QString &kind, const QString &id, const QString &workdir) {
             if (kind == "vm") {
@@ -420,8 +631,6 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
                     selectPage(terminalPageIndex);
             } else if (kind == "machine") {
                 m_remoteWidget->openMachineSettings(id);
-            } else if (kind == "computer") {
-                m_remoteWidget->beginEnvironmentConnectionSetup();
             }
         });
     m_dockerWidget = new DockerObservabilityWidget;
@@ -451,6 +660,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_stack->addWidget(m_executionTabs);
     m_projectFiles = new ProjectFilesWidget;
     m_projectFiles->setRoot(m_settings.projectFolder);
+    connect(m_projectFiles, &ProjectFilesWidget::pipeLangProblemChanged, m_notifications, &NotificationBell::setPipeLangProblem);
+    connect(m_notifications, &NotificationBell::configurePipeLangRequested, m_projectFiles, &ProjectFilesWidget::configurePipeLangServer);
+    connect(m_notifications, &NotificationBell::stopPipeLangRequested, m_projectFiles, &ProjectFilesWidget::stopPipeLangServer);
     connect(m_projectFiles, &ProjectFilesWidget::workflowOpenRequested, this, [this](const QString &path) {
         m_workflowEditor->openWorkflowAsync(path, [this](bool opened) {
             if (opened)
@@ -461,8 +673,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_projectGit = new ProjectGitWidget;
     m_projectGit->setWorkdir(m_settings.projectFolder);
     m_stack->addWidget(m_projectGit);
-    auto *browserPlaceholder = new QWidget;
+    auto *browserPlaceholder = new QLabel(tr("Opening Browser…"));
     browserPlaceholder->setObjectName("browserPlaceholder");
+    browserPlaceholder->setAlignment(Qt::AlignCenter);
     m_stack->addWidget(browserPlaceholder);
     // Keep the optional cockpit unconstructed until the enabled entry is opened.
     auto *cockpitPlaceholder = new QWidget;
@@ -474,6 +687,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_remoteDesktopWidget = new RemoteDesktopWidget;
     m_remoteDesktopWidget->setAccessMonitor(m_remoteAccess);
     connect(m_remoteDesktopWidget, &RemoteDesktopWidget::installProviderRequested, this, &MainWindow::onManagePackages);
+    connect(m_remoteDesktopWidget, &RemoteDesktopWidget::codecTipChanged, m_notifications, &NotificationBell::setDesktopCodecTip);
+    connect(m_notifications, &NotificationBell::desktopCodecInstallRequested, m_remoteDesktopWidget, &RemoteDesktopWidget::installRecommendedCodec);
+    connect(m_notifications, &NotificationBell::desktopCodecTipDismissed, m_remoteDesktopWidget, &RemoteDesktopWidget::dismissCodecTip);
     connect(m_remoteDesktopWidget, &RemoteDesktopWidget::providerSetupRequested, this, [this](const QString &workflow, const QString &surface, const QString &action) {
         launchSurfaceWorkflow(workflow, surface, action, {});
     });
@@ -490,10 +706,32 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         }
         context.dockpipeBinary = DockpipeChoices::preferredDockpipeBinary(context.workdir);
 
+        if (definition.kind == "blue-green" || definition.kind == "access-policy") {
+            if (m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked) {
+                statusBar()->showMessage(tr("Unlock remote access to continue."), 8000);
+                return;
+            }
+            if (definition.kind == "access-policy") {
+                m_environmentsPage->previewAccessPolicy(definition, [this] {
+                    return m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked;
+                });
+                return;
+            }
+            QString error;
+            context.dockpipeBinary = DockpipeChoices::operatorDockpipeBinary(&error);
+            if (context.dockpipeBinary.isEmpty()) {
+                statusBar()->showMessage(error, 8000);
+                return;
+            }
+            if (definition.kind == "blue-green")
+                m_connectionGroupApplyRuns.insert(context.id);
+        }
+
         m_environmentRuns.insert(context.id, definition.path);
         m_environmentsPage->setApplying(definition.path, true);
         if (!m_sessions.launch(context, ContextStore::logsDir(), options)) {
             m_environmentRuns.remove(context.id);
+            m_connectionGroupApplyRuns.remove(context.id);
             m_environmentsPage->setApplying(definition.path, false);
         }
     });
@@ -501,6 +739,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         const auto path = m_environmentRuns.take(id);
         if (!path.isEmpty())
             m_environmentsPage->setApplying(path, false);
+        if (m_connectionGroupApplyRuns.remove(id))
+            refreshConnectionGroups();
     };
     connect(&m_sessions, &SessionManager::sessionStopped, m_environmentsPage, finishEnvironmentRun);
     connect(&m_sessions, &SessionManager::sessionFailed, m_environmentsPage, finishEnvironmentRun);
@@ -551,13 +791,42 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     auto *workspace = new QVBoxLayout;
     workspace->setContentsMargins(0, 0, 0, 0);
     workspace->setSpacing(0);
+    m_compactNavigation = new QPushButton(tr("Navigate…"));
+    m_compactNavigation->setObjectName(QStringLiteral("compactWorkspaceNavigation"));
+    m_compactNavigation->setMinimumSize(dockpipe::ui::touchTarget, dockpipe::ui::touchTarget);
+    m_compactNavigation->setStyleSheet(QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    auto *compactMenu = new QMenu(m_compactNavigation);
+    compactMenu->setStyleSheet(QStringLiteral("QMenu::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    connect(compactMenu, &QMenu::aboutToShow, this, [this, compactMenu] {
+        compactMenu->clear();
+        for (int row = 0; row < m_navigation->count(); ++row) {
+            const auto *item = m_navigation->item(row);
+            if (item->isHidden() || !(item->flags() & Qt::ItemIsEnabled))
+                continue;
+
+            QString name = item->text();
+            name.replace('&', "&&");
+            const int page = item->data(Qt::UserRole).toInt();
+            auto *action = compactMenu->addAction(name, this, [this, page] { selectPage(page); });
+            action->setCheckable(true);
+            action->setChecked(page == selectedPage());
+        }
+        compactMenu->addSeparator();
+        compactMenu->addAction(tr("Add dashboard…"), this, &MainWindow::createDashboard);
+        compactMenu->addAction(tr("Packages"), this, &MainWindow::onManagePackages);
+        compactMenu->addAction(tr("Settings"), this, &MainWindow::onOpenSettings);
+    });
+    m_compactNavigation->setMenu(compactMenu);
+    workspace->addWidget(m_compactNavigation, 0, Qt::AlignLeft);
     auto *workspaceBar = new QFrame;
     m_workspaceBar = workspaceBar;
     workspaceBar->setObjectName(QStringLiteral("workspaceBar"));
     auto *workspaceLayout = new QHBoxLayout(workspaceBar);
+    m_workspaceBarLayout = workspaceLayout;
     workspaceLayout->setContentsMargins(28, 12, 28, 12);
     workspaceLayout->setSpacing(12);
     auto *workspaceLabel = new QLabel(tr("WORKSPACE"));
+    m_workspaceBarLabel = workspaceLabel;
     workspaceLabel->setObjectName(QStringLiteral("eyebrow"));
     workspaceLayout->addWidget(workspaceLabel);
     m_workspaceButton = new QPushButton;
@@ -566,6 +835,36 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     auto *workspaceMenu = new QMenu(m_workspaceButton);
     connect(workspaceMenu, &QMenu::aboutToShow, this, [this, workspaceMenu]() {
         workspaceMenu->clear();
+        const auto target = m_workspaceMachineMenu->currentTarget();
+        if (!target.isEmpty()) {
+            if (m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked) {
+                workspaceMenu->addAction(tr("Unlock remote access…"), m_remoteAccess, &RemoteAccessMonitor::unlock);
+                return;
+            }
+
+            const auto roots = currentSharedMachineCatalog().value("roots").toArray();
+            for (const auto &value : roots) {
+                const auto root = value.toObject();
+                const QString id = root.value("id").toString();
+                if (id.isEmpty())
+                    continue;
+
+                const QString name = root.value("name").toString();
+                QString label = name.isEmpty() ? id : name;
+                label.replace('&', "&&");
+                auto *action = workspaceMenu->addAction(label);
+                action->setCheckable(true);
+                action->setChecked(id == m_workspaceMachineMenu->currentRoot());
+                connect(action, &QAction::triggered, this, [this, target, id]() { chooseWorkspaceMachine(target, id); });
+            }
+            if (workspaceMenu->actions().isEmpty())
+                workspaceMenu->addAction(tr("No shared folders available"))->setEnabled(false);
+
+            workspaceMenu->addSeparator();
+            workspaceMenu->addAction(tr("Refresh shared folders"), this, &MainWindow::refreshWorkspaceMachines);
+            return;
+        }
+
         workspaceMenu->addAction(tr("Open folder…"), this, &MainWindow::onFileOpenProject);
         if (!m_settings.recentProjectFolders.isEmpty())
             workspaceMenu->addSeparator();
@@ -597,8 +896,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
             }
             ensureCockpit();
         }
-        if (page == browserPageIndex)
-            ensureBrowser();
+        if (page == browserPageIndex && !m_browserWidget) {
+            QTimer::singleShot(0, this, [this] {
+                if (selectedPage() == browserPageIndex)
+                    ensureBrowser();
+            });
+        }
         if (page == terminalPageIndex)
             ensureTerminal();
         if (!m_stack->widget(page)->property("dashboardId").toString().isEmpty())
@@ -656,9 +959,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         if (item->data(Qt::UserRole).toInt() == 2)
             m_notifications->machinesEntered();
     });
-    connect(m_remoteWidget, &RemoteWidget::installProviderRequested, this, [this]() {
+    connect(m_remoteWidget, &RemoteWidget::installProviderRequested, this, [this](const QString &capability) {
         PackageManagerDialog dialog(m_settings.projectFolder, this);
-        dialog.showRemoteProviders();
+        dialog.showRemoteProviders(capability);
         connect(&dialog, &PackageManagerDialog::packageInstalled, &dialog, [this, &dialog](const QString &name) {
             m_remoteWidget->selectResolver(name);
             QTimer::singleShot(0, &dialog, &QDialog::accept);
@@ -667,6 +970,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         startWorkflowCatalogDiscovery();
     });
     connect(m_remoteWidget, &RemoteWidget::pairedMachinesChanged, this, [this](const QJsonArray &machines) {
+        m_pairedMachineRecords = machines;
         m_pairedMachines.clear();
         for (const auto &machine : machines)
             m_pairedMachines.append(machine.toObject().value("node").toString());
@@ -676,8 +980,23 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         m_remoteDesktopWidget->setPairedMachines(machines);
         if (m_dashboardFactory)
             m_dashboardFactory->refreshRemoteDesktopMetadata();
-        m_executionExplorer->setNodes(m_pairedMachines);
-        m_dockerWidget->setNodes(m_pairedMachines);
+        QStringList systemNodes;
+        QStringList containerNodes;
+        for (const auto &entry : machines) {
+            const auto machine = entry.toObject();
+            const auto node = machine.value("node").toString();
+            const auto access = machine.value("access").toObject();
+            if (node.isEmpty())
+                continue;
+            if (!machine.contains("access") || access.value("monitoring_system").toBool())
+                systemNodes.append(node);
+            if (!machine.contains("access") || access.value("monitoring_containers").toBool())
+                containerNodes.append(node);
+        }
+        systemNodes.sort();
+        containerNodes.sort();
+        m_executionExplorer->setNodes(systemNodes);
+        m_dockerWidget->setNodes(containerNodes);
         updateWorkspaceMachineAccess();
         updateWorkspaceMachineLabels();
     });
@@ -688,6 +1007,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     });
 
     setCentralWidget(central);
+    updateWorkspaceLayout(false);
 
     m_browserLinks = new BrowserLinkRouter(this);
     connect(m_browserLinks, &BrowserLinkRouter::openInDockPipe, this, [this](const QUrl &url) {
@@ -878,11 +1198,16 @@ void MainWindow::setupMenuBar()
         if (dialog.exec() == QDialog::Accepted && saveSettings(dialog.updatedSettings()))
             offerLanguageRestart();
         m_remoteAccess->refresh();
+        m_remoteWidget->refresh();
     });
     QMenu *file = menuBar()->addMenu(tr("File"));
     file->addAction(tr("Open project folder…"), this, &MainWindow::onFileOpenProject, QKeySequence::Open);
     file->addAction(tr("Refresh app list"), this, &MainWindow::onRefreshAppList, QKeySequence::Refresh);
     file->addSeparator();
+    auto *launcherLock = new LauncherLock(this);
+    auto *lockAction = file->addAction(tr("Lock Dockpipe"));
+    lockAction->setObjectName(QStringLiteral("lockLauncher"));
+    connect(lockAction, &QAction::triggered, launcherLock, &LauncherLock::lock);
     file->addAction(tr("Quit"), this, &MainWindow::quitLauncher, QKeySequence::Quit);
 
     QMenu *view = menuBar()->addMenu(tr("View"));
@@ -1058,6 +1383,7 @@ void MainWindow::onOpenSettings()
     SettingsDialog dialog(m_settings, this);
     const int result = dialog.exec();
     m_remoteAccess->refresh();
+    m_remoteWidget->refresh();
     if (result != QDialog::Accepted)
         return;
     if (saveSettings(dialog.updatedSettings()))
@@ -1153,6 +1479,33 @@ void MainWindow::confirmQuitAsync(std::function<void(bool)> completion)
         gitFinished(true);
 }
 
+void MainWindow::resizeEvent(QResizeEvent *event)
+{
+    QMainWindow::resizeEvent(event);
+    const bool dashboardFullscreen = isFullScreen() && m_stack && qobject_cast<DashboardPage *>(m_stack->currentWidget());
+    updateWorkspaceLayout(dashboardFullscreen);
+}
+
+void MainWindow::updateWorkspaceLayout(bool dashboardFullscreen)
+{
+    if (!m_navigationRail || !m_compactNavigation || !m_workspaceBarLayout)
+        return;
+
+    const int logicalWidth = centralWidget() ? centralWidget()->width() : width();
+    const auto presentation = dockpipe::ui::widthClass(logicalWidth);
+    const bool narrow = presentation != dockpipe::ui::WidthClass::Expanded;
+    const bool compact = presentation == dockpipe::ui::WidthClass::Compact;
+    m_navigationRail->setVisible(!dashboardFullscreen && !narrow && m_settings.sidebarVisible);
+    m_compactNavigation->setVisible(!dashboardFullscreen && narrow);
+    m_workspaceBarLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    m_workspaceBarLayout->setContentsMargins(compact ? 12 : 28, compact ? 8 : 12, compact ? 12 : 28, compact ? 8 : 12);
+    m_workspaceBarLayout->setSpacing(compact ? 6 : 12);
+    m_workspaceBarLabel->setVisible(!compact);
+    m_workspacePath->setVisible(!compact);
+    m_workspaceButton->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+    updateWorkflowLayout(compact);
+}
+
 void MainWindow::ensureBrowser()
 {
     if (m_browserWidget)
@@ -1174,6 +1527,8 @@ void MainWindow::ensureBrowser()
     QWidget *placeholder = m_stack->widget(browserPageIndex);
     m_stack->removeWidget(placeholder);
     m_stack->insertWidget(browserPageIndex, m_browserWidget);
+    if (selectedPage() == browserPageIndex)
+        m_stack->setCurrentWidget(m_browserWidget);
     delete placeholder;
 }
 
@@ -2192,12 +2547,17 @@ void MainWindow::onLaunch()
 
 bool MainWindow::launchWorkflow(const Context &display)
 {
+    const auto group = m_workspaceMachineMenu->currentGroup();
+    if (!group.isEmpty())
+        return launchConnectionGroup(display, group);
+
     return launchWorkflow(display, m_workspaceMachineMenu->currentTarget(), m_workspaceMachineMenu->currentRoot());
 }
 
-bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &target, const QString &root)
+bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &target, const QString &root,
+                                const QString &group, const QString &groupMember)
 {
-    if (!target.isEmpty()) {
+    if (!target.isEmpty() && group.isEmpty()) {
         bool available = false;
         for (const auto &value : m_workspaceMachineMenu->catalog()) {
             const auto catalog = value.toObject();
@@ -2241,6 +2601,7 @@ bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &targe
         }
         RemoteRunDialog dialog(remoteContext, node, this);
         dialog.setCapturedTarget(target, root);
+        dialog.setConnectionGroup(group, groupMember);
         connect(&dialog, &RemoteRunDialog::remoteJobSubmitted, this,
             [this](const QString &job, const QString &title) {
                 if (!m_remoteWorkflows->track(job, title))

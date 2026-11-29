@@ -10,15 +10,25 @@
 #include <QTimer>
 #include <QWidget>
 
+#include <functional>
+
 class QLabel;
+class QBoxLayout;
+class QGridLayout;
 class QPushButton;
 class QStackedWidget;
+class QTabBar;
 class QTreeWidget;
+class QAction;
 class QProcess;
+namespace dockpipe::ui { class ResponsivePanes; }
+
 class EnvironmentsPage final : public QWidget {
     Q_OBJECT
 
 public:
+    enum class NetworkSignIn { Hidden, Ready, Busy, SignedIn, Unavailable };
+
     explicit EnvironmentsPage(QWidget *parent = nullptr);
 
     void setWorkspace(const QString &workdir);
@@ -27,12 +37,17 @@ public:
     QMap<QString, QString> runningContainerTargets() const;
     void setVmObservations(const QHash<QString, QString> &states, qint64 observedAt);
     void setApplying(const QString &path, bool applying);
+    void previewAccessPolicy(const EnvironmentDefinition &definition, std::function<bool()> accessUnlocked);
     void showInventory();
     void setMachineCapabilities(const QJsonArray &catalog);
     void setVirtualMachineControls(QWidget *controls);
     void showVirtualMachineControls();
     bool virtualMachineControlsActive() const;
     void setMachineInventory(const QVector<ResourceNode> &nodes, const QVector<ResourceEdge> &edges);
+    void setPairedMachines(const QJsonArray &machines);
+    void setNetworkContext(const QString &managedEndpoint, const QString &joinedEndpoint, bool known,
+                           const QString &scopedEndpoint = {}, bool localBroker = false);
+    void setNetworkSignIn(NetworkSignIn state, const QString &account = {});
     void setVirtualMachineInventory(const QJsonArray &resources);
 
 signals:
@@ -41,10 +56,22 @@ signals:
     void resourceControlsRequested(const QString &kind, const QString &id, const QString &workdir);
     void runtimeInventoryRequested();
     void machineRefreshRequested();
-    void addRemoteMachineRequested();
+    void blueGreenTargetsRequested();
+    void connectNetworkRequested();
+    void networkSignInRequested();
+    void connectHostedNetworkRequested();
+    void createNetworkRequested();
+    void networkSettingsRequested();
+    void networkEnrollmentRequested();
+    void brokerBackupRequested();
+    void remoteVmHostDesktopRequested();
     void containerTargetsChanged();
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
+    void updateInventoryLayout(bool compact);
     void refresh();
     void addEnvironment();
     void createVmDefinition();
@@ -53,6 +80,13 @@ private:
     QWidget *buildInspector(bool canvas);
     void includeFiles();
     void editDefinition();
+    void createAccessMatrix();
+    void editActiveAccessMatrix();
+    void editAccessMatrix();
+    void openAccessMatrix(const QString &path, const QString &digest, const QJsonObject &policy);
+    void runAccessPolicyCommand(const QStringList &arguments,
+                                std::function<void(const QByteArray &, const QString &)> completed,
+                                int timeoutMs = 10000, const QString &command = QStringLiteral("environment"));
     void showDefinitions(const QVector<EnvironmentDefinition> &definitions);
     void renderDefinitions();
     void selectDefinition(const QString &path);
@@ -73,12 +107,14 @@ private:
     QVector<ResourceNode> m_externalNodes;
     QJsonArray m_virtualMachineInventory;
     QJsonArray m_machineCapabilities;
+    QJsonArray m_pairedMachines;
     QSet<QString> m_applying;
     QHash<QString, QString> m_vmStates;
     QTimer m_vmExpiry;
     QTimer m_inventoryRefresh;
     qint64 m_vmObservedAt = 0;
     QString m_selectedPath;
+    QString m_savedPolicyPath;
     QString m_workdir;
     QStringList m_files;
     bool m_active = false;
@@ -87,6 +123,18 @@ private:
     QWidget *m_inventory = nullptr;
     QWidget *m_virtualMachineControls = nullptr;
     QStackedWidget *m_views = nullptr;
+    QGridLayout *m_toolbar = nullptr;
+    QTabBar *m_viewTabs = nullptr;
+    QPushButton *m_refreshButton = nullptr;
+    QPushButton *m_addButton = nullptr;
+    QPushButton *m_groupsButton = nullptr;
+    QPushButton *m_networkButton = nullptr;
+    QAction *m_currentNetwork = nullptr;
+    QAction *m_workNetwork = nullptr;
+    QAction *m_networkSignIn = nullptr;
+    QAction *m_enrollmentAction = nullptr;
+    QAction *m_brokerBackup = nullptr;
+    dockpipe::ui::ResponsivePanes *m_listPanes = nullptr;
     ResourceCanvas *m_canvas = nullptr;
     QTreeWidget *m_list = nullptr;
     QLabel *m_canvasDetails = nullptr;
@@ -94,8 +142,12 @@ private:
     QLabel *m_status = nullptr;
     QVector<QLabel *> m_inspectorTitles;
     QProcess *m_generation = nullptr;
+    QProcess *m_accessMatrixCommand = nullptr;
     QVector<QPushButton *> m_edit;
+    QVector<QPushButton *> m_editAccessMatrix;
     QVector<QPushButton *> m_apply;
     QPushButton *m_back = nullptr;
     QVector<QPushButton *> m_resourceControls;
+    QBoxLayout *m_canvasActions = nullptr;
+    bool m_compact = false;
 };

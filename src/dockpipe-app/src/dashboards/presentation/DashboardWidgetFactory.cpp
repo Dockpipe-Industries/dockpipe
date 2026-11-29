@@ -135,14 +135,16 @@ QWidget *DashboardWidgetFactory::wrap(const QString &kind, const QString &pageKe
         machine->setCurrent(machineTarget(), m_sharedRoot);
         machine->setWidgetMode(true, m_followMain);
         footer->addWidget(machine);
-        connect(machine, &WorkspaceMachineMenu::contextRequested, widget,
-            [this, widget](const QJsonObject &target, const QString &root) {
+        const auto chooseMachine = [this, widget](const QJsonObject &target, const QString &root, const QString &group) {
             QString error;
             const QJsonObject context{{"mode", target.isEmpty() ? "local" : "remote"},
-                {"target", target}, {"rootId", root}};
+                {"target", target}, {"rootId", root}, {"group", group}};
             if (!setWidgetMachineContext(widget, context, &error))
                 QMessageBox::information(widget, tr("Machine"), error);
-        });
+        };
+        connect(machine, &WorkspaceMachineMenu::contextRequested, widget,
+            [chooseMachine](const QJsonObject &target, const QString &root) { chooseMachine(target, root, {}); });
+        connect(machine, &WorkspaceMachineMenu::groupContextRequested, widget, chooseMachine);
         connect(machine, &WorkspaceMachineMenu::followMainRequested, widget, [this, widget] {
             QString error;
             if (!setWidgetMachineContext(widget, {{"mode", "follow"}}, &error))

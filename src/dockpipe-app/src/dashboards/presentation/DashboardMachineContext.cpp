@@ -185,7 +185,7 @@ void DashboardWidgetFactory::updateMachineMenus()
         for (auto *menu : widget->findChildren<WorkspaceMachineMenu *>()) {
             menu->setCatalog(m_machineCatalog);
             menu->setAccessUnlocked(true);
-            menu->setCurrent(machineTarget(), m_sharedRoot);
+            menu->setCurrent(machineTarget(), m_sharedRoot, m_selectedGroup);
             menu->setWidgetMode(true, m_followMain);
         }
     }
@@ -205,6 +205,8 @@ QJsonObject DashboardWidgetFactory::widgetMachineContext(QWidget *widget) const
         if (!factory->m_sharedMachine.isEmpty()) {
             context.insert("target", factory->machineTarget());
             context.insert("rootId", factory->m_sharedRoot);
+            if (!factory->m_selectedGroup.isEmpty())
+                context.insert("group", factory->m_selectedGroup);
         }
         return context;
     }
@@ -254,6 +256,7 @@ bool DashboardWidgetFactory::setWidgetMachineContext(QWidget *widget, const QJso
     if (!factory->setSharedMachineContext(selected, root, error))
         return false;
     factory->m_followMain = mode == "follow";
+    factory->m_selectedGroup = mode == "remote" ? context.value("group").toString() : QString();
     if (factory->m_upstream) {
         auto *upstream = factory->m_upstream.data();
         if (!upstream->hasVisibleKind({"git"}))

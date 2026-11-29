@@ -14,6 +14,7 @@
 #include "DashboardFilesWidget.h"
 #include <QDir>
 #include "DashboardWorkspace.h"
+#include "ResponsiveWidth.h"
 #include "DesktopWindowWidget.h"
 #include "DashboardRepositoryPanel.h"
 #include "DashboardFilePreview.h"
@@ -29,6 +30,7 @@
 
 #include <QApplication>
 #include <QButtonGroup>
+#include <QComboBox>
 #include <QDateTime>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -39,6 +41,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPushButton>
+#include <QSignalBlocker>
 #include <QTimer>
 #include <QStyle>
 #include <QStyleOption>
@@ -55,6 +58,7 @@ DashboardPage::DashboardPage(const DashboardDefinition &definition, DashboardWid
     setObjectName("dashboardPage");
     setProperty("dashboardId", definition.id);
     auto *layout = new QVBoxLayout(this);
+    layout->setSizeConstraint(QLayout::SetNoConstraint);
     layout->setContentsMargins(16, 12, 16, 12);
     layout->setSpacing(10);
     m_toolbar = new QFrame;
@@ -118,6 +122,27 @@ DashboardPage::DashboardPage(const DashboardDefinition &definition, DashboardWid
     m_fullscreenButton->setToolTip(tr("Toggle fullscreen · F11"));
     connect(m_fullscreenButton, &QPushButton::clicked, this, &DashboardPage::fullscreenRequested);
     toolbar->insertWidget(toolbar->indexOf(m_clock), m_fullscreenButton);
+    m_compactActions = new QPushButton(tr("Dashboard actions"));
+    m_compactActions->setObjectName("compactDashboardActions");
+    m_compactActions->setStyleSheet(QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    auto *compactActions = new QMenu(m_compactActions);
+    compactActions->setStyleSheet(QStringLiteral("QMenu::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    connect(compactActions, &QMenu::aboutToShow, this, [this, compactActions, add] {
+        compactActions->clear();
+        compactActions->addAction(tr("Add widget…"), add, &QPushButton::click);
+        compactActions->addAction(tr("Open app…"), this, &DashboardPage::chooseApp);
+        if (m_tilingEnabled) {
+            const bool tiled = environment() == "tiling";
+            compactActions->addAction(tiled ? tr("Switch to canvas") : tr("Switch to tiling"), this, [this, tiled] {
+                setEnvironment(tiled ? QStringLiteral("canvas") : QStringLiteral("tiling"));
+            });
+        }
+        compactActions->addAction(tr("Dashboard settings…"), this, &DashboardPage::showSettings);
+        compactActions->addAction(m_fullscreen ? tr("Exit fullscreen") : tr("Full screen"), this, &DashboardPage::fullscreenRequested);
+    });
+    m_compactActions->setMenu(compactActions);
+    toolbar->addWidget(m_compactActions);
+    m_compactActions->hide();
     layout->addWidget(m_toolbar);
     m_projectButton = new QPushButton;
     m_projectButton->setObjectName("dashboardCanvasProject");
@@ -127,7 +152,8 @@ DashboardPage::DashboardPage(const DashboardDefinition &definition, DashboardWid
         m_projectButton->setProperty("projectCaption", name);
         m_projectButton->setProperty("projectShortCaption", path.isEmpty() ? tr("Choose project") : QFileInfo(path).fileName());
         const QString caption = m_fullscreen ? m_projectButton->property("projectShortCaption").toString() : name;
-        m_projectButton->setText(m_projectButton->fontMetrics().elidedText(caption, Qt::ElideMiddle, m_fullscreen ? 170 : 420));
+        const int maxWidth = m_compactWidth ? qMax(60, width() - 64) : (m_fullscreen ? 170 : 420);
+        m_projectButton->setText(m_projectButton->fontMetrics().elidedText(caption, Qt::ElideMiddle, maxWidth));
         m_projectButton->setToolTip(path.isEmpty() ? tr("Choose the project used by DockPipe tools") : QDir::toNativeSeparators(path));
     };
     updateProject(m_factory->workdir());
@@ -161,8 +187,20 @@ DashboardPage::DashboardPage(const DashboardDefinition &definition, DashboardWid
     m_backgroundStatus->setWordWrap(true);
     m_backgroundStatus->hide();
     layout->addWidget(m_backgroundStatus);
+    m_compactPanels = new QComboBox;
+    m_compactPanels->setObjectName("compactDashboardPanels");
+    m_compactPanels->setAccessibleName(tr("Dashboard widget"));
+    m_compactPanels->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_compactPanels->setMinimumContentsLength(10);
+    m_compactPanels->setStyleSheet(QStringLiteral("QComboBox { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    m_compactPanels->hide();
+    connect(m_compactPanels, &QComboBox::currentIndexChanged, this, [this] {
+        showCompactPanel(m_compactPanels->currentData().toString());
+    });
+    layout->addWidget(m_compactPanels);
     m_environments = new QStackedWidget(this);
     m_environments->setObjectName("dashboardEnvironments");
+    m_environments->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_canvasWorkspace = new DashboardWorkspace(definition.id + "/canvas", m_environments);
     m_tilingWorkspace = new DashboardWorkspace(definition.id + "/tiling", m_environments);
     m_canvasWorkspace->setObjectName("dashboardCanvasWorkspace");
@@ -750,6 +788,70 @@ void DashboardPage::refreshDock()
     m_dock->setDesktopAppsEnabled(true);
     m_dock->setPanels(panels);
     m_dock->positionOverlay();
+    const QSignalBlocker block(m_compactPanels);
+    QString selected = m_compactPanels->currentData().toString();
+    if (selected.isEmpty())
+        selected = m_workspace->expandedPanel();
+
+    m_compactPanels->clear();
+    for (const auto &item : panels)
+        m_compactPanels->addItem(item.icon, item.title, item.id);
+
+    m_compactPanels->setCurrentIndex(qMax(0, m_compactPanels->findData(selected)));
+    m_compactPanels->setVisible(m_compactWidth && !panels.isEmpty());
+    showCompactPanel(m_compactPanels->currentData().toString());
+}
+
+void DashboardPage::showCompactPanel(const QString &id)
+{
+    if (!m_compactWidth || id.isEmpty() || m_workspace->expandedPanel() == id)
+        return;
+
+    const QString expanded = m_workspace->expandedPanel();
+    if (!expanded.isEmpty())
+        m_workspace->togglePanelExpanded(expanded);
+
+    auto *frame = m_workspace->findChild<QWidget *>("dashboardPanel_" + id);
+    if (frame && frame->isHidden())
+        m_workspace->activatePanel(id);
+
+    if (m_workspace->togglePanelExpanded(id))
+        m_compactExpandedPanel = id;
+}
+
+void DashboardPage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const bool compact = dockpipe::ui::widthClass(width()) == dockpipe::ui::WidthClass::Compact;
+    if (m_compactWidth == compact || !m_compactPanels)
+        return;
+
+    m_compactWidth = compact;
+    if (!compact && !m_compactExpandedPanel.isEmpty()) {
+        if (m_workspace->expandedPanel() == m_compactExpandedPanel)
+            m_workspace->togglePanelExpanded(m_compactExpandedPanel);
+        m_compactExpandedPanel.clear();
+    }
+    updateCompactDashboard();
+    if (!m_compactWidth && !m_definition.options.autoHideDock)
+        m_dock->show();
+    refreshDock();
+}
+
+void DashboardPage::updateCompactDashboard()
+{
+    m_compactActions->setVisible(m_compactWidth);
+    findChild<QFrame *>("dashboardModeSwitch")->setVisible(!m_compactWidth);
+    findChild<QPushButton *>("dashboardAddWidget")->setVisible(!m_compactWidth && environment() == "canvas");
+    findChild<QPushButton *>("dashboardSettingsButton")->setVisible(!m_compactWidth);
+    m_fullscreenButton->setVisible(!m_compactWidth);
+    m_clock->setVisible(!m_compactWidth && m_fullscreen);
+    m_hint->setVisible(!m_compactWidth && !m_fullscreen && environment() == "canvas");
+    if (m_compactWidth)
+        m_dock->hide();
+    const QString caption = m_projectButton->property(m_fullscreen ? "projectShortCaption" : "projectCaption").toString();
+    const int maxWidth = m_compactWidth ? qMax(60, width() - 64) : (m_fullscreen ? 170 : 420);
+    m_projectButton->setText(m_projectButton->fontMetrics().elidedText(caption, Qt::ElideMiddle, maxWidth));
 }
 
 void DashboardPage::chooseApp()
@@ -898,6 +1000,7 @@ void DashboardPage::setFullscreen(bool fullscreen)
     m_hint->setVisible(!fullscreen && environment() == "canvas");
     m_fullscreenButton->setText(fullscreen ? QString() : tr("Full screen"));
     m_fullscreenButton->setAccessibleName(fullscreen ? tr("Exit fullscreen") : tr("Full screen"));
+    updateCompactDashboard();
     auto *add = findChild<QPushButton *>("dashboardAddWidget");
     add->setText(fullscreen ? QString() : tr("+ Add widget"));
     add->setIcon(fullscreen ? CanvasIcons::icon(CanvasIcons::Symbol::Add) : QIcon());
@@ -1027,6 +1130,11 @@ void DashboardPage::setEnvironment(const QString &mode)
         return;
     }
     const bool changed = environment() != mode;
+    if (changed && !m_compactExpandedPanel.isEmpty()) {
+        if (m_workspace->expandedPanel() == m_compactExpandedPanel)
+            m_workspace->togglePanelExpanded(m_compactExpandedPanel);
+        m_compactExpandedPanel.clear();
+    }
     m_workspace = workspaceFor(mode);
     m_environments->setCurrentWidget(m_workspace);
     m_canvas->setChecked(mode == "canvas");
@@ -1044,6 +1152,7 @@ void DashboardPage::setEnvironment(const QString &mode)
         layout()->setContentsMargins(compact ? 0 : 16, compact ? 0 : 12, compact ? 0 : 16, bottomMargin);
     }
     layout()->setSpacing(compact ? 0 : 10);
+    updateCompactDashboard();
     refreshDock();
     if (changed && !m_loading) {
         scheduleSave();

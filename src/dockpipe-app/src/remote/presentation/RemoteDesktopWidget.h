@@ -16,6 +16,7 @@ class QLabel;
 class QPushButton;
 class QTimer;
 class QDialog;
+class QGridLayout;
 class RemoteAccessMonitor;
 class PackageDisplayWidget;
 
@@ -29,19 +30,24 @@ public:
     void setResolvers(const QVector<ResolverMeta> &resolvers);
     void setAccessMonitor(RemoteAccessMonitor *monitor);
     void setPairedMachines(const QJsonArray &machines);
+    void setConnectionGroups(const QJsonArray &groups);
     void setCompactPresentation(bool enabled);
 
 public slots:
     void refresh();
     void disconnectDesktop();
+    void installRecommendedCodec(const QString &codecId);
+    void dismissCodecTip(const QString &codecId);
 
 signals:
     void installProviderRequested();
     void providerSetupRequested(const QString &workflowId, const QString &surfaceId, const QString &actionId);
+    void codecTipChanged(const QString &codecId, const QString &title, const QString &reason);
 
 protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     void query(const QString &command, quint64 generation, std::function<void(const QJsonDocument &)> completion);
@@ -60,6 +66,10 @@ private:
     void enterFullscreen();
     void exitFullscreen();
     void refreshDecoderStatus();
+    void updateCodecTip();
+    QJsonObject codecOptionsFor(const QJsonObject &catalog) const;
+    QString codecInstallWorkflow(const QJsonObject &catalog, const QString &codecId) const;
+    void updateResponsiveLayout();
 
     QComboBox *m_machine;
     QComboBox *m_mode;
@@ -81,6 +91,7 @@ private:
     QPointer<RemoteAccessMonitor> m_access;
     QVector<ResolverMeta> m_resolvers;
     QJsonArray m_paired;
+    QJsonArray m_connectionGroups;
     QJsonArray m_catalogs;
     QString m_cli;
     QString m_stateDirectory;
@@ -93,7 +104,15 @@ private:
     QJsonObject m_captureOptions;
     QJsonObject m_presentationOptions;
     QString m_decoderMode;
+    QJsonObject m_codecCatalog;
+    QJsonObject m_codecOptions;
+    QString m_displayPackageRoot;
+    QString m_codecPackageRoot;
     QPointer<QDialog> m_fullscreenWindow;
     bool m_compactPresentation = false;
+    bool m_narrowLayout = false;
+    QGridLayout *m_connectionControls;
+    QGridLayout *m_preferenceControls;
+    QGridLayout *m_providerControls;
     RemoteCommand m_command;
 };

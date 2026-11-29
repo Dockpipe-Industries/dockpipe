@@ -3,6 +3,8 @@
 #include <QAction>
 #include <QMenu>
 #include <QSet>
+#include <QStyleOptionToolButton>
+#include <QStylePainter>
 
 WorkspaceMachineMenu::WorkspaceMachineMenu(QWidget *parent) : QToolButton(parent)
 {
@@ -13,6 +15,18 @@ WorkspaceMachineMenu::WorkspaceMachineMenu(QWidget *parent) : QToolButton(parent
     setMenu(choices);
     connect(choices, &QMenu::aboutToShow, this, &WorkspaceMachineMenu::rebuildMenu);
     updateLabel();
+}
+
+void WorkspaceMachineMenu::paintEvent(QPaintEvent *)
+{
+    QStyleOptionToolButton option;
+    initStyleOption(&option);
+    const int textWidth = option.fontMetrics.horizontalAdvance(option.text);
+    const int available = width() - qMax(0, sizeHint().width() - textWidth);
+    option.text = option.fontMetrics.elidedText(option.text, Qt::ElideRight, available);
+
+    QStylePainter painter(this);
+    painter.drawComplexControl(QStyle::CC_ToolButton, option);
 }
 
 void WorkspaceMachineMenu::setNodeOnlyMode(bool enabled)
@@ -36,10 +50,16 @@ void WorkspaceMachineMenu::setPairedNodes(const QStringList &nodes)
     m_pairedNodes.removeDuplicates();
 }
 
-void WorkspaceMachineMenu::setCurrent(const QJsonObject &target, const QString &root)
+void WorkspaceMachineMenu::setConnectionGroups(const QJsonArray &groups)
+{
+    m_connectionGroups = groups;
+}
+
+void WorkspaceMachineMenu::setCurrent(const QJsonObject &target, const QString &root, const QString &group)
 {
     m_target = target;
     m_root = root;
+    m_group = group;
     updateLabel();
 }
 
@@ -86,7 +106,7 @@ void WorkspaceMachineMenu::updateLabel()
             }
         }
     }
-    QString label = m_target.value(QStringLiteral("node")).toString();
+    QString label = m_group.isEmpty() ? m_target.value(QStringLiteral("node")).toString() : m_group;
     if (!rootName.isEmpty())
         label += QStringLiteral(" · ") + rootName;
     if (!m_unlocked)
@@ -94,7 +114,77 @@ void WorkspaceMachineMenu::updateLabel()
     else if (!available)
         label += tr(" · Unavailable");
     setText(label);
-    setToolTip(tr("Shared machine selection. Dashboard widgets can choose their own machine."));
+    const auto help = m_group.isEmpty()
+        ? tr("Shared machine selection. Dashboard widgets can choose their own machine.")
+        : tr("Open workspace on %1").arg(m_target.value("node").toString());
+    setToolTip(label + QLatin1Char('\n') + help);
+}
+
+void WorkspaceMachineMenu::addConnectionGroupMenus()
+{
+    for (const auto &item : m_connectionGroups) {
+        const auto group = item.toObject();
+        const auto name = group.value("name").toString();
+        const auto online = group.value("online").toArray();
+        auto *choice = menu()->addMenu(QString(name).replace('&', "&&"));
+        for (const auto &entry : online) {
+            const auto target = entry.toObject();
+            if (m_nodeOnly) {
+                for (const auto &value : m_catalog) {
+                    const auto catalog = value.toObject();
+                    const auto candidate = catalog.value("target").toObject();
+                    if (!catalog.value("enabled").toBool()
+                        || candidate.value("node") != target.value("node")
+                        || candidate.value("fingerprint") != target.value("fingerprint")) {
+                        continue;
+                    }
+                    const auto label = online.size() == 1 ? name : target.value("node").toString();
+                    auto *action = choice->addAction(QString(label).replace('&', "&&"));
+                    action->setCheckable(true);
+                    action->setChecked(m_group == name && m_target == candidate);
+                    connect(action, &QAction::triggered, this, [this, candidate, name] {
+                        emit groupContextRequested(candidate, {}, name);
+                    });
+                    break;
+                }
+                continue;
+            }
+            auto *memberMenu = online.size() == 1 ? choice
+                : choice->addMenu(target.value("node").toString().replace('&', "&&"));
+            for (const auto &value : m_catalog) {
+                const auto catalog = value.toObject();
+                if (catalog.value("target").toObject() != target)
+                    continue;
+
+                const auto roots = catalog.value("roots").toArray();
+                for (const auto &entry : roots) {
+                    const auto root = entry.toObject();
+                    const auto id = root.value("id").toString();
+                    if (id.isEmpty())
+                        continue;
+
+                    auto *action = memberMenu->addAction(root.value("name").toString().replace('&', "&&"));
+                    action->setCheckable(true);
+                    action->setChecked(m_group == name && m_target == target && m_root == id);
+                    connect(action, &QAction::triggered, this, [this, target, id, name] {
+                        emit groupContextRequested(target, id, name);
+                    });
+                }
+                if (roots.isEmpty() && catalog.value("docker_read").toBool()) {
+                    auto *action = memberMenu->addAction(tr("Containers"));
+                    connect(action, &QAction::triggered, this, [this, target, name] {
+                        emit groupContextRequested(target, {}, name);
+                    });
+                }
+            }
+            if (memberMenu->isEmpty())
+                memberMenu->addAction(tr("No shared workspace available"))->setEnabled(false);
+        }
+        if (choice->isEmpty()) {
+            const auto reason = online.isEmpty() ? tr("No machines online") : tr("No available access");
+            choice->addAction(reason)->setEnabled(false);
+        }
+    }
 }
 
 void WorkspaceMachineMenu::rebuildMenu()
@@ -115,9 +205,10 @@ void WorkspaceMachineMenu::rebuildMenu()
     if (!m_unlocked) {
         auto *unlock = menu()->addAction(tr("Unlock remote access…"));
         connect(unlock, &QAction::triggered, this, &WorkspaceMachineMenu::unlockRequested);
-    } else if (m_catalog.isEmpty() && m_pairedNodes.isEmpty()) {
+    } else if (m_catalog.isEmpty() && m_pairedNodes.isEmpty() && m_connectionGroups.isEmpty()) {
         menu()->addAction(tr("No remote workspaces available"))->setEnabled(false);
     } else {
+        addConnectionGroupMenus();
         for (const auto &value : m_catalog) {
             const auto catalog = value.toObject();
             if (catalog.value("workflow_only").toBool())
