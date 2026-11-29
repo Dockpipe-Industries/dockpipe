@@ -1,11 +1,12 @@
 #pragma once
 
-#include <QDialog>
+#include "ResponsiveDialog.h"
 #include <QStringList>
 
 class QLineEdit;
+class QVBoxLayout;
 
-class PromptDialog : public QDialog {
+class PromptDialog : public dockpipe::ui::ResponsiveDialog {
     Q_OBJECT
 public:
     struct Spec {
@@ -32,6 +33,7 @@ public:
     QString response() const;
 
 private:
+    QVBoxLayout *m_contentLayout = nullptr;
     void buildChoiceUi();
     void buildInputUi();
     void buildConfirmUi();

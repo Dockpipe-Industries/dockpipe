@@ -16,6 +16,7 @@ class RemoteBrowserWidget final : public QWidget {
 public:
     explicit RemoteBrowserWidget(const QString &contextId, QWidget *parent = nullptr);
     ~RemoteBrowserWidget() override;
+    void setScopedAccess(bool scoped);
     void setMachineCatalog(const QJsonArray &catalog, bool unlocked);
     void setMachineContext(const QJsonObject &target, const QString &root = {});
     void navigate(const QUrl &url);
@@ -37,19 +38,25 @@ signals:
     void tabTearOutRequested(QWebEngineView *view, const QPoint &globalPosition);
     void activeViewChanged(QWebEngineView *view);
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     QString contextKey(const QJsonObject &target) const;
     void activateContext();
     void refreshNetworkCatalog();
     void updateMachineMenu();
+    void selectMachineContext(const QJsonObject &target, const QString &root, const QString &group);
     QString m_contextId;
     QJsonObject m_target;
     QString m_root;
+    QString m_group;
     QJsonArray m_catalog;
     QJsonArray m_networkCatalog;
     QJsonArray m_pairedCatalog;
     RemoteCommand *m_catalogCommand;
     bool m_unlocked = false;
+    bool m_scopedAccess = false;
     bool m_chromeVisible = true;
     bool m_canvasPresentation = false;
     bool m_canvasViewport = true;

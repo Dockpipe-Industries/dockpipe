@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{{SCRIPT_HASH}}'; style-src 'sha256-{{STYLE_HASH}}'; img-src https://avatars.githubusercontent.com https://user-images.githubusercontent.com https://private-user-images.githubusercontent.com; base-uri 'none'; form-action 'none'">
+  <title>Dockpipe · Review</title>
+  <style>{{STYLE}}</style>
+</head>
+<body>
+  <main>
+    <div id="load-status" class="load-status" role="status"></div>
+    <div id="review" hidden>
+      <header id="review-header" class="review-heading"></header>
+      <div class="tabs" role="group" aria-label="Review view">
+        <button data-view="overview" aria-pressed="true">Overview</button>
+        <button data-view="changes" aria-pressed="false">Changes <span id="change-count"></span></button>
+      </div>
+      <section id="overview" class="overview">
+        <div class="conversation">
+          <section id="description" class="markdown" aria-label="Description"></section>
+          <div class="activity-toolbar">
+            <h2>Activity</h2>
+            <select id="activity-author" aria-label="Filter activity by author"></select>
+          </div>
+          <div id="activity"></div>
+        </div>
+        <aside id="details" class="details" aria-label="Review details"></aside>
+      </section>
+      <section id="changes" class="changes" aria-label="Changes" hidden>
+        <nav class="files" aria-label="Changed files">
+          <h2>Files</h2>
+          <div id="file-list"></div>
+        </nav>
+        <section id="diff" class="diff" aria-label="File diff"></section>
+      </section>
+    </div>
+  </main>
+  <script>{{SCRIPT}}</script>
+</body>
+</html>

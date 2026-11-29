@@ -70,6 +70,11 @@ static int runDesktop(QApplication &app, bool startHome, bool allowSecond, bool 
 
     LauncherTranslations::initialize(app);
     MainWindow window;
+    if (allowSecond) {
+        const QString testLabel = qEnvironmentVariable("DOCKPIPE_TEST_WINDOW_LABEL").simplified().left(80);
+        if (!testLabel.isEmpty())
+            window.setWindowTitle(QCoreApplication::translate("Qualification", "Dockpipe test — %1").arg(testLabel));
+    }
     if (!allowSecond)
         singleGuard.setActivationTarget(&window);
     QObject::connect(&window, &MainWindow::restartRequested, &app, [&app, &restart]() {

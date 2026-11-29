@@ -4,6 +4,7 @@
 #include "ResourceLinkItem.h"
 #include "CanvasPanel.h"
 #include "CanvasIcons.h"
+#include "ResponsiveWidth.h"
 
 #include <QApplication>
 #include <QFrame>
@@ -15,18 +16,82 @@
 #include <QGraphicsPathItem>
 #include <QGraphicsScene>
 #include <QGraphicsSceneHoverEvent>
+#include <QGraphicsSceneMouseEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
 #include <QPushButton>
 #include <QScrollArea>
+#include <QScroller>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <cmath>
 #include <functional>
 
 namespace {
+constexpr int accessGroupRole = 7;
+constexpr int initialPositionRole = 8;
+
+class AccessGroupOutline final : public QGraphicsObject {
+public:
+    explicit AccessGroupOutline(const QString &name) : m_name(name)
+    {
+        setZValue(-2);
+        setCursor(Qt::PointingHandCursor);
+        setAcceptedMouseButtons(Qt::LeftButton);
+        setData(0, name);
+        setToolTip(name);
+    }
+
+    void setBounds(const QRectF &bounds)
+    {
+        if (m_bounds == bounds)
+            return;
+        prepareGeometryChange();
+        m_bounds = bounds;
+        update();
+    }
+
+    QRectF boundingRect() const override { return m_bounds.adjusted(-1, -1, 1, 1); }
+
+    QPainterPath shape() const override
+    {
+        QPainterPath path;
+        path.addRect(QRectF(m_bounds.topLeft(), QSizeF(m_bounds.width(), 38)));
+        return path;
+    }
+
+    std::function<void()> selected;
+
+protected:
+    void mousePressEvent(QGraphicsSceneMouseEvent *event) override
+    {
+        event->accept();
+        if (selected)
+            selected();
+    }
+
+    void paint(QPainter *painter, const QStyleOptionGraphicsItem *, QWidget *) override
+    {
+        const bool dark = scene()->views().first()->palette().color(QPalette::Base).lightness() < 128;
+        const QColor accent(dark ? "#ad9ade" : "#7153a7");
+        QColor fill = accent;
+        fill.setAlpha(22);
+        painter->setRenderHint(QPainter::Antialiasing);
+        painter->setPen(QPen(accent, 1.4));
+        painter->setBrush(fill);
+        painter->drawRoundedRect(m_bounds, 14, 14);
+        const auto label = m_bounds.adjusted(16, 6, -16, -m_bounds.height() + 33);
+        painter->drawText(label, Qt::AlignLeft | Qt::AlignVCenter,
+            painter->fontMetrics().elidedText(m_name, Qt::ElideRight, int(label.width())));
+    }
+
+private:
+    QString m_name;
+    QRectF m_bounds;
+};
+
 class ResourceCard final : public QGraphicsObject {
 public:
     explicit ResourceCard(const ResourceNode &node) : m_node(node)
@@ -38,6 +103,7 @@ public:
         setData(4, node.inactive);
         setData(5, static_cast<int>(node.status));
         setData(6, node.motionEligible);
+        setData(accessGroupRole, node.accessGroup);
         setData(1, node.title + " " + node.detail + " " + node.state);
         setToolTip(node.title + "\n" + node.detail + "\n" + node.state);
     }
@@ -46,6 +112,11 @@ public:
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override
     {
+        if (change == ItemPositionChange && !m_node.accessGroup.isEmpty() && data(initialPositionRole).isValid()) {
+            QPointF position = value.toPointF();
+            position.setX(data(initialPositionRole).toPointF().x());
+            return position;
+        }
         if (change == ItemPositionHasChanged && moved)
             moved();
         return QGraphicsObject::itemChange(change, value);
@@ -148,31 +219,30 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     headingLayout->addWidget(subtitle);
     m_controls = new QFrame(this);
     m_controls->setProperty("canvasOverlay", true);
-    auto *controls = new QHBoxLayout(m_controls);
-    controls->setContentsMargins(6, 6, 6, 6);
-    auto *search = new QLineEdit;
-    search->setPlaceholderText(tr("Find on canvas…"));
-    search->setMaximumWidth(180);
-    controls->addWidget(search);
-    connect(search, &QLineEdit::textChanged, this, &ResourceCanvas::setFilter);
-    auto *fit = new QPushButton;
-    fit->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Fit));
-    fit->setToolTip(tr("Fit graph"));
-    fit->setAccessibleName(tr("Fit graph"));
-    controls->addWidget(fit);
-    connect(fit, &QPushButton::clicked, this, &ResourceCanvas::fitGraph);
+    m_controlsLayout = new QGridLayout(m_controls);
+    m_controlsLayout->setContentsMargins(6, 6, 6, 6);
+    m_search = new QLineEdit;
+    m_search->setPlaceholderText(tr("Find on canvas…"));
+    connect(m_search, &QLineEdit::textChanged, this, &ResourceCanvas::setFilter);
+    m_fitButton = new QPushButton;
+    m_fitButton->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Fit));
+    m_fitButton->setToolTip(tr("Fit graph"));
+    m_fitButton->setAccessibleName(tr("Fit graph"));
+    connect(m_fitButton, &QPushButton::clicked, this, &ResourceCanvas::fitGraph);
     auto *inspect = new QPushButton(tr("Details & actions"));
     m_detailsButton = inspect;
     inspect->setObjectName(identity + "DetailsButton");
-    controls->addWidget(inspect);
     connect(inspect, &QPushButton::clicked, this, &ResourceCanvas::showDetails);
-    auto *reset = new QPushButton(tr("Reset layout"));
-    controls->addWidget(reset);
-    connect(reset, &QPushButton::clicked, this, [this]() {
+    m_resetButton = new QPushButton(tr("Reset layout"));
+    arrangeControls(false);
+    connect(m_resetButton, &QPushButton::clicked, this, [this]() {
         QMap<int, int> rows;
         for (auto *card : m_nodes) {
             const int column = card->data(2).toInt();
-            card->setPos(column * 380, rows[column]++ * 190);
+            if (m_accessGroups.isEmpty())
+                card->setPos(column * 380, rows[column]++ * 190);
+            else
+                card->setPos(card->data(initialPositionRole).toPointF());
         }
         m_details->resetPlacement();
         arrange();
@@ -192,20 +262,20 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     headerLayout->setContentsMargins(0, 0, 0, 0);
     m_detailsTitle = new QLabel(title + tr(" · Details & actions"));
     headerLayout->addWidget(m_detailsTitle, 1);
-    auto *close = new QPushButton;
-    close->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Close));
-    close->setAccessibleName(tr("Close details"));
-    headerLayout->addWidget(close);
-    connect(close, &QPushButton::clicked, m_details, &QWidget::hide);
+    m_closeDetails = new QPushButton;
+    m_closeDetails->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Close));
+    m_closeDetails->setAccessibleName(tr("Close details"));
+    headerLayout->addWidget(m_closeDetails);
+    connect(m_closeDetails, &QPushButton::clicked, m_details, &QWidget::hide);
     m_details->setDragHandle(header);
     panelLayout->addWidget(header);
     details->setObjectName("resourceDetailContent");
     if (scrollDetails) {
-        auto *scroll = new QScrollArea;
-        scroll->setWidgetResizable(true);
-        scroll->setFrameShape(QFrame::NoFrame);
-        scroll->setWidget(details);
-        panelLayout->addWidget(scroll, 1);
+        m_detailsScroll = new QScrollArea;
+        m_detailsScroll->setWidgetResizable(true);
+        m_detailsScroll->setFrameShape(QFrame::NoFrame);
+        m_detailsScroll->setWidget(details);
+        panelLayout->addWidget(m_detailsScroll, 1);
     } else {
         panelLayout->addWidget(details, 1);
     }
@@ -220,26 +290,79 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     });
 }
 
+void ResourceCanvas::setResponsiveControls(bool responsive)
+{
+    m_responsiveControls = responsive;
+    if (m_detailsScroll) {
+        if (responsive)
+            QScroller::grabGesture(m_detailsScroll->viewport(), QScroller::TouchGesture);
+        else
+            QScroller::ungrabGesture(m_detailsScroll->viewport());
+    }
+    arrange();
+}
+
+void ResourceCanvas::arrangeControls(bool compact)
+{
+    using dockpipe::ui::touchTarget;
+    const int minimumSize = compact ? touchTarget : 0;
+    const QString buttonStyle = compact
+        ? QStringLiteral("min-width: %1px; min-height: %1px;").arg(touchTarget) : QString();
+    m_search->setMaximumWidth(compact ? QWIDGETSIZE_MAX : 180);
+    m_search->setStyleSheet(compact ? QStringLiteral("min-height: %1px;").arg(touchTarget) : QString());
+    m_search->setMinimumHeight(minimumSize);
+    for (auto *button : {m_fitButton, m_detailsButton, m_resetButton}) {
+        button->setStyleSheet(buttonStyle);
+        button->setMinimumSize(minimumSize, minimumSize);
+    }
+    if (compact) {
+        m_controlsLayout->addWidget(m_search, 0, 0, 1, 3);
+        m_controlsLayout->addWidget(m_fitButton, 1, 0);
+        m_controlsLayout->addWidget(m_detailsButton, 1, 1);
+        m_controlsLayout->addWidget(m_resetButton, 1, 2);
+    } else {
+        m_controlsLayout->addWidget(m_search, 0, 0);
+        m_controlsLayout->addWidget(m_fitButton, 0, 1);
+        m_controlsLayout->addWidget(m_detailsButton, 0, 2);
+        m_controlsLayout->addWidget(m_resetButton, 0, 3);
+    }
+}
+
 void ResourceCanvas::setGraph(const QVector<ResourceNode> &nodes, const QVector<ResourceEdge> &edges, const QString &notice)
 {
     QJsonArray snapshotNodes;
     QJsonArray snapshotEdges;
     QMap<QString, QPointF> positions;
+    QMap<QString, QPointF> initialPositions;
+    QMap<QString, QString> previousGroups;
     QString selected;
     for (auto it = m_nodes.begin(); it != m_nodes.end(); ++it) {
         positions.insert(it.key(), it.value()->pos());
+        initialPositions.insert(it.key(), it.value()->data(initialPositionRole).toPointF());
+        previousGroups.insert(it.key(), it.value()->data(accessGroupRole).toString());
         if (it.value()->isSelected())
             selected = it.key();
     }
     bool topologyChanged = positions.size() != nodes.size();
     for (const auto &node : nodes)
-        topologyChanged = topologyChanged || !positions.contains(node.id);
+        topologyChanged = topologyChanged || !positions.contains(node.id) || previousGroups.value(node.id) != node.accessGroup;
     const QSignalBlocker blocker(m_view->scene());
     m_view->scene()->clear();
     m_nodes.clear();
+    m_accessGroups.clear();
     m_paths.clear();
     m_edges.clear();
     QMap<int, int> rows;
+    QMap<QString, int> groupColumns;
+    for (const auto &node : nodes) {
+        if (!node.accessGroup.isEmpty())
+            groupColumns.insert(node.accessGroup, 0);
+    }
+    int groupColumn = 0;
+    for (const auto &node : nodes)
+        groupColumn = qMax(groupColumn, node.column + 1);
+    for (auto &column : groupColumns)
+        column = groupColumn++;
     // Rendering is bounded; original inventory remains in Details & actions.
     constexpr int maximumNodes = 1024;
     constexpr int maximumEdges = 4096;
@@ -251,14 +374,34 @@ void ResourceCanvas::setGraph(const QVector<ResourceNode> &nodes, const QVector<
         auto *card = new ResourceCard(node);
         card->setData(2, node.column);
         m_view->scene()->addItem(card);
-        card->setPos(positions.value(node.id, QPointF(node.column * 380, rows[node.column]++ * 190)));
+        const int column = groupColumns.value(node.accessGroup, node.column);
+        const QPointF initialPosition(column * 380, rows[column]++ * 190);
+        card->setData(initialPositionRole, initialPosition);
+        const bool sameGroup = previousGroups.value(node.id) == node.accessGroup;
+        QPointF position = initialPosition;
+        if (sameGroup && positions.contains(node.id)) {
+            position = positions.value(node.id);
+            if (!node.accessGroup.isEmpty())
+                position += initialPosition - initialPositions.value(node.id);
+        }
+        card->setPos(position);
         card->setSelected(node.id == selected);
         card->moved = [this]() { updateEdges(); };
         m_nodes.insert(node.id, card);
-        snapshotNodes.append(QJsonObject{{"id", node.id}, {"kind", node.kind},
+        QJsonObject snapshotNode{{"id", node.id}, {"kind", node.kind},
             {"title", node.title.left(512)}, {"detail", node.detail.left(2048)},
             {"state", node.state.left(512)}, {"status", int(node.status)},
-            {"active", node.motionEligible && node.status == ResourceStatus::Running}});
+            {"active", node.motionEligible && node.status == ResourceStatus::Running}};
+        if (!node.accessGroup.isEmpty()) {
+            snapshotNode.insert("access_group", node.accessGroup);
+            if (!m_accessGroups.contains(node.accessGroup)) {
+                auto *outline = new AccessGroupOutline(node.accessGroup);
+                outline->selected = [this, name = node.accessGroup] { emit accessGroupSelected(name); };
+                m_view->scene()->addItem(outline);
+                m_accessGroups.insert(node.accessGroup, outline);
+            }
+        }
+        snapshotNodes.append(snapshotNode);
     }
     for (const auto &edge : edges) {
         if (m_edges.size() >= maximumEdges)
@@ -312,7 +455,28 @@ void ResourceCanvas::updateEdges()
         m_paths[i]->setPen(QPen(color, 1.6, edge.dependency ? Qt::SolidLine : Qt::DashLine));
         m_paths[i]->setPath(path);
     }
+    updateAccessGroups();
     m_view->scene()->setSceneRect(m_view->scene()->itemsBoundingRect().adjusted(-180, -160, 180, 160));
+}
+
+void ResourceCanvas::updateAccessGroups()
+{
+    if (m_accessGroups.isEmpty())
+        return;
+
+    QMap<QString, QRectF> bounds;
+    for (const auto *card : m_nodes) {
+        const auto group = card->data(accessGroupRole).toString();
+        if (!group.isEmpty() && card->isVisible())
+            bounds[group] = bounds.value(group).united(card->sceneBoundingRect());
+    }
+    for (auto it = m_accessGroups.cbegin(); it != m_accessGroups.cend(); ++it) {
+        auto *outline = static_cast<AccessGroupOutline *>(it.value());
+        const auto area = bounds.value(it.key());
+        outline->setVisible(!area.isEmpty());
+        if (!area.isEmpty())
+            outline->setBounds(area.adjusted(-18, -42, 18, 18));
+    }
 }
 
 QPushButton *ResourceCanvas::addFilterButton(const QString &key, const QString &label)
@@ -380,6 +544,7 @@ void ResourceCanvas::updateVisibility()
         m_paths[i]->setVisible(from->isVisible() && to->isVisible() && dependencyVisible);
         m_paths[i]->setOpacity(qMin(from->opacity(), to->opacity()));
     }
+    updateAccessGroups();
     updateAnimationState();
 }
 
@@ -540,10 +705,53 @@ void ResourceCanvas::hideEvent(QHideEvent *event)
 void ResourceCanvas::arrange()
 {
     m_view->setGeometry(rect());
+    const bool compact = m_responsiveControls && width() < dockpipe::ui::compactWidth;
+    if (compact != m_controlsCompact) {
+        m_controlsCompact = compact;
+        arrangeControls(compact);
+        const int minimumSize = compact ? dockpipe::ui::touchTarget : 0;
+        const QString buttonStyle = compact
+            ? QStringLiteral("min-height: %1px;").arg(minimumSize) : QString();
+        m_closeDetails->setStyleSheet(buttonStyle);
+        m_closeDetails->setMinimumSize(minimumSize, minimumSize);
+        m_detailsTitle->setWordWrap(compact);
+        m_details->setInteractionEnabled(!compact);
+        if (!compact && !m_compactDetails) {
+            m_details->setMinimumSize(0, 0);
+            m_details->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+        }
+        for (auto *button : m_filters->findChildren<QPushButton *>()) {
+            button->setStyleSheet(buttonStyle);
+            button->setMinimumHeight(minimumSize);
+        }
+        if (m_detailsScroll) {
+            m_detailsScroll->setHorizontalScrollBarPolicy(compact ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
+        }
+    }
     m_heading->adjustSize();
     m_heading->move(16, 16);
     m_filters->adjustSize();
     m_filters->move(qMax(16, width() - m_filters->width() - 16), 16);
+    if (compact) {
+        constexpr int inset = 12;
+        const int controlsWidth = qMax(0, width() - 2 * inset);
+        const int controlsHeight = m_controls->sizeHint().height();
+        const int controlsTop = height() - controlsHeight - inset;
+        const int headingWidth = qMin(controlsWidth, m_heading->width());
+        const int headingHeight = m_heading->layout()->totalHeightForWidth(headingWidth);
+        m_heading->setGeometry(inset, inset, headingWidth, qMax(m_heading->height(), headingHeight));
+        m_filters->setGeometry(inset, m_heading->geometry().bottom() + 5, controlsWidth, m_filters->sizeHint().height());
+        m_controls->setGeometry(inset, controlsTop, controlsWidth, controlsHeight);
+        m_notice->setGeometry(inset, controlsTop - 80, controlsWidth, 80);
+
+        const auto panel = rect().adjusted(inset, inset, -inset, -inset);
+        if (!panel.isEmpty()) {
+            m_details->setFixedSize(panel.size());
+            m_details->move(panel.topLeft());
+        }
+        return;
+    }
+
     m_controls->adjustSize();
     m_controls->move(qMax(16, width() - m_controls->width() - 16), height() - m_controls->height() - 16);
     m_notice->setGeometry(16, height() - 150, qMax(200, qMin(700, width() - 32)), 80);

@@ -16,6 +16,12 @@
 #include <QToolButton>
 #include <QWindow>
 
+#ifdef Q_OS_WIN
+#include <QAbstractNativeEventFilter>
+#include <QtMath>
+#include <qt_windows.h>
+#endif
+
 namespace {
 class WindowButton final : public QToolButton {
     Q_DECLARE_TR_FUNCTIONS(WindowButton)
@@ -78,7 +84,11 @@ private:
     QWidget *m_window;
 };
 
-class WindowChrome final : public QObject {
+class WindowChrome final : public QObject
+#ifdef Q_OS_WIN
+    , public QAbstractNativeEventFilter
+#endif
+{
 public:
     explicit WindowChrome(QWidget *window) : QObject(window), m_window(window)
     {
@@ -86,9 +96,63 @@ public:
         window->setWindowFlag(Qt::FramelessWindowHint);
         window->setMouseTracking(true);
         qApp->installEventFilter(this);
+#ifdef Q_OS_WIN
+        qApp->installNativeEventFilter(this);
+#endif
     }
 
 protected:
+#ifdef Q_OS_WIN
+    bool nativeEventFilter(const QByteArray &eventType, void *message, qintptr *result) override
+    {
+        if (eventType != "windows_generic_MSG")
+            return false;
+
+        const auto *event = static_cast<const MSG *>(message);
+        if (event->message != WM_SETCURSOR || LOWORD(event->lParam) != HTCLIENT
+            || HIWORD(event->lParam) != WM_MOUSEMOVE || !m_window->isVisible()
+            || QApplication::activePopupWidget() || QApplication::overrideCursor())
+            return false;
+
+        const auto handle = reinterpret_cast<HWND>(m_window->internalWinId());
+        if (!handle || !IsWindowEnabled(handle)
+            || (event->hwnd != handle && !IsChild(handle, event->hwnd)))
+            return false;
+
+        POINT position = event->pt;
+        if (!ScreenToClient(handle, &position))
+            return false;
+
+        const qreal scale = m_window->devicePixelRatioF();
+        const Qt::Edges edges = resizeEdges({qFloor(position.x / scale), qFloor(position.y / scale)});
+        if (!edges) {
+            if (m_resizeCursor && GetCursor() == m_resizeCursor)
+                SetCursor(m_previousCursor ? m_previousCursor : LoadCursor(nullptr, IDC_ARROW));
+            m_resizeCursor = nullptr;
+            m_previousCursor = nullptr;
+            return false;
+        }
+
+        const bool horizontal = edges.testFlag(Qt::LeftEdge) || edges.testFlag(Qt::RightEdge);
+        const bool vertical = edges.testFlag(Qt::TopEdge) || edges.testFlag(Qt::BottomEdge);
+        auto cursorId = horizontal ? IDC_SIZEWE : IDC_SIZENS;
+        if (horizontal && vertical)
+            cursorId = edges == (Qt::TopEdge | Qt::LeftEdge) || edges == (Qt::BottomEdge | Qt::RightEdge)
+                ? IDC_SIZENWSE : IDC_SIZENESW;
+
+        const auto cursor = LoadCursor(nullptr, cursorId);
+        if (!cursor)
+            return false;
+
+        const auto previous = SetCursor(cursor);
+        if (!m_resizeCursor || previous != m_resizeCursor)
+            m_previousCursor = previous;
+        m_resizeCursor = cursor;
+        *result = TRUE;
+        return true;
+    }
+#endif
+
     bool eventFilter(QObject *object, QEvent *event) override
     {
         if (m_dragging) {
@@ -278,17 +342,26 @@ private:
 
     Qt::Edges resizeEdges(const QPoint &point) const
     {
-        if (m_window->isMaximized() || m_window->minimumSize() == m_window->maximumSize())
+#ifdef Q_OS_WIN
+        if (m_window->windowFlags().testFlag(Qt::MSWindowsFixedSizeDialogHint))
             return {};
+#endif
+        if (m_window->isMaximized() || m_window->isFullScreen() || !m_window->rect().contains(point))
+            return {};
+
         Qt::Edges edges;
-        if (point.x() < 5)
-            edges |= Qt::LeftEdge;
-        if (point.x() >= m_window->width() - 5)
-            edges |= Qt::RightEdge;
-        if (point.y() < 5)
-            edges |= Qt::TopEdge;
-        if (point.y() >= m_window->height() - 5)
-            edges |= Qt::BottomEdge;
+        if (m_window->minimumWidth() < m_window->maximumWidth()) {
+            if (point.x() < 5)
+                edges |= Qt::LeftEdge;
+            else if (point.x() >= m_window->width() - 5)
+                edges |= Qt::RightEdge;
+        }
+        if (m_window->minimumHeight() < m_window->maximumHeight()) {
+            if (point.y() < 5)
+                edges |= Qt::TopEdge;
+            else if (point.y() >= m_window->height() - 5)
+                edges |= Qt::BottomEdge;
+        }
         return edges;
     }
 
@@ -307,6 +380,10 @@ private:
     QLabel *m_title = nullptr;
     QPoint m_dragOffset;
     bool m_dragging = false;
+#ifdef Q_OS_WIN
+    HCURSOR m_resizeCursor = nullptr;
+    HCURSOR m_previousCursor = nullptr;
+#endif
 };
 
 class ChromeInstaller final : public QObject {

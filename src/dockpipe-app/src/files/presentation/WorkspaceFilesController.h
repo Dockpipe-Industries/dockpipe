@@ -2,6 +2,7 @@
 
 #include "WorkspaceFilesClient.h"
 #include <QHash>
+#include <QList>
 #include <QObject>
 
 class ProjectFilesWidget;
@@ -9,6 +10,7 @@ class QAction;
 class QLabel;
 class QPushButton;
 class QSortFilterProxyModel;
+class QSplitter;
 class QToolButton;
 
 // Private child state keeps the published ProjectFilesWidget object layout stable.
@@ -35,6 +37,16 @@ public:
     QAction *renameFileAction = nullptr;
     QAction *saveAllFilesAction = nullptr;
     QAction *deleteFileAction = nullptr;
+    QPushButton *paneButton = nullptr;
+    QSplitter *previewSplitter = nullptr;
+    QToolButton *closeFileButton = nullptr;
+    QToolButton *splitButton = nullptr;
+    QAction *splitRightAction = nullptr;
+    QList<QToolButton *> tools;
+    QList<int> desktopPaneSizes;
+    bool compact = false;
+    bool editorSelected = false;
+    bool focusedPreview = false;
 
     QHash<QString, QString> revisions;
     quint64 openGeneration = 0;

@@ -1,4 +1,5 @@
 #include "ProjectGitWidget.h"
+#include "ResponsivePanes.h"
 #include <QPointer>
 #include <QTimer>
 #include <QCoreApplication>
@@ -18,6 +19,7 @@
 
 #include <QApplication>
 #include <QButtonGroup>
+#include <QComboBox>
 #include <QSettings>
 #include <QSet>
 #include <QHash>
@@ -38,6 +40,9 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSplitter>
+#include <QResizeEvent>
+#include <QMenu>
+#include <QTabBar>
 #include <QVBoxLayout>
 
 namespace {
@@ -46,10 +51,11 @@ public:
     using QStyledItemDelegate::QStyledItemDelegate;
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
+        const bool touch = option.widget && option.widget->property("gitCompactRows").toBool();
         if (index.data(Qt::UserRole + 3).toBool())
-            return QSize(260, 26);
+            return QSize(260, touch ? dockpipe::ui::touchTarget : 26);
         const bool folders = option.widget && option.widget->property("gitFolders").toBool();
-        return QSize(260, folders ? 32 : 58);
+        return QSize(260, folders ? (touch ? dockpipe::ui::touchTarget : 32) : 58);
     }
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
@@ -116,15 +122,19 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     setObjectName("projectGit");
     setAttribute(Qt::WA_StyledBackground);
     auto *layout = new QVBoxLayout(this);
+    // The desktop controls must yield to the compact layout before imposing their size hints.
+    layout->setSizeConstraint(QLayout::SetNoConstraint);
     layout->setContentsMargins(24, 20, 24, 16);
     layout->setSpacing(18);
     auto *header = new QHBoxLayout;
+    m_headerLayout = header;
     auto *identity = new QVBoxLayout;
     identity->setSpacing(4);
     auto *title = new QLabel(tr("Git"));
     title->setObjectName("gitHeading");
     identity->addWidget(title);
     auto *subtitle = new QLabel(tr("Review changes, commit your work, and keep branches in sync."));
+    m_subtitle = subtitle;
     subtitle->setObjectName("gitSubtitle");
     subtitle->setWordWrap(true);
     identity->addWidget(subtitle);
@@ -148,10 +158,28 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
         connect(button, &QPushButton::clicked, this, [this, action = entry.second]() { runAction(action); });
     }
     header->addWidget(m_controls);
+    m_compactActions = new QPushButton(tr("Git actions…"));
+    m_compactActions->setObjectName(QStringLiteral("gitCompactActions"));
+    m_compactActions->setMinimumHeight(dockpipe::ui::touchTarget);
+    m_compactActions->setStyleSheet(QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    auto *compactActions = new QMenu(m_compactActions);
+    compactActions->setStyleSheet(QStringLiteral("QMenu::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    connect(compactActions, &QMenu::aboutToShow, this, [this, compactActions] {
+        compactActions->clear();
+        const auto actions = m_controls->findChildren<QPushButton *>(QString(), Qt::FindDirectChildrenOnly);
+        for (auto *button : actions) {
+            auto *action = compactActions->addAction(button->text(), button, &QPushButton::click);
+            action->setEnabled(button->isEnabled());
+        }
+    });
+    m_compactActions->setMenu(compactActions);
+    header->addWidget(m_compactActions);
+    m_compactActions->hide();
     layout->addLayout(header);
     auto *summary = new QWidget;
     summary->setObjectName("gitSummary");
     auto *summaryLayout = new QHBoxLayout(summary);
+    m_summaryLayout = summaryLayout;
     summaryLayout->setContentsMargins(18, 12, 18, 12);
     summaryLayout->setSpacing(32);
     for (const auto &entry : QList<QPair<QString, QString>>{
@@ -172,10 +200,19 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     layout->addWidget(summary);
     m_tabs = new QTabWidget;
     m_tabs->setObjectName("gitTabs");
-    auto *splitter = new QSplitter;
-    splitter->setChildrenCollapsible(false);
+    m_tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
+    m_sectionPicker = new QComboBox;
+    m_sectionPicker->setObjectName(QStringLiteral("gitSectionPicker"));
+    m_sectionPicker->setAccessibleName(tr("Git section"));
+    m_sectionPicker->setMinimumHeight(dockpipe::ui::touchTarget);
+    m_sectionPicker->setStyleSheet(QStringLiteral("QComboBox { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    layout->addWidget(m_sectionPicker);
+    m_sectionPicker->hide();
+    m_changesPanes = new dockpipe::ui::ResponsivePanes;
+    auto *splitter = m_changesPanes->splitter();
     splitter->setObjectName("gitChangesSplitter");
     splitter->setHandleWidth(12);
+    m_changesPanes->tabBar()->setObjectName(QStringLiteral("gitChangesPaneTabs"));
     auto *changes = new QWidget;
     changes->setObjectName("gitChangesPanel");
     changes->setAttribute(Qt::WA_StyledBackground);
@@ -231,7 +268,6 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
         groupLayout->addLayout(heading);
         auto *files = new QListWidget;
         files->setObjectName(staged ? "gitStagedFiles" : "gitChangedFiles");
-        files->setMinimumWidth(290);
         files->setMinimumHeight(66);
         files->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         files->setItemDelegate(new ChangedFileDelegate(files));
@@ -259,7 +295,7 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
             m_unstagedViews = views;
         }
         auto selectTreeFile = [this, files](QTreeWidgetItem *item) {
-            if (!item || item->data(0, Qt::UserRole + 3).toBool() || busy())
+            if (!item || item->data(0, Qt::UserRole + 3).toBool())
                 return;
             const QString path = item->data(0, Qt::UserRole).toString();
             for (int row = 0; row < files->count(); ++row) {
@@ -272,7 +308,15 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
             }
         };
         connect(tree, &QTreeWidget::currentItemChanged, this, [selectTreeFile](QTreeWidgetItem *item) { selectTreeFile(item); });
-        connect(tree, &QTreeWidget::itemClicked, this, [selectTreeFile](QTreeWidgetItem *item) { selectTreeFile(item); });
+        const auto openTreeFile = [this, selectTreeFile](QTreeWidgetItem *item) {
+            if (!item || item->data(0, Qt::UserRole + 3).toBool())
+                return;
+            m_changesPanes->showPane(1);
+            if (!busy())
+                selectTreeFile(item);
+        };
+        connect(tree, &QTreeWidget::itemClicked, this, openTreeFile);
+        connect(tree, &QTreeWidget::itemActivated, this, openTreeFile);
         auto *empty = new QLabel(staged ? tr("Stage changes to include them in your commit.") : tr("No unstaged changes."));
         empty->setObjectName(staged ? "gitStagedEmpty" : "gitUnstagedEmpty");
         empty->setWordWrap(true);
@@ -287,7 +331,13 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
             if (item)
                 selectFile(files);
         });
-        connect(files, &QListWidget::itemClicked, this, [this, files] { selectFile(files); });
+        const auto openFile = [this, files] {
+            m_changesPanes->showPane(1);
+            if (!busy())
+                selectFile(files);
+        };
+        connect(files, &QListWidget::itemClicked, this, openFile);
+        connect(files, &QListWidget::itemActivated, this, openFile);
     }
     m_activeFiles = m_files;
     changesLayout->addWidget(groups, 1);
@@ -319,7 +369,7 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     hint->setWordWrap(true);
     commitLayout->addWidget(hint);
     changesLayout->addWidget(m_commitPanel);
-    splitter->addWidget(changes);
+    m_changesPanes->addPane(changes, tr("Files"));
     auto *review = new QWidget;
     review->setObjectName("gitReviewPanel");
     review->setAttribute(Qt::WA_StyledBackground);
@@ -335,6 +385,7 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     m_fileActions = new QWidget;
     m_fileActions->setObjectName("gitReviewToolbar");
     auto *fileActions = new QHBoxLayout(m_fileActions);
+    fileActions->setObjectName(QStringLiteral("gitFileActionsLayout"));
     fileActions->setContentsMargins(14, 10, 14, 10);
     fileActions->setSpacing(8);
     auto *comparisonLabel = new QLabel(tr("Unstaged changes"));
@@ -367,6 +418,7 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     m_diff->setObjectName("projectGitDiff");
     auto *reviewStack = new QStackedWidget;
     reviewStack->setObjectName("gitReviewStack");
+    reviewStack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     reviewStack->addWidget(m_diff);
     auto *empty = new QWidget;
     auto *emptyLayout = new QVBoxLayout(empty);
@@ -386,16 +438,20 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     reviewStack->addWidget(empty);
     reviewStack->setCurrentIndex(1);
     reviewLayout->addWidget(reviewStack, 1);
-    splitter->addWidget(review);
+    m_changesPanes->addPane(review, tr("Review"));
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({350, 800});
-    m_tabs->addTab(splitter, tr("Changes"));
+    m_changesPanes->setExpandedSizes({350, 800});
+    m_tabs->addTab(m_changesPanes, tr("Changes"));
     m_history = new GitHistoryWidget;
     m_repository = new GitRepositoryWidget;
     m_conflicts = new GitConflictWidget;
     m_tabs->addTab(m_history, tr("History"));
     m_tabs->addTab(m_repository, tr("Branches && stashes"));
     m_tabs->addTab(m_conflicts, tr("Conflicts"));
+    for (int index = 0; index < m_tabs->count(); ++index)
+        m_sectionPicker->addItem(m_tabs->tabText(index).replace(QStringLiteral("&&"), QStringLiteral("&")));
+    connect(m_sectionPicker, &QComboBox::currentIndexChanged, m_tabs, &QTabWidget::setCurrentIndex);
+    connect(m_tabs, &QTabWidget::currentChanged, m_sectionPicker, &QComboBox::setCurrentIndex);
     layout->addWidget(m_tabs, 1);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this] {
         if (m_tabs->currentWidget() != m_history)
@@ -427,20 +483,30 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     cancel->hide();
     footer->addWidget(cancel);
     layout->addLayout(footer);
-    connect(cancel, &QPushButton::clicked, &m_command, &ProjectGitClient::cancel);
+    connect(cancel, &QPushButton::clicked, this, [this] {
+        m_reviewPending = false;
+        m_command.cancel();
+    });
     connect(&m_command, &ProjectGitClient::busyChanged, this, [this, cancel](bool busy) {
         m_controls->setEnabled(!busy);
         m_commitPanel->setEnabled(!busy);
-        m_files->setEnabled(!busy);
-        m_staged->setEnabled(!busy);
-        m_unstagedTree->setEnabled(!busy);
-        m_stagedTree->setEnabled(!busy);
         updateCommitState();
-        m_fileActions->setEnabled(!busy && m_activeFiles->currentItem() && RemoteGitContext::canWrite(this));
+        m_fileActions->setEnabled(!busy && !m_reviewPending && m_activeFiles->currentItem()
+            && !m_snapshot.isEmpty() && RemoteGitContext::canWrite(this));
         m_history->setBusy(busy);
         m_repository->setBusy(busy);
         m_conflicts->setBusy(busy);
         cancel->setVisible(busy);
+        if (!busy && m_reviewPending) {
+            // The command publishes idle before its completion updates the snapshot.
+            QTimer::singleShot(0, this, [this] {
+                if (!this->busy() && m_reviewPending) {
+                    m_reviewPending = false;
+                    if (m_activeFiles->currentItem() && !m_activeFiles->currentItem()->isHidden())
+                        selectFile(m_activeFiles);
+                }
+            });
+        }
     });
 
     auto *passive = new ProjectGitClient(this);
@@ -452,11 +518,60 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     setFolderView(QSettings().value("git/changesView", "list").toString() == "folders");
 }
 
+void ProjectGitWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateResponsiveLayout(event->size().width());
+}
+
+void ProjectGitWidget::updateResponsiveLayout(int logicalWidth)
+{
+    const auto width = dockpipe::ui::widthClass(logicalWidth);
+    if (m_widthClass == width)
+        return;
+
+    m_widthClass = width;
+    const bool compact = width == dockpipe::ui::WidthClass::Compact;
+    const bool expanded = width == dockpipe::ui::WidthClass::Expanded;
+    layout()->setContentsMargins(compact ? 8 : 24, compact ? 8 : 20, compact ? 8 : 24, compact ? 8 : 16);
+    layout()->setSpacing(compact ? 8 : 18);
+    m_headerLayout->setDirection(expanded ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
+    m_subtitle->setVisible(!compact);
+    m_controls->setVisible(!compact);
+    m_compactActions->setVisible(compact);
+    m_summaryLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    m_summaryLayout->setSpacing(compact ? 4 : 32);
+    m_summaryLayout->setContentsMargins(compact ? 10 : 18, compact ? 6 : 12, compact ? 10 : 18, compact ? 6 : 12);
+    m_tabs->tabBar()->setVisible(!compact);
+    m_sectionPicker->setVisible(compact);
+
+    for (auto *view : {static_cast<QAbstractItemView *>(m_files), static_cast<QAbstractItemView *>(m_staged),
+                       static_cast<QAbstractItemView *>(m_unstagedTree), static_cast<QAbstractItemView *>(m_stagedTree)}) {
+        view->setProperty("gitCompactRows", compact);
+        view->doItemsLayout();
+    }
+    for (const auto *name : {"gitStageAll", "gitUnstageAll", "gitCommitStaged", "gitFile-stage", "gitFile-unstage", "gitFile-discard"}) {
+        auto *button = findChild<QPushButton *>(name);
+        button->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+    }
+    for (const auto *name : {"gitFoldersView", "gitFlatView"}) {
+        auto *button = findChild<QToolButton *>(name);
+        const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+        button->setMinimumSize(minimum, minimum);
+    }
+    findChild<QLineEdit *>("gitFileFilter")->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+    m_message->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+    auto *reviewToolbar = m_fileActions->findChild<QBoxLayout *>("gitFileActionsLayout");
+    reviewToolbar->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+}
+
 void ProjectGitWidget::setWorkdir(const QString &workdir)
 {
     if (busy() || m_workdir == workdir || !confirmLeave())
         return;
     m_workdir = workdir;
+    m_changesPanes->showPane(0);
+    m_reviewPending = false;
     m_snapshot = {};
     m_history->setSnapshot(workdir, {});
     m_repository->setSnapshot(workdir, {});
@@ -636,16 +751,24 @@ void ProjectGitWidget::runRequest(QJsonObject request)
     const QString reviewedPath = request.value("paths").toArray().isEmpty()
         ? QString() : request.value("paths").toArray().first().toString();
     m_status->setText(tr("%1…").arg(action));
+    m_comparing = action == "compare" || action == "diff";
     const bool clearCherryPickQueue = action == "cherry-pick" && m_history->property("gitPickingQueuedCommits").toBool();
     m_command.run(m_workdir, request,
         [this, action, reviewedPath, clearCherryPickQueue](bool ok, const QJsonObject &snapshot, const QString &error) {
+            const bool superseded = m_comparing && m_reviewPending;
+            m_comparing = false;
+            if (superseded)
+                return;
+
             if (!ok) {
+                m_reviewPending = false;
                 m_snapshot = {};
                 for (const auto *name : {"gitChangedCount", "gitStagedCount", "gitConflictCount"})
                     findChild<QLabel *>(name)->setText(QString::fromUtf8("—"));
                 findChild<QLabel *>("gitEmptyTitle")->setText(tr("Your changes, in focus"));
                 findChild<QLabel *>("gitEmptyHint")->setText(tr("Refresh the repository, then select a file to review its changes."));
                 updateCommitState();
+                m_fileActions->setEnabled(false);
                 m_status->setText(error);
                 return;
             }
@@ -810,7 +933,7 @@ void ProjectGitWidget::updateCommitState()
 
 void ProjectGitWidget::selectFile(QListWidget *group)
 {
-    if (busy() || !group->currentItem())
+    if (!group->currentItem())
         return;
     m_activeFiles = group;
     const bool staged = group == m_staged;
@@ -822,6 +945,15 @@ void ProjectGitWidget::selectFile(QListWidget *group)
     findChild<QPushButton *>("gitFile-stage")->setVisible(!staged);
     findChild<QPushButton *>("gitFile-unstage")->setVisible(staged);
     findChild<QPushButton *>("gitFile-discard")->setVisible(!staged);
+    if (busy()) {
+        const bool alreadyPending = m_reviewPending;
+        m_reviewPending = true;
+        if (!alreadyPending && m_comparing && !RemoteGitContext::isRemote(this))
+            m_command.cancel();
+        return;
+    }
+
+    m_reviewPending = false;
     m_fileActions->setEnabled(RemoteGitContext::canWrite(this));
     runAction("compare");
 }

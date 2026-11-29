@@ -9,9 +9,11 @@
 #include <QFile>
 #include <QLabel>
 #include <QPushButton>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTemporaryDir>
+#include <QTextBrowser>
 #include <QThread>
 #include <cstdio>
 #include <functional>
@@ -99,6 +101,30 @@ esac
         std::fprintf(stderr, "Marketplace app title or display label is incorrect\n");
         return 1;
     }
+    auto *paneTabs = dialog.findChild<QTabBar *>(QStringLiteral("packagePaneTabs"));
+    auto *details = dialog.findChild<QTextBrowser *>(QStringLiteral("packageDetails"));
+    dialog.resize(320, 620);
+    QApplication::processEvents();
+    if (dialog.width() != 320 || !paneTabs || !paneTabs->isVisible() || !details
+        || refresh->height() < 48 || !installed->isColumnHidden(2)) {
+        std::fprintf(stderr, "Compact Packages did not fit or reflow its catalog\n");
+        return 1;
+    }
+    tabs->setCurrentIndex(1);
+    paneTabs->setCurrentIndex(1);
+    QApplication::processEvents();
+    if (!details->isVisible() || marketplace->isVisible()
+        || !details->toPlainText().contains(QStringLiteral("Example desktop workspace"))) {
+        std::fprintf(stderr, "Compact Packages did not retain access to the selected package details\n");
+        return 1;
+    }
+    dialog.resize(1060, 680);
+    QApplication::processEvents();
+    if (paneTabs->isVisible() || !details->isVisible() || !marketplace->isVisible()
+        || marketplace->isColumnHidden(2) || marketplace->currentRow() != 0)
+        return 1;
+    tabs->setCurrentIndex(0);
+
     typeFilter->setCurrentIndex(typeFilter->findData(QStringLiteral("app")));
     if (installed->rowCount() != 0 || marketplace->rowCount() != 1)
         return 1;

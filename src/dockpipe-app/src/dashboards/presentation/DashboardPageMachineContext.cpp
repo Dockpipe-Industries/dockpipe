@@ -111,7 +111,7 @@ bool DashboardPage::applyPanelMachineContext(QWidget *content, const QJsonObject
     }
     content->setProperty("dashboardMachineContext", stored);
     if (auto *menu = content->findChild<WorkspaceMachineMenu *>("dashboardPanelMachine")) {
-        menu->setCurrent(catalog.value("target").toObject(), root);
+        menu->setCurrent(catalog.value("target").toObject(), root, stored.value("group").toString());
         menu->setWidgetMode(true, stored.value("mode") == QStringLiteral("follow"));
     }
     return true;
@@ -139,7 +139,7 @@ void DashboardPage::installMachineMenu(QWidget *content, const QString &kind, co
     menu->setObjectName(QStringLiteral("dashboardPanelMachine"));
     menu->setCatalog(m_factory->machineCatalog());
     menu->setAccessUnlocked(true);
-    menu->setCurrent(selected.value("target").toObject(), root);
+    menu->setCurrent(selected.value("target").toObject(), root, stored.value("group").toString());
     menu->setWidgetMode(!pinned, mode == "follow");
     menu->setEnabled(!pinned);
     if (auto *column = qobject_cast<QVBoxLayout *>(content->layout())) {
@@ -151,16 +151,18 @@ void DashboardPage::installMachineMenu(QWidget *content, const QString &kind, co
     }
     if (pinned)
         return;
-    connect(menu, &WorkspaceMachineMenu::contextRequested, content,
-        [this, content](const QJsonObject &target, const QString &rootId) {
+    const auto chooseMachine = [this, content](const QJsonObject &target, const QString &rootId, const QString &group) {
         QString error;
         const QJsonObject requested{{"mode", target.isEmpty() ? "local" : "remote"},
-            {"target", target}, {"rootId", rootId}};
+            {"target", target}, {"rootId", rootId}, {"group", group}};
         if (applyPanelMachineContext(content, requested, &error))
             scheduleSave();
         else
             showSaveError(error);
-    });
+    };
+    connect(menu, &WorkspaceMachineMenu::contextRequested, content,
+        [chooseMachine](const QJsonObject &target, const QString &rootId) { chooseMachine(target, rootId, {}); });
+    connect(menu, &WorkspaceMachineMenu::groupContextRequested, content, chooseMachine);
     connect(menu, &WorkspaceMachineMenu::followMainRequested, content, [this, content] {
         QString error;
         if (applyPanelMachineContext(content, {{"mode", "follow"}}, &error))

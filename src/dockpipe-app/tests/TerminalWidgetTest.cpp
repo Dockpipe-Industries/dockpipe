@@ -3,6 +3,7 @@
 #include "TerminalShellCatalog.h"
 #include "TerminalPreferences.h"
 #include "TerminalWidget.h"
+#include "ResponsiveWidth.h"
 #include "TerminalSettingsDialog.h"
 #include <QTabWidget>
 #include <QTabBar>
@@ -152,9 +153,24 @@ void TerminalWidgetTest::pairedTargetsRemainVisibleWithoutTerminalGrants()
     QVERIFY(!enabled("win11 · Terminal unavailable"));
     QVERIFY(picker->findText("Synology · Terminal unavailable") >= 0);
     QVERIFY(!enabled("Synology · Terminal unavailable"));
-    terminal.setMachineTargets({"m6", "win11", "Synology"}, QJsonArray{granted}, false);
+    const QJsonObject ungranted{{"node", "win11"}, {"fingerprint", QString(64, QLatin1Char('d'))},
+        {"generation", QString(64, QLatin1Char('e'))}};
+    const QJsonArray groups{QJsonObject{{"name", "prod"}, {"online", QJsonArray{target, ungranted}}}};
+    terminal.setMachineTargets({"m6", "win11"}, QJsonArray{granted}, true, groups);
+    QVERIFY(enabled("prod · m6"));
+    QVERIFY(enabled("prod · m6 · Project"));
+    QVERIFY(picker->findText("prod · win11") < 0);
+    const int groupIndex = picker->findText("prod · m6");
+    picker->setCurrentIndex(groupIndex);
+    QVERIFY(QMetaObject::invokeMethod(picker, "activated", Q_ARG(int, groupIndex)));
+    auto *create = terminal.findChild<QPushButton *>("terminalNew");
+    QVERIFY(create && create->isEnabled());
+
+    terminal.setMachineTargets({"m6", "win11", "Synology"}, QJsonArray{granted}, false, groups);
     QVERIFY(picker->findText("m6 · Remote access locked") >= 0);
     QVERIFY(!enabled("m6 · Remote access locked"));
+    QVERIFY(picker->findText("prod · m6") < 0);
+    QVERIFY(!create->isEnabled());
 }
 
 void TerminalWidgetTest::firstRendererKeepsHostWindow()
@@ -212,6 +228,28 @@ void TerminalWidgetTest::managedOpensOnceAndReusesSessions()
     QVERIFY(!managed.findChild<QComboBox *>("terminalSessions")->isVisible());
     auto *view = managed.findChild<QWebEngineView *>();
     const QPointer<QWebEnginePage> page = view->page();
+    managed.resize(390, 800);
+    QTRY_COMPARE(managed.width(), 390);
+    auto *newTerminal = managed.findChild<QPushButton *>("terminalNew");
+    auto *targets = managed.findChild<QComboBox *>("terminalTargets");
+    QVERIFY(newTerminal && targets);
+    QTRY_VERIFY(tabs->geometry().top() > targets->geometry().bottom());
+    for (auto *control : {static_cast<QWidget *>(newTerminal), static_cast<QWidget *>(targets)}) {
+        QVERIFY(control->height() >= dockpipe::ui::touchTarget);
+        QVERIFY(managed.rect().contains(QRect(control->mapTo(&managed, QPoint()), control->size())));
+    }
+    auto *compactClose = tabs->findChild<QToolButton *>("terminalTabClose");
+    QVERIFY(compactClose);
+    QVERIFY(compactClose->width() >= dockpipe::ui::touchTarget);
+    QVERIFY(compactClose->height() >= dockpipe::ui::touchTarget);
+    QTRY_VERIFY(compactClose->visibleRegion().contains(compactClose->rect()));
+    QVERIFY(view->height() > 550);
+    QCOMPARE(managed.sessionId(), first);
+    QCOMPARE(hub.sessionIds().size(), 1);
+    QCOMPARE(view->page(), page.data());
+
+    managed.resize(1180, 720);
+    QTRY_COMPARE(managed.width(), 1180);
     managed.hide();
     managed.show();
     QCOMPARE(managed.sessionId(), first);

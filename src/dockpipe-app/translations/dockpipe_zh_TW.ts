@@ -7301,6 +7301,14 @@ Ctrl / ⌘ + `     切換輸出
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>請使用共用電腦，或為此工作流程選擇工作節點。</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>正在開啟瀏覽器…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>解鎖遠端存取…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9515,6 +9523,10 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>所需原生鎖定功能無法使用；解鎖將被拒絕。</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>已配對的電腦仍可接收工作。請在負責管理連線的電腦上管理遠端存取。</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10410,16 +10422,6 @@ Operation: %6</source>
         <translation>儲存安全性原則</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>解鎖未完成。%1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>無法鎖定遠端存取。%1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe 無法讀取遠端存取安全狀態。</translation>
@@ -10482,8 +10484,8 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>閒置鎖定：原生閒置偵測無法使用；套用保守的期間上限。</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>解鎖 %1 秒後，遠端存取將自動鎖定。</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10515,19 +10517,32 @@ Operation: %6</source>
         <translation>睡眠鎖定</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>遠端存取已鎖定；此主機不提供安全性控制。</translation>
+        <source>Lock after unlock</source>
+        <translation>解鎖後鎖定</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>此主機不提供遠端存取安全性。</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>使用 Windows Hello 解鎖…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>Dockpipe 無法更新共用遠端存取原則。%1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>此電腦無法控制遠端存取。如果此電腦會接收工作，請在負責管理連線的電腦上變更遠端存取設定。</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe 無法更新遠端存取原則。</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>無法鎖定遠端存取。請查看詳細資料後再試一次。</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>無法解除遠端存取鎖定。請查看詳細資料後再試一次。</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>技術詳細資料</translation>
     </message>
 </context>
 <context>
@@ -10984,8 +10999,8 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>輸入要連線的電腦上顯示的位址。</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>輸入將核准此電腦的人員提供的代理位址。</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11702,6 +11717,34 @@ This machine is no longer in the available inventory.</source>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>已要求啟動背景工作節點。請在管理電腦的「執行於」選項中查看這部電腦。</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>使用現有代理的位址配對此電腦。</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>Dockpipe Cloud 配對功能正在規劃中。</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>連線至託管代理</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>進階</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>在此電腦上託管代理，或管理該代理的配對金鑰。</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>託管代理…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← 連線設定</translation>
     </message>
 </context>
 <context>

@@ -13,11 +13,11 @@
 #include <QLineEdit>
 #include <QSignalSpy>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBlock>
 #include <QTextDocument>
-#include <QToolButton>
 #include <QToolTip>
 
 class PipeLangEditorTest : public QObject {
@@ -45,6 +45,29 @@ private slots:
         QVERIFY(!client.start({"node", "language-server.js", "pipelang-modelc", {}}));
         QVERIFY(!client.isReady());
         QCOMPARE(status.size(), 1);
+    }
+
+    void firstFileUsesEditorPane()
+    {
+        auto *stack = new QStackedWidget;
+        auto *normal = new SourceEditor;
+        auto *workflow = new SourceEditor;
+        auto *empty = new QWidget;
+        stack->addWidget(normal);
+        stack->addWidget(workflow);
+        stack->addWidget(empty);
+        FileEditorWorkspace workspace(stack, normal, workflow, empty);
+        workspace.resize(900, 600);
+        workspace.show();
+
+        QSignalSpy problems(&workspace, &FileEditorWorkspace::pipeLangProblemChanged);
+        QVERIFY(workspace.addDocument("/workspace/README.txt", {}, "first file", false, false));
+        auto *tabs = workspace.findChild<QTabBar *>("fileTabsPrimary");
+        QVERIFY(tabs);
+        QTRY_COMPARE(tabs->mapTo(&workspace, QPoint()).y(), 0);
+        QVERIFY(normal->height() > workspace.height() / 2);
+        QVERIFY(!workspace.findChild<QLabel *>("pipeLangServerStatus"));
+        QVERIFY(problems.isEmpty());
     }
 
     void transportVersionsCancellationAndRestart()
@@ -162,7 +185,7 @@ private slots:
             configured = true;
             dialog->accept();
         });
-        workspace.findChild<QToolButton *>("configurePipeLangServer")->click();
+        workspace.configurePipeLangServer();
         QVERIFY(configured);
         QTRY_VERIFY_WITH_TIMEOUT(client->isReady(), 15000);
         QTRY_VERIFY_WITH_TIMEOUT(diagnostics.size() >= 2, 15000);
@@ -186,9 +209,9 @@ private slots:
         QVERIFY(workspace.renameDocument(path, root.filePath("Renamed.pipe")));
         QVERIFY(workspace.addDocument(root.filePath("Other.txt"), {}, "ordinary text", false, false));
         QVERIFY(workspace.activeNormalEditor()->document()->property("pipeLangDiagnostics").toList().isEmpty());
-        client->stop();
-        auto *status = workspace.findChild<QLabel *>("pipeLangServerStatus");
-        QTRY_VERIFY_WITH_TIMEOUT(status->text().contains("stopped"), 5000);
+        QSignalSpy statuses(client, &PipeLangLanguageClient::statusChanged);
+        workspace.stopPipeLangServer();
+        QTRY_VERIFY_WITH_TIMEOUT(!statuses.isEmpty() && statuses.last()[0].toString().contains("stopped"), 5000);
     }
 };
 

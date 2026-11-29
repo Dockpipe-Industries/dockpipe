@@ -116,6 +116,7 @@ private:
     quint64 m_generation = 0;
     QJsonObject m_sharedMachine;
     QString m_sharedRoot;
+    QString m_selectedGroup;
     QJsonArray m_machineCatalog;
     QPointer<RemoteAccessMonitor> m_browserAccess;
     QPointer<DashboardWidgetFactory> m_upstream;

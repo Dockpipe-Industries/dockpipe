@@ -104,6 +104,7 @@ bool WorkspaceFilesController::configure(ProjectFilesWidget *widget,
     widget->navigateExplorer(widget->m_root);
     widget->findChild<QLabel *>(QStringLiteral("filesPageSubtitle"))->setText(
         context.kind == WorkspaceFilesClient::Context::Kind::Remote ? context.rootId : context.localRoot);
+    widget->selectEditorPane(false);
     widget->syncActiveDocument();
     return true;
 }

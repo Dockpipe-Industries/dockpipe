@@ -1,6 +1,7 @@
 #include "RemoteTerminalSession.h"
 
 #include "DockpipeChoices.h"
+#include "RemoteFeatureClient.h"
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QJsonArray>
@@ -67,13 +68,18 @@ bool RemoteTerminalSession::startSelected(const QJsonObject &catalog, const QStr
     static const QRegularExpression digest(QStringLiteral("\\A[0-9a-f]{64}\\z"));
     const auto target = catalog.value("target").toObject();
     bool granted = false;
+    bool restricted = false;
     for (const auto &value : catalog.value("roots").toArray()) {
         const auto permission = value.toObject();
-        if (permission.value("id").toString() == root && permission.value("terminal").toBool())
-            granted = true;
+        if (permission.value("id").toString() != root)
+            continue;
+
+        restricted = permission.value("restricted_terminal").toBool();
+        granted = restricted || permission.value("terminal").toBool();
+        break;
     }
     if (!container.isEmpty()) {
-        granted = catalog.value("docker_exec").toBool() && catalog.value("docker_read").toBool()
+        granted = RemoteFeatureClient::canOpenContainerTerminal(catalog, container)
             && root.isEmpty() && digest.match(container).hasMatch()
             && (shell == "/bin/sh" || shell == "/bin/bash");
     } else if (!identifier.match(root).hasMatch() || !shell.isEmpty()) {
@@ -98,6 +104,8 @@ bool RemoteTerminalSession::startSelected(const QJsonObject &catalog, const QStr
         {"nonce", QUuid::createUuid().toString(QUuid::Id128) + QUuid::createUuid().toString(QUuid::Id128)},
         {"deadline", QDateTime::currentDateTimeUtc().addSecs(25).toString(Qt::ISODateWithMs)},
         {"columns", m_columns}, {"rows", m_rows}};
+    if (restricted)
+        m_intent["restricted"] = true;
     if (!container.isEmpty()) {
         m_intent["container"] = container;
         m_intent["shell"] = shell;

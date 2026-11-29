@@ -7301,6 +7301,14 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>استخدم الجهاز المشترك أو اختر عاملًا لسير العمل هذا.</translation>
     </message>
+    <message>
+        <source>Opening Browser…</source>
+        <translation>جارٍ فتح المتصفح…</translation>
+    </message>
+    <message>
+        <source>Unlock remote access…</source>
+        <translation>فتح الوصول البعيد…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9520,6 +9528,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>قدرات القفل الأصلية المطلوبة غير متاحة؛ سيُرفض فتح القفل.</translation>
     </message>
+    <message>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>لا يزال بإمكان الكمبيوتر المقترن تلقي المهام. أدر الوصول عن بُعد من الكمبيوتر الذي يدير الاتصالات.</translation>
+    </message>
 </context>
 <context>
     <name>RemoteBrowserWidget</name>
@@ -10415,16 +10427,6 @@ Operation: %6</source>
         <translation>حفظ سياسة الأمان</translation>
     </message>
     <message>
-        <location line="+14"/>
-        <source>Unlock was not completed. %1</source>
-        <translation>لم يكتمل فتح القفل. %1</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Remote access could not be locked. %1</source>
-        <translation>تعذر قفل الوصول البعيد. %1</translation>
-    </message>
-    <message>
         <location line="+26"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>تعذر على Dockpipe قراءة حالة أمان الوصول البعيد.</translation>
@@ -10487,8 +10489,8 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+1"/>
-        <source>Idle lock: native idle detection unavailable; conservative duration cap applies.</source>
-        <translation>قفل الخمول: كشف الخمول الأصلي غير متاح؛ يُطبق حد مدة احترازي.</translation>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>يُقفل الوصول عن بُعد بعد %1 ثانية من إلغاء قفله.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -10520,19 +10522,32 @@ Operation: %6</source>
         <translation>قفل السكون</translation>
     </message>
     <message>
-        <location line="-5"/>
-        <source>Remote access is locked; security controls are unavailable on this host.</source>
-        <translation>الوصول البعيد مقفل؛ عناصر التحكم الأمنية غير متاحة على هذا المضيف.</translation>
+        <source>Lock after unlock</source>
+        <translation>القفل بعد إلغاء القفل</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access security is unavailable on this host.</source>
-        <translation>أمان الوصول البعيد غير متاح على هذا المضيف.</translation>
+        <source>Unlock with Windows Hello…</source>
+        <translation>إلغاء القفل باستخدام Windows Hello…</translation>
     </message>
     <message>
-        <location line="+75"/>
-        <source>Dockpipe could not update the shared remote access policy. %1</source>
-        <translation>تعذر على Dockpipe تحديث سياسة الوصول البعيد المشتركة. %1</translation>
+        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
+        <translation>عناصر التحكم في الوصول عن بُعد غير متاحة على هذا الكمبيوتر. إذا كان يتلقى المهام، فغيّر إعدادات الوصول عن بُعد من الكمبيوتر الذي يدير الاتصالات.</translation>
+    </message>
+    <message>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>تعذّر على Dockpipe تحديث سياسة الوصول عن بُعد.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>تعذّر قفل الوصول عن بُعد. راجع التفاصيل قبل المحاولة مجددًا.</translation>
+    </message>
+    <message>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>تعذّر إلغاء قفل الوصول عن بُعد. راجع التفاصيل قبل المحاولة مجددًا.</translation>
+    </message>
+    <message>
+        <source>Technical details</source>
+        <translation>التفاصيل التقنية</translation>
     </message>
 </context>
 <context>
@@ -10989,8 +11004,8 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+25"/>
-        <source>Enter the address shown on the computer you are connecting to.</source>
-        <translation>أدخل العنوان المعروض على الكمبيوتر الذي تتصل به.</translation>
+        <source>Enter the broker address provided by the person who will approve this computer.</source>
+        <translation>أدخل عنوان الوسيط الذي زوّدك به الشخص الذي سيوافق على هذا الكمبيوتر.</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -11707,6 +11722,34 @@ This machine is no longer in the available inventory.</source>
         <location line="-552"/>
         <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
         <translation>طُلب بدء العامل في الخلفية. ابحث عن هذا الكمبيوتر ضمن تشغيل على من الكمبيوتر الذي يديره.</translation>
+    </message>
+    <message>
+        <source>Pair using the address of an existing broker.</source>
+        <translation>أقرن هذا الكمبيوتر باستخدام عنوان وسيط موجود.</translation>
+    </message>
+    <message>
+        <source>Dockpipe Cloud pairing is planned.</source>
+        <translation>اقتران Dockpipe Cloud قيد التخطيط.</translation>
+    </message>
+    <message>
+        <source>Connect to a hosted broker</source>
+        <translation>الاتصال بوسيط مستضاف</translation>
+    </message>
+    <message>
+        <source>Advanced</source>
+        <translation>متقدم</translation>
+    </message>
+    <message>
+        <source>Host a broker on this computer or manage its pairing keys.</source>
+        <translation>استضف وسيطًا على هذا الكمبيوتر أو أدر مفاتيح الاقتران الخاصة به.</translation>
+    </message>
+    <message>
+        <source>Host a broker…</source>
+        <translation>استضافة وسيط…</translation>
+    </message>
+    <message>
+        <source>← Connection setup</source>
+        <translation>← إعداد الاتصال</translation>
     </message>
 </context>
 <context>

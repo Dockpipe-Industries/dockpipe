@@ -1,4 +1,5 @@
 #include "GitDiffWidget.h"
+#include "ResponsivePanes.h"
 #include "SourceEditor.h"
 
 #include <QComboBox>
@@ -129,8 +130,11 @@ GitDiffWidget::GitDiffWidget(QWidget *parent) : QWidget(parent)
     m_counts = new QLabel(this);
     m_counts->setObjectName("gitDiffCounts");
     auto *navigation = new QHBoxLayout;
+    navigation->setObjectName(QStringLiteral("gitDiffNavigation"));
     navigation->addWidget(m_counts);
-    navigation->addStretch();
+    auto *changeButtons = new QHBoxLayout;
+    changeButtons->addStretch();
+    navigation->addLayout(changeButtons);
     m_previous = new QPushButton(tr("Previous"), this);
     m_previous->setObjectName("gitDiffPreviousChange");
     m_previous->setAutoDefault(false);
@@ -139,10 +143,10 @@ GitDiffWidget::GitDiffWidget(QWidget *parent) : QWidget(parent)
     auto *previousShortcut = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Up), this);
     previousShortcut->setContext(Qt::WidgetWithChildrenShortcut);
     connect(previousShortcut, &QShortcut::activated, m_previous, &QPushButton::click);
-    navigation->addWidget(m_previous);
+    changeButtons->addWidget(m_previous);
     m_position = new QLabel(this);
     m_position->setObjectName("gitDiffPosition");
-    navigation->addWidget(m_position);
+    changeButtons->addWidget(m_position);
     m_next = new QPushButton(tr("Next"), this);
     m_next->setObjectName("gitDiffNextChange");
     m_next->setAutoDefault(false);
@@ -151,7 +155,7 @@ GitDiffWidget::GitDiffWidget(QWidget *parent) : QWidget(parent)
     auto *nextShortcut = new QShortcut(QKeySequence(Qt::ALT | Qt::Key_Down), this);
     nextShortcut->setContext(Qt::WidgetWithChildrenShortcut);
     connect(nextShortcut, &QShortcut::activated, m_next, &QPushButton::click);
-    navigation->addWidget(m_next);
+    changeButtons->addWidget(m_next);
     layout->addLayout(navigation);
 
     m_notice = new QLabel(this);
@@ -167,11 +171,12 @@ GitDiffWidget::GitDiffWidget(QWidget *parent) : QWidget(parent)
     m_empty->setAlignment(Qt::AlignCenter);
     layout->addWidget(m_empty, 1);
 
-    m_splitter = new QSplitter(Qt::Horizontal, this);
+    auto *panes = new dockpipe::ui::ResponsivePanes(this);
+    m_splitter = panes->splitter();
     m_splitter->setObjectName("gitDiffSplitter");
-    m_splitter->setChildrenCollapsible(false);
+    panes->tabBar()->setObjectName(QStringLiteral("gitDiffPaneTabs"));
     const auto createPane = [this](const QString &name, QLabel **label, SourceEditor **editor) {
-        auto *pane = new QWidget(m_splitter);
+        auto *pane = new QWidget;
         pane->setObjectName("gitDiffPane");
         auto *paneLayout = new QVBoxLayout(pane);
         paneLayout->setContentsMargins(0, 0, 0, 0);
@@ -201,11 +206,12 @@ GitDiffWidget::GitDiffWidget(QWidget *parent) : QWidget(parent)
         paneLayout->addWidget(source, 1);
         return pane;
     };
-    m_splitter->addWidget(createPane("gitDiffBeforeEditor", &m_beforeLabel, &m_before));
-    m_splitter->addWidget(createPane("gitDiffAfterEditor", &m_afterLabel, &m_after));
+    panes->addPane(createPane("gitDiffBeforeEditor", &m_beforeLabel, &m_before), tr("Before"));
+    panes->addPane(createPane("gitDiffAfterEditor", &m_afterLabel, &m_after), tr("After"));
+    panes->showPane(1);
     m_splitter->setStretchFactor(0, 1);
     m_splitter->setStretchFactor(1, 1);
-    layout->addWidget(m_splitter, 1);
+    layout->addWidget(panes, 1);
 
     for (auto *source : {m_before, m_after}) {
         auto *other = source == m_before ? m_after : m_before;
@@ -222,6 +228,18 @@ GitDiffWidget::GitDiffWidget(QWidget *parent) : QWidget(parent)
     connect(m_previous, &QPushButton::clicked, this, [this]() { navigateChange(-1); });
     connect(m_next, &QPushButton::clicked, this, [this]() { navigateChange(1); });
     clear();
+}
+
+void GitDiffWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const bool compact = dockpipe::ui::widthClass(event->size().width()) == dockpipe::ui::WidthClass::Compact;
+    auto *navigation = findChild<QBoxLayout *>("gitDiffNavigation");
+    navigation->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    const int target = compact ? dockpipe::ui::touchTarget : 0;
+    m_previous->setMinimumHeight(target);
+    m_next->setMinimumHeight(target);
+    m_filePicker->setMinimumHeight(target);
 }
 
 void GitDiffWidget::clear()
@@ -552,7 +570,7 @@ void GitDiffWidget::displayFile(int index)
     m_counts->setText(tr("%1 added  ·  %2 removed").arg(added).arg(removed));
     m_counts->setAccessibleName(tr("%1 added lines, %2 removed lines").arg(added).arg(removed));
     const bool hasRows = !m_rows.isEmpty();
-    m_splitter->setVisible(hasRows);
+    m_splitter->parentWidget()->setVisible(hasRows);
     m_empty->setVisible(!hasRows);
     if (binary) {
         m_empty->setText(tr("Binary file changed\nA source comparison is unavailable for binary content."));

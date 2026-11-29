@@ -4,6 +4,8 @@
 #include "RemoteAccessMonitor.h"
 
 #include <QAction>
+#include <algorithm>
+#include <QCheckBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFrame>
@@ -11,7 +13,9 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScreen>
 #include <QStyle>
 #include <QTimer>
 #include <QVBoxLayout>
@@ -50,6 +54,33 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
     setMenu(notifications);
     connect(notifications, &QMenu::aboutToShow, this, [this, notifications]() {
         notifications->clear();
+        const auto now = QDateTime::currentDateTimeUtc();
+        if (pendingActionCount() > 0)
+            addHeading(*notifications, tr("ACTION REQUIRED"));
+        for (auto source = m_pendingActions.cbegin(); source != m_pendingActions.cend(); ++source) {
+            for (const auto &notice : source.value()) {
+                if (notice.expiresAt.isValid() && notice.expiresAt <= now)
+                    continue;
+
+                const auto title = fontMetrics().elidedText(notice.title, Qt::ElideRight, 200);
+                auto *action = notifications->addAction(
+                    tr("%1 · %2").arg(notice.actionLabel, title).replace("&", "&&"));
+                action->setObjectName("pendingNotificationAction");
+                action->setToolTip(notice.title);
+                connect(action, &QAction::triggered, this, [this, sourceId = source.key(), id = notice.id]() {
+                    const auto actions = m_pendingActions.constFind(sourceId);
+                    if (actions == m_pendingActions.cend())
+                        return;
+
+                    const auto now = QDateTime::currentDateTimeUtc();
+                    const auto pending = std::find_if(actions->cbegin(), actions->cend(), [&](const auto &notice) {
+                        return notice.id == id && (!notice.expiresAt.isValid() || notice.expiresAt > now);
+                    });
+                    if (pending != actions->cend())
+                        emit pendingActionRequested(sourceId, id);
+                });
+            }
+        }
         addHeading(*notifications, tr("REMOTE ACCESS"));
         auto *description = new QLabel(readableStatus(m_monitor));
         description->setObjectName("remoteNotificationDetail");
@@ -66,6 +97,40 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
         m_unlockAction->setEnabled(!m_monitor.busy());
         notifications->addAction(tr("Security settings…"), this, &NotificationBell::securitySettingsRequested);
         notifications->addAction(tr("Check again"), &m_monitor, &RemoteAccessMonitor::refresh);
+        if (!m_desktopCodecId.isEmpty()) {
+            addHeading(*notifications, tr("REMOTE DESKTOP"));
+            const auto codecId = m_desktopCodecId;
+            auto *tip = new QWidget(notifications);
+            auto *layout = new QVBoxLayout(tip);
+            auto *description = new QLabel(m_desktopCodecReason, tip);
+            description->setTextFormat(Qt::PlainText);
+            description->setWordWrap(true);
+            description->setFixedWidth(300);
+            layout->addWidget(description);
+
+            auto *install = new QPushButton(tr("Install %1").arg(m_desktopCodecTitle), tip);
+            install->setObjectName(QStringLiteral("desktopCodecTipInstall"));
+            layout->addWidget(install);
+            connect(install, &QPushButton::clicked, this, [this, notifications, codecId] {
+                notifications->hide();
+                m_desktopCodecUnread = false;
+                updateState();
+                emit desktopCodecInstallRequested(codecId);
+            });
+
+            auto *dismiss = new QCheckBox(tr("Don’t show this again"), tip);
+            dismiss->setObjectName(QStringLiteral("desktopCodecTipDismiss"));
+            layout->addWidget(dismiss);
+            connect(dismiss, &QCheckBox::toggled, this, [this, notifications, codecId](bool checked) {
+                if (checked) {
+                    notifications->hide();
+                    emit desktopCodecTipDismissed(codecId);
+                }
+            });
+            auto *action = new QWidgetAction(notifications);
+            action->setDefaultWidget(tip);
+            notifications->addAction(action);
+        }
         addHeading(*notifications, tr("WORKFLOW ACTIVITY"));
         if (m_workflows.isEmpty()) {
             auto *empty = notifications->addAction(tr("No completed workflows in this app session"));
@@ -98,10 +163,26 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
             });
         }
         notifications->addAction(tr("Workflow history…"), this, &NotificationBell::workflowHistoryRequested);
+        addHeading(*notifications, tr("PIPELANG EDITOR"));
+        if (!m_pipeLangProblem.isEmpty()) {
+            auto *detail = new QLabel(m_pipeLangProblem);
+            detail->setObjectName("pipeLangNotificationDetail");
+            detail->setTextFormat(Qt::PlainText);
+            detail->setWordWrap(true);
+            detail->setFixedWidth(300);
+            auto *problem = new QWidgetAction(notifications);
+            problem->setDefaultWidget(detail);
+            notifications->addAction(problem);
+        }
+        notifications->addAction(tr("Configure PipeLang server…"), this, &NotificationBell::configurePipeLangRequested);
+        notifications->addAction(tr("Stop PipeLang server"), this, &NotificationBell::stopPipeLangRequested);
+
         if (unreadCount() > 0) {
             notifications->addAction(tr("Mark all as read"), this, [this]() {
                 for (auto &notice : m_workflows)
                     notice.unread = false;
+                m_pipeLangUnread = false;
+                m_desktopCodecUnread = false;
                 updateState();
             });
         }
@@ -116,14 +197,57 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
     updateState();
 }
 
+void NotificationBell::setPendingActions(const QString &source, const QVector<PendingAction> &actions)
+{
+    if (actions.isEmpty())
+        m_pendingActions.remove(source);
+    else
+        m_pendingActions.insert(source, actions);
+    updateState();
+}
+
+int NotificationBell::pendingActionCount() const
+{
+    const auto now = QDateTime::currentDateTimeUtc();
+    int count = 0;
+    for (const auto &actions : m_pendingActions) {
+        count += std::count_if(actions.cbegin(), actions.cend(), [&](const auto &notice) {
+            return !notice.expiresAt.isValid() || notice.expiresAt > now;
+        });
+    }
+    return count;
+}
+
 int NotificationBell::unreadCount() const
 {
-    int count = 0;
+    int count = (m_pipeLangUnread ? 1 : 0) + (m_desktopCodecUnread ? 1 : 0);
     for (const auto &notice : m_workflows) {
         if (notice.unread)
             ++count;
     }
     return count;
+}
+
+void NotificationBell::setDesktopCodecTip(const QString &codecId, const QString &title, const QString &reason)
+{
+    if (codecId == m_desktopCodecId && title == m_desktopCodecTitle && reason == m_desktopCodecReason)
+        return;
+    m_desktopCodecId = codecId;
+    m_desktopCodecTitle = title;
+    m_desktopCodecReason = reason;
+    m_desktopCodecUnread = !codecId.isEmpty();
+    updateState();
+}
+
+void NotificationBell::setPipeLangProblem(const QString &message)
+{
+    const QString bounded = message.size() > 600 ? message.left(600) + QChar(0x2026) : message;
+    if (m_pipeLangProblem == bounded)
+        return;
+
+    m_pipeLangProblem = bounded;
+    m_pipeLangUnread = !bounded.isEmpty();
+    updateState();
 }
 
 void NotificationBell::notifyRemoteWorkflow(const QString &title, const QString &jobId, WorkflowOutcome outcome)
@@ -190,12 +314,16 @@ void NotificationBell::updateState()
         label = tr("Remote locked");
     else if (unavailable)
         label = tr("Remote unavailable");
-    if (unreadCount() > 0)
-        label += QStringLiteral(" · %1").arg(unreadCount());
+    const int pending = pendingActionCount();
+    const int unread = unreadCount();
+    if (pending > 0 && !locked && !unavailable)
+        label = tr("Action required");
+    if (pending + unread > 0)
+        label += QStringLiteral(" · %1").arg(pending + unread);
     setText(label);
     setAccessibleName(label + ". " + readableStatus(m_monitor));
     setToolTip(readableStatus(m_monitor));
-    setProperty("needsAttention", locked || unavailable || unreadCount() > 0);
+    setProperty("needsAttention", locked || unavailable || pending + unread > 0);
     style()->unpolish(this);
     style()->polish(this);
     if (m_notificationDetail)
@@ -213,7 +341,10 @@ void NotificationBell::updateState()
         m_noticeAction->setEnabled(!m_monitor.busy());
     }
     if (m_prompt) {
-        m_promptDetail->setText(readableStatus(m_monitor));
+        const QString explanation = tr("Authenticate with your computer to manage machines and run workflows remotely.")
+            + QStringLiteral("\n\n") + m_monitor.detail();
+        if (m_promptDetail->toPlainText() != explanation)
+            m_promptDetail->setPlainText(explanation);
         m_promptUnlock->setEnabled(locked && !m_monitor.busy());
         m_promptUnlock->setText(m_unlockRequested ? tr("Authenticating…") : tr("Unlock remote access"));
         if (state == State::Unlocked)
@@ -247,15 +378,18 @@ void NotificationBell::showUnlockPrompt()
     auto *column = new QVBoxLayout(dialog);
     column->setContentsMargins(24, 24, 24, 24);
     column->setSpacing(16);
-    auto *message = new QLabel(tr("Authenticate with your computer to manage machines and run workflows remotely."));
-    message->setTextFormat(Qt::PlainText);
-    message->setWordWrap(true);
-    column->addWidget(message);
-    m_promptDetail = new QLabel(readableStatus(m_monitor));
+
+    m_promptDetail = new QPlainTextEdit(dialog);
     m_promptDetail->setObjectName("remoteUnlockDetail");
-    m_promptDetail->setTextFormat(Qt::PlainText);
-    m_promptDetail->setWordWrap(true);
-    column->addWidget(m_promptDetail);
+    m_promptDetail->setReadOnly(true);
+    m_promptDetail->setFrameShape(QFrame::NoFrame);
+    m_promptDetail->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_promptDetail->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
+    const int availableHeight = window()->screen()->availableGeometry().height();
+    const int preferredHeight = m_promptDetail->fontMetrics().lineSpacing() * 7;
+    m_promptDetail->setMinimumHeight(qMin(preferredHeight, availableHeight / 2));
+    column->addWidget(m_promptDetail, 1);
+
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
     m_promptUnlock = buttons->addButton(tr("Unlock remote access"), QDialogButtonBox::AcceptRole);
     m_promptUnlock->setObjectName("remoteUnlockConfirm");

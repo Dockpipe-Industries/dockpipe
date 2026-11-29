@@ -3,13 +3,17 @@
 
 #include "DashboardPage.h"
 #include "DashboardWidgetFactory.h"
+#include "DockpipeChoices.h"
 #include "DockerObservabilityWidget.h"
 #include "EnvironmentsPage.h"
 #include "ProjectFilesWidget.h"
 #include "ProjectGitClient.h"
 #include "ProjectGitWidget.h"
 #include "RemoteAccessMonitor.h"
+#include "RemoteCommand.h"
+#include "RemoteDesktopWidget.h"
 #include "RemoteFeatureClient.h"
+#include "RemoteWidget.h"
 #include "RemoteFeatureRecoveryDialog.h"
 #include "RemoteGitContext.h"
 #include "RemoteWorkspaceFilesDispatch.h"
@@ -21,6 +25,9 @@
 
 #include <QHBoxLayout>
 #include <QDialog>
+#include <QDialogButtonBox>
+#include <QFormLayout>
+#include <QJsonDocument>
 #include <QVBoxLayout>
 #include <QComboBox>
 #include <QSignalBlocker>
@@ -33,6 +40,8 @@
 #include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QTimer>
+#include <QTemporaryFile>
+#include <memory>
 
 void MainWindow::setupWorkspaceMachineMenu(QHBoxLayout *layout)
 {
@@ -44,6 +53,8 @@ void MainWindow::setupWorkspaceMachineMenu(QHBoxLayout *layout)
                 m_dashboardFactory->terminals().releaseRecoveredSession(reference);
         }));
     connect(m_workspaceMachineMenu, &WorkspaceMachineMenu::contextRequested,
+            this, [this](const QJsonObject &target, const QString &root) { chooseWorkspaceMachine(target, root); });
+    connect(m_workspaceMachineMenu, &WorkspaceMachineMenu::groupContextRequested,
             this, &MainWindow::chooseWorkspaceMachine);
     connect(m_workspaceMachineMenu, &WorkspaceMachineMenu::refreshRequested,
             this, &MainWindow::refreshWorkspaceMachines);
@@ -55,6 +66,10 @@ void MainWindow::setupWorkspaceMachineMenu(QHBoxLayout *layout)
         const bool unlocked = m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked;
         if (!unlocked)
             m_environmentsPage->setMachineCapabilities({});
+        if (!unlocked) {
+            m_connectionGroups = {};
+            m_workspaceMachineMenu->setConnectionGroups({});
+        }
         if (!unlocked && m_terminalWidget)
             m_terminalWidget->setWorkspaceTarget(
                 m_workspaceMachineMenu->currentTarget().isEmpty() ? QJsonObject{}
@@ -62,7 +77,7 @@ void MainWindow::setupWorkspaceMachineMenu(QHBoxLayout *layout)
                 m_workspaceMachineMenu->currentRoot());
         updateWorkspaceMachineAccess();
         updateWorkspaceMachineLabels();
-        if (unlocked && m_workspaceMachineMenu->catalog().isEmpty())
+        if (unlocked && !m_remoteAccess->busy() && (m_remoteAccess->scopedClient() || m_workspaceMachineMenu->catalog().isEmpty()))
             refreshWorkspaceMachines();
     });
     connect(m_dockerWidget, &DockerObservabilityWidget::remoteExecRequested,
@@ -76,7 +91,10 @@ void MainWindow::setupWorkspaceMachineMenu(QHBoxLayout *layout)
 void MainWindow::updateWorkspaceMachineAccess()
 {
     const bool unlocked = m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked;
+    for (auto *browser : findChildren<RemoteBrowserWidget *>())
+        browser->setScopedAccess(m_remoteAccess->scopedClient());
     for (auto *menu : findChildren<WorkspaceMachineMenu *>()) {
+        menu->setConnectionGroups(m_connectionGroups);
         menu->setPairedNodes(m_pairedMachines);
         menu->setAccessUnlocked(unlocked);
         if (!menu->property("remoteAccessConnected").toBool()) {
@@ -84,8 +102,12 @@ void MainWindow::updateWorkspaceMachineAccess()
             menu->setProperty("remoteAccessConnected", true);
         }
     }
-    if (m_terminalWidget && m_workspaceMachineMenu)
-        m_terminalWidget->setMachineTargets(m_pairedMachines, m_workspaceMachineMenu->catalog(), unlocked);
+    for (auto *desktop : findChildren<RemoteDesktopWidget *>())
+        desktop->setConnectionGroups(unlocked ? m_connectionGroups : QJsonArray{});
+    if (m_terminalWidget && m_workspaceMachineMenu) {
+        m_terminalWidget->setMachineTargets(m_pairedMachines, m_workspaceMachineMenu->catalog(),
+            unlocked, m_connectionGroups);
+    }
 }
 
 QJsonObject MainWindow::currentSharedMachineCatalog() const
@@ -108,6 +130,7 @@ void MainWindow::refreshWorkspaceMachines()
     }
     if (property("workspaceMachineCatalogPending").toBool())
         return;
+    refreshConnectionGroups();
     setProperty("workspaceMachineCatalogPending", true);
     RemoteFeatureClient::catalog(this, [this](const RemoteFeatureClient::Result &result) {
         setProperty("workspaceMachineCatalogPending", false);
@@ -137,7 +160,180 @@ void MainWindow::refreshWorkspaceMachines()
         }
         updateWorkspaceMachineAccess();
         updateWorkspaceMachineLabels();
+        if (m_remoteAccess->scopedClient() && m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked)
+            m_remoteWidget->refreshScopedMachines();
     });
+}
+
+QJsonObject MainWindow::connectionGroup(const QString &name) const
+{
+    for (const auto &entry : m_connectionGroups) {
+        const auto group = entry.toObject();
+        if (group.value("name").toString() == name)
+            return group;
+    }
+    return {};
+}
+
+void MainWindow::refreshConnectionGroups()
+{
+    if (m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked)
+        return;
+    if (m_connectionGroupsPending) {
+        m_connectionGroupsRefreshAgain = true;
+        return;
+    }
+
+    QString error;
+    const auto program = DockpipeChoices::operatorDockpipeBinary(&error);
+    if (program.isEmpty()) {
+        if (m_openConnectionGroupsAfterRefresh)
+            statusBar()->showMessage(error, 8000);
+        m_openConnectionGroupsAfterRefresh = false;
+        return;
+    }
+
+    m_connectionGroupsPending = true;
+    auto *command = new RemoteCommand(this);
+    command->run(program, {"remote", "group-list", "--auth", "never"},
+                 [this, command](bool ok, const QByteArray &output) {
+        command->deleteLater();
+        m_connectionGroupsPending = false;
+        const auto result = QJsonDocument::fromJson(output);
+        const bool available = ok && result.isArray()
+            && m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked;
+        m_connectionGroups = available ? result.array() : QJsonArray{};
+        updateWorkspaceMachineAccess();
+        updateWorkspaceMachineLabels();
+        if (m_openConnectionGroupsAfterRefresh) {
+            m_openConnectionGroupsAfterRefresh = false;
+            if (available)
+                showConnectionGroups();
+            else
+                statusBar()->showMessage(tr("Could not load blue/green targets from the broker."), 8000);
+        }
+        if (m_connectionGroupsRefreshAgain) {
+            m_connectionGroupsRefreshAgain = false;
+            refreshConnectionGroups();
+        }
+    });
+}
+
+void MainWindow::openConnectionGroups()
+{
+    if (m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked) {
+        statusBar()->showMessage(tr("Unlock remote access to manage blue/green targets."), 8000);
+        return;
+    }
+
+    m_openConnectionGroupsAfterRefresh = true;
+    refreshConnectionGroups();
+}
+
+void MainWindow::showConnectionGroups()
+{
+    auto *dialog = new QDialog(this);
+    dialog->setWindowTitle(tr("Blue/green targets"));
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    auto *layout = new QFormLayout(dialog);
+    auto *groups = new QComboBox(dialog);
+    groups->addItem(tr("New target"));
+    for (const auto &item : m_connectionGroups) {
+        const auto group = item.toObject();
+        groups->addItem(group.value("name").toString(), group);
+    }
+    auto *name = new QLineEdit(dialog);
+    name->setPlaceholderText(QStringLiteral("prod"));
+    auto *blue = new QComboBox(dialog);
+    auto *green = new QComboBox(dialog);
+    for (const auto &value : m_pairedMachineRecords) {
+        const auto data = value.toObject();
+        const auto node = data.value("node").toString();
+        const auto fingerprint = data.value("fingerprint").toString();
+        if (node.isEmpty() || fingerprint.isEmpty())
+            continue;
+        const QJsonObject member{{"node", node}, {"fingerprint", fingerprint}};
+        blue->addItem(node, member);
+        green->addItem(node, member);
+    }
+    blue->setCurrentIndex(-1);
+    green->setCurrentIndex(-1);
+    layout->addRow(tr("Target"), groups);
+    layout->addRow(tr("Name"), name);
+    layout->addRow(tr("Blue"), blue);
+    layout->addRow(tr("Green"), green);
+    auto *detail = new QLabel(dialog);
+    detail->setWordWrap(true);
+    detail->setTextFormat(Qt::PlainText);
+    layout->addRow(detail);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
+    auto *use = buttons->addButton(tr("Use in Run on"), QDialogButtonBox::ActionRole);
+    use->setEnabled(false);
+    layout->addRow(buttons);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(groups, &QComboBox::currentIndexChanged, dialog, [groups, name, blue, green, detail, use]() {
+        const auto group = groups->currentData().toJsonObject();
+        name->setText(group.value("name").toString());
+        name->setReadOnly(!group.isEmpty());
+        const auto members = group.value("members").toArray();
+        blue->setCurrentIndex(members.size() == 2 ? blue->findData(members.at(0).toObject()) : -1);
+        green->setCurrentIndex(members.size() == 2 ? green->findData(members.at(1).toObject()) : -1);
+        const auto online = group.value("online").toArray();
+        if (group.isEmpty())
+            detail->clear();
+        else if (online.isEmpty())
+            detail->setText(tr("No machines online."));
+        else if (online.size() == 1)
+            detail->setText(tr("%1 is online.").arg(online.first().toObject().value("node").toString()));
+        else
+            detail->setText(tr("Both machines are online. Choose a machine when you run."));
+        use->setEnabled(!group.isEmpty());
+    });
+    connect(use, &QPushButton::clicked, dialog, [this, dialog, groups]() {
+        m_preferredConnectionGroup = groups->currentData().toJsonObject().value("name").toString();
+        dialog->accept();
+        openWorkflowPicker();
+    });
+    connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, buttons, name, blue, green, detail]() {
+        const auto first = blue->currentData().toJsonObject();
+        const auto second = green->currentData().toJsonObject();
+        const auto groupName = name->text().trimmed();
+        if (groupName.isEmpty() || first.isEmpty() || second.isEmpty() || first == second) {
+            detail->setText(tr("Enter a name and choose two different paired machines."));
+            return;
+        }
+
+        QString error;
+        const auto program = DockpipeChoices::operatorDockpipeBinary(&error);
+        if (program.isEmpty()) {
+            detail->setText(error);
+            return;
+        }
+        auto requestFile = std::make_shared<QTemporaryFile>();
+        const QJsonObject request{{"name", groupName}, {"members", QJsonArray{first, second}}};
+        const QByteArray payload = QJsonDocument(request).toJson(QJsonDocument::Compact);
+        if (!requestFile->open() || requestFile->write(payload) != payload.size() || !requestFile->flush()) {
+            detail->setText(tr("Could not prepare the blue/green target."));
+            return;
+        }
+        requestFile->close();
+
+        buttons->setEnabled(false);
+        auto *command = new RemoteCommand(dialog);
+        connect(command, &RemoteCommand::output, detail, [detail](const QString &message) {
+            detail->setText(message.trimmed().right(1024));
+        });
+        command->run(program, {"remote", "group-save", "--request", requestFile->fileName(), "--auth", "never"},
+                     [this, dialog, buttons, requestFile, command](bool ok, const QByteArray &) {
+            command->deleteLater();
+            buttons->setEnabled(true);
+            if (ok) {
+                refreshConnectionGroups();
+                dialog->accept();
+            }
+        });
+    });
+    dialog->open();
 }
 
 void MainWindow::updateWorkspaceMachineLabels()
@@ -159,6 +355,17 @@ void MainWindow::updateWorkspaceMachineLabels()
     const auto selectedDelivery = m_pickerTarget->currentData().toJsonObject();
     m_pickerTarget->clear();
     m_pickerTarget->addItem(m_workspaceMachineMenu->text());
+    for (const auto &item : m_connectionGroups) {
+        const auto group = item.toObject();
+        const auto name = group.value("name").toString();
+        const auto online = group.value("online").toArray();
+        QString label = tr("%1 · No machines online").arg(name);
+        if (online.size() == 1)
+            label = tr("%1 · %2 online").arg(name, online.first().toObject().value("node").toString());
+        else if (online.size() == 2)
+            label = tr("%1 · Choose a machine").arg(name);
+        m_pickerTarget->addItem(label, QJsonObject{{"group", name}});
+    }
     QSet<QString> deliveryNodes;
     for (const auto &entry : m_workspaceMachineMenu->catalog()) {
         const auto catalog = entry.toObject();
@@ -181,7 +388,8 @@ void MainWindow::updateWorkspaceMachineLabels()
         const auto data = QVariant::fromValue(selectedDelivery);
         int index = m_pickerTarget->findData(data);
         if (index < 0) {
-            m_pickerTarget->addItem(tr("%1 · Unavailable").arg(selectedDelivery.value("node").toString()), data);
+            const auto name = selectedDelivery.value("group").toString(selectedDelivery.value("node").toString());
+            m_pickerTarget->addItem(tr("%1 · Unavailable").arg(name), data);
             index = m_pickerTarget->count() - 1;
             if (deliveryModel)
                 deliveryModel->item(index)->setEnabled(false);
@@ -190,21 +398,35 @@ void MainWindow::updateWorkspaceMachineLabels()
     }
     m_pickerTarget->setEnabled(m_pickerTarget->count() > 1);
     updateWorkflowPreview();
-    m_workspaceButton->setEnabled(local);
     if (local)
         return;
-    m_workspaceButton->setText(m_workspaceMachineMenu->currentRoot());
-    m_workspacePath->setText(m_workspaceMachineMenu->currentTarget().value("node").toString());
+
+    const QString rootId = m_workspaceMachineMenu->currentRoot();
+    QString label = rootId.isEmpty() ? tr("Shared folders") : rootId;
+    for (const auto &value : currentSharedMachineCatalog().value("roots").toArray()) {
+        const auto root = value.toObject();
+        if (root.value("id").toString() != rootId)
+            continue;
+        const QString name = root.value("name").toString();
+        if (!name.isEmpty())
+            label = name;
+        break;
+    }
+    m_workspaceButton->setText(label);
+    m_workspaceButton->setToolTip(m_workspaceMachineMenu->text());
+    const auto group = m_workspaceMachineMenu->currentGroup();
+    m_workspacePath->setText(group.isEmpty() ? m_workspaceMachineMenu->currentTarget().value("node").toString() : group);
     m_workspacePath->setToolTip(m_workspaceMachineMenu->text());
 }
 
-void MainWindow::chooseWorkspaceMachine(const QJsonObject &target, const QString &root)
+void MainWindow::chooseWorkspaceMachine(const QJsonObject &target, const QString &root, const QString &group)
 {
     if (property("workspaceMachineSwitching").toBool()
         || property("workspaceChangePending").toBool() || property("leaveConfirmationPending").toBool())
         return;
     if (!property("workspaceMachineCommitFailed").toBool()
-        && target == m_workspaceMachineMenu->currentTarget() && root == m_workspaceMachineMenu->currentRoot())
+        && target == m_workspaceMachineMenu->currentTarget() && root == m_workspaceMachineMenu->currentRoot()
+        && group == m_workspaceMachineMenu->currentGroup())
         return;
 
     QJsonObject catalog;
@@ -253,7 +475,7 @@ void MainWindow::chooseWorkspaceMachine(const QJsonObject &target, const QString
     // All checks above are side-effect free. Commit without yielding to the event
     // loop so another view cannot start a write between context checks and binding.
     setProperty("workspaceMachineSwitching", true);
-    const auto denyCommit = [this, target, root](const QString &detail) {
+    const auto denyCommit = [this, target, root, group](const QString &detail) {
     // No request is redirected to localhost. Preserve the exact attempted
     // selection and deny interaction if an unexpected commit precondition fails.
     m_projectFiles->setEnabled(false);
@@ -265,7 +487,7 @@ void MainWindow::chooseWorkspaceMachine(const QJsonObject &target, const QString
     }
     if (m_terminalWidget)
         m_terminalWidget->setEnabled(false);
-    m_workspaceMachineMenu->setCurrent(target, root);
+    m_workspaceMachineMenu->setCurrent(target, root, group);
     setProperty("workspaceMachineCommitFailed", true);
     setProperty("workspaceMachineSwitching", false);
     statusBar()->showMessage(detail.isEmpty()
@@ -314,9 +536,8 @@ void MainWindow::chooseWorkspaceMachine(const QJsonObject &target, const QString
         m_terminalWidget->setEnabled(true);
         m_terminalWidget->setWorkspaceTarget(catalog, root);
     }
-    m_workspaceMachineMenu->setCurrent(target, root);
+    m_workspaceMachineMenu->setCurrent(target, root, group);
     refreshTerminalRemoteContainers();
-    m_workspaceButton->setEnabled(target.isEmpty());
     if (target.isEmpty())
         updateBasicPage();
     else
@@ -335,7 +556,7 @@ void MainWindow::refreshTerminalRemoteContainers()
 
     const auto catalog = currentSharedMachineCatalog();
     const auto target = catalog.value("target").toObject();
-    if (target.isEmpty() || !catalog.value("docker_read").toBool() || !catalog.value("docker_exec").toBool()
+    if (target.isEmpty() || !catalog.value("docker_exec").toBool() || !catalog.value("docker_read").toBool()
         || catalog.value("terminal_epoch").toString().isEmpty())
         return;
 

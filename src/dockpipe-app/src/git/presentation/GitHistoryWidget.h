@@ -6,6 +6,7 @@
 #include <QWidget>
 
 class GitCommitQueueModel;
+class QBoxLayout;
 class QComboBox;
 class QLabel;
 class QLineEdit;
@@ -13,6 +14,10 @@ class QListView;
 class QListWidget;
 class QPushButton;
 class GitDiffWidget;
+
+namespace dockpipe::ui {
+class ResponsivePanes;
+}
 
 class DOCKPIPE_LAUNCHER_UI_EXPORT GitHistoryWidget final : public QWidget {
     Q_OBJECT
@@ -25,6 +30,9 @@ public:
 
 signals:
     void actionRequested(const QJsonObject &request);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     void search(int offset);
@@ -54,11 +62,15 @@ private:
     QLineEdit *m_query;
     QComboBox *m_match;
     QComboBox *m_ref;
+    QBoxLayout *m_searchBar;
+    dockpipe::ui::ResponsivePanes *m_panes;
     QPushButton *m_search;
     QPushButton *m_previous;
     QPushButton *m_next;
     QPushButton *m_add;
+    QPushButton *m_review;
     QPushButton *m_revert;
+    QPushButton *m_queueToggle;
     QPushButton *m_pick;
     QPushButton *m_up;
     QPushButton *m_down;

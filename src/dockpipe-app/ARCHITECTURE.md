@@ -55,6 +55,50 @@ window controllers. They are placed according to their actual effects, not
 labelled pure domain services. Split those further when a concrete change needs
 the seam; do not add pass-through interfaces or move external implementations in.
 
+## Adaptive presentation
+
+Classify available content width in Qt logical pixels, including on scaled
+desktops and in split-screen windows. The shared width classes follow
+[Android adaptive layout guidance](https://developer.android.com/develop/ui/views/layout/use-window-size-classes)
+at 600 and 840 logical units. Expanded layouts can show supporting panes next
+to the main view. Medium layouts can stack them. Compact layouts should show
+one pane and provide a visible way to switch or return. Reflow the existing
+widgets so selections, drafts, and running operations survive resizing.
+
+Aim for 48 logical units in both dimensions for compact touch controls.
+The mobile target aligns with [Android accessibility guidance](https://developer.android.com/guide/topics/ui/accessibility/apps)
+and meets [Apple’s recommended 44-point target](https://developer.apple.com/design/human-interface-guidelines/accessibility).
+Test at 320 and 390 logical pixels wide, a short landscape window, around both
+breakpoints, and at a normal desktop size with larger text. Use the 320-pixel
+[WCAG reflow guidance for non-web software](https://www.w3.org/TR/wcag2ict-22/)
+as a check for page chrome. Code, diffs, and other intrinsically two-dimensional
+content can scroll within their own viewport. Keep keyboard focus, meaningful
+accessibility labels, safe-area insets, and soft-keyboard occlusion in the
+Android and iOS acceptance checks.
+
+Apply these checks to the task a person came to do on each screen:
+
+| Surface | Compact interaction to verify |
+| --- | --- |
+| Shell, Git, and Files | Reach every page through workspace navigation. Switch between lists, review, and editing without losing the selected item or a draft. |
+| Environments and connection setup | Select a target and reach its details and access settings. Keep a list alternative for canvas actions. |
+| Apps, packages, dashboards, and system | Stack the available actions and put details behind the selected item. Allow status and error text to wrap. |
+| Workflows and runs | Choose a workflow, inspect its target and inputs, and reach Run and Cancel. Keep the canvas and logs independently scrollable. |
+| Browser, Terminal, and Remote Desktop | Keep navigation and session actions reachable while the viewport handles its own zoom, scrolling, and input. Check the on-screen keyboard and preserve the session during resizing. |
+| Settings and confirmations | Keep the active section and edits while resizing. Allow long content to scroll and keep the relevant action buttons reachable in short windows. |
+
+### First mobile build
+
+The [standalone mobile client](../dockpipe-mobile/README.md) connects to a test
+Dockpipe network and lists the environments the broker authorizes. Start live
+qualification on iOS, then repeat it on Android. Verify sign-in, recovery after
+a network interruption, and denied or expired access on physical devices.
+
+The mobile app links Dockpipe's signed broker transport in-process. The desktop
+launcher uses a local CLI subprocess and requires Qt WebEngine. Both mobile
+platforms use the same broker access rules and test network. The test client
+keeps credentials in memory. Persistent sign-in needs platform credential storage.
+
 ## Build and compatibility
 
 `cmake/AppSourceLayout.cmake` explicitly lists private source include directories.
@@ -84,6 +128,11 @@ or credentials and closes when the owning command finishes. Credential interacti
 uses `DockpipeChoices::operatorDockpipeBinary`: an explicit absolute host override,
 an installed sibling CLI, or an absolute PATH directory. Selected-project binaries
 and relative/current-directory PATH entries cannot become implicit PIN endpoints.
+
+Browser sign-in uses a separate private frame from the trusted CLI during an
+interactive unlock. The app shows the provider host and opens a temporary
+redirect in the system browser. It removes the redirect when sign-in completes
+or is cancelled. The CLI owns redemption and session storage.
 
 Remote access security controls are also presentation-only CLI clients. The
 Settings dialog's Security tab reads global policy and current lock status from
@@ -219,3 +268,20 @@ Windows/Super keys to Control. Alt/Option is unchanged. A live change releases
 already-sent keys before applying the new map. The physical emergency release
 chord remains Ctrl+Alt+Shift+Escape. This is local viewer behavior and changes no
 Mac keyboard preference or generic input protocol.
+
+## Actionable notifications
+
+The inbox distinguishes unresolved actions from activity the user can mark
+read. The producer owns each pending item, its stable ID, expiry, and
+resolution. The shell routes the selected item to its owning feature for
+review. Pairing requests use the broker's current pending list and the
+existing security-key ceremony. Mobile can route the device's own pairing
+status back to its setup screen.
+
+For workflow notifications, preserve the run identity and outcome so desktop
+and mobile can show the same activity. User subscriptions should filter on
+producer, event type, severity, and authored workflow tags. A workflow tag
+is a routing label and conveys no authority. A follow-up workflow should use
+an explicit configured event rule with its own execution grant, an idempotency
+key tied to the source event and rule, and a recorded execution result.
+Privileged actions must enter the owning review and approval flow.
