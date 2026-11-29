@@ -5,6 +5,7 @@ param(
     [Parameter(Mandatory = $true)][string]$SourceExe,
     [Parameter(Mandatory = $true)][string]$OutDir,
     [ValidateSet("amd64", "arm64")][string]$Architecture = "amd64",
+    [switch]$BootWorker,
     [Parameter(Mandatory = $false)][string]$WorkerHost = "",
     [Parameter(Mandatory = $false)][string]$PackageStoreDir = "",
     [Parameter(Mandatory = $false)][string]$LauncherStageDir = "",
@@ -75,6 +76,10 @@ function Write-MsiLicenseRtf {
 }
 
 $ErrorActionPreference = "Stop"
+if ($BootWorker -and ($WorkerHost -or $PackageStoreDir -or $LauncherStageDir -or $LauncherExe -or
+    $DesktopInputService -or $DesktopInputHelper -or $DesktopInputNotices)) {
+    throw "The boot-worker MSI accepts only the Dockpipe CLI payload."
+}
 if (-not (Test-Path -LiteralPath $SourceExe)) {
     throw "SourceExe not found: $SourceExe"
 }
@@ -114,20 +119,45 @@ if (Test-Path -LiteralPath $binCandle) {
 if (-not (Test-Path -LiteralPath $light)) {
     throw "light.exe not found next to candle (expected bin\light.exe or light.exe under WiX root). Root: $wixRoot"
 }
+
+$Architecture = $Architecture.ToLowerInvariant()
+$wixArchitecture = if ($Architecture -eq "arm64") { "arm64" } else { "x64" }
+$srcAbs = (Resolve-Path -LiteralPath $SourceExe).Path
+Assert-MsiBinaryArchitecture -Path $srcAbs -Architecture $Architecture
+
+if ($BootWorker) {
+    $bootSource = Join-Path $PSScriptRoot "../dockpipe-boot-worker.wxs"
+    $bootSetup = Join-Path $PSScriptRoot "Register-BootWorker.ps1"
+    $bootUpgrade = Join-Path $PSScriptRoot "Update-BootWorker.ps1"
+    $bootObjectDir = Join-Path $OutDir "wixobj/boot-worker/$Architecture"
+    New-Item -ItemType Directory -Force -Path $bootObjectDir | Out-Null
+    $bootObject = Join-Path $bootObjectDir "dockpipe-boot-worker.wixobj"
+    $bootMsi = Join-Path $OutDir "dockpipe-boot-worker_${Version}_windows_${Architecture}.msi"
+
+    & $candle -nologo -arch $wixArchitecture "-dProductVersion=$fourPart" "-dDockpipeSource=$srcAbs" `
+        "-dDockpipeBootWorkerSetup=$bootSetup" `
+        "-dDockpipeBootWorkerUpgrade=$bootUpgrade" `
+        -out $bootObject $bootSource
+    if ($LASTEXITCODE -ne 0) { throw "Boot-worker candle failed" }
+
+    & $light -nologo -out $bootMsi $bootObject
+    if ($LASTEXITCODE -ne 0) { throw "Boot-worker light failed" }
+
+    Write-Host "Built: $bootMsi"
+    return
+}
+
 $heat = Join-Path $wixRoot "heat.exe"
 if (-not (Test-Path -LiteralPath $heat)) {
     throw "heat.exe not found under WiX root: $wixRoot"
 }
 $wxs = Join-Path $PSScriptRoot "../dockpipe.wxs"
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../../../../.."))
-$Architecture = $Architecture.ToLowerInvariant()
-$wixArchitecture = if ($Architecture -eq "arm64") { "arm64" } else { "x64" }
 $objDir = Join-Path $OutDir "wixobj/$Architecture"
 New-Item -ItemType Directory -Force -Path $objDir | Out-Null
 $msiName = "dockpipe_${Version}_windows_${Architecture}.msi"
 $msiPath = Join-Path $OutDir $msiName
 
-$srcAbs = (Resolve-Path -LiteralPath $SourceExe).Path
 if (-not $WorkerHost) {
     $WorkerHost = Join-Path (Split-Path -Parent $srcAbs) "dockpipe-worker.exe"
 }
@@ -135,7 +165,6 @@ if (-not (Test-Path -LiteralPath $WorkerHost -PathType Leaf)) {
     throw "The Windows background worker executable is missing: $WorkerHost"
 }
 $workerHostAbs = (Resolve-Path -LiteralPath $WorkerHost).Path
-Assert-MsiBinaryArchitecture -Path $srcAbs -Architecture $Architecture
 Assert-MsiBinaryArchitecture -Path $workerHostAbs -Architecture $Architecture
 
 $desktopInputEnabled = "0"

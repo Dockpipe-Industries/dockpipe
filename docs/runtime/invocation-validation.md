@@ -145,6 +145,43 @@ Remote requests select a granted root ID and never supply a host directory or
 shell executable. Advertising multiple Terminal roots requires the updated
 worker and broker. Single-root grants retain their existing wire format.
 
+### Restricted remote terminals
+
+On a Linux x86-64 or ARM64 worker, the machine owner can provide a dedicated
+runtime filesystem containing `/bin/sh` and approved tools. Use an unprivileged
+worker, root-owned non-setuid Bubblewrap at `/usr/bin/bwrap`, and a kernel with
+enabled user namespaces, seccomp, and `openat2`. Keep the runtime filesystem
+under the machine owner's control and free of host credentials. Treat all
+contents of an approved folder, including any mounted filesystems within it,
+as part of the grant.
+
+Merge these fields into the worker's private feature configuration and apply
+it with `dockpipe remote features-config --request <private-file>`:
+
+```json
+{
+  "schema": "dockpipe.remote.features/v1",
+  "restricted_terminal_runtime": "/srv/dockpipe/terminal-runtime",
+  "roots": [
+    {
+      "id": "project",
+      "name": "Project",
+      "path": "/srv/work/project",
+      "restricted_terminal": true
+    }
+  ]
+}
+```
+
+Grant `terminal.restricted` for that folder in the pairing access picker, access
+policy editor, or environment YAML. The terminal opens in `/workspace` with a
+temporary home and no inherited worker environment or network access. Set
+`restricted_terminal_write: true` on the worker's folder grant to allow writes
+to that folder. A folder can advertise either a restricted terminal or a host
+terminal. A restricted request fails if the worker cannot establish isolation.
+Native macOS and Windows workers currently omit this capability. An existing
+container terminal remains governed by its own grants.
+
 `remote features --auth never` returns fresh feature catalogs with machine
 fingerprints and worker generations. `remote feature-call --request <file|->`
 accepts a prepared `dockpipe.remote.features/v1` request: target, optional root ID,

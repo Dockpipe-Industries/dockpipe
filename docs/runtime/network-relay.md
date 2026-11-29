@@ -70,6 +70,30 @@ session. This worker support does not enable Windows broker authentication.
 
 ## Operator ownership
 
+### Interactive Browser for mobile
+
+Standard mobile builds can use an isolated Browser renderer on a paired Linux
+worker. Install Chromium, bubblewrap, and socat on that worker and run
+`dockpipe remote browser-host --chromium /absolute/path/to/chromium`. The
+helper checks its isolation before listening on `127.0.0.1:47630`.
+
+Set `browser_renderer` to that exact address in the worker's network
+permission. For example, a worker that serves one private web app can publish
+this configuration:
+
+```json
+{"schema":"dockpipe.remote.network/v1","enabled":true,"loopback_destination":"127.0.0.1:8080","browser_renderer":"127.0.0.1:47630"}
+```
+
+Grant the mobile client's `browser.connect` access to the renderer address
+and the site's exact destinations, including dependencies served on other
+origins. The renderer uses the client's existing signed connection for every
+destination. Its process has no direct device or worker network route. The
+browser profile ends with the session. Update the broker and worker before
+enabling discovery. Older versions continue to support the document view.
+
+### TCP proxy clients
+
 `dockpipe remote network-catalog --auth never` returns live catalogs:
 
 ```json

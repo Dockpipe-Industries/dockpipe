@@ -6,5 +6,9 @@ dispatch:
   ownership: unclaimed
 read_first:
   - overview.md
+  - staging-desktop-triage.md
+  - pairing-and-managed-broker.md
+  - connection-groups.md
+  - bidirectional-remote-testing.md
 canonical:
   - ../../../runtime/remote-nodes.md

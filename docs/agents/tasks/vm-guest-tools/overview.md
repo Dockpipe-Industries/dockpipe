@@ -570,3 +570,51 @@ live resolution modes remain unqualified. No display driver was installed.
 The next catalog cohort must consume actual public runtime31 CLI/core pins after
 runtime promotion. Local source-bound media tests and an ongoing disposable
 Bazzite installation do not substitute for that final native catalog acceptance.
+
+### Staging catalog readback
+
+The staging Linux amd64 catalog still serves QEMU, Linux VM and Windows VM
+version 1.3.5. The latest
+[native catalog run](https://github.com/Dockpipe-Industries/dockpipe-packages/actions/runs/40994184577)
+stopped in all three native jobs because the project required Dockpipe 0.6.33
+and the native input lock supplied a 0.6.29 standalone CLI. The independent
+staging runtime now reports 0.6.41. Align the project requirement, native input
+lock and public CLI release evidence before rebuilding the VM cohort and
+verifying installation through the catalog promotion workflow.
+
+The [CLI and Ubuntu input repair](https://github.com/Dockpipe-Industries/dockpipe-packages/pull/23)
+also pins the Microsoft 14.52.37025 tools, 19.52.37029.0 compiler and matching
+desktop CRT, and the Display SDK built with that compiler. The hosted Windows
+runner passed compiler admission and the native ABI probe. The prior Linux and
+macOS candidates built successfully. A separate app install test found a colon
+in the QEMU 1.3.8 runtime license filename. The package now writes a portable
+filename and preserves the Debian package identity in provenance.
+
+The [native candidate rerun](https://github.com/Dockpipe-Industries/dockpipe-packages/actions/runs/45757874992)
+passed on Windows amd64, Linux amd64 and macOS arm64. The merged `dev` build
+published an [immutable VM 1.3.8 candidate](https://github.com/Dockpipe-Industries/dockpipe-packages/releases/tag/catalog-native-candidate-6cc11af20943751d91ec8f71ff9f483c672c63b9)
+for all three platforms. Dockpipe 0.6.41 installed all five VM packages from a
+loopback Marketplace in a fresh Linux app profile, and their installed archive
+checksums match the public candidate. The protected staging promotion still
+needs reviewed named-workflow qualification against the published archives.
+
+Linux amd64 named-workflow qualification now runs the installed `linux-vm`
+and `windows-vm` workflows from the exact 1.3.8 release in a source-hidden,
+network-disabled capsule. Both booted the disposable Q35 firmware fixture,
+exited cleanly, stopped their owned process, and preserved the boot image and
+all eight installed archive checksums. This covers the named launcher and
+cleanup on a Linux host.
+
+The exact macOS arm64 `windows-vm` package also booted that firmware fixture
+through the named workflow with TCG, SATA, the full SeaBIOS image, and guest
+networking removed. The workflow stopped its owned process and preserved the
+fixture and all eight installed archive checksums. The shorter SeaBIOS image
+stalled before guest boot. The `linux-vm` workflow declares Debian hosts only.
+
+The Windows amd64 worker completed the exact 1.3.8 `windows-vm` named workflow
+with PowerShell 7 and staged Bash and coreutils. The firmware fixture reported
+boot, the native QEMU process exited, and the boot image and all eight package
+archives kept their original checksums. Windows PowerShell 5.1 failed in the
+packaged adapter when it read the unset automatic `$args` variable. The
+passing fixture emitted a VM management session reporting warning. The public
+staging catalog still serves VM 1.3.5.

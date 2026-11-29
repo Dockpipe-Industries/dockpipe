@@ -44,7 +44,7 @@ function New-ParameterRecorder {
     if ($parseErrors.Count -ne 0 -or -not $ast.ParamBlock) {
         throw "Cannot read MSI parameter contract: $Source"
     }
-    $body = '$PSBoundParameters | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath ($PSCommandPath + ".json")'
+    $body = '$PSBoundParameters | ConvertTo-Json -Compress -Depth 4 | Add-Content -LiteralPath ($PSCommandPath + ".jsonl")'
     Set-Content -LiteralPath $Destination -Value ($ast.ParamBlock.Extent.Text + "`n" + $body)
 }
 
@@ -232,15 +232,28 @@ function Assert-FailsWith {
 function Test-ReleaseEntrypoints {
     param([string]$Fixture)
 
+    $wix = @{ Trusted = $true; Expansions = 0 }
     function Invoke-WebRequest {
         param([string]$Uri, [string]$OutFile)
 
         New-FixtureFile -Path $OutFile
     }
 
+    function Get-FileHash {
+        param([string]$LiteralPath, [string]$Algorithm)
+
+        Assert-Equal $LiteralPath (Join-Path $env:TEMP "wix314.zip") "Verify the downloaded archive"
+        Assert-Equal $Algorithm "SHA256" "Verify WiX using SHA-256"
+        if ($wix.Trusted) {
+            return @{ Hash = "6ac824e1642d6f7277d0ed7ea09411a508f6116ba6fae0aa5f2c7daa2ff43d31" }
+        }
+        return @{ Hash = "0" * 64 }
+    }
+
     function Expand-Archive {
         param([string]$Path, [string]$DestinationPath, [switch]$Force)
 
+        $wix.Expansions++
         New-FixtureFile -Path (Join-Path $DestinationPath "candle.exe")
     }
 
@@ -261,6 +274,7 @@ function Test-ReleaseEntrypoints {
     $signedCli = Join-Path $signedStage "dockpipe.exe"
     $launcherStage = Join-Path $Fixture "bin/desktop-stage"
     $outputDir = Join-Path $Fixture "bin/msi-dist"
+    $bootWorkerOutputDir = Join-Path $Fixture "bin/boot-worker-msi"
     $env:DOCKPIPE_ADAPTER_0 = "0.6.0"
     $env:DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE = $null
     $env:RUNNER_TEMP = Join-Path $Fixture "runner temp"
@@ -274,6 +288,12 @@ function Test-ReleaseEntrypoints {
             New-FixtureFile -Path (Join-Path $launcherStage $required)
         }
 
+        $wix.Trusted = $false
+        Assert-FailsWith -Action { & $release } -Message "WiX 3.14.1 archive did not match the expected SHA-256."
+        Assert-Equal $wix.Expansions 0 "Reject a mismatched archive before expanding it"
+        Assert-Equal (Test-Path -LiteralPath ($buildRecorder + ".jsonl")) $false "Do not build after a WiX verification failure"
+        $wix.Trusted = $true
+
         $signedPayload = @{
             WorkerHost = "dockpipe-worker.exe"
             DesktopInputService = "dockpipe-desktop-input-service.exe"
@@ -285,8 +305,11 @@ function Test-ReleaseEntrypoints {
         }
 
         $msiPath = Join-Path $outputDir "dockpipe_0.6.0_windows_amd64.msi"
+        $bootWorkerMsi = Join-Path $bootWorkerOutputDir "dockpipe-boot-worker_0.6.0_windows_amd64.msi"
         New-FixtureFile -Path $msiPath
         New-FixtureFile -Path (Join-Path $outputDir "dockpipe_0.5.0_windows_amd64.msi")
+        New-FixtureFile -Path $bootWorkerMsi
+        New-FixtureFile -Path (Join-Path $bootWorkerOutputDir "dockpipe-boot-worker_0.5.0_windows_amd64.msi")
         foreach ($machine in @($false, $true)) {
             if ($machine) {
                 $env:DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE = $signedStage
@@ -295,7 +318,10 @@ function Test-ReleaseEntrypoints {
             }
 
             & $release
-            $build = Get-Content -Raw -LiteralPath ($buildRecorder + ".json") | ConvertFrom-Json
+            $builds = @(Get-Content -LiteralPath ($buildRecorder + ".jsonl") | ForEach-Object { $_ | ConvertFrom-Json })
+            Remove-Item -LiteralPath ($buildRecorder + ".jsonl")
+            Assert-Equal $builds.Count 2 "Build the desktop and boot-worker MSIs"
+            $build = $builds[0]
             Assert-Equal $build.Version "0.6.0" "Version"
             Assert-Equal $build.OutDir $outputDir "OutDir"
             Assert-Equal $build.WixRoot (Join-Path $env:RUNNER_TEMP "wix314-expand") "WixRoot"
@@ -311,11 +337,26 @@ function Test-ReleaseEntrypoints {
                 Assert-Equal ($build.PSObject.Properties.Name -contains "DesktopInputService") $false "Per-user MSI omits the service"
             }
 
+            $boot = $builds[1]
+            Assert-Equal $boot.BootWorker.IsPresent $true "Build the dedicated boot worker"
+            Assert-Equal $boot.Version $build.Version "Use the same release version"
+            Assert-Equal $boot.WixRoot $build.WixRoot "Use the same verified WiX tools"
+            Assert-Equal $boot.OutDir $bootWorkerOutputDir "Keep the boot-worker candidate in its own output directory"
+            Assert-Equal $boot.SourceExe $unsignedCli "Use the release CLI for the boot worker"
+            Assert-Equal (($boot.PSObject.Properties.Name | Sort-Object) -join ',') 'BootWorker,OutDir,SourceExe,Version,WixRoot' "Package only the boot-worker inputs"
+
             & $smokeRelease
-            $smoke = Get-Content -Raw -LiteralPath ($smokeRecorder + ".json") | ConvertFrom-Json
+            $smokes = @(Get-Content -LiteralPath ($smokeRecorder + ".jsonl") | ForEach-Object { $_ | ConvertFrom-Json })
+            Remove-Item -LiteralPath ($smokeRecorder + ".jsonl")
+            Assert-Equal $smokes.Count 2 "Smoke both MSI products"
+            $smoke = $smokes[0]
             Assert-Equal $smoke.MsiPath $msiPath "Select the version being released"
             Assert-Equal $smoke.ExpectLauncher.IsPresent $true "ExpectLauncher"
             Assert-Equal $smoke.ExpectDesktopInput.IsPresent $machine "ExpectDesktopInput"
+            $bootSmoke = $smokes[1]
+            Assert-Equal $bootSmoke.MsiPath $bootWorkerMsi "Smoke the boot-worker candidate from this release"
+            Assert-Equal $bootSmoke.ExpectBootWorker.IsPresent $true "Use the boot-worker smoke checks"
+            Assert-Equal (($bootSmoke.PSObject.Properties.Name | Sort-Object) -join ',') 'ExpectBootWorker,MsiPath' "Smoke only the boot-worker installation contract"
         }
     } finally {
         Pop-Location
@@ -443,6 +484,315 @@ function Test-DesktopInputServiceAuthoring {
     Assert-Equal $control.Remove "uninstall" "Remove the machine service on uninstall"
 }
 
+function Test-BootWorkerAuthoring {
+    $assets = Join-Path $repoRoot "workflows/package/windows-msi/assets"
+    [xml]$installer = Get-Content -LiteralPath (Join-Path $assets "dockpipe-boot-worker.wxs") -Raw
+    $namespaces = [Xml.XmlNamespaceManager]::new($installer.NameTable)
+    $namespaces.AddNamespace("wix", "http://schemas.microsoft.com/wix/2006/wi")
+    $product = $installer.SelectSingleNode("/wix:Wix/wix:Product", $namespaces)
+    $package = $product.SelectSingleNode("wix:Package", $namespaces)
+    $file = $product.SelectSingleNode("//wix:Directory[@Id='ProgramFiles64Folder']/wix:Directory[@Id='BootWorkerFolder']/wix:Component/wix:File", $namespaces)
+
+    Assert-Equal $package.InstallScope "perMachine" "Boot worker installs to machine scope"
+    Assert-Equal $file.Name "dockpipe.exe" "Protected CLI payload"
+    $setup = $product.SelectSingleNode("//wix:File[@Id='BootWorkerSetupScript']", $namespaces)
+    Assert-Equal $setup.Name "Register-BootWorker.ps1" "Installed service registration script"
+    $upgrade = $product.SelectSingleNode("//wix:File[@Id='BootWorkerUpgradeScript']", $namespaces)
+    Assert-Equal $upgrade.Name "Update-BootWorker.ps1" "Installed service upgrade script"
+    Assert-Equal $product.SelectNodes("//wix:File", $namespaces).Count 3 "Only the CLI, setup and upgrade"
+    Assert-Equal $product.SelectNodes("//wix:Environment | //wix:ServiceInstall | //wix:ServiceControl", $namespaces).Count 0 "Leave PATH and service registration alone"
+    Assert-Equal $product.MajorUpgrade.Schedule "afterInstallInitialize" "Upgrade with rollback"
+    $buildScript = Get-Content -LiteralPath (Join-Path $assets "scripts/build.ps1") -Raw
+    Assert-Equal ($buildScript.Contains($product.UpgradeCode)) $false "Separate upgrade family"
+
+    Assert-FailsWith -Action {
+        & (Join-Path $assets "scripts/build.ps1") -Version 0.6.0 -SourceExe unused -OutDir unused `
+            -BootWorker -LauncherStageDir unused
+    } -Message "The boot-worker MSI accepts only the Dockpipe CLI payload."
+}
+
+function Test-BootWorkerSmokeRejectsUnenrolledService {
+    param([string]$Fixture)
+
+    New-Item -ItemType Directory -Path $Fixture | Out-Null
+    $env:ProgramW6432 = Join-Path $Fixture "Program Files"
+    $env:ProgramData = Join-Path $Fixture "ProgramData"
+    $env:LOCALAPPDATA = Join-Path $Fixture "LocalAppData"
+    $env:APPDATA = Join-Path $Fixture "AppData"
+    $env:TEMP = $Fixture
+    $fixtureCli = Join-Path $env:ProgramW6432 "Dockpipe Worker/dockpipe.exe"
+    $fixtureSetup = Join-Path $env:ProgramW6432 "Dockpipe Worker/Register-BootWorker.ps1"
+    $fixtureUpgrade = Join-Path $env:ProgramW6432 "Dockpipe Worker/Update-BootWorker.ps1"
+    $fixtureState = @{ Installed = $false; Actions = [Collections.Generic.List[string]]::new() }
+
+    function Get-CimInstance {
+        param([string]$ClassName, [string]$Filter)
+
+        if ($fixtureState.Installed -and $Filter -eq "Name = 'DockpipeWorker'") {
+            return @{ Name = "DockpipeWorker" }
+        }
+    }
+
+    function Start-Process {
+        param([string]$FilePath, [string[]]$ArgumentList, [switch]$Wait, [switch]$PassThru)
+
+        Assert-Equal $FilePath "msiexec.exe" "Run Windows Installer"
+        $action = $ArgumentList[0]
+        $fixtureState.Actions.Add($action)
+        if ($action -eq "/i") {
+            New-FixtureFile -Path $fixtureCli
+            New-FixtureFile -Path $fixtureSetup
+            New-FixtureFile -Path $fixtureUpgrade
+            $fixtureState.Installed = $true
+        } elseif ($action -eq "/x") {
+            Remove-Item -LiteralPath $fixtureCli
+            Remove-Item -LiteralPath $fixtureSetup
+            Remove-Item -LiteralPath $fixtureUpgrade
+            $fixtureState.Installed = $false
+        }
+        return @{ ExitCode = 0 }
+    }
+
+    $msi = Join-Path $Fixture "boot-worker.msi"
+    New-FixtureFile -Path $msi
+    Assert-FailsWith -Action {
+        & (Join-Path $repoRoot "workflows/package/windows-msi/assets/scripts/smoke-test.ps1") -MsiPath $msi -ExpectBootWorker
+    } -Message "The boot-worker MSI registered a service before worker enrollment."
+    Assert-Equal ($fixtureState.Actions -join ",") "/i,/x" "Uninstall the boot-worker fixture after failure"
+}
+
+function Test-BootWorkerRegistration {
+    param([ValidateSet('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure')][string]$Scenario)
+
+    $script = Join-Path $repoRoot "workflows/package/windows-msi/assets/scripts/Register-BootWorker.ps1"
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors)
+    Assert-Equal $errors.Count 0 "Parse the boot-worker setup script"
+    $wait = $ast.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Wait-BootWorkerStatus'
+    }, $true)
+    . ([scriptblock]::Create($wait.Extent.Text))
+    $registration = $ast.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Register-BootWorker'
+    }, $true)
+    $register = [scriptblock]::Create($registration.Body.Extent.Text.TrimStart('{').TrimEnd('}'))
+
+    $serviceName = 'DockpipeWorker'
+    $commands = [Collections.Generic.List[string]]::new()
+    $service = [pscustomobject]@{ Status = 'Stopped'; Commands = $commands }
+    $service | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value {
+        param($Status, $Timeout)
+        Assert-Equal $this.Status $Status 'Observe the SCM result'
+        Assert-Equal $Timeout.TotalSeconds 30 'Bound the service transition'
+    }
+    $service | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
+    $task = [pscustomobject]@{ Enabled = $true; Running = $true; Commands = $commands }
+    $task | Add-Member -MemberType ScriptMethod -Name GetInstances -Value {
+        if ($this.Running) { return ,@('running') }
+        return ,@()
+    }
+    $task | Add-Member -MemberType ScriptMethod -Name Stop -Value {
+        Assert-Equal $this.Enabled $false 'Disable the task before stopping it'
+        $this.Commands.Add('stop task')
+        $this.Running = $false
+    }
+    $task | Add-Member -MemberType ScriptMethod -Name Run -Value {
+        Assert-Equal $this.Enabled $true 'Restore the task after removing the candidate service'
+        $this.Commands.Add('restart task')
+        $this.Running = $true
+    }
+
+    $credential = [PSCredential]::new('HOST\worker', (ConvertTo-SecureString 'fixture' -AsPlainText -Force))
+    $expectedCommand = '"C:\Program Files\Dockpipe Worker\dockpipe.exe" remote worker-service --state "C:\worker"'
+
+    function Get-AccountSid { param([string]$Account) return $Account }
+
+    function New-Service {
+        param($Name, $DisplayName, $BinaryPathName, $Credential, $StartupType)
+        Assert-Equal $Name $serviceName 'Register only the boot service'
+        Assert-Equal $StartupType 'Manual' 'Keep automatic startup disarmed until ready'
+        Assert-Equal $BinaryPathName $expectedCommand 'Use the installed CLI and existing state'
+        Assert-Equal $Credential.UserName 'HOST\worker' 'Pass the selected account to SCM'
+        $commands.Add('register')
+    }
+
+    function Get-Service {
+        param($Name)
+        Assert-Equal $Name $serviceName 'Observe the boot service by a fresh controller'
+        return $service
+    }
+
+    function Start-Service {
+        param($Name)
+        Assert-Equal $Name $serviceName 'Start by name to preserve the caller-owned controller'
+        Assert-Equal $task.Running $false 'Stop the old worker before starting SCM'
+        $commands.Add('start service')
+        if ($Scenario -eq 'logon failure') {
+            $logonError = [ComponentModel.Win32Exception]::new(1069)
+            throw [InvalidOperationException]::new('fixture SCM wrapper', $logonError)
+        }
+        if ($Scenario -notin @('success', 'readback failure')) {
+            throw 'fixture startup failure'
+        }
+        $service.Status = 'Running'
+    }
+
+    function Stop-Service {
+        param($Name)
+        Assert-Equal $Name $serviceName 'Stop by name to preserve the caller-owned controller'
+        $commands.Add('stop service')
+        $service.Status = 'Stopped'
+    }
+
+    function Set-Service {
+        param($Name, $StartupType)
+        $commands.Add("startup $StartupType")
+    }
+
+    function Get-CimInstance {
+        param($ClassName, $Filter)
+        Assert-Equal $Filter "Name = 'DockpipeWorker'" 'Query only the boot service'
+        $startMode = if ($Scenario -eq 'readback failure') { 'Manual' } else { 'Auto' }
+        return @{ PathName = $expectedCommand; StartMode = $startMode; StartName = $credential.UserName; State = $service.Status }
+    }
+
+    function Invoke-CimMethod {
+        param($InputObject, $MethodName)
+        Assert-Equal $MethodName 'Delete' 'Remove only the failed registration'
+        $commands.Add('delete service')
+        return @{ ReturnValue = $(if ($Scenario -eq 'rollback failure') { 5 } else { 0 }) }
+    }
+
+    if ($Scenario -eq 'success') {
+        & $register -Command $expectedCommand -Account $credential -LegacyTask $task
+        Assert-Equal ($commands -join ',') 'register,stop task,start service,startup Automatic' 'Boot service handoff order'
+        Assert-Equal $task.Enabled $false 'Retire the scheduled worker'
+    } elseif ($Scenario -in @('start failure', 'logon failure')) {
+        $expectedFailure = 'fixture startup failure'
+        if ($Scenario -eq 'logon failure') {
+            $expectedFailure = 'Verify its password and the Log on as a service right'
+        }
+        Assert-FailsWith -Action { & $register -Command $expectedCommand -Account $credential -LegacyTask $task } `
+            -Message $expectedFailure
+        Assert-Equal ($commands -join ',') 'register,stop task,start service,startup Disabled,delete service,restart task' 'Roll back before restoring the task'
+        Assert-Equal $task.Running $true 'Restore the previously running worker'
+    } elseif ($Scenario -eq 'readback failure') {
+        Assert-FailsWith -Action { & $register -Command $expectedCommand -Account $credential -LegacyTask $task } `
+            -Message 'Windows did not confirm the expected running boot service and account'
+        Assert-Equal ($commands -join ',') 'register,stop task,start service,startup Automatic,startup Disabled,stop service,delete service,restart task' 'Stop the running service before deleting it and restoring the task'
+        Assert-Equal $task.Running $true 'Restore the previously running worker'
+    } else {
+        Assert-FailsWith -Action { & $register -Command $expectedCommand -Account $credential -LegacyTask $task } `
+            -Message 'The service could not be safely removed'
+        Assert-Equal ($commands -join ',') 'register,stop task,start service,startup Disabled,delete service' 'Do not start both workers when rollback fails'
+        Assert-Equal $task.Enabled $false 'Leave the scheduled task stopped if rollback is uncertain'
+    }
+}
+
+function Test-BootWorkerUpgrade {
+    param([ValidateSet('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')][string]$Scenario)
+
+    $script = Join-Path $repoRoot 'workflows/package/windows-msi/assets/scripts/Update-BootWorker.ps1'
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors)
+    Assert-Equal $errors.Count 0 'Parse the boot-worker upgrade script'
+    foreach ($name in @('Update-WorkerPackage', 'Get-MsiComparableVersion')) {
+        $definition = $ast.Find({
+            param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
+        }, $true)
+        Set-Item -LiteralPath "Function:$name" -Value ([scriptblock]::Create($definition.Body.Extent.Text.TrimStart('{').TrimEnd('}')))
+    }
+    Assert-Equal ((Get-MsiComparableVersion '0.6.10.0') -gt (Get-MsiComparableVersion '0.6.9.1')) $true 'Compare versions numerically'
+    Assert-Equal (Get-MsiComparableVersion '0.6.10.8') ([version]'0.6.10') 'Ignore the fourth MSI version field'
+
+    $serviceName = 'DockpipeWorker'
+    $commands = [Collections.Generic.List[string]]::new()
+    $service = [pscustomobject]@{
+        Status = $(if ($Scenario -eq 'stopped') { 'Stopped' } else { 'Running' })
+        Commands = $commands
+    }
+    $service | Add-Member -MemberType ScriptMethod -Name Stop -Value {
+        $this.Commands.Add('stop')
+        $this.Status = 'Stopped'
+    }
+    $service | Add-Member -MemberType ScriptMethod -Name Start -Value {
+        $this.Commands.Add('start')
+        $this.Status = 'Running'
+    }
+    $service | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value {
+        param($Status, $Timeout)
+        Assert-Equal $this.Status $Status 'Wait for the requested SCM state'
+    }
+    $service | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
+
+    function Get-Service { param($Name) Assert-Equal $Name 'DockpipeWorker' 'Target the existing service'; return $service }
+    function Assert-ServiceRegistration { param($Expected) Assert-Equal $Expected.Account 'HOST\worker' 'Retain the registered account' }
+    function Get-FileHash {
+        param($LiteralPath, $Algorithm)
+        $changed = $Scenario -eq 'changed binary' -and $commands.Contains('install')
+        return @{ Hash = $(if ($changed) { 'different' } else { 'old' }) }
+    }
+    function Get-Item { param($LiteralPath) return @{ PSIsContainer = $false; Attributes = [IO.FileAttributes]::Normal } }
+    function Test-Path { param($LiteralPath, $PathType) return $true }
+    function Get-InstalledProductVersion {
+        param($Installer, $ProductCode)
+        $commands.Add("verify $ProductCode")
+        if ($ProductCode -eq 'old') { return '0.6.41' }
+        return '0.6.42.0'
+    }
+    function Install-UpgradeMsi {
+        param($PackagePath)
+        Assert-Equal $service.Status 'Stopped' 'Wait for the worker to stop before install'
+        $commands.Add('install')
+        switch ($Scenario) {
+            'busy' { return 1618 }
+            'reboot' { return 3010 }
+            'rollback' { return 1603 }
+            'changed binary' { return 1603 }
+            default { return 0 }
+        }
+    }
+
+    $upgrade = @{ NewProduct = 'new'; NewVersion = [version]'0.6.42'; PreviousProduct = 'old'; PreviousVersion = [version]'0.6.41' }
+    $known = $true
+    $arguments = @{
+        Upgrade = $upgrade; Registration = @{ Account = 'HOST\worker' }
+        PackagePath = 'fixture.msi'; InstalledCli = 'dockpipe.exe'; OutcomeKnown = [ref]$known
+    }
+    switch ($Scenario) {
+        'success' {
+            Assert-Equal (Update-WorkerPackage @arguments) 0 'Upgrade succeeds'
+            Assert-Equal ($commands -join ',') 'stop,install,verify new,start' 'Restart the existing running worker on the new version'
+        }
+        'stopped' {
+            Assert-Equal (Update-WorkerPackage @arguments) 0 'Upgrade succeeds when the service was stopped'
+            Assert-Equal ($commands -join ',') 'install,verify new' 'Leave a previously stopped service stopped'
+        }
+        'reboot' {
+            Assert-Equal (Update-WorkerPackage @arguments) 3010 'Preserve the restart-required status'
+            Assert-Equal ($commands -join ',') 'stop,install,verify new' 'Leave the automatic service stopped until reboot'
+        }
+        'rollback' {
+            Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Windows Installer returned 1603'
+            Assert-Equal ($commands -join ',') 'stop,install,verify old,start' 'Restart only the verified previous product'
+        }
+        'changed binary' {
+            Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Windows Installer returned 1603'
+            Assert-Equal ($commands -join ',') 'stop,install' 'Keep an unverified binary stopped'
+        }
+        'busy' {
+            Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Another Windows Installer transaction is in progress'
+            Assert-Equal ($commands -join ',') 'stop,install' 'Do not start a worker during another installer transaction'
+            Assert-Equal $known $false 'Retain staged input when an installer is active'
+        }
+    }
+}
+
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ("dockpipe-msi-binding-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 $originalEnvironment = @{}
@@ -456,6 +806,14 @@ try {
     Test-MsiLicenseRendering -Fixture $testRoot
     Test-PackageSnapshotComparison
     Test-DesktopInputServiceAuthoring
+    Test-BootWorkerAuthoring
+    Test-BootWorkerSmokeRejectsUnenrolledService -Fixture (Join-Path $testRoot "boot worker smoke")
+    foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure')) {
+        Test-BootWorkerRegistration -Scenario $scenario
+    }
+    foreach ($scenario in @('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')) {
+        Test-BootWorkerUpgrade -Scenario $scenario
+    }
     Test-ReleaseEntrypoints -Fixture (Join-Path $testRoot "checkout with spaces")
     Test-SmokeCleanupAndScope -Fixture (Join-Path $testRoot "per user smoke") -Machine $false
     Test-SmokeCleanupAndScope -Fixture (Join-Path $testRoot "machine smoke") -Machine $true
