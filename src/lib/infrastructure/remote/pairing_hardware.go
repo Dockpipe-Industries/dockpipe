@@ -13,12 +13,18 @@ import (
 )
 
 type hardwarePairingChallenge struct {
-	Session webauthn.SessionData
-	Pairing PairingSession
+	Session      webauthn.SessionData
+	Pairing      PairingSession
+	Grants       []contract.PairingGrant
+	PolicyDigest string
 }
 
 func pairingIdentityMessage(request contract.PairingRequest) []byte {
-	return []byte("dockpipe.pairing-machine.v1\n" + request.Node + "\n" + request.Token + "\n" + request.MachineKey + "\n" + request.Nonce)
+	message := []byte("dockpipe.pairing-machine.v1\n" + request.Node + "\n" + request.Token + "\n" + request.MachineKey + "\n" + request.Nonce)
+	if request.Client != nil {
+		return append(message, []byte("\n"+request.Client.Key+"\n"+request.Client.TokenHash)...)
+	}
+	return message
 }
 
 // SignPairingRequest proves ownership of the persistent worker identity before
@@ -68,7 +74,8 @@ func (b *Broker) pendingPairing(code string) (PairingSession, error) {
 		!time.Now().Before(b.state.PairingUntil) || remoteidentity.Fingerprint(session.MachineKey) == "" {
 		return session, errors.New("pairing is not pending with a verified machine identity or has expired")
 	}
-	if node, exists := b.state.Nodes[session.Node]; exists && !node.Revoked && node.TokenHash != "" {
+	if node, exists := b.state.Nodes[session.Node]; exists && !node.Revoked && node.TokenHash != "" &&
+		(session.Client == nil || node.MachineKey != session.MachineKey || node.TokenHash != session.TokenHash) {
 		return session, errors.New("node name already enrolled")
 	}
 	if _, exists := b.state.Nodes[session.Node]; !exists && len(b.state.Nodes) >= 64 {
@@ -88,6 +95,9 @@ func (b *Broker) beginHardwarePairing(raw []byte) (any, error) {
 	code := strings.ToUpper(strings.TrimSpace(request.Code))
 	pairing, err := b.pendingPairing(code)
 	if err != nil {
+		return nil, err
+	}
+	if _, err := b.pairingAccessPolicy(pairing, request.Grants); err != nil {
 		return nil, err
 	}
 	now := time.Now()
@@ -117,12 +127,12 @@ func (b *Broker) beginHardwarePairing(raw []byte) (any, error) {
 	if b.pairingChallenges == nil {
 		b.pairingChallenges = map[string]hardwarePairingChallenge{}
 	}
-	b.pairingChallenges[id] = hardwarePairingChallenge{Session: *session, Pairing: pairing}
+	b.pairingChallenges[id] = hardwarePairingChallenge{Session: *session, Pairing: pairing, Grants: request.Grants, PolicyDigest: b.pairingPolicyDigest()}
 	challenge := contract.PairingChallenge{ID: id, Code: code, Node: pairing.Node,
 		RequestNonce: request.Nonce, BrokerKey: b.state.Identity.PublicKey,
 		WorkerFingerprint: remoteidentity.Fingerprint(pairing.MachineKey),
 		BrokerFingerprint: remoteidentity.Fingerprint(b.state.Identity.PublicKey),
-		ExpiresAt:         session.Expires, Options: encoded}
+		ExpiresAt:         session.Expires, Options: encoded, Grants: request.Grants}
 	message, err := pairingChallengeMessage(challenge)
 	if err != nil {
 		return nil, err
@@ -154,12 +164,23 @@ func (b *Broker) finishHardwarePairing(raw []byte) (any, error) {
 	if !bytes.Equal(previous, current) {
 		return nil, errors.New("pairing changed after hardware-key challenge")
 	}
+	if len(challenge.Grants) > 0 && challenge.PolicyDigest != b.pairingPolicyDigest() {
+		return nil, errors.New("network access policy changed; review pairing permissions again")
+	}
+	policy, err := b.pairingAccessPolicy(pairing, challenge.Grants)
+	if err != nil {
+		return nil, err
+	}
+
 	keys, err := b.state.PairingKeys.FinishAssertion(challenge.Session, request.Response)
 	if err != nil {
 		return nil, err
 	}
 	b.state.PairingKeys = keys
-	b.state.Nodes[pairing.Node] = Enrollment{TokenHash: pairing.TokenHash, MachineKey: pairing.MachineKey}
+	if existing := b.state.Nodes[pairing.Node]; existing.Revoked || existing.TokenHash == "" {
+		b.state.Nodes[pairing.Node] = Enrollment{TokenHash: pairing.TokenHash, MachineKey: pairing.MachineKey}
+	}
+	b.state.AccessPolicy = policy
 	pairing.Status = "approved"
 	b.state.Pairings[pairing.Code] = pairing
 	if err := b.save(); err != nil {

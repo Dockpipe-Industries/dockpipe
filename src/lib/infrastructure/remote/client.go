@@ -18,6 +18,7 @@ import (
 )
 
 type Client struct {
+	CheckScopedSession     func() error
 	ReauthenticateOperator func(context.Context) error
 	OperatorProof          func(context.Context, string, []byte) (SecurityProof, error)
 	Identity               *remoteidentity.Identity
@@ -48,6 +49,12 @@ func NewClient(endpoint, token string) (*Client, error) {
 }
 
 func (c *Client) Call(ctx context.Context, path string, input, output any) error {
+	if c.CheckScopedSession != nil {
+		if err := c.CheckScopedSession(); err != nil {
+			return err
+		}
+	}
+
 	data, err := json.Marshal(input)
 	if err != nil {
 		return err
@@ -105,6 +112,20 @@ func (c *Client) Call(ctx context.Context, path string, input, output any) error
 		return errors.New("broker operator response verification failed; authority may have locked or expired")
 	}
 	if response.StatusCode != http.StatusOK {
+		if response.StatusCode == http.StatusConflict && (operatorProof.Header != "" || c.Identity != nil) {
+			if string(body) == errAccessDenied.Error() {
+				return errAccessDenied
+			}
+			if c.Identity != nil && string(body) == ErrNamedSignInRequired.Error() {
+				return ErrNamedSignInRequired
+			}
+			if c.Identity != nil && string(body) == ErrOIDCSignInRequired.Error() {
+				return ErrOIDCSignInRequired
+			}
+			if reason := groupRejection(string(body)); reason != nil {
+				return reason
+			}
+		}
 		// Provider error pages and reflected content are not safe diagnostics.
 		return &HTTPError{StatusCode: response.StatusCode, authenticated: c.Identity != nil || operatorProof.Header != ""}
 	}

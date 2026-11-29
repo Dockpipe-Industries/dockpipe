@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/terminalsession"
 )
 
 const MaxFeaturePermissionBytes = 1 << 20
@@ -14,14 +15,15 @@ const MaxFeaturePermissionBytes = 1 << 20
 // FeaturePermissions is private worker-local configuration. Enrollment and
 // workflow delivery never create these grants. Root paths are never advertised.
 type FeaturePermissions struct {
-	ProcessRecovery string                  `json:"process_recovery,omitempty"`
-	Schema          string                  `json:"schema"`
-	Roots           []FeatureRootPermission `json:"roots"`
-	DockerRead      bool                    `json:"docker_read"`
-	DockerControl   bool                    `json:"docker_control"`
-	DockerExec      bool                    `json:"docker_exec,omitempty"`
-	DockerRecovery  bool                    `json:"docker_recovery,omitempty"`
-	TerminalProfile *TerminalProfile        `json:"terminal_profile,omitempty"`
+	ProcessRecovery           string                  `json:"process_recovery,omitempty"`
+	Schema                    string                  `json:"schema"`
+	Roots                     []FeatureRootPermission `json:"roots"`
+	DockerRead                bool                    `json:"docker_read"`
+	DockerControl             bool                    `json:"docker_control"`
+	DockerExec                bool                    `json:"docker_exec,omitempty"`
+	DockerRecovery            bool                    `json:"docker_recovery,omitempty"`
+	TerminalProfile           *TerminalProfile        `json:"terminal_profile,omitempty"`
+	RestrictedTerminalRuntime string                  `json:"restricted_terminal_runtime,omitempty"`
 }
 
 type FeatureRootPermission struct {
@@ -44,9 +46,22 @@ func (permissions FeaturePermissions) Validate() error {
 	}
 	seen := map[string]bool{}
 	hasTerminalRoot := false
+	hasRestrictedRoot := false
 	for _, root := range permissions.Roots {
 		if root.Terminal {
 			hasTerminalRoot = true
+		}
+		if root.RestrictedTerminal {
+			if root.Terminal {
+				return errors.New("a folder cannot advertise both restricted and unrestricted terminals")
+			}
+			hasRestrictedRoot = true
+			profile := terminalsession.RestrictedProfile{RuntimeRoot: permissions.RestrictedTerminalRuntime, Workspace: root.Path, Writable: root.RestrictedTerminalWrite}
+			if err := profile.Validate(); err != nil {
+				return err
+			}
+		} else if root.RestrictedTerminalWrite {
+			return errors.New("restricted terminal write mode requires a restricted terminal grant")
 		}
 		if root.FilesWrite && !root.FilesRead || (root.GitWrite || root.GitPublish) && !root.GitRead {
 			return errors.New("file and Git mutations require their corresponding read permission")
@@ -58,6 +73,9 @@ func (permissions FeaturePermissions) Validate() error {
 	}
 	if hasTerminalRoot != (permissions.TerminalProfile != nil) {
 		return errors.New("terminal authority requires owner-granted roots and a shell profile")
+	}
+	if hasRestrictedRoot != (permissions.RestrictedTerminalRuntime != "") {
+		return errors.New("restricted terminal authority requires owner-granted folders and a dedicated runtime root")
 	}
 	if permissions.TerminalProfile != nil {
 		if err := permissions.TerminalProfile.Validate(); err != nil {
@@ -72,6 +90,9 @@ func (permissions FeaturePermissions) catalog(target contract.FeatureTarget) con
 	for _, root := range permissions.Roots {
 		published := root.FeatureRoot
 		published.Terminal = published.Terminal && terminalSupported()
+		// Only a terminal worker that has probed its sandbox can publish this capability.
+		published.RestrictedTerminal = false
+		published.RestrictedTerminalWrite = false
 		roots = append(roots, published)
 	}
 	return contract.FeatureCatalog{Schema: contract.FeatureVersion, Target: target, Roots: roots, DockerRead: permissions.DockerRead, DockerControl: permissions.DockerControl, DockerExec: permissions.DockerExec && containerTerminalSupported(), DockerRecovery: permissions.DockerRecovery, ProcessRecovery: permissions.ProcessRecovery}

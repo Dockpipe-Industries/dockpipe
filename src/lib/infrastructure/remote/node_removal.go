@@ -27,7 +27,11 @@ func (b *Broker) removeNode(raw []byte) (any, error) {
 		return nil, errors.New("cancel or resolve active jobs before removing this machine")
 	}
 	b.forgetNode(request.ID)
-	return map[string]string{"removed": request.ID}, b.save()
+	if err := b.save(); err != nil {
+		return nil, err
+	}
+	b.revokeScopedConnections()
+	return map[string]string{"removed": request.ID}, nil
 }
 
 func (b *Broker) nodeHasUnresolvedJobs(node string) bool {

@@ -41,6 +41,7 @@ func TestGitFeatureRequiresExactGrantedRepositoryRoot(t *testing.T) {
 	}
 	gitFixture("init", "-q")
 	gitFixture("commit", "--allow-empty", "-qm", "Fixture baseline")
+	gitFixture("remote", "add", "origin", "https://fixture-user:fixture-password@github.com/team/project.git")
 	worktree := filepath.Join(directory, "Linked Worktree")
 	gitFixture("worktree", "add", "-qb", "linked-fixture", worktree)
 
@@ -55,7 +56,7 @@ func TestGitFeatureRequiresExactGrantedRepositoryRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, identity := nativeinvocation.Local()
-	run := func(path string) contract.FeatureResult {
+	run := func(path string, request contract.FeatureRequest) contract.FeatureResult {
 		permissions := FeaturePermissions{Schema: contract.FeatureVersion, Roots: []FeatureRootPermission{{
 			FeatureRoot: contract.FeatureRoot{ID: "fixture", Name: "Fixture", GitRead: true},
 			Path:        path,
@@ -66,18 +67,38 @@ func TestGitFeatureRequiresExactGrantedRepositoryRoot(t *testing.T) {
 	}
 
 	t.Run("subdirectory", func(t *testing.T) {
-		result := run(child)
+		result := run(child, request)
 		if result.Status != "failure" || len(result.Payload) != 0 || result.Error != "Native feature operation rejected or failed; refresh the selected resource." {
 			t.Fatalf("subdirectory grant should fail without disclosing repository data, status %q", result.Status)
 		}
 	})
 	t.Run("repository", func(t *testing.T) {
-		if result := run(repository); result.Status != "success" || len(result.Payload) == 0 {
+		if result := run(repository, request); result.Status != "success" || len(result.Payload) == 0 {
 			t.Fatalf("exact repository grant failed: %s", result.Error)
 		}
 	})
+	t.Run("hosted repository catalog", func(t *testing.T) {
+		catalog, err := NewFeatureRequest(target, "fixture", "git.catalog",
+			workspacegit.WorkspaceGitRequest{Action: "catalog"}, time.Now().Add(time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		result := run(repository, catalog)
+		if result.Status != "success" || strings.Contains(string(result.Payload), "fixture-password") {
+			t.Fatalf("catalog failed or exposed credentials, status %q", result.Status)
+		}
+		var snapshot workspacegit.WorkspaceGitSnapshot
+		if err := Decode(result.Payload, &snapshot); err != nil || snapshot.Catalog == nil ||
+			len(snapshot.Catalog.HostedRepositories) != 1 ||
+			snapshot.Catalog.HostedRepositories[0].WebURL != "https://github.com/team/project" {
+			t.Fatalf("missing hosted repository identity: %v", err)
+		}
+		if result := run(child, catalog); result.Status != "failure" || len(result.Payload) != 0 {
+			t.Fatalf("catalog returned repository identity outside the granted root, status %q", result.Status)
+		}
+	})
 	t.Run("linked worktree", func(t *testing.T) {
-		if result := run(worktree); result.Status != "success" || len(result.Payload) == 0 {
+		if result := run(worktree, request); result.Status != "success" || len(result.Payload) == 0 {
 			t.Fatalf("exact linked worktree grant failed: %s", result.Error)
 		}
 	})
@@ -89,7 +110,7 @@ func TestGitFeatureRequiresExactGrantedRepositoryRoot(t *testing.T) {
 			} else if err != nil {
 				t.Fatal(err)
 			}
-			if result := run(filepath.ToSlash(alias)); result.Status != "success" || len(result.Payload) == 0 {
+			if result := run(filepath.ToSlash(alias), request); result.Status != "success" || len(result.Payload) == 0 {
 				t.Fatalf("equivalent Windows grant path rejected: %s", result.Error)
 			}
 		})

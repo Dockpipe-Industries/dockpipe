@@ -51,21 +51,22 @@ type terminalWorkerRecord struct {
 }
 
 type terminalWorkerService struct {
-	root             string
-	client           *Client
-	config           contract.WorkerConfig
-	instance         string
-	epoch            string
-	policy           string
-	processRecovery  string
-	catalog          contract.FeatureCatalog
-	hostManagers     map[string]*terminalsession.Manager
-	records          map[string]*terminalWorkerRecord
-	environment      []string
-	suspendClock     osauth.SuspendClock
-	sleepGeneration  uint64
-	wake             chan struct{}
-	interactiveUntil time.Time
+	root               string
+	client             *Client
+	config             contract.WorkerConfig
+	instance           string
+	epoch              string
+	policy             string
+	processRecovery    string
+	catalog            contract.FeatureCatalog
+	hostManagers       map[string]*terminalsession.Manager
+	restrictedManagers map[string]*terminalsession.Manager
+	records            map[string]*terminalWorkerRecord
+	environment        []string
+	suspendClock       osauth.SuspendClock
+	sleepGeneration    uint64
+	wake               chan struct{}
+	interactiveUntil   time.Time
 }
 
 // runTerminalWorker is independent of durable feature reconciliation and workflow
@@ -121,7 +122,7 @@ func runTerminalWorker(ctx context.Context, root string, config contract.WorkerC
 				// changing generations. Failure leaves honest uncertainty.
 				_, _ = service.exchange(ctx)
 			}
-			if err := service.configure(permissions, policy); err != nil {
+			if err := service.configure(ctx, permissions, policy); err != nil {
 				return err
 			}
 		}
@@ -147,7 +148,7 @@ func runTerminalWorker(ctx context.Context, root string, config contract.WorkerC
 			}
 			service.records = map[string]*terminalWorkerRecord{}
 			service.epoch = response.Epoch
-			if err := service.configure(permissions, policy); err != nil {
+			if err := service.configure(ctx, permissions, policy); err != nil {
 				return err
 			}
 			continue
@@ -186,7 +187,7 @@ func (service *terminalWorkerService) checkSuspend() error {
 	return nil
 }
 
-func (service *terminalWorkerService) configure(permissions FeaturePermissions, policy string) error {
+func (service *terminalWorkerService) configure(ctx context.Context, permissions FeaturePermissions, policy string) error {
 	service.policy = policy
 	service.processRecovery = permissions.ProcessRecovery
 	if service.processRecovery == "" {
@@ -196,7 +197,8 @@ func (service *terminalWorkerService) configure(permissions FeaturePermissions, 
 	service.catalog = permissions.catalog(target)
 	service.records = map[string]*terminalWorkerRecord{}
 	service.hostManagers = nil
-	if permissions.TerminalProfile == nil || !terminalSupported() {
+	service.restrictedManagers = nil
+	if !terminalSupported() || permissions.TerminalProfile == nil && permissions.RestrictedTerminalRuntime == "" {
 		return nil
 	}
 
@@ -208,7 +210,26 @@ func (service *terminalWorkerService) configure(permissions FeaturePermissions, 
 			return nil
 		}}
 	service.hostManagers = make(map[string]*terminalsession.Manager)
-	for _, root := range permissions.Roots {
+	service.restrictedManagers = make(map[string]*terminalsession.Manager)
+	probeContext, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for index, root := range permissions.Roots {
+		if root.RestrictedTerminal {
+			restricted := terminalsession.RestrictedProfile{
+				RuntimeRoot: permissions.RestrictedTerminalRuntime, Workspace: root.Path, Writable: root.RestrictedTerminalWrite,
+			}
+			provider, err := terminalsession.RestrictedProvider(probeContext, restricted)
+			if err == nil {
+				profile := terminalsession.Profile{ID: "restricted-terminal", Executable: "/bin/sh", Dir: "/"}
+				manager, err := terminalsession.NewOwnedProvider(profile, authority, provider)
+				if err != nil {
+					return err
+				}
+				service.restrictedManagers[root.ID] = manager
+				service.catalog.Roots[index].RestrictedTerminal = true
+				service.catalog.Roots[index].RestrictedTerminalWrite = root.RestrictedTerminalWrite
+			}
+		}
 		if !root.Terminal {
 			continue
 		}
@@ -488,6 +509,9 @@ func (service *terminalWorkerService) apply(ctx context.Context, directive contr
 			return errors.New("terminal launch lease expired")
 		}
 		hostManager := service.hostManagers[request.Root]
+		if request.Restricted {
+			hostManager = service.restrictedManagers[request.Root]
+		}
 		if request.Container == "" && hostManager == nil {
 			return errors.New("terminal root provider unavailable")
 		}

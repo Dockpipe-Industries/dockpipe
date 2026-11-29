@@ -173,6 +173,7 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 		policy := permissionFingerprint(permissions)
 		target := contract.FeatureTarget{Node: config.Node, Fingerprint: remoteidentity.Fingerprint(config.MachineKey), Generation: Hash(instance + policy)}
 		catalog := permissions.catalog(target)
+		advertiseWorkflowGrants(&catalog, config)
 		catalog.ProcessRecovery = permissions.ProcessRecovery
 		if catalog.ProcessRecovery == "" {
 			catalog.ProcessRecovery = process.RecoveryMode()
@@ -192,7 +193,7 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 		}
 		var assignment *contract.FeatureAssignment
 		started := time.Now()
-		if err := client.Call(ctx, "/v1/features-next", catalog, &assignment); err != nil {
+		if err := publishFeatureCatalog(ctx, client, catalog, &assignment); err != nil {
 			if !pause(ctx, time.Second) {
 				break
 			}
@@ -439,7 +440,7 @@ func executeLeasedFeatureUsing(parent context.Context, client *Client, root stri
 			leaseMutex.Unlock()
 			pulseContext, stop := context.WithDeadline(ctx, until)
 			// Refresh the worker-owned catalog only, never operator authorization.
-			if err := client.Call(pulseContext, "/v1/features-next", catalog, nil); err != nil {
+			if err := publishFeatureCatalog(pulseContext, client, catalog, nil); err != nil {
 				stop()
 				cancel()
 				return

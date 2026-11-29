@@ -27,3 +27,7 @@ func lockTerminalWorker(root string) (func(), error) {
 func LockFeatureConfiguration(root string) (func(), error) {
 	return infrastructure.TryLockPrivateState(root, "feature-config.lock")
 }
+
+func LockScopedOperator(root string) (func(), error) {
+	return infrastructure.TryLockPrivateState(root, "scoped-operator.lock")
+}

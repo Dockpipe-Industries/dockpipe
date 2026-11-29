@@ -49,12 +49,19 @@ func (broker *Broker) networkCurrent(catalog contract.NetworkCatalog) bool {
 
 func (broker *Broker) networkValid(stream *networkStream) bool {
 	catalog := broker.networkState().catalogs[stream.request.Target.Node]
-	return !broker.poisoned && stream.context.Err() == nil && catalog.Target == stream.request.Target && broker.networkCurrent(catalog) && broker.networkTrustUsable(catalog) && broker.security != nil && broker.security.CheckAdmission(stream.admission) == nil
+	return !broker.poisoned && stream.context.Err() == nil && catalog.Target == stream.request.Target && broker.networkCurrent(catalog) && broker.networkTrustUsable(catalog) && broker.checkOperatorAdmission(stream.admission) == nil &&
+		broker.scopedNetworkAllowed(stream.admission, stream.request.Target, stream.request.Address)
 }
 
 func (broker *Broker) networkOperator(path string, raw []byte, admission operatorAdmission) (any, error) {
 	state := broker.networkState()
 	if path == "/v1/network-trust" {
+		if admission.scopedClient != "" {
+			var request contract.NetworkTrustRequest
+			if decodeFeature(raw, &request) != nil || !broker.scopedNetworkAllowed(admission, request.Target, "") {
+				return nil, errAccessDenied
+			}
+		}
 		return broker.readNetworkTrust(raw)
 	}
 	if path == "/v1/network-pulse" {
@@ -63,11 +70,14 @@ func (broker *Broker) networkOperator(path string, raw []byte, admission operato
 			return nil, errors.New("invalid network lease target")
 		}
 		catalog := state.catalogs[target.Node]
+		if !broker.scopedNetworkAllowed(admission, target, "") {
+			return nil, errAccessDenied
+		}
 		if catalog.Target != target || !broker.networkCurrent(catalog) || !broker.networkTrustUsable(catalog) {
 			return nil, errors.New("network target became unavailable")
 		}
 		for _, stream := range state.streams {
-			if stream.request.Target == target && stream.admission.session == admission.session && stream.admission.generation == admission.generation && stream.context.Err() == nil && broker.security.CheckAdmission(stream.admission) == nil {
+			if stream.request.Target == target && sameOperatorSession(stream.admission, admission) && broker.networkValid(stream) {
 				stream.admission = admission
 			}
 		}
@@ -75,14 +85,18 @@ func (broker *Broker) networkOperator(path string, raw []byte, admission operato
 	}
 	if path == "/v1/network-catalog" {
 		var request struct {
-			Schema string `json:"schema"`
+			Schema                 string `json:"schema"`
+			IncludeBrowserRenderer bool   `json:"include_browser_renderer,omitempty"`
 		}
 		if decodeFeature(raw, &request) != nil || request.Schema != contract.NetworkVersion {
 			return nil, errors.New("invalid network discovery")
 		}
 		catalogs := []contract.NetworkCatalog{}
 		for _, catalog := range state.catalogs {
-			if broker.networkCurrent(catalog) {
+			if broker.networkCurrent(catalog) && broker.scopedNetworkAllowed(admission, catalog.Target, "") {
+				if !request.IncludeBrowserRenderer || !broker.scopedNetworkAllowed(admission, catalog.Target, catalog.BrowserRenderer) {
+					catalog.BrowserRenderer = ""
+				}
 				catalogs = append(catalogs, catalog)
 			}
 		}
@@ -92,6 +106,9 @@ func (broker *Broker) networkOperator(path string, raw []byte, admission operato
 	var request contract.NetworkConnect
 	if path != "/v1/network-connect" || decodeFeature(raw, &request) != nil || request.Validate() != nil {
 		return nil, errors.New("invalid network connection")
+	}
+	if !broker.scopedNetworkAllowed(admission, request.Target, request.Address) {
+		return nil, errAccessDenied
 	}
 	catalog := state.catalogs[request.Target.Node]
 	if catalog.Target != request.Target || !broker.networkCurrent(catalog) || !broker.networkTrustUsable(catalog) {
@@ -246,8 +263,18 @@ func (broker *Broker) serveNetworkRelay(w http.ResponseWriter, request *http.Req
 		return
 	}
 	selected.tickets[index] = ""
-	enrollment := broker.state.Nodes[selected.request.Target.Node]
-	authorized := index == 0 && matches(token, broker.state.AdminHash) || index == 1 && !enrollment.Revoked && matches(token, enrollment.TokenHash)
+	authorized := false
+	if index == 0 {
+		admission := selected.admission
+		if admission.scopedClient == "" {
+			authorized = matches(token, broker.state.AdminHash)
+		} else {
+			authorized = matches(token, admission.session)
+		}
+	} else {
+		enrollment := broker.state.Nodes[selected.request.Target.Node]
+		authorized = !enrollment.Revoked && matches(token, enrollment.TokenHash)
+	}
 	if !authorized || selected.reserved[index] || !time.Now().Before(selected.expires) || !broker.networkValid(selected) {
 		broker.mutex.Unlock()
 		http.Error(w, "network authority expired", http.StatusForbidden)
