@@ -1,0 +1,135 @@
+#include "ResourceViewClient.h"
+#include "dockpipe_mobile_transport.h"
+
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QtConcurrentRun>
+
+#ifdef Q_OS_IOS
+bool presentMobileHostedReview(const QJsonObject &review);
+#endif
+
+bool ResourceViewClient::presentHostedReview()
+{
+#ifdef Q_OS_IOS
+    const auto review = m_result.value(QStringLiteral("hosted_review")).toMap();
+    return presentMobileHostedReview(QJsonObject::fromVariantMap(review));
+#else
+    return false;
+#endif
+}
+
+ResourceViewClient::ResourceViewClient(QObject *parent) : QObject(parent)
+{
+    connect(&m_operation, &QFutureWatcher<QVariantMap>::finished, this, [this] {
+        m_busy = false;
+        const bool current = m_requestedGeneration == m_generation;
+        if (current) {
+            m_result = m_operation.result();
+            const QByteArray bytes = QByteArray::fromBase64(m_result.take(QStringLiteral("data")).toByteArray());
+            if (!bytes.isEmpty())
+                m_result.insert(QStringLiteral("terminalText"), terminalText(bytes));
+        }
+
+        emit changed();
+        if (current)
+            emit completed();
+    });
+}
+
+void ResourceViewClient::request(const QVariantMap &intent)
+{
+    start(intent, DockpipeMobileResource);
+}
+
+void ResourceViewClient::requestTerminal(const QVariantMap &intent)
+{
+    if (!m_busy && intent.value(QStringLiteral("action")).toString() == QStringLiteral("open")) {
+        m_terminalDecoder.resetState();
+        m_escape = Escape::None;
+    }
+    start(intent, DockpipeMobileTerminal);
+}
+
+void ResourceViewClient::requestApp(const QVariantMap &intent)
+{
+    start(intent, DockpipeMobileApp);
+}
+
+void ResourceViewClient::requestWorkflow(const QVariantMap &intent)
+{
+    start(intent, DockpipeMobileWorkflow);
+}
+
+void ResourceViewClient::start(const QVariantMap &intent, RequestFunction invoke)
+{
+    if (m_busy)
+        return;
+
+    QByteArray request = QJsonDocument(QJsonObject::fromVariantMap(intent)).toJson(QJsonDocument::Compact);
+    m_requestedGeneration = m_generation;
+    m_busy = true;
+    m_result.clear();
+    emit changed();
+
+    m_operation.setFuture(QtConcurrent::run([request = std::move(request), invoke]() mutable {
+        auto *reply = invoke(request.data(), int(request.size()));
+        request.fill('\0');
+        const auto document = QJsonDocument::fromJson(QByteArray(reply));
+        DockpipeMobileFree(reply);
+        if (!document.isObject())
+            return QVariantMap{{QStringLiteral("message"), tr("The remote view returned an invalid response.")}};
+
+        return document.object().toVariantMap();
+    }));
+}
+
+QString ResourceViewClient::terminalText(const QByteArray &bytes)
+{
+    const QString decoded = m_terminalDecoder.decode(bytes);
+    QString text;
+    text.reserve(decoded.size());
+
+    for (const QChar character : decoded) {
+        const ushort value = character.unicode();
+        switch (m_escape) {
+        case Escape::None:
+            if (value == 0x1b)
+                m_escape = Escape::Prefix;
+            else if (value == '\n' || value == '\t' || (value >= 0x20 && (value < 0x7f || value >= 0xa0)))
+                text.append(character);
+            break;
+        case Escape::Prefix:
+            if (character == QLatin1Char('['))
+                m_escape = Escape::Sequence;
+            else if (character == QLatin1Char(']') || character == QLatin1Char('P') ||
+                     character == QLatin1Char('_') || character == QLatin1Char('^') || character == QLatin1Char('X'))
+                m_escape = Escape::String;
+            else
+                m_escape = Escape::None;
+            break;
+        case Escape::Sequence:
+            if (value >= 0x40 && value <= 0x7e)
+                m_escape = Escape::None;
+            break;
+        case Escape::String:
+            if (value == 0x07)
+                m_escape = Escape::None;
+            else if (value == 0x1b)
+                m_escape = Escape::StringEnd;
+            break;
+        case Escape::StringEnd:
+            m_escape = character == QLatin1Char('\\') ? Escape::None : Escape::String;
+            break;
+        }
+    }
+
+    return text;
+}
+
+void ResourceViewClient::reset()
+{
+    ++m_generation;
+    m_result.clear();
+    emit changed();
+}

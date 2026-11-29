@@ -1,0 +1,569 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Controls.Basic as Basic
+
+ColumnLayout {
+    id: pane
+
+    required property var theme
+    required property var target
+    required property string workspace
+    required property string workspaceLabel
+    required property string epoch
+    required property bool pageActive
+    property bool restricted: false
+    property string containerId
+    property string shell: "/bin/sh"
+
+    property bool live: false
+    property bool pendingInput: false
+    property bool closePending: false
+    property string state
+    property string message
+    property string output
+    property string queuedLine
+    property int columns: 80
+    property int rows: 24
+    property var commandHistory: []
+    property int historyIndex: 0
+    property string commandDraft
+    property bool followOutput: true
+
+    readonly property bool keyboardShown: input.activeFocus && Qt.inputMethod.visible
+
+    readonly property bool foreground: pageActive && Qt.application.state === Qt.ApplicationActive
+    readonly property bool ready: live && state === "running" && !pendingInput && foreground && !closePending
+    readonly property bool locked: live || transport.busy
+    readonly property bool canOpen: !locked && foreground && target !== null && epoch.length > 0
+        && (workspace.length > 0 || containerId.length > 0)
+    readonly property rect keyboardArea: Qt.inputMethod.keyboardRectangle
+    readonly property real keyboardOverlap: parent && keyboardShown && keyboardArea.y > 0
+        ? Math.max(0, parent.mapToItem(null, 0, parent.height).y - keyboardArea.y) : 0
+
+    spacing: 6
+
+    function dimensions() {
+        const viewportWidth = consoleView.visible ? consoleView.width : width - 2
+        const viewportHeight = consoleView.visible ? consoleView.height
+                                                   : height - 2 * (theme.touchTarget + spacing)
+        const horizontalPadding = consoleText.leftPadding + consoleText.rightPadding
+        const verticalPadding = consoleText.topPadding + consoleText.bottomPadding
+
+        return {
+            columns: Math.max(10, Math.min(200, Math.floor((viewportWidth - horizontalPadding)
+                                                        / Math.max(1, metrics.averageCharacterWidth)))),
+            rows: Math.max(4, Math.min(100, Math.floor((viewportHeight - verticalPadding)
+                                                     / Math.max(1, metrics.height))))
+        }
+    }
+
+    function openTerminal() {
+        if (!canOpen)
+            return
+
+        closePending = false
+        const size = dimensions()
+        columns = size.columns
+        rows = size.rows
+        state = ""
+        message = ""
+        output = ""
+        followOutput = true
+        commandHistory = []
+        historyIndex = 0
+        commandDraft = ""
+        input.clear()
+        const intent = {
+            action: "open", target: target, root: workspace, epoch: epoch,
+            columns: columns, rows: rows
+        }
+        if (containerId.length > 0) {
+            intent.container = containerId
+            intent.shell = shell
+        } else if (restricted) {
+            intent.restricted = true
+        }
+        transport.requestTerminal(intent)
+    }
+
+    function closeTerminal() {
+        if (!locked)
+            return
+
+        input.focus = false
+        queuedLine = ""
+        closePending = true
+        if (!transport.busy && live) {
+            closePending = false
+            transport.requestTerminal({ action: "close" })
+        }
+    }
+
+    function sendInput(text) {
+        if (ready && queuedLine.length === 0 && text.length > 0) {
+            if (text.endsWith("\n")) {
+                const command = text.slice(0, -1)
+                if (command.length > 0 && commandHistory[commandHistory.length - 1] !== command)
+                    commandHistory = commandHistory.slice(-19).concat([command])
+                historyIndex = commandHistory.length
+                commandDraft = ""
+                input.clear()
+            }
+            queuedLine = text
+            sendQueuedLine()
+        }
+    }
+
+    function browseHistory(offset) {
+        if (historyIndex === commandHistory.length)
+            commandDraft = input.text
+
+        historyIndex = Math.min(commandHistory.length, Math.max(0, historyIndex + offset))
+        input.text = historyIndex === commandHistory.length ? commandDraft : commandHistory[historyIndex]
+        input.cursorPosition = input.length
+    }
+
+    function sendQueuedLine() {
+        if (!ready || transport.busy || queuedLine.length === 0)
+            return
+
+        const text = queuedLine
+        queuedLine = ""
+        transport.requestTerminal({ action: "input", input: text })
+    }
+
+    function scrollToLatest() {
+        if (!consoleView.moving && consoleText.selectedText.length === 0)
+            consoleView.contentY = Math.max(0, consoleView.contentHeight - consoleView.height)
+    }
+
+    function interrupt() {
+        sendInput("\u0003")
+    }
+
+    onForegroundChanged: {
+        if (!foreground)
+            closeTerminal()
+    }
+
+    FontMetrics {
+        id: metrics
+        font: consoleText.font
+    }
+
+    MobileCodeDocument {
+        id: terminalTypography
+    }
+
+    ResourceViewClient {
+        id: transport
+
+        onCompleted: {
+            const result = transport.result
+            pane.live = Boolean(result.active)
+            pane.pendingInput = Boolean(result.waiting)
+            if (result.state)
+                pane.state = result.state
+            if (result.truncated)
+                pane.output += "\n" + qsTr("Some earlier terminal output is unavailable.") + "\n"
+            if (result.terminalText)
+                pane.output = (pane.output + result.terminalText).slice(-65536)
+            if (result.message)
+                pane.message = result.message
+            else if (result.reason === "authority-lost")
+                pane.message = qsTr("The broker ended terminal access.")
+            else if (!pane.pendingInput)
+                pane.message = ""
+
+            if (pane.closePending) {
+                pane.closePending = false
+                if (pane.live)
+                    pane.closeTerminal()
+            } else {
+                pane.sendQueuedLine()
+            }
+        }
+    }
+
+    Timer {
+        interval: 400
+        repeat: true
+        running: pane.live && pane.foreground && !pane.closePending
+        onTriggered: {
+            if (transport.busy)
+                return
+
+            const size = pane.dimensions()
+            if (pane.state === "running" && !pane.pendingInput
+                    && (size.columns !== pane.columns || size.rows !== pane.rows)) {
+                pane.columns = size.columns
+                pane.rows = size.rows
+                transport.requestTerminal({ action: "resize", columns: pane.columns, rows: pane.rows })
+            } else {
+                transport.requestTerminal({ action: "poll" })
+            }
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+
+        Rectangle {
+            visible: pane.live
+            width: 7
+            height: 7
+            radius: 4
+            color: pane.state === "running" ? pane.theme.onlineColor : pane.theme.mutedColor
+            Accessible.ignored: true
+        }
+
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            spacing: 2
+
+            Label {
+                Layout.fillWidth: true
+                text: pane.workspaceLabel
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.weight: Font.DemiBold
+                color: pane.theme.textColor
+            }
+
+            Label {
+                visible: pane.live
+                Layout.fillWidth: true
+                color: pane.theme.mutedColor
+                elide: Text.ElideRight
+                text: {
+                    if (pane.pendingInput)
+                        return qsTr("Sending…")
+                    return pane.state === "running" ? qsTr("Connected") : qsTr("Connecting…")
+                }
+            }
+        }
+
+        TerminalButton {
+            Layout.minimumHeight: pane.theme.touchTarget
+            text: transport.busy && !pane.live ? qsTr("Opening…") : (pane.restricted ? qsTr("Open restricted terminal") : qsTr("Open terminal"))
+            enabled: pane.canOpen
+            visible: !pane.live
+            highlighted: true
+            onClicked: pane.openTerminal()
+        }
+
+        TerminalButton {
+            Layout.minimumHeight: pane.theme.touchTarget
+            objectName: "openTerminalKeyboard"
+            visible: pane.live
+            enabled: input.enabled
+            focusPolicy: Qt.NoFocus
+            selected: pane.keyboardShown
+            flat: true
+            text: qsTr("Keyboard")
+            Accessible.name: pane.keyboardShown ? qsTr("Hide keyboard") : qsTr("Show keyboard")
+            onClicked: {
+                if (pane.keyboardShown) {
+                    Qt.inputMethod.hide()
+                    input.focus = false
+                } else {
+                    input.forceActiveFocus()
+                    Qt.inputMethod.show()
+                }
+            }
+        }
+
+        TerminalButton {
+            id: sessionActions
+
+            objectName: "terminalActions"
+            visible: pane.live || pane.output.length > 0
+            enabled: !pane.closePending
+            Layout.minimumHeight: pane.theme.touchTarget
+            Layout.minimumWidth: pane.theme.touchTarget
+            focusPolicy: Qt.NoFocus
+            flat: true
+            text: "⋯"
+            Accessible.name: qsTr("Terminal actions")
+            onClicked: terminalMenu.popup(sessionActions, sessionActions.width - terminalMenu.width, sessionActions.height)
+        }
+    }
+
+    Menu {
+        id: terminalMenu
+
+        width: Math.min(pane.width, 240)
+        palette.window: pane.theme.surfaceColor
+        palette.windowText: pane.theme.textColor
+        palette.text: pane.theme.textColor
+
+        MenuItem {
+            implicitHeight: pane.theme.touchTarget
+            text: qsTr("Copy output")
+            enabled: pane.output.length > 0
+            onTriggered: {
+                if (consoleText.selectedText.length > 0) {
+                    consoleText.copy()
+                } else {
+                    consoleText.selectAll()
+                    consoleText.copy()
+                    consoleText.deselect()
+                }
+            }
+        }
+
+        MenuItem {
+            implicitHeight: pane.theme.touchTarget
+            text: qsTr("Interrupt command")
+            enabled: pane.ready && pane.queuedLine.length === 0
+            onTriggered: pane.interrupt()
+        }
+
+        MenuItem {
+            implicitHeight: pane.theme.touchTarget
+            text: qsTr("Disconnect")
+            enabled: pane.live && !pane.closePending
+            onTriggered: pane.closeTerminal()
+        }
+    }
+
+    Label {
+        Layout.fillWidth: true
+        visible: text.length > 0
+        text: pane.message
+        textFormat: Text.PlainText
+        color: pane.theme.mutedColor
+        wrapMode: Text.Wrap
+    }
+
+    Item {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        visible: pane.live || pane.output.length > 0
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 12
+            color: Qt.darker(pane.theme.backgroundColor, 1.13)
+            border.color: pane.theme.borderColor
+        }
+
+        Flickable {
+            id: consoleView
+
+            objectName: "terminalScrollback"
+            anchors.fill: parent
+            anchors.margins: 1
+            contentWidth: width
+            contentHeight: consoleText.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+
+            onMovementEnded: pane.followOutput = contentHeight - height - contentY < 24
+            onContentHeightChanged: {
+                if (pane.followOutput)
+                    Qt.callLater(pane.scrollToLatest)
+            }
+            onHeightChanged: {
+                if (pane.followOutput)
+                    Qt.callLater(pane.scrollToLatest)
+            }
+
+            ScrollBar.vertical: ScrollBar {
+                policy: ScrollBar.AsNeeded
+            }
+
+            Basic.TextArea {
+                id: consoleText
+
+                objectName: "terminalOutput"
+                width: consoleView.width
+                height: contentHeight + topPadding + bottomPadding
+                readOnly: true
+                selectByMouse: true
+                text: pane.output
+                textFormat: TextEdit.PlainText
+                color: pane.theme.textColor
+                font: terminalTypography.editorFont
+                wrapMode: TextEdit.WrapAnywhere
+                padding: 12
+                Accessible.name: qsTr("Remote terminal output")
+                background: Item {}
+            }
+        }
+
+        TerminalButton {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 10
+            visible: !pane.followOutput
+            text: qsTr("Latest")
+            onClicked: {
+                consoleText.deselect()
+                pane.followOutput = true
+                pane.scrollToLatest()
+            }
+        }
+    }
+
+    Label {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
+        color: pane.theme.mutedColor
+        wrapMode: Text.Wrap
+        visible: !consoleView.visible && pane.message.length === 0
+        text: pane.containerId.length > 0 ? qsTr("Open a shell inside this container.")
+              : pane.target && pane.workspace.length > 0 ? qsTr("Open a terminal to run commands in this workspace.")
+              : qsTr("Choose a machine and workspace to open a terminal.")
+    }
+
+    Pane {
+        Layout.fillWidth: true
+        visible: pane.live
+        padding: 4
+
+        background: Rectangle {
+            radius: 16
+            color: pane.theme.surfaceColor
+            border.width: input.activeFocus ? 1 : 0
+            border.color: pane.theme.accentColor
+        }
+
+        contentItem: RowLayout {
+            spacing: 4
+
+            Basic.TextField {
+                id: input
+
+                objectName: "terminalInput"
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: pane.theme.touchTarget
+                placeholderText: qsTr("Enter a command")
+                EnterKey.type: Qt.EnterKeySend
+                Accessible.name: placeholderText
+                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
+                maximumLength: 1024
+                enabled: pane.live && pane.state === "running" && pane.foreground && !pane.closePending
+                font: terminalTypography.editorFont
+                onAccepted: pane.sendInput(text + "\n")
+                Keys.onUpPressed: pane.browseHistory(-1)
+                Keys.onDownPressed: pane.browseHistory(1)
+                Keys.onPressed: event => {
+                    if (event.key === Qt.Key_C && event.modifiers === Qt.ControlModifier
+                            && selectedText.length === 0) {
+                        event.accepted = true
+                        pane.interrupt()
+                    }
+                }
+                leftPadding: 10
+                color: pane.theme.textColor
+                placeholderTextColor: pane.theme.mutedColor
+                background: Item {}
+            }
+
+            ToolButton {
+                id: sendButton
+
+                Layout.minimumWidth: pane.theme.touchTarget
+                Layout.minimumHeight: pane.theme.touchTarget
+                enabled: pane.ready && pane.queuedLine.length === 0 && input.length > 0
+                focusPolicy: Qt.NoFocus
+                Accessible.name: qsTr("Send command")
+                onClicked: pane.sendInput(input.text + "\n")
+
+                contentItem: Canvas {
+                    property color ink: sendButton.enabled ? pane.theme.accentTextColor : pane.theme.disabledColor
+                    onInkChanged: requestPaint()
+                    onPaint: {
+                        const pen = getContext("2d")
+                        pen.clearRect(0, 0, width, height)
+                        pen.strokeStyle = ink
+                        pen.lineWidth = 1.6
+                        pen.lineCap = "round"
+                        pen.lineJoin = "round"
+                        const x = width / 2
+                        const y = height / 2
+                        pen.beginPath()
+                        pen.moveTo(x - 8, y)
+                        pen.lineTo(x + 7, y)
+                        pen.moveTo(x + 1, y - 6)
+                        pen.lineTo(x + 7, y)
+                        pen.lineTo(x + 1, y + 6)
+                        pen.stroke()
+                    }
+                }
+
+                background: Rectangle {
+                    radius: 12
+                    color: sendButton.enabled ? pane.theme.accentColor : pane.theme.selectionColor
+                }
+            }
+        }
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        visible: pane.live && pane.keyboardShown
+        spacing: 4
+
+        Repeater {
+            model: ["-", "/", "|"]
+
+            TerminalButton {
+                required property string modelData
+
+                Layout.fillWidth: true
+                Layout.minimumWidth: 0
+                Layout.minimumHeight: pane.theme.touchTarget
+                focusPolicy: Qt.NoFocus
+                text: modelData
+                enabled: input.length - input.selectedText.length < input.maximumLength
+                onClicked: {
+                    if (input.selectedText.length > 0)
+                        input.remove(input.selectionStart, input.selectionEnd)
+                    input.insert(input.cursorPosition, modelData)
+                }
+            }
+        }
+
+        TerminalButton {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: pane.theme.touchTarget
+            enabled: pane.historyIndex > 0
+            focusPolicy: Qt.NoFocus
+            text: "↑"
+            Accessible.name: qsTr("Previous command")
+            onClicked: pane.browseHistory(-1)
+        }
+
+        TerminalButton {
+            Layout.fillWidth: true
+            Layout.minimumWidth: 0
+            Layout.minimumHeight: pane.theme.touchTarget
+            enabled: pane.historyIndex < pane.commandHistory.length
+            focusPolicy: Qt.NoFocus
+            text: "↓"
+            Accessible.name: qsTr("Next command")
+            onClicked: pane.browseHistory(1)
+        }
+
+        TerminalButton {
+            Layout.minimumHeight: pane.theme.touchTarget
+            enabled: pane.ready && pane.queuedLine.length === 0
+            focusPolicy: Qt.NoFocus
+            text: qsTr("Ctrl+C")
+            Accessible.name: qsTr("Interrupt command")
+            onClicked: pane.interrupt()
+        }
+    }
+
+    component TerminalButton: DockpipeActionButton {
+        theme: pane.theme
+    }
+
+}

@@ -1,0 +1,828 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import QtQuick.Controls.Basic as Basic
+
+Item {
+    id: page
+
+    required property var theme
+    required property bool active
+    required property bool signedIn
+
+    property var machines: []
+    property var document: null
+    property var backHistory: []
+    property var forwardHistory: []
+    property var pendingApp: null
+    property string queuedAddress
+    property string queuedNavigation
+    property string currentAddress
+    property string pendingAction
+    property string message
+    property bool catalogNeeded: true
+    property string navigation
+    property var render: null
+    property var queuedRemoteInput: []
+    property bool adaptive: false
+    property int machineIndex: -1
+    property string commandInFlight
+
+    readonly property bool bottomControls: theme.useBottomTools
+    readonly property bool canGoBack: selectedTarget !== null && (render !== null || backHistory.length > 0)
+    readonly property bool canGoForward: selectedTarget !== null && (render !== null || forwardHistory.length > 0)
+    readonly property bool loadingPage: transport.busy && (pendingAction === "open"
+        || pendingAction === "interactive" || pendingAction === "renderer-open"
+        || (pendingAction === "renderer-command" && ["navigate", "back", "forward", "reload"].includes(commandInFlight)))
+
+    readonly property int viewportWidth: Math.max(1, Math.min(1280, Math.round(browserBody.width)))
+    readonly property int viewportHeight: Math.max(1, Math.min(800, Math.round(browserBody.height)))
+
+    readonly property bool foreground: active && signedIn && Qt.application.state === Qt.ApplicationActive
+    readonly property var selectedTarget: machineIndex >= 0 && machineIndex < machines.length
+        ? machines[machineIndex] : null
+    readonly property string machineName: selectedTarget ? selectedTarget.node : ""
+
+    Connections {
+        target: page.theme
+        function onMachineContextChanged() {
+            if (!page.active)
+                return
+
+            page.transportResetForContext()
+        }
+    }
+
+    function transportResetForContext() {
+        transport.cancel()
+        queuedAddress = ""
+        queuedNavigation = ""
+        pendingApp = null
+        clearDocument()
+        refreshMachines()
+    }
+
+    function chooseMachine() {
+        machineDialog.open()
+    }
+
+    function clearDocument() {
+        transport.closeRendered()
+        render = null
+        queuedRemoteInput = []
+        adaptive = false
+        browserPane.hideEditor()
+        document = null
+        backHistory = []
+        forwardHistory = []
+        currentAddress = ""
+        addressField.clear()
+    }
+
+    function refreshMachines() {
+        catalogNeeded = true
+        advance()
+    }
+
+    function advance() {
+        if (!foreground || transport.busy)
+            return
+
+        if (catalogNeeded) {
+            catalogNeeded = false
+            pendingAction = "list"
+            message = ""
+            transport.request({ action: "list" })
+        } else if (queuedAddress.length > 0) {
+            const address = queuedAddress
+            queuedAddress = ""
+            navigate(address, queuedNavigation)
+        } else if (queuedRemoteInput.length > 0 && render !== null) {
+            const command = queuedRemoteInput[0]
+            queuedRemoteInput = queuedRemoteInput.slice(1)
+            remoteInput(command)
+        }
+    }
+
+    function openFromApp(target, address) {
+        if (!signedIn || !target || !target.node || !target.fingerprint || !address)
+            return
+
+        transport.cancel()
+        queuedAddress = ""
+        queuedNavigation = ""
+        clearDocument()
+        pendingApp = { node: target.node, fingerprint: target.fingerprint, address: address }
+        refreshMachines()
+    }
+
+    function applyCatalog(result) {
+        const previous = selectedTarget
+        const launch = pendingApp
+        pendingApp = null
+        const context = page.theme.machineContext
+        machines = (result.machines || []).filter(machine => Boolean(launch) || page.theme.matchesMachine(machine, context))
+        machineIndex = -1
+
+        for (let index = 0; index < machines.length; index++) {
+            const machine = machines[index]
+            if (launch && machine.node === launch.node && machine.fingerprint === launch.fingerprint) {
+                machineIndex = index
+                queuedAddress = launch.address
+                queuedNavigation = ""
+                return
+            }
+            if (!launch && previous && machine.node === previous.node && machine.fingerprint === previous.fingerprint
+                    && machine.generation === previous.generation) {
+                machineIndex = index
+                return
+            }
+        }
+
+        clearDocument()
+        if (!launch && machines.length === 1)
+            machineIndex = 0
+
+        if (launch && message.length === 0)
+            message = qsTr("The app's machine does not currently grant Browser access.")
+        else if (context && machines.length === 0 && message.length === 0)
+            message = qsTr("This machine does not grant Browser access.")
+    }
+
+    function navigate(address, intent) {
+        if (!foreground || selectedTarget === null || address.trim().length === 0)
+            return
+
+        if (transport.busy) {
+            queuedAddress = address
+            queuedNavigation = intent
+            return
+        }
+
+        const destination = address.trim()
+        const url = destination.includes("://") ? destination : "https://" + destination
+
+        navigation = intent
+        browserPane.hideEditor()
+        addressField.text = url
+        addressField.focus = false
+        Qt.inputMethod.hide()
+
+        const target = { node: selectedTarget.node, fingerprint: selectedTarget.fingerprint,
+                         generation: selectedTarget.generation }
+        if (render !== null) {
+            remoteInput({ kind: "navigate", address: url })
+            return
+        }
+        pendingAction = selectedTarget.interactive ? "renderer-open" : transport.interactiveAvailable ? "interactive" : "open"
+        message = ""
+        transport.request({ action: pendingAction, target: target, url: url,
+                            width: viewportWidth, height: viewportHeight })
+    }
+
+    function remoteInput(command) {
+        if (!foreground || render === null)
+            return
+        if (transport.busy) {
+            if (command.kind === "view")
+                return
+
+            const queued = queuedRemoteInput
+            const last = queued[queued.length - 1]
+            if (last && last.kind === "scroll" && command.kind === "scroll") {
+                command.delta_y = Math.max(-800, Math.min(800, last.delta_y + command.delta_y))
+                queuedRemoteInput = queued.slice(0, -1).concat([command])
+            } else if (queued.length < 16) {
+                queuedRemoteInput = queued.concat([command])
+            }
+            return
+        }
+
+        commandInFlight = command.kind
+        pendingAction = "renderer-command"
+        transport.request({ action: pendingAction, command: command })
+    }
+
+    function stepHistory(direction) {
+        browserPane.hideEditor()
+        if (render !== null) {
+            remoteInput({ kind: direction })
+            return
+        }
+
+        const entries = direction === "back" ? backHistory : forwardHistory
+        if (entries.length > 0 && !loadingPage)
+            navigate(entries[entries.length - 1], direction)
+    }
+
+    function updateHistory(url) {
+        if (navigation === "back") {
+            backHistory = backHistory.slice(0, -1)
+            forwardHistory = forwardHistory.slice(-19).concat([currentAddress])
+        } else if (navigation === "forward") {
+            forwardHistory = forwardHistory.slice(0, -1)
+            backHistory = backHistory.slice(-19).concat([currentAddress])
+        } else if (navigation !== "reload" && currentAddress.length > 0 && currentAddress !== url) {
+            backHistory = backHistory.slice(-19).concat([currentAddress])
+            forwardHistory = []
+        }
+
+        currentAddress = url
+    }
+
+    function restoreAddress() {
+        addressField.text = currentAddress
+        addressField.focus = false
+        Qt.inputMethod.hide()
+    }
+
+    function reload() {
+        browserPane.hideEditor()
+        if (render !== null)
+            remoteInput({ kind: "reload" })
+        else if (currentAddress.length > 0)
+            navigate(currentAddress, "reload")
+    }
+
+    onViewportWidthChanged: resizeTimer.restart()
+    onViewportHeightChanged: resizeTimer.restart()
+
+    Timer {
+        id: resizeTimer
+
+        interval: 180
+        onTriggered: {
+            if (!page.adaptive || page.render === null)
+                return
+
+            if (transport.busy || page.queuedRemoteInput.length > 0) {
+                restart()
+                return
+            }
+
+            if (page.render.width !== page.viewportWidth || page.render.height !== page.viewportHeight)
+                page.remoteInput({ kind: "resize", width: page.viewportWidth, height: page.viewportHeight })
+        }
+    }
+
+    onForegroundChanged: {
+        if (foreground) {
+            refreshMachines()
+        } else {
+            transport.cancel()
+            pendingApp = null
+            queuedAddress = ""
+            pendingAction = ""
+            machines = []
+            machineIndex = -1
+            message = ""
+            clearDocument()
+        }
+    }
+
+    Component.onCompleted: advance()
+
+    MobileBrowserClient {
+        id: transport
+
+        onBusyChanged: page.advance()
+        onCompleted: function(result) {
+            if (!page.foreground)
+                return
+
+            page.message = result.message || ""
+            const action = page.pendingAction
+            page.pendingAction = ""
+            const command = page.commandInFlight
+            page.commandInFlight = ""
+            if (action === "list") {
+                page.applyCatalog(result)
+            } else if (action === "renderer-open" || action === "renderer-command") {
+                if (result.render && result.render.ready) {
+                    if (action === "renderer-open") {
+                        page.adaptive = result.render.adaptive === true
+                        resizeTimer.restart()
+                    }
+                    if (result.render.image)
+                        page.render = result.render
+                    if (result.render.editor === "text" || result.render.editor === "password") {
+                        if (command === "tap")
+                            browserPane.showEditor(result.render.editor)
+                    } else if (result.render.editor === "none" && command === "tap") {
+                        browserPane.hideEditor()
+                    }
+                    if (result.render.address) {
+                        page.currentAddress = result.render.address
+                        if (!addressField.activeFocus)
+                            addressField.text = page.currentAddress
+                    }
+                } else if (result.render && result.render.message) {
+                    page.message = result.render.message
+                } else {
+                    transport.closeRendered()
+                    page.render = null
+                    page.queuedRemoteInput = []
+                    browserPane.hideEditor()
+                }
+            } else if (action === "open" && result.page) {
+                page.updateHistory(result.page.url)
+                page.document = result.page
+                if (!addressField.activeFocus)
+                    addressField.text = page.currentAddress
+            } else if ((action === "open" || action === "renderer-open")
+                       && page.currentAddress.length > 0 && !addressField.activeFocus) {
+                addressField.text = page.currentAddress
+            }
+        }
+    }
+
+    Timer {
+        interval: 900
+        repeat: true
+        running: page.foreground && page.render !== null
+        onTriggered: page.remoteInput({ kind: "view" })
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        spacing: 0
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.preferredHeight: page.theme.touchTarget + (page.theme.compactLandscape ? 4 : 12)
+            color: page.theme.surfaceColor
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 6
+                anchors.rightMargin: 6
+                spacing: 4
+
+                BrowserToolButton {
+                    symbol: "back"
+                    visible: !page.bottomControls
+                    Accessible.name: qsTr("Back")
+                    enabled: page.canGoBack && !page.loadingPage
+                    onClicked: page.stepHistory("back")
+                }
+
+                Basic.TextField {
+                    id: addressField
+
+                    objectName: "browserAddress"
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    Layout.minimumHeight: page.theme.touchTarget
+                    enabled: page.foreground && page.selectedTarget !== null
+                    color: page.theme.textColor
+                    placeholderTextColor: page.theme.mutedColor
+                    leftPadding: 14
+                    rightPadding: 12
+                    selectByMouse: true
+                    maximumLength: 2048
+                    placeholderText: qsTr("Enter web address")
+                    EnterKey.type: Qt.EnterKeyGo
+                    Accessible.name: qsTr("Web address")
+                    inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+                    background: Rectangle {
+                        radius: height / 2
+                        color: page.theme.backgroundColor
+                        border.color: addressField.activeFocus ? page.theme.accentColor : page.theme.borderColor
+                    }
+                    onActiveFocusChanged: {
+                        if (activeFocus) {
+                            browserPane.hideEditor()
+                            selectAll()
+                        } else {
+                            cursorPosition = 0
+                        }
+                    }
+                    onTextChanged: {
+                        if (!activeFocus)
+                            cursorPosition = 0
+                    }
+                    onAccepted: page.navigate(text, "open")
+                    Keys.onEscapePressed: page.restoreAddress()
+                }
+
+                BrowserToolButton {
+                    symbol: addressField.activeFocus ? "forward" : "reload"
+                    visible: addressField.activeFocus || !page.bottomControls
+                    focusPolicy: Qt.NoFocus
+                    Accessible.name: addressField.activeFocus ? qsTr("Open address") : qsTr("Reload")
+                    enabled: addressField.activeFocus ? addressField.text.trim().length > 0
+                                                     : page.currentAddress.length > 0 && !page.loadingPage
+                    onClicked: {
+                        if (addressField.activeFocus)
+                            page.navigate(addressField.text, "open")
+                        else
+                            page.reload()
+                    }
+                }
+
+                BrowserToolButton {
+                    id: menuButton
+
+                    visible: !page.bottomControls || addressField.activeFocus
+                    focusPolicy: Qt.NoFocus
+                    symbol: addressField.activeFocus ? "close" : "menu"
+                    Accessible.name: addressField.activeFocus ? qsTr("Cancel address editing") : qsTr("Browser menu")
+                    onClicked: {
+                        if (addressField.activeFocus)
+                            page.restoreAddress()
+                        else
+                            browserMenu.popup(menuButton, menuButton.width - browserMenu.width, menuButton.height)
+                    }
+                }
+            }
+        }
+
+        ProgressBar {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 3
+            visible: page.loadingPage
+            indeterminate: visible
+            Accessible.name: qsTr("Loading web page")
+        }
+
+        Label {
+            Layout.fillWidth: true
+            Layout.leftMargin: page.theme.gutter
+            Layout.rightMargin: page.theme.gutter
+            Layout.topMargin: 4
+            Layout.bottomMargin: 4
+            visible: text.length > 0
+            text: page.message
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: page.theme.mutedColor
+        }
+
+        Item {
+            id: browserBody
+
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+
+            RenderedBrowserPane {
+                id: browserPane
+
+                anchors.fill: parent
+                visible: page.render !== null
+                theme: page.theme
+                frame: page.render
+                resizing: page.commandInFlight === "resize"
+                onInput: command => page.remoteInput(command)
+            }
+
+            ColumnLayout {
+                anchors.centerIn: parent
+                width: Math.min(parent.width - 2 * page.theme.gutter, 370)
+                visible: page.render === null && page.document === null
+                spacing: 12
+
+                Label {
+                    Layout.fillWidth: true
+                    horizontalAlignment: Text.AlignHCenter
+                    text: {
+                        if (transport.busy)
+                            return page.pendingAction === "list" ? qsTr("Finding machines…") : qsTr("Opening page…")
+                        return page.selectedTarget ? qsTr("Browse from %1").arg(page.selectedTarget.node) : qsTr("Remote Browser")
+                    }
+                    elide: Text.ElideRight
+                    font.pixelSize: 20
+                    font.weight: Font.DemiBold
+                    color: page.theme.textColor
+                }
+
+                Label {
+                    Layout.fillWidth: true
+                    visible: !transport.busy
+                    horizontalAlignment: Text.AlignHCenter
+                    text: page.selectedTarget ? qsTr("Enter a web address to get started.")
+                            : page.machines.length > 0 ? qsTr("Choose where the browser runs.")
+                            : qsTr("No available machines grant Browser access.")
+                    wrapMode: Text.Wrap
+                    color: page.theme.mutedColor
+                }
+
+                DockpipeActionButton {
+                    Layout.alignment: Qt.AlignHCenter
+                    theme: page.theme
+                    visible: !transport.busy
+                    text: {
+                        if (page.selectedTarget)
+                            return qsTr("Switch machine")
+                        return page.machines.length > 0 ? qsTr("Choose a machine") : qsTr("Refresh machines")
+                    }
+                    onClicked: {
+                        if (page.machines.length > 0)
+                            machineDialog.open()
+                        else
+                            page.refreshMachines()
+                    }
+                }
+            }
+
+            ScrollView {
+                anchors.fill: parent
+                visible: page.document !== null
+                contentWidth: availableWidth
+                ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+
+                ColumnLayout {
+                    width: Math.max(0, parent.width - 2 * page.theme.gutter)
+                    x: page.theme.gutter
+                    spacing: 8
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: qsTr("Text and links")
+                        color: page.theme.mutedColor
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: page.document ? (page.document.title || "") : ""
+                        visible: text.length > 0
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: page.theme.textColor
+                        font.pointSize: 16
+                        font.weight: Font.DemiBold
+                        Accessible.role: Accessible.Heading
+                    }
+
+                    Label {
+                        Layout.fillWidth: true
+                        text: page.document ? (page.document.text || qsTr("This document has no preview text.")) : ""
+                        textFormat: Text.PlainText
+                        wrapMode: Text.Wrap
+                        color: page.theme.textColor
+                    }
+
+                    Repeater {
+                        model: page.document && page.document.links ? page.document.links : []
+
+                        DockpipeActionButton {
+                            required property int index
+                            required property var modelData
+
+                            objectName: "browserLink-" + index
+                            Layout.fillWidth: true
+                            theme: page.theme
+                            horizontalAlignment: Text.AlignLeft
+                            text: modelData.label
+                            enabled: !transport.busy
+                            Accessible.description: modelData.url
+                            onClicked: page.navigate(modelData.url, "open")
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle {
+            objectName: "browserBottomControls"
+            Layout.fillWidth: true
+            Layout.preferredHeight: page.theme.touchTarget + 4
+            visible: page.bottomControls && !Qt.inputMethod.visible && !addressField.activeFocus
+            color: page.theme.surfaceColor
+
+            Rectangle {
+                anchors.top: parent.top
+                width: parent.width
+                height: 1
+                color: page.theme.borderColor
+            }
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 6
+                anchors.rightMargin: 6
+                spacing: 0
+
+                BrowserToolButton {
+                    objectName: "browserBack"
+                    Layout.fillWidth: true
+                    symbol: "back"
+                    Accessible.name: qsTr("Back")
+                    enabled: page.canGoBack && !page.loadingPage
+                    onClicked: page.stepHistory("back")
+                }
+
+                BrowserToolButton {
+                    objectName: "browserForward"
+                    Layout.fillWidth: true
+                    symbol: "forward"
+                    Accessible.name: qsTr("Forward")
+                    enabled: page.canGoForward && !page.loadingPage
+                    onClicked: page.stepHistory("forward")
+                }
+
+                BrowserToolButton {
+                    Layout.fillWidth: true
+                    symbol: "reload"
+                    Accessible.name: qsTr("Reload")
+                    enabled: page.currentAddress.length > 0 && !page.loadingPage
+                    onClicked: page.reload()
+                }
+
+                BrowserToolButton {
+                    id: pageActions
+
+                    objectName: "browserPageActions"
+                    Layout.fillWidth: true
+                    symbol: "menu"
+                    Accessible.name: qsTr("Page actions")
+                    onClicked: browserMenu.popup(pageActions, pageActions.width - browserMenu.width, -browserMenu.height)
+                }
+            }
+        }
+    }
+
+    TextEdit {
+        id: addressClipboard
+
+        visible: false
+        textFormat: TextEdit.PlainText
+        text: page.currentAddress
+    }
+
+    Menu {
+        id: browserMenu
+
+        width: Math.min(page.width - 12, 280)
+        palette.window: page.theme.surfaceColor
+        palette.windowText: page.theme.textColor
+        palette.text: page.theme.textColor
+
+        MenuItem {
+            implicitHeight: page.theme.touchTarget
+            text: qsTr("Copy page link")
+            enabled: page.currentAddress.length > 0
+            onTriggered: {
+                addressClipboard.selectAll()
+                addressClipboard.copy()
+                addressClipboard.deselect()
+            }
+        }
+
+        MenuItem {
+            implicitHeight: page.theme.touchTarget
+            text: qsTr("Forward")
+            visible: !page.bottomControls
+            height: visible ? implicitHeight : 0
+            enabled: page.canGoForward && !page.loadingPage
+            onTriggered: page.stepHistory("forward")
+        }
+
+        MenuItem {
+            implicitHeight: page.theme.touchTarget
+            text: qsTr("Show page keyboard")
+            enabled: page.render !== null
+            onTriggered: browserPane.showEditor("text")
+        }
+
+        MenuItem {
+            implicitHeight: page.theme.touchTarget
+            text: page.selectedTarget ? qsTr("Browse from %1…").arg(page.selectedTarget.node) : qsTr("Choose a machine…")
+            onTriggered: page.chooseMachine()
+        }
+
+        MenuItem {
+            implicitHeight: page.theme.touchTarget
+            text: qsTr("Refresh machines")
+            onTriggered: page.refreshMachines()
+        }
+    }
+
+    component BrowserToolButton: Basic.ToolButton {
+        id: browserTool
+
+        required property string symbol
+
+        Layout.preferredWidth: page.theme.touchTarget
+        Layout.preferredHeight: page.theme.touchTarget
+        onSymbolChanged: toolIcon.requestPaint()
+        onEnabledChanged: toolIcon.requestPaint()
+
+        background: Rectangle {
+            radius: 8
+            color: browserTool.down ? page.theme.selectionColor : "transparent"
+            border.color: browserTool.activeFocus ? page.theme.accentColor : "transparent"
+        }
+
+        contentItem: Item {
+            Canvas {
+                id: toolIcon
+
+                anchors.centerIn: parent
+                width: 22
+                height: 22
+                onPaint: {
+                    const drawing = getContext("2d")
+                    drawing.clearRect(0, 0, width, height)
+                    drawing.strokeStyle = browserTool.enabled ? page.theme.textColor : page.theme.disabledColor
+                    drawing.fillStyle = drawing.strokeStyle
+                    drawing.lineWidth = 2
+                    drawing.lineCap = "round"
+                    drawing.lineJoin = "round"
+
+                    if (browserTool.symbol === "menu") {
+                        for (const y of [5, 11, 17]) {
+                            drawing.beginPath()
+                            drawing.arc(11, y, 1.5, 0, 2 * Math.PI)
+                            drawing.fill()
+                        }
+                        return
+                    }
+
+                    drawing.beginPath()
+                    if (browserTool.symbol === "close") {
+                        drawing.moveTo(6, 6)
+                        drawing.lineTo(16, 16)
+                        drawing.moveTo(16, 6)
+                        drawing.lineTo(6, 16)
+                    } else if (browserTool.symbol === "reload") {
+                        drawing.arc(11, 11, 6, 0, 1.75 * Math.PI)
+                        drawing.moveTo(17, 4)
+                        drawing.lineTo(17, 8)
+                        drawing.lineTo(13, 8)
+                    } else {
+                        const left = browserTool.symbol === "back"
+                        const tip = left ? 4 : 18
+                        const end = left ? 18 : 4
+                        const tail = left ? 10 : 12
+                        drawing.moveTo(end, 11)
+                        drawing.lineTo(tip, 11)
+                        drawing.moveTo(tail, 5)
+                        drawing.lineTo(tip, 11)
+                        drawing.lineTo(tail, 17)
+                    }
+                    drawing.stroke()
+                }
+            }
+        }
+    }
+
+    Dialog {
+        id: machineDialog
+
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(page.width - 24, 420)
+        height: Math.min(Math.max(120, page.height - 16), implicitHeight)
+        title: qsTr("Browser machine")
+        modal: true
+        palette.window: page.theme.surfaceColor
+        palette.windowText: page.theme.textColor
+
+        background: Rectangle {
+            radius: 12
+            color: page.theme.surfaceColor
+            border.color: page.theme.borderColor
+        }
+
+        footer: Item {
+            implicitHeight: page.theme.touchTarget + 16
+
+            DockpipeActionButton {
+                anchors.right: parent.right
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                theme: page.theme
+                text: qsTr("Close")
+                onClicked: machineDialog.close()
+            }
+        }
+
+        contentItem: ListView {
+            id: machineList
+
+            implicitHeight: Math.max(page.theme.touchTarget, contentHeight)
+            clip: true
+            model: page.machines
+
+            delegate: DockpipeActionButton {
+                required property int index
+                required property var modelData
+
+                width: ListView.view.width
+                theme: page.theme
+                horizontalAlignment: Text.AlignLeft
+                selected: index === page.machineIndex
+                enabled: !transport.busy
+                text: modelData.node
+                onClicked: {
+                    if (index !== page.machineIndex) {
+                        page.machineIndex = index
+                        page.clearDocument()
+                        page.message = ""
+                    }
+                    machineDialog.close()
+                }
+            }
+        }
+    }
+}

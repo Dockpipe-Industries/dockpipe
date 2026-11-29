@@ -1,0 +1,132 @@
+package network
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
+	"dockpipe/src/lib/infrastructure/telemetry"
+)
+
+type monitoringTransport func(*http.Request) (*http.Response, error)
+
+func (transport monitoringTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+func TestMobileMonitoringViewsUsePinnedObservationAndBrokerState(t *testing.T) {
+	target := contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker key")}
+	memoryTotal, memoryAvailable := uint64(8<<30), uint64(2<<30)
+	for _, test := range []struct {
+		name          string
+		view          string
+		snapshot      remote.MachineSnapshot
+		wantRowTitle  string
+		wantRowDetail string
+		wantError     string
+	}{
+		{
+			name: "system metrics", view: "system",
+			snapshot: remote.MachineSnapshot{State: "live", Execution: &telemetry.Snapshot{
+				Schema: telemetry.Schema, System: &telemetry.SystemResources{MemoryTotal: &memoryTotal, MemoryAvailable: &memoryAvailable},
+			}},
+			wantRowTitle: "Memory", wantRowDetail: "2.0 GiB available of 8.0 GiB",
+		},
+		{
+			name: "published containers", view: "containers",
+			snapshot: remote.MachineSnapshot{State: "live", Docker: &telemetry.DockerSnapshot{
+				Available: true, Containers: []telemetry.DockerContainer{{Names: "builder", State: "running", Image: "test-image"}},
+			}},
+			wantRowTitle: "builder", wantRowDetail: "running\ntest-image",
+		},
+		{
+			name: "stale data", view: "system", snapshot: remote.MachineSnapshot{State: "stale"},
+			wantError: "snapshot is stale",
+		},
+		{
+			name: "missing monitoring grant or publication", view: "containers", snapshot: remote.MachineSnapshot{State: "live"},
+			wantError: "disabled or no longer granted",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			test.snapshot.Schema = remote.MonitoringSchema
+			test.snapshot.Node = target.Node
+			transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+				var input remote.MonitoringRequest
+				if request.URL.Path != "/v1/observe" || json.NewDecoder(request.Body).Decode(&input) != nil ||
+					input.Node != target.Node || input.Fingerprint != target.Fingerprint {
+					t.Fatalf("unexpected monitoring request %s %+v", request.URL.Path, input)
+				}
+				data, err := json.Marshal(test.snapshot)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(data))}, nil
+			})
+			session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
+			view, err := session.LoadView(context.Background(), MobileViewRequest{View: test.view, Target: target})
+			if test.wantError != "" {
+				if err == nil || !strings.Contains(err.Error(), test.wantError) || len(view.Rows) > 0 {
+					t.Fatalf("got view %+v and error %v, want failure containing %q", view, err, test.wantError)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if test.view == "system" {
+				if view.System == nil || view.System.Resources == nil || view.System.Resources.MemoryAvailable == nil ||
+					*view.System.Resources.MemoryAvailable != memoryAvailable || view.System.Resources.CPUTotal != nil {
+					t.Fatalf("expected measured memory and absent CPU counters, got %+v", view.System)
+				}
+			}
+			for _, row := range view.Rows {
+				if row.Title == test.wantRowTitle && row.Detail == test.wantRowDetail {
+					return
+				}
+			}
+			t.Fatalf("missing %q row with detail %q in %+v", test.wantRowTitle, test.wantRowDetail, view)
+		})
+	}
+}
+
+func TestMobileContainersUsesReadOnlyFeatureForCatalogTarget(t *testing.T) {
+	target := contract.FeatureTarget{
+		Node: "worker", Fingerprint: remote.Hash("worker key"), Generation: remote.Hash("worker generation"),
+	}
+	transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+		var input contract.FeatureRequest
+		if request.URL.Path != "/v1/features-read-submit" || json.NewDecoder(request.Body).Decode(&input) != nil ||
+			input.Target != target || input.Action != "containers.snapshot" || input.Root != "" || string(input.Payload) != "{}" {
+			t.Fatalf("unexpected container request %s %+v", request.URL.Path, input)
+		}
+		inventory := telemetry.DockerSnapshot{
+			Available: true,
+			Containers: []telemetry.DockerContainer{
+				{Names: "server", Status: "Up 4 minutes", Image: "test-server"},
+			},
+		}
+		payload, err := json.Marshal(inventory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(contract.FeatureOperation{
+			Request: input, Status: "success", Result: &contract.FeatureResult{Status: "success", Payload: payload},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(data))}, nil
+	})
+	session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
+	view, err := session.LoadView(context.Background(), MobileViewRequest{View: "containers", Target: target})
+	if err != nil || len(view.Rows) != 1 || view.Rows[0].Title != "server" || view.Rows[0].Detail != "Up 4 minutes\ntest-server" {
+		t.Fatalf("unexpected container view %+v, error %v", view, err)
+	}
+}
