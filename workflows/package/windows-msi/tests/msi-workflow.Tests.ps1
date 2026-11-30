@@ -561,6 +561,41 @@ function Test-BootWorkerSmokeRejectsUnenrolledService {
     Assert-Equal ($fixtureState.Actions -join ",") "/i,/x" "Uninstall the boot-worker fixture after failure"
 }
 
+function Test-BootWorkerCliCapability {
+    param([string]$Fixture)
+
+    $smoke = Join-Path $repoRoot 'workflows/package/windows-msi/assets/scripts/smoke-test.ps1'
+    $tokens = $null
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile($smoke, [ref]$tokens, [ref]$errors)
+    Assert-Equal $errors.Count 0 'Parse the boot-worker smoke script'
+    $definition = $ast.Find({
+        param($node)
+        $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Assert-BootWorkerCliCapability'
+    }, $true)
+    . ([scriptblock]::Create($definition.Extent.Text))
+
+    $fixtureCli = Join-Path $Fixture 'boot worker help.ps1'
+    foreach ($scenario in @(
+        @{ Usage = '  worker-service --state <directory>  Run the Windows boot worker'; ExitCode = 0; Works = $true }
+        @{ Usage = '  worker --state <directory>  Run the ordinary worker'; ExitCode = 0; Works = $false }
+        @{ Usage = '  worker-service --state-file <path>  Use a different option'; ExitCode = 0; Works = $false }
+        @{ Usage = '  worker-service --state <directory>  Run the Windows boot worker'; ExitCode = 1; Works = $false }
+    )) {
+        Set-Content -LiteralPath $fixtureCli -Value @"
+if ((`$args -join ' ') -cne 'remote --help') { throw 'Probe must request remote help only.' }
+Write-Output '$($scenario.Usage)'
+exit $($scenario.ExitCode)
+"@
+        if ($scenario.Works) {
+            Assert-BootWorkerCliCapability -Path $fixtureCli
+        } else {
+            Assert-FailsWith -Action { Assert-BootWorkerCliCapability -Path $fixtureCli } `
+                -Message 'Installed boot-worker CLI does not advertise remote worker-service --state.'
+        }
+    }
+}
+
 function Test-BootWorkerRegistration {
     param([ValidateSet('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure', 'late task restart')][string]$Scenario)
 
@@ -942,6 +977,7 @@ try {
     Test-DesktopInputServiceAuthoring
     Test-BootWorkerAuthoring
     Test-BootWorkerSmokeRejectsUnenrolledService -Fixture (Join-Path $testRoot "boot worker smoke")
+    Test-BootWorkerCliCapability -Fixture $testRoot
     Test-BootWorkerPendingTransactionGate
     foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure', 'late task restart')) {
         Test-BootWorkerRegistration -Scenario $scenario
