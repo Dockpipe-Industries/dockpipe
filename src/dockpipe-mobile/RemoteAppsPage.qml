@@ -14,8 +14,7 @@ Item {
     property var run: null
     property var pendingRuns: ({})
     property string requestedApp
-    property var requestedTarget: null
-    property string requestedProfile
+    property var requestedLaunch: null
     property string pendingAction
     property bool catalogNeeded: false
     property string message
@@ -23,16 +22,17 @@ Item {
     readonly property int maxMissedStatus: 10
 
     readonly property bool running: run !== null && (run.status === "" || run.status === "queued" || run.status === "running")
-    readonly property bool launching: transport.busy && pendingAction === "launch"
+    readonly property bool launching: transport.busy && ["launch", "retry", "retry-current"].includes(pendingAction)
     readonly property bool refreshAvailable: signedIn && !transport.busy
-    readonly property bool originalLaunchTargetCurrent: run !== null && Boolean(run.retryTarget) && selected !== null
-        && selected.target.node === run.retryTarget.node
-        && selected.target.fingerprint === run.retryTarget.fingerprint
-        && selected.target.generation === run.retryTarget.generation
-    readonly property bool originalPresentationCurrent: run !== null && Boolean(run.presentation) && selected !== null
-        && selected.target.node === run.presentation.target.node
-        && selected.target.fingerprint === run.presentation.target.fingerprint
-        && selected.target.generation === run.presentation.target.generation
+    readonly property bool originalLaunchWorkerCurrent: run !== null && selected !== null
+        && Boolean(run.retryProfile) && selected.profile === run.retryProfile
+        && sameWorker(selected.target, run.retryTarget)
+    readonly property bool originalLaunchTargetCurrent: originalLaunchWorkerCurrent && sameTarget(selected.target, run.retryTarget)
+    readonly property bool canRetryOnCurrentWorker: originalLaunchWorkerCurrent && !run.status
+        && Boolean(run.retryTarget.generation) && Boolean(selected.target.generation) && !originalLaunchTargetCurrent
+    readonly property bool canOpenRunPresentation: run !== null && Boolean(run.presentation) && selected !== null
+        && selected.profile === run.profile && sameTarget(selected.target, run.presentation.target)
+        && sameTarget(run.target, run.presentation.target)
         && selected.kind === run.presentation.kind && selected.url === run.presentation.url
 
     Connections {
@@ -45,6 +45,19 @@ Item {
 
     signal openBrowser(var target, string url)
     signal openDesktop(var target)
+
+    function sameWorker(first, second) {
+        return Boolean(first && second && first.node && first.fingerprint
+            && first.node === second.node && first.fingerprint === second.fingerprint)
+    }
+
+    function sameTarget(first, second) {
+        return sameWorker(first, second) && Boolean(first.generation) && first.generation === second.generation
+    }
+
+    function presentationFor(app) {
+        return { target: app.target, profile: app.profile, kind: app.kind, url: app.url }
+    }
 
     function appKey(app) {
         return app ? JSON.stringify([app.target.node, app.target.fingerprint, app.profile]) : ""
@@ -74,10 +87,66 @@ Item {
             return
 
         requestedApp = appKey(selected)
-        requestedTarget = intent.target || null
-        requestedProfile = intent.profile || ""
+        requestedLaunch = intent.action === "launch" ? presentationFor(selected) : null
         pendingAction = intent.action
         transport.requestApp(intent)
+    }
+
+    function retryOnCurrentWorker() {
+        if (!canRetryOnCurrentWorker || transport.busy || !signedIn)
+            return
+
+        run = Object.assign({}, run, { retryPresentation: presentationFor(selected) })
+        rememberRun(appKey(selected), run)
+        send({ action: "retry-current", id: run.id, originalTarget: run.retryTarget,
+               target: selected.target, profile: run.retryProfile })
+    }
+
+    function applyRunReply(reply) {
+        const launching = pendingAction === "launch"
+        const previous = launching ? null : run
+        if (!reply || !reply.id || (launching ? !requestedLaunch : !previous || reply.id !== previous.id)) {
+            if (pendingAction === "status")
+                ++missedStatus
+            return
+        }
+
+        const originalTarget = launching ? requestedLaunch.target : previous.retryTarget
+        const originalProfile = launching ? requestedLaunch.profile : previous.retryProfile
+        const confirmed = Boolean(reply.status) && sameWorker(reply.target, originalTarget)
+            && Boolean(reply.target.generation) && reply.profile === originalProfile
+            && (!launching || sameTarget(reply.target, originalTarget))
+        if (!confirmed && previous && (reply.status || previous.status)) {
+            if (pendingAction === "status")
+                ++missedStatus
+            return
+        }
+
+        const update = Object.assign({}, reply)
+        if (previous && !reply.logObserved) {
+            update.log = previous.log
+            update.truncated = previous.truncated
+        }
+        update.retryTarget = originalTarget
+        update.retryProfile = originalProfile
+        update.launchPresentation = launching ? requestedLaunch : previous.launchPresentation
+        update.retryPresentation = previous ? previous.retryPresentation : null
+        update.presentation = null
+        if (confirmed) {
+            const presentation = [update.launchPresentation, update.retryPresentation].find(candidate => candidate
+                && sameTarget(candidate.target, reply.target) && candidate.profile === reply.profile)
+            if (presentation)
+                update.presentation = Object.assign({}, presentation, { target: reply.target })
+        } else {
+            update.machine = originalTarget.node
+            update.status = ""
+            update.target = null
+            update.profile = ""
+        }
+
+        rememberRun(requestedApp, update)
+        run = update
+        missedStatus = 0
     }
 
     function requestCatalog() {
@@ -159,39 +228,9 @@ Item {
                 break
             case "launch":
             case "retry":
-                if (reply.run && reply.run.id
-                        && (page.pendingAction === "launch" || (page.run && reply.run.id === page.run.id))) {
-                    if (page.pendingAction === "launch" && page.selected && page.requestedTarget) {
-                        reply.run.presentation = {
-                            target: page.requestedTarget,
-                            kind: page.selected.kind,
-                            url: page.selected.url
-                        }
-                    } else if (page.run && page.run.presentation) {
-                        reply.run.presentation = page.run.presentation
-                    }
-                    if (!reply.run.status) {
-                        reply.run.retryTarget = page.requestedTarget
-                        reply.run.retryProfile = page.requestedProfile
-                    }
-                    page.rememberRun(page.requestedApp, reply.run)
-                    page.run = reply.run
-                    page.missedStatus = 0
-                }
-                break
+            case "retry-current":
             case "status":
-                if (page.run && reply.run && reply.run.id === page.run.id) {
-                    const update = reply.run.logObserved ? reply.run : Object.assign({}, reply.run, {
-                        log: page.run.log,
-                        truncated: page.run.truncated
-                    })
-                    update.presentation = page.run.presentation
-                    page.rememberRun(page.requestedApp, update)
-                    page.run = update
-                    page.missedStatus = 0
-                } else {
-                    page.missedStatus += 1
-                }
+                page.applyRunReply(reply.run)
                 break
             }
         }
@@ -360,7 +399,7 @@ Item {
                 }
 
                 AppButton {
-                    visible: page.run !== null && page.running
+                    visible: page.running && (Boolean(page.run.status) || !page.run.retryTarget || page.originalLaunchTargetCurrent)
                     enabled: !transport.busy
                     text: qsTr("Check status")
                     onClicked: {
@@ -379,26 +418,34 @@ Item {
                             page.send({ action: "retry", id: page.run.id,
                                         target: page.run.retryTarget, profile: page.run.retryProfile })
                         } else {
+                            page.missedStatus = 0
                             page.refreshStatus()
                         }
                     }
                 }
 
                 AppButton {
-                    visible: page.originalPresentationCurrent && page.selected.kind !== "background"
+                    visible: page.canRetryOnCurrentWorker
+                    enabled: !transport.busy
+                    text: qsTr("Retry on current worker")
+                    onClicked: page.retryOnCurrentWorker()
+                }
+
+                AppButton {
+                    visible: page.canOpenRunPresentation && page.selected.kind !== "background"
                         && (page.run.status === "running" || page.run.status === "success")
                     text: page.selected && page.selected.kind === "desktop"
                         ? qsTr("Open Remote Desktop") : qsTr("Open in Browser")
                     onClicked: {
                         if (page.selected.kind === "desktop")
-                            page.openDesktop(page.selected.target)
+                            page.openDesktop(page.run.presentation.target)
                         else
-                            page.openBrowser(page.selected.target, page.selected.url)
+                            page.openBrowser(page.run.presentation.target, page.run.presentation.url)
                     }
                 }
 
                 AppText {
-                    visible: page.run !== null && page.run.truncated
+                    visible: page.run !== null && Boolean(page.run.truncated)
                     text: qsTr("Only part of the run log is shown.")
                 }
 

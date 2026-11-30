@@ -18,13 +18,15 @@ type MobileApp struct {
 }
 
 type RunDetails struct {
-	ID              string `json:"id"`
-	Machine         string `json:"machine"`
-	Status          string `json:"status"`
-	Log             string `json:"log"`
-	Truncated       bool   `json:"truncated"`
-	LogObserved     bool   `json:"logObserved"`
-	CancelRequested bool   `json:"cancelRequested"`
+	ID              string                 `json:"id"`
+	Machine         string                 `json:"machine"`
+	Target          contract.FeatureTarget `json:"target,omitzero"`
+	Profile         string                 `json:"profile,omitempty"`
+	Status          string                 `json:"status"`
+	Log             string                 `json:"log"`
+	Truncated       bool                   `json:"truncated"`
+	LogObserved     bool                   `json:"logObserved"`
+	CancelRequested bool                   `json:"cancelRequested"`
 }
 
 func (session *Session) Apps(ctx context.Context) ([]MobileApp, error) {
@@ -68,10 +70,35 @@ func (session *Session) RetryAppLaunch(ctx context.Context, target contract.Feat
 	return session.launchApp(ctx, target, profile, id)
 }
 
-// findReviewedProfileRun reconciles the original intent without requiring its
-// worker generation to remain live. Only the broker's access-denied response
-// can represent an absent run and permit rechecking eligibility for a submit.
-func (session *Session) findReviewedProfileRun(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, bool, error) {
+// RetryAppLaunchOnCurrentGeneration lets an explicit retry use the current
+// worker generation for the same machine and profile, without allocating a
+// second run ID. The broker atomically binds that ID to whichever intent wins.
+func (session *Session) RetryAppLaunchOnCurrentGeneration(ctx context.Context, original, current contract.FeatureTarget, profile, id string) (RunDetails, error) {
+	if !secret(id) || !contract.ValidID(profile) || original.Validate() != nil || current.Validate() != nil ||
+		original.Node != current.Node || original.Fingerprint != current.Fingerprint || original.Generation == current.Generation {
+		return RunDetails{}, errors.New("retry requires the original run and profile on the current generation of the same machine")
+	}
+
+	if run, found, err := session.findReviewedProfileRun(ctx, original, profile, id, current); found || err != nil {
+		return run, err
+	}
+
+	run, err := session.launchApp(ctx, current, profile, id)
+	if err != nil && run.ID == id {
+		// A conflict or lost acknowledgement can mean either submission won.
+		// Read the same ID again without sending either intent a second time.
+		if confirmed, found, _ := session.findReviewedProfileRun(ctx, original, profile, id, current); found {
+			return confirmed, nil
+		}
+	}
+
+	return run, err
+}
+
+// findReviewedProfileRun reconciles reviewed intents without requiring a worker
+// generation to remain live. Access denied leaves room for a retry with the
+// same ID, which is safe even if the broker already has a different binding.
+func (session *Session) findReviewedProfileRun(ctx context.Context, target contract.FeatureTarget, profile, id string, alternate ...contract.FeatureTarget) (RunDetails, bool, error) {
 	if session.expired() {
 		return RunDetails{}, false, ErrSessionExpired
 	}
@@ -88,11 +115,17 @@ func (session *Session) findReviewedProfileRun(ctx context.Context, target contr
 		return RunDetails{ID: id, Machine: target.Node}, false, viewError(err)
 	}
 	expected := contract.Submission{ID: id, Node: target.Node, Profile: profile, Target: target}
-	if job.Submission != expected {
-		return RunDetails{ID: id, Machine: target.Node}, false, errors.New("the broker returned a different submission for this run")
+	if job.Submission == expected {
+		return runDetails(job), true, nil
+	}
+	for _, reviewed := range alternate {
+		expected.Target = reviewed
+		if job.Submission == expected {
+			return runDetails(job), true, nil
+		}
 	}
 
-	return runDetails(job), true, nil
+	return RunDetails{ID: id, Machine: target.Node}, false, errors.New("the broker returned a different submission for this run")
 }
 
 func (session *Session) launchApp(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, error) {
@@ -190,7 +223,10 @@ func (session *Session) lookupRun(ctx context.Context, id, machine string) (cont
 }
 
 func runDetails(job contract.Job) RunDetails {
-	run := RunDetails{ID: job.ID, Machine: job.Node, Status: job.Status, CancelRequested: job.CancelRequested}
+	run := RunDetails{
+		ID: job.ID, Machine: job.Node, Target: job.Target, Profile: job.Profile,
+		Status: job.Status, CancelRequested: job.CancelRequested,
+	}
 	if job.Result != nil {
 		run.Log, run.Truncated = boundedAppLog(job.Result.Log, job.Result.LogTruncated)
 		run.LogObserved = true

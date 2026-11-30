@@ -18,11 +18,12 @@ import (
 )
 
 type profileIntent struct {
-	Action  string                 `json:"action"`
-	Target  contract.FeatureTarget `json:"target"`
-	Profile string                 `json:"profile"`
-	ID      string                 `json:"id"`
-	Machine string                 `json:"machine"`
+	Action         string                 `json:"action"`
+	Target         contract.FeatureTarget `json:"target"`
+	OriginalTarget contract.FeatureTarget `json:"originalTarget"`
+	Profile        string                 `json:"profile"`
+	ID             string                 `json:"id"`
+	Machine        string                 `json:"machine"`
 }
 
 type appResult struct {
@@ -64,6 +65,8 @@ func appOperation(request profileIntent) appResult {
 		result.Run, err = session.LaunchApp(ctx, request.Target, request.Profile)
 	case "retry":
 		result.Run, err = session.RetryAppLaunch(ctx, request.Target, request.Profile, request.ID)
+	case "retry-current":
+		result.Run, err = session.RetryAppLaunchOnCurrentGeneration(ctx, request.OriginalTarget, request.Target, request.Profile, request.ID)
 	case "status":
 		result.Run, err = session.RunStatus(ctx, request.ID, request.Machine)
 	default:

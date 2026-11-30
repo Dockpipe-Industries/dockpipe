@@ -7,11 +7,14 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
 func TestMobileWorkflowCancellationDoesNotLoadLogs(t *testing.T) {
@@ -208,5 +211,169 @@ func TestMobileProfileRetriesReadOriginalRunBeforeCatalog(t *testing.T) {
 				t.Fatalf("original workflow identity did not reconcile: %+v, %v", run, err)
 			}
 		}
+	}
+}
+
+const appRetryFixtureProfile = "reviewed-app"
+
+func appRetryFixture(t *testing.T) (*Session, *remote.Client, contract.FeatureTarget) {
+	t.Helper()
+	brokerKey, phoneKey, sourceKey, workerKey := testIdentity(t), testIdentity(t), testIdentity(t), testIdentity(t)
+	enrollment, workerToken := testSecret(t), testSecret(t)
+	source := contract.ConnectionMember{Node: "phone", Fingerprint: remoteidentity.Fingerprint(sourceKey.PublicKey)}
+	destination := contract.ConnectionMember{Node: "worker", Fingerprint: remoteidentity.Fingerprint(workerKey.PublicKey)}
+	state := remote.BrokerState{
+		Schema: contract.Version, Identity: &brokerKey, AdminHash: remote.Hash(testSecret(t)), Jobs: map[string]contract.Job{},
+		Nodes: map[string]remote.Enrollment{
+			source.Node:      {MachineKey: sourceKey.PublicKey, TokenHash: remote.Hash(testSecret(t))},
+			destination.Node: {MachineKey: workerKey.PublicKey, TokenHash: remote.Hash(workerToken)},
+		},
+		AccessPolicy: &contract.AccessPolicy{Name: "app-retry", Rules: []contract.AccessRule{{
+			Source: source, Destination: destination, ClientKey: phoneKey.PublicKey, ClientTokenHash: remote.Hash(enrollment),
+			Grants: []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{appRetryFixtureProfile}}},
+		}}},
+	}
+	root := filepath.Join(t.TempDir(), "broker")
+	if err := remote.PrivateDirectory(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := remote.WritePrivate(filepath.Join(root, "broker.json"), state); err != nil {
+		t.Fatal(err)
+	}
+	broker, err := remote.NewBroker(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(broker)
+	t.Cleanup(server.Close)
+
+	newClient := func(identity remoteidentity.Identity, token string) *remote.Client {
+		t.Helper()
+		client, err := remote.NewWorkerClient(contract.WorkerConfig{
+			Endpoint: server.URL, Token: token, BrokerKey: brokerKey.PublicKey,
+			MachineKey: identity.PublicKey, MachinePrivateKey: identity.PrivateKey,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(client.HTTP.CloseIdleConnections)
+		return client
+	}
+	phone := newClient(phoneKey, enrollment)
+	var admitted remote.ScopedSession
+	if err := phone.Call(t.Context(), remote.ScopedSignInPath, struct{}{}, &admitted); err != nil || admitted.Token == "" {
+		t.Fatalf("could not sign in the app retry fixture: %v", err)
+	}
+	phone.Token = admitted.Token
+	worker := newClient(workerKey, workerToken)
+	first := contract.FeatureTarget{Node: destination.Node, Fingerprint: destination.Fingerprint, Generation: remote.Hash("old worker generation")}
+
+	return &Session{client: phone}, worker, first
+}
+
+func publishAppRetryGeneration(t *testing.T, worker *remote.Client, target contract.FeatureTarget) {
+	t.Helper()
+	catalog := contract.FeatureCatalog{
+		Schema: contract.FeatureVersion, Target: target, WorkflowProfiles: []string{appRetryFixtureProfile},
+		Apps: []contract.RemoteApp{{Profile: appRetryFixtureProfile,
+			AppPresentation: contract.AppPresentation{Title: "Reviewed App", Kind: contract.AppKindBackground}}},
+	}
+	if err := worker.Call(t.Context(), "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestMobileAppRetryCurrentGenerationKeepsOriginalWinner(t *testing.T) {
+	session, worker, original := appRetryFixture(t)
+	current := original
+	current.Generation = remote.Hash("new worker generation")
+	publishAppRetryGeneration(t, worker, original)
+
+	id := testSecret(t)
+	run, err := session.submitProfileWithID(t.Context(), original, appRetryFixtureProfile, id)
+	if err != nil || run.ID != id || run.Target != original {
+		t.Fatalf("original app did not acquire the run ID: %+v, %v", run, err)
+	}
+	publishAppRetryGeneration(t, worker, current)
+
+	run, err = session.RetryAppLaunchOnCurrentGeneration(t.Context(), original, current, appRetryFixtureProfile, id)
+	if err != nil || run.ID != id || run.Target != original || run.Profile != appRetryFixtureProfile {
+		t.Fatalf("explicit retry did not recover the original winner: %+v, %v", run, err)
+	}
+	if _, err := session.submitProfileWithID(t.Context(), current, appRetryFixtureProfile, id); err == nil {
+		t.Fatal("the broker admitted a new generation under an occupied run ID")
+	}
+}
+
+func TestMobileAppRetryCurrentGenerationKeepsIDAfterLostReply(t *testing.T) {
+	session, worker, original := appRetryFixture(t)
+	current := original
+	current.Generation = remote.Hash("new worker generation")
+	publishAppRetryGeneration(t, worker, current)
+	id := testSecret(t)
+
+	transport := session.client.HTTP.Transport
+	submitLost := false
+	session.client.HTTP.Transport = monitoringTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == "/v1/job" && submitLost {
+			return nil, io.ErrUnexpectedEOF
+		}
+		response, err := transport.RoundTrip(request)
+		if request.URL.Path != "/v1/submit" {
+			return response, err
+		}
+
+		if submitLost || err != nil || response.StatusCode != http.StatusOK {
+			t.Fatalf("the current generation did not acquire the run ID once: %v", err)
+		}
+		response.Body.Close()
+		submitLost = true
+		return nil, io.ErrUnexpectedEOF
+	})
+	run, err := session.RetryAppLaunchOnCurrentGeneration(t.Context(), original, current, appRetryFixtureProfile, id)
+	session.client.HTTP.Transport = transport
+	if !submitLost || err == nil || run.ID != id || run.Target != (contract.FeatureTarget{}) || run.Profile != "" || run.Status != "" {
+		t.Fatalf("lost retry did not retain an unconfirmed original ID: %+v, %v", run, err)
+	}
+
+	// Make the previous generation eligible again. Its delayed request must
+	// still lose because the newly admitted intent already owns the exact ID.
+	publishAppRetryGeneration(t, worker, original)
+	if _, err := session.submitProfileWithID(t.Context(), original, appRetryFixtureProfile, id); err == nil {
+		t.Fatal("the broker admitted the delayed original request under the retained ID")
+	}
+	run, err = session.RunStatus(t.Context(), id, original.Node)
+	if err != nil || run.ID != id || run.Target != current || run.Profile != appRetryFixtureProfile {
+		t.Fatalf("status did not recover the actual generation after the lost reply: %+v, %v", run, err)
+	}
+}
+
+func TestMobileAppRetryCurrentGenerationRequiresSameMachineAndCurrentProfile(t *testing.T) {
+	session, worker, original := appRetryFixture(t)
+	current := original
+	current.Generation = remote.Hash("new worker generation")
+	publishAppRetryGeneration(t, worker, current)
+	id := testSecret(t)
+	differentMachine := current
+	differentMachine.Fingerprint = remote.Hash("replacement machine")
+	stale := current
+	stale.Generation = remote.Hash("another unavailable generation")
+
+	for _, test := range []struct {
+		target  contract.FeatureTarget
+		profile string
+	}{
+		{target: original, profile: appRetryFixtureProfile},
+		{target: differentMachine, profile: appRetryFixtureProfile},
+		{target: stale, profile: appRetryFixtureProfile},
+		{target: current, profile: "unreviewed-profile"},
+	} {
+		run, err := session.RetryAppLaunchOnCurrentGeneration(t.Context(), original, test.target, test.profile, id)
+		if err == nil || run.Status != "" {
+			t.Fatalf("retry accepted an ineligible current target or profile: %+v, %v", run, err)
+		}
+	}
+	if _, err := session.RunStatus(t.Context(), id, original.Node); err == nil {
+		t.Fatal("an ineligible retry admitted an app job")
 	}
 }
