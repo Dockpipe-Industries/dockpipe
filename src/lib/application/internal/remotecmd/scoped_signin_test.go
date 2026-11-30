@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -93,7 +94,7 @@ func TestScopedLockRetriesTheExactBrokerSession(t *testing.T) {
 				t.Fatalf("local scoped access remained unlocked: %v", err)
 			}
 			pending, err := readScopedSignOut(root)
-			if err != nil || pending != remoteio.Hash(session.Token) {
+			if err != nil || !slices.Equal(pending, []string{remoteio.Hash(session.Token)}) {
 				t.Fatal("lock did not preserve the exact session digest for retry")
 			}
 
@@ -112,7 +113,7 @@ func TestScopedLockRetriesTheExactBrokerSession(t *testing.T) {
 			if err := runScopedSecurity(t.Context(), root, "lock"); err != nil {
 				t.Fatalf("sign-out retry failed: %v", err)
 			}
-			if pending, err := readScopedSignOut(root); err != nil || pending != "" || signOutRequests.Load() != 2 {
+			if pending, err := readScopedSignOut(root); err != nil || len(pending) != 0 || signOutRequests.Load() != 2 {
 				t.Fatal("acknowledged sign-out retry did not clear the pending state")
 			}
 			err = client.Call(t.Context(), remoteio.ScopedStatusPath, struct{}{}, nil)
@@ -148,12 +149,31 @@ func TestScopedLockMigratesLegacyState(t *testing.T) {
 	if _, err := readCurrentScopedSession(root); !errors.Is(err, remoteio.ErrOperatorLocked) {
 		t.Fatalf("legacy interrupted lock left the old file usable: %v", err)
 	}
-	if pending, err := lockScopedSession(root); err != nil || pending.hash != pendingHash || pending.token != "" {
+	if pending, err := lockScopedSession(root); err != nil || len(pending) != 1 || pending[0].hash != pendingHash || pending[0].token != "" {
 		t.Fatalf("legacy pending revocation failed to migrate: %v", err)
 	}
 	state, err := readScopedLockState(root)
-	if err != nil || state.legacy || state.PendingHash != pendingHash {
+	if err != nil || state.legacy || !slices.Equal(state.PendingHashes, []string{pendingHash}) {
 		t.Fatalf("legacy revocation did not move into the revision record: %v", err)
+	}
+}
+
+func TestScopedLockReadsPreviousSingleDigestRecord(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "scoped")
+	revision := strings.Repeat("a", 64)
+	digest := strings.Repeat("b", 64)
+	previous := map[string]string{"revision": revision, "pending_hash": digest}
+	if err := remoteio.WritePrivate(filepath.Join(root, scopedRevisionFilename), previous); err != nil {
+		t.Fatal(err)
+	}
+
+	state, err := readScopedLockState(root)
+	if err != nil || state.Revision != revision || !slices.Equal(state.PendingHashes, []string{digest}) {
+		t.Fatalf("previous single-digest state did not migrate: %v", err)
+	}
+	state.remember(digest)
+	if len(state.PendingHashes) != 1 {
+		t.Fatal("retrying a migrated digest created a duplicate")
 	}
 }
 
@@ -181,11 +201,11 @@ func TestScopedLockRejectsSessionFileThatSurvivesRevisionChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, err := readScopedLockState(root)
-	if err != nil || state.Revision == stale.Revision || state.PendingHash == "" {
+	if err != nil || state.Revision == stale.Revision || len(state.PendingHashes) == 0 {
 		t.Fatalf("lock did not advance the revision and record the session: %v", err)
 	}
 	// Exercise the revision comparison without the separate pending-hash guard.
-	state.PendingHash = ""
+	state.PendingHashes = nil
 	if err := writeScopedLockState(root, state); err != nil {
 		t.Fatal(err)
 	}
@@ -237,8 +257,8 @@ func TestScopedLockRetriesUnpublishedSessionCompensation(t *testing.T) {
 		t.Fatal("fixture compensation unexpectedly succeeded")
 	}
 	hash, err := readScopedSignOut(root)
-	if err != nil || hash != pending.hash {
-		t.Fatal("failed unpublished-session compensation lost its exact digest")
+	if err != nil || !slices.Equal(hash, []string{remoteio.Hash(oldSession.Token), pending.hash}) {
+		t.Fatal("failed unpublished-session compensation lost a pending digest")
 	}
 
 	if err := runScopedSecurity(t.Context(), root, "lock"); err != nil {
@@ -252,8 +272,69 @@ func TestScopedLockRetriesUnpublishedSessionCompensation(t *testing.T) {
 	if err := client.Call(t.Context(), remoteio.ScopedStatusPath, struct{}{}, nil); err == nil {
 		t.Fatal("unpublished session still has broker access after retry")
 	}
-	if hash, err := readScopedSignOut(root); err != nil || hash != "" || requests.Load() != 2 {
+	if hash, err := readScopedSignOut(root); err != nil || len(hash) != 0 || requests.Load() != 3 {
 		t.Fatal("confirmed compensation retry did not clear its pending digest")
+	}
+}
+
+func TestScopedLockPreservesBothDigestsWhenAnOlderSessionFileIsRecovered(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "client")
+	var requests atomic.Int32
+	config := scopedSignInFixture(t, root, func(w http.ResponseWriter, r *http.Request, broker http.Handler) {
+		if r.URL.Path == remoteio.ScopedSignOutPath && requests.Add(1) <= 2 {
+			http.Error(w, "fixture transport unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		broker.ServeHTTP(w, r)
+	})
+	original := issueScopedFixtureSession(t, config)
+	if _, err := publishScopedSession(t.Context(), root, "", original); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, scopedSessionFilename)
+	var originalFile localScopedSession
+	if err := remoteio.ReadPrivate(path, &originalFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := remoteio.WritePrivate(path, "fixture unreadable session"); err != nil {
+		t.Fatal(err)
+	}
+	newer := issueScopedFixtureSession(t, config)
+	if _, err := lockScopedSession(root); err == nil {
+		t.Fatal("fixture lock unexpectedly read the older session")
+	}
+	pending, err := publishScopedSession(t.Context(), root, "", newer)
+	if !errors.Is(err, remoteio.ErrOperatorLocked) || pending.hash != remoteio.Hash(newer.Token) {
+		t.Fatalf("superseded sign-in did not preserve its digest: %v", err)
+	}
+	pending.operator = &config
+	if err := finishScopedSignOut(t.Context(), root, pending); err == nil {
+		t.Fatal("fixture compensation unexpectedly succeeded")
+	}
+
+	if err := remoteio.WritePrivate(path, originalFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := runScopedSecurity(t.Context(), root, "lock"); err == nil {
+		t.Fatal("lock reported success even though one revocation failed")
+	}
+	remaining, err := readScopedSignOut(root)
+	if err != nil || !slices.Equal(remaining, []string{pending.hash}) || requests.Load() != 3 {
+		t.Fatalf("lock did not independently acknowledge the recovered digest and retain the newer one: %v", err)
+	}
+	client, err := config.client(newer.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.HTTP.CloseIdleConnections()
+	if err := client.Call(t.Context(), remoteio.ScopedStatusPath, struct{}{}, nil); err != nil {
+		t.Fatalf("failed revocation unexpectedly ended the newer broker session: %v", err)
+	}
+	if err := runScopedSecurity(t.Context(), root, "lock"); err != nil {
+		t.Fatalf("remaining sign-out retry failed: %v", err)
+	}
+	if err := client.Call(t.Context(), remoteio.ScopedStatusPath, struct{}{}, nil); err == nil {
+		t.Fatal("the newer broker session survived its retry")
 	}
 }
 
@@ -325,7 +406,14 @@ func checkScopedClientRePairing(t *testing.T, failSignOut bool) {
 		}
 		broker.ServeHTTP(w, r)
 	}
-	original := scopedSignInFixture(t, root, brokerHandler)
+	originalBroker := make(chan http.Handler, 1)
+	original := scopedSignInFixture(t, root, func(w http.ResponseWriter, r *http.Request, broker http.Handler) {
+		select {
+		case originalBroker <- broker:
+		default:
+		}
+		brokerHandler(w, r, broker)
+	})
 	configPath := filepath.Join(root, "scoped-operator.json")
 	readConfig := func() scopedOperatorConfig {
 		t.Helper()
@@ -342,12 +430,22 @@ func checkScopedClientRePairing(t *testing.T, failSignOut bool) {
 		t.Fatal("client-init replaced a current registration")
 	}
 
+	oldSession := issueScopedFixtureSession(t, original)
+	if _, err := publishScopedSession(t.Context(), root, "", oldSession); err != nil {
+		t.Fatal(err)
+	}
+	broker := <-originalBroker
+	movedBroker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		brokerHandler(w, r, broker)
+	}))
+	defer movedBroker.Close()
+
 	workerPath := filepath.Join(root, "worker.json")
 	var worker contract.WorkerConfig
 	if err := remoteio.ReadPrivate(workerPath, &worker); err != nil {
 		t.Fatal(err)
 	}
-	worker.Endpoint += "/"
+	worker.Endpoint = movedBroker.URL
 	if err := remoteio.WritePrivate(workerPath, worker); err != nil {
 		t.Fatal(err)
 	}
@@ -359,10 +457,18 @@ func checkScopedClientRePairing(t *testing.T, failSignOut bool) {
 		t.Fatal("a pinned broker address change did not retain its existing scoped identity")
 	}
 
-	oldSession := issueScopedFixtureSession(t, original)
-	if _, err := publishScopedSession(t.Context(), root, "", oldSession); err != nil {
+	moved, err := scopedOperatorClient(root)
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer moved.HTTP.CloseIdleConnections()
+	if moved.Endpoint != movedBroker.URL || moved.Token != oldSession.Token {
+		t.Fatal("the moved address did not retain the pre-existing scoped session")
+	}
+	if err := moved.Call(t.Context(), remoteio.ScopedStatusPath, struct{}{}, nil); err != nil {
+		t.Fatalf("the pre-existing session failed at the moved address: %v", err)
+	}
+
 	replacementRoot := filepath.Join(t.TempDir(), "replacement")
 	replacement := scopedSignInFixture(t, replacementRoot, brokerHandler)
 	if err := remoteio.ReadPrivate(filepath.Join(replacementRoot, "worker.json"), &worker); err != nil {
@@ -395,8 +501,110 @@ func checkScopedClientRePairing(t *testing.T, failSignOut bool) {
 	if !failSignOut && err == nil {
 		t.Fatal("previous broker still accepted the old signed-in session")
 	}
-	if state, err := readScopedLockState(root); err != nil || state.PendingHash != "" || state.RecoverSession {
+	if state, err := readScopedLockState(root); err != nil || len(state.PendingHashes) != 0 || state.RecoverSession {
 		t.Fatalf("replacement registration retained the previous broker's retry state: %v", err)
+	}
+}
+
+func TestScopedClientInitKeepsRePairRecoveryAfterLocalReadFailure(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "client")
+	brokerHandler := func(w http.ResponseWriter, r *http.Request, broker http.Handler) { broker.ServeHTTP(w, r) }
+	original := scopedSignInFixture(t, root, brokerHandler)
+	session := issueScopedFixtureSession(t, original)
+	if _, err := publishScopedSession(t.Context(), root, "", session); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, scopedSessionFilename)
+	var originalFile localScopedSession
+	if err := remoteio.ReadPrivate(path, &originalFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := remoteio.WritePrivate(path, "fixture unreadable session"); err != nil {
+		t.Fatal(err)
+	}
+
+	replacementRoot := filepath.Join(t.TempDir(), "replacement")
+	scopedSignInFixture(t, replacementRoot, brokerHandler)
+	var worker contract.WorkerConfig
+	if err := remoteio.ReadPrivate(filepath.Join(replacementRoot, "worker.json"), &worker); err != nil {
+		t.Fatal(err)
+	}
+	if err := remoteio.WritePrivate(filepath.Join(root, "worker.json"), worker); err != nil {
+		t.Fatal(err)
+	}
+	err := configureScopedOperator(root)
+	if err == nil || !strings.Contains(err.Error(), scopedSignOutUnconfirmed) {
+		t.Fatalf("client-init did not report the local recovery failure: %v", err)
+	}
+	var installed scopedOperatorConfig
+	if err := remoteio.ReadPrivate(filepath.Join(root, "scoped-operator.json"), &installed); err != nil ||
+		installed.Identity.PublicKey != original.Identity.PublicKey {
+		t.Fatalf("failed re-pairing replaced the previous registration: %v", err)
+	}
+	var preserved string
+	if err := remoteio.ReadPrivate(path, &preserved); err != nil || preserved != "fixture unreadable session" {
+		t.Fatalf("failed re-pairing lost the unrecovered record: %v", err)
+	}
+
+	if err := remoteio.WritePrivate(path, originalFile); err != nil {
+		t.Fatal(err)
+	}
+	if err := runScopedSecurity(t.Context(), root, "lock"); err != nil {
+		t.Fatalf("could not revoke the recovered prior session: %v", err)
+	}
+	if err := configureScopedOperator(root); err != nil {
+		t.Fatalf("could not re-pair after sign-out recovery: %v", err)
+	}
+}
+
+func TestScopedClientReadsRegistrationAndSessionUnderPublicationLock(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "client")
+	config := scopedSignInFixture(t, root, func(w http.ResponseWriter, r *http.Request, broker http.Handler) {
+		broker.ServeHTTP(w, r)
+	})
+	session := issueScopedFixtureSession(t, config)
+	if _, err := publishScopedSession(t.Context(), root, "", session); err != nil {
+		t.Fatal(err)
+	}
+
+	release, err := remoteio.LockScopedSessionPublication(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type snapshot struct {
+		client *remoteio.Client
+		err    error
+	}
+	started := make(chan struct{})
+	loaded := make(chan snapshot, 1)
+	go func() {
+		close(started)
+		client, err := scopedOperatorClient(root)
+		loaded <- snapshot{client, err}
+	}()
+	<-started
+	select {
+	case result := <-loaded:
+		release()
+		if result.client != nil {
+			result.client.HTTP.CloseIdleConnections()
+		}
+		t.Fatal("scoped client sampled registration and session during a publication")
+	case <-time.After(50 * time.Millisecond):
+		release()
+	}
+
+	select {
+	case result := <-loaded:
+		if result.err != nil {
+			t.Fatal(result.err)
+		}
+		defer result.client.HTTP.CloseIdleConnections()
+		if result.client.Token != session.Token || result.client.BrokerKey != config.BrokerKey {
+			t.Fatal("scoped client did not read one consistent registration and session")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("scoped client did not load after publication completed")
 	}
 }
 
@@ -515,9 +723,9 @@ func scopedSignInFixture(t *testing.T, clientRoot string, intercept func(http.Re
 	return config
 }
 
-func readScopedSignOut(root string) (string, error) {
+func readScopedSignOut(root string) ([]string, error) {
 	state, err := readScopedLockState(root)
-	return state.PendingHash, err
+	return state.PendingHashes, err
 }
 
 func issueScopedFixtureSession(t *testing.T, config scopedOperatorConfig) remoteio.ScopedSession {
