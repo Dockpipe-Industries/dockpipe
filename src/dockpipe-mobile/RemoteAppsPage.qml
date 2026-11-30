@@ -159,7 +159,8 @@ Item {
                 break
             case "launch":
             case "retry":
-                if (reply.run && reply.run.id) {
+                if (reply.run && reply.run.id
+                        && (page.pendingAction === "launch" || (page.run && reply.run.id === page.run.id))) {
                     if (page.pendingAction === "launch" && page.selected && page.requestedTarget) {
                         reply.run.presentation = {
                             target: page.requestedTarget,
@@ -175,9 +176,8 @@ Item {
                     }
                     page.rememberRun(page.requestedApp, reply.run)
                     page.run = reply.run
-                }
-                if (reply.run && reply.run.status)
                     page.missedStatus = 0
+                }
                 break
             case "status":
                 if (page.run && reply.run && reply.run.id === page.run.id) {

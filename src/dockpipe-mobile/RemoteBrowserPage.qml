@@ -19,8 +19,10 @@ Item {
     property int frameRevision: 0
     property int geometryRevision: 0
     property bool renderSessionLost: false
+    property bool viewportAwaitingFrame: false
     property string focusedEditor
     property var recoveryDraft: null
+    property var submittedDraft: null
     property string currentAddress
     property string pendingAction
     property string message
@@ -45,6 +47,8 @@ Item {
     readonly property bool foreground: active && signedIn && Qt.application.state === Qt.ApplicationActive
     readonly property bool focusChangePending: loadingPage || ["tap", "key"].includes(commandInFlight)
         || queuedRemoteInput.some(entry => ["tap", "key"].includes(entry.command.kind))
+    readonly property bool editorBlocked: focusChangePending || viewportAwaitingFrame
+        || commandInFlight === "resize" || commandInFlight === "text"
     readonly property var selectedTarget: machineIndex >= 0 && machineIndex < machines.length
         ? machines[machineIndex] : null
     readonly property string machineName: selectedTarget ? selectedTarget.node : ""
@@ -79,7 +83,9 @@ Item {
         ++geometryRevision
         render = null
         renderSessionLost = false
+        viewportAwaitingFrame = false
         recoveryDraft = null
+        submittedDraft = null
         queuedRemoteInput = []
         adaptive = false
         browserPane.hideEditor()
@@ -110,6 +116,10 @@ Item {
             if (sameTarget(next.target, selectedTarget))
                 navigate(next.address, next.intent)
         } else if (render !== null) {
+            if (viewportAwaitingFrame) {
+                dispatchCommand({ kind: "view" })
+                return
+            }
             while (queuedRemoteInput.length > 0) {
                 const next = queuedRemoteInput[0]
                 queuedRemoteInput = queuedRemoteInput.slice(1)
@@ -227,7 +237,9 @@ Item {
     function enqueueCommands(commands) {
         if (!foreground || render === null || renderSessionLost || loadingPage || queuedNavigation !== null)
             return false
-        if (focusChangePending && commands.some(command => command.kind === "text"))
+        if (viewportAwaitingFrame && commands.some(command => command.kind !== "view"))
+            return false
+        if (editorBlocked && commands.some(command => command.kind === "text"))
             return false
         if (commands.length === 1 && commands[0].kind === "view" && transport.busy)
             return false
@@ -255,6 +267,8 @@ Item {
             ++geometryRevision
         } else if (command.kind === "resize") {
             ++geometryRevision
+        } else if (command.kind === "text") {
+            submittedDraft = draftForRecovery(command.text)
         }
 
         commandInFlight = command.kind
@@ -308,13 +322,17 @@ Item {
             addressField.text = currentAddress
     }
 
-    function keepDraftForRecovery() {
-        recoveryDraft = {
+    function draftForRecovery(text) {
+        return {
             target: selectedTarget,
             address: currentAddress,
             mode: browserPane.editorMode,
-            text: browserPane.draftText
+            text: text
         }
+    }
+
+    function keepDraftForRecovery() {
+        recoveryDraft = draftForRecovery(browserPane.draftText)
     }
 
     onViewportWidthChanged: resizeTimer.restart()
@@ -325,7 +343,7 @@ Item {
 
         interval: 180
         onTriggered: {
-            if (!page.adaptive || page.render === null)
+            if (!page.adaptive || page.render === null || page.viewportAwaitingFrame || page.renderSessionLost)
                 return
 
             if (transport.busy || page.queuedRemoteInput.length > 0) {
@@ -368,15 +386,36 @@ Item {
             page.pendingAction = ""
             const command = page.commandInFlight
             page.commandInFlight = ""
+            const dispatchedDraft = command === "text" ? page.submittedDraft : null
+            if (command === "text")
+                page.submittedDraft = null
             if (action === "list") {
                 if (!result.message)
                     page.applyCatalog(result)
                 else
                     page.pendingApp = null
             } else if (action === "renderer-open" || action === "renderer-command") {
+                const frameConfirmed = result.render && result.render.ready && result.render.image
+                    && result.render.width > 0 && result.render.height > 0
+                if (command === "resize" && !frameConfirmed) {
+                    if (page.discardQueuedInput())
+                        page.keepDraftForRecovery()
+                    page.viewportAwaitingFrame = true
+                    page.message = qsTr("Checking the resized browser view…")
+                    return
+                }
+                if (command === "view" && page.viewportAwaitingFrame) {
+                    page.viewportAwaitingFrame = false
+                    if (!frameConfirmed) {
+                        transport.closeRendered()
+                        page.renderSessionLost = true
+                        page.message = qsTr("Could not confirm the resized browser view. Reload to reopen the page.")
+                        return
+                    }
+                }
                 if (result.render && result.render.ready) {
                     if (command === "text") {
-                        if (page.recoveryDraft && page.recoveryDraft.text === browserPane.draftText)
+                        if (dispatchedDraft && page.recoveryDraft && page.recoveryDraft.text === dispatchedDraft.text)
                             page.recoveryDraft = null
                         browserPane.finishDraft(true)
                     }
@@ -416,9 +455,9 @@ Item {
                         if (!addressField.activeFocus)
                             addressField.text = page.currentAddress
                     }
-                } else if (command === "text" && browserPane.draftPending) {
+                } else if (dispatchedDraft) {
                     page.queuedRemoteInput = []
-                    page.keepDraftForRecovery()
+                    page.recoveryDraft = dispatchedDraft
                     browserPane.finishDraft(false)
                     if (!result.render) {
                         transport.closeRendered()
@@ -600,9 +639,9 @@ Item {
                 visible: page.render !== null
                 theme: page.theme
                 frame: page.render
-                focusChangePending: page.focusChangePending
+                focusChangePending: page.editorBlocked
                 interactionBlocked: page.renderSessionLost || page.loadingPage || page.queuedNavigation !== null
-                    || page.commandInFlight === "resize"
+                    || page.commandInFlight === "resize" || page.viewportAwaitingFrame
                     || page.queuedRemoteInput.some(entry => ["navigate", "back", "forward", "reload"].includes(entry.command.kind))
                 frameRevision: page.frameRevision
                 geometryRevision: page.geometryRevision
@@ -616,7 +655,7 @@ Item {
                 theme: page.theme
                 visible: page.recoveryDraft !== null && page.currentAddress === page.recoveryDraft.address
                     && page.sameTarget(page.selectedTarget, page.recoveryDraft.target)
-                enabled: visible && !page.renderSessionLost && !page.focusChangePending
+                enabled: visible && !page.renderSessionLost && !page.editorBlocked
                     && browserPane.editing && browserPane.editorMode === page.recoveryDraft.mode
                     && !browserPane.draftPending && browserPane.draftText.length === 0
                 text: qsTr("Restore draft")

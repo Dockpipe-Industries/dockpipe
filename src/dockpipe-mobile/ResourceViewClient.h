@@ -25,6 +25,7 @@ public:
     Q_INVOKABLE void reset();
     Q_INVOKABLE bool presentHostedReview();
     Q_INVOKABLE bool openHostedReviewVerification();
+    Q_INVOKABLE void dismissHostedReviewPresentation();
 
 signals:
     void changed();
@@ -41,7 +42,7 @@ private:
     QVariantMap m_result;
     QString m_terminalOwner;
     QStringDecoder m_terminalDecoder{QStringDecoder::Utf8};
-    enum class Escape { None, Prefix, Sequence, String, StringEnd };
+    enum class Escape { None, Prefix, Intermediate, Sequence, String, StringEnd };
     Escape m_escape = Escape::None;
     QFutureWatcher<QVariantMap> m_operation;
 };

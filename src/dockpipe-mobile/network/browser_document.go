@@ -167,6 +167,7 @@ func mobileBrowserNodeLabel(node *html.Node) string {
 			text.WriteString(child.Data)
 			return
 		}
+		boundary := false
 		if child.Type == html.ElementNode {
 			if hiddenMobileBrowserNode(child) {
 				return
@@ -175,9 +176,16 @@ func mobileBrowserNodeLabel(node *html.Node) string {
 				text.WriteByte(' ')
 				return
 			}
+			boundary = mobileBrowserBlock(child.Data) || child.Data == "pre" || child.Data == "td" || child.Data == "th"
+		}
+		if boundary {
+			text.WriteByte(' ')
 		}
 		for nested := child.FirstChild; nested != nil; nested = nested.NextSibling {
 			visit(nested)
+		}
+		if boundary {
+			text.WriteByte(' ')
 		}
 	}
 	visit(node)

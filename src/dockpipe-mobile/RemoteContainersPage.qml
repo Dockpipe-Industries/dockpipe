@@ -219,13 +219,22 @@ Item {
     }
 
     function confirmAction(action) {
-        if (!canUseControls)
+        if (!controlActionAvailable(action))
             return
 
         confirmedAction = { action: action, target: machine.target, kind: selected.kind,
-                            path: selected.id, name: selected.name }
+                            path: selected.id, name: selected.name, state: selected.state }
         controlError = ""
         confirmControl.open()
+    }
+
+    function controlActionAvailable(action) {
+        if (!canUseControls)
+            return false
+
+        if (action === "start")
+            return selected.state !== "running"
+        return (action === "stop" || action === "restart") && selected.state === "running"
     }
 
     onActiveChanged: {
@@ -348,7 +357,8 @@ Item {
         onAccepted: {
             const intent = page.confirmedAction
             page.confirmedAction = null
-            if (page.canUseControls && intent && intent.path === page.selected.id
+            if (intent && page.controlActionAvailable(intent.action)
+                    && intent.path === page.selected.id && intent.state === page.selected.state
                     && intent.target.node === page.machine.target.node
                     && intent.target.fingerprint === page.machine.target.fingerprint
                     && intent.target.generation === page.machine.target.generation) {
@@ -356,6 +366,8 @@ Item {
                 page.controlCompleted = false
                 mutation.request({ view: "container-control", action: intent.action, kind: intent.kind,
                                    path: intent.path, target: intent.target })
+            } else if (intent) {
+                page.controlError = qsTr("The container changed. Review its current state before trying again.")
             }
         }
         onRejected: page.confirmedAction = null
@@ -585,17 +597,17 @@ Item {
 
                     MenuItem {
                         text: qsTr("Start")
-                        enabled: page.canUseControls && page.selected.state !== "running"
+                        enabled: page.controlActionAvailable("start")
                         onTriggered: page.confirmAction("start")
                     }
                     MenuItem {
                         text: qsTr("Stop")
-                        enabled: page.canUseControls && page.selected.state === "running"
+                        enabled: page.controlActionAvailable("stop")
                         onTriggered: page.confirmAction("stop")
                     }
                     MenuItem {
                         text: qsTr("Restart")
-                        enabled: page.canUseControls && page.selected.state === "running"
+                        enabled: page.controlActionAvailable("restart")
                         onTriggered: page.confirmAction("restart")
                     }
                 }

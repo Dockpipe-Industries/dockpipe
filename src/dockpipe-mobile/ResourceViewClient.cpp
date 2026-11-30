@@ -12,6 +12,7 @@
 #ifdef Q_OS_IOS
 bool presentMobileHostedReview(const QJsonObject &review);
 bool presentMobileHostedReviewVerification();
+void dismissMobileHostedReviewPresentation();
 #endif
 
 bool ResourceViewClient::presentHostedReview()
@@ -33,6 +34,13 @@ bool ResourceViewClient::openHostedReviewVerification()
 #endif
 }
 
+void ResourceViewClient::dismissHostedReviewPresentation()
+{
+#ifdef Q_OS_IOS
+    dismissMobileHostedReviewPresentation();
+#endif
+}
+
 ResourceViewClient::ResourceViewClient(QObject *parent) : QObject(parent)
 {
     connect(&m_operation, &QFutureWatcher<QVariantMap>::finished, this, [this] {
@@ -40,6 +48,10 @@ ResourceViewClient::ResourceViewClient(QObject *parent) : QObject(parent)
         const bool current = m_requestedGeneration == m_generation;
         if (current) {
             m_result = m_operation.result();
+            if (m_result.value(QStringLiteral("truncated")).toBool()) {
+                m_terminalDecoder.resetState();
+                m_escape = Escape::None;
+            }
             const QByteArray bytes = QByteArray::fromBase64(m_result.take(QStringLiteral("data")).toByteArray());
             if (!bytes.isEmpty())
                 m_result.insert(QStringLiteral("terminalText"), terminalText(bytes));
@@ -125,7 +137,15 @@ QString ResourceViewClient::terminalText(const QByteArray &bytes)
             else if (character == QLatin1Char(']') || character == QLatin1Char('P') ||
                      character == QLatin1Char('_') || character == QLatin1Char('^') || character == QLatin1Char('X'))
                 m_escape = Escape::String;
+            else if (value >= 0x20 && value <= 0x2f)
+                m_escape = Escape::Intermediate;
             else
+                m_escape = Escape::None;
+            break;
+        case Escape::Intermediate:
+            if (value == 0x1b)
+                m_escape = Escape::Prefix;
+            else if (value < 0x20 || value > 0x2f)
                 m_escape = Escape::None;
             break;
         case Escape::Sequence:

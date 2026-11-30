@@ -135,6 +135,7 @@ ApplicationWindow {
 
         onChanged: {
             if (!signedIn) {
+                confirmSignOut.close()
                 app.remotePage = app.environmentsPage
                 app.selectedName = ""
                 app.selectedKind = ""

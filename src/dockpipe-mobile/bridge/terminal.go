@@ -44,6 +44,7 @@ type terminalResult struct {
 	Waiting          bool   `json:"waiting"`
 	Draining         bool   `json:"draining"`
 	IncompleteOutput bool   `json:"incompleteOutput"`
+	InputNotSent     bool   `json:"inputNotSent"`
 	CleanupOnly      bool   `json:"cleanupOnly"`
 	State            string `json:"state"`
 	Data             []byte `json:"data"`
@@ -69,7 +70,7 @@ func DockpipeMobileTerminal(data *C.char, size C.int) *C.char {
 
 func terminalOperation(ctx context.Context, request terminalIntent) terminalResult {
 	if !contract.ValidID(request.Owner) {
-		return terminalResult{Message: "invalid terminal owner"}
+		return terminalResult{Message: "invalid terminal owner", InputNotSent: request.Action == "input"}
 	}
 
 	mobileTerminal.Lock()
@@ -81,7 +82,7 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 
 	if request.Action != "open" &&
 		(mobileTerminal.handle == nil || mobileTerminal.session != session || mobileTerminal.owner != request.Owner) {
-		return terminalResult{State: "closed"}
+		return terminalResult{State: "closed", InputNotSent: request.Action == "input"}
 	}
 
 	var view contract.TerminalView
@@ -142,6 +143,7 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 	}
 	if err != nil {
 		result.Message = err.Error()
+		result.InputNotSent = request.Action == "input" && network.IsTerminalInputNotSent(err)
 		if request.Action == "open" && !(mobileTerminal.owner == request.Owner && result.CleanupOnly) {
 			result.Active = false
 			result.Waiting = false

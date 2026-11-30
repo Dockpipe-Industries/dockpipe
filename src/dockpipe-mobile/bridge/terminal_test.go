@@ -1,3 +1,5 @@
+//go:build cgo
+
 package main
 
 import (
@@ -33,6 +35,9 @@ func TestTerminalRejectsOperationsFromAnotherPane(t *testing.T) {
 		result := terminalOperation(t.Context(), terminalIntent{Action: action, Owner: "stale-pane"})
 		if result.State != "closed" || result.Active || result.Waiting || len(result.Data) != 0 {
 			t.Fatalf("%s returned active terminal state to another pane: %+v", action, result)
+		}
+		if result.InputNotSent != (action == "input") {
+			t.Fatalf("%s returned incorrect input dispatch status", action)
 		}
 		if mobileTerminal.handle != active || mobileTerminal.owner != "active-pane" {
 			t.Fatalf("%s altered the current terminal", action)

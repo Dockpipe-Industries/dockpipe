@@ -485,6 +485,7 @@ Item {
     }
     onSignedInChanged: {
         if (!signedIn) {
+            hostedReviewReader.dismissHostedReviewPresentation()
             afterDiscard = null
             discardChanges.close()
             workspaceContext = null
@@ -773,15 +774,16 @@ Item {
             if (!page.active || page.section !== "git")
                 return
 
-            if (result.message) {
-                page.gitIndexError = result.message
+            const updatedStatus = result
+            if (updatedStatus.message) {
+                page.gitIndexError = updatedStatus.message
                 return
             }
 
             page.closeGitDiff()
-            page.rows = result.rows || []
-            page.revision = result.revision || ""
-            page.applyGitStatus(result)
+            page.rows = updatedStatus.rows || []
+            page.revision = updatedStatus.revision || ""
+            page.applyGitStatus(updatedStatus)
         }
     }
 

@@ -34,6 +34,7 @@ ColumnLayout {
     property string message
     property string output
     property string queuedLine
+    property string submittedInput
     property string unsentInput
     property int columns: 80
     property int rows: 24
@@ -78,6 +79,7 @@ ColumnLayout {
         incompleteOutput = false
         output = ""
         queuedLine = ""
+        submittedInput = ""
         unsentInput = ""
         followOutput = true
         commandHistory = []
@@ -162,6 +164,7 @@ ColumnLayout {
 
         const text = queuedLine
         queuedLine = ""
+        submittedInput = text
         transport.requestTerminal({ action: "input", input: text })
     }
 
@@ -238,6 +241,9 @@ ColumnLayout {
                 pane.pollAfterResize = true
             }
             pane.pendingInput = pane.live && Boolean(result.waiting)
+            if (result.inputNotSent && pane.submittedInput.length > 0)
+                pane.unsentInput = pane.submittedInput
+            pane.submittedInput = ""
             pane.draining = pane.live && Boolean(result.draining)
             pane.cleanupOnly = pane.live && Boolean(result.cleanupOnly)
             if (result.incompleteOutput)

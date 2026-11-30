@@ -119,7 +119,7 @@ func (terminal *MobileTerminal) Poll(ctx context.Context) (contract.TerminalView
 	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
 	defer cancel()
 	read := terminal.session.client.PollTerminal
-	if terminal.pending != 0 || terminal.closing || terminal.finished() {
+	if terminal.closing || terminal.finished() {
 		read = terminal.session.client.ReadTerminal
 	}
 	view, err := read(call, terminal.reference, terminal.cursor)
@@ -140,24 +140,35 @@ func (terminal *MobileTerminal) Poll(ctx context.Context) (contract.TerminalView
 	return view, nil
 }
 
+type terminalInputNotSent struct{ error }
+
+func (err terminalInputNotSent) Unwrap() error { return err.error }
+
+// IsTerminalInputNotSent reports a local input rejection before transport,
+// while an uncertain input must be recovered using its original sequence.
+func IsTerminalInputNotSent(err error) bool {
+	var notSent terminalInputNotSent
+	return errors.As(err, &notSent)
+}
+
 func (terminal *MobileTerminal) Input(ctx context.Context, data []byte) (contract.TerminalView, error) {
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()
 
 	if err := terminal.checkSession(ctx); err != nil {
-		return contract.TerminalView{}, err
+		return contract.TerminalView{}, terminalInputNotSent{err}
 	}
 	if terminal.last.State != "running" || terminal.closing {
-		return contract.TerminalView{}, errors.New("the terminal is not ready for input")
+		return contract.TerminalView{}, terminalInputNotSent{errors.New("the terminal is not ready for input")}
 	}
 	if terminal.pending != 0 {
-		return contract.TerminalView{}, errors.New("wait for the previous terminal input to be acknowledged")
+		return contract.TerminalView{}, terminalInputNotSent{errors.New("wait for the previous terminal input to be acknowledged")}
 	}
 	if len(data) == 0 || len(data) > contract.MaxTerminalInput || !utf8.Valid(data) {
-		return contract.TerminalView{}, errors.New("terminal input must be nonempty UTF-8 within the input limit")
+		return contract.TerminalView{}, terminalInputNotSent{errors.New("terminal input must be nonempty UTF-8 within the input limit")}
 	}
 	if terminal.last.AckSequence == math.MaxUint64 {
-		return contract.TerminalView{}, errors.New("terminal input sequence is exhausted")
+		return contract.TerminalView{}, terminalInputNotSent{errors.New("terminal input sequence is exhausted")}
 	}
 
 	terminal.pending = terminal.last.AckSequence + 1

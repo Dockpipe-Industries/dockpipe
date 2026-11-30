@@ -5,6 +5,10 @@
 #include "../dockpipe-app/resources/hosted-review/HostedReviewDocument.h"
 
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QLocale>
+
+static __weak UIViewController *mobileHostedReviewPresentation;
 
 @interface DockpipeHostedReviewController : UIViewController <WKNavigationDelegate, WKUIDelegate>
 - (instancetype)initWithMarkup:(NSString *)markup script:(NSString *)script;
@@ -57,7 +61,7 @@
 
 - (void)closeReview
 {
-    [self dismissViewControllerAnimated:YES completion:nil];
+    [self.navigationController.presentingViewController dismissViewControllerAnimated:YES completion:nil];
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation
@@ -66,7 +70,20 @@
         return;
 
     _displayed = YES;
-    [webView evaluateJavaScript:_script completionHandler:nil];
+    [webView evaluateJavaScript:_script completionHandler:^(id result, NSError *error) {
+        if (!error && [result isKindOfClass:NSNumber.class] && [result boolValue])
+            return;
+        if (!self.view.window || self.isBeingDismissed || self.navigationController.isBeingDismissed)
+            return;
+
+        auto *alert = [UIAlertController alertControllerWithTitle:
+            QCoreApplication::translate("HostedReview", "Could not load the pull request review.").toNSString()
+            message:nil preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:
+            QCoreApplication::translate("HostedReview", "Close").toNSString()
+            style:UIAlertActionStyleDefault handler:^(UIAlertAction *) { [self closeReview]; }]];
+        [self presentViewController:alert animated:YES completion:nil];
+    }];
     _script = nil;
 }
 
@@ -129,10 +146,14 @@ bool presentMobileHostedReview(const QJsonObject &review)
     if (!presenter)
         return false;
 
+    QJsonObject model = review;
+    model.insert(QStringLiteral("ui"),
+        dockpipe::review::viewerLanguage(QLocale(), QGuiApplication::layoutDirection() == Qt::RightToLeft));
     auto *controller = [[DockpipeHostedReviewController alloc] initWithMarkup:markup.toNSString()
-        script:dockpipe::review::loadScript(review).toNSString()];
+        script:dockpipe::review::loadScript(model).toNSString()];
     auto *navigation = [[UINavigationController alloc] initWithRootViewController:controller];
     navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+    mobileHostedReviewPresentation = navigation;
     [presenter presentViewController:navigation animated:YES completion:nil];
     return true;
 }
@@ -145,6 +166,16 @@ bool presentMobileHostedReviewVerification()
 
     NSURL *url = [NSURL URLWithString:@"https://github.com/login/device"];
     auto *browser = [[SFSafariViewController alloc] initWithURL:url];
+    mobileHostedReviewPresentation = browser;
     [presenter presentViewController:browser animated:YES completion:nil];
     return true;
+}
+
+void dismissMobileHostedReviewPresentation()
+{
+    UIViewController *presentation = mobileHostedReviewPresentation;
+    UIViewController *presenter = presentation.presentingViewController;
+    if (presenter.presentedViewController == presentation)
+        [presenter dismissViewControllerAnimated:NO completion:nil];
+    mobileHostedReviewPresentation = nil;
 }

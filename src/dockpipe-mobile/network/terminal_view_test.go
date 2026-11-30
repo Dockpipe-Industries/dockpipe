@@ -20,12 +20,12 @@ func (transport terminalTestTransport) RoundTrip(request *http.Request) (*http.R
 	return transport(request)
 }
 
-func TestMobileTerminalPreservesCursorAndReadsWithoutRenewingUnacknowledgedInput(t *testing.T) {
+func TestMobileTerminalPreservesCursorAndRenewsWhileInputIsUnconfirmed(t *testing.T) {
 	target := contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")}
 	epoch := remote.Hash("epoch")
 	var reference contract.TerminalReference
 	steps := []string{
-		"/v1/terminal-open", "/v1/terminal-pulse", "/v1/terminal-input", "/v1/terminal-read",
+		"/v1/terminal-open", "/v1/terminal-pulse", "/v1/terminal-input", "/v1/terminal-pulse",
 		"/v1/terminal-input", "/v1/terminal-resize", "/v1/terminal-close", "/v1/terminal-release",
 	}
 	next := 0
@@ -102,11 +102,11 @@ func TestMobileTerminalPreservesCursorAndReadsWithoutRenewingUnacknowledgedInput
 	if view, err = terminal.Poll(ctx); err != nil || view.Cursor != 2 || string(view.Data) != "$ " {
 		t.Fatalf("first poll = %+v, %v", view, err)
 	}
-	if _, err = terminal.Input(ctx, []byte("echo café\n")); !errors.Is(err, io.ErrUnexpectedEOF) {
+	if _, err = terminal.Input(ctx, []byte("echo café\n")); !errors.Is(err, io.ErrUnexpectedEOF) || IsTerminalInputNotSent(err) {
 		t.Fatalf("lost input = %v", err)
 	}
-	if _, err = terminal.Input(ctx, []byte("exit\n")); err == nil {
-		t.Fatal("a second line was accepted before acknowledgement")
+	if _, err = terminal.Input(ctx, []byte("exit\n")); !IsTerminalInputNotSent(err) {
+		t.Fatalf("the locally rejected second line was not reported as unsent: %v", err)
 	}
 	if _, err = terminal.Resize(ctx, 100, 30); err == nil {
 		t.Fatal("resize renewed the session while input was unacknowledged")
@@ -214,7 +214,16 @@ func TestMobileTerminalRetriesOnlyReleaseAfterLostReply(t *testing.T) {
 func TestMobileTerminalRetriesOriginalUnconfirmedInput(t *testing.T) {
 	reference := mobileTerminalTestReference()
 	calls := 0
+	var pulses int
 	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == "/v1/terminal-pulse" {
+			var pulse contract.TerminalRead
+			if err := json.NewDecoder(request.Body).Decode(&pulse); err != nil || pulse.Reference != reference || pulse.Cursor != 0 {
+				t.Fatalf("unexpected lease poll while input was pending: %+v, %v", pulse, err)
+			}
+			pulses++
+			return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "running"}), nil
+		}
 		var input contract.TerminalInput
 		if request.URL.Path != "/v1/terminal-input" || json.NewDecoder(request.Body).Decode(&input) != nil ||
 			input.Reference != reference || input.Sequence != 1 || string(input.Data) != "once\n" {
@@ -235,6 +244,9 @@ func TestMobileTerminalRetriesOriginalUnconfirmedInput(t *testing.T) {
 		t.Fatalf("lost reply did not retain the pending operation: %v", err)
 	}
 	clear(input)
+	if view, err := terminal.Poll(t.Context()); err != nil || view.AckSequence != 0 || !terminal.AwaitingInput() || calls != 1 || pulses != 1 {
+		t.Fatalf("waiting input did not retain the shell through a read-only request payload: %+v, %v", view, err)
+	}
 	if _, err := terminal.Input(t.Context(), []byte("different\n")); err == nil {
 		t.Fatal("another sequence was sent while the original was pending")
 	}

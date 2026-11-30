@@ -258,6 +258,7 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			var revocations atomic.Int64
 			var issued atomic.Pointer[remote.ScopedSession]
+			var redeemedFingerprint atomic.Pointer[string]
 			mux := http.NewServeMux()
 			server := httptest.NewTLSServer(mux)
 			defer server.Close()
@@ -278,12 +279,19 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
-				case remote.ScopedSignInPath:
+				case network.PairingPath, remote.ScopedSignInPath:
 					record := httptest.NewRecorder()
 					pairing.ServeHTTP(record, r)
-					var result remote.ScopedSession
-					if record.Code == http.StatusOK && json.Unmarshal(record.Body.Bytes(), &result) == nil {
-						issued.Store(&result)
+					if record.Code == http.StatusOK {
+						if r.URL.Path == network.PairingPath {
+							fingerprint := remote.Hash(record.Body.String())
+							redeemedFingerprint.Store(&fingerprint)
+						} else {
+							var result remote.ScopedSession
+							if json.Unmarshal(record.Body.Bytes(), &result) == nil {
+								issued.Store(&result)
+							}
+						}
 					}
 					maps.Copy(w.Header(), record.Header())
 					w.WriteHeader(record.Code)
@@ -322,6 +330,10 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 			if !confirm {
 				if pending.Origin != server.URL || pending.SessionHash != remote.Hash(issuedSession.Token) {
 					t.Fatal("unconfirmed rollback did not retain the correct broker and issued session identity")
+				}
+				fingerprint := redeemedFingerprint.Load()
+				if fingerprint == nil || pending.EnrollmentFingerprint != *fingerprint {
+					t.Fatal("unconfirmed rollback did not identify the exact redeemed enrollment")
 				}
 				return
 			}
