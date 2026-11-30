@@ -49,7 +49,7 @@ func configurePAMApproval(scratch, probe string, invitation network.Invitation) 
 			ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 			defer cancel()
 			if err := exec.CommandContext(ctx, probe, directory).Run(); err != nil {
-				return errors.New("Linux PAM denied the test operation")
+				return errors.New("the Linux PAM service denied the test operation")
 			}
 
 			receipt := filepath.Join(scratch, "receipt-"+proof.Request.Nonce)

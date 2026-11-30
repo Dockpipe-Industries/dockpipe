@@ -46,10 +46,12 @@ func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.i
 	if publicKey == nil || size != 65 {
 		return nil
 	}
-	curve := elliptic.P256()
 	publicBytes := C.GoBytes(unsafe.Pointer(publicKey), size)
-	x, y := elliptic.Unmarshal(curve, publicBytes)
-	key := &ecdsa.PublicKey{Curve: curve, X: x, Y: y}
+	key, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), publicBytes)
+	if err != nil {
+		return nil
+	}
+
 	device, err := contract.MobileApprovalDeviceFingerprint(key)
 	if err != nil {
 		return nil

@@ -167,7 +167,7 @@ func mobileFileText(expectedPath string, result workspacefiles.Result) (MobileVi
 	}
 	if len(result.Content) > workspacefiles.MaxFileBytes || !utf8.Valid(result.Content) ||
 		bytes.IndexByte(result.Content, 0) >= 0 {
-		return MobileView{}, errors.New("Files supports UTF-8 text up to 1 MiB")
+		return MobileView{}, errors.New("file preview supports UTF-8 text up to 1 MiB")
 	}
 
 	digest := sha256.Sum256(result.Content)

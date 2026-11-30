@@ -143,10 +143,10 @@ func mobileContainerView(inventory telemetry.DockerSnapshot) (MobileView, error)
 	}
 	if !inventory.Available {
 		if len(inventory.Notices) > 0 {
-			return MobileView{}, fmt.Errorf("Docker inventory is unavailable. %s", strings.Join(inventory.Notices, " "))
+			return MobileView{}, fmt.Errorf("the Docker inventory is unavailable. %s", strings.Join(inventory.Notices, " "))
 		}
 
-		return MobileView{}, errors.New("Docker inventory is unavailable on the selected machine")
+		return MobileView{}, errors.New("the Docker inventory is unavailable on the selected machine")
 	}
 
 	view := MobileView{Rows: make([]MobileViewRow, 0, len(inventory.Containers)), Docker: &inventory}

@@ -109,7 +109,12 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	challenge, err := session.BeginHostApproval(ctx, elliptic.Marshal(phone.Curve, phone.X, phone.Y))
+	phoneKey, err := phone.PublicKey.Bytes()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	challenge, err := session.BeginHostApproval(ctx, phoneKey)
 	if err != nil {
 		t.Fatal(err)
 	}
