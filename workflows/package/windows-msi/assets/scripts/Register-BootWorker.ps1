@@ -196,6 +196,11 @@ if ($state.Length -le 2) {
 if (-not $PSCmdlet.ShouldProcess($state, 'Register the Dockpipe boot worker and retire its scheduled task')) {
     return
 }
+$remoteUsage = & $cli.FullName remote --help
+if ($LASTEXITCODE -ne 0 -or -not ($remoteUsage -match '^\s+worker-service\s+--state\b')) {
+    throw 'The installed Dockpipe CLI does not support the Windows boot worker. Install a CLI build that advertises remote worker-service before migrating.'
+}
+
 if (-not $Credential) {
     $Credential = Get-Credential -Message 'Enter the standard Windows account that owns this Dockpipe pairing.'
 }
