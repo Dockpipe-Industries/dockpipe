@@ -7,6 +7,19 @@ import (
 	contract "dockpipe/src/lib/domain/remote"
 )
 
+const terminalInputPath = "/v1/terminal-input"
+
+type terminalInputNotDispatched struct{ error }
+
+func (err terminalInputNotDispatched) Unwrap() error { return err.error }
+
+// IsTerminalInputNotDispatched identifies a terminal input failure before
+// handing the input request itself to HTTP. Challenge requests are separate.
+func IsTerminalInputNotDispatched(err error) bool {
+	var notDispatched terminalInputNotDispatched
+	return errors.As(err, &notDispatched)
+}
+
 func (client *Client) OpenTerminal(ctx context.Context, request contract.TerminalOpen) (contract.TerminalView, error) {
 	if err := request.Validate(); err != nil {
 		return contract.TerminalView{}, err
@@ -30,9 +43,9 @@ func (client *Client) PollTerminal(ctx context.Context, reference contract.Termi
 
 func (client *Client) InputTerminal(ctx context.Context, input contract.TerminalInput) (contract.TerminalView, error) {
 	if err := input.Validate(); err != nil {
-		return contract.TerminalView{}, err
+		return contract.TerminalView{}, terminalInputNotDispatched{err}
 	}
-	return client.terminalCall(ctx, "/v1/terminal-input", input.Reference, input)
+	return client.terminalCall(ctx, terminalInputPath, input.Reference, input)
 }
 
 func (client *Client) ResizeTerminal(ctx context.Context, request contract.TerminalResize) (contract.TerminalView, error) {
