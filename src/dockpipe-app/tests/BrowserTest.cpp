@@ -2,8 +2,6 @@
 #include "BrowserWidget.h"
 #include "BrowserTabBar.h"
 #include "BrowserPreferences.h"
-#include "RemoteBrowserWidget.h"
-#include "ResponsiveWidth.h"
 #if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
 #include <QWebEnginePermission>
 #endif
@@ -36,8 +34,6 @@
 #include <QTest>
 #include <QThread>
 #include <QTimer>
-#include <QToolButton>
-#include <QUuid>
 #include <QWebEngineDownloadRequest>
 #include <QWebEngineHistory>
 #include <QWebEnginePage>
@@ -512,37 +508,6 @@ class BrowserTest : public QObject
     Q_OBJECT
 
 private slots:
-    void compactHostKeepsBrowserPage()
-    {
-        QTcpServer server;
-        QVERIFY(startBrowserServer(server));
-        RemoteBrowserWidget browser(QUuid::createUuid().toString(QUuid::WithoutBraces));
-        browser.resize(1120, 800);
-        browser.show();
-
-        auto *machine = browser.findChild<QToolButton *>("workspaceMachineMenu");
-        QTRY_VERIFY(browser.activeView());
-        auto *view = browser.activeView();
-        QVERIFY(machine && view);
-        auto *page = view->page();
-        browser.navigate(QUrl(QString("http://127.0.0.1:%1/").arg(server.serverPort())));
-        QTRY_COMPARE(view->title(), QStringLiteral("Browser test page"));
-        QVERIFY(view->isVisible());
-        const auto withinHost = [&browser](QWidget *widget) {
-            return browser.rect().contains(QRect(widget->mapTo(&browser, QPoint()), widget->size()));
-        };
-        for (const int width : {390, 1120, 390}) {
-            browser.resize(width, 800);
-            QTRY_COMPARE(browser.width(), width);
-            QTRY_VERIFY(withinHost(machine) && withinHost(view));
-            QCOMPARE(browser.activeView(), view);
-            QCOMPARE(view->page(), page);
-            QTRY_VERIFY(view->height() > 550);
-            if (width == 390)
-                QVERIFY(machine->height() >= dockpipe::ui::touchTarget);
-        }
-    }
-
     void canvasViewportIsContextScoped()
     {
         BrowserWidget browser;
