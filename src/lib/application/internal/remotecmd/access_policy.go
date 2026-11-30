@@ -67,6 +67,7 @@ func configureScopedOperator(root string) error {
 		return errors.New("existing scoped client identity differs from the current pairing")
 	}
 
+	// #nosec G117 -- Registration exports a public identity key and a one-way token digest.
 	return json.NewEncoder(os.Stdout).Encode(struct {
 		Source          contract.ConnectionMember `json:"source"`
 		ClientKey       string                    `json:"client_key"`
