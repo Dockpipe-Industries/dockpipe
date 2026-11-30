@@ -98,6 +98,12 @@ function Register-BootWorker {
         if ($LegacyTask) {
             $LegacyTask.Enabled = $false
             if ($LegacyTask.GetInstances(0).Count -gt 0) {
+                if ($PendingSetup -and -not $PendingSetup.task_running) {
+                    $PendingSetup.task_running = $true
+                    Set-ItemProperty -LiteralPath $Journal -Name PendingSetup `
+                        -Value ($PendingSetup | ConvertTo-Json -Compress)
+                }
+                $restartTask = $true
                 $null = $LegacyTask.Stop(0)
                 $deadline = [DateTime]::UtcNow.AddSeconds(30)
                 while ($LegacyTask.GetInstances(0).Count -gt 0) {

@@ -23,6 +23,8 @@ import (
 	"unicode/utf16"
 
 	"golang.org/x/sys/windows"
+	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/eventlog"
 )
 
 const windowsTaskNamespace = "http://schemas.microsoft.com/windows/2004/02/mit/task"
@@ -608,3 +610,74 @@ try {
 }
 [Console]::WriteLine(($reply | ConvertTo-Json -Compress))
 `
+
+const bootWorkerServiceName = "DockpipeWorker"
+
+func runBootWorkerService(ctx context.Context, root string) error {
+	isService, err := svc.IsWindowsService()
+	if err != nil {
+		return err
+	}
+	if !isService {
+		return errors.New("remote worker-service must be started by Windows Service Control Manager")
+	}
+
+	return svc.Run(bootWorkerServiceName, bootWorkerService{context: ctx, root: root})
+}
+
+type bootWorkerService struct {
+	context context.Context
+	root    string
+}
+
+func (service bootWorkerService) Execute(_ []string, requests <-chan svc.ChangeRequest, statuses chan<- svc.Status) (bool, uint32) {
+	status := svc.Status{State: svc.StartPending, WaitHint: 30000}
+	statuses <- status
+
+	ctx, cancel := context.WithCancel(service.context)
+	defer cancel()
+
+	ready := make(chan struct{})
+	var readySignal <-chan struct{} = ready
+	workerDone := make(chan error, 1)
+	go func() {
+		workerDone <- runRemoteWorker(ctx, service.root, func() { close(ready) })
+	}()
+
+	for {
+		select {
+		case <-readySignal:
+			readySignal = nil
+			status = svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
+			statuses <- status
+		case err := <-workerDone:
+			if err == nil || (ctx.Err() != nil && errors.Is(err, ctx.Err())) {
+				return false, 0
+			}
+
+			logBootWorkerFailure()
+			return false, uint32(windows.ERROR_GEN_FAILURE)
+		case request := <-requests:
+			switch request.Cmd {
+			case svc.Interrogate:
+				statuses <- status
+			case svc.Stop, svc.Shutdown:
+				readySignal = nil
+				status = svc.Status{State: svc.StopPending, WaitHint: 30000}
+				statuses <- status
+				cancel()
+			}
+		}
+	}
+}
+
+func logBootWorkerFailure() {
+	log, err := eventlog.Open(bootWorkerServiceName)
+	if err != nil {
+		return
+	}
+	defer log.Close()
+
+	// Pairing and workflow errors can contain local private information.
+	_ = log.Error(1, "Dockpipe Worker stopped after a startup or execution error. Check the service account's access to its private worker state and whether another worker owns that state.")
+}

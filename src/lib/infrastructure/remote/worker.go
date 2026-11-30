@@ -18,6 +18,12 @@ type WorkerJournal struct {
 }
 
 func RunWorker(ctx context.Context, root, executable string, config contract.WorkerConfig) error {
+	return RunWorkerWithReady(ctx, root, executable, config, nil)
+}
+
+// RunWorkerWithReady signals local readiness after checking the worker identity,
+// validating its private state and claiming its exclusive worker lock.
+func RunWorkerWithReady(ctx context.Context, root, executable string, config contract.WorkerConfig, ready func()) error {
 	if config.Schema != contract.Version || !contract.ValidID(config.Node) || len(config.Token) != 64 {
 		return errors.New("invalid worker identity")
 	}
@@ -48,6 +54,17 @@ func RunWorker(ctx context.Context, root, executable string, config contract.Wor
 			return err
 		}
 	}
+	session, err := Secret()
+	if err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if ready != nil {
+		ready()
+	}
+
 	if workflowOnly {
 		discoveryContext, stopDiscovery := context.WithCancel(ctx)
 		discoveryDone := make(chan struct{})
@@ -97,10 +114,6 @@ func RunWorker(ctx context.Context, root, executable string, config contract.Wor
 		stopMonitoring()
 		<-monitorDone
 	}()
-	session, err := Secret()
-	if err != nil {
-		return err
-	}
 	for ctx.Err() == nil {
 		var job *contract.Job
 		err := waitForWorkerConnection(ctx, func() error {

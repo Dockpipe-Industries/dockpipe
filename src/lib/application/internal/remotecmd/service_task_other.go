@@ -27,3 +27,7 @@ func activateWindowsWorkerTask(context.Context, string, string, bool) error {
 func lockService(root string) (func(), error) {
 	return remoteio.Lock(filepath.Join(root, "service.lock"))
 }
+
+func runBootWorkerService(context.Context, string) error {
+	return errors.New("remote worker-service is only supported on Windows")
+}

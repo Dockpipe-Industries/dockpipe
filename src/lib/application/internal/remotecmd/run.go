@@ -352,15 +352,12 @@ func Run(args []string, checkDependencies func(string) error) error {
 			}
 			return pairWithDelivery(ctx, root, *invite, *profiles, *allowDelivery, *timeout)
 		case "worker":
-			var config contract.WorkerConfig
-			if err := remoteio.ReadPrivate(filepath.Join(root, "worker.json"), &config); err != nil {
-				return err
+			return runRemoteWorker(ctx, root, nil)
+		case "worker-service":
+			if *state == "" || !filepath.IsAbs(*state) {
+				return errors.New("remote worker-service requires an absolute --state directory")
 			}
-			executable, err := process.Executable()
-			if err != nil {
-				return err
-			}
-			return remoteio.RunWorker(ctx, root, executable, config)
+			return runBootWorkerService(ctx, root)
 		case "service-worker-desktop":
 			return superviseDesktopWorker(ctx, root, *activationRequest, *expectedDigest, *desktopStdio)
 		case "service":
@@ -385,6 +382,20 @@ func Run(args []string, checkDependencies func(string) error) error {
 			return fmt.Errorf("unknown remote command %q\n%s", command, usage)
 		}
 	})
+}
+
+func runRemoteWorker(ctx context.Context, root string, ready func()) error {
+	var config contract.WorkerConfig
+	if err := remoteio.ReadPrivate(filepath.Join(root, "worker.json"), &config); err != nil {
+		return err
+	}
+
+	executable, err := process.Executable()
+	if err != nil {
+		return err
+	}
+
+	return remoteio.RunWorkerWithReady(ctx, root, executable, config, ready)
 }
 
 func operator(ctx context.Context, root, command, node, profile, id, output string) error {
