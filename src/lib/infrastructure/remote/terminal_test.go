@@ -403,6 +403,56 @@ func TestTerminalRetiredReferenceRecoversAfterScopedGrantRevocation(t *testing.T
 	}
 }
 
+func TestTerminalWorkerCanVerifyCleanupAfterUnknownReport(t *testing.T) {
+	broker, admin, worker, _, _, _, catalog := featureFixture(t)
+	catalog.Roots[0].Terminal = true
+	broker.mutex.Lock()
+	epoch := broker.terminalState().epoch
+	broker.mutex.Unlock()
+	exchange := contract.TerminalExchange{Schema: contract.TerminalVersion, Epoch: epoch, Catalog: catalog}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+	catalog.TerminalEpoch = epoch
+	request := terminalIntent(t, catalog)
+	reference := request.Reference()
+	if _, err := admin.OpenTerminal(t.Context(), request); err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	exchange.Reports = []contract.TerminalReport{{Reference: reference, State: "unknown", Reason: "cleanup-unverified", Data: []byte("first")}}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+	view, err := admin.ReadTerminal(t.Context(), reference, 0)
+	if err != nil || view.State != "unknown" || string(view.Data) != "first" {
+		t.Fatalf("unverified cleanup did not retain its initial output: %+v, %v", view, err)
+	}
+	if _, err := admin.ReleaseTerminal(t.Context(), reference); err == nil {
+		t.Fatal("unverified cleanup was accepted as closure")
+	}
+
+	exchange.Reports = []contract.TerminalReport{{Reference: reference, State: "closed", Reason: "closed",
+		OutputStart: view.End, Data: []byte(" tail")}}
+	var result contract.TerminalExchangeResult
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Directives) != 1 || !result.Directives[0].Close || result.Directives[0].LeaseMillis != 0 {
+		t.Fatalf("worker cleanup proof restored an execution lease: %+v", result.Directives)
+	}
+	view, err = admin.CloseTerminal(t.Context(), reference)
+	if err != nil || view.State != "closed" || view.End != uint64(len("first tail")) {
+		t.Fatalf("signed cleanup did not settle the exact reference: %+v, %v", view, err)
+	}
+	if view, err = admin.ReleaseTerminal(t.Context(), reference); err != nil || view.State != "closed" {
+		t.Fatalf("the verified closed reference could not be released: %+v, %v", view, err)
+	}
+}
+
 func TestTerminalAuthorityLossAndRestartCloseNativeSessions(t *testing.T) {
 	for _, scenario := range []string{"lock", "sleep", "disconnect", "grants", "broker-restart"} {
 		t.Run(scenario, func(t *testing.T) {

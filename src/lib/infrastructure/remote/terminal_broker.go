@@ -462,7 +462,10 @@ func (broker *Broker) terminalWorker(node string, raw []byte) (any, error) {
 				return nil, err
 			}
 		}
-		if record.state != "closed" && record.state != "unknown" || report.State == "unknown" {
+		recovered := record.state == "unknown" && report.State == "closed"
+		if record.state != "closed" && record.state != "unknown" || report.State == "unknown" || recovered {
+			// An exact report from the original worker can confirm physical
+			// cleanup later. It cannot reopen the terminal or renew a lease.
 			record.state, record.reason = report.State, report.Reason
 		}
 		if record.state == "closed" || record.state == "unknown" {
