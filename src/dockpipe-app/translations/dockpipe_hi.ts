@@ -6867,7 +6867,7 @@ Upstream: %3
 <context>
     <name>HostedReview</name>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <location filename="../resources/hosted-review/HostedReviewDocument.h" line="+16"/>
         <source>Dockpipe · Review</source>
         <translation>Dockpipe · समीक्षा</translation>
     </message>
@@ -9252,7 +9252,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+389"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>PipeLang का JSON-RPC संदेश अमान्य है।</translation>
     </message>
@@ -9287,12 +9287,12 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>PipeLang दस्तावेज़ सीमा पार हो गई (हर फ़ाइल के लिए 1 MiB, कुल 16 MiB, 32 फ़ाइलें)।</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-217"/>
         <source>PipeLang hover timed out.</source>
         <translation>PipeLang होवर जानकारी का इंतज़ार करने की समय सीमा समाप्त हो गई।</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+316"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>PipeLang प्रोटोकॉल की हेडर सीमा पार हो गई।</translation>
@@ -9323,7 +9323,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>PipeLang के अनुरोध आईडी खत्म हो गए। संपादक सत्र दोबारा शुरू करें।</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-153"/>
         <source>PipeLang server could not start: %1</source>
         <translation>PipeLang सर्वर शुरू नहीं हो सका: %1</translation>
     </message>
@@ -9338,12 +9338,12 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>PipeLang सर्वर के जीवनचक्र की समय सीमा समाप्त हो गई।</translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+402"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>PipeLang सर्वर ने बंद करने का अनुरोध अस्वीकार किया।</translation>
     </message>
     <message>
-        <location line="-402"/>
+        <location line="-404"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>stdin बंद करने के बाद PipeLang सर्वर को ज़बरदस्ती बंद करना पड़ा।</translation>
     </message>
@@ -9353,7 +9353,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>PipeLang सर्वर रुक गया।</translation>
     </message>
     <message>
-        <location line="+344"/>
+        <location line="+346"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>चुना गया PipeLang सर्वर होवर जानकारी के लिए ज़रूरी UTF-16 अनुबंध का समर्थन नहीं करता।</translation>
     </message>
@@ -9363,12 +9363,12 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>चुना गया PipeLang सर्वर शुरू हो रहा है…</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>दोबारा कनेक्ट करने से पहले मौजूदा PipeLang सर्वर रोकें।</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>compiler executable: %1</source>
         <translation>कंपाइलर की निष्पादन योग्य फ़ाइल: %1</translation>
     </message>
@@ -10539,7 +10539,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>पूर्ण पथ वाला स्थानीय प्रोजेक्ट फ़ोल्डर चुनें।</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+51"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10615,7 +10615,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
     </message>
     <message>
         <location line="+33"/>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>
