@@ -65,7 +65,6 @@ type Broker struct {
 	operatorTokenHash    string
 	security             *SecurityAuthority
 	pairingChallenges    map[string]hardwarePairingChallenge
-	machineChallenges    map[string]machineChallenge
 	monitoring           map[string]monitoringEntry
 	liveLogs             map[string]contract.LiveLog
 	mutex                sync.Mutex
@@ -74,6 +73,9 @@ type Broker struct {
 	poisoned             bool
 	pairingRateStart     time.Time
 	pairingRateCount     int
+
+	machineChallenges       map[string]machineChallenge
+	scopedMachineChallenges map[string]machineChallenge
 }
 
 func Hash(value string) string {
@@ -316,7 +318,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(token) == 64 {
 		session := Hash(token)
 		if record, ok := b.scopedSessions[session]; ok && b.scopedSessionCurrent(record) {
-			b.serveSignedMachine(w, r, "scoped:"+session, record.key, body, func() (any, error) {
+			b.serveSignedMachine(w, r, "scoped:"+session, record.key, body, true, func() (any, error) {
 				switch r.URL.Path {
 				case contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath:
 					if b.mobileApprovals == nil {
@@ -343,7 +345,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case ScopedSignInPath, ScopedSignInBeginPath, ScopedSignOutPath, ScopedOIDCBeginPath, ScopedOIDCAuthorizePath, ScopedOIDCRedeemPath, "/v1/machine-challenge":
 		if rule, ok := b.scopedClient(token); ok {
-			b.serveSignedMachine(w, r, "enrollment:"+rule.ClientKey, rule.ClientKey, body, func() (any, error) {
+			b.serveSignedMachine(w, r, "enrollment:"+rule.ClientKey, rule.ClientKey, body, true, func() (any, error) {
 				switch r.URL.Path {
 				case ScopedSignInBeginPath:
 					return b.beginNamedSignIn(rule, body)

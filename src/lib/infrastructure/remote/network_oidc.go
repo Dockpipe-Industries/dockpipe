@@ -143,6 +143,17 @@ func NewNetworkOIDC(ctx context.Context, config NetworkOIDCConfig, transport htt
 			return nil, errors.New("OIDC authorization endpoint supplies a broker-controlled query parameter")
 		}
 	}
+	tokenURL, _ := url.Parse(endpoint.TokenURL)
+	tokenParameters, err := url.ParseQuery(tokenURL.RawQuery)
+	if err != nil {
+		return nil, errors.New("OIDC token endpoint supplies an invalid query")
+	}
+	for _, reserved := range []string{"grant_type", "code", "redirect_uri", "code_verifier", "client_id", "client_secret"} {
+		if _, exists := tokenParameters[reserved]; exists {
+			return nil, errors.New("OIDC token endpoint supplies a broker-controlled query parameter")
+		}
+	}
+
 	if len(metadata.PKCE) > 0 && !slices.Contains(metadata.PKCE, "S256") {
 		return nil, errors.New("OIDC provider must support S256 PKCE")
 	}
