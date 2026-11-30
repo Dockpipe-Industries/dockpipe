@@ -10,8 +10,6 @@ import (
 	"os"
 	"testing"
 	"time"
-
-	"golang.org/x/net/http2"
 )
 
 func TestReverseDialRejectsDeniedDestination(t *testing.T) {
@@ -140,7 +138,11 @@ func TestReverseStreamPreservesResponseAtUpstreamEOF(t *testing.T) {
 }
 
 func TestReverseStreamReportsInterruptedUpstream(t *testing.T) {
-	dialer, _ := testReverseDialer(t, func(_ context.Context, _ string) (net.Conn, error) {
+	dialer, _ := testReverseDialer(t, func(_ context.Context, address string) (net.Conn, error) {
+		if address == "echo.internal:443" {
+			return testEchoConnection(), nil
+		}
+
 		owner, peer := net.Pipe()
 		go func() {
 			defer peer.Close()
@@ -159,9 +161,18 @@ func TestReverseStreamReportsInterruptedUpstream(t *testing.T) {
 	}
 
 	received, err := io.ReadAll(stream)
-	var streamErr http2.StreamError
-	if string(received) != "partial response" || !errors.As(err, &streamErr) {
+	if string(received) != "partial response" || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
 		t.Fatalf("interrupted upstream returned %q, %v", received, err)
+	}
+
+	// A stream reset must leave the authenticated session usable.
+	echo, err := dialer.Dial(t.Context(), "echo.internal:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer echo.Close()
+	if err := echoReversePayload(echo, []byte("after reset")); err != nil {
+		t.Fatal(err)
 	}
 }
 
