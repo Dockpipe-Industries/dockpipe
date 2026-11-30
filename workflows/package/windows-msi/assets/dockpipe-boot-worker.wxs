@@ -11,6 +11,23 @@
                   Schedule="afterInstallInitialize" />
     <MediaTemplate EmbedCab="yes" />
 
+    <Property Id="DOCKPIPEBOOTWORKERSERVICESTART" Secure="yes">
+      <RegistrySearch Id="FindBootWorkerService"
+                      Root="HKLM"
+                      Key="SYSTEM\CurrentControlSet\Services\DockpipeWorker"
+                      Name="Start"
+                      Type="raw"
+                      Win64="yes" />
+    </Property>
+    <CustomAction Id="BlockUninstallWithBootWorkerService"
+                  Error="Retire the DockpipeWorker service before uninstalling Dockpipe Boot Worker." />
+    <InstallExecuteSequence>
+      <!-- REMOVE is available after InstallValidate. Major upgrades replace the executable in the same transaction. -->
+      <Custom Action="BlockUninstallWithBootWorkerService" After="InstallValidate">
+        Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND DOCKPIPEBOOTWORKERSERVICESTART
+      </Custom>
+    </InstallExecuteSequence>
+
     <Directory Id="TARGETDIR" Name="SourceDir">
       <Directory Id="ProgramFiles64Folder">
         <Directory Id="BootWorkerFolder" Name="Dockpipe Worker">

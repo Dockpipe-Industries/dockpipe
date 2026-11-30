@@ -380,23 +380,37 @@ from the backup. A stale backup can restore revoked access and make a previously
 cancelled job eligible for dispatch. The archive has no record of changes made
 after it was taken.
 
-Keep the restored broker isolated from clients and workers while you compare it
-with trusted records of changes made after the backup. Reapply revoked
-pairings, memberships, and grants. Review queued work with
-`dockpipe remote jobs --state <restored-directory>` and cancel any job that
-was cancelled or should no longer run before reconnecting workers. If you
-cannot establish which access and jobs are still valid, keep the restored
-broker isolated. Stop the original broker before exposing the restored one,
-then reconfigure the host service and public HTTPS edge for the cutover.
+Stop the original broker and keep its service stopped during reconciliation.
+The review account can run only one local broker. Confirm that no other broker
+owns that account's security authority and that the restore's configured
+loopback address is unused. Keep the restored state private and leave it without
+`edge.json`. The backup excludes that file, and `serve` starts the configured
+edge if it is present. Start the restored broker in the foreground on loopback:
+
+```bash
+dockpipe remote serve --state ./restored-broker
+```
+
+From a terminal in the same OS login session, authenticate locally when
+prompted. Compare the restored state with trusted records of changes made
+after the backup. Reapply revoked pairings, memberships, and grants. List
+restored jobs with `dockpipe remote jobs --state ./restored-broker`.
+Use `dockpipe remote cancel --state ./restored-broker --id <job-id>` for work
+that was cancelled or should no longer run. Keep the restored broker isolated
+if you cannot establish which access and jobs are still valid. After
+reconciliation, stop the foreground process before configuring the host
+service and public HTTPS edge for the cutover.
 
 Active sign-ins and pending pairing requests must be started again. Archives
 with job IDs that differ only in letter case require a case-sensitive restore
 directory.
 
-If a restore process was terminated abruptly, check that no restore is active
-before removing private `.dockpipe-restore-*` staging directories beside the
-destination. If the command reports a directory sync failure after publishing,
-inspect the visible destination and confirm that it is durable before retrying.
+An interrupted restore can leave a private `.dockpipe-restore-*` staging
+directory beside the destination with decrypted credentials and signing
+material. Keep that directory private. Confirm that no restore is active
+before removing it. If the command reports a directory sync failure after
+publishing, inspect the visible destination and confirm it is durable before
+retrying.
 
 ### Host authorization and user permissions
 
