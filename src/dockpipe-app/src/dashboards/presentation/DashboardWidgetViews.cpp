@@ -28,11 +28,23 @@
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QTableWidget>
+#include <QToolButton>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include <algorithm>
 
 namespace {
+bool usesCanvasPresentationStyle(QWidget *widget)
+{
+    // These are the descendant selectors in the built-in canvas styles.
+    const QString name = widget->objectName();
+    return name == "systemMetricCard" || name == "systemMetricTitle"
+        || name == "dashboardWidgetStatus" || qobject_cast<QProgressBar *>(widget)
+        || qobject_cast<QListWidget *>(widget) || qobject_cast<QTableWidget *>(widget)
+        || qobject_cast<QLineEdit *>(widget) || qobject_cast<QPushButton *>(widget)
+        || qobject_cast<QToolButton *>(widget) || widget->property("dashboardKind").isValid();
+}
+
 // Presentation belongs to the canvas host; the same widget keeps its normal
 // page and tiling controls when it leaves that host.
 class CanvasDashboardView final : public QWidget {
@@ -76,6 +88,9 @@ protected:
                 auto presentationWidgets = findChildren<QWidget *>();
                 presentationWidgets.prepend(this);
                 for (auto *presentationWidget : presentationWidgets) {
+                    if (presentationWidget != this && !usesCanvasPresentationStyle(presentationWidget))
+                        continue;
+
                     presentationWidget->style()->unpolish(presentationWidget);
                     presentationWidget->style()->polish(presentationWidget);
                     QEvent styleChange(QEvent::StyleChange);
