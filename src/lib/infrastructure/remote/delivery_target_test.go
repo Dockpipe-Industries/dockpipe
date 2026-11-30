@@ -44,6 +44,29 @@ func TestWorkflowOnlyDiscoveryRetainsOlderBrokerCatalog(t *testing.T) {
 	}
 }
 
+func TestFeatureCatalogProjectsWorkflowFieldsOnlyOnOptIn(t *testing.T) {
+	_, admin, worker, _, _, _, catalog := featureFixture(t)
+	catalog.WorkflowDelivery = true
+	catalog.WorkflowProfiles = []string{"release"}
+	if err := worker.Call(t.Context(), "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	var legacy []map[string]json.RawMessage
+	if err := admin.Call(t.Context(), "/v1/features-catalog", map[string]string{"schema": contract.FeatureVersion}, &legacy); err != nil || len(legacy) != 1 {
+		t.Fatalf("legacy discovery lost its node: %v, %v", legacy, err)
+	}
+	if len(legacy[0]["roots"]) == 0 || legacy[0]["workflow_profiles"] != nil || legacy[0]["workflow_delivery"] != nil {
+		t.Fatalf("legacy discovery received a changed catalog shape: %v", legacy[0])
+	}
+
+	catalogs, err := admin.InstalledWorkflowCatalog(t.Context())
+	if err != nil || len(catalogs) != 1 || !catalogs[0].WorkflowDelivery ||
+		len(catalogs[0].WorkflowProfiles) != 1 || catalogs[0].WorkflowProfiles[0] != "release" {
+		t.Fatalf("the opt-in catalog lost workflow discovery: %+v, %v", catalogs, err)
+	}
+}
+
 func TestWorkflowOnlyTargetPublishesWithoutFeatureGrants(t *testing.T) {
 	broker, admin, worker, config, root, _, _ := featureFixture(t)
 	config.Features = false
