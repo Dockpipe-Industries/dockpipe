@@ -153,12 +153,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+268"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>Cet ordinateur</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>Tâches distantes</translation>
     </message>
@@ -212,7 +212,7 @@ Actualisez pour vérifier les mises à jour ou gérez les connexions dans Machin
         <translation>État</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>Ouvrir les journaux</translation>
     </message>
@@ -272,7 +272,7 @@ Actualisez pour vérifier les mises à jour ou gérez les connexions dans Machin
         <translation>Résultat et workflow.log enregistrés dans %1</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>Terminée / arrêtée</translation>
     </message>
@@ -337,12 +337,12 @@ Actualisez pour vérifier les mises à jour ou gérez les connexions dans Machin
         <translation>Cette tâche n’est plus disponible dans la liste des tâches du courtier.</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>Journal du workflow en direct</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -1887,7 +1887,7 @@ Dépôt indépendant · ajoutez plusieurs vues pour travailler entre dépôts</t
         <translation>L’inventaire des machines dépasse la limite de 4096 entrées du tableau de bord. Utilisez Machines pour consulter l’inventaire complet.</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>En attente des mesures…</translation>
     </message>
@@ -2118,7 +2118,7 @@ Dépôt indépendant · ajoutez plusieurs vues pour travailler entre dépôts</t
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>Votre tableau de bord, à votre façon
@@ -8046,20 +8046,20 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>Impossible de démarrer le client de confiance du cœur du terminal.</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>Impossible de vérifier le nettoyage de la session du terminal.</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -8067,8 +8067,8 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <translation>La connexion au cœur du terminal a été perdue. Les entrées en attente n’ont pas été renvoyées.</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -10292,7 +10292,7 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <translation>Sélectionnez un dossier de projet local avec un chemin absolu.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10322,7 +10322,17 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>This workspace has no recognized GitHub remote.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16048,7 +16058,7 @@ La hauteur des cartes utilise une échelle de taille logarithmique, plafonnée p
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>Éditeur</translation>
     </message>
@@ -16128,7 +16138,7 @@ La hauteur des cartes utilise une échelle de taille logarithmique, plafonnée p
         <translation>Actualiser la vue</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>Faites glisser les nœuds pour les organiser · Bouton central/Maj+glisser pour tourner · Faites glisser le fond pour vous déplacer · Faites défiler pour zoomer</translation>

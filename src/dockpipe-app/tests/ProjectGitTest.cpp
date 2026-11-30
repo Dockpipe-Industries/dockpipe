@@ -257,14 +257,14 @@ int main(int argc, char **argv)
         || widget.findChild<QPushButton *>("gitFile-stage")->isEnabled())
         return 64;
     files->setCurrentRow(notesRow);
-    files->setCurrentRow(scriptRow);
     QElapsedTimer reviewDeadline;
     reviewDeadline.start();
-    while ((widget.busy() || !diff->toPlainText().contains("print('hello')")) && reviewDeadline.elapsed() < 10000) {
+    while ((widget.busy() || !diff->toPlainText().contains("Keep this file")) && reviewDeadline.elapsed() < 10000) {
         QApplication::processEvents();
         QThread::msleep(10);
     }
-    if (widget.busy() || !diff->toPlainText().contains("print('hello')"))
+    if (widget.busy() || !diff->toPlainText().contains("Keep this file")
+        || diff->toPlainText().contains("print('hello')"))
         return 65;
 
     for (int row = 0; row < files->count(); ++row) {

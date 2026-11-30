@@ -153,12 +153,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+268"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>Ten komputer</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>Zadania zdalne</translation>
     </message>
@@ -212,7 +212,7 @@ Odśwież, aby sprawdzić aktualizacje, lub zarządzaj połączeniami w sekcji M
         <translation>Stan</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>Otwórz dzienniki</translation>
     </message>
@@ -272,7 +272,7 @@ Odśwież, aby sprawdzić aktualizacje, lub zarządzaj połączeniami w sekcji M
         <translation>Wynik i workflow.log zapisano w %1</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>Zakończone / zatrzymane</translation>
     </message>
@@ -337,12 +337,12 @@ Odśwież, aby sprawdzić aktualizacje, lub zarządzaj połączeniami w sekcji M
         <translation>To zadanie nie jest już dostępne na liście zadań brokera.</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>Dziennik przepływu pracy na żywo</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -1887,7 +1887,7 @@ Niezależne repozytorium · dodaj wiele widoków do pracy między repozytoriami<
         <translation>Inwentarz maszyn przekracza limit pulpitu nawigacyjnego wynoszący 4096 wpisów. Pełny inwentarz znajdziesz w Maszynach.</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>Oczekiwanie na pomiary…</translation>
     </message>
@@ -2118,7 +2118,7 @@ Niezależne repozytorium · dodaj wiele widoków do pracy między repozytoriami<
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>Twój pulpit nawigacyjny, po Twojemu
@@ -8046,20 +8046,20 @@ Wybierz kartę, aby edytować jej właściwości</translation>
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>Nie można uruchomić zaufanego klienta rdzenia terminala.</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>Nie można zweryfikować czyszczenia sesji terminala.</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -8067,8 +8067,8 @@ Wybierz kartę, aby edytować jej właściwości</translation>
         <translation>Utracono połączenie z rdzeniem terminala. Oczekujące dane wejściowe nie zostały wysłane ponownie.</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -10293,7 +10293,7 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <translation>Wybierz lokalny folder projektu z bezwzględną ścieżką.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10323,7 +10323,17 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>This workspace has no recognized GitHub remote.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16049,7 +16059,7 @@ Wysokość elementu używa logarytmicznej skali rozmiaru, ograniczonej dla czyte
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>Edytor</translation>
     </message>
@@ -16129,7 +16139,7 @@ Wysokość elementu używa logarytmicznej skali rozmiaru, ograniczonej dla czyte
         <translation>Odśwież widok</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>Przeciągaj węzły, aby rozmieścić · Środkowy przycisk/Shift i przeciąganie: obrót · Przeciągaj tło, aby przesuwać · Przewijaj, aby przybliżać</translation>

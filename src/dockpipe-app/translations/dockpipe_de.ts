@@ -153,12 +153,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+268"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>Dieser Computer</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>Remote-Aufträge</translation>
     </message>
@@ -212,7 +212,7 @@ Aktualisiere, um Änderungen zu prüfen, oder verwalte Verbindungen unter Rechne
         <translation>Status</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>Protokolle öffnen</translation>
     </message>
@@ -272,7 +272,7 @@ Aktualisiere, um Änderungen zu prüfen, oder verwalte Verbindungen unter Rechne
         <translation>Ergebnis und workflow.log in %1 gespeichert</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>Beendet / gestoppt</translation>
     </message>
@@ -337,12 +337,12 @@ Aktualisiere, um Änderungen zu prüfen, oder verwalte Verbindungen unter Rechne
         <translation>Dieser Auftrag ist in der Auftragsliste des Brokers nicht mehr verfügbar.</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>Live-Workflowprotokoll</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -1887,7 +1887,7 @@ Unabhängiges Repository · mehrere Ansichten für repositoryübergreifende Arbe
         <translation>Das Rechnerinventar überschreitet das Dashboard-Limit von 4096 Einträgen. Das vollständige Inventar findest du unter Rechner.</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>Warten auf Messungen…</translation>
     </message>
@@ -2118,7 +2118,7 @@ Unabhängiges Repository · mehrere Ansichten für repositoryübergreifende Arbe
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>Dein Dashboard, nach deinen Wünschen
@@ -8046,20 +8046,20 @@ Karte auswählen, um ihre Eigenschaften zu bearbeiten</translation>
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>Der vertrauenswürdige Terminal-Core-Client konnte nicht gestartet werden.</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>Die Bereinigung der Terminalsitzung konnte nicht bestätigt werden.</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -8067,8 +8067,8 @@ Karte auswählen, um ihre Eigenschaften zu bearbeiten</translation>
         <translation>Die Verbindung zum Terminal-Core wurde getrennt. Ausstehende Eingaben wurden nicht erneut gesendet.</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -10292,7 +10292,7 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <translation>Wähle einen lokalen Projektordner mit absolutem Pfad aus.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10322,7 +10322,17 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>This workspace has no recognized GitHub remote.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16048,7 +16058,7 @@ Die Chiphöhe verwendet eine logarithmische Größenskala, die zur besseren Lesb
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>Editor</translation>
     </message>
@@ -16128,7 +16138,7 @@ Die Chiphöhe verwendet eine logarithmische Größenskala, die zur besseren Lesb
         <translation>Ansicht aktualisieren</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>Knoten zum Anordnen ziehen · Mittel-/Shift-Ziehen zum Umkreisen · Hintergrund zum Verschieben ziehen · Zum Zoomen scrollen</translation>

@@ -153,12 +153,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+268"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>Deze computer</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>Externe taken</translation>
     </message>
@@ -212,7 +212,7 @@ Vernieuw om op updates te controleren of beheer verbindingen in Machines.</trans
         <translation>Status</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>Logboeken openen</translation>
     </message>
@@ -272,7 +272,7 @@ Vernieuw om op updates te controleren of beheer verbindingen in Machines.</trans
         <translation>Resultaat en workflow.log opgeslagen in %1</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>Voltooid / gestopt</translation>
     </message>
@@ -337,12 +337,12 @@ Vernieuw om op updates te controleren of beheer verbindingen in Machines.</trans
         <translation>Deze taak is niet meer beschikbaar in de takenlijst van de broker.</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>Live workflowlogboek</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -1887,7 +1887,7 @@ Onafhankelijke repository · voeg meerdere weergaven toe voor werk in verschille
         <translation>De machine-inventaris overschrijdt de dashboardlimiet van 4096 items. Gebruik Machines voor de volledige inventaris.</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>Wachten op metingen…</translation>
     </message>
@@ -2118,7 +2118,7 @@ Onafhankelijke repository · voeg meerdere weergaven toe voor werk in verschille
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>Uw dashboard, op uw manier
@@ -8046,20 +8046,20 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>De vertrouwde terminalcoreclient kon niet worden gestart.</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>Het opruimen van de terminalsessie kon niet worden gecontroleerd.</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -8067,8 +8067,8 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <translation>De verbinding met de terminalcore is verbroken. Invoer in de wachtrij is niet opnieuw verzonden.</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -10292,7 +10292,7 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <translation>Selecteer een lokale projectmap met een absoluut pad.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10322,7 +10322,17 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>This workspace has no recognized GitHub remote.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16048,7 +16058,7 @@ Chiphoogte gebruikt een logaritmische grootteschaal, begrensd voor leesbaarheid.
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>Editor</translation>
     </message>
@@ -16128,7 +16138,7 @@ Chiphoogte gebruikt een logaritmische grootteschaal, begrensd voor leesbaarheid.
         <translation>Weergave vernieuwen</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>Sleep knooppunten om te rangschikken · Middelklik/Shift-sleep om te draaien · Sleep achtergrond om te verschuiven · Scroll om te zoomen</translation>

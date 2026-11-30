@@ -59,6 +59,7 @@ private:
     QPushButton *m_refreshJobs;
     QPushButton *m_browseWorkflows = nullptr;
     QBoxLayout *m_runToolbar;
+    QBoxLayout *m_localActions;
     QGridLayout *m_remoteActions;
     bool m_compact = false;
     QString m_requestedJob;
