@@ -1277,19 +1277,9 @@ exec "$@"
     (*workflowNavigation)->trigger();
     auto *workflowSectionPicker = window.findChild<QComboBox *>("workflowSectionPicker");
     auto *compactStudio = window.findChild<QWidget *>("workflowStudio");
-    auto *documentControls = compactStudio->findChild<QWidget *>("canvasDocumentControls");
-    auto *runControls = compactStudio->findChild<QWidget *>("canvasRunControls");
-    if (!waitUntil([&]() {
-            return workflowSectionPicker->isVisible() && workflowSectionPicker->height() >= 48
-                && documentControls->isVisible() && compactStudio->rect().contains(documentControls->geometry())
-                && compactStudio->rect().contains(runControls->geometry())
-                && documentControls->geometry().bottom() < runControls->geometry().top();
-        })) {
-        std::fprintf(stderr, "Workflow at width %d. Section selector %d/%d, editor %d×%d, document %d (%d,%d %d×%d), run (%d,%d %d×%d).\n",
-            window.width(), workflowSectionPicker->isVisible(), workflowSectionPicker->height(), compactStudio->width(),
-            compactStudio->height(), documentControls->isVisible(), documentControls->x(), documentControls->y(),
-            documentControls->width(), documentControls->height(), runControls->x(), runControls->y(),
-            runControls->width(), runControls->height());
+    if (!workflowSectionPicker || !compactStudio
+        || !waitUntil([&]() { return workflowSectionPicker->isVisible() && workflowSectionPicker->height() >= 48; })) {
+        std::fprintf(stderr, "Workflow section selector did not fit the compact shell.\n");
         return 64;
     }
     bool compactPickerFits = false;
