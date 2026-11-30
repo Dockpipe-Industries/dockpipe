@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,7 +33,7 @@ func scopedSecurityStatus(root string, ctx context.Context) remoteio.SecuritySta
 	if err != nil {
 		if !errors.Is(err, remoteio.ErrOperatorLocked) {
 			status.Detail = "Scoped sign-in configuration is unavailable."
-		} else if lock, _ := readScopedLockState(root); lock.PendingHash != "" || lock.RecoverSession {
+		} else if lock, _ := readScopedLockState(root); len(lock.PendingHashes) > 0 || lock.RecoverSession {
 			status.Detail = "This computer is locked. Repeat Lock to confirm sign-out with the broker."
 		}
 		return status
@@ -69,13 +70,12 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 
 	if command == "lock" {
 		pending, lockErr := lockScopedSession(root)
-		if pending.hash != "" {
-			if err := finishScopedSignOut(ctx, root, pending); err != nil {
-				return errors.Join(lockErr, fmt.Errorf("%s: %w", scopedSignOutUnconfirmed, err))
-			}
+		signOutErr := finishScopedSignOuts(ctx, root, pending)
+		if signOutErr != nil {
+			signOutErr = fmt.Errorf("%s: %w", scopedSignOutUnconfirmed, signOutErr)
 		}
-		if lockErr != nil {
-			return lockErr
+		if err := errors.Join(lockErr, signOutErr); err != nil {
+			return err
 		}
 		return json.NewEncoder(os.Stdout).Encode(scopedSecurityStatus(root, ctx))
 	}
@@ -162,9 +162,10 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 }
 
 type scopedLockState struct {
-	Revision       string `json:"revision"`
-	PendingHash    string `json:"pending_hash,omitempty"`
-	RecoverSession bool   `json:"recover_session,omitempty"`
+	Revision       string   `json:"revision"`
+	PendingHashes  []string `json:"pending_hashes,omitempty"`
+	LegacyHash     string   `json:"pending_hash,omitempty"`
+	RecoverSession bool     `json:"recover_session,omitempty"`
 	legacy         bool
 }
 
@@ -193,23 +194,47 @@ func readScopedLockState(root string) (scopedLockState, error) {
 				return scopedLockState{}, err
 			}
 		}
-		err := remoteio.ReadPrivate(filepath.Join(root, scopedPendingSignOutFile), &state.PendingHash)
+		err := remoteio.ReadPrivate(filepath.Join(root, scopedPendingSignOutFile), &state.LegacyHash)
 		if err != nil && !os.IsNotExist(err) {
 			return scopedLockState{}, err
 		}
 	default:
 		return scopedLockState{}, errors.New("invalid scoped lock state")
 	}
-	for _, hash := range []string{state.Revision, state.PendingHash} {
-		if hash != "" && (len(hash) != 64 || strings.Trim(hash, "0123456789abcdef") != "") {
-			return scopedLockState{}, errors.New("invalid scoped lock state")
+	if state.Revision != "" && !validScopedHash(state.Revision) {
+		return scopedLockState{}, errors.New("invalid scoped lock revision")
+	}
+	if state.LegacyHash != "" {
+		state.PendingHashes = append(state.PendingHashes, state.LegacyHash)
+		state.LegacyHash = ""
+	}
+	seen := make(map[string]bool, len(state.PendingHashes))
+	state.PendingHashes = slices.DeleteFunc(state.PendingHashes, func(hash string) bool {
+		duplicate := seen[hash]
+		seen[hash] = true
+		return duplicate
+	})
+	for _, hash := range state.PendingHashes {
+		if !validScopedHash(hash) {
+			return scopedLockState{}, errors.New("invalid scoped sign-out digest")
 		}
 	}
 	return state, nil
 }
 
+func validScopedHash(hash string) bool {
+	return len(hash) == 64 && strings.Trim(hash, "0123456789abcdef") == ""
+}
+
+func (state *scopedLockState) remember(hash string) {
+	if !slices.Contains(state.PendingHashes, hash) {
+		state.PendingHashes = append(state.PendingHashes, hash)
+	}
+}
+
 func (state scopedLockState) owns(session localScopedSession) bool {
-	if len(session.Token) != 64 || state.RecoverSession || remoteio.Hash(session.Token) == state.PendingHash {
+	if len(session.Token) != 64 || state.RecoverSession ||
+		slices.Contains(state.PendingHashes, remoteio.Hash(session.Token)) {
 		return false
 	}
 	return session.Revision == state.Revision || state.legacy && session.Revision == ""
@@ -261,24 +286,22 @@ func publishScopedSession(ctx context.Context, root, revision string, session re
 	if state.Revision != revision {
 		err = remoteio.ErrOperatorLocked
 	} else {
-		// Issuing a new broker session ends the prior one. Clear old
-		// sign-out recovery before making the new session locally usable.
-		if state.PendingHash != "" || state.RecoverSession {
-			state.PendingHash, state.RecoverSession = "", false
+		err = remoteio.WritePrivate(filepath.Join(root, scopedSessionFilename), localScopedSession{session, revision})
+		if err == nil && state.RecoverSession {
+			// A newly published broker session replaces the unreadable
+			// file. Keep any exact digests already captured for retries.
+			state.RecoverSession = false
 			err = writeScopedLockState(root, state)
-		}
-		if err == nil {
-			err = remoteio.WritePrivate(filepath.Join(root, scopedSessionFilename), localScopedSession{session, revision})
 		}
 	}
 	if err == nil {
 		return scopedSignOut{}, nil
 	}
 
-	// The sign-in lock serializes issuance for this device. The broker has
-	// replaced any earlier session, so remember the newly issued exact hash.
+	// Remember this exact session without losing any prior revocation or
+	// an unreadable local record that Lock still has to recover.
 	pending := newScopedSignOut(session)
-	state.PendingHash, state.RecoverSession = pending.hash, false
+	state.remember(pending.hash)
 	if saveErr := writeScopedLockState(root, state); saveErr != nil {
 		return scopedSignOut{}, errors.Join(err, saveErr)
 	}
@@ -299,32 +322,40 @@ func newScopedSignOut(session remoteio.ScopedSession) scopedSignOut {
 	return pending
 }
 
-func lockScopedSession(root string) (scopedSignOut, error) {
+func lockScopedSession(root string) ([]scopedSignOut, error) {
 	unlock, err := remoteio.LockScopedSessionPublication(root)
 	if err != nil {
-		return scopedSignOut{}, err
+		return nil, err
 	}
 	defer unlock()
 
 	state, err := readScopedLockState(root)
 	if err != nil {
-		return scopedSignOut{}, err
+		return nil, err
 	}
 	revision, err := remoteio.Secret()
 	if err != nil {
-		return scopedSignOut{}, err
+		return nil, err
 	}
 
 	path := filepath.Join(root, scopedSessionFilename)
 	var session localScopedSession
 	readErr := remoteio.ReadPrivate(path, &session)
-	pending := scopedSignOut{hash: state.PendingHash}
+	var captured scopedSignOut
 	switch {
 	case readErr == nil && len(session.Token) != 64:
 		readErr = errors.New("invalid local session record")
 	case readErr == nil:
-		if state.RecoverSession || state.owns(session) {
-			pending = newScopedSignOut(session.ScopedSession)
+		switch {
+		case state.owns(session):
+			captured = newScopedSignOut(session.ScopedSession)
+		case state.RecoverSession:
+			// A recovered file may predate a newer pending session.
+			// Address it by digest without expecting its bearer to be live.
+			captured.hash = remoteio.Hash(session.Token)
+		}
+		if captured.hash != "" {
+			state.remember(captured.hash)
 		}
 	case os.IsNotExist(readErr) && !state.RecoverSession:
 		readErr = nil
@@ -332,14 +363,23 @@ func lockScopedSession(root string) (scopedSignOut, error) {
 
 	// Commit the new revision and retry state together. A surviving session
 	// file stops granting access as soon as the revision is written.
-	state.Revision, state.PendingHash, state.RecoverSession = revision, pending.hash, readErr != nil
+	state.Revision, state.RecoverSession = revision, readErr != nil
 	if err := writeScopedLockState(root, state); err != nil {
-		return scopedSignOut{}, err
+		return nil, err
 	}
-	if pending.hash != "" {
+	var pending []scopedSignOut
+	if len(state.PendingHashes) > 0 {
 		var operator scopedOperatorConfig
+		var snapshot *scopedOperatorConfig
 		if err := remoteio.ReadPrivate(filepath.Join(root, "scoped-operator.json"), &operator); err == nil {
-			pending.operator = &operator
+			snapshot = &operator
+		}
+		for _, hash := range state.PendingHashes {
+			revocation := scopedSignOut{hash: hash, operator: snapshot}
+			if hash == captured.hash {
+				revocation.token = captured.token
+			}
+			pending = append(pending, revocation)
 		}
 	}
 	if readErr != nil {
@@ -349,6 +389,22 @@ func lockScopedSession(root string) (scopedSignOut, error) {
 		return pending, err
 	}
 	return pending, nil
+}
+
+func finishScopedSignOuts(ctx context.Context, root string, pending []scopedSignOut) error {
+	deadline, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	var result error
+	for _, revocation := range pending {
+		if err := deadline.Err(); err != nil {
+			return errors.Join(result, err)
+		}
+		if err := finishScopedSignOut(deadline, root, revocation); err != nil {
+			result = errors.Join(result, err)
+		}
+	}
+	return result
 }
 
 func finishScopedSignOut(ctx context.Context, root string, pending scopedSignOut) error {
@@ -382,10 +438,14 @@ func finishScopedSignOut(ctx context.Context, root string, pending scopedSignOut
 	defer unlock()
 
 	state, err := readScopedLockState(root)
-	if err != nil || state.PendingHash != pending.hash {
+	if err != nil {
 		return err
 	}
-	state.PendingHash = ""
+	index := slices.Index(state.PendingHashes, pending.hash)
+	if index == -1 {
+		return nil
+	}
+	state.PendingHashes = slices.Delete(state.PendingHashes, index, index+1)
 	return writeScopedLockState(root, state)
 }
 
