@@ -189,6 +189,7 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 	var input contract.TerminalInput
 	var resize contract.TerminalResize
 	var read contract.TerminalRead
+	var releaseOpen contract.TerminalOpen
 	var err error
 	switch path {
 	case "/v1/terminal-input":
@@ -206,8 +207,17 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 	case "/v1/terminal-read", "/v1/terminal-pulse":
 		err = decodeFeature(raw, &read)
 		reference = read.Reference
-	case "/v1/terminal-close", "/v1/terminal-release":
+	case "/v1/terminal-close":
 		err = decodeFeature(raw, &reference)
+	case "/v1/terminal-release":
+		err = decodeFeature(raw, &reference)
+		if err != nil {
+			err = decodeFeature(raw, &releaseOpen)
+			if err == nil {
+				err = releaseOpen.Validate()
+				reference = releaseOpen.Reference()
+			}
+		}
 	default:
 		return nil, errors.New("unknown terminal operator action")
 	}
@@ -216,6 +226,16 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 	}
 	record := state.records[reference.ID]
 	if record == nil && path == "/v1/terminal-release" {
+		if releaseOpen.ID != "" {
+			if !broker.scopedTerminalAllowed(admission, releaseOpen) {
+				return nil, errAccessDenied
+			}
+			// Use the same broker time and deadline predicate as open admission.
+			// A missing record cannot prove closure while the intent can arrive.
+			if now.Before(releaseOpen.Deadline) {
+				return nil, errors.New("the original terminal open is still admissible")
+			}
+		}
 		// An acknowledged release can lose its reply and its expired record
 		// before retry. There is no terminal state or output left to release.
 		return contract.TerminalView{Reference: reference, State: "closed"}, nil

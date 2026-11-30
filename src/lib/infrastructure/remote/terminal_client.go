@@ -50,6 +50,16 @@ func (client *Client) ReleaseTerminal(ctx context.Context, reference contract.Te
 	return client.terminalCall(ctx, "/v1/terminal-release", reference, reference)
 }
 
+// ReleaseUnconfirmedTerminal asks the broker to reconcile release for the exact
+// open intent when the client could not confirm the original response.
+func (client *Client) ReleaseUnconfirmedTerminal(ctx context.Context, open contract.TerminalOpen) (contract.TerminalView, error) {
+	if err := open.Validate(); err != nil {
+		return contract.TerminalView{}, err
+	}
+
+	return client.terminalCall(ctx, "/v1/terminal-release", open.Reference(), open)
+}
+
 func (client *Client) terminalCall(ctx context.Context, path string, reference contract.TerminalReference, input any) (contract.TerminalView, error) {
 	var view contract.TerminalView
 	if err := reference.Validate(); err != nil {
