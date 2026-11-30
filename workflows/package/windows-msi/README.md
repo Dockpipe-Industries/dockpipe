@@ -76,8 +76,9 @@ Finish interrupted registration before starting an upgrade. Finish interrupted
 upgrade recovery before running registration again. If both records are present,
 inspect the worker and Windows Installer before clearing either record.
 
-To remove a registered worker, wait for active workflows to finish. In elevated
-Windows PowerShell, remove this specific service before uninstalling the MSI.
+To remove a registered worker, wait for active workflows to finish. The MSI
+blocks direct uninstall while `DockpipeWorker` is registered. In elevated
+Windows PowerShell, remove that service before uninstalling the MSI.
 
 ```powershell
 Stop-Service -Name DockpipeWorker

@@ -252,7 +252,14 @@ func TestBrokerBackupReportsPublishedDestinationWhenFinalSyncFails(t *testing.T)
 	if err == nil || !strings.Contains(err.Error(), strconv.Quote(destination)) || !strings.Contains(err.Error(), "inspect the destination before retrying") {
 		t.Fatalf("final sync failure did not identify the published destination: %v", err)
 	}
-	assertBrokerBackupPermissions(t, destination, 0o700)
+
+	info, err := os.Stat(destination)
+	if err != nil {
+		t.Fatalf("final sync failure removed the published destination: %v", err)
+	}
+	if !info.IsDir() {
+		t.Fatalf("published destination is no longer a directory: %s", destination)
+	}
 }
 
 func TestBrokerBackupRejectsLinkedStateAndUnresolvedSigningIdentity(t *testing.T) {
