@@ -14,12 +14,53 @@ import (
 	"testing"
 	"time"
 
+	contract "dockpipe/src/lib/domain/remote"
 	jose "github.com/go-jose/go-jose/v4"
 )
 
 const oidcTestClientID = "dockpipe-test"
 
-func newOIDCTestProvider(t *testing.T) (*httptest.Server, jose.Signer, chan url.Values, chan string) {
+type oidcTestExchange struct {
+	form  url.Values
+	reply chan oidcTestToken
+}
+
+type oidcTestToken struct {
+	value string
+	sent  chan error
+}
+
+func awaitOIDCTestExchange(t *testing.T, exchanges <-chan oidcTestExchange, code string) oidcTestExchange {
+	t.Helper()
+
+	select {
+	case exchange := <-exchanges:
+		if exchange.form.Get("code") != code {
+			t.Fatalf("provider received a different authorization code: %v", exchange.form)
+		}
+		return exchange
+	case <-time.After(2 * time.Second):
+		t.Fatal("provider did not receive a token exchange")
+		return oidcTestExchange{}
+	}
+}
+
+func respondOIDCTestExchange(t *testing.T, exchange oidcTestExchange, idToken string) {
+	t.Helper()
+
+	sent := make(chan error, 1)
+	exchange.reply <- oidcTestToken{value: idToken, sent: sent}
+	select {
+	case err := <-sent:
+		if err != nil {
+			t.Fatalf("provider could not send the test ID token: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("provider timed out before sending the test ID token")
+	}
+}
+
+func newOIDCTestProvider(t *testing.T, authorizationQuery string) (*httptest.Server, jose.Signer, <-chan oidcTestExchange) {
 	t.Helper()
 
 	key, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -31,15 +72,14 @@ func newOIDCTestProvider(t *testing.T) (*httptest.Server, jose.Signer, chan url.
 		t.Fatal(err)
 	}
 
-	requests := make(chan url.Values, 1)
-	replies := make(chan string, 1)
+	exchanges := make(chan oidcTestExchange, 1)
 	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/.well-known/openid-configuration":
 			issuer := "https://" + r.Host
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"issuer": issuer, "authorization_endpoint": issuer + "/authorize",
+				"issuer": issuer, "authorization_endpoint": issuer + "/authorize" + authorizationQuery,
 				"token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys",
 				"code_challenge_methods_supported":      []string{"S256"},
 				"response_types_supported":              []string{"code"},
@@ -53,8 +93,9 @@ func newOIDCTestProvider(t *testing.T) (*httptest.Server, jose.Signer, chan url.
 				http.Error(w, "invalid form", http.StatusBadRequest)
 				return
 			}
+			exchange := oidcTestExchange{form: r.PostForm, reply: make(chan oidcTestToken, 1)}
 			select {
-			case requests <- r.PostForm:
+			case exchanges <- exchange:
 			case <-r.Context().Done():
 				return
 			case <-time.After(5 * time.Second):
@@ -62,9 +103,9 @@ func newOIDCTestProvider(t *testing.T) (*httptest.Server, jose.Signer, chan url.
 				return
 			}
 			select {
-			case raw := <-replies:
-				_ = json.NewEncoder(w).Encode(map[string]string{
-					"access_token": "test-access-token", "token_type": "Bearer", "id_token": raw,
+			case token := <-exchange.reply:
+				token.sent <- json.NewEncoder(w).Encode(map[string]string{
+					"access_token": "test-access-token", "token_type": "Bearer", "id_token": token.value,
 				})
 			case <-r.Context().Done():
 			case <-time.After(5 * time.Second):
@@ -75,12 +116,12 @@ func newOIDCTestProvider(t *testing.T) (*httptest.Server, jose.Signer, chan url.
 		}
 	}))
 	t.Cleanup(provider.Close)
-	return provider, signer, requests, replies
+	return provider, signer, exchanges
 }
 
 func TestNetworkOIDCVerifiesCodeAndProviderClaims(t *testing.T) {
 	const clientID = oidcTestClientID
-	provider, signer, requests, replies := newOIDCTestProvider(t)
+	provider, signer, exchanges := newOIDCTestProvider(t, "")
 	issuer := provider.URL
 
 	ctx := context.Background()
@@ -156,29 +197,57 @@ func TestNetworkOIDCVerifiesCodeAndProviderClaims(t *testing.T) {
 				decoded[0] ^= 1
 				raw = encodedHeader + "." + encodedClaims + "." + base64.RawURLEncoding.EncodeToString(decoded)
 			}
-			replies <- raw
-
-			identity, err := connector.verifyCode(ctx, signIn, "code")
-			if test.change == nil && !test.tamperJWS {
-				if err != nil || identity.Issuer != issuer || identity.Subject != "test-user" {
-					t.Fatalf("verified login returned %+v, %v", identity, err)
-				}
-			} else if err == nil || identity.Subject != "" {
-				t.Fatalf("invalid login returned %+v, %v", identity, err)
+			type verification struct {
+				identity contract.NetworkUserIdentity
+				err      error
 			}
-			select {
-			case request := <-requests:
-				digest := sha256.Sum256([]byte(request.Get("code_verifier")))
-				if request.Get("code") != "code" || request.Get("client_id") != clientID ||
-					request.Get("redirect_uri") != issuer+"/callback" ||
-					base64.RawURLEncoding.EncodeToString(digest[:]) != query.Get("code_challenge") {
-					t.Fatalf("token exchange did not match the authorization request: %v", request)
+			verified := make(chan verification, 1)
+			go func() {
+				identity, err := connector.verifyCode(t.Context(), signIn, "code")
+				verified <- verification{identity: identity, err: err}
+			}()
+			exchange := awaitOIDCTestExchange(t, exchanges, "code")
+			respondOIDCTestExchange(t, exchange, raw)
+
+			result := <-verified
+			if test.change == nil && !test.tamperJWS {
+				if result.err != nil || result.identity.Issuer != issuer || result.identity.Subject != "test-user" {
+					t.Fatalf("verified login returned %+v, %v", result.identity, result.err)
 				}
-			default:
-				t.Fatal("provider did not receive a token exchange")
+			} else if result.err == nil || result.identity.Subject != "" {
+				t.Fatalf("invalid login returned %+v, %v", result.identity, result.err)
+			}
+
+			request := exchange.form
+			digest := sha256.Sum256([]byte(request.Get("code_verifier")))
+			if request.Get("client_id") != clientID || request.Get("redirect_uri") != issuer+"/callback" ||
+				base64.RawURLEncoding.EncodeToString(digest[:]) != query.Get("code_challenge") {
+				t.Fatalf("token exchange did not match the authorization request: %v", request)
 			}
 		}) {
 			return
 		}
+	}
+}
+
+func TestNetworkOIDCAuthorizationEndpointRequiresQueryCallback(t *testing.T) {
+	for _, check := range []struct {
+		query    string
+		accepted bool
+	}{
+		{"", true},
+		{"?response_mode=query&provider_setting=enabled", true},
+		{"?response_mode=form_post", false},
+		{"?response_mode=fragment", false},
+		{"?response_mode=query&response_mode=form_post", false},
+	} {
+		t.Run(check.query, func(t *testing.T) {
+			provider, _, _ := newOIDCTestProvider(t, check.query)
+			config := NetworkOIDCConfig{Issuer: provider.URL, ClientID: oidcTestClientID, RedirectURI: provider.URL + "/callback"}
+			_, err := NewNetworkOIDC(t.Context(), config, provider.Client().Transport)
+			if (err == nil) != check.accepted {
+				t.Fatalf("authorization endpoint query %q produced %v", check.query, err)
+			}
+		})
 	}
 }

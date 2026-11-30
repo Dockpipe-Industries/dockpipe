@@ -65,7 +65,7 @@ func TestScopedOIDCBuiltInAndExternalIssuersShareBroker(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	external, signer, exchanges, replies := newOIDCTestProvider(t)
+	external, signer, exchanges := newOIDCTestProvider(t, "")
 	externalCallback := browserServer.URL + ScopedOIDCCallbackPath
 	externalConnector, err := NewNetworkOIDC(ctx, NetworkOIDCConfig{
 		Issuer: external.URL, ClientID: oidcTestClientID, RedirectURI: externalCallback,
@@ -179,17 +179,24 @@ func TestScopedOIDCBuiltInAndExternalIssuersShareBroker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	replies <- idToken
-	if status, _ := browserGet(externalCallback + "?" + externalResponse.Encode()); status != http.StatusOK {
-		t.Fatalf("external OIDC callback failed: %d", status)
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, externalCallback+"?"+externalResponse.Encode(), nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	select {
-	case exchange := <-exchanges:
-		if exchange.Get("code") != externalResponse.Get("code") {
-			t.Fatal("external issuer received the wrong authorization code")
+	callbackStatus := make(chan int, 1)
+	go func() {
+		response, err := browser.Do(request)
+		if err != nil {
+			callbackStatus <- 0
+			return
 		}
-	default:
-		t.Fatal("external callback did not exchange its authorization code")
+		response.Body.Close()
+		callbackStatus <- response.StatusCode
+	}()
+	exchange := awaitOIDCTestExchange(t, exchanges, externalResponse.Get("code"))
+	respondOIDCTestExchange(t, exchange, idToken)
+	if status := <-callbackStatus; status != http.StatusOK {
+		t.Fatalf("external OIDC callback failed: %d", status)
 	}
 
 	if err := externalClient.Call(ctx, ScopedOIDCRedeemPath, ScopedOIDCRedemption{ID: builtinStart.ID}, nil); !errors.Is(err, errAccessDenied) {

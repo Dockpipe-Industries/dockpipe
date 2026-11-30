@@ -129,6 +129,12 @@ func NewNetworkOIDC(ctx context.Context, config NetworkOIDCConfig, transport htt
 		!validOIDCURL(endpoint.TokenURL) || !validOIDCURL(metadata.JWKS) {
 		return nil, errors.New("OIDC discovery must supply HTTPS authorization, token and key endpoints")
 	}
+	authorizationURL, _ := url.Parse(endpoint.AuthURL)
+	parameters, err := url.ParseQuery(authorizationURL.RawQuery)
+	mode, specified := parameters["response_mode"]
+	if err != nil || specified && (len(mode) != 1 || mode[0] != "query") {
+		return nil, errors.New("OIDC authorization endpoint must use a query callback")
+	}
 	if len(metadata.PKCE) > 0 && !slices.Contains(metadata.PKCE, "S256") {
 		return nil, errors.New("OIDC provider must support S256 PKCE")
 	}

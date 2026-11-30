@@ -140,6 +140,13 @@ type FeatureContainerChoice struct {
 }
 
 func (catalog FeatureCatalog) Validate() error {
+	if catalog.DockerExec && !catalog.DockerRead {
+		return errors.New("invalid worker feature catalog")
+	}
+	return catalog.validate()
+}
+
+func (catalog FeatureCatalog) validate() error {
 	if !validAccessValues(catalog.WorkflowProfiles, ValidID) {
 		return errors.New("invalid advertised workflow profiles")
 	}
@@ -159,7 +166,7 @@ func (catalog FeatureCatalog) Validate() error {
 	if catalog.ProcessRecovery != "" && catalog.ProcessRecovery != "cgroup-v2" && catalog.ProcessRecovery != "host-reboot" && catalog.ProcessRecovery != "unavailable" {
 		return errors.New("invalid worker process recovery mode")
 	}
-	if catalog.Schema != FeatureVersion || catalog.Target.Validate() != nil || len(catalog.Roots) > 32 || (catalog.DockerExec || catalog.DockerRecovery) && !catalog.DockerRead {
+	if catalog.Schema != FeatureVersion || catalog.Target.Validate() != nil || len(catalog.Roots) > 32 || catalog.DockerRecovery && !catalog.DockerRead {
 		return errors.New("invalid feature catalog")
 	}
 	if catalog.WorkflowOnly && (len(catalog.Roots) != 0 || catalog.DockerRead || catalog.DockerControl ||
@@ -206,7 +213,7 @@ func (catalog FeatureCatalog) ValidateOperatorCatalog() error {
 		len(catalog.ScopedContainerControls) != 0 && !catalog.DockerControl {
 		return errors.New("invalid scoped container control selection")
 	}
-	if err := catalog.Validate(); err != nil {
+	if err := catalog.validate(); err != nil {
 		return err
 	}
 	if catalog.DockerExec && !featureDigest(catalog.TerminalEpoch) {

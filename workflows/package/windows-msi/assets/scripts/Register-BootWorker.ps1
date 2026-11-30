@@ -98,6 +98,12 @@ function Register-BootWorker {
         if ($LegacyTask) {
             $LegacyTask.Enabled = $false
             if ($LegacyTask.GetInstances(0).Count -gt 0) {
+                if ($PendingSetup -and -not $PendingSetup.task_running) {
+                    $PendingSetup.task_running = $true
+                    Set-ItemProperty -LiteralPath $Journal -Name PendingSetup `
+                        -Value ($PendingSetup | ConvertTo-Json -Compress)
+                }
+                $restartTask = $true
                 $null = $LegacyTask.Stop(0)
                 $deadline = [DateTime]::UtcNow.AddSeconds(30)
                 while ($LegacyTask.GetInstances(0).Count -gt 0) {
@@ -190,6 +196,11 @@ if ($state.Length -le 2) {
 if (-not $PSCmdlet.ShouldProcess($state, 'Register the Dockpipe boot worker and retire its scheduled task')) {
     return
 }
+$remoteUsage = & $cli.FullName remote --help
+if ($LASTEXITCODE -ne 0 -or -not ($remoteUsage -match '^\s+worker-service\s+--state\b')) {
+    throw 'The installed Dockpipe CLI does not support the Windows boot worker. Install a CLI build that advertises remote worker-service before migrating.'
+}
+
 if (-not $Credential) {
     $Credential = Get-Credential -Message 'Enter the standard Windows account that owns this Dockpipe pairing.'
 }

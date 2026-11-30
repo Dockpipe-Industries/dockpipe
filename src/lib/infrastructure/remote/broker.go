@@ -536,7 +536,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		} else if err := b.validateDeliveryTarget(request.Submission); err != nil {
 			return nil, err
 		}
-		if b.state.AccessPolicy != nil && !b.workerAllowsWorkflow(request.Submission) {
+		if b.workflowGrantRequired(request.Submission, clientKey) && !b.workerAllowsWorkflow(request.Submission) {
 			return nil, errAccessDenied
 		}
 		jobs, retired, err := b.jobsForAdmission()
@@ -648,16 +648,31 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 			return nil, err
 		}
 		if !changed {
+			if !selected.CancelRequested && !b.scopedJobAllowed(*selected) {
+				cancelled, cancelledNow := selected.Cancel()
+				if cancelledNow {
+					b.state.Jobs[cancelled.ID] = cancelled
+					if err := b.save(); err != nil {
+						return nil, err
+					}
+					selected = &cancelled
+				}
+			}
 			return b.withResult(*selected)
 		}
-		targetErr := b.validateDeliveryTarget(selected.Submission)
+
+		var targetErr error
 		if !b.scopedJobAllowed(*selected) {
 			targetErr = errAccessDenied
-		} else if b.awaitingWorkflowCatalog(selected.Submission) {
-			// Presence is ephemeral. The worker may poll before publishing after a restart.
-			return nil, nil
-		} else if b.state.AccessPolicy != nil && !b.workerAllowsWorkflow(selected.Submission) {
-			targetErr = errAccessDenied
+		} else if workflowCatalogRequired(selected.Submission, selected.RequestedBy) {
+			if b.awaitingWorkflowCatalog(selected.Submission) {
+				// Presence is ephemeral. The worker may poll before publishing after a restart.
+				return nil, nil
+			}
+			targetErr = b.validateDeliveryTarget(selected.Submission)
+			if targetErr == nil && b.workflowGrantRequired(selected.Submission, selected.RequestedBy) && !b.workerAllowsWorkflow(selected.Submission) {
+				targetErr = errAccessDenied
+			}
 		}
 		if targetErr != nil {
 			// No assignment has left the broker. Record the refusal as a terminal

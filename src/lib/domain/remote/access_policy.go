@@ -120,7 +120,7 @@ func (grant AccessGrant) valid() bool {
 	case "files.read", "files.write", "git.read", "git.write", "git.publish", "terminal.host", "terminal.restricted":
 		return len(grant.Roots) > 0 && len(grant.Bundles)+len(grant.Profiles) == 0
 	case "containers.read", "containers.control":
-		return len(grant.Roots)+len(grant.Bundles)+len(grant.Profiles) == 0 && (grant.Scope == "limit") == (len(grant.Containers) > 0)
+		return grant.Scope == "limit" && len(grant.Containers) > 0 && len(grant.Roots)+len(grant.Bundles)+len(grant.Profiles) == 0
 	case "desktop.view", "desktop.control", "desktop.administrator-input", "monitoring.system", "monitoring.containers":
 		return len(grant.Roots)+len(grant.Bundles)+len(grant.Profiles) == 0
 	case "browser.connect":

@@ -58,10 +58,11 @@ func (b *Broker) manageAccessPolicy(raw []byte, apply bool) (any, error) {
 			return nil, errors.New("access policy preview changed; preview again")
 		}
 		b.state.AccessPolicy = &request.Policy
-		if err := b.save(); err != nil {
-			return nil, err
-		}
+		saveErr := b.save()
 		b.revokeScopedConnections()
+		if saveErr != nil {
+			return nil, saveErr
+		}
 	}
 	return struct {
 		Previous *contract.AccessPolicy `json:"previous"`
@@ -125,16 +126,24 @@ func (b *Broker) nodeAccessGroup(member contract.ConnectionMember) string {
 	return ""
 }
 
+func workflowCatalogRequired(submission contract.Submission, client string) bool {
+	return client != "" || submission.Target != (contract.FeatureTarget{})
+}
+
+func (b *Broker) workflowGrantRequired(submission contract.Submission, client string) bool {
+	return client != "" || b.state.AccessPolicy != nil && submission.Target != (contract.FeatureTarget{})
+}
+
 func (b *Broker) awaitingWorkflowCatalog(submission contract.Submission) bool {
 	target := submission.Target
-	if target == (contract.FeatureTarget{}) && b.state.AccessPolicy == nil {
-		return false
-	}
 	if target != (contract.FeatureTarget{}) && remoteidentity.Fingerprint(b.state.Nodes[submission.Node].MachineKey) != target.Fingerprint {
 		// A replacement enrollment cannot republish the pinned identity.
 		return false
 	}
 	catalog, exists := b.features.catalogs[submission.Node]
+	if exists && target != (contract.FeatureTarget{}) && catalog.Target != target {
+		return false
+	}
 	return !exists || !b.featureCatalogCurrent(catalog)
 }
 
@@ -289,6 +298,7 @@ func scopedCatalog(catalog contract.FeatureCatalog, grants []contract.AccessGran
 		}
 	}
 	catalog.Roots = roots
+	workerDockerRead := catalog.DockerRead
 	catalog.DockerRead = catalog.DockerRead && hasAccess(grants, "containers.read", "")
 	catalog.DockerControl = catalog.DockerControl && hasAccess(grants, "containers.control", "")
 	if catalog.DockerControl {
@@ -300,7 +310,7 @@ func scopedCatalog(catalog contract.FeatureCatalog, grants []contract.AccessGran
 	}
 	catalog.ScopedTerminalContainers = nil
 	allTerminalContainers := false
-	if catalog.DockerExec && catalog.DockerRead {
+	if catalog.DockerExec && workerDockerRead {
 		for _, grant := range grants {
 			if grant.Feature == "terminal.container" {
 				allTerminalContainers = grant.Scope == "all"

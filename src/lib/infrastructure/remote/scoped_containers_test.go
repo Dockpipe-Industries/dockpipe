@@ -79,3 +79,24 @@ func TestScopedContainerOperationsAndInventory(t *testing.T) {
 		t.Fatal("filter overwrote the original inventory")
 	}
 }
+
+func TestScopedContainerTerminalDoesNotRequireInventoryGrant(t *testing.T) {
+	container := Hash("allowed")
+	catalog := contract.FeatureCatalog{
+		Schema: contract.FeatureVersion, DockerRead: true, DockerExec: true, TerminalEpoch: Hash("epoch"),
+		Target: contract.FeatureTarget{Node: "host", Fingerprint: Hash("host"), Generation: Hash("generation")},
+	}
+	grants := []contract.AccessGrant{{Feature: "terminal.container", Scope: "limit", Containers: []string{container}}}
+
+	visible := scopedCatalog(catalog, grants, false)
+	if visible.DockerRead || !visible.DockerExec || visible.TerminalEpoch != catalog.TerminalEpoch ||
+		len(visible.ScopedTerminalContainers) != 1 || visible.ScopedTerminalContainers[0] != container {
+		t.Fatalf("wrong advertised capabilities for a terminal-only grant: %+v", visible)
+	}
+	if err := visible.ValidateOperatorCatalog(); err != nil {
+		t.Fatalf("operator rejected terminal-only capabilities: %v", err)
+	}
+	if err := visible.Validate(); err == nil {
+		t.Fatal("a worker published container terminal capability without local Docker read access")
+	}
+}
