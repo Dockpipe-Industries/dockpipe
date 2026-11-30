@@ -10,26 +10,15 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QScrollArea>
-#include <QScroller>
 #include <QVBoxLayout>
 
 DashboardSettingsDialog::DashboardSettingsDialog(const DashboardOptions &options, QWidget *parent)
-    : ResponsiveDialog(parent)
+    : QDialog(parent)
 {
     setObjectName("dashboardSettingsDialog");
     setWindowTitle(tr("Dashboard settings"));
-    auto *root = new QVBoxLayout(this);
-    auto *content = new QWidget;
-    auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(0, 0, 4, 0);
-    auto *scroll = new QScrollArea;
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(content);
-    QScroller::grabGesture(scroll->viewport(), QScroller::TouchGesture);
-    root->addWidget(scroll, 1);
+    resize(560, 430);
+    auto *layout = new QVBoxLayout(this);
     auto *description = new QLabel(tr("Canvas is your independent workspace. Desktop applications stay attached in Tiling while you use Canvas. When app management is enabled, closing a panel asks that OS window to close. Quitting DockPipe releases the apps to the desktop."));
     description->setWordWrap(true);
     layout->addWidget(description);
@@ -134,22 +123,7 @@ DashboardSettingsDialog::DashboardSettingsDialog(const DashboardOptions &options
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    root->addWidget(buttons);
-    setResponsiveLayout(QSize(560, 540), [this, form, imageLayout, actions, buttons, browse, rename, remove, tour](bool compact) {
-        form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
-        imageLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        actions->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        m_compact->setText(compact ? tr("Compact tiling") : tr("Compact tiling — no gaps, borders, or extra widget footers"));
-        m_headers->setText(compact ? tr("Show widget titles") : tr("Show widget titles on canvas and floating panels"));
-        m_acquire->setText(compact ? tr("Bring open apps into Tiling") : tr("Bring open desktop apps into Tiling when I enter it"));
-        const QString touch = compact ? QStringLiteral("min-height: %1px;").arg(dockpipe::ui::touchTarget) : QString();
-        for (auto *button : {browse, rename, remove, tour})
-            button->setStyleSheet(touch);
-        for (auto *button : buttons->buttons())
-            button->setStyleSheet(touch);
-        for (auto *option : {m_compact, m_headers, m_acquire, m_autoHideDock})
-            option->setStyleSheet(touch);
-    });
+    layout->addWidget(buttons);
 }
 
 DashboardOptions DashboardSettingsDialog::selectedOptions() const

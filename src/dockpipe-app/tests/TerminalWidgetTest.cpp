@@ -633,9 +633,15 @@ void TerminalWidgetTest::terminalAndComposer()
     QVERIFY(TerminalPreferences::instance()->save(appearance));
     QCOMPARE(view->page()->backgroundColor().alpha(), 0);
     QTRY_VERIFY(scriptValue("document.getElementById('terminal').style.backgroundColor").toString().contains("0.6"));
+    // Reserve the rest of the first row for sampling the background inside the xterm grid.
+    QVERIFY(hub.send(first, "printf '\\033[2J\\033[HINK\\n'"));
+    QTRY_COMPARE(scriptValue("dockpipeTerminal.buffer.active.getLine(dockpipeTerminal.buffer.active.viewportY)"
+                             ".translateToString(true)").toString(), QStringLiteral("INK"));
+    const QPoint backgroundSample(view->width() / 2, 12);
+
     QTest::qWait(200);
     const QImage opacityImage = workspace.grab().toImage();
-    const QPoint samplePoint = view->mapTo(&workspace, QPoint(20, view->height() - 25));
+    const QPoint samplePoint = view->mapTo(&workspace, backgroundSample);
     const QColor translucent = opacityImage.pixelColor(samplePoint * opacityImage.devicePixelRatio());
     qInfo() << "Terminal opacity pixel" << translucent;
     workspace.grab().save("/tmp/dockpipe-terminal-opacity.png");
@@ -669,7 +675,7 @@ void TerminalWidgetTest::terminalAndComposer()
     // X11 can read the compositor output directly. Other platforms need their
     // native capture/permission fixture; an ARGB backing image alone is not proof.
     if (QGuiApplication::platformName() == "xcb") {
-        const QPoint globalSample = view->mapToGlobal(QPoint(20, view->height() - 25));
+        const QPoint globalSample = view->mapToGlobal(backgroundSample);
         const QImage composite = workspace.screen()->grabWindow(0, globalSample.x(), globalSample.y(), 1, 1).toImage();
         QVERIFY(!composite.isNull());
         const QColor compositePixel = composite.pixelColor(0, 0);
@@ -710,7 +716,8 @@ void TerminalWidgetTest::terminalAndComposer()
     QTest::qWait(150);
     QTRY_COMPARE(scriptValue("getComputedStyle(document.querySelector('.xterm-viewport')).backgroundColor").toString(),
         QString("rgba(0, 0, 0, 0)"));
-    const QColor background = view->grab().toImage().pixelColor(20, view->height() - 25);
+    const QImage opaqueImage = view->grab().toImage();
+    const QColor background = opaqueImage.pixelColor(backgroundSample * opaqueImage.devicePixelRatio());
     QVERIFY2(background.red() >= 23 && background.red() <= 35, "Terminal viewport must show the Amber background, not a black fallback");
     workspace.grab().save("/tmp/dockpipe-terminal-amber.png");
 

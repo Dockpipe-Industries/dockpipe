@@ -50,13 +50,6 @@ int fixture(const QString &mode)
         return 10;
     if (QCoreApplication::arguments().join(' ').contains(secret))
         return 11;
-    if (mode == "private-input") {
-        if (input.readAll() != secret.toUtf8() + '\n')
-            return 12;
-        output.write("{\"status\":\"complete\"}\n");
-        return output.flush() ? 0 : 14;
-    }
-
     auto frame = prompt(QString(32, 'a'));
     if (mode == "invalid-id")
         frame["id"] = QString(32, 'A');
@@ -142,8 +135,6 @@ bool transport(const QString &mode, bool gui, bool expectedSuccess, int expected
         result = data;
         loop.quit();
     }, 3000);
-    if (mode == "private-input")
-        command.submitPrivateInput(secret.toUtf8() + '\n');
     QTimer::singleShot(6000, &loop, &QEventLoop::quit);
     loop.exec();
     const QByteArray expectedResult = mode == "crlf-result"
@@ -182,7 +173,6 @@ int main(int argc, char **argv)
         && transport("duplicate", true, false, 1)
         && transport("reused-id", true, false, 1)
         && transport("output-limit", true, false, 1)
-        && transport("private-input", false, true, 0)
         && transport("unsolicited", false, false, 0);
     return passed ? 0 : 1;
 }

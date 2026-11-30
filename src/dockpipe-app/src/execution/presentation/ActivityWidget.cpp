@@ -2,11 +2,9 @@
 #include "DockpipeChoices.h"
 #include "LogViewerDialog.h"
 #include "CanvasIcons.h"
-#include "ResponsiveWidth.h"
 
 #include <QDir>
 #include <QFileDialog>
-#include <QGridLayout>
 #include <QHeaderView>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -15,7 +13,6 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QComboBox>
-#include <QResizeEvent>
 #include <QScrollBar>
 #include <QStackedWidget>
 #include <QTimer>
@@ -60,7 +57,6 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
     m_status->setObjectName("runStatus");
     m_status->setWordWrap(true);
     auto *toolbar = new QHBoxLayout;
-    m_runToolbar = toolbar;
     m_location = new QComboBox;
     m_location->setObjectName("runLocation");
     m_location->addItems({tr("This computer"), tr("Remote jobs")});
@@ -70,7 +66,6 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
     toolbar->addStretch();
     m_count = new QLabel;
     m_count->setObjectName("runCount");
-    m_count->setWordWrap(true);
     toolbar->addWidget(m_count);
     root->addLayout(toolbar);
     const auto emptyState = [this](bool local) {
@@ -86,7 +81,6 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
         auto *heading = new QLabel(local ? tr("Your runs will appear here") : tr("No remote jobs to show"));
         heading->setObjectName("runEmptyTitle");
         heading->setAlignment(Qt::AlignCenter);
-        heading->setWordWrap(true);
         layout->addWidget(heading);
         auto *description = new QLabel(local
             ? tr("Launch an app or workflow from this window to follow its progress,\nopen its logs and manage the run.")
@@ -97,7 +91,6 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
         layout->addWidget(description);
         if (local) {
             auto *browse = new QPushButton(tr("Browse workflows"));
-            m_browseWorkflows = browse;
             browse->setObjectName("browseRunWorkflows");
             browse->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Workflow));
             connect(browse, &QPushButton::clicked, this, &ActivityWidget::browseWorkflowsRequested);
@@ -108,7 +101,6 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
     };
     auto *tabs = new QStackedWidget;
     tabs->setObjectName("runLocationTabs");
-    tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto *local = new QWidget;
     auto *localLayout = new QVBoxLayout(local);
     m_local = makeTable({tr("Workflow / app"), tr("Run on"), tr("Status")});
@@ -120,9 +112,7 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
     localLayout->addWidget(m_localPages, 1);
     auto *localButtons = new QHBoxLayout;
     m_openLogs = new QPushButton(tr("Open logs"));
-    m_openLogs->setObjectName("openActivityRunLogs");
     m_stopRun = new QPushButton(tr("Stop selected run"));
-    m_stopRun->setObjectName("stopActivityRun");
     auto *logs = m_openLogs;
     auto *stop = m_stopRun;
     logs->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Terminal));
@@ -159,24 +149,19 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
     m_remoteLog->setMaximumHeight(180);
     m_remoteLog->hide();
     remoteLayout->addWidget(m_remoteLog);
-    auto *remoteButtons = new QGridLayout;
-    m_remoteActions = remoteButtons;
+    auto *remoteButtons = new QHBoxLayout;
     auto *refresh = new QPushButton(tr("Refresh jobs"));
-    m_refreshJobs = refresh;
-    refresh->setObjectName("refreshActivityJobs");
     m_cancelJob = new QPushButton(tr("Cancel selected job"));
-    m_cancelJob->setObjectName("cancelActivityJob");
     m_downloadResult = new QPushButton(tr("Download results"));
-    m_downloadResult->setObjectName("downloadActivityResult");
     m_downloadResult->setToolTip(tr("Save result artifacts and workflow logs."));
     auto *cancel = m_cancelJob;
     auto *download = m_downloadResult;
     cancel->setEnabled(false);
     download->setEnabled(false);
-    remoteButtons->addWidget(refresh, 0, 0);
-    remoteButtons->setColumnStretch(1, 1);
-    remoteButtons->addWidget(cancel, 0, 2);
-    remoteButtons->addWidget(download, 0, 3);
+    remoteButtons->addWidget(refresh);
+    remoteButtons->addStretch();
+    remoteButtons->addWidget(cancel);
+    remoteButtons->addWidget(download);
     remoteLayout->insertLayout(0, remoteButtons);
     tabs->addWidget(remote);
     connect(m_location, qOverload<int>(&QComboBox::currentIndexChanged), tabs, &QStackedWidget::setCurrentIndex);
@@ -248,49 +233,16 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
     connect(&sessions, &SessionManager::sessionFailed, this, &ActivityWidget::refreshLocal);
 }
 
-void ActivityWidget::resizeEvent(QResizeEvent *event)
-{
-    QWidget::resizeEvent(event);
-    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
-    if (compact == m_compact)
-        return;
-
-    m_compact = compact;
-    updateMargins();
-    m_runToolbar->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-    m_remoteActions->setColumnStretch(0, compact ? 1 : 0);
-    m_remoteActions->addWidget(m_refreshJobs, 0, 0, 1, compact ? 2 : 1);
-    m_remoteActions->addWidget(m_cancelJob, compact ? 1 : 0, compact ? 0 : 2);
-    m_remoteActions->addWidget(m_downloadResult, compact ? 1 : 0, compact ? 1 : 3);
-    const int target = compact ? dockpipe::ui::touchTarget : 0;
-    const auto touchStyle = compact ? QStringLiteral("min-height: %1px;").arg(target) : QString();
-    for (auto *control : QList<QWidget *>{m_location, m_openLogs, m_stopRun, m_refreshJobs,
-            m_cancelJob, m_downloadResult, m_browseWorkflows}) {
-        control->setStyleSheet(touchStyle);
-        control->setMinimumHeight(target);
-    }
-    for (auto *table : {m_local, m_jobs})
-        table->verticalHeader()->setDefaultSectionSize(compact ? dockpipe::ui::touchTarget : 46);
-    m_local->setColumnHidden(1, compact);
-}
-
-void ActivityWidget::updateMargins()
-{
-    if (m_workspaceOnly)
-        layout()->setContentsMargins(8, 8, 8, 8);
-    else if (m_compact)
-        layout()->setContentsMargins(16, 16, 16, 16);
-    else
-        layout()->setContentsMargins(28, 24, 28, 24);
-}
-
 void ActivityWidget::setWorkspaceFilter(bool enabled)
 {
     m_workspaceOnly = enabled;
     findChild<QLabel *>("appTitle")->setVisible(!enabled);
     findChild<QLabel *>("appSubtitle")->setVisible(!enabled);
-    m_browseWorkflows->setVisible(!enabled);
-    updateMargins();
+    findChild<QPushButton *>("browseRunWorkflows")->setVisible(!enabled);
+    if (enabled)
+        layout()->setContentsMargins(8, 8, 8, 8);
+    else
+        layout()->setContentsMargins(28, 24, 28, 24);
     m_output->hide();
 }
 

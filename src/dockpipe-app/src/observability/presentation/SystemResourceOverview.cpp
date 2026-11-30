@@ -1,6 +1,5 @@
 #include "SystemResourceOverview.h"
 #include "ExecutionMetricChart.h"
-#include "ResponsiveWidth.h"
 #include <QDateTime>
 #include <QFrame>
 #include <QGridLayout>
@@ -100,7 +99,7 @@ void SystemResourceOverview::resizeEvent(QResizeEvent *event)
     QWidget::resizeEvent(event);
     if (m_compact)
         return;
-    const int columns = width() < dockpipe::ui::compactWidth ? 1 : (width() < 900 ? 2 : 3);
+    const int columns = width() < 900 ? 2 : 3;
     if (columns == m_columns)
         return;
     m_columns = columns;

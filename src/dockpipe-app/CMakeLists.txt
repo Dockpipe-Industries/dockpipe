@@ -1046,9 +1046,6 @@ if(BUILD_TESTING)
     set_tests_properties(dashboard-canvas-widgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
 endif()
 
-include("${CMAKE_CURRENT_LIST_DIR}/cmake/WindowsOffscreenTestFonts.cmake")
-dockpipe_configure_windows_offscreen_test_fonts("$ENV{SystemRoot}/Fonts")
-
 include(cmake/AppRegressionTests.cmake)
 
 if(BUILD_TESTING)
@@ -1145,3 +1142,7 @@ if(BUILD_TESTING)
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests"
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()
+
+# Configure the native Windows font fixture after every offscreen test is registered.
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/WindowsOffscreenTestFonts.cmake")
+dockpipe_configure_windows_offscreen_test_fonts("$ENV{SystemRoot}/Fonts")

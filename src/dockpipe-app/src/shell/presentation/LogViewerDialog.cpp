@@ -1,5 +1,4 @@
 #include "LogViewerDialog.h"
-#include "ResponsiveWidth.h"
 
 #include <QDialogButtonBox>
 #include <QFile>
@@ -38,7 +37,6 @@ LogViewerDialog::LogViewerDialog(const QString &title,
 
     m_status = new QLabel(running ? tr("Live session output") : tr("Last captured session output"));
     m_status->setObjectName(QStringLiteral("logViewerStatus"));
-    m_status->setWordWrap(true);
 
     m_command = new QLabel(commandLine.isEmpty() ? tr("Command unavailable") : commandLine);
     m_command->setObjectName(QStringLiteral("logViewerCommand"));
@@ -49,8 +47,6 @@ LogViewerDialog::LogViewerDialog(const QString &title,
     m_path->setObjectName(QStringLiteral("logViewerPath"));
     m_path->setToolTip(logPath);
     m_path->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    m_path->setWordWrap(true);
-    m_path->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
 
     m_output = new QPlainTextEdit(this);
     m_output->setObjectName(QStringLiteral("detailConsole"));
@@ -68,14 +64,6 @@ LogViewerDialog::LogViewerDialog(const QString &title,
     outer->addWidget(m_path);
     outer->addWidget(m_output, 1);
     outer->addWidget(buttons);
-
-    if (parent && parent->width() < dockpipe::ui::compactWidth) {
-        resize(qMax(220, parent->width() - 24), qBound(220, parent->height() - 32, 620));
-        for (auto *button : buttons->buttons()) {
-            button->setStyleSheet(QStringLiteral("min-height: %1px;").arg(dockpipe::ui::touchTarget));
-            button->setMinimumHeight(dockpipe::ui::touchTarget);
-        }
-    }
 
     connect(refresh, &QPushButton::clicked, this, &LogViewerDialog::refreshLog);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

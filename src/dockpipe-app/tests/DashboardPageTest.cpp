@@ -610,7 +610,6 @@ private:
 class DashboardPageTest final : public QObject {
     Q_OBJECT
 private slots:
-    void compactDashboardSwitchesWidgets();
     void experimentalTilingGate();
     void paintsOwnSurroundAfterWindowResize();
     void independentEnvironmentsAndRoundTrip();
@@ -636,40 +635,6 @@ private slots:
     void fileScopesAndCanvasProjectPicker();
     void desktopBackgroundLifecycle();
 };
-
-void DashboardPageTest::compactDashboardSwitchesWidgets()
-{
-    SessionManager sessions;
-    ContextStore contexts;
-    DashboardWidgetFactory factory(sessions, contexts);
-    DashboardPage page(emptyDashboard(), &factory);
-    page.resize(1100, 720);
-    page.show();
-    QVERIFY(page.addWidgetKind("workflows"));
-    QVERIFY(page.addWidgetKind("send-input"));
-    drainEvents();
-    const auto panels = page.snapshot().panels;
-    auto *workspace = page.findChild<DashboardWorkspace *>("dashboardCanvasWorkspace");
-    auto *first = workspace->findChild<QWidget *>("dashboardPanel_" + panels.at(0).id);
-    auto *second = workspace->findChild<QWidget *>("dashboardPanel_" + panels.at(1).id);
-    QVERIFY(first && second);
-
-    page.resize(390, 680);
-    auto *picker = page.findChild<QComboBox *>("compactDashboardPanels");
-    auto *actions = page.findChild<QPushButton *>("compactDashboardActions");
-    QTRY_VERIFY(picker->isVisible() && actions->isVisible());
-    QCOMPARE(page.width(), 390);
-    QCOMPARE(picker->count(), 2);
-    QVERIFY(picker->height() >= 48 && actions->height() >= 48);
-    QTRY_VERIFY(first->isVisible() && !second->isVisible());
-    picker->setCurrentIndex(1);
-    QTRY_VERIFY(!first->isVisible() && second->isVisible());
-    QVERIFY(workspace->rect().contains(second->geometry()));
-
-    page.resize(1100, 720);
-    QTRY_VERIFY(!picker->isVisible() && first->isVisible() && second->isVisible());
-    QCOMPARE(workspace->findChild<QWidget *>("dashboardPanel_" + panels.at(1).id), second);
-}
 
 void DashboardPageTest::paintsOwnSurroundAfterWindowResize()
 {

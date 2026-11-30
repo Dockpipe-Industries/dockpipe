@@ -243,7 +243,7 @@ void MainWindow::showConnectionGroups()
         groups->addItem(group.value("name").toString(), group);
     }
     auto *name = new QLineEdit(dialog);
-    name->setPlaceholderText(QStringLiteral("prod"));
+    name->setPlaceholderText(tr("Target name"));
     auto *blue = new QComboBox(dialog);
     auto *green = new QComboBox(dialog);
     for (const auto &value : m_pairedMachineRecords) {
