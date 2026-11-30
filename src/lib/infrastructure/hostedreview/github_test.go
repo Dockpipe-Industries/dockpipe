@@ -2,6 +2,7 @@ package hostedreview
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,20 @@ type reviewTransport func(*http.Request) (*http.Response, error)
 
 func (transport reviewTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	return transport(request)
+}
+
+func TestGitHubReviewReportsAuthenticationRejectionSeparately(t *testing.T) {
+	repository := workspacegit.HostedRepository{Provider: "github", WebURL: "https://github.com/team/project"}
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound} {
+		transport := reviewTransport(func(*http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: status, Body: io.NopCloser(strings.NewReader(""))}, nil
+		})
+
+		_, err := readGitHub(t.Context(), transport, repository, 12)
+		if err == nil || errors.Is(err, ErrGitHubAuthentication) != (status == http.StatusUnauthorized) {
+			t.Fatalf("status %d returned %v", status, err)
+		}
+	}
 }
 
 func TestGitHubReviewKeepsRichCommentsAndRejectsChangedDiff(t *testing.T) {

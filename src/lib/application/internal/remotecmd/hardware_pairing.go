@@ -1,6 +1,7 @@
 package remotecmd
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -9,7 +10,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -236,7 +236,15 @@ func preparePairingApprovalWithGrants(ctx context.Context, client *remoteio.Clie
 	if err := remoteio.VerifyPairingChallenge(challenge, brokerKey, code, nonce); err != nil {
 		return contract.PairingChallenge{}, err
 	}
-	if (len(grants) > 0 || len(challenge.Grants) > 0) && !reflect.DeepEqual(grants, challenge.Grants) {
+	reviewed, err := json.Marshal(grants)
+	if err != nil {
+		return contract.PairingChallenge{}, err
+	}
+	returned, err := json.Marshal(challenge.Grants)
+	if err != nil {
+		return contract.PairingChallenge{}, err
+	}
+	if (len(grants) > 0 || len(challenge.Grants) > 0) && !bytes.Equal(reviewed, returned) {
 		return contract.PairingChallenge{}, errors.New("the broker returned different pairing permissions")
 	}
 	return challenge, nil

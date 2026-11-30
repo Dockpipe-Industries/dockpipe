@@ -37,7 +37,7 @@ func submitCapturedDelivery(ctx context.Context, root, node, id, workdir, workfl
 		return errors.New("workflow snapshot changed since preview; preview again before submitting")
 	}
 	if group.Group != "" && (dryRun || target == (contract.FeatureTarget{})) {
-		target, err = previewGroup(ctx, root, contract.GroupPreview{GroupSelection: group, Target: target, Root: grant})
+		target, err = previewGroup(ctx, root, contract.GroupPreview{WorkflowDelivery: true, GroupSelection: group, Target: target, Root: grant})
 		if err != nil {
 			return err
 		}
