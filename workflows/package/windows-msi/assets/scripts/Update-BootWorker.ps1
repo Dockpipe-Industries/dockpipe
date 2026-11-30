@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $serviceName = 'DockpipeWorker'
+$setupRegistry = 'HKLM:\SOFTWARE\DockpipeBootWorkerSetup'
 $upgradeCode = '{85E34E68-9981-43F9-BC06-8037278357C4}'
 
 function Get-MsiProperty {
@@ -112,8 +113,73 @@ function Install-UpgradeMsi {
     return $install.ExitCode
 }
 
+function Save-WorkerUpgrade {
+    param($Record)
+
+    if (-not (Test-Path -LiteralPath $setupRegistry)) {
+        $null = New-Item -Path $setupRegistry
+    }
+    $null = New-ItemProperty -LiteralPath $setupRegistry -Name PendingUpgrade -PropertyType String `
+        -Value ($Record | ConvertTo-Json -Compress) -Force
+}
+
+function Clear-WorkerUpgrade {
+    Remove-ItemProperty -LiteralPath $setupRegistry -Name PendingUpgrade
+}
+
+function Resume-WorkerUpgrade {
+    param($Installer, $Record, $Registration, [string]$InstalledCli, [string]$PackageHash)
+
+    if ($Record.schema -ne 1 -or $Record.packageHash -ine $PackageHash -or
+        $Record.command -cne $Registration.PathName -or $Record.account -ine $Registration.StartName -or
+        $Record.wasRunning -isnot [bool]) {
+        throw 'The saved upgrade belongs to a different artifact or worker registration. Inspect its outcome before retrying.'
+    }
+
+    if ($Record.phase -eq 'prepared') {
+        $version = Get-MsiComparableVersion (Get-InstalledProductVersion $Installer $Record.previousProduct)
+        if ($version -ne [version]$Record.previousVersion -or
+            (Get-FileHash -LiteralPath $InstalledCli -Algorithm SHA256).Hash -ine $Record.previousHash) {
+            throw 'The previous worker installation could not be verified. Inspect it before restarting the service.'
+        }
+        $exitCode = 0
+    } elseif ($Record.phase -eq 'installed' -and $Record.exitCode -in @(0, 3010)) {
+        $version = Get-MsiComparableVersion (Get-InstalledProductVersion $Installer $Record.newProduct)
+        if ($version -ne [version]$Record.newVersion) {
+            throw 'The recorded worker upgrade could not be verified. Inspect the installation before restarting the service.'
+        }
+        $exitCode = [int]$Record.exitCode
+    } else {
+        throw 'The interrupted Windows Installer attempt has no verified outcome. Inspect Windows Installer and Dockpipe Worker before restarting the service.'
+    }
+
+    Assert-ServiceRegistration $Registration
+    if ($Record.wasRunning -and $exitCode -ne 3010) {
+        $service = Get-Service -Name $serviceName
+        try {
+            if ($service.Status -eq 'StopPending') {
+                $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(40))
+                $service.Refresh()
+            }
+            if ($service.Status -eq 'Stopped') {
+                $service.Start()
+            } elseif ($service.Status -notin @('StartPending', 'Running')) {
+                throw 'Wait for the current service transition to finish before recovering the upgrade.'
+            }
+            $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+        } finally {
+            $service.Dispose()
+        }
+    }
+
+    Set-Service -Name $serviceName -StartupType Automatic
+    Assert-ServiceRegistration $Registration -StartMode Auto
+    Clear-WorkerUpgrade
+    return $exitCode
+}
+
 function Update-WorkerPackage {
-    param($Installer, $Upgrade, $Registration, [string]$PackagePath, [string]$InstalledCli, [ref]$OutcomeKnown)
+    param($Installer, $Upgrade, $Registration, [string]$PackagePath, [string]$InstalledCli, [ref]$OutcomeKnown, [string]$PackageHash)
 
     Assert-ServiceRegistration $Registration
     $service = Get-Service -Name $serviceName
@@ -123,6 +189,13 @@ function Update-WorkerPackage {
         }
         $wasRunning = $service.Status -eq 'Running'
         $previousHash = (Get-FileHash -LiteralPath $InstalledCli -Algorithm SHA256).Hash
+        $record = @{
+            schema = 1; phase = 'prepared'; command = $Registration.PathName; account = $Registration.StartName
+            packageHash = $PackageHash; wasRunning = $wasRunning; previousHash = $previousHash
+            previousProduct = $Upgrade.PreviousProduct; previousVersion = $Upgrade.PreviousVersion.ToString()
+            newProduct = $Upgrade.NewProduct; newVersion = $Upgrade.NewVersion.ToString()
+        }
+        Save-WorkerUpgrade $record
         try {
             # Keep Windows from starting an installation whose result is still unknown.
             Set-Service -Name $serviceName -StartupType Manual
@@ -144,6 +217,8 @@ function Update-WorkerPackage {
             throw
         }
 
+        $record.phase = 'installing'
+        Save-WorkerUpgrade $record
         $OutcomeKnown.Value = $false
         $installExit = Install-UpgradeMsi $PackagePath
         if ($installExit -eq 1618) {
@@ -159,6 +234,8 @@ function Update-WorkerPackage {
                     (Get-FileHash -LiteralPath $InstalledCli -Algorithm SHA256).Hash -eq $previousHash) {
                     $previousVersion = Get-MsiComparableVersion (Get-InstalledProductVersion $Installer $Upgrade.PreviousProduct)
                     if ($previousVersion -eq $Upgrade.PreviousVersion) {
+                        $record.phase = 'prepared'
+                        Save-WorkerUpgrade $record
                         if ($wasRunning) {
                             $service.Start()
                             $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
@@ -168,6 +245,7 @@ function Update-WorkerPackage {
                         }
                         Set-Service -Name $serviceName -StartupType Automatic
                         Assert-ServiceRegistration $Registration
+                        Clear-WorkerUpgrade
                     }
                 }
             } catch {
@@ -181,15 +259,21 @@ function Update-WorkerPackage {
         if ($installedVersion -ne $Upgrade.NewVersion) {
             throw 'Windows Installer did not register the expected boot-worker product version.'
         }
+        if ($installExit -ne 3010) {
+            $updated = Get-Item -LiteralPath $InstalledCli
+            if ($updated.PSIsContainer -or ($updated.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'The upgraded Dockpipe CLI is not a regular executable.'
+            }
+        }
+        $record.phase = 'installed'
+        $record.exitCode = $installExit
+        Save-WorkerUpgrade $record
+
         if ($installExit -eq 3010) {
             Set-Service -Name $serviceName -StartupType Automatic
             Assert-ServiceRegistration $Registration
+            Clear-WorkerUpgrade
             return 3010
-        }
-
-        $updated = Get-Item -LiteralPath $InstalledCli
-        if ($updated.PSIsContainer -or ($updated.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            throw 'The upgraded Dockpipe CLI is not a regular executable.'
         }
         if ($wasRunning) {
             $service.Start()
@@ -197,6 +281,7 @@ function Update-WorkerPackage {
         }
         Set-Service -Name $serviceName -StartupType Automatic
         Assert-ServiceRegistration $Registration
+        Clear-WorkerUpgrade
         return 0
     } finally {
         $service.Dispose()
@@ -242,8 +327,36 @@ try {
 
     $registration = Get-BootService
     $commandPattern = '^"' + [regex]::Escape($cli.FullName) + '" remote worker-service --state "[a-zA-Z]:\\[^%"\r\n]+"$'
-    if (-not $registration -or $registration.PathName -notmatch $commandPattern -or $registration.StartMode -ne 'Auto') {
-        throw 'The expected automatic Dockpipe boot service is missing. Use the registration script for first-time setup.'
+    if (-not $registration -or $registration.PathName -notmatch $commandPattern -or $registration.StartMode -notin @('Auto', 'Manual')) {
+        throw 'The expected Dockpipe boot service is missing or has a different startup policy. Inspect Windows Services.'
+    }
+
+    $pendingUpgrade = $null
+    if (Test-Path -LiteralPath $setupRegistry) {
+        $saved = Get-ItemProperty -LiteralPath $setupRegistry
+        if ($saved.PSObject.Properties.Name -contains 'PendingUpgrade') {
+            $pendingUpgrade = $saved.PendingUpgrade | ConvertFrom-Json
+            if (-not $pendingUpgrade) {
+                throw 'The saved Dockpipe Worker upgrade record is invalid.'
+            }
+        }
+    }
+    $installer = New-Object -ComObject 'WindowsInstaller.Installer'
+    if ($pendingUpgrade) {
+        $upgradeExit = Resume-WorkerUpgrade $installer $pendingUpgrade $registration $cli.FullName $ExpectedSha256
+        if ($upgradeExit -eq 3010) {
+            Write-Warning 'Windows Installer requires a reboot. The existing automatic service will start when Windows restarts.'
+            exit 3010
+        }
+        if ($pendingUpgrade.phase -eq 'installed') {
+            Write-Host 'The previously completed Dockpipe Boot Worker upgrade was recovered.'
+        } else {
+            Write-Host 'The previous Dockpipe Boot Worker installation was recovered. Drain any running workflows before retrying the upgrade.'
+        }
+        return
+    }
+    if (-not $registration -or $registration.StartMode -ne 'Auto') {
+        throw 'The Dockpipe boot service must use Automatic startup before a fresh upgrade. Inspect any interrupted installation first.'
     }
 
     $stage = New-Item -ItemType Directory -Path (Join-Path $programFiles ('.DockpipeWorkerUpgrade-' + [guid]::NewGuid().ToString('N')))
@@ -254,10 +367,9 @@ try {
         throw 'The staged MSI does not match the independently verified Dockpipe artifact digest.'
     }
 
-    $installer = New-Object -ComObject 'WindowsInstaller.Installer'
     $upgrade = Get-MsiUpgrade -Installer $installer -PackagePath $packagePath
     $upgradeExit = Update-WorkerPackage -Installer $installer -Upgrade $upgrade -Registration $registration `
-        -PackagePath $packagePath -InstalledCli $cli.FullName -OutcomeKnown ([ref]$outcomeKnown)
+        -PackagePath $packagePath -InstalledCli $cli.FullName -OutcomeKnown ([ref]$outcomeKnown) -PackageHash $stagedHash
 } finally {
     try {
         if ($installer) {
