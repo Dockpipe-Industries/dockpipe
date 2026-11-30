@@ -92,10 +92,16 @@ bool PackageDisplayWidget::installOptionalCodec(const QString &id)
     return started;
 }
 
-void PackageDisplayWidget::showOptionalCodecSettings()
+bool PackageDisplayWidget::supportsOptionalCodecSettings() const
 {
-    if (m_surface && !m_closing && m_surface->metaObject()->indexOfMethod("showOptionalCodecSettings()") >= 0)
-        QMetaObject::invokeMethod(m_surface, "showOptionalCodecSettings", Qt::DirectConnection);
+    return m_surface && !m_closing
+        && m_surface->metaObject()->indexOfMethod("showOptionalCodecSettings()") >= 0;
+}
+
+bool PackageDisplayWidget::showOptionalCodecSettings()
+{
+    return supportsOptionalCodecSettings()
+        && QMetaObject::invokeMethod(m_surface, "showOptionalCodecSettings", Qt::DirectConnection);
 }
 
 QJsonObject PackageDisplayWidget::surfaceMetadata(const QByteArray &propertyName) const

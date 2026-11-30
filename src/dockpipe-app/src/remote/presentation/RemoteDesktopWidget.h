@@ -51,7 +51,7 @@ protected:
 
 private:
     void query(const QString &command, quint64 generation, std::function<void(const QJsonDocument &)> completion);
-    void refreshMetadata(bool connecting);
+    void refreshMetadata(const QJsonObject &identity = {}, const QString &mode = {});
     void applySelection();
     void updateActions();
     void connectDesktop(const QJsonObject &identity, const QString &mode);

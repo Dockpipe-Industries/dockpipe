@@ -4,7 +4,7 @@
 <context>
     <name>AccessMatrixDialog</name>
     <message>
-        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+43"/>
+        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+44"/>
         <source>Folder grant IDs</source>
         <translation type="unfinished"></translation>
     </message>
@@ -971,19 +971,19 @@ Kullandığınız araçları eklemek için Paketlere göz atın.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+900"/>
+        <location line="+912"/>
         <source>+ Add widget</source>
         <translation>+ Widget ekle</translation>
     </message>
     <message>
-        <location line="-898"/>
-        <location line="+900"/>
+        <location line="-910"/>
+        <location line="+912"/>
         <location line="+33"/>
         <source>Add dashboard widget</source>
         <translation>Kontrol paneli widget&apos;ı ekle</translation>
     </message>
     <message>
-        <location line="-929"/>
+        <location line="-941"/>
         <location line="+1"/>
         <source>Dashboard settings</source>
         <translation>Kontrol paneli ayarları</translation>
@@ -991,13 +991,13 @@ Kullandığınız araçları eklemek için Paketlere göz atın.</translation>
     <message>
         <location line="+8"/>
         <location line="+21"/>
-        <location line="+860"/>
+        <location line="+872"/>
         <location line="+1"/>
         <source>Full screen</source>
         <translation>Tam ekran</translation>
     </message>
     <message>
-        <location line="-880"/>
+        <location line="-892"/>
         <source>Toggle fullscreen · F11</source>
         <translation>Tam ekranı aç/kapat · F11</translation>
     </message>
@@ -1052,7 +1052,7 @@ Kullandığınız araçları eklemek için Paketlere göz atın.</translation>
         <translation>Proje seç</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
         <source>Choose the project used by DockPipe tools</source>
         <translation>DockPipe araçlarının kullanacağı projeyi seçin</translation>
     </message>
@@ -1077,13 +1077,13 @@ Kullandığınız araçları eklemek için Paketlere göz atın.</translation>
         <translation>Kaydedilmiş düzen geçersiz. Widget&apos;lar varsayılan düzende tutuldu.</translation>
     </message>
     <message>
-        <location line="+273"/>
-        <location line="+210"/>
+        <location line="+274"/>
+        <location line="+213"/>
         <source>Diff · %1 · %2</source>
         <translation>Fark · %1 · %2</translation>
     </message>
     <message>
-        <location line="-177"/>
+        <location line="-180"/>
         <source>Files · Full view</source>
         <translation>Dosyalar · Tam görünüm</translation>
     </message>
@@ -1109,12 +1109,12 @@ Kullandığınız araçları eklemek için Paketlere göz atın.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+678"/>
+        <location line="+691"/>
         <source>Desktop window</source>
         <translation>Masaüstü penceresi</translation>
     </message>
     <message>
-        <location line="-615"/>
+        <location line="-628"/>
         <source>This widget is unavailable: %1. Its saved identity is preserved.</source>
         <translation>Bu widget kullanılamıyor: %1. Kaydedilmiş kimliği korunuyor.</translation>
     </message>
@@ -1134,7 +1134,7 @@ Kullandığınız araçları eklemek için Paketlere göz atın.</translation>
         <translation>Bu çalışma alanı, her kontrol panelinde 16 ve toplamda 64 widget&apos;ı destekler. Yeni bir tane eklemeden önce bir widget&apos;ı kaldırın.</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+189"/>
         <source>This app already has several panels. Select the window you want from the dock.</source>
         <translation>Bu uygulamanın zaten birkaç paneli var. Yuvadan istediğiniz pencereyi seçin.</translation>
     </message>
@@ -1149,8 +1149,8 @@ Kullandığınız araçları eklemek için Paketlere göz atın.</translation>
         <translation>Kontrol paneline başka bir görünüm paneli eklenemez.</translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+861"/>
+        <location line="-808"/>
+        <location line="+873"/>
         <source>Exit fullscreen</source>
         <translation>Tam ekrandan çık</translation>
     </message>
@@ -1213,7 +1213,7 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
         <translation>Masaüstü arka planı kullanılamıyor: %1 Önceki arka planınız korundu.</translation>
     </message>
     <message>
-        <location line="-898"/>
+        <location line="-911"/>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Bu görünümde uzak iş akışı başlatılamıyor.</translation>
     </message>
@@ -1817,7 +1817,7 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
         <translation>Tuval&apos;de tam görünüm</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+257"/>
         <source>Waiting for this project&apos;s measurements…</source>
         <translation>Bu projenin ölçümleri bekleniyor…</translation>
     </message>
@@ -1869,7 +1869,7 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
         <translation>Makine envanteri 4096 girdi sınırını aşıyor. Envanterin tamamı için Makineler bölümünü kullanın.</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>Ölçümler bekleniyor…</translation>
     </message>
@@ -1991,7 +1991,7 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
         <translation>%1 değişmiş dosya · %2 inceleme girdisi gösteriliyor</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-492"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-501"/>
         <location line="+8"/>
         <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+14"/>
         <source>Machine</source>
@@ -2100,7 +2100,7 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>Kontrol paneliniz, istediğiniz gibi
@@ -4136,12 +4136,12 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+368"/>
         <source>Add Environment</source>
         <translation>ek çevre</translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-355"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>Çevre</translation>
@@ -4159,13 +4159,13 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="-10"/>
-        <location line="+461"/>
+        <location line="+467"/>
         <location line="+133"/>
         <source>Name</source>
         <translation>Ad</translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-600"/>
         <source>Type</source>
         <translation>Tür</translation>
     </message>
@@ -4180,35 +4180,35 @@ Başlamak için bir satır seçin.</translation>
         <translation>Durum</translation>
     </message>
     <message>
-        <location line="+316"/>
+        <location line="+322"/>
         <source>Reading environment definitions…</source>
         <translation>Çevre Tanımlarını Okuyun...</translation>
     </message>
     <message>
-        <location line="+1122"/>
+        <location line="+1123"/>
         <source>Remote machine</source>
         <translation>uzaktan makine</translation>
     </message>
     <message>
-        <location line="-1097"/>
-        <location line="+1093"/>
+        <location line="-1098"/>
+        <location line="+1094"/>
         <location line="+74"/>
         <source>Virtual machine</source>
         <translation>Virtual makine</translation>
     </message>
     <message>
-        <location line="-1167"/>
+        <location line="-1168"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>Bir işletim sistemi seçin ve bir VM ayarlayın.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1168"/>
+        <location line="+1169"/>
         <source>Container</source>
         <translation>Kapsayıcı</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1169"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>Bir görüntü seçin ve bir Docker konteyner ayarlayın.</translation>
     </message>
@@ -4239,36 +4239,36 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+962"/>
+        <location line="+963"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-962"/>
+        <location line="+962"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-961"/>
+        <location line="+961"/>
         <source>Fedora</source>
         <translation>Fedora için</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+960"/>
+        <location line="-960"/>
+        <location line="+961"/>
         <source>Other Linux</source>
         <translation>Diğer Linux</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+959"/>
+        <location line="-960"/>
+        <location line="+960"/>
         <source>Windows 11</source>
         <translation>Windows 11 için</translation>
     </message>
     <message>
-        <location line="-954"/>
+        <location line="-955"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>GİB</translation>
@@ -4296,12 +4296,12 @@ Başlamak için bir satır seçin.</translation>
     <message>
         <location line="+6"/>
         <location line="+132"/>
-        <location line="+929"/>
+        <location line="+930"/>
         <source>Personal</source>
         <translation>Kişisel</translation>
     </message>
     <message>
-        <location line="-1060"/>
+        <location line="-1061"/>
         <location line="+132"/>
         <source>YAML file</source>
         <translation>YAML dosyası</translation>
@@ -4420,23 +4420,23 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+797"/>
         <source>No network</source>
         <translation>İnternet yok</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Standard</source>
         <translation>Standart</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+795"/>
+        <location line="+796"/>
         <source>Restricted capabilities</source>
         <translation>Sınırlı kapasite</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>Her iki profili de privileges eskalasyonu engeller. restrikte ayrıca tüm Linux kapasitelerini düşürür.</translation>
     </message>
@@ -4467,19 +4467,19 @@ Başlamak için bir satır seçin.</translation>
         <translation>Güvenlik</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+654"/>
+        <location line="-655"/>
+        <location line="+660"/>
         <source>Advanced</source>
         <translation>Gelişmiş</translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+216"/>
+        <location line="-671"/>
+        <location line="+222"/>
         <source>Sign in to network…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-217"/>
         <source>Connect to a network…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4529,7 +4529,7 @@ Başlamak için bir satır seçin.</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+128"/>
         <source>Network status unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4712,12 +4712,12 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+494"/>
+        <location line="+495"/>
         <source>Apply</source>
         <translation>Uygula</translation>
     </message>
     <message>
-        <location line="-467"/>
+        <location line="-468"/>
         <source>Include environment definition files</source>
         <translation>Çevre tanımlama dosyaları içerir</translation>
     </message>
@@ -4870,7 +4870,9 @@ Başlamak için bir satır seçin.</translation>
         <translation>Yerel</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-1175"/>
+        <location line="+1188"/>
+        <location line="+1"/>
         <location line="+124"/>
         <source>Access group</source>
         <translation type="unfinished"></translation>
@@ -5115,24 +5117,24 @@ Başlamak için bir satır seçin.</translation>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+49"/>
-        <location line="+543"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+73"/>
+        <location line="+544"/>
         <source>Running workflows</source>
         <translation>Çalışan iş akışları</translation>
     </message>
     <message>
-        <location line="-524"/>
+        <location line="-525"/>
         <source>Dockpipe Managed</source>
         <translation>Dockpipe tarafından yönetilen</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+518"/>
+        <location line="+519"/>
         <source>System</source>
         <translation>Sistem</translation>
     </message>
     <message>
-        <location line="-512"/>
+        <location line="-513"/>
         <source>Machine</source>
         <translation>Makine</translation>
     </message>
@@ -5156,12 +5158,12 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+503"/>
+        <location line="+504"/>
         <source>Search workflows or tasks…</source>
         <translation>İş akışlarında veya görevlerde ara…</translation>
     </message>
     <message>
-        <location line="-495"/>
+        <location line="-496"/>
         <location line="+18"/>
         <source>Resource metrics</source>
         <translation>Kaynak ölçümleri</translation>
@@ -5219,12 +5221,12 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+262"/>
+        <location line="+263"/>
         <source>All states</source>
         <translation>Tüm durumlar</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-254"/>
         <source>Workflow</source>
         <translation>İş akışı</translation>
     </message>
@@ -5235,12 +5237,12 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+261"/>
+        <location line="+262"/>
         <source>State</source>
         <translation>Durum</translation>
     </message>
     <message>
-        <location line="-261"/>
+        <location line="-262"/>
         <source>Runtime</source>
         <translation>Çalışma zamanı</translation>
     </message>
@@ -5276,12 +5278,12 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+105"/>
-        <location line="+210"/>
+        <location line="+211"/>
         <source>Active tasks</source>
         <translation>Etkin görevler</translation>
     </message>
     <message>
-        <location line="-210"/>
+        <location line="-211"/>
         <source>Workflows</source>
         <translation>İş akışları</translation>
     </message>
@@ -5307,12 +5309,12 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+206"/>
+        <location line="+207"/>
         <source>Recorded tasks</source>
         <translation>Kaydedilmiş görevler</translation>
     </message>
     <message>
-        <location line="-206"/>
+        <location line="-207"/>
         <source>Succeeded</source>
         <translation>Başarılı</translation>
     </message>
@@ -5352,7 +5354,7 @@ Başlamak için bir satır seçin.</translation>
         <translation>Çalışma alanı çalıştırmaları</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Processes</source>
         <translation>Süreçler</translation>
     </message>
@@ -5409,14 +5411,14 @@ Başlamak için bir satır seçin.</translation>
     </message>
     <message>
         <location line="+68"/>
-        <location line="+563"/>
+        <location line="+564"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>Gösterilecek süreç verisi yok
 Seçili makinenin süreç listesini yüklemek için yenileyin.</translation>
     </message>
     <message>
-        <location line="-528"/>
+        <location line="-529"/>
         <source>Live resource usage and processes on the selected machine.</source>
         <translation>Seçili makinedeki canlı kaynak kullanımı ve süreçler.</translation>
     </message>
@@ -5451,7 +5453,7 @@ Seçili makinenin süreç listesini yüklemek için yenileyin.</translation>
         <translation>Daha fazla çalıştırma göster</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+92"/>
         <source>Native host unavailable. Open this application through its authenticated host session.</source>
         <translation>Yerel ana makine kullanılamıyor. Bu uygulamayı kimliği doğrulanmış ana makine oturumundan açın.</translation>
     </message>
@@ -6746,7 +6748,7 @@ Upstream: %3
 <context>
     <name>LauncherLock</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+359"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
         <location line="+3"/>
         <source>Dockpipe is locked</source>
         <translation type="unfinished"></translation>
@@ -6762,12 +6764,17 @@ Upstream: %3
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+55"/>
         <source>Dockpipe is locked. Remote sign-out could not be confirmed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+24"/>
+        <source>Unlock Dockpipe to review open work before quitting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Unlock was not completed. Try authenticating with your operating system again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6788,7 +6795,7 @@ Upstream: %3
 <context>
     <name>LauncherRestart</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="+207"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="+227"/>
         <source>Could not restart Dockpipe</source>
         <translation>Dockpipe yeniden başlatılamadı</translation>
     </message>
@@ -6858,7 +6865,7 @@ Upstream: %3
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+77"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+80"/>
         <source>Dockpipe — %1</source>
         <translation>Dockpipe — %1</translation>
     </message>
@@ -6866,7 +6873,7 @@ Upstream: %3
         <location line="+1"/>
         <location line="+274"/>
         <location line="+336"/>
-        <location line="+786"/>
+        <location line="+825"/>
         <location line="+51"/>
         <location line="+140"/>
         <location line="+6"/>
@@ -6874,24 +6881,24 @@ Upstream: %3
         <location line="+24"/>
         <location line="+297"/>
         <location line="+47"/>
-        <location line="+168"/>
-        <location line="+118"/>
+        <location line="+183"/>
+        <location line="+135"/>
         <source>Dockpipe</source>
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-2194"/>
+        <location line="-2265"/>
         <source>Review pairing request</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+110"/>
-        <location line="+560"/>
+        <location line="+555"/>
         <source>System</source>
         <translation>Sistem</translation>
     </message>
     <message>
-        <location line="-539"/>
+        <location line="-534"/>
         <source>Opening Browser…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6913,19 +6920,19 @@ Upstream: %3
     <message>
         <location line="+4"/>
         <location line="+32"/>
-        <location line="+454"/>
+        <location line="+449"/>
         <source>Packages</source>
         <translation>Paketler</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-480"/>
         <location line="+32"/>
-        <location line="+450"/>
+        <location line="+445"/>
         <source>Settings</source>
         <translation>Ayarlar</translation>
     </message>
     <message>
-        <location line="-473"/>
+        <location line="-468"/>
         <source>Navigate…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6960,7 +6967,7 @@ Upstream: %3
         <translation>Klasör aç…</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+347"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+360"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+208"/>
         <source>This computer</source>
         <translation>Bu bilgisayar</translation>
@@ -6972,12 +6979,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+23"/>
-        <location line="+1686"/>
+        <location line="+1757"/>
         <source>%1 logs</source>
         <translation>%1 günlükleri</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1747"/>
         <source>Remote workflow</source>
         <translation>Uzak iş akışı</translation>
     </message>
@@ -6997,7 +7004,7 @@ Upstream: %3
         <translation>Uzaktan erişim</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+16"/>
         <source>File</source>
         <translation>Dosya</translation>
     </message>
@@ -7018,12 +7025,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+3"/>
-        <location line="+905"/>
+        <location line="+949"/>
         <source>Quit</source>
         <translation>Çıkış</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-947"/>
         <source>View</source>
         <translation>Görünüm</translation>
     </message>
@@ -7161,7 +7168,7 @@ Bir iş akışı harici araçlara ihtiyaç duyarsa bunları resmî kaynaklardan 
         <translation>&lt;h3&gt;Dockpipe&lt;/h3&gt;&lt;p&gt;Sürüm: %1&lt;/p&gt;&lt;p&gt;Dockpipe, Dockpipe iş akışları için masaüstü kabuğu ve yerel öncelikli çalışma alanıdır.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://dockpipe.com&quot;&gt;dockpipe.com&lt;/a&gt;&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+115"/>
         <source>Restart Dockpipe</source>
         <translation>Dockpipe uygulamasını yeniden başlat</translation>
     </message>
@@ -7181,7 +7188,7 @@ Bir iş akışı harici araçlara ihtiyaç duyarsa bunları resmî kaynaklardan 
         <translation>Daha sonra</translation>
     </message>
     <message>
-        <location line="+224"/>
+        <location line="+246"/>
         <source>Workflow studio</source>
         <translation>İş akışı stüdyosu</translation>
     </message>
@@ -7212,19 +7219,19 @@ Bir iş akışı harici araçlara ihtiyaç duyarsa bunları resmî kaynaklardan 
     </message>
     <message>
         <location line="+22"/>
-        <location line="+665"/>
+        <location line="+676"/>
         <location filename="../src/shell/presentation/MainWindowSurfaces.cpp" line="+151"/>
         <source>Workflow unavailable</source>
         <translation>İş akışı kullanılamıyor</translation>
     </message>
     <message>
-        <location line="-637"/>
-        <location line="+687"/>
+        <location line="-648"/>
+        <location line="+702"/>
         <source>Could not start dockpipe (see stderr).</source>
         <translation>dockpipe başlatılamadı (stderr çıktısına bakın).</translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-612"/>
         <source>VS Code workflow</source>
         <translation>VS Code iş akışı</translation>
     </message>
@@ -7319,19 +7326,26 @@ Bir iş akışı harici araçlara ihtiyaç duyarsa bunları resmî kaynaklardan 
         <translation>Dockpipe&apos;tan desteklenmeyen istem türü: %1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+104"/>
+        <location line="+16"/>
+        <location line="+86"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+369"/>
         <source>Run target unavailable</source>
         <translation>Çalıştırma hedefi kullanılamıyor</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-101"/>
+        <source>The selected machine is no longer available in this blue/green target. Refresh machines and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+147"/>
         <source>Choose another computer or reconnect this machine before running.</source>
         <translation>Başka bir bilgisayar seçin veya çalıştırmadan önce bu makineyi yeniden bağlayın.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Clone for remote execution</source>
         <translation>Uzaktan yürütme için klonla</translation>
     </message>
@@ -7366,7 +7380,12 @@ Bir iş akışı harici araçlara ihtiyaç duyarsa bunları resmî kaynaklardan 
         <translation>Bildirim sınırına ulaşıldı. Bu çalıştırmayı Günlükler ve uzak işler bölümünde izleyin.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+51"/>
+        <source>The machine used for this run is no longer available in its blue/green target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Finding running workflows in this repository…</source>
         <translation>Bu depoda çalışan iş akışları bulunuyor…</translation>
     </message>
@@ -7459,7 +7478,7 @@ Bir iş akışı harici araçlara ihtiyaç duyarsa bunları resmî kaynaklardan 
         <translation>Kontrol paneli</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+119"/>
         <source>This app is no longer in the project catalog. Refresh Apps and try again.</source>
         <translation>Bu uygulama artık proje kataloğunda yok. Uygulamalar&apos;ı yenileyip yeniden deneyin.</translation>
     </message>
@@ -7723,7 +7742,7 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <translation>Bu çalıştırma hedefi mevcut değildir. başka bir bilgisayar seçin veya çevrelerde yeniden bağlayın.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1425"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1457"/>
         <source>Wait for the Git action to finish, or cancel it in Git before quitting.</source>
         <translation>Çıkmadan önce Git işleminin bitmesini bekleyin veya Git bölümünden iptal edin.</translation>
     </message>
@@ -7788,7 +7807,7 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <translation>İş akışı %1 konumuna klonlandı</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-281"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-292"/>
         <source>Could not load blue/green targets from the broker.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7803,7 +7822,7 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>New target</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7838,7 +7857,7 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>No machines online.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7908,7 +7927,7 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <translation>Kapsayıcı terminali · %1 · %2</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-210"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-254"/>
         <source>Remote Desktop</source>
         <translation>Uzak Masaüstü</translation>
     </message>
@@ -7927,20 +7946,20 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>Güvenilir terminal çekirdeği istemcisi başlatılamadı.</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>Terminal oturumunun temizlendiği doğrulanamadı.</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -7948,8 +7967,8 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <translation>Terminal çekirdeği bağlantısı kesildi. Bekleyen giriş yeniden gönderilmedi.</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -8275,7 +8294,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
 <context>
     <name>PackageDisplayWidget</name>
     <message>
-        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+119"/>
+        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+125"/>
         <source>Display options exceed 16 KiB, depth 8, 128 values, key 64 or string 4096 limits.</source>
         <translation>Görünüm seçenekleri 16 KiB, derinlik 8, 128 değer, 64 karakter anahtar veya 4096 karakter dize sınırlarını aşıyor.</translation>
     </message>
@@ -10080,7 +10099,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Otomatik terminal kurulumu geçersiz ana bilgisayar ortamı aldı.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1188"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1195"/>
         <source>Running</source>
         <translation>Çalışıyor</translation>
     </message>
@@ -10143,7 +10162,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
 <context>
     <name>Qualification</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="-132"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="-148"/>
         <source>Dockpipe test — %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10395,12 +10414,12 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
     </message>
     <message>
         <location line="+4"/>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Automatic</source>
         <translation>Otomatik</translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="-12"/>
         <source>Hardware only</source>
         <translation>Yalnızca donanım</translation>
     </message>
@@ -10415,7 +10434,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Video çözme</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Codec</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10445,17 +10464,27 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Masaüstü seçimi, kalite ve kare hızı bir sonraki bağlantıda uygulanır. Çözünürlük üst sınır, bit hızı ise hedef değerdir.</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+39"/>
+        <source>Install</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Install %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-3"/>
         <source>Optional codec</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Show codec tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Show tips for %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10485,7 +10514,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Seçilen bilgisayarın videosu bir kursör içermez.</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-220"/>
         <source>Current desktop</source>
         <translation>Geçerli masaüstü</translation>
     </message>
@@ -10500,7 +10529,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Masaüstü</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+81"/>
         <source>Virtual desktop uses the selected resolution. Changes apply on the next connection.</source>
         <translation>Sanal masaüstü seçilen çözünürlüğü kullanır. Değişiklikler sonraki bağlantıda uygulanır.</translation>
     </message>
@@ -10544,13 +10573,13 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
     <name>RemoteDesktopWidget</name>
     <message>
         <location filename="../src/remote/presentation/RemoteDesktopWidget.cpp" line="+190"/>
-        <location line="+355"/>
-        <location line="+446"/>
+        <location line="+359"/>
+        <location line="+444"/>
         <source>Remote Desktop</source>
         <translation>Uzak Masaüstü</translation>
     </message>
     <message>
-        <location line="-786"/>
+        <location line="-788"/>
         <source>View or control an existing desktop through its authorized native provider.</source>
         <translation>Yetkili yerel sağlayıcısı üzerinden mevcut bir masaüstünü görüntüleyin veya denetleyin.</translation>
     </message>
@@ -10581,12 +10610,12 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
     </message>
     <message>
         <location line="+2"/>
-        <location line="+646"/>
+        <location line="+650"/>
         <source>Disconnect</source>
         <translation>Bağlantıyı kes</translation>
     </message>
     <message>
-        <location line="-644"/>
+        <location line="-648"/>
         <source>Refresh</source>
         <translation>Yenile</translation>
     </message>
@@ -10643,7 +10672,12 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+7"/>
+        <source>Codec settings are unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Some settings will apply on the next connection.</source>
         <translation>Bazı ayarlar sonraki bağlantıda uygulanacak.</translation>
     </message>
@@ -10728,7 +10762,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Masaüstü keşfi başarısız oldu. Uzak erişimi kontrol edip yenileyin.</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+39"/>
         <source>The operator CLI does not provide a valid remote state directory. Update the CLI and refresh.</source>
         <translation>Operatör CLI geçerli bir uzak durum dizini sağlamıyor. CLI aracını güncelleyip yenileyin.</translation>
     </message>
@@ -10774,12 +10808,12 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Seçilen masaüstü açılıyor…</translation>
     </message>
     <message>
-        <location line="-704"/>
+        <location line="-706"/>
         <source>Disconnected locally. The native provider reports any unconfirmed remote cleanup.</source>
         <translation>Yerel bağlantı kesildi. Yerel sağlayıcı, doğrulanmamış uzak temizleme işlemlerini bildirir.</translation>
     </message>
     <message>
-        <location line="+723"/>
+        <location line="+725"/>
         <source>Closing the selected desktop…</source>
         <translation>Seçili masaüstü kapatılıyor…</translation>
     </message>
@@ -11118,12 +11152,17 @@ Eylem: %5
     </message>
     <message>
         <location line="+2"/>
-        <location line="+169"/>
+        <location line="+172"/>
         <source>Lock Dockpipe after 15 minutes of inactivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
+        <source>Lock and unlock Dockpipe once to verify operating-system authentication for this session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Also lock remote access for the CLI</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11641,12 +11680,12 @@ of inactivity</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1939"/>
+        <location line="+1940"/>
         <source>Select a machine to view its settings.</source>
         <translation>Ayarlarını görmek için bir makine seçin.</translation>
     </message>
     <message>
-        <location line="-1935"/>
+        <location line="-1936"/>
         <source>Configure this computer…</source>
         <translation>Bu bilgisayarı yapılandır…</translation>
     </message>
@@ -11768,12 +11807,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1072"/>
+        <location line="+1073"/>
         <source>Review request</source>
         <translation>İsteği incele</translation>
     </message>
     <message>
-        <location line="-1068"/>
+        <location line="-1069"/>
         <source>Check again</source>
         <translation>Yeniden denetle</translation>
     </message>
@@ -11810,12 +11849,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     <message>
         <location line="+5"/>
         <location line="+787"/>
-        <location line="+420"/>
+        <location line="+421"/>
         <source>Approve with security key</source>
         <translation>Güvenlik anahtarıyla onayla</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1207"/>
         <source>Deny request</source>
         <translation>İsteği reddet</translation>
     </message>
@@ -11830,12 +11869,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Bağlantı yönergelerine dön</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Finish on the other computer. Dockpipe starts its worker after approval so it can receive workflows.</source>
-        <translation>Diğer bilgisayardaki adımları tamamlayın. Onaydan sonra Dockpipe, iş akışlarını alabilmesi için çalışanını başlatır.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+13"/>
         <location line="+137"/>
         <source>Done</source>
         <translation>Tamam</translation>
@@ -11902,12 +11936,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Eşleştirme iste</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+19"/>
         <source>Waiting for approval. Compare the code below on the managing computer.</source>
         <translation>Onay bekleniyor. Aşağıdaki kodu yönetici bilgisayardakiyle karşılaştırın.</translation>
     </message>
@@ -11989,12 +12018,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1068"/>
+        <location line="+1069"/>
         <source>Install provider…</source>
         <translation>Sağlayıcı yükle…</translation>
     </message>
     <message>
-        <location line="-1056"/>
+        <location line="-1057"/>
         <source>Check connection</source>
         <translation>Bağlantıyı denetle</translation>
     </message>
@@ -12169,7 +12198,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation> ve </translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Couldn&apos;t check requests. Use Check for requests to retry.</source>
         <translation>İstekler denetlenemedi. Yeniden denemek için İstekleri denetle&apos;yi kullanın.</translation>
     </message>
@@ -12378,7 +12407,7 @@ This machine is no longer in the available inventory.</source>
 Bu makine artık kullanılabilir envanterde değil.</translation>
     </message>
     <message>
-        <location line="-1645"/>
+        <location line="-1646"/>
         <source>Enter a valid remote address starting with https://.</source>
         <translation>https:// ile başlayan geçerli bir uzak adres girin.</translation>
     </message>
@@ -12410,7 +12439,17 @@ Bu makine artık kullanılabilir envanterde değil.</translation>
         <translation>Erişilebilir bir güvenlik anahtarı bulunamadı. Kayıtlı anahtarınızı takıp tekrar deneyin. Anahtar zaten takılıysa cihaz izinlerini kontrol edin.</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+33"/>
+        <source>Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
+        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Already paired? Manage access</source>
         <translation>Şimdiden yapıştırılmış mı? erişim yönetimi</translation>
     </message>
@@ -12651,7 +12690,7 @@ Bu makine artık kullanılabilir envanterde değil.</translation>
         <translation>Broker kayıtları aktif.</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+167"/>
         <source>This request is no longer pending.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13008,7 +13047,7 @@ Configured address: %2</source>
         <translation>Ayrıntıları kapat</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+159"/>
         <source> Graph limited to 1,024 objects and 4,096 links; the full inventory remains in Details &amp; actions.</source>
         <translation> Grafik 1.024 nesne ve 4.096 bağlantıyla sınırlıdır; envanterin tamamı Ayrıntılar ve işlemler bölümünde kalır.</translation>
     </message>

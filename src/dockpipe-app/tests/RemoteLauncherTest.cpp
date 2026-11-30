@@ -773,9 +773,10 @@ exec "$@"
             dialog->accept();
         });
         QMetaObject::invokeMethod(&window, "onOpenSettings", Qt::DirectConnection);
-        if (navigation->item(0)->isHidden() == visible
-            || LauncherSettings::current().defaultDashboardVisible != visible
-            || defaultDashboard->snapshot().id != DashboardStore::defaultDashboardId())
+        if (!waitUntil([&] {
+                return navigation->item(0)->isHidden() != visible
+                    && LauncherSettings::current().defaultDashboardVisible == visible;
+            }) || defaultDashboard->snapshot().id != DashboardStore::defaultDashboardId())
             return 235;
     }
     auto *workspacePages = window.findChild<QStackedWidget *>("workspacePages");
@@ -2876,17 +2877,37 @@ exec "$@"
         }
         return nullptr;
     };
+    QMetaObject::invokeMethod(&window, "onOpenSettings", Qt::DirectConnection);
+    const QPointer<SettingsDialog> draft = qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
+    if (!draft)
+        return 637;
+    auto *dashboardVisible = draft->findChild<QCheckBox *>("settingsDefaultDashboardVisible");
+    if (!dashboardVisible)
+        return 638;
+    const bool savedDashboardVisible = dashboardVisible->isChecked();
+    dashboardVisible->setChecked(!savedDashboardVisible);
+
     lockLauncher->trigger();
     auto *lockScreen = visibleLockScreen();
     if (!lockScreen || window.isVisible() || QFile::exists(remoteLockMarker))
         return 632;
     auto *unlockApp = lockScreen->findChild<QPushButton *>("unlockLauncher");
-    if (!unlockApp)
+    if (!unlockApp || !draft || draft->isVisible())
         return 633;
+    auto *quit = lockScreen->findChild<QPushButton *>("quitLockedLauncher");
+    if (!quit)
+        return 639;
+    quit->click();
+    if (!visibleLockScreen() || !draft)
+        return 640;
+
     unlockApp->click();
     if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }) ||
         !QFile::exists(directory.filePath("unlock-app-called")) || QFile::exists(remoteLockMarker))
         return 634;
+    if (!draft || !draft->isVisible() || dashboardVisible->isChecked() == savedDashboardVisible)
+        return 641;
+    draft->reject();
 
     QSettings().setValue("security/lockRemoteWithLauncher", true);
     lockLauncher->trigger();

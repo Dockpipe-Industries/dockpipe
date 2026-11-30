@@ -212,7 +212,10 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
         m_views->setCurrentIndex(index);
         if (m_views->currentWidget() == m_canvas && !m_selectedPath.isEmpty()) {
             const QSignalBlocker block(m_canvas);
-            m_canvas->focusResource(m_selectedPath);
+            if (m_selectedPath.startsWith(accessGroupPrefix))
+                m_canvas->focusAccessGroup(m_selectedPath.sliced(accessGroupPrefix.size()));
+            else
+                m_canvas->focusResource(m_selectedPath);
         }
     });
     connect(m_list, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
@@ -225,7 +228,6 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     connect(m_canvas, &ResourceCanvas::resourceSelected, this, &EnvironmentsPage::selectDefinition);
     connect(m_canvas, &ResourceCanvas::accessGroupSelected, this, [this](const QString &name) {
         selectDefinition(accessGroupPrefix + name);
-        m_canvas->showDetails();
     });
     connect(m_addButton, &QPushButton::clicked, this, &EnvironmentsPage::addEnvironment);
     connect(m_refreshButton, &QPushButton::clicked, this, &EnvironmentsPage::refresh);
@@ -301,8 +303,12 @@ void EnvironmentsPage::updateInventoryLayout(bool compact)
     m_list->setColumnHidden(1, compact);
     m_list->setColumnHidden(2, compact);
     m_list->header()->setSectionResizeMode(3, compact ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
-    for (int index = 0; index < m_list->topLevelItemCount(); ++index)
-        m_list->topLevelItem(index)->setSizeHint(0, QSize(0, compact ? touchTarget : 46));
+    for (int index = 0; index < m_list->topLevelItemCount(); ++index) {
+        auto *item = m_list->topLevelItem(index);
+        item->setSizeHint(0, QSize(0, compact ? touchTarget : 46));
+        if (item->data(0, Qt::UserRole).toString().startsWith(accessGroupPrefix))
+            item->setText(3, compact ? tr("Access group") : QString());
+    }
     m_canvasActions->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     for (const auto &buttons : {m_edit, m_editAccessMatrix, m_apply, m_resourceControls}) {
         for (auto *button : buttons)
@@ -1301,7 +1307,7 @@ void EnvironmentsPage::openAccessMatrix(const QString &path, const QString &dige
         runAccessPolicyCommand(arguments,
             [this, dialog = QPointer<AccessMatrixDialog>(dialog), pending, path, digest, personal, newFile, workdir]
             (const QByteArray &result, const QString &error) {
-            if (!dialog || !dialog->isVisible())
+            if (!dialog)
                 return;
             if (!error.isEmpty() || result.isEmpty() || result.size() > 65536) {
                 dialog->setSaving(false, error.isEmpty() ? tr("The validated access matrix could not be saved.") : error);
@@ -1489,7 +1495,8 @@ void EnvironmentsPage::renderDefinitions()
             continue;
 
         listedGroups.insert(group);
-        auto *item = new QTreeWidgetItem(m_list, {group, tr("Access group"), tr("Remote")});
+        auto *item = new QTreeWidgetItem(m_list, {group, tr("Access group"), tr("Remote"),
+            m_compact ? tr("Access group") : QString()});
         item->setData(0, Qt::UserRole, accessGroupPrefix + group);
         item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
     }
