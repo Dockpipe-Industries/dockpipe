@@ -299,6 +299,9 @@ void PipeLangLanguageClient::flushDocuments()
             notify(QStringLiteral("textDocument/didChange"), {{"textDocument", document},
                 {"contentChanges", QJsonArray{QJsonObject{{"text", it->text}}}}});
         }
+        if (!isReady())
+            return;
+
         it->opened = true;
         it->dirty = false;
     }
@@ -318,6 +321,9 @@ void PipeLangLanguageClient::hover(const QString &path, int line, int character)
     if (!isReady() || !m_documents.contains(path) || line < 0 || character < 0)
         return;
     flushDocuments();
+    if (!isReady())
+        return;
+
     m_hoverPath = path;
     m_hoverVersion = m_documents.value(path).version;
     m_hoverId = request(QStringLiteral("textDocument/hover"), {
@@ -429,6 +435,9 @@ void PipeLangLanguageClient::handle(const QJsonObject &message)
         m_state = State::Ready;
         notify(QStringLiteral("initialized"));
         flushDocuments();
+        if (!isReady())
+            return;
+
         emit statusChanged(tr("PipeLang compiler diagnostics and hover connected."));
         emit problemChanged({});
         emit ready();

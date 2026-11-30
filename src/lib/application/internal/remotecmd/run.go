@@ -401,7 +401,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 					return errors.New("pairing grants can only be supplied when approving a pairing")
 				}
 				var grants []contract.PairingGrant
-				if len(*pairingGrants) > 32<<10 || remoteio.Decode([]byte(*pairingGrants), &grants) != nil {
+				if len(*pairingGrants) > contract.MaxPairingGrantsBody || remoteio.Decode([]byte(*pairingGrants), &grants) != nil {
 					return errors.New("invalid pairing permission selection")
 				}
 				return approveWithHardwareKeyAndGrants(ctx, root, *code, grants)

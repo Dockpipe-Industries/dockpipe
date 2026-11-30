@@ -377,7 +377,8 @@ dockpipe remote backup-restore --input ./dockpipe-broker.dpbak \
 
 Restore prepares the directory for review. Start the broker with that state
 only after reconfiguring the host's service and public HTTPS edge. Active
-sign-ins and pending pairing requests must be started again.
+sign-ins and pending pairing requests must be started again. Archives with job
+IDs that differ only in letter case require a case-sensitive restore directory.
 
 
 ### Host authorization and user permissions
@@ -529,7 +530,9 @@ The setup script verifies and disables the scheduled task associated with the
 specified state before starting the service. The service reads its private
 pairing under the selected account and must acquire the state lock before
 reporting Running. If setup fails, it removes the candidate registration
-before restoring a previously enabled task.
+before restoring a previously enabled task. If setup is interrupted, rerun it
+with the same state directory and account. The installer checks its local
+setup record against the service and scheduled task before resuming.
 
 For a paired computer using the boot service, `dockpipe remote info` reports
 `worker.service.manager` as `windows-service` and shows the local service

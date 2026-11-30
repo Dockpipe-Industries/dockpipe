@@ -4,6 +4,7 @@ package browserrender
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"time"
 	"unsafe"
 
+	"golang.org/x/net/bpf"
 	"golang.org/x/sys/unix"
 )
 
@@ -93,6 +95,39 @@ func TestChromiumEgressBridgeUsesAuthorizedDial(t *testing.T) {
 	received = make([]byte, len(confirmation))
 	if _, err := io.ReadFull(client, received); err != nil || string(received) != string(confirmation) {
 		t.Fatalf("read %q across Chromium egress bridge: %v", received, err)
+	}
+}
+
+func TestChromiumSocketFilterExplicitlyDeniesIOUring(t *testing.T) {
+	var raw []bpf.RawInstruction
+	for _, instruction := range rendererSocketFilter() {
+		raw = append(raw, bpf.RawInstruction{
+			Op: instruction.Code, Jt: instruction.Jt, Jf: instruction.Jf, K: instruction.K,
+		})
+	}
+	instructions, decoded := bpf.Disassemble(raw)
+	if !decoded {
+		t.Fatal("the socket filter could not be decoded")
+	}
+	vm, err := bpf.NewVM(instructions)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Evaluate the deployed filter itself when the host already denies io_uring.
+	// The Go cBPF VM interprets word loads in network byte order.
+	var data [64]byte
+	auditArch := uint32(unix.AUDIT_ARCH_X86_64)
+	if runtime.GOARCH == "arm64" {
+		auditArch = unix.AUDIT_ARCH_AARCH64
+	}
+	binary.BigEndian.PutUint32(data[4:], auditArch)
+	binary.BigEndian.PutUint32(data[:4], unix.SYS_IO_URING_SETUP)
+
+	result, err := vm.Run(data[:])
+	want := uint32(unix.SECCOMP_RET_ERRNO) | uint32(unix.EPERM)
+	if err != nil || uint32(result) != want {
+		t.Fatalf("io_uring setup returned %#x, want %#x: %v", result, want, err)
 	}
 }
 

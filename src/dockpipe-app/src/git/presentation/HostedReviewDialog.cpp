@@ -3,11 +3,12 @@
 
 #include "DockpipeChoices.h"
 #include "RemoteCommand.h"
+#include "ResponsiveDialog.h"
 
 #include <QComboBox>
 #include <QDesktopServices>
-#include <QDialog>
-#include <QHBoxLayout>
+#include <QGridLayout>
+#include <QJsonDocument>
 #include <QJsonArray>
 #include <QLabel>
 #include <QPointer>
@@ -40,14 +41,14 @@ protected:
 
 void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
 {
-    QDialog dialog(parent);
+    dockpipe::ui::ResponsiveDialog dialog(parent);
     dialog.setObjectName(QStringLiteral("hostedReviewDialog"));
     dialog.setWindowTitle(QObject::tr("GitHub pull request"));
-    dialog.resize(1080, 720);
     auto *layout = new QVBoxLayout(&dialog);
 
-    auto *repository = new QComboBox;
+    auto *repository = new QComboBox(&dialog);
     repository->setAccessibleName(QObject::tr("GitHub repository"));
+    repository->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     for (const auto &value : repositories) {
         const auto remote = value.toObject();
         if (remote.value("provider").toString() != QStringLiteral("github"))
@@ -56,25 +57,21 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
         const auto address = remote.value("web_url").toString();
         repository->addItem(QStringLiteral("%1 · %2").arg(remote.value("remote").toString(), QUrl(address).path().mid(1)), address);
     }
-    auto *number = new QSpinBox;
+    auto *number = new QSpinBox(&dialog);
     number->setRange(1, 2147483647);
     number->setAccessibleName(QObject::tr("Pull request number"));
-    auto *controls = new QHBoxLayout;
-    auto *open = new QPushButton(QObject::tr("Open pull request"));
-    controls->addWidget(repository, 1);
-    controls->addWidget(number);
-    controls->addWidget(open);
+    auto *controls = new QGridLayout;
+    auto *open = new QPushButton(QObject::tr("Open pull request"), &dialog);
     const auto clientID = qEnvironmentVariable("DOCKPIPE_GITHUB_APP_CLIENT_ID");
-    auto *connectGitHub = new QPushButton(QObject::tr("Sign in and open"));
+    auto *connectGitHub = new QPushButton(QObject::tr("Sign in and open"), &dialog);
     connectGitHub->setVisible(!clientID.isEmpty());
-    controls->addWidget(connectGitHub);
     layout->addLayout(controls);
 
-    auto *message = new QLabel;
+    auto *message = new QLabel(&dialog);
     message->setTextFormat(Qt::PlainText);
     message->setWordWrap(true);
     layout->addWidget(message);
-    auto *verify = new QPushButton(QObject::tr("Open GitHub to enter the code"));
+    auto *verify = new QPushButton(QObject::tr("Open GitHub to enter the code"), &dialog);
     verify->hide();
     layout->addWidget(verify);
     QObject::connect(verify, &QPushButton::clicked, &dialog, [] {
@@ -97,7 +94,26 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
         if (request.isUserInitiated() && url.scheme() == QStringLiteral("https") && url.userInfo().isEmpty())
             QDesktopServices::openUrl(url);
     });
+    view->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     layout->addWidget(view, 1);
+    dialog.setResponsiveLayout(QSize(1080, 720), [=](bool compact) {
+        for (auto *control : {static_cast<QWidget *>(repository), static_cast<QWidget *>(number),
+                              static_cast<QWidget *>(open), static_cast<QWidget *>(connectGitHub)}) {
+            controls->removeWidget(control);
+            control->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+        }
+        verify->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+        controls->setColumnStretch(0, 1);
+        controls->addWidget(repository, 0, 0);
+        controls->addWidget(number, 0, 1);
+        if (compact) {
+            controls->addWidget(open, 1, 0, 1, 2);
+            controls->addWidget(connectGitHub, 2, 0, 1, 2);
+        } else {
+            controls->addWidget(open, 0, 2);
+            controls->addWidget(connectGitHub, 0, 3);
+        }
+    });
 
     const auto html = document();
     QString selectionError;
@@ -142,8 +158,7 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
         reviewOutput.clear();
         verify->hide();
         setControlsEnabled(false);
-        if (view->isVisible())
-            view->setEnabled(false);
+        view->hide();
         message->setText(signIn ? QObject::tr("Starting GitHub sign-in…")
                                 : QObject::tr("Loading pull request…"));
         QStringList arguments{QStringLiteral("git"),
@@ -155,16 +170,15 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
             verify->hide();
             const auto review = QJsonDocument::fromJson(reviewOutput).object();
             if (!ok || !review.value("pull_request").isObject()) {
-                view->setEnabled(true);
                 setControlsEnabled(true);
                 message->setText(failure.trimmed().isEmpty() ? QObject::tr("Could not load the pull request.") : failure.trimmed());
                 return;
             }
 
             const auto finishRendering = [view, message, setControlsEnabled](bool rendered) {
-                view->setEnabled(true);
                 setControlsEnabled(true);
                 if (rendered) {
+                    view->show();
                     message->clear();
                 } else {
                     view->hide();
@@ -187,7 +201,6 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
                 });
             }, Qt::SingleShotConnection);
             message->setText(QObject::tr("Opening review…"));
-            view->show();
             view->setHtml(html);
         }, signIn ? 930000 : 30000);
     };

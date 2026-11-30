@@ -2,11 +2,14 @@
 
 #include <QApplication>
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QScrollArea>
+#include <QScrollBar>
 
 int main(int argc, char **argv)
 {
@@ -30,6 +33,26 @@ int main(int argc, char **argv)
     const auto *details = dialog.findChild<QPlainTextEdit *>();
     if (!details || !details->isReadOnly() || details->toPlainText() != "<b>literal fingerprint</b>")
         return 7;
+    auto *scroller = dialog.findChild<QScrollArea *>();
+    auto *buttons = dialog.findChild<QDialogButtonBox *>();
+    if (!scroller || !buttons)
+        return 8;
+
+    dialog.show();
+    for (int width : {320, 390}) {
+        dialog.resize(width, 235);
+        QApplication::processEvents();
+        const auto *cancel = buttons->button(QDialogButtonBox::Cancel);
+        const auto bounds = [&, width](const QWidget *widget) {
+            return dialog.rect().contains(QRect(widget->mapTo(&dialog, QPoint()), widget->size()))
+                && widget->isVisible() && dialog.width() == width;
+        };
+        if (dialog.height() != 235 || !bounds(confirm) || !bounds(cancel)
+            || scroller->verticalScrollBar()->maximum() <= 0) {
+            return 9;
+        }
+    }
+
     int responses = 0;
     bool correctResponse = false;
     QObject::connect(&dialog, &HardwareKeyDialog::responseReady, &dialog,

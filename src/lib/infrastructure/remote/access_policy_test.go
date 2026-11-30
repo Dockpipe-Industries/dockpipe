@@ -173,16 +173,27 @@ access:
 	partial.Rules[0].Grants = slices.DeleteFunc(slices.Clone(policy.Rules[0].Grants), func(grant contract.AccessGrant) bool {
 		return grant.Feature == "browser.connect"
 	})
-	apply(partial)
-	apply(policy)
+	var ticket contract.NetworkTicket
+	web := contract.NetworkConnect{Schema: contract.NetworkVersion, Target: catalog.Target, Address: "example.test:443"}
+	if err := client.Call(ctx, "/v1/network-connect", web, &ticket); err != nil {
+		t.Fatal(err)
+	}
 	broker.mutex.Lock()
-	for _, stream := range broker.networkState().streams {
-		if broker.networkValid(stream) {
-			broker.mutex.Unlock()
-			t.Fatal("regrant revived a revoked browser lease")
+	stream := broker.networkState().streams[ticket.ID]
+	broker.mutex.Unlock()
+	checkLease := func(want bool) {
+		t.Helper()
+		broker.mutex.Lock()
+		defer broker.mutex.Unlock()
+		if stream == nil || broker.networkValid(stream) != want {
+			t.Fatalf("browser lease %s: expected valid=%t", ticket.ID, want)
 		}
 	}
-	broker.mutex.Unlock()
+	checkLease(true)
+	apply(partial)
+	checkLease(false)
+	apply(policy)
+	checkLease(false)
 	if err := client.Call(ctx, ScopedStatusPath, struct{}{}, nil); err != nil {
 		t.Fatalf("one grant change signed out the entire client: %v", err)
 	}
@@ -353,5 +364,39 @@ access:
 	}
 	if err := owner.Call(ctx, "/v1/job", map[string]string{"id": allowed.ID}, &job); err != nil || job.Status != "failure" {
 		t.Fatalf("revoked job did not record refusal: %+v, %v", job, err)
+	}
+}
+
+func TestAccessPolicyPreviewAcceptsFullRuleCount(t *testing.T) {
+	_, broker, owner, _ := testBroker(t)
+	enroll := func(name string) contract.ConnectionMember {
+		identity := remoteidentityMustNew(t)
+		broker.state.Nodes[name] = Enrollment{TokenHash: Hash(name), MachineKey: identity.PublicKey}
+		return contract.ConnectionMember{Node: name, Fingerprint: remoteidentity.Fingerprint(identity.PublicKey)}
+	}
+	source, destination := enroll("source"), enroll("destination")
+	bundles := make([]string, 32)
+	for index := range bundles {
+		bundles[index] = Hash(fmt.Sprint(index))
+	}
+	policy := contract.AccessPolicy{Name: "network"}
+	for index := range contract.MaxAccessRules {
+		client := remoteidentityMustNew(t)
+		policy.Rules = append(policy.Rules, contract.AccessRule{
+			Source: source, Destination: destination, ClientKey: client.PublicKey, ClientTokenHash: Hash(fmt.Sprintf("client-%d", index)),
+			Grants: []contract.AccessGrant{{Feature: "workflows.run", Bundles: bundles}},
+		})
+	}
+	broker.state.AccessPolicy = &policy
+	var preview struct {
+		Previous *contract.AccessPolicy `json:"previous"`
+		Policy   contract.AccessPolicy  `json:"policy"`
+		Digest   string                 `json:"digest"`
+	}
+	if err := owner.Call(t.Context(), "/v1/access-policy-preview", accessPolicyChange{Policy: policy}, &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Previous == nil || len(preview.Previous.Rules) != len(policy.Rules) || len(preview.Policy.Rules) != len(policy.Rules) {
+		t.Fatal("incomplete policy preview")
 	}
 }

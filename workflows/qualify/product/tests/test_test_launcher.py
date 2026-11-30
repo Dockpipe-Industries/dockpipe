@@ -24,7 +24,15 @@ import signal
 import sys
 
 assert sys.argv[1] == "--allow-second-instance"
-Path(sys.argv[2]).write_text(os.environ["DOCKPIPE_TEST_WINDOW_LABEL"])
+assert os.environ["DOCKPIPE_TEST_SUPERVISED_RESTART"] == "1"
+observation = Path(sys.argv[2])
+label = os.environ["DOCKPIPE_TEST_WINDOW_LABEL"]
+if label == "original" and not observation.with_suffix(".restart").exists():
+    observation.with_suffix(".restart").touch()
+    sys.exit(75)
+temporary = observation.with_suffix(".tmp")
+temporary.write_text(label)
+temporary.replace(observation)
 signal.pause()
 """)
             child.chmod(0o700)
@@ -43,6 +51,7 @@ signal.pause()
                 return parent
 
             original = start("primary", "original")
+            self.assertTrue((root / "original.restart").exists())
             unrelated = start("other", "unrelated")
             replacement = start("primary", "replacement")
 

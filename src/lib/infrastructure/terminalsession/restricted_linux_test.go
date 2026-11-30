@@ -18,6 +18,9 @@ func restrictedFixture(t *testing.T) RestrictedProfile {
 	t.Helper()
 	busybox, err := os.Open("/usr/bin/busybox")
 	if err != nil {
+		if os.Getenv("DOCKPIPE_REQUIRE_TERMINAL_ISOLATION") == "1" {
+			t.Fatalf("required BusyBox fixture is unavailable: %v", err)
+		}
 		t.Skip("requires a statically linked BusyBox shell fixture")
 	}
 	defer busybox.Close()

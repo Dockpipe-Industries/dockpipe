@@ -111,6 +111,29 @@ private slots:
         qunsetenv("DOCKPIPE_LSP_FIXTURE_MODE");
     }
 
+    void initializationOutputFailureStaysVisible()
+    {
+        if (node().isEmpty() || compiler().isEmpty())
+            QSKIP("Select DOCKPIPE_TEST_NODE and PIPELANG_MODELC for process tests.");
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        PipeLangLanguageClient client;
+        QSignalSpy ready(&client, &PipeLangLanguageClient::ready);
+        QSignalSpy problems(&client, &PipeLangLanguageClient::problemChanged);
+
+        // JSON escaping expands each control character to six bytes, exceeding
+        // the queued-write budget while staying within the document byte limit.
+        const QString content(1024 * 1024, QChar(1));
+        for (int index = 0; index < 7; ++index)
+            client.setDocument(root.filePath(QStringLiteral("File%1.pipe").arg(index)), content);
+
+        QVERIFY(client.start(fixture(root.path())));
+        QTRY_VERIFY_WITH_TIMEOUT(!problems.isEmpty(), 5000);
+        QVERIFY(problems.last()[0].toString().contains("output limit exceeded"));
+        QVERIFY(ready.isEmpty());
+        QVERIFY(!client.isReady());
+    }
+
     void malformedAndDeadServer()
     {
         if (node().isEmpty() || compiler().isEmpty())

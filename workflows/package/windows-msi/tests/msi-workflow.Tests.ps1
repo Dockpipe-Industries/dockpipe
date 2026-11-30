@@ -562,7 +562,7 @@ function Test-BootWorkerSmokeRejectsUnenrolledService {
 }
 
 function Test-BootWorkerRegistration {
-    param([ValidateSet('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure')][string]$Scenario)
+    param([ValidateSet('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure')][string]$Scenario)
 
     $script = Join-Path $repoRoot "workflows/package/windows-msi/assets/scripts/Register-BootWorker.ps1"
     $tokens = $null
@@ -634,7 +634,7 @@ function Test-BootWorkerRegistration {
             $logonError = [ComponentModel.Win32Exception]::new(1069)
             throw [InvalidOperationException]::new('fixture SCM wrapper', $logonError)
         }
-        if ($Scenario -notin @('success', 'readback failure')) {
+        if ($Scenario -notin @('success', 'readback failure', 'interrupted')) {
             throw 'fixture startup failure'
         }
         $service.Status = 'Running'
@@ -666,7 +666,33 @@ function Test-BootWorkerRegistration {
         return @{ ReturnValue = $(if ($Scenario -eq 'rollback failure') { 5 } else { 0 }) }
     }
 
-    if ($Scenario -eq 'success') {
+    function Remove-ItemProperty {
+        param($LiteralPath, $Name)
+        Assert-Equal $LiteralPath 'fixture-journal' 'Clear the same setup journal'
+        Assert-Equal $Name 'PendingSetup' 'Clear only the completed setting'
+        $commands.Add('clear journal')
+    }
+
+    if ($Scenario -in @('interrupted', 'interrupted failure')) {
+        $task.Enabled = $false
+        $task.Running = $false
+        $pending = @{ task_enabled = $true; task_running = $true }
+        $existing = @{ State = 'Stopped'; StartMode = 'Disabled' }
+        $arguments = @{
+            Command = $expectedCommand; Account = $credential; LegacyTask = $task
+            PendingSetup = $pending; ExistingService = $existing; Journal = 'fixture-journal'
+        }
+
+        if ($Scenario -eq 'interrupted') {
+            & $register @arguments
+            Assert-Equal ($commands -join ',') 'startup Manual,start service,startup Automatic,clear journal' 'Resume the existing matching service'
+            Assert-Equal $task.Enabled $false 'Keep the scheduled worker retired'
+        } else {
+            Assert-FailsWith -Action { & $register @arguments } -Message 'fixture startup failure'
+            Assert-Equal ($commands -join ',') 'startup Manual,start service,startup Disabled,delete service,restart task,clear journal' 'Restore the original task state after resumed failure'
+            Assert-Equal $task.Running $true 'Recover the pre-interruption worker state'
+        }
+    } elseif ($Scenario -eq 'success') {
         & $register -Command $expectedCommand -Account $credential -LegacyTask $task
         Assert-Equal ($commands -join ',') 'register,stop task,start service,startup Automatic' 'Boot service handoff order'
         Assert-Equal $task.Enabled $false 'Retire the scheduled worker'
@@ -808,7 +834,7 @@ try {
     Test-DesktopInputServiceAuthoring
     Test-BootWorkerAuthoring
     Test-BootWorkerSmokeRejectsUnenrolledService -Fixture (Join-Path $testRoot "boot worker smoke")
-    foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure')) {
+    foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure')) {
         Test-BootWorkerRegistration -Scenario $scenario
     }
     foreach ($scenario in @('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')) {

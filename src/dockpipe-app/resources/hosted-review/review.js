@@ -237,6 +237,9 @@ function setupChanges(review, files, threads, providerName) {
       changes.classList.remove("file-open");
       button.focus({ preventScroll: true });
       window.scrollTo(0, fileListScroll);
+      const bounds = button.getBoundingClientRect();
+      if (bounds.top < 0 || bounds.bottom > window.innerHeight)
+        button.scrollIntoView({ block: "nearest" });
     });
     const heading = element("h2", file.filename);
     heading.tabIndex = -1;
@@ -323,8 +326,31 @@ function setupChanges(review, files, threads, providerName) {
     buttons.push(button);
     fileList.append(button);
   }
-  if (files.length) showFile(files[0], buttons[0], false);
-  else diff.append(element("p", "No changed files were returned."));
+  if (files.length) {
+    showFile(files[0], buttons[0], false);
+  } else {
+    fileList.append(element("p", "No changed files were returned.", "metadata"));
+  }
+
+  const changedPaths = new Set();
+  for (const file of files) {
+    changedPaths.add(file.filename);
+    if (file.previous_filename) changedPaths.add(file.previous_filename);
+  }
+  const otherThreads = roots.filter(comment => !changedPaths.has(comment.path));
+  if (otherThreads.length) {
+    const other = element("section", undefined, "activity-links");
+    other.append(element("h2", "Review threads on other files"));
+    for (const comment of otherThreads) {
+      const line = comment.original_line || comment.line;
+      const location = comment.path || "File unavailable";
+      const caption = line
+        ? `${location}:${line} · ${authorName(comment.user)}`
+        : `${location} · ${authorName(comment.user)}`;
+      other.append(threadCard(comment, replies, caption));
+    }
+    fileList.append(other);
+  }
 }
 
 function showReview(review, files, comments, threads, providerName) {

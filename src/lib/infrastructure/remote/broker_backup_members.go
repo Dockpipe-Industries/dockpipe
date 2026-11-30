@@ -180,10 +180,12 @@ func validateBrokerBackupMembers(members []brokerBackupMember) error {
 	// Validate the agreement of the durable authority and operator credential
 	// without a broker startup, which would mutate the restored snapshot.
 	var state struct {
-		Schema       string          `json:"schema"`
-		AdminHash    string          `json:"admin_hash"`
-		Pairings     json.RawMessage `json:"pairings"`
-		PairingUntil time.Time       `json:"pairing_until"`
+		Nodes        map[string]Enrollment   `json:"nodes"`
+		Jobs         map[string]contract.Job `json:"jobs"`
+		Schema       string                  `json:"schema"`
+		AdminHash    string                  `json:"admin_hash"`
+		Pairings     json.RawMessage         `json:"pairings"`
+		PairingUntil time.Time               `json:"pairing_until"`
 	}
 	var config struct {
 		Schema   string `json:"schema"`
@@ -191,7 +193,7 @@ func validateBrokerBackupMembers(members []brokerBackupMember) error {
 		Listen   string `json:"listen"`
 		Token    string `json:"token"`
 	}
-	if json.Unmarshal(broker, &state) != nil || state.Schema != contract.Version ||
+	if json.Unmarshal(broker, &state) != nil || state.Schema != contract.Version || state.Nodes == nil || state.Jobs == nil || len(state.Nodes) > 64 || len(state.Jobs) > contract.MaxJobs ||
 		Decode(operator, &config) != nil || config.Schema != contract.Version ||
 		contract.Endpoint(config.Endpoint) != nil || config.Listen == "" ||
 		!validMachineNonce(config.Token) || !matches(config.Token, state.AdminHash) {

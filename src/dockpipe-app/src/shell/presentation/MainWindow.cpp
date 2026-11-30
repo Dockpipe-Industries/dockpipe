@@ -96,8 +96,9 @@
 #include <QRegularExpression>
 #include <QtConcurrent>
 
-#include <functional>
 #include <algorithm>
+#include <functional>
+#include <utility>
 
 namespace {
 
@@ -345,6 +346,8 @@ public:
     void reject() override {}
 };
 
+} // namespace
+
 class LauncherLock final : public QObject {
     Q_DECLARE_TR_FUNCTIONS(LauncherLock)
 
@@ -370,7 +373,7 @@ public:
         quit->setStyleSheet(touchStyle);
         layout->addWidget(unlock);
         layout->addWidget(quit);
-        connect(quit, &QPushButton::clicked, qApp, &QApplication::quit);
+        connect(quit, &QPushButton::clicked, this, &LauncherLock::quit);
         connect(unlock, &QPushButton::clicked, this, [this] { unlockLauncher(); });
         connect(&m_command, &RemoteCommand::busyChanged, unlock, [unlock](bool busy) {
             unlock->setEnabled(!busy);
@@ -383,8 +386,9 @@ public:
                 lock();
         });
         qApp->installEventFilter(this);
-        if (QSettings().value("security/launcherLocked", false).toBool())
-            QTimer::singleShot(0, this, [this] { lock(); });
+        m_locked = QSettings().value("security/launcherLocked", false).toBool();
+        if (m_locked)
+            QTimer::singleShot(0, this, &LauncherLock::lock);
         else
             m_idle.start();
     }
@@ -394,6 +398,7 @@ public:
         if (m_dialog.isVisible())
             return;
 
+        m_locked = true;
         m_idle.stop();
         QSettings().setValue("security/launcherLocked", true);
         m_feedback->clear();
@@ -402,10 +407,12 @@ public:
             m_dialog.resize(QSize(420, 210).boundedTo(owner->size()));
 
         for (auto *window : QApplication::topLevelWidgets()) {
-            if (window != &m_dialog && window->isVisible() && window->windowType() != Qt::ToolTip) {
-                m_hidden.append(window);
-                window->hide();
-            }
+            if (window == &m_dialog || !window->isVisible())
+                continue;
+
+            if (window->windowType() != Qt::Popup && window->windowType() != Qt::ToolTip)
+                rememberWindow(window);
+            window->hide();
         }
         m_dialog.show();
         m_dialog.raise();
@@ -418,10 +425,47 @@ public:
         }
     }
 
+    bool isLocked() const { return m_locked; }
+
+    void showFor(QWidget *window)
+    {
+        rememberWindow(window);
+        if (!m_dialog.isVisible())
+            lock();
+        m_dialog.raise();
+        m_dialog.activateWindow();
+    }
+
+    void setTrayMenu(QMenu *menu) { m_trayMenu = menu; }
+
+    void quit()
+    {
+        m_dialog.hide();
+        QCoreApplication::exit(0);
+    }
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (!m_dialog.isVisible() && (event->type() == QEvent::KeyPress ||
+        if (m_locked && event->type() == QEvent::Show) {
+            auto *window = qobject_cast<QWidget *>(watched);
+            if (window && window->isWindow() && window != &m_dialog && window != m_trayMenu.data()) {
+                // QWidget maps its native surface after the Show event. Suppress
+                // that mapping, then hide once any modal exec loop has started.
+                const bool wasOffscreen = window->testAttribute(Qt::WA_DontShowOnScreen);
+                window->setAttribute(Qt::WA_DontShowOnScreen);
+                const QPointer<QWidget> guard(window);
+                QTimer::singleShot(0, this, [guard, wasOffscreen] {
+                    if (guard) {
+                        guard->hide();
+                        if (guard)
+                            guard->setAttribute(Qt::WA_DontShowOnScreen, wasOffscreen);
+                    }
+                });
+                return true;
+            }
+        }
+        if (!m_locked && (event->type() == QEvent::KeyPress ||
             event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Wheel ||
             event->type() == QEvent::TouchBegin)) {
             m_idle.start();
@@ -430,6 +474,12 @@ protected:
     }
 
 private:
+    void rememberWindow(QWidget *window)
+    {
+        if (!m_hidden.contains(window))
+            m_hidden.append(window);
+    }
+
     void run(const QString &command, RemoteCommand::Completion done)
     {
         QString error;
@@ -449,12 +499,13 @@ private:
                 return;
             }
             QSettings().setValue("security/launcherLocked", false);
+            m_locked = false;
             m_dialog.hide();
-            for (const auto &window : std::as_const(m_hidden)) {
+            const auto windows = std::exchange(m_hidden, {});
+            for (const auto &window : windows) {
                 if (window)
                     window->show();
             }
-            m_hidden.clear();
             m_idle.start();
         });
     }
@@ -462,11 +513,52 @@ private:
     LauncherLockDialog m_dialog;
     QLabel *m_feedback = nullptr;
     QList<QPointer<QWidget>> m_hidden;
+    QPointer<QMenu> m_trayMenu;
     QTimer m_idle;
     RemoteCommand m_command;
+    bool m_locked = false;
 };
 
-} // namespace
+bool MainWindow::showLockScreenIfLocked()
+{
+    if (!m_launcherLock || !m_launcherLock->isLocked())
+        return false;
+
+    m_launcherLock->showFor(this);
+    return true;
+}
+
+void MainWindow::setVisible(bool visible)
+{
+    if (!visible || !showLockScreenIfLocked())
+        QMainWindow::setVisible(visible);
+}
+
+void MainWindow::restoreLauncherWindow()
+{
+    if (showLockScreenIfLocked())
+        return;
+
+    if (isMinimized())
+        showNormal();
+    else
+        show();
+    raise();
+    activateWindow();
+}
+
+void MainWindow::quitLauncher()
+{
+    if (m_launcherLock && m_launcherLock->isLocked()) {
+        m_launcherLock->quit();
+        return;
+    }
+
+    confirmQuitAsync([](bool accepted) {
+        if (accepted)
+            qApp->quit();
+    });
+}
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
 {
@@ -1015,9 +1107,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         selectPage(browserPageIndex);
         m_stack->setCurrentWidget(m_browserWidget);
         m_browserWidget->navigate(url);
-        show();
-        raise();
-        activateWindow();
+        restoreLauncherWindow();
     });
     connect(m_browserLinks, &BrowserLinkRouter::failed, this, [this](const QString &message) {
         statusBar()->showMessage(message, 10000);
@@ -1204,10 +1294,10 @@ void MainWindow::setupMenuBar()
     file->addAction(tr("Open project folder…"), this, &MainWindow::onFileOpenProject, QKeySequence::Open);
     file->addAction(tr("Refresh app list"), this, &MainWindow::onRefreshAppList, QKeySequence::Refresh);
     file->addSeparator();
-    auto *launcherLock = new LauncherLock(this);
+    m_launcherLock = new LauncherLock(this);
     auto *lockAction = file->addAction(tr("Lock Dockpipe"));
     lockAction->setObjectName(QStringLiteral("lockLauncher"));
-    connect(lockAction, &QAction::triggered, launcherLock, &LauncherLock::lock);
+    connect(lockAction, &QAction::triggered, m_launcherLock, &LauncherLock::lock);
     file->addAction(tr("Quit"), this, &MainWindow::quitLauncher, QKeySequence::Quit);
 
     QMenu *view = menuBar()->addMenu(tr("View"));
@@ -1794,11 +1884,7 @@ void MainWindow::activateHome()
         m_basicWidget->showHomePage();
         startWorkflowCatalogDiscovery();
         applyUiMode();
-        show();
-        if (isMinimized())
-            showNormal();
-        raise();
-        activateWindow();
+        restoreLauncherWindow();
     });
 }
 
@@ -2102,7 +2188,7 @@ void MainWindow::setupTray()
             m_tray->hide();
             // A desktop-shell restart must not strand a hidden launcher.
             if (!isVisible())
-                show();
+                restoreLauncherWindow();
         }
         return;
     }
@@ -2114,7 +2200,8 @@ void MainWindow::setupTray()
     m_tray = new QSystemTrayIcon(QGuiApplication::windowIcon(), this);
     m_tray->setToolTip(tr("Dockpipe"));
     auto *menu = new QMenu(this);
-    menu->addAction(tr("Show"), this, [this]() { show(); raise(); activateWindow(); });
+    m_launcherLock->setTrayMenu(menu);
+    menu->addAction(tr("Show"), this, &MainWindow::restoreLauncherWindow);
     menu->addSeparator();
     menu->addAction(tr("Quit"), this, &MainWindow::quitLauncher);
     m_tray->setContextMenu(menu);
@@ -2127,11 +2214,8 @@ void MainWindow::onTrayActivate(QSystemTrayIcon::ActivationReason reason)
     if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
         if (isVisible())
             hide();
-        else {
-            show();
-            raise();
-            activateWindow();
-        }
+        else
+            restoreLauncherWindow();
     }
 }
 

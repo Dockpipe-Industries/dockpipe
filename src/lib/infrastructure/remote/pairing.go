@@ -13,8 +13,9 @@ import (
 
 type PairingSession struct {
 	contract.PairingStatus
-	TokenHash  string `json:"token_hash"`
-	MachineKey string `json:"machine_key,omitempty"`
+	ExistingEnrollment bool   `json:"existing_enrollment,omitempty"`
+	TokenHash          string `json:"token_hash"`
+	MachineKey         string `json:"machine_key,omitempty"`
 }
 
 // Public requests are accepted only during an operator-opened window. All limits
@@ -117,7 +118,7 @@ func (b *Broker) requestPairing(raw []byte) (any, error) {
 		return nil, errors.New("pairing code collision; retry")
 	}
 	status := contract.PairingStatus{Code: code, Node: request.Node, Status: "pending", ExpiresAt: b.state.PairingUntil, Client: request.Client}
-	b.state.Pairings[code] = PairingSession{PairingStatus: status, TokenHash: hash, MachineKey: request.MachineKey}
+	b.state.Pairings[code] = PairingSession{ExistingEnrollment: registeredDevice, PairingStatus: status, TokenHash: hash, MachineKey: request.MachineKey}
 	if err := b.save(); err != nil {
 		return nil, err
 	}

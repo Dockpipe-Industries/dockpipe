@@ -7,6 +7,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 HardwareKeyDialog::HardwareKeyDialog(QWidget *parent)
@@ -16,24 +17,34 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent)
 {
     setWindowModality(Qt::WindowModal);
     auto *layout = new QVBoxLayout(this);
+    auto *scroller = new QScrollArea(this);
+    scroller->setFrameShape(QFrame::NoFrame);
+    scroller->setWidgetResizable(true);
+    scroller->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *content = new QWidget;
+    auto *form = new QVBoxLayout(content);
+    form->setContentsMargins(0, 0, 0, 0);
+    scroller->setWidget(content);
+    layout->addWidget(scroller, 1);
+
     m_details->setReadOnly(true);
     m_details->setMinimumHeight(120);
     m_details->setMaximumHeight(260);
-    layout->addWidget(m_details);
+    form->addWidget(m_details);
     m_status->setTextFormat(Qt::PlainText);
     m_status->setWordWrap(true);
-    layout->addWidget(m_status);
+    form->addWidget(m_status);
     m_devices->setObjectName("hardwareKeyDevice");
     m_devices->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_devices->setMinimumContentsLength(12);
-    layout->addWidget(m_devices);
+    form->addWidget(m_devices);
     m_pin->setObjectName("hardwareKeyPin");
     m_pin->setEchoMode(QLineEdit::Password);
     m_pin->setMaxLength(256);
     m_pin->setPlaceholderText(tr("Existing FIDO2 security-key PIN"));
     m_pin->setToolTip(tr("Use the PIN already configured on this key. This does not create or change its PIN."));
     m_pin->setInputMethodHints(Qt::ImhSensitiveData | Qt::ImhNoPredictiveText);
-    layout->addWidget(m_pin);
+    form->addWidget(m_pin);
     connect(m_pin, &QLineEdit::textChanged, this, [this]() {
         m_confirm->setEnabled(!m_promptId.isEmpty() && (!m_pin->isEnabled() || !m_pin->text().isEmpty()));
     });

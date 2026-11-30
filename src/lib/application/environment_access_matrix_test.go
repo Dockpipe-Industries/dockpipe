@@ -71,7 +71,11 @@ access:
 	}
 
 	args := []string{"--file", path, "--expected-sha256", matrix.Digest, "--edit-file", editPath}
-	writeAccessMatrixTestRules(t, editPath, matrix.Rules)
+	var inspected bytes.Buffer
+	if err := editEnvironmentAccessMatrix([]string{"--file", path}, &inspected); err != nil {
+		t.Fatal(err)
+	}
+	writeAccessMatrixTestFile(t, editPath, inspected.Bytes())
 	var output bytes.Buffer
 	if err := editEnvironmentAccessMatrix(args, &output); err != nil {
 		t.Fatal(err)

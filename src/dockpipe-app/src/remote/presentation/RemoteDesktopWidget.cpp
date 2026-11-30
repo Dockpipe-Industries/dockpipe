@@ -313,8 +313,14 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
         else
             m_status->setText(error.left(4096));
         updateActions();
-        if (m_display->surfaceMetadata(QByteArrayLiteral("codecManagement")).value("available") != QJsonValue(true))
-            QTimer::singleShot(0, this, [this] { if (!m_connected && !m_closing) m_display->clearDisplay(); });
+        if (m_display->surfaceMetadata(QByteArrayLiteral("codecManagement")).value("available") != QJsonValue(true)) {
+            QTimer::singleShot(0, this, [this] {
+                if (!m_connected && !m_closing) {
+                    m_display->clearDisplay();
+                    updateActions();
+                }
+            });
+        }
     });
     connect(m_display, &PackageDisplayWidget::displayCloseCompleted, this, [this](const QJsonObject &result) {
         if (!m_closing)
@@ -430,8 +436,9 @@ void RemoteDesktopWidget::updateResponsiveLayout()
 
     m_providerControls->removeWidget(m_retained);
     m_providerControls->addWidget(m_retained, narrow ? 1 : 0, narrow ? 0 : 1, Qt::AlignLeft);
-    m_machine->setVisible(!narrow || (!m_connected && !m_closing));
-    m_mode->setVisible(!narrow || (!m_connected && !m_closing));
+    const bool showSelection = !narrow || (!hasOpenDisplay() && !m_closing);
+    m_machine->setVisible(showSelection);
+    m_mode->setVisible(showSelection);
 }
 
 void RemoteDesktopWidget::showDesktopSettings()
@@ -800,7 +807,7 @@ const ResolverMeta *RemoteDesktopWidget::providerFor(const QJsonObject &catalog)
 
 void RemoteDesktopWidget::applySelection()
 {
-    if (m_connected || m_closing) {
+    if (hasOpenDisplay() || m_closing) {
         updateActions();
         return;
     }
@@ -839,16 +846,18 @@ void RemoteDesktopWidget::updateActions()
         exitFullscreen();
     const auto catalog = selectedCatalog();
     const bool ready = !catalog.isEmpty() && catalog.value("view").toBool() && providerFor(catalog);
-    m_connect->setEnabled(accessUnlocked() && ready && !m_busy && !m_command.busy() && !m_connected && !m_closing);
-    m_disconnect->setEnabled(m_connected && !m_closing);
-    m_connect->setVisible(!m_connected && !m_closing);
-    m_disconnect->setVisible(m_connected || m_closing);
+    const bool open = hasOpenDisplay();
+    m_connect->setEnabled(accessUnlocked() && ready && !m_busy && !m_command.busy() && !open && !m_closing);
+    m_disconnect->setEnabled(open && !m_closing);
+    m_connect->setVisible(!open && !m_closing);
+    m_disconnect->setVisible(open || m_closing);
+    m_disconnect->setText(!m_connected && open && !m_closing ? tr("Close failed session") : tr("Disconnect"));
     m_status->setVisible(!m_connected);
     m_refresh->setEnabled(accessUnlocked() && !m_busy && !m_command.busy() && !m_closing);
-    m_machine->setEnabled(!m_busy && !m_connected && !m_closing);
-    m_mode->setEnabled(ready && !m_busy && !m_connected && !m_closing);
-    m_machine->setVisible(!m_narrowLayout || (!m_connected && !m_closing));
-    m_mode->setVisible(!m_narrowLayout || (!m_connected && !m_closing));
+    m_machine->setEnabled(!m_busy && !open && !m_closing);
+    m_mode->setEnabled(ready && !m_busy && !open && !m_closing);
+    m_machine->setVisible(!m_narrowLayout || (!open && !m_closing));
+    m_mode->setVisible(!m_narrowLayout || (!open && !m_closing));
     m_unlock->setVisible(!accessUnlocked());
     m_unlock->setEnabled(m_access && !m_access->busy());
     m_packages->setEnabled(!m_busy && !m_connected && !m_closing);
@@ -953,7 +962,7 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
 
 void RemoteDesktopWidget::connectDesktop(const QJsonObject &identity, const QString &mode)
 {
-    if (identity.isEmpty() || mode.isEmpty() || m_connected || m_closing)
+    if (identity.isEmpty() || mode.isEmpty() || hasOpenDisplay() || m_closing)
         return;
     if (mode == QStringLiteral("administrator") &&
         QMessageBox::question(this, tr("Request administrator control?"),
@@ -1034,10 +1043,17 @@ void RemoteDesktopWidget::openDisplay(const QJsonObject &identity, const QString
     m_display->setDisplay(display);
 }
 
+bool RemoteDesktopWidget::hasOpenDisplay() const
+{
+    return m_connected || m_display->hasPackageSurface();
+}
+
 void RemoteDesktopWidget::disconnectDesktop()
 {
-    if (!m_connected)
+    if (!hasOpenDisplay() || m_closing)
         return;
+
+    cancelRefresh();
     m_connected = false;
     m_closing = true;
     updateCodecTip();
