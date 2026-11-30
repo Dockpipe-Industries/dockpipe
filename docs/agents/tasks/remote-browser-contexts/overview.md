@@ -16,8 +16,10 @@ failure when the proxy stopped. Its earlier loopback test bypassed the proxy,
 so the experiment rejected loopback and numeric page addresses. At that stage,
 standard mobile builds used the document view.
 
-Standard mobile clients now discover an independently configured Linux
-renderer through the signed worker catalog. Its Chromium instance runs in
+The platform layer supplies the isolated Linux renderer and its reverse
+transport. Standard mobile builds at this layer use the document view. In the
+later mobile layer, clients discover an independently configured Linux renderer
+through the signed worker catalog. Its Chromium instance runs in
 an isolated namespace. Each page connection uses a bounded reverse stream
 through the initiating client's existing scoped relay. The standard Qt mobile
 view rendered a script-driven fixture at phone width and submitted one
@@ -25,8 +27,8 @@ cookie-backed form through a disposable signed broker and worker. Standard mobil
 use the document view when the renderer is unavailable, and physical-device
 qualification remains separate.
 
-The standard mobile viewer now keeps the machine picker in the header and
-puts navigation in a compact toolbar. The renderer negotiates viewport resize
+The mobile layer keeps the machine picker in the header and puts navigation in
+a compact toolbar. The renderer negotiates viewport resize
 and form focus reporting with compatible clients. A phone-sized Qt run through
 the disposable signed network opened text entry from a page tap, submitted
 exactly one cookie-backed form, and resized the live Chromium viewport on

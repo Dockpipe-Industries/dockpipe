@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -19,7 +20,7 @@ import (
 func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	_, broker, owner, _ := testBroker(t)
 	hardware := loadPairingHardware(t, broker)
-	provider, signer, exchanges, replies := newOIDCTestProvider(t)
+	provider, signer, exchanges := newOIDCTestProvider(t, "")
 	browser := httptest.NewTLSServer(broker)
 	t.Cleanup(browser.Close)
 	redirectURI := browser.URL + ScopedOIDCCallbackPath
@@ -115,7 +116,7 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 		}
 		return start, query
 	}
-	prepareToken := func(query url.Values, subject string) {
+	prepareToken := func(query url.Values, subject string) string {
 		t.Helper()
 		claims, err := json.Marshal(map[string]any{
 			"iss": provider.URL, "sub": subject, "aud": oidcTestClientID, "nonce": query.Get("nonce"),
@@ -132,11 +133,17 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		replies <- raw
+		return raw
 	}
-	callback := func(query url.Values, suffix string, status int) {
+	callbackResponse := func(query url.Values, suffix string) (*http.Response, error) {
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, redirectURI+"?state="+query.Get("state")+suffix, nil)
+		if err != nil {
+			return nil, err
+		}
+		return browser.Client().Do(request)
+	}
+	checkCallback := func(resp *http.Response, err error, status int) {
 		t.Helper()
-		resp, err := browser.Client().Get(redirectURI + "?state=" + query.Get("state") + suffix)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -147,6 +154,31 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 			resp.Header.Get("Set-Cookie") != "" || strings.Contains(string(body), "token") {
 			t.Fatalf("unexpected browser response: %d, %q, %v", resp.StatusCode, body, err)
 		}
+	}
+	callback := func(query url.Values, suffix string, status int) {
+		t.Helper()
+		response, err := callbackResponse(query, suffix)
+		checkCallback(response, err, status)
+	}
+	type browserResponse struct {
+		response *http.Response
+		err      error
+	}
+	startCallback := func(query url.Values, code string) <-chan browserResponse {
+		result := make(chan browserResponse, 1)
+		go func() {
+			response, err := callbackResponse(query, "&code="+code)
+			result <- browserResponse{response: response, err: err}
+		}()
+		return result
+	}
+	callbackWithToken := func(query url.Values, code, subject string, status int) {
+		t.Helper()
+		result := startCallback(query, code)
+		exchange := awaitOIDCTestExchange(t, exchanges, code)
+		respondOIDCTestExchange(t, exchange, prepareToken(query, subject))
+		response := <-result
+		checkCallback(response.response, response.err, status)
 	}
 	redeem := func(enrolled *Client, id string) (ScopedOIDCResult, error) {
 		var result ScopedOIDCResult
@@ -159,9 +191,7 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 		t.Fatalf("unexpected pending redemption: %+v, %v", result, err)
 	}
 	callback(query, "&code=a&code=b", http.StatusBadRequest)
-	prepareToken(query, user.Subject)
-	callback(query, "&code=accepted", http.StatusOK)
-	<-exchanges
+	callbackWithToken(query, "accepted", user.Subject, http.StatusOK)
 	callback(query, "&code=accepted", http.StatusForbidden)
 	if _, err := redeem(second, start.ID); !errors.Is(err, errAccessDenied) {
 		t.Fatalf("different signed enrollment redeemed browser result: %v", err)
@@ -199,13 +229,7 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	}
 
 	start, query = begin()
-	prepareToken(query, "different-subject")
-	callback(query, "&code=mismatch", http.StatusForbidden)
-	select {
-	case <-exchanges:
-	default:
-		t.Fatal("provider did not receive the subject check exchange")
-	}
+	callbackWithToken(query, "mismatch", "different-subject", http.StatusForbidden)
 	if _, err := redeem(client, start.ID); !errors.Is(err, errAccessDenied) {
 		t.Fatalf("different subject redeemed enrollment: %v", err)
 	}
@@ -226,9 +250,7 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	}
 
 	start, query = begin()
-	prepareToken(query, user.Subject)
-	callback(query, "&code=before-revocation", http.StatusOK)
-	<-exchanges
+	callbackWithToken(query, "before-revocation", user.Subject, http.StatusOK)
 	changeNetworkUser(t, owner, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
 	changeNetworkUser(t, owner, hardware, contract.NetworkUserSetPath, user, nil)
 	if _, err := redeem(client, start.ID); !errors.Is(err, errAccessDenied) {
@@ -242,21 +264,8 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	// restores the same membership. Neither the broker nor the old browser
 	// transaction may retain authority through this transition.
 	start, query = begin()
-	returned := make(chan int, 1)
-	go func() {
-		resp, err := browser.Client().Get(redirectURI + "?state=" + query.Get("state") + "&code=while-revoked")
-		if err != nil {
-			returned <- 0
-			return
-		}
-		resp.Body.Close()
-		returned <- resp.StatusCode
-	}()
-	select {
-	case <-exchanges:
-	case <-time.After(2 * time.Second):
-		t.Fatal("callback did not reach provider")
-	}
+	returned := startCallback(query, "while-revoked")
+	exchange := awaitOIDCTestExchange(t, exchanges, "while-revoked")
 	healthCtx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
 	if err := owner.Call(healthCtx, "/v1/health", struct{}{}, nil); err != nil {
@@ -264,10 +273,9 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	}
 	changeNetworkUser(t, owner, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
 	changeNetworkUser(t, owner, hardware, contract.NetworkUserSetPath, user, nil)
-	prepareToken(query, user.Subject)
-	if status := <-returned; status != http.StatusForbidden {
-		t.Fatalf("concurrent regrant revived in-flight verification: %d", status)
-	}
+	respondOIDCTestExchange(t, exchange, prepareToken(query, user.Subject))
+	response := <-returned
+	checkCallback(response.response, response.err, http.StatusForbidden)
 	if _, err := redeem(client, start.ID); !errors.Is(err, errAccessDenied) {
 		t.Fatalf("revoked in-flight exchange issued a session: %v", err)
 	}
@@ -281,9 +289,7 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	user.CredentialFingerprint = fingerprints[0]
 	changeNetworkUser(t, owner, hardware, contract.NetworkUserSetPath, user, nil)
 	start, query = begin()
-	prepareToken(query, user.Subject)
-	callback(query, "&code=assigned-key", http.StatusOK)
-	<-exchanges
+	callbackWithToken(query, "assigned-key", user.Subject, http.StatusOK)
 	result, err = redeem(client, start.ID)
 	if err != nil || result.Session == nil || result.Session.User == nil || *result.Session.User != user {
 		t.Fatalf("linked account sign-in failed: %+v, %v", result, err)
@@ -295,5 +301,56 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	changeNetworkUser(t, session, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
 	if err := session.Call(ctx, ScopedStatusPath, struct{}{}, nil); err == nil {
 		t.Fatal("hardware-approved revocation retained the OIDC session")
+	}
+}
+
+func TestPolicySaveFailureRevokesActiveScopedConnection(t *testing.T) {
+	broker, _, _, _, _, _, catalog := featureFixture(t)
+	sourceKey := remoteidentityMustNew(t)
+	clientKey := remoteidentityMustNew(t)
+	rule := contract.AccessRule{
+		Source:          contract.ConnectionMember{Node: "source", Fingerprint: remoteidentity.Fingerprint(sourceKey.PublicKey)},
+		Destination:     contract.ConnectionMember{Node: catalog.Target.Node, Fingerprint: catalog.Target.Fingerprint},
+		ClientKey:       clientKey.PublicKey,
+		ClientTokenHash: Hash("client token"),
+		Grants:          []contract.AccessGrant{{Feature: "browser.connect", Scope: "all"}},
+	}
+	policy := contract.AccessPolicy{Name: "network", Rules: []contract.AccessRule{rule}}
+	broker.mutex.Lock()
+	defer broker.mutex.Unlock()
+	broker.state.Nodes[rule.Source.Node] = Enrollment{MachineKey: sourceKey.PublicKey, TokenHash: Hash("source token")}
+	broker.state.AccessPolicy = &policy
+	session, err := broker.issueScopedSession(rule, contract.NetworkMembership{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	network := broker.networkState()
+	network.catalogs[catalog.Target.Node] = contract.NetworkCatalog{Target: catalog.Target, Enabled: true, ReceivedAt: time.Now()}
+	streamContext, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	stream := &networkStream{
+		request:   contract.NetworkConnect{Target: catalog.Target, Address: "example.test:443"},
+		admission: operatorAdmission{session: Hash(session.Token), scopedClient: rule.ClientKey, deadline: time.Now().Add(time.Minute)},
+		context:   streamContext,
+		cancel:    cancel,
+	}
+	network.streams["test"] = stream
+	if !broker.networkValid(stream) {
+		t.Fatal("fixture did not establish an active scoped connection")
+	}
+
+	replacement := contract.AccessPolicy{Name: policy.Name}
+	review, err := json.Marshal([]any{policy, replacement})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := marshal(t, accessPolicyChange{Policy: replacement, ExpectedDigest: Hash(string(review))})
+	broker.path = filepath.Join(broker.path, "blocked")
+	if _, err := broker.manageAccessPolicy(change, true); err == nil || !broker.poisoned {
+		t.Fatalf("expected durable policy save failure, got %v", err)
+	}
+	if streamContext.Err() == nil || len(broker.scopedSessions) != 0 {
+		t.Fatal("storage failure left live scoped authority")
 	}
 }

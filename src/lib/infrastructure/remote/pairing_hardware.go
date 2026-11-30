@@ -184,7 +184,7 @@ func (b *Broker) finishHardwarePairing(raw []byte) (any, error) {
 		return nil, err
 	}
 	b.state.PairingKeys = keys
-	if existing := b.state.Nodes[pairing.Node]; existing.Revoked || existing.TokenHash == "" {
+	if !pairing.ExistingEnrollment {
 		b.state.Nodes[pairing.Node] = Enrollment{TokenHash: pairing.TokenHash, MachineKey: pairing.MachineKey}
 	}
 	b.state.AccessPolicy = policy

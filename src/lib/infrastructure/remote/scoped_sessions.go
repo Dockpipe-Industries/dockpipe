@@ -109,6 +109,10 @@ func (b *Broker) beginNamedSignIn(rule contract.AccessRule, raw []byte) (contrac
 }
 
 func (b *Broker) scopedSessionCurrent(record scopedSessionRecord) bool {
+	if b.poisoned {
+		return false
+	}
+
 	if _, named := b.state.NetworkUserClients[record.key]; named {
 		user, active := b.networkMembershipForClient(record.key)
 		if !active || user != record.user || !time.Now().Before(record.expiresAt) {

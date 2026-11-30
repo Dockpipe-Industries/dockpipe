@@ -38,8 +38,7 @@ func serve(ctx context.Context, root string) error {
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	oidcFailures, err := configureBrokerOIDC(ctx, root, broker)
-	if err != nil {
+	if err := configureBrokerOIDC(ctx, root, broker); err != nil {
 		return err
 	}
 	defer broker.CloseDesktopRelays()
@@ -81,8 +80,6 @@ func serve(ctx context.Context, root string) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case err := <-oidcFailures:
-		return err
 	case err := <-edgeFailures:
 		return err
 	case err := <-failures:

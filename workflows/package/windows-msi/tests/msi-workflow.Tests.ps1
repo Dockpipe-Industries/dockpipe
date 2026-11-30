@@ -562,7 +562,7 @@ function Test-BootWorkerSmokeRejectsUnenrolledService {
 }
 
 function Test-BootWorkerRegistration {
-    param([ValidateSet('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure')][string]$Scenario)
+    param([ValidateSet('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure', 'late task restart')][string]$Scenario)
 
     $script = Join-Path $repoRoot "workflows/package/windows-msi/assets/scripts/Register-BootWorker.ps1"
     $tokens = $null
@@ -673,10 +673,19 @@ function Test-BootWorkerRegistration {
         $commands.Add('clear journal')
     }
 
-    if ($Scenario -in @('interrupted', 'interrupted failure')) {
-        $task.Enabled = $false
-        $task.Running = $false
-        $pending = @{ task_enabled = $true; task_running = $true }
+    function Set-ItemProperty {
+        param($LiteralPath, $Name, $Value)
+        Assert-Equal $LiteralPath 'fixture-journal' 'Update the same setup journal'
+        Assert-Equal $Name 'PendingSetup' 'Update only the current handoff'
+        Assert-Equal ($Value | ConvertFrom-Json).task_running $true 'Persist observed worker activity before stopping'
+        $commands.Add('persist running state')
+    }
+
+    if ($Scenario -in @('interrupted', 'interrupted failure', 'late task restart')) {
+        $lateTask = $Scenario -eq 'late task restart'
+        $task.Enabled = $lateTask
+        $task.Running = $lateTask
+        $pending = @{ task_enabled = $true; task_running = (-not $lateTask) }
         $existing = @{ State = 'Stopped'; StartMode = 'Disabled' }
         $arguments = @{
             Command = $expectedCommand; Account = $credential; LegacyTask = $task
@@ -689,7 +698,11 @@ function Test-BootWorkerRegistration {
             Assert-Equal $task.Enabled $false 'Keep the scheduled worker retired'
         } else {
             Assert-FailsWith -Action { & $register @arguments } -Message 'fixture startup failure'
-            Assert-Equal ($commands -join ',') 'startup Manual,start service,startup Disabled,delete service,restart task,clear journal' 'Restore the original task state after resumed failure'
+            $expected = 'startup Manual,start service,startup Disabled,delete service,restart task,clear journal'
+            if ($lateTask) {
+                $expected = 'persist running state,stop task,' + $expected
+            }
+            Assert-Equal ($commands -join ',') $expected 'Restore the worker that the resumed setup stopped'
             Assert-Equal $task.Running $true 'Recover the pre-interruption worker state'
         }
     } elseif ($Scenario -eq 'success') {
@@ -758,6 +771,11 @@ function Test-BootWorkerUpgrade {
 
     function Get-Service { param($Name) Assert-Equal $Name 'DockpipeWorker' 'Target the existing service'; return $service }
     function Assert-ServiceRegistration { param($Expected) Assert-Equal $Expected.Account 'HOST\worker' 'Retain the registered account' }
+    function Set-Service {
+        param($Name, $StartupType)
+        Assert-Equal $Name 'DockpipeWorker' 'Change startup for only the boot worker'
+        $commands.Add("startup $StartupType")
+    }
     function Get-FileHash {
         param($LiteralPath, $Algorithm)
         $changed = $Scenario -eq 'changed binary' -and $commands.Contains('install')
@@ -793,27 +811,27 @@ function Test-BootWorkerUpgrade {
     switch ($Scenario) {
         'success' {
             Assert-Equal (Update-WorkerPackage @arguments) 0 'Upgrade succeeds'
-            Assert-Equal ($commands -join ',') 'stop,install,verify new,start' 'Restart the existing running worker on the new version'
+            Assert-Equal ($commands -join ',') 'startup Manual,stop,install,verify new,start,startup Automatic' 'Restart the existing running worker on the new version'
         }
         'stopped' {
             Assert-Equal (Update-WorkerPackage @arguments) 0 'Upgrade succeeds when the service was stopped'
-            Assert-Equal ($commands -join ',') 'install,verify new' 'Leave a previously stopped service stopped'
+            Assert-Equal ($commands -join ',') 'startup Manual,install,verify new,startup Automatic' 'Leave a previously stopped service stopped'
         }
         'reboot' {
             Assert-Equal (Update-WorkerPackage @arguments) 3010 'Preserve the restart-required status'
-            Assert-Equal ($commands -join ',') 'stop,install,verify new' 'Leave the automatic service stopped until reboot'
+            Assert-Equal ($commands -join ',') 'startup Manual,stop,install,verify new,startup Automatic' 'Leave the automatic service stopped until reboot'
         }
         'rollback' {
             Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Windows Installer returned 1603'
-            Assert-Equal ($commands -join ',') 'stop,install,verify old,start' 'Restart only the verified previous product'
+            Assert-Equal ($commands -join ',') 'startup Manual,stop,install,verify old,start,startup Automatic' 'Restart only the verified previous product'
         }
         'changed binary' {
             Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Windows Installer returned 1603'
-            Assert-Equal ($commands -join ',') 'stop,install' 'Keep an unverified binary stopped'
+            Assert-Equal ($commands -join ',') 'startup Manual,stop,install' 'Keep an unverified binary stopped'
         }
         'busy' {
             Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Another Windows Installer transaction is in progress'
-            Assert-Equal ($commands -join ',') 'stop,install' 'Do not start a worker during another installer transaction'
+            Assert-Equal ($commands -join ',') 'startup Manual,stop,install' 'Do not start a worker during another installer transaction'
             Assert-Equal $known $false 'Retain staged input when an installer is active'
         }
     }
@@ -834,7 +852,7 @@ try {
     Test-DesktopInputServiceAuthoring
     Test-BootWorkerAuthoring
     Test-BootWorkerSmokeRejectsUnenrolledService -Fixture (Join-Path $testRoot "boot worker smoke")
-    foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure')) {
+    foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure', 'late task restart')) {
         Test-BootWorkerRegistration -Scenario $scenario
     }
     foreach ($scenario in @('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')) {

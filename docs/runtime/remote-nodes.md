@@ -375,11 +375,17 @@ dockpipe remote backup-restore --input ./dockpipe-broker.dpbak \
   --destination ./restored-broker
 ```
 
-Restore prepares the directory for review. Start the broker with that state
-only after reconfiguring the host's service and public HTTPS edge. Active
-sign-ins and pending pairing requests must be started again. Archives with job
-IDs that differ only in letter case require a case-sensitive restore directory.
+Restore prepares the directory for review. Before activation, reconcile any
+revocations made since the backup, including revoked pairings, network
+memberships, and access grants. Reconfigure the host's service and public HTTPS
+edge before starting the broker with the restored state. Active sign-ins and
+pending pairing requests must be started again. Archives with job IDs that
+differ only in letter case require a case-sensitive restore directory.
 
+If a restore process was terminated abruptly, check that no restore is active
+before removing private `.dockpipe-restore-*` staging directories beside the
+destination. If the command reports a directory sync failure after publishing,
+inspect the visible destination and confirm that it is durable before retrying.
 
 ### Host authorization and user permissions
 

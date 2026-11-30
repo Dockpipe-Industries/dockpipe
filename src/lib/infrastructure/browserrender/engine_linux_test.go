@@ -137,6 +137,9 @@ func TestChromiumSocketFilter(t *testing.T) {
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 
+		// Zero entries cannot create a ring, and still expose host policy denial.
+		_, _, baseline := unix.Syscall(unix.SYS_IO_URING_SETUP, 0, 0, 0)
+
 		filter := rendererSocketFilter()
 		program := unix.SockFprog{Len: uint16(len(filter)), Filter: &filter[0]}
 		if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
@@ -162,6 +165,10 @@ func TestChromiumSocketFilter(t *testing.T) {
 		if syscallErr != unix.EPERM {
 			t.Fatalf("filter did not deny io_uring setup: %v", syscallErr)
 		}
+		if baseline == unix.EPERM {
+			t.Skip("host already denied io_uring setup; the filter decision is covered by the cBPF VM test")
+		}
+
 		return
 	}
 
@@ -170,7 +177,30 @@ func TestChromiumSocketFilter(t *testing.T) {
 
 	process := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestChromiumSocketFilter$")
 	process.Env = append(os.Environ(), helper+"=1")
-	if output, err := process.CombinedOutput(); err != nil {
+	output, err := process.CombinedOutput()
+	if err != nil {
 		t.Fatalf("Chromium socket filter subprocess: %v\n%s", err, output)
+	}
+
+	if strings.Contains(string(output), "--- SKIP: TestChromiumSocketFilter ") {
+		t.Skipf("Chromium socket filter subprocess:\n%s", output)
+	}
+}
+
+func TestRendererDiagnosticsMarksDroppedOutput(t *testing.T) {
+	var diagnostics rendererDiagnostics
+	atLimit := strings.Repeat("x", rendererDiagnosticsLimit)
+	if written, err := diagnostics.Write([]byte(atLimit)); err != nil || written != len(atLimit) {
+		t.Fatalf("write diagnostics at limit: written %d, error %v", written, err)
+	}
+	if got := diagnostics.string(); got != atLimit {
+		t.Fatal("diagnostics at the byte limit were truncated")
+	}
+
+	if written, err := diagnostics.Write([]byte("overflow")); err != nil || written != len("overflow") {
+		t.Fatalf("write overflow diagnostics: written %d, error %v", written, err)
+	}
+	if got := diagnostics.string(); len(got) != rendererDiagnosticsLimit || !strings.HasSuffix(got, rendererDiagnosticsMarker) {
+		t.Fatalf("diagnostics length %d; want %d bytes including the truncation marker", len(got), rendererDiagnosticsLimit)
 	}
 }
