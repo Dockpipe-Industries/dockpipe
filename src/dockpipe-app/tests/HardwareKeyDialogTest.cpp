@@ -47,8 +47,12 @@ int main(int argc, char **argv)
             return dialog.rect().contains(QRect(widget->mapTo(&dialog, QPoint()), widget->size()))
                 && widget->isVisible() && dialog.width() == width;
         };
-        if (dialog.height() != 235 || !bounds(confirm) || !bounds(cancel)
-            || scroller->verticalScrollBar()->maximum() <= 0) {
+        const bool confirmFits = bounds(confirm);
+        const bool cancelFits = bounds(cancel);
+        const int scrollRange = scroller->verticalScrollBar()->maximum();
+        if (dialog.height() != 235 || !confirmFits || !cancelFits || scrollRange <= 0) {
+            qWarning("Hardware-key dialog at requested %dx235 is %dx%d: Confirm fits=%d, Cancel fits=%d, scroll range=%d",
+                     width, dialog.width(), dialog.height(), confirmFits, cancelFits, scrollRange);
             return 9;
         }
     }
