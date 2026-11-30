@@ -61,15 +61,19 @@ outbound client credential in private local state and shows the source identity,
 client public key, and token hash. Use those three registration references in
 the policy.
 Keep the private credential on that machine. Its worker credential continues
-to receive jobs independently.
+to receive jobs independently. After pairing with a different broker or as a
+different machine identity, run `dockpipe remote client-init` again and give
+the new registration to the broker owner. If the previous broker cannot
+confirm sign-out, ask its owner to revoke the old client's access.
 
 After the broker owner applies the policy, run `dockpipe remote unlock`.
 Dockpipe prompts through the local OS and opens a scoped broker session.
 Use `dockpipe remote lock` to end the session. Signing out locks this device
 immediately and asks the broker to end its session. If the broker is unreachable, repeat
 `dockpipe remote lock` when it reconnects to finish signing out that session.
-A broker owner can also revoke the device's enrollment or remove its grants
-to end access while handling an outage. The broker checks the current grant
+If Lock reports an unreadable local session, keep the file for recovery. A
+broker owner can revoke the device's enrollment or remove its grants if
+local recovery is unavailable. The broker checks the current grant
 throughout active connections.
 
 On the broker owner computer, save a definition such as the one below.
@@ -242,8 +246,7 @@ members:
     fingerprint: "<green worker's 64-character fingerprint>"
 ```
 
-Apply the file in **Environments** using **Import existing YAML** and **Apply**,
-or run these commands with the operator for that broker.
+Use the CLI with the operator for that broker to apply the definition.
 
 ```bash
 dockpipe environment apply --file ./prod.environment.yaml
