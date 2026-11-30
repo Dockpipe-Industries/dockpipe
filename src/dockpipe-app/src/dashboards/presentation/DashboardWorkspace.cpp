@@ -290,7 +290,10 @@ protected:
             || event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange
             || event->type() == QEvent::ContentsRectChange || event->type() == QEvent::Resize)) {
             synchronizeConstraints();
-            updateGeometry();
+            // An attached frame can resize because this slot just laid it out.
+            // Constraint setters already notify the layout when a bound changes.
+            if (event->type() != QEvent::Resize || m_frame->parentWidget() != this)
+                updateGeometry();
         }
         return QWidget::eventFilter(object, event);
     }
