@@ -104,7 +104,7 @@ func BackupBrokerState(ctx context.Context, source, destination string, passphra
 	if err := publishBrokerBackup(parent, temporary, name); err != nil {
 		return fmt.Errorf("publish new backup file: %w", err)
 	}
-	return syncBrokerBackupPublication(parent)
+	return syncBrokerBackupPublication(parent, name)
 }
 
 func validateBrokerBackupOutsideState(parent *os.Root, source string) error {
@@ -223,7 +223,7 @@ func RestoreBrokerBackup(ctx context.Context, source, destination string, passph
 		return fmt.Errorf("publish new restored broker directory: %w", err)
 	}
 	published = true
-	return syncBrokerBackupPublication(parent)
+	return syncBrokerBackupPublication(parent, name)
 }
 
 func openBrokerBackupDestination(destination string) (*os.Root, string, error) {
@@ -361,9 +361,10 @@ func syncBrokerBackupDirectory(root *os.Root, name string) error {
 	return errors.Join(directory.Sync(), directory.Close())
 }
 
-func syncBrokerBackupPublication(parent *os.Root) error {
+func syncBrokerBackupPublication(parent *os.Root, name string) error {
 	if err := syncBrokerBackupDirectory(parent, "."); err != nil {
-		return fmt.Errorf("backup destination was published but its directory could not be synchronized: %w", err)
+		destination := filepath.Join(parent.Name(), name)
+		return fmt.Errorf("published %q but could not synchronize its parent directory; inspect the destination before retrying: %w", destination, err)
 	}
 	return nil
 }

@@ -375,7 +375,7 @@ func TestScopedFeatureCancellationDoesNotCertifyFailedPersistence(t *testing.T) 
 	}
 }
 
-func TestScopedFeatureCancellationCutoffSurvivesClockRollbackAndRestart(t *testing.T) {
+func TestScopedFeatureCancellationRetiredIDSurvivesClockRollbackAndRestart(t *testing.T) {
 	broker, client, worker, catalog, key, _ := scopedFeatureCancellationFixture(t)
 	request := fileFeatureRequest(t, catalog, "create")
 	operation, err := client.CancelFeatureIntent(t.Context(), request)
@@ -386,10 +386,11 @@ func TestScopedFeatureCancellationCutoffSurvivesClockRollbackAndRestart(t *testi
 	broker.mutex.Lock()
 	broker.reclaimFeatures(request.Deadline)
 	_, stillLive := broker.features.state.Operations[request.ID]
+	retired := broker.features.retiredCancellations[request.ID]
 	cutoff := broker.features.cancellationReplayThrough
 	broker.mutex.Unlock()
-	if stillLive || !cutoff.Equal(request.Deadline) {
-		t.Fatalf("reclamation did not retain the exact deadline: live=%t cutoff=%v", stillLive, cutoff)
+	if stillLive || retired.ID != request.ID || !retired.Deadline.Equal(request.Deadline) || !cutoff.IsZero() {
+		t.Fatalf("reclamation did not retain the exact intent without a time cutoff: %+v, live=%t", retired, stillLive)
 	}
 	if _, err := client.SubmitFeature(t.Context(), request); err == nil {
 		t.Fatal("the live broker admitted a retired intent after clock rollback")
@@ -411,11 +412,11 @@ func TestScopedFeatureCancellationCutoffSurvivesClockRollbackAndRestart(t *testi
 	if operation, err := client.SubmitFeature(t.Context(), read); err != nil || operation.Status != "queued" {
 		t.Fatalf("a write cancellation cutoff blocked read admission: %+v, %v", operation, err)
 	}
-	later := fileFeatureRequest(t, catalog, "create")
-	later.Deadline = request.Deadline.Add(time.Second)
-	later.ID, _ = later.Digest()
-	if operation, err := client.SubmitFeature(t.Context(), later); err != nil || operation.Status != "queued" {
-		t.Fatalf("an unrelated later mutation did not publish the cutoff: %+v, %v", operation, err)
+	fresh := fileFeatureRequest(t, catalog, "create")
+	fresh.Deadline = request.Deadline.Add(-time.Second)
+	fresh.ID, _ = fresh.Digest()
+	if operation, err := client.SubmitFeature(t.Context(), fresh); err != nil || operation.Status != "queued" {
+		t.Fatalf("clock rollback blocked a fresh admissible mutation: %+v, %v", operation, err)
 	}
 
 	published, err := NewBroker(filepath.Dir(broker.path))
@@ -423,8 +424,8 @@ func TestScopedFeatureCancellationCutoffSurvivesClockRollbackAndRestart(t *testi
 		t.Fatal(err)
 	}
 	if _, stillLive := published.features.state.Operations[request.ID]; stillLive ||
-		!published.features.cancellationReplayThrough.Equal(request.Deadline) {
-		t.Fatal("the durable cutoff and fence retirement were not published together")
+		published.features.retiredCancellations[request.ID].ID != request.ID || !published.features.cancellationReplayThrough.IsZero() {
+		t.Fatal("the exact retirement receipt was not published with the live record removal")
 	}
 	publishedServer := httptest.NewServer(published)
 	t.Cleanup(publishedServer.Close)
@@ -443,9 +444,10 @@ func TestScopedFeatureCancellationCutoffSurvivesClockRollbackAndRestart(t *testi
 	if _, err := after.SubmitFeature(t.Context(), request); err == nil {
 		t.Fatal("the restarted broker admitted a retired intent after clock rollback")
 	}
-	if operation, err := after.CancelFeatureIntent(t.Context(), request); err == nil || operation.CancelledBeforeDispatch {
-		t.Fatalf("reclaimed absence falsely became a fresh cancellation proof: %+v, %v", operation, err)
-	}
+	operation, err = after.CancelFeatureIntent(t.Context(), request)
+	assertFeatureCancellationFence(t, operation, err, request)
+	operation, err = after.FeatureStatusReference(t.Context(), request.Reference(), request.Action)
+	assertFeatureCancellationFence(t, operation, err, request)
 }
 
 func TestScopedMutationReceiptOwnerDoesNotRenewOrCancelAfterSignIn(t *testing.T) {
@@ -530,5 +532,127 @@ func TestScopedMutationReceiptOwnerDoesNotRenewOrCancelAfterSignIn(t *testing.T)
 	replacement := scopedFeatureCancellationClient(t, restarted, server.URL, key, replacementToken)
 	if _, err := replacement.FeatureStatusReference(t.Context(), request.Reference(), request.Action); !IsAccessDenied(err) {
 		t.Fatalf("replacement enrollment could identify a receipt created by the old owner: %v", err)
+	}
+}
+
+func TestScopedFeatureCancellationFullHistoryPreservesWritesAndExistingProof(t *testing.T) {
+	broker, client, _, catalog, _, _ := scopedFeatureCancellationFixture(t)
+	original := fileFeatureRequest(t, catalog, "create")
+	operation, err := client.CancelFeatureIntent(t.Context(), original)
+	assertFeatureCancellationFence(t, operation, err, original)
+	broker.mutex.Lock()
+	receipt := broker.featureReceipt(operation)
+	for index := 1; index < maxFeatureCancellationHistory; index++ {
+		copy := receipt
+		copy.ID = Hash("retired cancellation fixture " + strconv.Itoa(index))
+		broker.features.retiredCancellations[copy.ID] = copy
+	}
+	broker.mutex.Unlock()
+
+	fresh := fileFeatureRequest(t, catalog, "create")
+	if operation, err := client.CancelFeatureIntent(t.Context(), fresh); err == nil || operation.CancelledBeforeDispatch {
+		t.Fatalf("full lifetime history accepted an unrecordable proof: %+v, %v", operation, err)
+	}
+	operation, err = client.CancelFeatureIntent(t.Context(), original)
+	assertFeatureCancellationFence(t, operation, err, original)
+	if operation, err := client.SubmitFeature(t.Context(), fresh); err != nil || operation.Status != "queued" {
+		t.Fatalf("full cancellation history blocked a fresh write: %+v, %v", operation, err)
+	}
+	if operation, err := client.CancelFeatureIntent(t.Context(), fresh); err != nil ||
+		operation.Status != "cancelled" || operation.CancelledBeforeDispatch {
+		t.Fatalf("known queued cancellation at history capacity should remain available without a new proof: %+v, %v", operation, err)
+	}
+	restarted, err := NewBroker(filepath.Dir(broker.path))
+	if err != nil || len(restarted.features.retiredCancellations)+len(restarted.features.cancelOwners) != maxFeatureCancellationHistory {
+		t.Fatalf("the bounded history did not survive restart: %v", err)
+	}
+}
+
+func TestScopedFeatureCancellationRetainsContainerStatusAuthorization(t *testing.T) {
+	broker, client, worker, catalog, key, rule := scopedFeatureCancellationFixture(t)
+	container := Hash("reviewed container")
+	rule.Grants = []contract.AccessGrant{{Feature: "containers.control", Scope: "limit", Containers: []string{container}}}
+	broker.mutex.Lock()
+	broker.state.AccessPolicy.Rules[0] = rule
+	err := broker.save()
+	broker.mutex.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalog.DockerRead, catalog.DockerControl = true, true
+	if err := worker.Call(t.Context(), "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	requests := make([]contract.FeatureRequest, 0, 2)
+	for _, queued := range []bool{false, true} {
+		request, err := NewFeatureRequest(catalog.Target, "", "containers.stop", featureContainerRequest{Container: container}, time.Now().Add(time.Minute))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if queued {
+			if operation, err := client.SubmitFeature(t.Context(), request); err != nil || operation.Status != "queued" {
+				t.Fatalf("could not queue scoped stop: %+v, %v", operation, err)
+			}
+		}
+		operation, err := client.CancelFeatureIntent(t.Context(), request)
+		assertFeatureCancellationFence(t, operation, err, request)
+		if operation.RecoveryResource != container {
+			t.Fatal("the cancellation proof lost its checked container resource")
+		}
+		requests = append(requests, request)
+	}
+
+	restarted, err := NewBroker(filepath.Dir(broker.path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(restarted)
+	t.Cleanup(server.Close)
+	owner := scopedFeatureCancellationClient(t, restarted, server.URL, key, Hash(scopedFeatureCancellationEnrollment))
+	for _, request := range requests {
+		operation, err := owner.FeatureStatusReference(t.Context(), request.Reference(), request.Action)
+		assertFeatureCancellationFence(t, operation, err, request)
+	}
+	restarted.mutex.Lock()
+	restarted.state.AccessPolicy.Rules[0].Grants[0].Containers = []string{Hash("different container")}
+	restarted.mutex.Unlock()
+	if _, err := owner.FeatureStatusReference(t.Context(), requests[0].Reference(), requests[0].Action); !IsAccessDenied(err) {
+		t.Fatalf("the original owner could see a container proof after the grant was removed: %v", err)
+	}
+}
+
+func TestScopedFeatureCancellationLoadsLegacyCutoffWithoutInventingReceipts(t *testing.T) {
+	broker, client, worker, catalog, _, _ := scopedFeatureCancellationFixture(t)
+	before := fileFeatureRequest(t, catalog, "create")
+	cutoff := before.Deadline
+	ledger := featureLedger{
+		Schema: contract.FeatureVersion, Records: map[string]featureReceipt{},
+		CancellationReplayThrough: &cutoff,
+	}
+	if err := WritePrivate(filepath.Join(filepath.Dir(broker.path), "feature-operations.json"), ledger); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	err := broker.loadFeatures()
+	broker.mutex.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Call(t.Context(), "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.SubmitFeature(t.Context(), before); err == nil {
+		t.Fatal("the broker could replay unidentified retired work from a legacy ledger")
+	}
+	if operation, err := client.CancelFeatureIntent(t.Context(), before); err == nil || operation.CancelledBeforeDispatch {
+		t.Fatalf("the legacy cutoff became an invented exact proof: %+v, %v", operation, err)
+	}
+	after := fileFeatureRequest(t, catalog, "create")
+	after.Deadline = cutoff.Add(time.Second)
+	after.ID, _ = after.Digest()
+	if operation, err := client.SubmitFeature(t.Context(), after); err != nil || operation.Status != "queued" {
+		t.Fatalf("legacy cutoff blocked an unrelated later deadline: %+v, %v", operation, err)
 	}
 }
