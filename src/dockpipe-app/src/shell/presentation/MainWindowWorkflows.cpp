@@ -607,14 +607,6 @@ void MainWindow::setWorkflowWorkspaceAsync(const QString &workdir, std::function
         gitFinished(true);
 }
 
-void MainWindow::quitLauncher()
-{
-    confirmQuitAsync([](bool accepted) {
-        if (accepted)
-            qApp->quit();
-    });
-}
-
 void MainWindow::updateWorkflowPreview()
 {
     if (!m_workflowPreview || !m_pickerRun || !m_pickerEdit)

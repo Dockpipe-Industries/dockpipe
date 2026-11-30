@@ -59,26 +59,28 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 		return errors.New("scoped access is managed by the network policy; configure the launcher lock separately")
 	}
 
-	unlock, err := remoteio.LockScopedOperator(root)
+	if command == "lock" {
+		client, err := lockScopedSession(root)
+		if err != nil {
+			return err
+		}
+		if client != nil {
+			defer client.HTTP.CloseIdleConnections()
+			signOutScopedSession(ctx, client)
+		}
+		return json.NewEncoder(os.Stdout).Encode(scopedSecurityStatus(root, ctx))
+	}
+
+	// Serialize interactive attempts to keep one device's broker sessions in order.
+	// Lock only needs the short publication lock and can supersede this attempt.
+	releaseSignIn, err := remoteio.LockScopedOperator(root)
 	if err != nil {
 		return err
 	}
-	defer unlock()
-
-	sessionPath := filepath.Join(root, scopedSessionFilename)
-	if command == "lock" {
-		client, err := scopedOperatorClient(root)
-		if err == nil {
-			defer client.HTTP.CloseIdleConnections()
-			deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
-			_ = client.Call(deadline, remoteio.ScopedSignOutPath, struct{}{}, nil)
-			cancel()
-		}
-		// Locally stop every CLI and relay keepalive even when the broker is unreachable.
-		if err := os.Remove(sessionPath); err != nil && !os.IsNotExist(err) {
-			return err
-		}
-		return json.NewEncoder(os.Stdout).Encode(scopedSecurityStatus(root, ctx))
+	defer releaseSignIn()
+	revision, err := currentScopedRevision(root)
+	if err != nil {
+		return err
 	}
 
 	if err := authenticateAppUser(ctx); err != nil {
@@ -131,10 +133,75 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 	if len(session.Token) != 64 || !session.CurrentAt(time.Now()) {
 		return errors.New("invalid scoped sign-in response")
 	}
-	if err := remoteio.WritePrivate(sessionPath, session); err != nil {
+	if err := publishScopedSession(root, revision, session); err != nil {
+		client.Token = session.Token
+		signOutScopedSession(ctx, client)
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(scopedSecurityStatus(root, ctx))
+}
+
+const scopedRevisionFilename = "scoped-lock-revision.json"
+
+func currentScopedRevision(root string) (string, error) {
+	var revision string
+	err := remoteio.ReadPrivate(filepath.Join(root, scopedRevisionFilename), &revision)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	return revision, err
+}
+
+func publishScopedSession(root, revision string, session remoteio.ScopedSession) error {
+	unlock, err := remoteio.LockScopedSessionPublication(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	current, err := currentScopedRevision(root)
+	if err != nil {
+		return err
+	}
+	if current != revision {
+		return remoteio.ErrOperatorLocked
+	}
+	return remoteio.WritePrivate(filepath.Join(root, scopedSessionFilename), session)
+}
+
+func lockScopedSession(root string) (*remoteio.Client, error) {
+	unlock, err := remoteio.LockScopedSessionPublication(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
+	revision, err := remoteio.Secret()
+	if err != nil {
+		return nil, err
+	}
+	if err := remoteio.WritePrivate(filepath.Join(root, scopedRevisionFilename), revision); err != nil {
+		return nil, err
+	}
+
+	client, _ := scopedOperatorClient(root)
+	if err := os.Remove(filepath.Join(root, scopedSessionFilename)); err != nil && !os.IsNotExist(err) {
+		if client != nil {
+			client.HTTP.CloseIdleConnections()
+		}
+		return nil, err
+	}
+	if client != nil {
+		// This captured credential may now only be used to sign out at the broker.
+		client.CheckScopedSession = nil
+	}
+	return client, nil
+}
+
+func signOutScopedSession(ctx context.Context, client *remoteio.Client) {
+	deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_ = client.Call(deadline, remoteio.ScopedSignOutPath, struct{}{}, nil)
 }
 
 func canConfigureScoped(root string) bool {

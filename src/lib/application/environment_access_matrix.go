@@ -97,11 +97,13 @@ func editEnvironmentAccessMatrix(args []string, output io.Writer) error {
 	groups, links := definition.AccessGroups, definition.AccessGroupLinks
 	if *editPath == "" {
 		return json.NewEncoder(output).Encode(environmentAccessMatrix{Digest: digest, accessMatrixDraft: accessMatrixDraft{
-			Rules: current, Groups: groups, GroupLinks: links,
+			Rules:      current,
+			Groups:     append([]remote.AccessGroup{}, groups...),
+			GroupLinks: append([]remote.AccessGroupLink{}, links...),
 		}})
 	}
 
-	draft, err := readAccessMatrixDraft(*editPath)
+	draft, err := readAccessMatrixDraft(*editPath, digest)
 	if err != nil {
 		return err
 	}
@@ -156,7 +158,7 @@ func editEnvironmentAccessMatrix(args []string, output io.Writer) error {
 }
 
 func generateAccessMatrix(name, editPath string, personal bool, output io.Writer) error {
-	draft, err := readAccessMatrixDraft(editPath)
+	draft, err := readAccessMatrixDraft(editPath, "")
 	if err != nil {
 		return err
 	}
@@ -251,7 +253,7 @@ func readAccessMatrixFile(path string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-func readAccessMatrixDraft(path string) (accessMatrixDraft, error) {
+func readAccessMatrixDraft(path, expectedDigest string) (accessMatrixDraft, error) {
 	data, err := readAccessMatrixFile(path, maxAccessMatrixEditBytes)
 	if err != nil {
 		return accessMatrixDraft{}, err
@@ -259,9 +261,14 @@ func readAccessMatrixDraft(path string) (accessMatrixDraft, error) {
 
 	var draft accessMatrixDraft
 	if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-		if err := remoteio.Decode(data, &draft); err != nil {
+		var inspection environmentAccessMatrix
+		if err := remoteio.Decode(data, &inspection); err != nil {
 			return draft, fmt.Errorf("read access policy draft: %w", err)
 		}
+		if inspection.Digest != "" && expectedDigest != "" && inspection.Digest != expectedDigest {
+			return draft, errors.New("the inspected access policy changed; reopen access matrix settings")
+		}
+		draft = inspection.accessMatrixDraft
 		if draft.Groups == nil || draft.GroupLinks == nil {
 			return draft, errors.New("an access policy draft requires explicit groups and group links")
 		}

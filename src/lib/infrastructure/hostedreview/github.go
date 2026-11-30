@@ -25,6 +25,8 @@ const githubResponseBytes = 4 * 1024 * 1024 // One page of provider-generated di
 var githubRepositoryPath = regexp.MustCompile(`^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var githubCommitID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
+var ErrGitHubAuthentication = errors.New("GitHub rejected the sign-in")
+
 // ReadGitHub loads the first page of a review, its files and both sorts of
 // comments. BodyHTML is untrusted content and must be sanitized by the renderer.
 func ReadGitHub(ctx context.Context, repository workspacegit.HostedRepository, number int) (Review, error) {
@@ -129,6 +131,9 @@ func githubJSON(ctx context.Context, client *http.Client, address string, output
 	}
 	defer response.Body.Close()
 
+	if response.StatusCode == http.StatusUnauthorized {
+		return ErrGitHubAuthentication
+	}
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("GitHub returned HTTP %d", response.StatusCode)
 	}

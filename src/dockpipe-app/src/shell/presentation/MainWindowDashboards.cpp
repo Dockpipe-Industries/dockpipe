@@ -251,6 +251,9 @@ void MainWindow::ensureDashboard(int page)
 
 void MainWindow::toggleDashboardFullscreen()
 {
+    if (showLockScreenIfLocked())
+        return;
+
     if (isFullScreen()) {
         if (m_fullscreenWasMaximized)
             showMaximized();

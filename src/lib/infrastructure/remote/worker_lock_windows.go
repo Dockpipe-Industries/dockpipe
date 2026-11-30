@@ -28,6 +28,10 @@ func LockFeatureConfiguration(root string) (func(), error) {
 	return infrastructure.TryLockPrivateState(root, "feature-config.lock")
 }
 
+func LockScopedSessionPublication(root string) (func(), error) {
+	return infrastructure.LockPrivateState(root, "scoped-session-publication.lock")
+}
+
 func LockScopedOperator(root string) (func(), error) {
 	return infrastructure.TryLockPrivateState(root, "scoped-operator.lock")
 }

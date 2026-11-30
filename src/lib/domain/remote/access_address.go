@@ -27,7 +27,7 @@ func (grant AccessGrant) AllowsAddress(address string) bool {
 
 	host, port, _ := net.SplitHostPort(address)
 	for _, pattern := range grant.Addresses {
-		if pattern == address {
+		if strings.EqualFold(pattern, address) {
 			return true
 		}
 		if !strings.HasPrefix(pattern, "*.") || net.ParseIP(host) != nil {

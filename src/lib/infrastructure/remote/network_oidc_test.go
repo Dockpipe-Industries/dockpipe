@@ -53,7 +53,14 @@ func newOIDCTestProvider(t *testing.T) (*httptest.Server, jose.Signer, chan url.
 				http.Error(w, "invalid form", http.StatusBadRequest)
 				return
 			}
-			requests <- r.PostForm
+			select {
+			case requests <- r.PostForm:
+			case <-r.Context().Done():
+				return
+			case <-time.After(5 * time.Second):
+				http.Error(w, "unexpected token exchange", http.StatusBadRequest)
+				return
+			}
 			select {
 			case raw := <-replies:
 				_ = json.NewEncoder(w).Encode(map[string]string{
@@ -92,13 +99,17 @@ func TestNetworkOIDCVerifiesCodeAndProviderClaims(t *testing.T) {
 		{name: "verified"},
 		{name: "wrong nonce", change: func(claims map[string]any) { claims["nonce"] = "wrong" }},
 		{name: "wrong audience", change: func(claims map[string]any) { claims["aud"] = "another-client" }},
+		{name: "untrusted additional audience", change: func(claims map[string]any) {
+			claims["aud"] = []string{clientID, "another-client"}
+			claims["azp"] = clientID
+		}},
 		{name: "wrong issuer", change: func(claims map[string]any) { claims["iss"] = issuer + "/another" }},
 		{name: "expired", change: func(claims map[string]any) { claims["exp"] = time.Now().Add(-time.Hour).Unix() }},
 		{name: "wrong authorized party", change: func(claims map[string]any) { claims["azp"] = "another-client" }},
 		{name: "invalid signature", tamperJWS: true},
 	}
 	for _, test := range cases {
-		t.Run(test.name, func(t *testing.T) {
+		if !t.Run(test.name, func(t *testing.T) {
 			state := Hash("test-oidc-transaction")
 			authorization, signIn, err := connector.newAuthorization(state)
 			if err != nil {
@@ -166,6 +177,8 @@ func TestNetworkOIDCVerifiesCodeAndProviderClaims(t *testing.T) {
 			default:
 				t.Fatal("provider did not receive a token exchange")
 			}
-		})
+		}) {
+			return
+		}
 	}
 }

@@ -58,6 +58,7 @@ namespace {
 constexpr qsizetype maxExplicitFiles = 2048;
 const QString localHostId = QStringLiteral("@local");
 const QString virtualMachinePrefix = QStringLiteral("vm:");
+const QString accessGroupPrefix = QStringLiteral("@access-group:");
 // Retain observations for at most three intervals of the VM page's existing
 // five-second poll, measured from the start of the provider's observation.
 constexpr qint64 maxVmObservationAgeMs = 15000;
@@ -223,7 +224,7 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     });
     connect(m_canvas, &ResourceCanvas::resourceSelected, this, &EnvironmentsPage::selectDefinition);
     connect(m_canvas, &ResourceCanvas::accessGroupSelected, this, [this](const QString &name) {
-        selectDefinition(QStringLiteral("@access-group:") + name);
+        selectDefinition(accessGroupPrefix + name);
         m_canvas->showDetails();
     });
     connect(m_addButton, &QPushButton::clicked, this, &EnvironmentsPage::addEnvironment);
@@ -1481,6 +1482,18 @@ void EnvironmentsPage::renderDefinitions()
         item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
         nodes.append(node);
     }
+    QSet<QString> listedGroups;
+    for (const auto &node : m_machineNodes) {
+        const auto &group = node.accessGroup;
+        if (group.isEmpty() || listedGroups.contains(group))
+            continue;
+
+        listedGroups.insert(group);
+        auto *item = new QTreeWidgetItem(m_list, {group, tr("Access group"), tr("Remote")});
+        item->setData(0, Qt::UserRole, accessGroupPrefix + group);
+        item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
+    }
+
     const QString empty = tr("No environments yet. Choose Add Environment to get started.");
     m_canvas->setGraph(nodes, edges, nodes.isEmpty() ? empty : QString());
     selectDefinition(m_selectedPath);
@@ -1493,8 +1506,7 @@ void EnvironmentsPage::selectDefinition(const QString &path)
     const auto resource = std::find_if(m_externalNodes.cbegin(), m_externalNodes.cend(),
         [&path](const auto &node) { return node.id == path; });
     QStringList groupMembers;
-    const QString groupPrefix = QStringLiteral("@access-group:");
-    const auto groupName = path.startsWith(groupPrefix) ? path.sliced(groupPrefix.size()) : QString();
+    const auto groupName = path.startsWith(accessGroupPrefix) ? path.sliced(accessGroupPrefix.size()) : QString();
     if (!groupName.isEmpty()) {
         for (const auto &node : m_machineNodes) {
             if (node.accessGroup == groupName)
@@ -1538,12 +1550,15 @@ void EnvironmentsPage::selectDefinition(const QString &path)
     }
 
     const QSignalBlocker block(m_list);
-    if (found != m_definitions.cend())
-        m_list->setCurrentItem(m_list->topLevelItem(int(found - m_definitions.cbegin())));
-    else if (resource != m_externalNodes.cend())
-        m_list->setCurrentItem(m_list->topLevelItem(int(m_definitions.size() + (resource - m_externalNodes.cbegin()))));
-    else
-        m_list->setCurrentItem(nullptr);
+    QTreeWidgetItem *selected = nullptr;
+    for (int row = 0; row < m_list->topLevelItemCount() && !m_selectedPath.isEmpty(); ++row) {
+        auto *item = m_list->topLevelItem(row);
+        if (item->data(0, Qt::UserRole).toString() == m_selectedPath) {
+            selected = item;
+            break;
+        }
+    }
+    m_list->setCurrentItem(selected);
 
     QString detail = m_definitions.isEmpty() && m_externalNodes.isEmpty()
         ? tr("Choose Add Environment to get started.")

@@ -245,9 +245,9 @@ int main(int argc, char **argv)
     unsupported.close();
     CHECK(waitUntil([&]() { return refreshButton->isEnabled(); }));
     widget.refresh();
-    CHECK(waitUntil([&]() { return status->text().contains(QStringLiteral("controls are unavailable on this computer")); }));
-    CHECK(!savePolicy->isEnabled() && !unlock->isEnabled() && !lock->isEnabled());
-    CHECK(!unlock->isVisible() && !lock->isVisible() && !capabilities->isVisible());
+    CHECK(waitUntil([&]() { return status->property("securityState").toString() == QStringLiteral("unavailable"); }));
+    CHECK(!savePolicy->isEnabled() && unlock->isEnabled() && lock->isEnabled());
+    CHECK(unlock->isVisible() && lock->isVisible() && !capabilities->isVisible());
     CHECK(!idle->isEnabled() && !absolute->isEnabled() && !idle->isVisible() && !absolute->isVisible());
 
     CHECK(QFile::remove(directory.filePath(QStringLiteral("security-unavailable"))));
@@ -273,17 +273,25 @@ int main(int argc, char **argv)
         CHECK(refreshPolicy(300, invalidDuration));
         CHECK(status->property("securityState").toString() == QStringLiteral("unavailable"));
         CHECK(!savePolicy->isEnabled() && !absolute->isEnabled());
-        CHECK(!unlock->isEnabled() && !lock->isEnabled());
+        CHECK(unlock->isEnabled() && lock->isEnabled() && unlock->isVisible() && lock->isVisible());
         CHECK(refreshPolicy(invalidDuration, 3600));
         CHECK(status->property("securityState").toString() == QStringLiteral("unavailable"));
         CHECK(!savePolicy->isEnabled() && !idle->isEnabled());
     }
+    CHECK(QFile::remove(directory.filePath(QStringLiteral("security-unlock-fails"))));
+    const auto unlockedPath = directory.filePath(QStringLiteral("security-unlocked"));
+    unlock->click();
+    CHECK(waitUntil([&]() { return QFileInfo::exists(unlockedPath) && lock->isEnabled(); }));
+    CHECK(readFile(directory.filePath(QStringLiteral("security-action-args"))) == "remote\nunlock\n--interaction\ngui\n--auth\nauto\n");
+    lock->click();
+    CHECK(waitUntil([&]() { return !QFileInfo::exists(unlockedPath) && unlock->isEnabled(); }));
+    CHECK(status->property("securityState").toString() == QStringLiteral("unavailable"));
+
     CHECK(QFile::remove(policyFixturePath));
     widget.refresh();
     CHECK(waitUntil([&]() { return savePolicy->isEnabled(); }));
     CHECK(idle->value() == 300 && absolute->value() == 3600);
 
-    CHECK(QFile::remove(directory.filePath(QStringLiteral("security-unlock-fails"))));
     CHECK(writeFile(directory.filePath(QStringLiteral("security-scoped")), "1"));
     widget.refresh();
     CHECK(waitUntil([&]() { return unlock->isEnabled() && unlock->text().contains(QStringLiteral("Sign in")); }));

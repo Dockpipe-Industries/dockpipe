@@ -245,8 +245,10 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		contract.DesktopAdministratorRelayTicketPath, contract.DesktopAdministratorServicePath, "/v1/pairing-request", "/v1/guest-grant", "/v1/guest-grant-revoke", "/v1/guest-enroll", "/v1/guest-release":
 		limit = 4096
 	case "/v1/access-policy-preview", "/v1/access-policy-apply":
-		limit = 128 << 10
-	case ScopedSignOutPath, ScopedStatusPath, "/v1/group-list", "/v1/group-save", "/v1/group-preview", "/v1/machine-challenge", "/v1/approve-begin":
+		limit = contract.MaxAccessPolicyBody
+	case "/v1/approve-begin":
+		limit = contract.MaxPairingGrantsBody
+	case ScopedSignOutPath, ScopedStatusPath, "/v1/group-list", "/v1/group-save", "/v1/group-preview", "/v1/machine-challenge":
 		limit = 1024
 	case "/v1/approve":
 		limit = hardwarekey.MaxResponseBytes + 1024
@@ -527,7 +529,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 			return nil, errors.New("disposable guests only accept delivered workflows")
 		}
 		if request.Group != "" {
-			preview := contract.GroupPreview{GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}
+			preview := contract.GroupPreview{WorkflowDelivery: request.BundleHash != "", GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}
 			if _, err := b.resolveGroupFor(preview, clientKey); err != nil {
 				return nil, err
 			}
@@ -584,6 +586,12 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 			}
 			node.Revoked = true
 			b.state.Nodes[request.ID] = node
+			for code, pairing := range b.state.Pairings {
+				if pairing.Node == request.ID && pairing.Status == "pending" {
+					pairing.Status = "denied"
+					b.state.Pairings[code] = pairing
+				}
+			}
 			delete(b.monitoring, request.ID)
 			if err := b.save(); err != nil {
 				return nil, err
@@ -643,8 +651,12 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 			return b.withResult(*selected)
 		}
 		targetErr := b.validateDeliveryTarget(selected.Submission)
-		if b.state.AccessPolicy != nil && !b.workerAllowsWorkflow(selected.Submission) ||
-			!b.scopedJobAllowed(*selected) {
+		if !b.scopedJobAllowed(*selected) {
+			targetErr = errAccessDenied
+		} else if b.awaitingWorkflowCatalog(selected.Submission) {
+			// Presence is ephemeral. The worker may poll before publishing after a restart.
+			return nil, nil
+		} else if b.state.AccessPolicy != nil && !b.workerAllowsWorkflow(selected.Submission) {
 			targetErr = errAccessDenied
 		}
 		if targetErr != nil {

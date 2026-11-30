@@ -208,12 +208,18 @@ public:
                     scopeForm->addRow(controls.picker);
                     continue;
                 }
-                if (key == QStringLiteral("workflows.run") && saved.value(key).value(scopeKey).toArray().isEmpty())
-                    continue;
                 auto *text = field(scopeForm, label(scope.caption), scopeText(saved.value(key).value(scopeKey).toArray()), scope.key);
                 text->setPlaceholderText(label("Separate values with commas"));
                 text->setMaxLength(32 * 264);
                 controls.scopes.append({scopeKey, text});
+            }
+            if (controls.picker && !controls.scopes.isEmpty()) {
+                const auto updateScopeFields = [picker = controls.picker, fields = controls.scopes] {
+                    for (const auto &field : fields)
+                        field.second->setEnabled(picker->isLimited());
+                };
+                controls.picker->setSelectionChanged(updateScopeFields);
+                updateScopeFields();
             }
             if (key == QStringLiteral("desktop.administrator-input")) {
                 auto *notice = new QLabel(label("Requires desktop view and control. The Windows computer still approves each request."), group);

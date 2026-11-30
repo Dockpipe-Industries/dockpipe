@@ -84,9 +84,15 @@ function Get-CimInstance {
 }
 
 function Get-WinEvent {
-    param($LogName, [switch]$Oldest, $MaxEvents, $FilterHashtable)
+    param($LogName, $MaxEvents, $FilterHashtable, $FilterXPath)
 
-    if ($Oldest) { return @{ TimeCreated = $boot.AddDays(-1) } }
+    if ($FilterHashtable.Id -eq 4608) {
+        return @{ TimeCreated = $boot.AddSeconds(1); RecordId = 12 }
+    }
+    if ($FilterXPath) {
+        if ($FilterXPath -notmatch 'EventRecordID > 12') { throw 'Clock query must start after the boot record.' }
+        return $clockEvents
+    }
     if ($FilterHashtable.EndTime -ne $completed) { throw 'Audit query must cover workflow completion.' }
     $events | Where-Object { $_.TimeCreated -le $FilterHashtable.EndTime }
 }
@@ -96,6 +102,7 @@ try {
     $job | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $resultFile.FullName
     $service | Add-Member -NotePropertyName TimeCreated -NotePropertyValue $boot.AddSeconds(5)
     $events = @($service)
+    $clockEvents = @()
     & $verifyResult -ResultPath $resultFile.FullName -ExpectedExecutableSHA256 $digest
 
     $earlySignIn = New-LogonRecord -Id 4624 -Sid 'S-1-5-21-1-2-3-1002' -Type '2'
@@ -109,6 +116,20 @@ try {
         $rejected = $true
     }
     if (-not $rejected) { throw 'The audit accepted a sign-in between observation and completion.' }
+
+    # A clock correction could otherwise hide the interactive event from the time filter.
+    $earlySignIn.TimeCreated = $completed.AddSeconds(10)
+    $rewind = New-LogonRecord -Id 4616
+    $rewind.Xml = "<Event><EventData><Data Name='PreviousTime'>$($completed.AddSeconds(11).ToString('o'))</Data><Data Name='NewTime'>$($observed.ToString('o'))</Data></EventData></Event>"
+    $clockEvents = @($rewind)
+    $rejected = $false
+    try {
+        & $verifyResult -ResultPath $resultFile.FullName -ExpectedExecutableSHA256 $digest
+    } catch {
+        if (-not $_.Exception.Message.Contains('clock moved backward')) { throw }
+        $rejected = $true
+    }
+    if (-not $rejected) { throw 'The audit accepted boot evidence across a backward clock correction.' }
 } finally {
     Remove-Item -LiteralPath $resultFile.FullName
 }

@@ -190,6 +190,10 @@ int main(int argc, char *argv[])
     if (!restart)
         return exitCode;
 
+    // The qualification supervisor owns the next process in the same slot.
+    if (allowSecond && qEnvironmentVariableIntValue("DOCKPIPE_TEST_SUPERVISED_RESTART") == 1)
+        return 75;
+
     // The main window, child sessions and single-instance guard are gone before
     // the replacement starts, so it cannot activate the instance being shut down.
     QProcess replacement;

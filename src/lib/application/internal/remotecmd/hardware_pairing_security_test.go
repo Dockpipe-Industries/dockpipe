@@ -3,6 +3,7 @@
 package remotecmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -90,5 +91,49 @@ func TestHardwarePairingNeverDisplaysUnsignedConsent(t *testing.T) {
 	})
 	if _, err := preparePairingApproval(context.Background(), client, key.PublicKey, "AAAA-BBBB-CCCC"); err == nil {
 		t.Fatal("unsigned consent reached the native key preparation boundary")
+	}
+}
+
+func TestHardwarePairingAcceptsCanonicalOptionalGrantLists(t *testing.T) {
+	broker, err := remoteidentity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, err := remoteio.NewClient("http://127.0.0.1:47831", strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.HTTP.CloseIdleConnections()
+
+	client.HTTP.Transport = pairingApprovalTestTransport(func(request *http.Request) (*http.Response, error) {
+		var input contract.PairingChallengeRequest
+		if err := json.NewDecoder(request.Body).Decode(&input); err != nil {
+			return nil, err
+		}
+		challenge := contract.PairingChallenge{
+			Code: input.Code, RequestNonce: input.Nonce, BrokerKey: broker.PublicKey,
+			BrokerFingerprint: remoteidentity.Fingerprint(broker.PublicKey), ExpiresAt: time.Now().Add(time.Minute),
+			Grants: input.Grants,
+		}
+		data, err := json.Marshal(challenge)
+		if err != nil {
+			return nil, err
+		}
+		challenge.Signature, err = broker.Sign(append([]byte("dockpipe.pairing-consent.v1\n"), data...))
+		if err != nil {
+			return nil, err
+		}
+		data, err = json.Marshal(challenge)
+		if err != nil {
+			return nil, err
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(bytes.NewReader(data))}, nil
+	})
+	grants := []contract.PairingGrant{{
+		Destination: contract.ConnectionMember{Node: "desktop", Fingerprint: strings.Repeat("d", 64)},
+		Grants:      []contract.AccessGrant{{Feature: "monitoring.system", Addresses: []string{}}},
+	}}
+	if _, err := preparePairingApprovalWithGrants(t.Context(), client, broker.PublicKey, "AAAA-BBBB-CCCC", grants); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -201,7 +201,11 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	start, query = begin()
 	prepareToken(query, "different-subject")
 	callback(query, "&code=mismatch", http.StatusForbidden)
-	<-exchanges
+	select {
+	case <-exchanges:
+	default:
+		t.Fatal("provider did not receive the subject check exchange")
+	}
 	if _, err := redeem(client, start.ID); !errors.Is(err, errAccessDenied) {
 		t.Fatalf("different subject redeemed enrollment: %v", err)
 	}

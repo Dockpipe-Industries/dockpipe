@@ -4,10 +4,6 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "name", "kind"],
-  "allOf": [{
-    "if": {"anyOf": [{"required": ["access_groups"]}, {"required": ["access_group_links"]}]},
-    "then": {"properties": {"kind": {"const": "access-policy"}}}
-  }],
   "oneOf": [
     {"required": ["provision"], "not": {"anyOf": [{"required": ["container"]}, {"required": ["vm"]}]}},
     {"required": ["container"], "not": {"anyOf": [{"required": ["provision"]}, {"required": ["vm"]}]}, "properties": {"kind": {"const": "container"}}},
@@ -152,6 +148,10 @@
     }
   },
   "allOf": [
+    {
+      "if": {"anyOf": [{"required": ["access_groups"]}, {"required": ["access_group_links"]}]},
+      "then": {"properties": {"kind": {"const": "access-policy"}}}
+    },
     {
       "if": {"properties": {"kind": {"const": "access-policy"}}},
       "then": {

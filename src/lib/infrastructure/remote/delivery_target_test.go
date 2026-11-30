@@ -111,6 +111,12 @@ func TestWorkflowOnlyTargetPublishesWithoutFeatureGrants(t *testing.T) {
 	if err := worker.Call(ctx, "/v1/next", map[string]string{"session": instance}, &job); err != nil || job != nil {
 		t.Fatalf("stale workflow-only target acquired execution: %v %v", job, err)
 	}
+	if err := worker.Call(ctx, "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Call(ctx, "/v1/next", map[string]string{"session": instance}, &job); err != nil || job == nil || job.ID != request.ID {
+		t.Fatalf("catalog refresh failed to release the queued job: %+v, %v", job, err)
+	}
 }
 
 func TestCapturedDeliveryTargetAdmissionAssignmentAndPulse(t *testing.T) {

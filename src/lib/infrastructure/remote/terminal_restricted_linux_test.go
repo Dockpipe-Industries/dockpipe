@@ -19,6 +19,9 @@ import (
 func TestRestrictedTerminalBrokerToWorker(t *testing.T) {
 	busybox, err := os.ReadFile("/usr/bin/busybox")
 	if err != nil {
+		if os.Getenv("DOCKPIPE_REQUIRE_TERMINAL_ISOLATION") == "1" {
+			t.Fatalf("required BusyBox fixture is unavailable: %v", err)
+		}
 		t.Skip("requires a statically linked BusyBox shell")
 	}
 

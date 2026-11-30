@@ -101,9 +101,14 @@ public:
         refresh();
     }
 
+    bool isLimited() const
+    {
+        return m_mode->currentData().toString() == QStringLiteral("limit");
+    }
+
     bool write(QJsonObject &grant, bool otherLimit = false) const
     {
-        if (!selectsStartingFolders() && m_mode->currentData().toString() == "all") {
+        if (!selectsStartingFolders() && !isLimited()) {
             grant.insert("scope", "all");
             return true;
         }
@@ -131,7 +136,7 @@ private:
 
     void refresh()
     {
-        m_choose->setVisible(selectsStartingFolders() || m_mode->currentData().toString() == "limit");
+        m_choose->setVisible(selectsStartingFolders() || isLimited());
         if (m_selection.isEmpty())
             m_choose->setText(selectsStartingFolders() ? label("Choose starting folders…") : label("Choose…"));
         else

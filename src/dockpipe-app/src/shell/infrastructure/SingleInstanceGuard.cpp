@@ -116,11 +116,7 @@ bool SingleInstanceGuard::tryRunPrimaryInstance(bool startHome)
             if (!data.contains("SHOW"))
                 return;
 
-            m_target->show();
-            if (m_target->isMinimized())
-                m_target->showNormal();
-            m_target->raise();
-            m_target->activateWindow();
+            QMetaObject::invokeMethod(m_target, "restoreLauncherWindow", Qt::QueuedConnection);
         });
     });
     return true;

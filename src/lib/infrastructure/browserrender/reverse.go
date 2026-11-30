@@ -113,10 +113,13 @@ func serveReverseStream(writer http.ResponseWriter, request *http.Request, dial 
 		}
 	}()
 
-	_, _ = io.Copy(reverseResponseWriter{writer: writer, controller: controller}, upstream)
+	_, downloadErr := io.Copy(reverseResponseWriter{writer: writer, controller: controller}, upstream)
 	_ = request.Body.Close()
 	_ = upstream.Close()
 	<-uploadDone
+	if downloadErr != nil && ctx.Err() == nil {
+		panic(http.ErrAbortHandler)
+	}
 }
 
 type reverseResponseWriter struct {
