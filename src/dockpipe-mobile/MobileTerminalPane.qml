@@ -218,6 +218,9 @@ ColumnLayout {
 
         onCompleted: {
             const result = transport.result
+            const epochReleaseNotice = !result.active && result.reason === "broker-epoch-changed"
+                ? qsTr("Terminal disconnected on this device after the broker changed. Remote shell cleanup is unconfirmed.")
+                : ""
             pane.live = Boolean(result.active)
             pane.opening = false
             if (pane.closePending || pane.openedContext !== pane.context) {
@@ -234,7 +237,9 @@ ColumnLayout {
                 } else {
                     pane.closePending = false
                     closeRetry.stop()
-                    if (result.reason === "cleanup-unverified")
+                    if (epochReleaseNotice)
+                        pane.message = epochReleaseNotice
+                    else if (result.reason === "cleanup-unverified")
                         pane.message = qsTr("The worker could not confirm the remote shell stopped.")
                 }
                 return
@@ -262,7 +267,9 @@ ColumnLayout {
                 pane.output += "\n" + qsTr("Some earlier terminal output is unavailable.") + "\n"
             if (result.terminalText)
                 pane.output = (pane.output + result.terminalText).slice(-65536)
-            if (result.message)
+            if (epochReleaseNotice)
+                pane.message = epochReleaseNotice
+            else if (result.message)
                 pane.message = result.message
             else if (result.reason === "authority-lost")
                 pane.message = qsTr("The broker ended terminal access.")

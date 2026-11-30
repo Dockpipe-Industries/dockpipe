@@ -139,15 +139,17 @@ QString ResourceViewClient::terminalText(const QByteArray &bytes)
                 text.append(character);
             break;
         case Escape::Prefix:
-            if (character == QLatin1Char('['))
+            if (character == QLatin1Char('[')) {
                 m_escape = Escape::Sequence;
-            else if (character == QLatin1Char(']') || character == QLatin1Char('P') ||
-                     character == QLatin1Char('_') || character == QLatin1Char('^') || character == QLatin1Char('X'))
+            } else if (character == QLatin1Char(']') || character == QLatin1Char('P')
+                       || character == QLatin1Char('_') || character == QLatin1Char('^') || character == QLatin1Char('X')) {
+                m_terminalStringIsOsc = character == QLatin1Char(']');
                 m_escape = Escape::String;
-            else if (value >= 0x20 && value <= 0x2f)
+            } else if (value >= 0x20 && value <= 0x2f) {
                 m_escape = Escape::Intermediate;
-            else
+            } else {
                 m_escape = Escape::None;
+            }
             break;
         case Escape::Intermediate:
             if (value == 0x1b)
@@ -162,7 +164,7 @@ QString ResourceViewClient::terminalText(const QByteArray &bytes)
                 m_escape = Escape::None;
             break;
         case Escape::String:
-            if (value == 0x07)
+            if (value == 0x07 && m_terminalStringIsOsc)
                 m_escape = Escape::None;
             else if (value == 0x1b)
                 m_escape = Escape::StringEnd;

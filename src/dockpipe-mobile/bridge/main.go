@@ -43,12 +43,17 @@ type state struct {
 	HostApprovalPlatform        string                `json:"hostApprovalPlatform"`
 	HostApprovalTest            bool                  `json:"hostApprovalTest"`
 	ApprovalSession             string                `json:"approvalSession,omitempty"`
+	PairingGeneration           string                `json:"pairingGeneration,omitempty"`
 	UnconfirmedRevocationOrigin string                `json:"unconfirmedRevocationOrigin,omitempty"`
 	UnconfirmedRevocationHash   string                `json:"unconfirmedRevocationHash,omitempty"`
 	UnconfirmedEnrollment       string                `json:"unconfirmedEnrollmentFingerprint,omitempty"`
 }
 
 func result(environments []network.Environment, err error) *C.char {
+	return encodeState(connectionState(environments), err)
+}
+
+func connectionState(environments []network.Environment) state {
 	view := state{SignedIn: connection.session != nil, Environments: environments}
 	if view.SignedIn {
 		view.NetworkOrigin = connection.session.Origin()
@@ -58,6 +63,10 @@ func result(environments []network.Environment, err error) *C.char {
 			view.ApprovalSession = strconv.FormatUint(connection.generation, 10)
 		}
 	}
+	return view
+}
+
+func encodeState(view state, err error) *C.char {
 	if err != nil {
 		view.Message = err.Error()
 		var revocation *network.UnconfirmedRevocationError
@@ -107,10 +116,8 @@ func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int, recover
 	defer clear(enrollment)
 	defer clear(capsule)
 	if err != nil {
-		capsuleSize := len(capsule)
-		if recovery != nil && capsuleSize > 0 && capsuleSize <= network.MaxPairingRecoveryBytes {
-			*recovery = (*C.char)(C.CBytes(capsule))
-			*recoverySize = C.int(capsuleSize)
+		if recovery != nil {
+			copyPairingRecoveryToBridge(capsule, recovery, recoverySize)
 		}
 
 		return result(nil, err)
@@ -122,7 +129,21 @@ func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int, recover
 	}
 
 	setMobileSession(session)
-	return result(environments, err)
+	view := connectionState(environments)
+	if saved != nil {
+		view.PairingGeneration = strconv.FormatUint(connection.generation, 10)
+	}
+	return encodeState(view, nil)
+}
+
+func copyPairingRecoveryToBridge(capsule []byte, recovery **C.char, size *C.int) {
+	length := len(capsule)
+	if length == 0 || length > network.MaxPairingRecoveryBytes {
+		return
+	}
+
+	*recovery = (*C.char)(C.CBytes(capsule))
+	*size = C.int(length)
 }
 
 func copyEnrollmentToBridge(data []byte, saved **C.char, size *C.int) error {
@@ -237,6 +258,45 @@ func DockpipeMobileSignOut() *C.char {
 	connection.Lock()
 	defer connection.Unlock()
 	return result(nil, err)
+}
+
+//export DockpipeMobileSignOutWithPairingRecovery
+func DockpipeMobileSignOutWithPairingRecovery(expectedGeneration C.ulonglong, enrollment *C.char, enrollmentSize C.int, recovery **C.char, recoverySize *C.int) *C.char {
+	*recovery = nil
+	*recoverySize = 0
+
+	session, err := detachPairingSession(uint64(expectedGeneration))
+	if err != nil {
+		return encodeState(state{}, err)
+	}
+
+	abandonMobileSession(session)
+	var data []byte
+	if enrollment != nil && enrollmentSize > 0 && enrollmentSize <= network.MaxInvitationBytes {
+		data = C.GoBytes(unsafe.Pointer(enrollment), enrollmentSize)
+		defer clear(data)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	defer cancel()
+	capsule, err := session.RollbackPairing(ctx, data)
+	defer clear(capsule)
+	copyPairingRecoveryToBridge(capsule, recovery, recoverySize)
+
+	return encodeState(state{}, err)
+}
+
+func detachPairingSession(expectedGeneration uint64) (*network.Session, error) {
+	connection.Lock()
+	defer connection.Unlock()
+
+	session := connection.session
+	if session == nil || expectedGeneration == 0 || connection.generation != expectedGeneration {
+		return nil, errors.New("the original pairing session is no longer current. Could not confirm its revocation")
+	}
+
+	setMobileSession(nil)
+	return session, nil
 }
 
 //export DockpipeMobileRetryRevocation

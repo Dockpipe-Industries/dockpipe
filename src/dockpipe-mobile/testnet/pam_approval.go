@@ -35,10 +35,14 @@ func configurePAMApproval(scratch, probe string, invitation network.Invitation) 
 	if err != nil {
 		return nil, err
 	}
-	proof := filepath.Join(scratch, "pam-proof.json")
-	if strings.ContainsAny(binary+proof, " \t\r\n#\\") {
+	if err := validatePAMScratchPath(scratch); err != nil {
+		return nil, err
+	}
+	if strings.ContainsAny(binary, " \t\r\n#\\") {
 		return nil, errors.New("PAM preview executable and scratch paths must avoid whitespace, # comments, and backslash continuation")
 	}
+
+	proof := filepath.Join(scratch, "pam-proof.json")
 	directory := filepath.Join(scratch, "pam.d")
 	if err := os.Mkdir(directory, 0700); err != nil {
 		return nil, err
@@ -68,6 +72,13 @@ func configurePAMApproval(scratch, probe string, invitation network.Invitation) 
 			receipt := filepath.Join(scratch, "receipt-"+proof.Request.Nonce)
 			return os.WriteFile(receipt, []byte(network.HostTestOperation+" authorized by "+pamService+"\n"), 0600)
 		})
+}
+
+func validatePAMScratchPath(scratch string) error {
+	if strings.ContainsAny(scratch, " \t\r\n#\\") {
+		return errors.New("PAM preview executable and scratch paths must avoid whitespace, # comments, and backslash continuation")
+	}
+	return nil
 }
 
 func verifyPAMProof(path string) error {

@@ -1183,6 +1183,13 @@ ApplicationWindow {
                                     }
 
                                     ActionButton {
+                                        visible: modelData.removable
+                                        enabled: !client.busy && !client.scanningPairingCode
+                                        text: qsTr("Remove unreadable recovery from this device")
+                                        onClicked: client.removeUnreadableRevocation(modelData.id)
+                                    }
+
+                                    ActionButton {
                                         visible: modelData.dismissible
                                         enabled: !client.busy
                                         text: qsTr("Dismiss warning")

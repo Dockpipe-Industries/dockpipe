@@ -28,7 +28,7 @@ import (
 )
 
 func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
 	mux := http.NewServeMux()
@@ -48,10 +48,12 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 	invitation.HostApprovalTest = true
 	invitation.HostApprovalPlatform = "darwin"
 
-	executions := make(chan approvalProof, 2)
+	var executions atomic.Int64
+	var firstExecution atomic.Pointer[approvalProof]
 	approval, err := newPreviewApproval(invitation, "darwin", "test-policy",
 		func(_ context.Context, proof approvalProof) error {
-			executions <- proof
+			executions.Add(1)
+			firstExecution.CompareAndSwap(nil, &proof)
 			return nil
 		})
 	if err != nil {
@@ -78,7 +80,13 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 	request := func(candidate string) int {
 		t.Helper()
 
-		response, err := server.Client().Post(server.URL+network.PairingPath, "text/plain", strings.NewReader(candidate))
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, server.URL+network.PairingPath, strings.NewReader(candidate))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "text/plain")
+
+		response, err := server.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -141,11 +149,14 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 		t.Fatal("the scoped macOS action should be dispatched exactly once")
 	}
 
-	if len(executions) != 1 {
-		t.Fatalf("native action dispatched %d times", len(executions))
+	if count := executions.Load(); count != 1 {
+		t.Fatalf("native action dispatched %d times", count)
 	}
 
-	proof := <-executions
+	proof := firstExecution.Load()
+	if proof == nil {
+		t.Fatal("native action did not capture an approval proof")
+	}
 	if proof.Request.Nonce != challenge.Nonce || proof.Request.HostPlatform != "darwin" ||
 		proof.Request.OperationDigest != challenge.OperationDigest {
 		t.Fatal("the native action received a different approval request")
@@ -194,6 +205,9 @@ func TestPairingRequiresFreshCodeAfterRedemptionMayHaveSucceeded(t *testing.T) {
 		{name: "sign-in failure after redemption"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+
 			var redemptions atomic.Int64
 			var signIns atomic.Int64
 			mux := http.NewServeMux()
@@ -235,13 +249,13 @@ func TestPairingRequiresFreshCodeAfterRedemptionMayHaveSucceeded(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			session, _, enrollment, err := network.Pair(t.Context(), qr)
+			session, _, enrollment, err := network.Pair(ctx, qr)
 			expectedSignIns := int64(1)
 			if fixture.interrupted {
 				expectedSignIns = 0
 			}
 			if err == nil || !strings.Contains(strings.ToLower(err.Error()), "fresh pairing code") ||
-				session != nil || enrollment != nil || redemptions.Load() != 1 || signIns.Load() != expectedSignIns {
+				strings.Contains(err.Error(), "Sign in again") || session != nil || enrollment != nil || redemptions.Load() != 1 || signIns.Load() != expectedSignIns {
 				t.Fatalf("uncertain redemption produced session %t, enrollment %t, redemptions %d, sign-ins %d, error %v",
 					session != nil, enrollment != nil, redemptions.Load(), signIns.Load(), err)
 			}
@@ -257,7 +271,11 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 		}
 
 		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+
 			var revocations atomic.Int64
+			var signIns atomic.Int64
 			var requests atomic.Int64
 			var allowRevocation atomic.Bool
 			allowRevocation.Store(confirm)
@@ -285,6 +303,10 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 				requests.Add(1)
 				switch r.URL.Path {
 				case network.PairingPath, remote.ScopedSignInPath:
+					if r.URL.Path == remote.ScopedSignInPath {
+						signIns.Add(1)
+					}
+
 					record := httptest.NewRecorder()
 					pairing.ServeHTTP(record, r)
 					if record.Code == http.StatusOK {
@@ -319,7 +341,7 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			session, environments, enrollment, recovery, err := network.PairWithRecovery(t.Context(), qr)
+			session, environments, enrollment, recovery, err := network.PairWithRecovery(ctx, qr)
 			defer clear(recovery)
 			if err == nil || session != nil || environments != nil || enrollment != nil || revocations.Load() != 2 {
 				t.Fatalf("discovery failure produced session %t, enrollment %t, revocations %d, error %v",
@@ -355,7 +377,7 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 			}
 			client.HTTP = server.Client()
 			if !confirm {
-				if err := client.Call(t.Context(), remote.ScopedStatusPath, struct{}{}, nil); err != nil {
+				if err := client.Call(ctx, remote.ScopedStatusPath, struct{}{}, nil); err != nil {
 					t.Fatalf("unconfirmed rollback unexpectedly revoked the issued session: %v", err)
 				}
 
@@ -372,7 +394,7 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 				}
 
 				before := requests.Load()
-				if session, _, err := network.Unlock(t.Context(), pending.Origin, recovery); err == nil || session != nil {
+				if session, _, err := network.Unlock(ctx, pending.Origin, recovery); err == nil || session != nil {
 					t.Fatal("the recovery capsule was accepted for normal sign-in")
 				}
 				for _, mismatch := range []struct{ origin, fingerprint, digest string }{
@@ -380,34 +402,42 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 					{pending.Origin, remote.Hash("other enrollment"), pending.SessionHash},
 					{pending.Origin, pending.EnrollmentFingerprint, remote.Hash("other session")},
 				} {
-					err := network.RetryPairingRevocation(t.Context(), mismatch.origin, recovery,
+					err := network.RetryPairingRevocation(ctx, mismatch.origin, recovery,
 						mismatch.fingerprint, mismatch.digest)
 					if err == nil {
 						t.Fatal("the recovery capsule was accepted for a different warning")
 					}
 				}
 
-				err := network.RetryPairingRevocation(t.Context(), pending.Origin, capsule.Enrollment,
+				err := network.RetryPairingRevocation(ctx, pending.Origin, capsule.Enrollment,
 					pending.EnrollmentFingerprint, pending.SessionHash)
 				if err == nil || requests.Load() != before {
 					t.Fatal("invalid recovery reached the broker")
 				}
 
-				err = network.RetryPairingRevocation(t.Context(), pending.Origin, recovery,
+				signInsBeforeRetry := signIns.Load()
+				err = network.RetryPairingRevocation(ctx, pending.Origin, recovery,
 					pending.EnrollmentFingerprint, pending.SessionHash)
 				if err == nil {
 					t.Fatal("a transport failure was reported as confirmed revocation")
 				}
 
+				if signIns.Load() != signInsBeforeRetry {
+					t.Fatal("failed recovery attempted a new sign-in")
+				}
+
 				allowRevocation.Store(true)
-				err = network.RetryPairingRevocation(t.Context(), pending.Origin, recovery,
+				err = network.RetryPairingRevocation(ctx, pending.Origin, recovery,
 					pending.EnrollmentFingerprint, pending.SessionHash)
 				if err != nil {
 					t.Fatalf("the exact recovery capsule could not revoke the session: %v", err)
 				}
+				if signIns.Load() != signInsBeforeRetry {
+					t.Fatal("successful recovery attempted a new sign-in")
+				}
 			}
 
-			probe, stop := context.WithTimeout(t.Context(), 3*time.Second)
+			probe, stop := context.WithTimeout(ctx, 3*time.Second)
 			defer stop()
 			if err := client.Call(probe, remote.ScopedStatusPath, struct{}{}, nil); !errors.Is(err, remote.ErrMachineAdmissionRejected) || probe.Err() != nil {
 				t.Fatalf("broker did not reject the issued session after confirmed rollback: %v", err)
@@ -417,6 +447,9 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 }
 
 func TestSavedEnrollmentRetriesOnlyTheOriginalSignOut(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+
 	var revocations atomic.Int64
 	var requests atomic.Int64
 	mux := http.NewServeMux()
@@ -452,46 +485,146 @@ func TestSavedEnrollmentRetriesOnlyTheOriginalSignOut(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	session, _, enrollment, err := network.Pair(t.Context(), qr)
+	session, _, enrollment, err := network.Pair(ctx, qr)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer clear(enrollment)
 
 	var pending *network.UnconfirmedRevocationError
-	if err := session.SignOut(t.Context()); !errors.As(err, &pending) || pending.Origin != server.URL {
+	if err := session.SignOut(ctx); !errors.As(err, &pending) || pending.Origin != server.URL {
 		t.Fatalf("expected the original session's pending revocation, got %v", err)
 	}
 
-	if _, err := session.Environments(t.Context()); err != nil {
+	if _, err := session.Environments(ctx); err != nil {
 		t.Fatalf("expected the interrupted sign-out to leave the old session active: %v", err)
 	}
 	if pending.EnrollmentFingerprint != remote.Hash(string(enrollment)) {
 		t.Fatal("the pending revocation did not identify the original enrollment")
 	}
 	attempts := requests.Load()
-	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, remote.Hash("different enrollment"), pending.SessionHash); err == nil ||
+	if err := network.RetryRevocation(ctx, pending.Origin, enrollment, remote.Hash("different enrollment"), pending.SessionHash); err == nil ||
 		requests.Load() != attempts {
 		t.Fatal("the retry accepted a different enrollment fingerprint")
 	}
-	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, pending.EnrollmentFingerprint, pending.SessionHash); err != nil {
+	if err := network.RetryRevocation(ctx, pending.Origin, enrollment, pending.EnrollmentFingerprint, pending.SessionHash); err != nil {
 		t.Fatal(err)
 	}
 	expectOldMobileSessionRejected(t, session)
 
-	newSession, _, err := network.Unlock(t.Context(), pending.Origin, enrollment)
+	newSession, _, err := network.Unlock(ctx, pending.Origin, enrollment)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer newSession.SignOut(t.Context())
+	defer newSession.SignOut(ctx)
 
-	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, pending.EnrollmentFingerprint, pending.SessionHash); err != nil {
+	if err := network.RetryRevocation(ctx, pending.Origin, enrollment, pending.EnrollmentFingerprint, pending.SessionHash); err != nil {
 		t.Fatal(err)
 	}
-	probe, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	probe, stop := context.WithTimeout(ctx, 3*time.Second)
 	defer stop()
 	if _, err := newSession.Environments(probe); err != nil {
 		t.Fatalf("retry disturbed the newer session: %v", err)
+	}
+}
+
+func TestUnsavedPairingRollbackRecoversOnlyTheIssuedSession(t *testing.T) {
+	for _, test := range []struct {
+		name            string
+		failedRevokes   int64
+		wrongCredential bool
+		wantRecovery    bool
+		wantAttempts    int64
+	}{
+		{name: "confirmed session sign-out", wantAttempts: 1},
+		{name: "confirmed enrollment revoke", failedRevokes: 1, wantAttempts: 2},
+		{name: "both acknowledgements missing", failedRevokes: 2, wantRecovery: true, wantAttempts: 2},
+		{name: "wrong enrollment", failedRevokes: 1, wrongCredential: true, wantAttempts: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+
+			mux := http.NewServeMux()
+			server := httptest.NewTLSServer(mux)
+			defer server.Close()
+			scratch := filepath.Join(t.TempDir(), "network")
+			if err := remote.PrivateDirectory(scratch); err != nil {
+				t.Fatal(err)
+			}
+
+			broker, invitation, err := createFixture(scratch, server.URL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			invitation.TestCertificate = server.Certificate().Raw
+			pairing, err := qrPairing(scratch, invitation, inventoryOnly(broker))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			var revocations atomic.Int64
+			var signIns atomic.Int64
+			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case remote.ScopedSignInPath:
+					signIns.Add(1)
+				case remote.ScopedSignOutPath:
+					if revocations.Add(1) <= test.failedRevokes {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
+				}
+				pairing.ServeHTTP(w, r)
+			})
+
+			qr, err := os.ReadFile(filepath.Join(scratch, pairingName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			session, _, enrollment, err := network.Pair(ctx, qr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer clear(enrollment)
+
+			rollbackEnrollment := enrollment
+			if test.wrongCredential {
+				rollbackEnrollment = []byte("a different enrollment")
+			}
+			recovery, err := session.RollbackPairing(ctx, rollbackEnrollment)
+			defer clear(recovery)
+			if (len(recovery) > 0) != test.wantRecovery || revocations.Load() != test.wantAttempts || signIns.Load() != 1 {
+				t.Fatalf("rollback returned recovery %t, %d revokes, %d sign-ins, error %v",
+					len(recovery) > 0, revocations.Load(), signIns.Load(), err)
+			}
+
+			if test.wantRecovery || test.wrongCredential {
+				var pending *network.UnconfirmedRevocationError
+				if !errors.As(err, &pending) || pending.Origin != server.URL ||
+					pending.EnrollmentFingerprint != remote.Hash(string(enrollment)) {
+					t.Fatalf("rollback lost the exact recovery identity: %v", err)
+				}
+				if _, err := session.Environments(ctx); err != nil {
+					t.Fatalf("the interrupted rollback unexpectedly revoked the session: %v", err)
+				}
+				if test.wrongCredential {
+					return
+				}
+
+				if err := network.RetryPairingRevocation(ctx, pending.Origin, recovery,
+					pending.EnrollmentFingerprint, pending.SessionHash); err != nil {
+					t.Fatalf("the protected capsule did not revoke the original session: %v", err)
+				}
+			} else if err != nil {
+				t.Fatalf("confirmed rollback produced an error: %v", err)
+			}
+
+			expectOldMobileSessionRejected(t, session)
+			if signIns.Load() != 1 {
+				t.Fatal("rollback or recovery created a new signed-in session")
+			}
+		})
 	}
 }
 
@@ -519,8 +652,15 @@ func TestPAMPreviewRejectsUnusableProbeAndConfigurationPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	if err := validatePAMScratchPath("/tmp/dockpipe-preview"); err != nil {
+		t.Fatalf("clean PAM configuration path was rejected: %v", err)
+	}
+
 	for _, name := range []string{"preview#comment", "preview\\continuation", "preview path"} {
 		scratch := filepath.Join(directory, name)
+		if err := validatePAMScratchPath(scratch); err == nil {
+			t.Fatalf("the scratch path guard accepted %q", name)
+		}
 		if err := os.Mkdir(scratch, 0700); err != nil {
 			t.Fatal(err)
 		}

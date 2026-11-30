@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
@@ -67,6 +68,7 @@ public:
     Q_INVOKABLE void removePendingDevice(const QString &origin);
     Q_INVOKABLE void acknowledgeRevocationWarning(const QString &warningId);
     Q_INVOKABLE void retryRevocation(const QString &warningId);
+    Q_INVOKABLE void removeUnreadableRevocation(const QString &warningId);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void testFaceIdApproval();
@@ -93,6 +95,7 @@ private:
     QString m_networkOrigin;
     QVariantMap m_revocationWarnings;
     QMap<QString, SavedNetworkStore::PendingRevocation> m_pendingRevocations;
+    QSet<QString> m_unreadablePendingRevocations;
     QMap<QString, QString> m_savedEnrollmentFingerprints;
     QStringList m_savedNetworks;
     QStringList m_pendingNetworks;

@@ -255,6 +255,9 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 	client := terminal.session.client
 	if terminal.last.State != "closed" {
 		view, err := client.CloseTerminal(call, terminal.reference)
+		if terminal.detachObsoleteReference(err) {
+			return terminal.last, nil
+		}
 		if err != nil {
 			if terminal.cleanupOnly && call.Err() == nil {
 				// The broker must verify that the exact original open cannot
@@ -287,9 +290,24 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 		}
 	}
 	if terminal.last.State == "closed" {
-		return terminal.last, terminal.release(call)
+		err := terminal.release(call)
+		return terminal.last, err
 	}
 	return terminal.last, errors.New("the broker could not verify cleanup of the original terminal")
+}
+
+func (terminal *MobileTerminal) detachObsoleteReference(err error) bool {
+	if !errors.Is(err, remote.ErrTerminalReferenceObsolete) {
+		return false
+	}
+
+	// The broker has invalidated the handle. Native cleanup and any durable
+	// recovery for the original worker are separate from this local detach.
+	terminal.last.State = "unknown"
+	terminal.last.Reason = "broker-epoch-changed"
+	terminal.pending = 0
+	terminal.released = true
+	return true
 }
 
 func (terminal *MobileTerminal) release(ctx context.Context) error {
@@ -299,6 +317,9 @@ func (terminal *MobileTerminal) release(ctx context.Context) error {
 		view, err = terminal.session.client.ReleaseUnconfirmedTerminal(ctx, terminal.unconfirmedOpen)
 	} else {
 		view, err = terminal.session.client.ReleaseTerminal(ctx, terminal.reference)
+	}
+	if terminal.detachObsoleteReference(err) {
+		return nil
 	}
 	if err != nil {
 		return err

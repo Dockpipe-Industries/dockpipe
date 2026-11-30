@@ -44,5 +44,6 @@ private:
     QStringDecoder m_terminalDecoder{QStringDecoder::Utf8};
     enum class Escape { None, Prefix, Intermediate, Sequence, String, StringEnd };
     Escape m_escape = Escape::None;
+    bool m_terminalStringIsOsc = false;
     QFutureWatcher<QVariantMap> m_operation;
 };

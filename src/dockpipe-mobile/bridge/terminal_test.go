@@ -196,3 +196,40 @@ func TestMobileRefreshReleasesConnectionWhileRequestWaits(t *testing.T) {
 		t.Fatal("an earlier refresh mutated the replacement session")
 	}
 }
+
+func TestPairingRollbackCannotDetachReplacementSession(t *testing.T) {
+	original := &network.Session{}
+	replacement := &network.Session{}
+
+	connection.Lock()
+	setMobileSession(original)
+	staleGeneration := connection.generation
+	setMobileSession(nil)
+	setMobileSession(replacement)
+	currentGeneration := connection.generation
+	connection.Unlock()
+	t.Cleanup(func() {
+		connection.Lock()
+		setMobileSession(nil)
+		connection.Unlock()
+	})
+
+	for _, generation := range []uint64{0, staleGeneration} {
+		session, err := detachPairingSession(generation)
+		if session != nil || err == nil {
+			t.Fatalf("generation %d detached a session: %+v, %v", generation, session, err)
+		}
+
+		connection.Lock()
+		currentSession, generationAfterRollback := connection.session, connection.generation
+		connection.Unlock()
+		if currentSession != replacement || generationAfterRollback != currentGeneration {
+			t.Fatal("stale pairing rollback changed the replacement session")
+		}
+	}
+
+	session, err := detachPairingSession(currentGeneration)
+	if err != nil || session != replacement {
+		t.Fatalf("matching generation returned %p, %v, want %p", session, err, replacement)
+	}
+}

@@ -401,6 +401,72 @@ func TestMobileTerminalRetainsUnconfirmedOpenForCleanup(t *testing.T) {
 	}
 }
 
+func TestMobileTerminalDetachesObsoleteHandleWithoutConfirmingCleanup(t *testing.T) {
+	for _, initialState := range []string{"running", "closed"} {
+		t.Run(initialState, func(t *testing.T) {
+			session, _, catalog := mobileDesktopFixture(t, t.Context(), false)
+			reference := mobileTerminalTestReference()
+			reference.Target = catalog.Target
+			transport := session.client.HTTP.Transport
+			var requests []string
+			session.client.HTTP.Transport = terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+				if request.URL.Path == "/v1/terminal-close" || request.URL.Path == "/v1/terminal-release" {
+					requests = append(requests, request.URL.Path)
+					body, err := request.GetBody()
+					if err != nil {
+						t.Fatal(err)
+					}
+					defer body.Close()
+
+					var sent contract.TerminalReference
+					if err := json.NewDecoder(body).Decode(&sent); err != nil || sent != reference {
+						t.Fatalf("cleanup changed the original reference: %+v, %v", sent, err)
+					}
+				}
+				return transport.RoundTrip(request)
+			})
+			terminal := &MobileTerminal{
+				session: session, reference: reference,
+				last: contract.TerminalView{Reference: reference, State: initialState},
+			}
+			for range 2 {
+				view, err := terminal.Close(t.Context())
+				if err != nil || !terminal.released || view.Reference != reference ||
+					view.State != "unknown" || view.Reason != "broker-epoch-changed" {
+					t.Fatalf("the old handle was retained or native cleanup was incorrectly confirmed: %+v, %v", view, err)
+				}
+			}
+
+			want := "/v1/terminal-close"
+			if initialState == "closed" {
+				want = "/v1/terminal-release"
+			}
+			if len(requests) != 1 || requests[0] != want {
+				t.Fatalf("detaching the old handle made unexpected requests: %v", requests)
+			}
+		})
+	}
+}
+
+func TestMobileTerminalDoesNotTrustUnverifiedOrLegacyEpochConflict(t *testing.T) {
+	for _, body := range []string{"remote operation rejected", remote.ErrTerminalReferenceObsolete.Error()} {
+		reference := mobileTerminalTestReference()
+		transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusConflict, Body: io.NopCloser(bytes.NewBufferString(body))}, nil
+		})
+		terminal := &MobileTerminal{
+			session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+			reference: reference,
+			last:      contract.TerminalView{Reference: reference, State: "running"},
+		}
+
+		view, err := terminal.Close(t.Context())
+		if err == nil || terminal.released || view.Reason == "broker-epoch-changed" {
+			t.Fatalf("unverified conflict discarded a live handle: %+v, %v", view, err)
+		}
+	}
+}
+
 func TestMobileTerminalKeepsUnverifiedCleanupForAnOpenedShell(t *testing.T) {
 	reference := mobileTerminalTestReference()
 	var paths []string

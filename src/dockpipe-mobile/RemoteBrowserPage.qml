@@ -19,6 +19,7 @@ Item {
     property int frameRevision: 0
     property int geometryRevision: 0
     property bool renderSessionLost: false
+    property bool renderFrameStale: false
     property bool viewportAwaitingFrame: false
     property var requestedResize: null
     property var recoveryDraft: null
@@ -85,6 +86,7 @@ Item {
         ++geometryRevision
         render = null
         renderSessionLost = false
+        renderFrameStale = false
         viewportAwaitingFrame = false
         requestedResize = null
         recoveryDraft = null
@@ -238,6 +240,8 @@ Item {
 
     function enqueueCommands(commands) {
         if (!foreground || render === null || renderSessionLost || loadingPage || queuedNavigation !== null)
+            return false
+        if (renderFrameStale && commands.some(command => command.kind === "tap" || command.kind === "scroll"))
             return false
         if (viewportAwaitingFrame && commands.some(command => command.kind !== "view"))
             return false
@@ -465,6 +469,7 @@ Item {
                             ++page.geometryRevision
                         page.document = null
                         page.render = result.render
+                        page.renderFrameStale = false
                         ++page.frameRevision
                     }
                     if (command === "tap" || command === "key") {
@@ -485,6 +490,8 @@ Item {
                     if (!result.render) {
                         transport.closeRendered()
                         page.renderSessionLost = true
+                    } else {
+                        page.renderFrameStale = true
                     }
 
                     const detail = result.render ? result.render.message : result.message
@@ -494,6 +501,9 @@ Item {
                     page.recoveryDraft = Object.assign({}, dispatchedDraft, { notice: notice })
                     page.message = ""
                 } else if (result.render && result.render.message) {
+                    if (command === "scroll" || command === "tap" || command === "key")
+                        page.renderFrameStale = true
+
                     const discardedDraft = page.discardQueuedInput()
                     if (!discardedDraft && ["navigate", "back", "forward", "reload", "tap", "key"].includes(command))
                         browserPane.hideEditor()
@@ -664,7 +674,8 @@ Item {
                 theme: page.theme
                 frame: page.render
                 focusChangePending: page.editorBlocked
-                interactionBlocked: page.renderSessionLost || page.loadingPage || page.queuedNavigation !== null
+                interactionBlocked: page.renderSessionLost || page.renderFrameStale
+                    || page.loadingPage || page.queuedNavigation !== null
                     || page.commandInFlight === "resize" || page.viewportAwaitingFrame
                     || page.queuedRemoteInput.some(entry => ["navigate", "back", "forward", "reload"].includes(entry.command.kind))
                 frameRevision: page.frameRevision

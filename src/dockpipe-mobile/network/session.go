@@ -131,17 +131,22 @@ func PairWithRecovery(ctx context.Context, pairingLink []byte) (*Session, []Envi
 		return nil, nil, nil, nil, err
 	}
 
-	recovery, encodeErr := json.Marshal(pairingRevocation{
+	recovery, encodeErr := encodePairingRevocation(enrollment, pending)
+	return nil, nil, nil, recovery, errors.Join(err, encodeErr)
+}
+
+func encodePairingRevocation(enrollment []byte, pending *UnconfirmedRevocationError) ([]byte, error) {
+	recovery, err := json.Marshal(pairingRevocation{
 		Schema: pairingRevocationSchema, Origin: pending.Origin,
 		EnrollmentFingerprint: pending.EnrollmentFingerprint, SessionHash: pending.SessionHash,
 		Enrollment: enrollment,
 	})
-	if encodeErr != nil || len(recovery) > MaxPairingRecoveryBytes {
+	if err != nil || len(recovery) > MaxPairingRecoveryBytes {
 		clear(recovery)
-		return nil, nil, nil, nil, errors.Join(err, errors.New("could not prepare the session revocation for protected storage"))
+		return nil, errors.New("could not prepare the session revocation for protected storage")
 	}
 
-	return nil, nil, nil, recovery, err
+	return recovery, nil
 }
 
 // Unlock requests a new scoped session using an enrollment read from the
@@ -152,7 +157,11 @@ func Unlock(ctx context.Context, origin string, enrollment []byte) (*Session, []
 		return nil, nil, errors.New("the saved network has no broker address")
 	}
 
-	return signIn(ctx, origin, enrollment, remote.NewWorkerClient)
+	session, environments, err := signIn(ctx, origin, enrollment, remote.NewWorkerClient)
+	if errors.Is(err, errSignInUnconfirmed) {
+		err = fmt.Errorf("%w. Sign in again to replace any earlier session", err)
+	}
+	return session, environments, err
 }
 
 func enrollmentClient(origin string, data []byte,
@@ -259,6 +268,8 @@ func revokeEnrollmentSession(ctx context.Context, client *remote.Client, session
 	return nil
 }
 
+var errSignInUnconfirmed = errors.New("could not confirm sign-in")
+
 func signIn(ctx context.Context, origin string, data []byte,
 	newClient func(contract.WorkerConfig) (*remote.Client, error),
 ) (*Session, []Environment, error) {
@@ -274,7 +285,7 @@ func signIn(ctx context.Context, origin string, data []byte,
 			errors.Is(err, remote.ErrNamedSignInRequired) || errors.Is(err, remote.ErrOIDCSignInRequired) {
 			return nil, nil, errors.New("sign-in failed. Check the network connection and ask the network owner to confirm the invitation")
 		}
-		return nil, nil, errors.New("could not confirm sign-in. Sign in again to replace any earlier session")
+		return nil, nil, errSignInUnconfirmed
 	}
 	if !secret(issued.Token) || !issued.CurrentAt(time.Now()) {
 		client.HTTP.CloseIdleConnections()
@@ -437,4 +448,30 @@ func (session *Session) SignOut(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// RollbackPairing revokes a session whose platform enrollment save failed.
+// The caller drops the session before rollback and wipes any returned capsule.
+func (session *Session) RollbackPairing(ctx context.Context, enrollment []byte) ([]byte, error) {
+	revoke, cancel := context.WithTimeout(ctx, 3*time.Second)
+	signOutErr := session.SignOut(revoke)
+	cancel()
+	if signOutErr == nil {
+		return nil, nil
+	}
+
+	var pending *UnconfirmedRevocationError
+	if !errors.As(signOutErr, &pending) || len(enrollment) == 0 ||
+		len(enrollment) > MaxInvitationBytes || fingerprintEnrollment(enrollment) != pending.EnrollmentFingerprint {
+		return nil, signOutErr
+	}
+
+	retry, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	if RetryRevocation(retry, pending.Origin, enrollment, pending.EnrollmentFingerprint, pending.SessionHash) == nil {
+		return nil, nil
+	}
+
+	recovery, encodeErr := encodePairingRevocation(enrollment, pending)
+	return recovery, errors.Join(signOutErr, encodeErr)
 }

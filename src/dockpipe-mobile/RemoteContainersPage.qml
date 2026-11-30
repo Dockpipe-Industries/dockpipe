@@ -14,6 +14,8 @@ Item {
     property var machines: []
     property var machine: null
     property var inventory: null
+    property var inventoryTarget: null
+    property var snapshotTarget: null
     property var selected: null
     property var confirmedAction: null
     property string category: "container"
@@ -24,7 +26,8 @@ Item {
     property string catalogNotice
     property string detailText
     property string detailError
-    property string controlError
+    property var controlFailure: null
+    property var submittedControlTarget: null
     property bool needsRefresh: false
     property bool needsDetail: false
     property bool snapshotPending: false
@@ -46,10 +49,15 @@ Item {
         }
     }
     readonly property bool selectedContainer: showingDetail && selected.kind === "container"
+    readonly property bool selectedContainerObserved: selectedContainer && inventory !== null && machine !== null
+        && sameTarget(inventoryTarget, machine.target)
+        && (inventory.containers || []).some(entry => entry.ID === selected.id)
+    readonly property string controlError: machine && controlFailure && sameTarget(machine.target, controlFailure.target)
+        ? controlFailure.message : ""
     readonly property bool canControl: featureReady && selectedContainer && Boolean(machine.docker_control)
         && (!machine.scoped_container_controls || machine.scoped_container_controls.includes(selected.id))
         && /^[a-f0-9]{64}$/.test(selected.id)
-    readonly property bool canUseControls: canControl && !locked && !controlsAwaitingSnapshot
+    readonly property bool canUseControls: canControl && selectedContainerObserved && !locked && !controlsAwaitingSnapshot
     readonly property bool canExec: selectedContainer && selected.state === "running" && featureReady
         && Boolean(machine.epoch) && (/^[a-f0-9]{64}$/.test(selected.id))
         && ((machine.scoped_terminal_containers || []).length > 0
@@ -64,6 +72,11 @@ Item {
         return matchesQuery && matchesState
     })
     readonly property var related: relatedResources()
+
+    function sameTarget(first, second) {
+        return first && second && first.node === second.node && first.fingerprint === second.fingerprint
+            && first.generation === second.generation
+    }
 
     function objectsFor(kind, data) {
         if (!data)
@@ -116,9 +129,12 @@ Item {
         machines = []
         machine = null
         inventory = null
+        inventoryTarget = null
+        snapshotTarget = null
         message = ""
         catalogNotice = ""
-        controlError = ""
+        controlFailure = null
+        submittedControlTarget = null
         controlsAwaitingSnapshot = false
         controlCompleted = false
         snapshotAfterControl = false
@@ -154,7 +170,8 @@ Item {
 
         snapshotPending = false
         snapshotAfterControl = controlsAwaitingSnapshot && controlCompleted
-        snapshot.request({ view: "containers", target: machine.target })
+        snapshotTarget = machine.target
+        snapshot.request({ view: "containers", target: snapshotTarget })
     }
 
     function openDetail(resource) {
@@ -224,7 +241,8 @@ Item {
 
         confirmedAction = { action: action, target: machine.target, kind: selected.kind,
                             path: selected.id, name: selected.name, state: selected.state }
-        controlError = ""
+        if (controlFailure && sameTarget(controlFailure.target, machine.target))
+            controlFailure = null
         confirmControl.open()
     }
 
@@ -298,10 +316,11 @@ Item {
                 Qt.callLater(page.loadSnapshot)
         }
         onCompleted: {
-            if (!page.active || !page.machine)
+            if (!page.active || !page.machine || !page.sameTarget(page.machine.target, page.snapshotTarget))
                 return
 
             page.inventory = result.docker || null
+            page.inventoryTarget = page.inventory ? page.snapshotTarget : null
             const followsControl = page.snapshotAfterControl
             page.snapshotAfterControl = false
             page.message = result.message || result.text || ""
@@ -341,11 +360,14 @@ Item {
             if (!page.signedIn)
                 return
 
-            page.controlError = result.message || ""
+            const target = page.submittedControlTarget
+            page.submittedControlTarget = null
+            if (target && result.message)
+                page.controlFailure = { target: target, message: result.message }
             page.controlCompleted = true
             if (page.active) {
                 page.loadSnapshot()
-                if (!page.controlError)
+                if (!result.message)
                     page.showDetail("inspect")
             }
         }
@@ -364,15 +386,15 @@ Item {
             page.confirmedAction = null
             if (intent && page.controlActionAvailable(intent.action)
                     && intent.path === page.selected.id && intent.state === page.selected.state
-                    && intent.target.node === page.machine.target.node
-                    && intent.target.fingerprint === page.machine.target.fingerprint
-                    && intent.target.generation === page.machine.target.generation) {
+                    && page.sameTarget(intent.target, page.machine.target)) {
                 page.controlsAwaitingSnapshot = true
                 page.controlCompleted = false
+                page.submittedControlTarget = intent.target
                 mutation.request({ view: "container-control", action: intent.action, kind: intent.kind,
                                    path: intent.path, target: intent.target })
             } else if (intent) {
-                page.controlError = qsTr("The container changed. Review its current state before trying again.")
+                page.controlFailure = { target: intent.target,
+                    message: qsTr("The container changed. Review its current state before trying again.") }
             }
         }
         onRejected: page.confirmedAction = null
@@ -411,6 +433,7 @@ Item {
             onActivated: index => {
                 page.closeDetail()
                 page.inventory = null
+                page.message = ""
                 page.machine = page.machines[index]
                 page.loadSnapshot()
             }
