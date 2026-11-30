@@ -82,11 +82,19 @@ private slots:
         QSignalSpy hover(&client, &PipeLangLanguageClient::hoverResult);
         QSignalSpy versions(&client, &PipeLangLanguageClient::documentVersionChanged);
         QSignalSpy statuses(&client, &PipeLangLanguageClient::statusChanged);
+        QSignalSpy problems(&client, &PipeLangLanguageClient::problemChanged);
         qputenv("DOCKPIPE_LSP_FIXTURE_MODE", "normal");
         client.setDocument(path, "first");
         QVERIFY2(client.start(fixture(root.path())), qPrintable(statuses.isEmpty() ? QString() : statuses.last()[0].toString()));
         QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 5000);
         QTRY_VERIFY_WITH_TIMEOUT(!diagnostics.isEmpty() && !diagnostics.last()[2].value<QJsonArray>().isEmpty(), 5000);
+        const auto reconnectProblem = PipeLangLanguageClient::tr("Stop the current PipeLang server before reconnecting.");
+        problems.clear();
+        QVERIFY(!client.start({}));
+        QCOMPARE(problems.size(), 1);
+        QCOMPARE(problems.last().at(0).toString(), reconnectProblem);
+        QVERIFY(client.isReady());
+
         for (const auto &notification : diagnostics) {
             for (const auto &item : notification[2].value<QJsonArray>())
                 QCOMPARE(item.toObject().value("message").toString(), QStringLiteral("current"));
@@ -102,6 +110,10 @@ private slots:
         client.setDocument(path, "third");
         QVERIFY(versions.last()[1].toInt() > previousVersion);
         client.stop();
+        problems.clear();
+        QVERIFY(!client.start(fixture(root.path())));
+        QCOMPARE(problems.size(), 1);
+        QCOMPARE(problems.last().at(0).toString(), reconnectProblem);
         QTRY_VERIFY_WITH_TIMEOUT(!statuses.isEmpty() && statuses.last()[0].toString().contains("stopped"), 5000);
         QVERIFY(!client.isReady());
         QVERIFY2(client.start(fixture(root.path())), qPrintable(statuses.isEmpty() ? QString() : statuses.last()[0].toString()));

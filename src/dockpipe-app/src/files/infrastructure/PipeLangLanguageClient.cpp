@@ -116,7 +116,9 @@ QString PipeLangLanguageClient::uri(const QString &path)
 bool PipeLangLanguageClient::start(const Configuration &configuration)
 {
     if (m_state != State::Stopped || m_process.state() != QProcess::NotRunning) {
-        emit statusChanged(tr("Stop the current PipeLang server before reconnecting."));
+        const QString message = tr("Stop the current PipeLang server before reconnecting.");
+        emit statusChanged(message);
+        emit problemChanged(message);
         return false;
     }
     QString invalidSelection;
