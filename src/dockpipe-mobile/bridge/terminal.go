@@ -40,15 +40,16 @@ type terminalIntent struct {
 }
 
 type terminalResult struct {
-	Active      bool   `json:"active"`
-	Waiting     bool   `json:"waiting"`
-	Draining    bool   `json:"draining"`
-	CleanupOnly bool   `json:"cleanupOnly"`
-	State       string `json:"state"`
-	Data        []byte `json:"data"`
-	Message     string `json:"message"`
-	Reason      string `json:"reason"`
-	Truncated   bool   `json:"truncated"`
+	Active           bool   `json:"active"`
+	Waiting          bool   `json:"waiting"`
+	Draining         bool   `json:"draining"`
+	IncompleteOutput bool   `json:"incompleteOutput"`
+	CleanupOnly      bool   `json:"cleanupOnly"`
+	State            string `json:"state"`
+	Data             []byte `json:"data"`
+	Message          string `json:"message"`
+	Reason           string `json:"reason"`
+	Truncated        bool   `json:"truncated"`
 }
 
 //export DockpipeMobileTerminal
@@ -134,6 +135,9 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 	if mobileTerminal.handle != nil {
 		result.Waiting = mobileTerminal.handle.AwaitingInput()
 		result.Draining = mobileTerminal.handle.Draining()
+		if !result.Draining {
+			result.IncompleteOutput = mobileTerminal.handle.IncompleteOutput()
+		}
 		result.CleanupOnly = mobileTerminal.handle.CleanupOnly()
 	}
 	if err != nil {

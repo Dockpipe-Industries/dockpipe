@@ -1,9 +1,20 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"dockpipe/src/dockpipe-mobile/network"
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
 func TestTerminalRejectsOperationsFromAnotherPane(t *testing.T) {
@@ -26,5 +37,124 @@ func TestTerminalRejectsOperationsFromAnotherPane(t *testing.T) {
 		if mobileTerminal.handle != active || mobileTerminal.owner != "active-pane" {
 			t.Fatalf("%s altered the current terminal", action)
 		}
+	}
+}
+
+func TestMobileRefreshReleasesConnectionWhileRequestWaits(t *testing.T) {
+	newIdentity := func() remoteidentity.Identity {
+		t.Helper()
+		identity, err := remoteidentity.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return identity
+	}
+	brokerKey, phoneKey, sourceKey, targetKey := newIdentity(), newIdentity(), newIdentity(), newIdentity()
+	token, err := remote.Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := contract.ConnectionMember{Node: "phone", Fingerprint: remoteidentity.Fingerprint(sourceKey.PublicKey)}
+	target := contract.ConnectionMember{Node: "worker", Fingerprint: remoteidentity.Fingerprint(targetKey.PublicKey)}
+	state := remote.BrokerState{
+		Schema: contract.Version, Identity: &brokerKey, AdminHash: remote.Hash("operator fixture"), Jobs: map[string]contract.Job{},
+		Nodes: map[string]remote.Enrollment{
+			source.Node: {MachineKey: sourceKey.PublicKey, TokenHash: remote.Hash(source.Node)},
+			target.Node: {MachineKey: targetKey.PublicKey, TokenHash: remote.Hash(target.Node)},
+		},
+		AccessPolicy: &contract.AccessPolicy{Name: "test", Rules: []contract.AccessRule{{
+			Source: source, Destination: target, ClientKey: phoneKey.PublicKey, ClientTokenHash: remote.Hash(token),
+			Grants: []contract.AccessGrant{{Feature: "monitoring.system"}},
+		}}},
+	}
+	root := filepath.Join(t.TempDir(), "broker")
+	if err := remote.PrivateDirectory(root); err != nil {
+		t.Fatal(err)
+	}
+	if err := remote.WritePrivate(filepath.Join(root, "broker.json"), state); err != nil {
+		t.Fatal(err)
+	}
+	broker, err := remote.NewBroker(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var block atomic.Bool
+	entered, release := make(chan struct{}), make(chan struct{})
+	server := httptest.NewTLSServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if block.Load() && request.URL.Path == "/v1/nodes" {
+			close(entered)
+			select {
+			case <-request.Context().Done():
+				return
+			case <-release:
+			}
+		}
+		broker.ServeHTTP(writer, request)
+	}))
+	defer server.Close()
+	var once sync.Once
+	unblock := func() { once.Do(func() { close(release) }) }
+	defer unblock()
+
+	enrollment, err := json.Marshal(network.Invitation{
+		Schema: network.InvitationSchema, Endpoint: server.URL, Token: token, BrokerKey: brokerKey.PublicKey,
+		Identity: phoneKey, TestCertificate: server.Certificate().Raw,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(enrollment)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	session, _, err := network.Unlock(ctx, server.URL, enrollment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	connection.Lock()
+	setMobileSession(session)
+	connection.Unlock()
+	t.Cleanup(func() {
+		connection.Lock()
+		setMobileSession(nil)
+		connection.Unlock()
+	})
+
+	block.Store(true)
+	done := make(chan struct{})
+	go func() {
+		DockpipeMobileFree(DockpipeMobileRefresh())
+		close(done)
+	}()
+	defer func() {
+		unblock()
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Error("refresh did not exit after releasing the fixture")
+		}
+	}()
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatalf("refresh never reached the fixture: %v", ctx.Err())
+	}
+
+	if !connection.TryLock() {
+		t.Fatal("refresh held the connection lock while awaiting a broker reply")
+	}
+	replacement := &network.Session{}
+	setMobileSession(replacement)
+	connection.Unlock()
+	unblock()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		t.Fatalf("refresh did not complete: %v", ctx.Err())
+	}
+	connection.Lock()
+	defer connection.Unlock()
+	if connection.session != replacement {
+		t.Fatal("an earlier refresh mutated the replacement session")
 	}
 }

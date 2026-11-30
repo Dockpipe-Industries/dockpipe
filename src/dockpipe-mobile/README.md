@@ -238,8 +238,8 @@ request record. The broker must own that record, generate a fresh nonce for
 each request, and invalidate pending requests on restart so an old decision
 cannot be consumed again.
 
-On a physical iPhone, the iOS debug build exposes **Face ID test** in the
-toolbar. Open it, review the test operation, then tap **Approve with Face ID**.
+On a physical iPhone running the iOS debug build, open **Settings → Approval diagnostics**
+and select **Face ID test**. Review the operation, then tap **Approve with Face ID**.
 The default test creates a fresh Secure Enclave key and verifies a one-time
 signed decision on the phone. Try canceling the prompt before accepting a
 fresh request to verify both outcomes.
@@ -247,8 +247,9 @@ fresh request to verify both outcomes.
 For a broker-backed preview, compile `testnet/pamprobe/main.c` on Linux with
 the Linux-PAM development headers and link with `-lpam`. Start the disposable
 test network with `--pam-probe` pointing to the compiled executable and sign
-in on the iPhone with the generated invitation. **Face ID test** then reviews
-one action, writing a verification receipt on the Linux test host. The broker
+in on the iPhone with the generated invitation. Open **Settings → Approval diagnostics**,
+select **Linux PAM test**, and tap **Approve with Face ID** to review one action
+and write a verification receipt on the Linux test host. The broker
 binds the signed decision to the session and action and consumes it once.
 The host uses `pam_authenticate` with a private `dockpipe-mobile-preview`
 service configuration. The PAM verifier checks the signature and exact action

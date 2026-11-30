@@ -99,7 +99,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_sources(dockpipe-mobile PRIVATE SavedNetworkStoreIOS.mm HostedReviewIOS.mm
         ../dockpipe-app/resources/hosted-review/hosted-review.qrc)
     set_source_files_properties(HostedReviewIOS.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(dockpipe-mobile PRIVATE "-framework WebKit")
+    target_link_libraries(dockpipe-mobile PRIVATE "-framework WebKit" "-framework SafariServices")
     set_source_files_properties(SavedNetworkStoreIOS.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_sources(dockpipe-mobile PRIVATE FaceIdApprovalTest.mm PairingScanner.mm)
     set_source_files_properties(FaceIdApprovalTest.mm PairingScanner.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

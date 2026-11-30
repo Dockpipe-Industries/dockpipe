@@ -18,6 +18,11 @@ QStringList networks(QString &, Record)
     return {};
 }
 
+QMap<QString, QString> enrollmentFingerprints()
+{
+    return {};
+}
+
 QString save(const QString &, const char *, int, Record)
 {
     return QCoreApplication::translate("SavedNetworkStore", "This build cannot save networks.");

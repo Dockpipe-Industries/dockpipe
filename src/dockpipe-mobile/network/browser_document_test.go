@@ -18,7 +18,7 @@ document.</p><pre>cd /srv
     ./deploy
     ./verify</pre><table><tr><th>Status</th><th>Checks</th></tr><tr><td>Ready</td><td>3</td></tr></table>
 <script>hide this script</script><img src="http://local.invalid/" onload="fetch('http://local.invalid/')">
-<dl><dt>Host</dt><dd>example.test</dd></dl><figure><figcaption>Revenue</figcaption></figure><figure><figcaption>Costs</figcaption></figure><span hidden>hide this span</span><a href="../other?a=1&amp;b=2">Details</a>
+<dl><dt>Host</dt><dd>example.test</dd></dl><figure><figcaption>Revenue</figcaption></figure><figure><figcaption>Costs</figcaption></figure><span hidden>hide this span</span><a href="../other?a=1&amp;b=2">Reset<br>pass<br hidden><b>word</b></a>
 <a href="file:///local">Local file</a><a href="javascript:alert(1)">Script link</a>
 <a href="http://username:password@worker.example/">Embedded credentials</a></body>`)
 	page, err := parseMobileBrowserPage(location, "text/html; charset=UTF-8", body)
@@ -27,7 +27,7 @@ document.</p><pre>cd /srv
 		strings.Contains(page.Text, "hide this") {
 		t.Fatalf("document %+v, error %v", page, err)
 	}
-	if len(page.Links) != 1 || page.Links[0] != (MobileBrowserLink{URL: "http://worker.example/other?a=1&b=2", Label: "Details"}) {
+	if len(page.Links) != 1 || page.Links[0] != (MobileBrowserLink{URL: "http://worker.example/other?a=1&b=2", Label: "Reset password"}) {
 		t.Fatalf("links %+v", page.Links)
 	}
 }

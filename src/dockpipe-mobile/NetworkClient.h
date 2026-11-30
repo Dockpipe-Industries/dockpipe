@@ -2,6 +2,7 @@
 
 #include <QFutureWatcher>
 #include <QJsonObject>
+#include <QMap>
 #include <QObject>
 #include <QString>
 #include <QStringList>
@@ -23,8 +24,7 @@ class NetworkClient : public QObject {
     Q_PROPERTY(QStringList savedNetworks READ savedNetworks NOTIFY changed)
     Q_PROPERTY(QStringList pendingNetworks READ pendingNetworks NOTIFY changed)
     Q_PROPERTY(QVariantMap devicePairing READ devicePairing NOTIFY changed)
-    Q_PROPERTY(QStringList revocationWarnings READ revocationWarnings NOTIFY changed)
-    Q_PROPERTY(QStringList revocationRetryOrigins READ revocationRetryOrigins NOTIFY changed)
+    Q_PROPERTY(QVariantList revocationWarnings READ revocationWarnings NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QVariantList environments READ environments NOTIFY changed)
     Q_PROPERTY(bool faceIdApprovalTestAvailable READ faceIdApprovalTestAvailable CONSTANT)
@@ -46,8 +46,7 @@ public:
     QStringList savedNetworks() const { return m_savedNetworks; }
     QStringList pendingNetworks() const { return m_pendingNetworks; }
     QVariantMap devicePairing() const { return m_devicePairing; }
-    QStringList revocationWarnings() const { return m_revocationWarnings; }
-    QStringList revocationRetryOrigins() const;
+    QVariantList revocationWarnings() const;
     QString message() const { return m_message; }
     QVariantList environments() const { return m_environments; }
     bool faceIdApprovalTestAvailable() const;
@@ -64,8 +63,8 @@ public:
     Q_INVOKABLE void checkDevicePairing(const QString &origin);
     Q_INVOKABLE void connectPendingDevice(const QString &origin);
     Q_INVOKABLE void removePendingDevice(const QString &origin);
-    Q_INVOKABLE void acknowledgeRevocationWarning(const QString &origin);
-    Q_INVOKABLE void retryRevocation(const QString &origin);
+    Q_INVOKABLE void acknowledgeRevocationWarning(const QString &warningId);
+    Q_INVOKABLE void retryRevocation(const QString &warningId);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void testFaceIdApproval();
@@ -78,6 +77,7 @@ signals:
 private:
     void clearApprovalTest();
     void loadNetworkLists();
+    bool canRetryRevocation(const QVariantMap &warning) const;
     void usePendingDevice(const QString &origin, bool activate);
     void connectPairingLink(const QString &link);
     void start(std::function<QJsonObject()> operation);
@@ -88,8 +88,8 @@ private:
     bool m_scanningPairingCode = false;
     bool m_signedIn = false;
     QString m_networkOrigin;
-    QStringList m_revocationWarnings;
-    QVariantMap m_revocationHashes;
+    QVariantMap m_revocationWarnings;
+    QMap<QString, QString> m_savedEnrollmentFingerprints;
     QStringList m_savedNetworks;
     QStringList m_pendingNetworks;
     QVariantMap m_devicePairing;

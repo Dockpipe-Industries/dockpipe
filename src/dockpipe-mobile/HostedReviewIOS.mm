@@ -1,3 +1,4 @@
+#import <SafariServices/SafariServices.h>
 #import <UIKit/UIKit.h>
 #import <WebKit/WebKit.h>
 
@@ -98,12 +99,8 @@
 }
 @end
 
-bool presentMobileHostedReview(const QJsonObject &review)
+static UIViewController *mobileHostedReviewPresenter()
 {
-    const auto markup = dockpipe::review::document();
-    if (markup.isEmpty() || !review.value("pull_request").isObject())
-        return false;
-
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class] || scene.activationState != UISceneActivationStateForegroundActive)
             continue;
@@ -117,12 +114,37 @@ bool presentMobileHostedReview(const QJsonObject &review)
         if (presenter.isBeingPresented || presenter.isBeingDismissed)
             continue;
 
-        auto *controller = [[DockpipeHostedReviewController alloc] initWithMarkup:markup.toNSString()
-            script:dockpipe::review::loadScript(review).toNSString()];
-        auto *navigation = [[UINavigationController alloc] initWithRootViewController:controller];
-        navigation.modalPresentationStyle = UIModalPresentationFullScreen;
-        [presenter presentViewController:navigation animated:YES completion:nil];
-        return true;
+        return presenter;
     }
-    return false;
+    return nil;
+}
+
+bool presentMobileHostedReview(const QJsonObject &review)
+{
+    const auto markup = dockpipe::review::document();
+    if (markup.isEmpty() || !review.value("pull_request").isObject())
+        return false;
+
+    UIViewController *presenter = mobileHostedReviewPresenter();
+    if (!presenter)
+        return false;
+
+    auto *controller = [[DockpipeHostedReviewController alloc] initWithMarkup:markup.toNSString()
+        script:dockpipe::review::loadScript(review).toNSString()];
+    auto *navigation = [[UINavigationController alloc] initWithRootViewController:controller];
+    navigation.modalPresentationStyle = UIModalPresentationFullScreen;
+    [presenter presentViewController:navigation animated:YES completion:nil];
+    return true;
+}
+
+bool presentMobileHostedReviewVerification()
+{
+    UIViewController *presenter = mobileHostedReviewPresenter();
+    if (!presenter)
+        return false;
+
+    NSURL *url = [NSURL URLWithString:@"https://github.com/login/device"];
+    auto *browser = [[SFSafariViewController alloc] initWithURL:url];
+    [presenter presentViewController:browser animated:YES completion:nil];
+    return true;
 }

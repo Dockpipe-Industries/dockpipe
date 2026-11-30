@@ -1156,24 +1156,24 @@ ApplicationWindow {
                             Repeater {
                                 model: client.revocationWarnings
                                 delegate: ColumnLayout {
-                                    required property string modelData
+                                    required property var modelData
                                     Layout.fillWidth: true
 
                                     BodyText {
-                                        text: qsTr("Session revocation on %1 is unconfirmed. Ask the network owner to revoke the device’s access.").arg(modelData)
+                                        text: qsTr("Session revocation on %1 is unconfirmed. Ask the network owner to revoke the device’s access.").arg(modelData.origin)
                                     }
 
                                     ActionButton {
-                                        visible: client.revocationRetryOrigins.includes(modelData)
+                                        visible: modelData.retryable
                                         enabled: !client.busy && !client.scanningPairingCode
                                         text: qsTr("Retry session revocation")
-                                        onClicked: client.retryRevocation(modelData)
+                                        onClicked: client.retryRevocation(modelData.id)
                                     }
 
                                     ActionButton {
                                         enabled: !client.busy
                                         text: qsTr("Dismiss warning")
-                                        onClicked: client.acknowledgeRevocationWarning(modelData)
+                                        onClicked: client.acknowledgeRevocationWarning(modelData.id)
                                     }
                                 }
                             }

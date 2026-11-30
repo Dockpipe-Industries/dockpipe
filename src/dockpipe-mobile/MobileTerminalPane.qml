@@ -22,6 +22,7 @@ ColumnLayout {
     property bool closePending: false
     property bool draining: false
     property bool cleanupOnly: false
+    property bool incompleteOutput: false
     property int closeAttempts: 0
     property string openedContext
     property var requestedSize: null
@@ -33,6 +34,7 @@ ColumnLayout {
     property string message
     property string output
     property string queuedLine
+    property string unsentInput
     property int columns: 80
     property int rows: 24
     property var commandHistory: []
@@ -73,8 +75,10 @@ ColumnLayout {
         state = ""
         draining = false
         cleanupOnly = false
+        incompleteOutput = false
         output = ""
         queuedLine = ""
+        unsentInput = ""
         followOutput = true
         commandHistory = []
         historyIndex = 0
@@ -236,6 +240,8 @@ ColumnLayout {
             pane.pendingInput = pane.live && Boolean(result.waiting)
             pane.draining = pane.live && Boolean(result.draining)
             pane.cleanupOnly = pane.live && Boolean(result.cleanupOnly)
+            if (result.incompleteOutput)
+                pane.incompleteOutput = true
             if (result.state)
                 pane.state = result.state
             if (result.truncated)
@@ -251,6 +257,11 @@ ColumnLayout {
             else if (!pane.pendingInput)
                 pane.message = ""
 
+            if (pane.queuedLine.length > 0
+                    && (!pane.live || pane.state === "closed" || pane.state === "unknown" || pane.cleanupOnly)) {
+                pane.unsentInput = pane.queuedLine
+                pane.queuedLine = ""
+            }
             if (pane.live) {
                 pane.sendQueuedLine()
             } else {
@@ -360,7 +371,7 @@ ColumnLayout {
             id: sessionActions
 
             objectName: "terminalActions"
-            visible: pane.live || pane.output.length > 0
+            visible: pane.live || pane.output.length > 0 || pane.unsentInput.endsWith("\n")
             enabled: !pane.closePending || (!transport.busy && pane.closeAttempts >= 3)
             Layout.minimumHeight: pane.theme.touchTarget
             Layout.minimumWidth: pane.theme.touchTarget
@@ -397,6 +408,16 @@ ColumnLayout {
 
         MenuItem {
             implicitHeight: pane.theme.touchTarget
+            text: qsTr("Copy unsent command")
+            visible: pane.unsentInput.endsWith("\n")
+            onTriggered: {
+                unsentCommand.selectAll()
+                unsentCommand.copy()
+            }
+        }
+
+        MenuItem {
+            implicitHeight: pane.theme.touchTarget
             text: qsTr("Interrupt command")
             enabled: pane.ready && pane.queuedLine.length === 0
             onTriggered: pane.interrupt()
@@ -420,12 +441,29 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
-        text: pane.message || (pane.live && pane.state === "closed"
-            ? (pane.draining ? qsTr("Reading final terminal output…") : qsTr("The terminal exited."))
-            : "")
+        text: pane.message || (pane.incompleteOutput ? qsTr("Some final terminal output may be missing.")
+            : pane.live && pane.state === "closed"
+                ? (pane.draining ? qsTr("Reading final terminal output…") : qsTr("The terminal exited."))
+                : "")
         textFormat: Text.PlainText
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
+    }
+
+    Label {
+        Layout.fillWidth: true
+        visible: pane.unsentInput.length > 0
+        text: qsTr("The queued terminal input was not sent.")
+        color: pane.theme.mutedColor
+        wrapMode: Text.Wrap
+    }
+
+    TextEdit {
+        id: unsentCommand
+        visible: false
+        readOnly: true
+        textFormat: TextEdit.PlainText
+        text: pane.unsentInput.endsWith("\n") ? pane.unsentInput.slice(0, -1) : ""
     }
 
     Item {

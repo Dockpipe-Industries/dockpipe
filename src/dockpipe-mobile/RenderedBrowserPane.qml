@@ -8,11 +8,13 @@ Item {
     required property var theme
     required property var frame
     required property bool interactionBlocked
+    required property bool focusChangePending
     required property int frameRevision
     required property int geometryRevision
     required property var sendCommands
     property string editorMode
     readonly property bool editing: editorMode.length > 0
+    readonly property string draftText: pageText.text
     property bool draftPending: false
     property bool hideAfterDraft: false
 
@@ -35,6 +37,11 @@ Item {
         editorMode = mode || "text"
         pageText.forceActiveFocus()
         Qt.inputMethod.show()
+    }
+
+    function restoreDraft(text) {
+        pageText.text = text
+        pageText.cursorPosition = pageText.length
     }
 
     function hideEditor() {
@@ -177,13 +184,13 @@ Item {
                 placeholderTextColor: pane.theme.mutedColor
                 color: pane.theme.textColor
                 maximumLength: 512
-                readOnly: pane.draftPending
+                readOnly: pane.draftPending || pane.focusChangePending
                 echoMode: pane.editorMode === "password" ? TextInput.Password : TextInput.Normal
                 inputMethodHints: pane.editorMode === "password"
                                   ? Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase : Qt.ImhNone
 
                 function sendWithDraft(command, hideOnSuccess) {
-                    if (inputMethodComposing || pane.draftPending)
+                    if (inputMethodComposing || pane.draftPending || pane.focusChangePending)
                         return
 
                     const batch = []
@@ -209,7 +216,7 @@ Item {
 
                 onAccepted: submit()
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Backspace && length === 0 && !inputMethodComposing) {
+                    if (event.key === Qt.Key_Backspace && length === 0 && !inputMethodComposing && !readOnly) {
                         pane.sendCommands([{ kind: "key", key: "Backspace" }])
                         event.accepted = true
                     }

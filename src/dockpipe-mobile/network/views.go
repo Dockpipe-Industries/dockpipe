@@ -48,6 +48,7 @@ type MobileView struct {
 	System             *MobileSystemSample               `json:"system,omitempty"`
 	GitReview          *MobileGitReview                  `json:"git_review,omitempty"`
 	GitHistory         *workspacegit.WorkspaceGitHistory `json:"git_history,omitempty"`
+	HistoryChanged     bool                              `json:"history_changed,omitempty"`
 	CommitBody         string                            `json:"commit_body,omitempty"`
 	HostedRepositories []workspacegit.HostedRepository   `json:"hosted_repositories,omitempty"`
 	HostedReview       *hostedreview.Review              `json:"hosted_review,omitempty"`

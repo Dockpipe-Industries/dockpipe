@@ -40,6 +40,7 @@ type state struct {
 	ApprovalSession             string                `json:"approvalSession,omitempty"`
 	UnconfirmedRevocationOrigin string                `json:"unconfirmedRevocationOrigin,omitempty"`
 	UnconfirmedRevocationHash   string                `json:"unconfirmedRevocationHash,omitempty"`
+	UnconfirmedEnrollment       string                `json:"unconfirmedEnrollmentFingerprint,omitempty"`
 }
 
 func result(environments []network.Environment, err error) *C.char {
@@ -58,6 +59,7 @@ func result(environments []network.Environment, err error) *C.char {
 		if errors.As(err, &revocation) {
 			view.UnconfirmedRevocationOrigin = revocation.Origin
 			view.UnconfirmedRevocationHash = revocation.SessionHash
+			view.UnconfirmedEnrollment = revocation.EnrollmentFingerprint
 		}
 	}
 	data, _ := json.Marshal(view) // The view contains only primitive values.
@@ -166,10 +168,19 @@ func DockpipeMobileRefresh() *C.char {
 		return response
 	}
 
+	connection.Unlock()
+
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
 	environments, err := session.Environments(ctx)
+	connection.Lock()
+	if connection.session != session {
+		response := result(nil, errors.New("the network changed while environments were refreshing"))
+		connection.Unlock()
+		return response
+	}
+
 	expired := errors.Is(err, network.ErrSessionExpired)
 	if expired {
 		setMobileSession(nil)
@@ -211,7 +222,7 @@ func DockpipeMobileSignOut() *C.char {
 }
 
 //export DockpipeMobileRetryRevocation
-func DockpipeMobileRetryRevocation(origin *C.char, enrollment *C.char, size C.int, sessionHash *C.char) *C.char {
+func DockpipeMobileRetryRevocation(origin *C.char, enrollment *C.char, size C.int, enrollmentFingerprint, sessionHash *C.char) *C.char {
 	connection.Lock()
 	defer connection.Unlock()
 
@@ -225,7 +236,7 @@ func DockpipeMobileRetryRevocation(origin *C.char, enrollment *C.char, size C.in
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := network.RetryRevocation(ctx, C.GoString(origin), data, C.GoString(sessionHash))
+	err := network.RetryRevocation(ctx, C.GoString(origin), data, C.GoString(enrollmentFingerprint), C.GoString(sessionHash))
 	return result(nil, err)
 }
 

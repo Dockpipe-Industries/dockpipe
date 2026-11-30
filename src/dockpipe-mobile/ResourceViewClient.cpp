@@ -3,12 +3,15 @@
 #include <QUuid>
 #include "dockpipe_mobile_transport.h"
 
+#include <QDesktopServices>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QUrl>
 #include <QtConcurrentRun>
 
 #ifdef Q_OS_IOS
 bool presentMobileHostedReview(const QJsonObject &review);
+bool presentMobileHostedReviewVerification();
 #endif
 
 bool ResourceViewClient::presentHostedReview()
@@ -18,6 +21,15 @@ bool ResourceViewClient::presentHostedReview()
     return presentMobileHostedReview(QJsonObject::fromVariantMap(review));
 #else
     return false;
+#endif
+}
+
+bool ResourceViewClient::openHostedReviewVerification()
+{
+#ifdef Q_OS_IOS
+    return presentMobileHostedReviewVerification();
+#else
+    return QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/login/device")));
 #endif
 }
 

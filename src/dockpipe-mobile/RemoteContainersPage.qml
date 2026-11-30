@@ -28,6 +28,9 @@ Item {
     property bool needsRefresh: false
     property bool needsDetail: false
     property bool snapshotPending: false
+    property bool controlsAwaitingSnapshot: false
+    property bool controlCompleted: false
+    property bool snapshotAfterControl: false
     property bool leaveAfterShell: false
 
     readonly property bool showingDetail: selected !== null
@@ -46,6 +49,7 @@ Item {
     readonly property bool canControl: featureReady && selectedContainer && Boolean(machine.docker_control)
         && (!machine.scoped_container_controls || machine.scoped_container_controls.includes(selected.id))
         && /^[a-f0-9]{64}$/.test(selected.id)
+    readonly property bool canUseControls: canControl && !locked && !controlsAwaitingSnapshot
     readonly property bool canExec: selectedContainer && selected.state === "running" && featureReady
         && Boolean(machine.epoch) && (/^[a-f0-9]{64}$/.test(selected.id))
         && ((machine.scoped_terminal_containers || []).length > 0
@@ -115,6 +119,9 @@ Item {
         message = ""
         catalogNotice = ""
         controlError = ""
+        controlsAwaitingSnapshot = false
+        controlCompleted = false
+        snapshotAfterControl = false
         needsRefresh = signedIn && active
         requestCatalog()
     }
@@ -146,6 +153,7 @@ Item {
         }
 
         snapshotPending = false
+        snapshotAfterControl = controlsAwaitingSnapshot && controlCompleted
         snapshot.request({ view: "containers", target: machine.target })
     }
 
@@ -211,7 +219,7 @@ Item {
     }
 
     function confirmAction(action) {
-        if (!canControl || locked)
+        if (!canUseControls)
             return
 
         confirmedAction = { action: action, target: machine.target, kind: selected.kind,
@@ -267,7 +275,7 @@ Item {
                     page.showDetail(page.detailTab)
             } else {
                 page.inventory = null
-                page.closeDetail()
+                page.clearDetail()
                 if (!page.message && page.machineContext)
                     page.message = qsTr("This machine does not grant container access.")
             }
@@ -285,6 +293,11 @@ Item {
                 return
 
             page.inventory = result.docker || null
+            if (page.inventory && page.snapshotAfterControl) {
+                page.controlsAwaitingSnapshot = false
+                page.controlCompleted = false
+            }
+            page.snapshotAfterControl = false
             page.message = result.message || result.text || ""
             if (page.selected && page.inventory) {
                 const current = page.objectsFor(page.selected.kind, page.inventory).find(entry => entry.id === page.selected.id)
@@ -315,6 +328,7 @@ Item {
                 return
 
             page.controlError = result.message || ""
+            page.controlCompleted = true
             if (page.active) {
                 page.loadSnapshot()
                 if (!page.controlError)
@@ -334,7 +348,12 @@ Item {
         onAccepted: {
             const intent = page.confirmedAction
             page.confirmedAction = null
-            if (!page.locked && intent && page.selected && intent.path === page.selected.id) {
+            if (page.canUseControls && intent && intent.path === page.selected.id
+                    && intent.target.node === page.machine.target.node
+                    && intent.target.fingerprint === page.machine.target.fingerprint
+                    && intent.target.generation === page.machine.target.generation) {
+                page.controlsAwaitingSnapshot = true
+                page.controlCompleted = false
                 mutation.request({ view: "container-control", action: intent.action, kind: intent.kind,
                                    path: intent.path, target: intent.target })
             }
@@ -556,7 +575,7 @@ Item {
 
             ContainerButton {
                 visible: page.canControl
-                enabled: !page.locked
+                enabled: page.canUseControls
                 text: qsTr("Actions")
                 onClicked: controlMenu.open()
 
@@ -566,17 +585,17 @@ Item {
 
                     MenuItem {
                         text: qsTr("Start")
-                        enabled: page.selectedContainer && page.selected.state !== "running"
+                        enabled: page.canUseControls && page.selected.state !== "running"
                         onTriggered: page.confirmAction("start")
                     }
                     MenuItem {
                         text: qsTr("Stop")
-                        enabled: page.selectedContainer && page.selected.state === "running"
+                        enabled: page.canUseControls && page.selected.state === "running"
                         onTriggered: page.confirmAction("stop")
                     }
                     MenuItem {
                         text: qsTr("Restart")
-                        enabled: page.selectedContainer && page.selected.state === "running"
+                        enabled: page.canUseControls && page.selected.state === "running"
                         onTriggered: page.confirmAction("restart")
                     }
                 }

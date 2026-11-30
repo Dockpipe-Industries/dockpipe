@@ -24,6 +24,7 @@ public:
     Q_INVOKABLE void requestWorkflow(const QVariantMap &intent);
     Q_INVOKABLE void reset();
     Q_INVOKABLE bool presentHostedReview();
+    Q_INVOKABLE bool openHostedReviewVerification();
 
 signals:
     void changed();

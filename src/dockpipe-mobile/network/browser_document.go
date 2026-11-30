@@ -167,8 +167,14 @@ func mobileBrowserNodeLabel(node *html.Node) string {
 			text.WriteString(child.Data)
 			return
 		}
-		if child.Type == html.ElementNode && hiddenMobileBrowserNode(child) {
-			return
+		if child.Type == html.ElementNode {
+			if hiddenMobileBrowserNode(child) {
+				return
+			}
+			if child.Data == "br" {
+				text.WriteByte(' ')
+				return
+			}
 		}
 		for nested := child.FirstChild; nested != nil; nested = nested.NextSibling {
 			visit(nested)

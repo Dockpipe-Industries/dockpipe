@@ -20,6 +20,7 @@ Item {
     property int geometryRevision: 0
     property bool renderSessionLost: false
     property string focusedEditor
+    property var recoveryDraft: null
     property string currentAddress
     property string pendingAction
     property string message
@@ -42,6 +43,8 @@ Item {
     readonly property int viewportHeight: Math.max(1, Math.min(800, Math.round(browserBody.height)))
 
     readonly property bool foreground: active && signedIn && Qt.application.state === Qt.ApplicationActive
+    readonly property bool focusChangePending: loadingPage || ["tap", "key"].includes(commandInFlight)
+        || queuedRemoteInput.some(entry => ["tap", "key"].includes(entry.command.kind))
     readonly property var selectedTarget: machineIndex >= 0 && machineIndex < machines.length
         ? machines[machineIndex] : null
     readonly property string machineName: selectedTarget ? selectedTarget.node : ""
@@ -76,6 +79,7 @@ Item {
         ++geometryRevision
         render = null
         renderSessionLost = false
+        recoveryDraft = null
         queuedRemoteInput = []
         adaptive = false
         browserPane.hideEditor()
@@ -183,7 +187,9 @@ Item {
         }
 
         const destination = address.trim()
-        const url = destination.includes("://") ? destination : "https://" + destination
+        const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(destination) ? destination : "https://" + destination
+        if (recoveryDraft && (recoveryDraft.address !== url || !sameTarget(recoveryDraft.target, selectedTarget)))
+            recoveryDraft = null
 
         navigation = intent
         browserPane.hideEditor()
@@ -220,6 +226,8 @@ Item {
 
     function enqueueCommands(commands) {
         if (!foreground || render === null || renderSessionLost || loadingPage || queuedNavigation !== null)
+            return false
+        if (focusChangePending && commands.some(command => command.kind === "text"))
             return false
         if (commands.length === 1 && commands[0].kind === "view" && transport.busy)
             return false
@@ -295,6 +303,20 @@ Item {
             navigate(currentAddress, "reload")
     }
 
+    function restoreCommittedAddress() {
+        if (!addressField.activeFocus)
+            addressField.text = currentAddress
+    }
+
+    function keepDraftForRecovery() {
+        recoveryDraft = {
+            target: selectedTarget,
+            address: currentAddress,
+            mode: browserPane.editorMode,
+            text: browserPane.draftText
+        }
+    }
+
     onViewportWidthChanged: resizeTimer.restart()
     onViewportHeightChanged: resizeTimer.restart()
 
@@ -353,13 +375,18 @@ Item {
                     page.pendingApp = null
             } else if (action === "renderer-open" || action === "renderer-command") {
                 if (result.render && result.render.ready) {
-                    if (command === "text")
+                    if (command === "text") {
+                        if (page.recoveryDraft && page.recoveryDraft.text === browserPane.draftText)
+                            page.recoveryDraft = null
                         browserPane.finishDraft(true)
+                    }
                     if (action === "renderer-open") {
                         page.adaptive = result.render.adaptive === true
                         resizeTimer.restart()
                     }
                     if (result.render.address && result.render.address !== page.currentAddress) {
+                        if (page.recoveryDraft && result.render.address !== page.recoveryDraft.address)
+                            page.recoveryDraft = null
                         if (page.queuedRemoteInput.some(entry => entry.command.kind === "tap"))
                             page.message = qsTr("The browser view changed before the tap was sent. Tap again on the current page.")
                         else if (page.queuedRemoteInput.some(entry => !["view", "resize"].includes(entry.command.kind)))
@@ -391,6 +418,7 @@ Item {
                     }
                 } else if (command === "text" && browserPane.draftPending) {
                     page.queuedRemoteInput = []
+                    page.keepDraftForRecovery()
                     browserPane.finishDraft(false)
                     if (!result.render) {
                         transport.closeRendered()
@@ -407,14 +435,17 @@ Item {
                         page.focusedEditor = ""
                         browserPane.hideEditor()
                     }
-                    if (["navigate", "back", "forward", "reload"].includes(command)) {
+                    if (action === "renderer-open" || ["navigate", "back", "forward", "reload"].includes(command)) {
                         transport.closeRendered()
                         page.render = null
+                        page.restoreCommittedAddress()
                     }
                     page.message = result.render.message
                 } else {
                     transport.closeRendered()
+                    page.restoreCommittedAddress()
                     if (page.discardQueuedInput()) {
+                        page.keepDraftForRecovery()
                         page.renderSessionLost = true
                     } else {
                         page.render = null
@@ -569,12 +600,31 @@ Item {
                 visible: page.render !== null
                 theme: page.theme
                 frame: page.render
+                focusChangePending: page.focusChangePending
                 interactionBlocked: page.renderSessionLost || page.loadingPage || page.queuedNavigation !== null
                     || page.commandInFlight === "resize"
                     || page.queuedRemoteInput.some(entry => ["navigate", "back", "forward", "reload"].includes(entry.command.kind))
                 frameRevision: page.frameRevision
                 geometryRevision: page.geometryRevision
                 sendCommands: commands => page.enqueueCommands(commands)
+            }
+
+            DockpipeActionButton {
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 8
+                theme: page.theme
+                visible: page.recoveryDraft !== null && page.currentAddress === page.recoveryDraft.address
+                    && page.sameTarget(page.selectedTarget, page.recoveryDraft.target)
+                enabled: visible && !page.renderSessionLost && !page.focusChangePending
+                    && browserPane.editing && browserPane.editorMode === page.recoveryDraft.mode
+                    && !browserPane.draftPending && browserPane.draftText.length === 0
+                text: qsTr("Restore draft")
+                Accessible.description: qsTr("Select the original field before restoring the draft.")
+                onClicked: {
+                    browserPane.restoreDraft(page.recoveryDraft.text)
+                    page.recoveryDraft = null
+                }
             }
 
             ColumnLayout {

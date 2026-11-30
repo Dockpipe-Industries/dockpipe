@@ -656,9 +656,18 @@ Item {
                 visible: text.length > 0
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
+                text: hostedReviewDialog.message
+                    || (hostedReviewDialog.authorizationCode ? qsTr("Enter this code on GitHub.")
+                        : hostedReviewReader.busy ? qsTr("Loading…") : "")
+            }
+
+            TextField {
+                Layout.fillWidth: true
+                visible: hostedReviewDialog.authorizationCode.length > 0
+                readOnly: true
+                selectByMouse: true
                 text: hostedReviewDialog.authorizationCode
-                    ? qsTr("Enter %1 on GitHub.").arg(hostedReviewDialog.authorizationCode)
-                    : hostedReviewReader.busy ? qsTr("Loading…") : hostedReviewDialog.message
+                Accessible.name: qsTr("GitHub verification code")
             }
 
             DockpipeActionButton {
@@ -666,7 +675,10 @@ Item {
                 visible: hostedReviewDialog.authorizationCode.length > 0
                 theme: page.theme
                 text: qsTr("Open GitHub")
-                onClicked: Qt.openUrlExternally("https://github.com/login/device")
+                onClicked: {
+                    if (!hostedReviewReader.openHostedReviewVerification())
+                        hostedReviewDialog.message = qsTr("Could not open GitHub verification. Try again.")
+                }
             }
 
             RowLayout {
@@ -741,7 +753,10 @@ Item {
             const history = result.git_history
             if (!history) {
                 page.historyError = result.message || qsTr("Could not read commit history.")
-                page.historyHasMore = false
+                if (result.history_changed) {
+                    page.historyHasMore = false
+                    page.historyError = qsTr("The branch changed. Refresh to load the latest commit history.")
+                }
                 return
             }
 
@@ -1045,7 +1060,7 @@ Item {
             Layout.fillWidth: true
             Layout.minimumHeight: page.theme.touchTarget
             text: page.fileFilter
-            placeholderText: page.nextAfter.length > 0 ? qsTr("Filter this page") : qsTr("Find in this folder")
+            placeholderText: qsTr("Filter this page")
             Accessible.name: placeholderText
             EnterKey.type: Qt.EnterKeyDone
             onAccepted: {

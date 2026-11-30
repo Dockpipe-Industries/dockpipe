@@ -3,7 +3,9 @@
 
 #include "SavedNetworkStore.h"
 
+#include <QByteArrayView>
 #include <QCoreApplication>
+#include <QCryptographicHash>
 
 namespace {
 NSString *credentialService(SavedNetworkStore::Record record)
@@ -38,6 +40,12 @@ OSStatus addToDirectory(const QString &origin, SavedNetworkStore::Record record)
     attributes[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
     attributes[(__bridge id)kSecValueData] = [NSData data];
     return SecItemAdd((__bridge CFDictionaryRef)attributes, nullptr);
+}
+
+NSData *enrollmentFingerprint(const char *bytes, qsizetype size)
+{
+    const QByteArray digest = QCryptographicHash::hash(QByteArrayView(bytes, size), QCryptographicHash::Sha256);
+    return [NSData dataWithBytes:digest.constData() length:NSUInteger(digest.size())];
 }
 
 QString message(const char *text)
@@ -96,6 +104,33 @@ QStringList networks(QString &error, Record record)
     }
 }
 
+QMap<QString, QString> enrollmentFingerprints()
+{
+    @autoreleasepool {
+        NSMutableDictionary *attributes = query(credentialService(Record::Enrollment));
+        LAContext *context = [[LAContext alloc] init];
+        context.interactionNotAllowed = YES;
+        attributes[(__bridge id)kSecUseAuthenticationContext] = context;
+        attributes[(__bridge id)kSecReturnAttributes] = @YES;
+        attributes[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitAll;
+
+        CFTypeRef result = nullptr;
+        if (SecItemCopyMatching((__bridge CFDictionaryRef)attributes, &result) != errSecSuccess)
+            return {};
+
+        NSArray<NSDictionary *> *items = CFBridgingRelease(result);
+        QMap<QString, QString> fingerprints;
+        for (NSDictionary *item in items) {
+            NSString *origin = item[(__bridge id)kSecAttrAccount];
+            NSData *fingerprint = item[(__bridge id)kSecAttrGeneric];
+            if (origin.length > 0 && [fingerprint isKindOfClass:NSData.class] && fingerprint.length == 32)
+                fingerprints.insert(QString::fromNSString(origin), QString::fromLatin1(QByteArray::fromNSData(fingerprint).toHex()));
+        }
+
+        return fingerprints;
+    }
+}
+
 QString save(const QString &origin, const char *enrollment, int size, Record record)
 {
     @autoreleasepool {
@@ -113,6 +148,8 @@ QString save(const QString &origin, const char *enrollment, int size, Record rec
 
         NSMutableDictionary *attributes = query(credentialService(record), origin);
         attributes[(__bridge id)kSecAttrAccessControl] = CFBridgingRelease(access);
+        if (record == Record::Enrollment)
+            attributes[(__bridge id)kSecAttrGeneric] = enrollmentFingerprint(enrollment, size);
         attributes[(__bridge id)kSecValueData] = [NSData dataWithBytesNoCopy:const_cast<char *>(enrollment)
             length:NSUInteger(size) freeWhenDone:NO];
 
@@ -153,23 +190,45 @@ QByteArray unlock(const QString &origin, QString &error, Record record)
         NSMutableDictionary *attributes = query(credentialService(record), origin);
         attributes[(__bridge id)kSecUseAuthenticationContext] = context;
         attributes[(__bridge id)kSecReturnData] = @YES;
+        if (record == Record::Enrollment) {
+            attributes[(__bridge id)kSecReturnAttributes] = @YES;
+            attributes[(__bridge id)kSecReturnPersistentRef] = @YES;
+        }
         attributes[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
 
         CFTypeRef result = nullptr;
         const OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)attributes, &result);
-        [context invalidate];
-
-        if (status == errSecUserCanceled)
-            return {};
-
         if (status != errSecSuccess) {
-            error = status == errSecItemNotFound
-                ? message("This enrollment is no longer available. Remove the saved entry and pair again.")
-                : message("Could not unlock this network with Face ID or Touch ID.");
+            [context invalidate];
+            if (status != errSecUserCanceled) {
+                error = status == errSecItemNotFound
+                    ? message("This enrollment is no longer available. Remove the saved entry and pair again.")
+                    : message("Could not unlock this network with Face ID or Touch ID.");
+            }
             return {};
         }
 
-        NSData *enrollment = CFBridgingRelease(result);
+        NSData *enrollment = nil;
+        if (record == Record::Enrollment) {
+            NSDictionary *item = CFBridgingRelease(result);
+            enrollment = item[(__bridge id)kSecValueData];
+            NSData *reference = item[(__bridge id)kSecValuePersistentRef];
+            if (reference && enrollment.length > 0 && !item[(__bridge id)kSecAttrGeneric]) {
+                // Upgrade the same authenticated Keychain item, even if the
+                // saved network is later removed and recreated at this origin.
+                NSDictionary *entry = @{
+                    (__bridge id)kSecValuePersistentRef: reference,
+                    (__bridge id)kSecUseAuthenticationContext: context,
+                };
+                NSData *fingerprint = enrollmentFingerprint(static_cast<const char *>(enrollment.bytes), qsizetype(enrollment.length));
+                NSDictionary *metadata = @{(__bridge id)kSecAttrGeneric: fingerprint};
+                SecItemUpdate((__bridge CFDictionaryRef)entry, (__bridge CFDictionaryRef)metadata);
+            }
+        } else {
+            enrollment = CFBridgingRelease(result);
+        }
+
+        [context invalidate];
         return QByteArray::fromNSData(enrollment);
     }
 }

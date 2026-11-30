@@ -6,8 +6,10 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -20,6 +22,7 @@ import (
 	"time"
 
 	"dockpipe/src/dockpipe-mobile/network"
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
 )
 
@@ -166,9 +169,13 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 	if err != nil || len(visible) != len(environments) {
 		t.Fatalf("saved enrollment should obtain a fresh session without reusing its QR: %v", err)
 	}
-	if _, err := session.Environments(ctx); err == nil {
-		t.Fatal("issuing a new scoped session left the previous one active")
+	expectOldMobileSessionRejected(t, session)
+	control, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	if _, err := unlocked.Environments(control); err != nil {
+		t.Fatalf("the new session could not refresh: %v", err)
 	}
+
 	if err := unlocked.SignOut(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -250,6 +257,7 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 
 		t.Run(name, func(t *testing.T) {
 			var revocations atomic.Int64
+			var issued atomic.Pointer[remote.ScopedSession]
 			mux := http.NewServeMux()
 			server := httptest.NewTLSServer(mux)
 			defer server.Close()
@@ -270,6 +278,17 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 				switch r.URL.Path {
+				case remote.ScopedSignInPath:
+					record := httptest.NewRecorder()
+					pairing.ServeHTTP(record, r)
+					var result remote.ScopedSession
+					if record.Code == http.StatusOK && json.Unmarshal(record.Body.Bytes(), &result) == nil {
+						issued.Store(&result)
+					}
+					maps.Copy(w.Header(), record.Header())
+					w.WriteHeader(record.Code)
+					_, _ = w.Write(record.Body.Bytes())
+					return
 				case "/v1/nodes":
 					w.WriteHeader(http.StatusServiceUnavailable)
 					return
@@ -292,8 +311,33 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 				t.Fatalf("discovery failure produced session %t, enrollment %t, revocations %d, error %v",
 					session != nil, enrollment != nil, revocations.Load(), err)
 			}
-			if warning := strings.Contains(err.Error(), "could not confirm session revocation"); warning == confirm {
-				t.Fatalf("unexpected rollback result: %v", err)
+			issuedSession := issued.Load()
+			if issuedSession == nil || issuedSession.Token == "" {
+				t.Fatal("the broker did not issue a session before discovery failed")
+			}
+			var pending *network.UnconfirmedRevocationError
+			if errors.As(err, &pending) == confirm {
+				t.Fatalf("unexpected typed rollback result: %v", err)
+			}
+			if !confirm {
+				if pending.Origin != server.URL || pending.SessionHash != remote.Hash(issuedSession.Token) {
+					t.Fatal("unconfirmed rollback did not retain the correct broker and issued session identity")
+				}
+				return
+			}
+
+			client, err := remote.NewWorkerClient(contract.WorkerConfig{
+				Endpoint: server.URL, Token: issuedSession.Token, BrokerKey: invitation.BrokerKey,
+				MachineKey: invitation.Identity.PublicKey, MachinePrivateKey: invitation.Identity.PrivateKey,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			client.HTTP = server.Client()
+			probe, stop := context.WithTimeout(t.Context(), 3*time.Second)
+			defer stop()
+			if err := client.Call(probe, remote.ScopedStatusPath, struct{}{}, nil); !errors.Is(err, remote.ErrMachineAdmissionRejected) || probe.Err() != nil {
+				t.Fatalf("broker did not reject the issued session after confirmed rollback: %v", err)
 			}
 		})
 	}
@@ -301,6 +345,7 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 
 func TestSavedEnrollmentRetriesOnlyTheOriginalSignOut(t *testing.T) {
 	var revocations atomic.Int64
+	var requests atomic.Int64
 	mux := http.NewServeMux()
 	server := httptest.NewTLSServer(mux)
 	defer server.Close()
@@ -321,6 +366,7 @@ func TestSavedEnrollmentRetriesOnlyTheOriginalSignOut(t *testing.T) {
 	}
 
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
 		if r.URL.Path == remote.ScopedSignOutPath && revocations.Add(1) == 1 {
 			w.WriteHeader(http.StatusServiceUnavailable)
 			return
@@ -347,12 +393,18 @@ func TestSavedEnrollmentRetriesOnlyTheOriginalSignOut(t *testing.T) {
 	if _, err := session.Environments(t.Context()); err != nil {
 		t.Fatalf("expected the interrupted sign-out to leave the old session active: %v", err)
 	}
-	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, pending.SessionHash); err != nil {
+	if pending.EnrollmentFingerprint != remote.Hash(string(enrollment)) {
+		t.Fatal("the pending revocation did not identify the original enrollment")
+	}
+	attempts := requests.Load()
+	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, remote.Hash("different enrollment"), pending.SessionHash); err == nil ||
+		requests.Load() != attempts {
+		t.Fatal("the retry accepted a different enrollment fingerprint")
+	}
+	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, pending.EnrollmentFingerprint, pending.SessionHash); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := session.Environments(t.Context()); err == nil {
-		t.Fatal("the original session still had access after confirmed revocation")
-	}
+	expectOldMobileSessionRejected(t, session)
 
 	newSession, _, err := network.Unlock(t.Context(), pending.Origin, enrollment)
 	if err != nil {
@@ -360,11 +412,22 @@ func TestSavedEnrollmentRetriesOnlyTheOriginalSignOut(t *testing.T) {
 	}
 	defer newSession.SignOut(t.Context())
 
-	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, pending.SessionHash); err != nil {
+	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, pending.EnrollmentFingerprint, pending.SessionHash); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := newSession.Environments(t.Context()); err != nil {
+	probe, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	if _, err := newSession.Environments(probe); err != nil {
 		t.Fatalf("retry disturbed the newer session: %v", err)
+	}
+}
+
+func expectOldMobileSessionRejected(t *testing.T, session *network.Session) {
+	t.Helper()
+	probe, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	if _, err := session.Environments(probe); !errors.Is(err, network.ErrSessionExpired) || probe.Err() != nil {
+		t.Fatalf("expected the broker to reject the old session: %v", err)
 	}
 }
 

@@ -288,11 +288,11 @@ func TestMobileTerminalReadsLateOutputAfterLegacyClosedReport(t *testing.T) {
 		}
 	}
 
-	if !terminal.Draining() {
-		t.Fatal("a legacy terminal still inside its drain window did not report draining")
+	if !terminal.Draining() || terminal.IncompleteOutput() {
+		t.Fatal("a legacy terminal still inside its drain window did not report ongoing drainage")
 	}
 	terminal.drainUntil = time.Now().Add(-time.Second)
-	if _, err := terminal.Poll(t.Context()); err != nil || calls != 2 || terminal.Draining() {
+	if _, err := terminal.Poll(t.Context()); err != nil || calls != 2 || terminal.Draining() || !terminal.IncompleteOutput() {
 		t.Fatalf("legacy output polling did not stop after the bounded drain window: %v", err)
 	}
 	if _, err := terminal.Close(t.Context()); err != nil || !terminal.released || calls != 3 {

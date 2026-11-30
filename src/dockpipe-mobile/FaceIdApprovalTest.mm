@@ -78,7 +78,7 @@ QString runFaceIdApprovalTest(const QString &hostPlatform, quint64 session)
         QByteArray signature = QByteArray::fromNSData(CFBridgingRelease(signedBytes));
         if (!DockpipeMobileApprovalTestVerify(signature.data(), int(signature.size()))) {
             return hostTest
-                ? QCoreApplication::translate("FaceIdApprovalTest", "The test host could not authorize the action.")
+                ? QCoreApplication::translate("FaceIdApprovalTest", "The phone could not confirm the result. Check the receipt on the test host.")
                 : QCoreApplication::translate("FaceIdApprovalTest", "The test signature did not verify. Try again.");
         }
 

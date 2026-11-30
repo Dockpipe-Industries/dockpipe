@@ -305,6 +305,14 @@ func (terminal *MobileTerminal) draining() bool {
 		(terminal.cursor < terminal.last.End || time.Now().Before(terminal.drainUntil))
 }
 
+// IncompleteOutput reports a closed legacy terminal whose final output cursor
+// is unknown once the bounded drain ends.
+func (terminal *MobileTerminal) IncompleteOutput() bool {
+	terminal.mutex.Lock()
+	defer terminal.mutex.Unlock()
+	return terminal.last.State == "closed" && !terminal.closing && !terminal.released && !terminal.draining()
+}
+
 func (terminal *MobileTerminal) CleanupOnly() bool {
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()

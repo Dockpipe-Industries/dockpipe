@@ -4,6 +4,7 @@ package network
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
@@ -52,20 +53,22 @@ type EnvironmentMember struct {
 }
 
 type UnconfirmedRevocationError struct {
-	Origin      string
-	SessionHash string
-	cause       error
+	Origin                string
+	EnrollmentFingerprint string
+	SessionHash           string
+	cause                 error
 }
 
 func (err *UnconfirmedRevocationError) Error() string { return err.cause.Error() }
 func (err *UnconfirmedRevocationError) Unwrap() error { return err.cause }
 
 type Session struct {
-	client               *remote.Client
-	origin               string
-	expiresAt            time.Time
-	hostApprovalPlatform string
-	github               mobileGitHubConnection
+	client                *remote.Client
+	origin                string
+	enrollmentFingerprint string
+	expiresAt             time.Time
+	hostApprovalPlatform  string
+	github                mobileGitHubConnection
 }
 
 func (session *Session) Origin() string {
@@ -173,9 +176,18 @@ func enrollmentClient(origin string, data []byte,
 	return client, invitation, nil
 }
 
-func RetryRevocation(ctx context.Context, origin string, enrollment []byte, sessionHash string) error {
-	if strings.TrimSpace(origin) == "" || !secret(sessionHash) {
+func fingerprintEnrollment(enrollment []byte) string {
+	digest := sha256.Sum256(enrollment)
+	return hex.EncodeToString(digest[:])
+}
+
+func RetryRevocation(ctx context.Context, origin string, enrollment []byte, enrollmentFingerprint, sessionHash string) error {
+	if strings.TrimSpace(origin) == "" || len(enrollment) == 0 || len(enrollment) > MaxInvitationBytes ||
+		!secret(enrollmentFingerprint) || !secret(sessionHash) {
 		return errors.New("the pending revocation is invalid")
+	}
+	if fingerprintEnrollment(enrollment) != enrollmentFingerprint {
+		return errors.New("the saved enrollment does not match this revocation")
 	}
 
 	client, _, err := enrollmentClient(origin, enrollment, remote.NewWorkerClient)
@@ -228,7 +240,7 @@ func signIn(ctx context.Context, origin string, data []byte,
 	}
 
 	session := &Session{
-		client: client, origin: invitation.Endpoint,
+		client: client, origin: invitation.Endpoint, enrollmentFingerprint: fingerprintEnrollment(data),
 		expiresAt: issued.ExpiresAt, hostApprovalPlatform: platform,
 	}
 	environments, err := session.Environments(ctx)
@@ -249,9 +261,10 @@ func signIn(ctx context.Context, origin string, data []byte,
 		}
 
 		return nil, nil, &UnconfirmedRevocationError{
-			Origin:      session.origin,
-			SessionHash: sessionHash,
-			cause:       fmt.Errorf("%w. The network could not confirm session revocation", err),
+			Origin:                session.origin,
+			EnrollmentFingerprint: session.enrollmentFingerprint,
+			SessionHash:           sessionHash,
+			cause:                 fmt.Errorf("%w. The network could not confirm session revocation", err),
 		}
 	}
 
@@ -365,9 +378,10 @@ func (session *Session) SignOut(ctx context.Context) error {
 	defer session.client.HTTP.CloseIdleConnections()
 	if err := session.client.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
 		return &UnconfirmedRevocationError{
-			Origin:      session.origin,
-			SessionHash: remote.Hash(session.client.Token),
-			cause:       errors.New("signed out on this device. The network could not confirm session revocation"),
+			Origin:                session.origin,
+			EnrollmentFingerprint: session.enrollmentFingerprint,
+			SessionHash:           remote.Hash(session.client.Token),
+			cause:                 errors.New("signed out on this device. The network could not confirm session revocation"),
 		}
 	}
 	return nil

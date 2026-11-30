@@ -47,7 +47,7 @@ func (session *Session) loadGitHistory(ctx context.Context, request MobileViewRe
 		return MobileView{}, err
 	}
 	if request.Offset > 0 && snapshot.Head != request.Revision {
-		return MobileView{}, errors.New("the branch changed; refresh history to continue")
+		return MobileView{HistoryChanged: true}, errors.New("the branch changed; refresh history to continue")
 	}
 	history := snapshot.History
 	if history == nil || history.Offset != request.Offset || history.Limit != pageSize || len(history.Commits) > pageSize {

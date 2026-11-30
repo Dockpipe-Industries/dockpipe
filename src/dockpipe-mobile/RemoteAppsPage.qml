@@ -29,6 +29,11 @@ Item {
         && selected.target.node === run.retryTarget.node
         && selected.target.fingerprint === run.retryTarget.fingerprint
         && selected.target.generation === run.retryTarget.generation
+    readonly property bool originalPresentationCurrent: run !== null && Boolean(run.presentation) && selected !== null
+        && selected.target.node === run.presentation.target.node
+        && selected.target.fingerprint === run.presentation.target.fingerprint
+        && selected.target.generation === run.presentation.target.generation
+        && selected.kind === run.presentation.kind && selected.url === run.presentation.url
 
     Connections {
         target: page.theme
@@ -155,6 +160,15 @@ Item {
             case "launch":
             case "retry":
                 if (reply.run && reply.run.id) {
+                    if (page.pendingAction === "launch" && page.selected && page.requestedTarget) {
+                        reply.run.presentation = {
+                            target: page.requestedTarget,
+                            kind: page.selected.kind,
+                            url: page.selected.url
+                        }
+                    } else if (page.run && page.run.presentation) {
+                        reply.run.presentation = page.run.presentation
+                    }
                     if (!reply.run.status) {
                         reply.run.retryTarget = page.requestedTarget
                         reply.run.retryProfile = page.requestedProfile
@@ -171,6 +185,7 @@ Item {
                         log: page.run.log,
                         truncated: page.run.truncated
                     })
+                    update.presentation = page.run.presentation
                     page.rememberRun(page.requestedApp, update)
                     page.run = update
                     page.missedStatus = 0
@@ -364,7 +379,7 @@ Item {
                 }
 
                 AppButton {
-                    visible: page.run !== null && page.selected !== null && page.selected.kind !== "background"
+                    visible: page.originalPresentationCurrent && page.selected.kind !== "background"
                         && (page.run.status === "running" || page.run.status === "success")
                     text: page.selected && page.selected.kind === "desktop"
                         ? qsTr("Open Remote Desktop") : qsTr("Open in Browser")
