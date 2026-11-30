@@ -123,15 +123,27 @@ function Update-WorkerPackage {
         }
         $wasRunning = $service.Status -eq 'Running'
         $previousHash = (Get-FileHash -LiteralPath $InstalledCli -Algorithm SHA256).Hash
-        # Keep Windows from starting an installation whose result is still unknown.
-        Set-Service -Name $serviceName -StartupType Manual
-        Assert-ServiceRegistration $Registration -StartMode Manual
-        if ($wasRunning) {
-            $service.Stop()
-            $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(40))
+        try {
+            # Keep Windows from starting an installation whose result is still unknown.
+            Set-Service -Name $serviceName -StartupType Manual
+            Assert-ServiceRegistration $Registration -StartMode Manual
+            if ($wasRunning) {
+                $service.Stop()
+                $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(40))
+            }
+
+            Assert-ServiceRegistration $Registration -StartMode Manual
+        } catch {
+            try {
+                Assert-ServiceRegistration $Registration -StartMode Manual
+                Set-Service -Name $serviceName -StartupType Automatic
+                Assert-ServiceRegistration $Registration
+            } catch {
+                Write-Warning "Could not restore the previous service startup mode before installation. $($_.Exception.Message)"
+            }
+            throw
         }
 
-        Assert-ServiceRegistration $Registration -StartMode Manual
         $OutcomeKnown.Value = $false
         $installExit = Install-UpgradeMsi $PackagePath
         if ($installExit -eq 1618) {

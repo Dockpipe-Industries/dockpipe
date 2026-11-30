@@ -732,7 +732,7 @@ function Test-BootWorkerRegistration {
 }
 
 function Test-BootWorkerUpgrade {
-    param([ValidateSet('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')][string]$Scenario)
+    param([ValidateSet('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy', 'shutdown timeout')][string]$Scenario)
 
     $script = Join-Path $repoRoot 'workflows/package/windows-msi/assets/scripts/Update-BootWorker.ps1'
     $tokens = $null
@@ -754,6 +754,7 @@ function Test-BootWorkerUpgrade {
     $service = [pscustomobject]@{
         Status = $(if ($Scenario -eq 'stopped') { 'Stopped' } else { 'Running' })
         Commands = $commands
+        Scenario = $Scenario
     }
     $service | Add-Member -MemberType ScriptMethod -Name Stop -Value {
         $this.Commands.Add('stop')
@@ -765,6 +766,9 @@ function Test-BootWorkerUpgrade {
     }
     $service | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value {
         param($Status, $Timeout)
+        if ($this.Scenario -eq 'shutdown timeout' -and $Status -eq 'Stopped') {
+            throw 'Timed out waiting for the worker to stop'
+        }
         Assert-Equal $this.Status $Status 'Wait for the requested SCM state'
     }
     $service | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
@@ -829,6 +833,11 @@ function Test-BootWorkerUpgrade {
             Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Windows Installer returned 1603'
             Assert-Equal ($commands -join ',') 'startup Manual,stop,install' 'Keep an unverified binary stopped'
         }
+        'shutdown timeout' {
+            Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Timed out waiting for the worker to stop'
+            Assert-Equal ($commands -join ',') 'startup Manual,stop,startup Automatic' 'Restore startup before any installer attempt'
+            Assert-Equal $known $true 'The installer was not started'
+        }
         'busy' {
             Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Another Windows Installer transaction is in progress'
             Assert-Equal ($commands -join ',') 'startup Manual,stop,install' 'Do not start a worker during another installer transaction'
@@ -855,7 +864,7 @@ try {
     foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure', 'late task restart')) {
         Test-BootWorkerRegistration -Scenario $scenario
     }
-    foreach ($scenario in @('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')) {
+    foreach ($scenario in @('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy', 'shutdown timeout')) {
         Test-BootWorkerUpgrade -Scenario $scenario
     }
     Test-ReleaseEntrypoints -Fixture (Join-Path $testRoot "checkout with spaces")
