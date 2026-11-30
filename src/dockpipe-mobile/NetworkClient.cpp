@@ -4,7 +4,6 @@
 
 #include <QByteArray>
 #include <QClipboard>
-#include <QCryptographicHash>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -40,12 +39,21 @@ void rememberRevocation(QVariantMap &records, const QString &origin, const QStri
     if (origin.isEmpty())
         return;
 
-    const QJsonArray identity{origin, fingerprint, digest};
-    const QByteArray encoded = QJsonDocument(identity).toJson(QJsonDocument::Compact);
-    const QString id = QString::fromLatin1(QCryptographicHash::hash(encoded, QCryptographicHash::Sha256).toHex());
-    records.insert(id, QVariantMap{{QStringLiteral("origin"), origin},
-                                    {QStringLiteral("fingerprint"), fingerprint},
-                                    {QStringLiteral("digest"), digest}});
+    const SavedNetworkStore::PendingRevocation identity{origin, fingerprint, digest};
+    records.insert(identity.key(), QVariantMap{
+        {QStringLiteral("origin"), origin},
+        {QStringLiteral("fingerprint"), fingerprint},
+        {QStringLiteral("digest"), digest}
+    });
+}
+
+SavedNetworkStore::PendingRevocation pendingRevocationIdentity(const QJsonObject &result)
+{
+    return {
+        result.value(QStringLiteral("unconfirmedRevocationOrigin")).toString(),
+        result.value(QStringLiteral("unconfirmedEnrollmentFingerprint")).toString(),
+        result.value(QStringLiteral("unconfirmedRevocationHash")).toString()
+    };
 }
 
 QVariantMap readRevocationRecords(const QSettings &settings)
@@ -149,6 +157,11 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
     if (savedNetworksSupported()) {
         auto *application = qobject_cast<QGuiApplication *>(QGuiApplication::instance());
         connect(application, &QGuiApplication::applicationStateChanged, this, [this](Qt::ApplicationState state) {
+            if (state == Qt::ApplicationActive && !m_busy && !m_pendingRevocationsKnown) {
+                loadNetworkLists();
+                emit changed();
+            }
+
             if (state != Qt::ApplicationHidden && state != Qt::ApplicationSuspended)
                 return;
 
@@ -173,7 +186,7 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
 
 void NetworkClient::acknowledgeRevocationWarning(const QString &warningId)
 {
-    if (m_busy)
+    if (m_busy || !m_pendingRevocationsKnown || m_pendingRevocations.contains(warningId))
         return;
 
     QSettings settings;
@@ -187,8 +200,13 @@ void NetworkClient::acknowledgeRevocationWarning(const QString &warningId)
     emit changed();
 }
 
-bool NetworkClient::canRetryRevocation(const QVariantMap &warning) const
+bool NetworkClient::canRetryRevocation(const QString &warningId, const QVariantMap &warning) const
 {
+    if (!m_pendingRevocationsKnown)
+        return false;
+    if (m_pendingRevocations.contains(warningId))
+        return true;
+
     const QString origin = warning.value(QStringLiteral("origin")).toString();
     const QString fingerprint = warning.value(QStringLiteral("fingerprint")).toString();
     return m_savedNetworksKnown && m_savedNetworks.contains(origin) && !fingerprint.isEmpty()
@@ -203,7 +221,9 @@ QVariantList NetworkClient::revocationWarnings() const
         const QVariantMap record = entry.value().toMap();
         warnings.append(QVariantMap{{QStringLiteral("id"), entry.key()},
                                      {QStringLiteral("origin"), record.value(QStringLiteral("origin"))},
-                                     {QStringLiteral("retryable"), canRetryRevocation(record)}});
+                                     {QStringLiteral("retryable"), canRetryRevocation(entry.key(), record)},
+                                     {QStringLiteral("dismissible"), m_pendingRevocationsKnown
+                                         && !m_pendingRevocations.contains(entry.key())}});
     }
     return warnings;
 }
@@ -211,8 +231,46 @@ QVariantList NetworkClient::revocationWarnings() const
 void NetworkClient::retryRevocation(const QString &warningId)
 {
     const QVariantMap warning = m_revocationWarnings.value(warningId).toMap();
-    if (m_busy || m_signedIn || m_scanningPairingCode || !canRetryRevocation(warning))
+    if (m_busy || m_signedIn || m_scanningPairingCode || !canRetryRevocation(warningId, warning))
         return;
+
+    const auto pending = m_pendingRevocations.constFind(warningId);
+    if (pending != m_pendingRevocations.cend()) {
+        start([identity = pending.value(), warningId] {
+            QString error;
+            QByteArray recovery = SavedNetworkStore::readPendingRevocation(identity, error);
+            if (recovery.isEmpty())
+                return QJsonObject{{QStringLiteral("message"), error}};
+
+            QByteArray address = identity.origin.toUtf8();
+            QByteArray enrollmentFingerprint = identity.enrollmentFingerprint.toLatin1();
+            QByteArray sessionDigest = identity.sessionDigest.toLatin1();
+            auto result = readResult(DockpipeMobileRetryPairingRevocation(address.data(), recovery.data(),
+                int(recovery.size()), enrollmentFingerprint.data(), sessionDigest.data()));
+            recovery.fill('\0');
+
+            const auto reply = result.value(QStringLiteral("message"));
+            if (!reply.isString() || !reply.toString().isEmpty())
+                return result;
+
+            QSettings settings;
+            settings.sync();
+            auto records = readRevocationRecords(settings);
+            if (settings.status() != QSettings::NoError
+                    || (records.remove(warningId) && !saveRevocationRecords(settings, records))) {
+                result.insert(QStringLiteral("message"),
+                    tr("The session was revoked. Could not clear its warning on this device. Try again."));
+                return result;
+            }
+
+            error = SavedNetworkStore::removePendingRevocation(identity);
+            if (!error.isEmpty())
+                result.insert(QStringLiteral("message"), error);
+
+            return result;
+        });
+        return;
+    }
 
     const QString origin = warning.value(QStringLiteral("origin")).toString();
     const QString fingerprint = warning.value(QStringLiteral("fingerprint")).toString();
@@ -243,9 +301,20 @@ void NetworkClient::loadNetworkLists()
     if (settings.contains(legacyRevocationWarningsKey) || settings.contains(legacyRevocationHashesKey))
         saveRevocationRecords(settings, m_revocationWarnings);
 
+    QString error;
+    const auto pendingRevocations = SavedNetworkStore::pendingRevocations(error);
+    m_pendingRevocationsKnown = error.isEmpty();
+    if (m_pendingRevocationsKnown)
+        m_pendingRevocations = pendingRevocations;
+    else if (m_message.isEmpty())
+        m_message = error;
+
+    for (const auto &identity : std::as_const(m_pendingRevocations))
+        rememberRevocation(m_revocationWarnings, identity.origin, identity.enrollmentFingerprint, identity.sessionDigest);
+
     m_savedEnrollmentFingerprints = m_revocationWarnings.isEmpty()
         ? QMap<QString, QString>{} : SavedNetworkStore::enrollmentFingerprints();
-    QString error;
+    error.clear();
     const auto saved = SavedNetworkStore::networks(error);
     m_savedNetworksKnown = error.isEmpty();
     if (m_savedNetworksKnown)
@@ -340,8 +409,22 @@ void NetworkClient::connectPairingLink(const QString &link)
 
         char *enrollment = nullptr;
         int enrollmentSize = 0;
-        auto result = readResult(DockpipeMobilePair(secret.data(), int(secret.size()), &enrollment, &enrollmentSize));
+        char *recovery = nullptr;
+        int recoverySize = 0;
+        auto result = readResult(DockpipeMobilePair(secret.data(), int(secret.size()), &enrollment, &enrollmentSize,
+            &recovery, &recoverySize));
         secret.fill('\0');
+
+        if (recovery) {
+            const auto identity = pendingRevocationIdentity(result);
+            const QString error = SavedNetworkStore::savePendingRevocation(identity, recovery, recoverySize);
+            DockpipeMobileFreeEnrollment(recovery, recoverySize);
+            if (!error.isEmpty()) {
+                const auto pairError = result.value(QStringLiteral("message")).toString();
+                result.insert(QStringLiteral("message"),
+                    tr("%1 %2 Ask the network owner to revoke the device’s access.").arg(pairError, error));
+            }
+        }
 
         if (enrollmentSize > 0) {
             const auto origin = result.value("networkOrigin").toString();

@@ -73,24 +73,27 @@ func result(environments []network.Environment, err error) *C.char {
 
 //export DockpipeMobileConnect
 func DockpipeMobileConnect(link *C.char, size C.int) *C.char {
-	return connect(link, size, nil, nil)
+	return connect(link, size, nil, nil, nil, nil)
 }
 
 //export DockpipeMobilePair
-func DockpipeMobilePair(link *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char {
+func DockpipeMobilePair(link *C.char, size C.int, saved **C.char, savedSize *C.int, recovery **C.char, recoverySize *C.int) *C.char {
 	*saved = nil
 	*savedSize = 0
-	return connect(link, size, saved, savedSize)
+	*recovery = nil
+	*recoverySize = 0
+
+	return connect(link, size, saved, savedSize, recovery, recoverySize)
 }
 
-func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char {
+func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int, recovery **C.char, recoverySize *C.int) *C.char {
 	connection.Lock()
 	defer connection.Unlock()
 
 	if connection.session != nil {
 		return result(nil, errors.New("lock or sign out of the current network before adding another"))
 	}
-	if size <= 0 || size > network.MaxInvitationBytes {
+	if link == nil || size <= 0 || size > network.MaxInvitationBytes {
 		return result(nil, errors.New("use a valid Dockpipe pairing link"))
 	}
 
@@ -100,9 +103,18 @@ func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	session, environments, enrollment, err := network.Pair(ctx, data)
+	session, environments, enrollment, capsule, err := network.PairWithRecovery(ctx, data)
 	defer clear(enrollment)
-	if saved != nil && err == nil {
+	defer clear(capsule)
+	if err != nil {
+		if recovery != nil && len(capsule) > 0 {
+			*recovery = (*C.char)(C.CBytes(capsule))
+			*recoverySize = C.int(len(capsule))
+		}
+
+		return result(nil, err)
+	}
+	if saved != nil {
 		if err := copyEnrollmentToBridge(enrollment, saved, savedSize); err != nil {
 			return result(nil, revokeUnsavedEnrollment(ctx, session, err))
 		}
@@ -228,20 +240,31 @@ func DockpipeMobileSignOut() *C.char {
 
 //export DockpipeMobileRetryRevocation
 func DockpipeMobileRetryRevocation(origin *C.char, enrollment *C.char, size C.int, enrollmentFingerprint, sessionHash *C.char) *C.char {
+	return retryRevocation(origin, enrollment, size, network.MaxInvitationBytes, enrollmentFingerprint, sessionHash, network.RetryRevocation)
+}
+
+//export DockpipeMobileRetryPairingRevocation
+func DockpipeMobileRetryPairingRevocation(origin *C.char, recovery *C.char, size C.int, enrollmentFingerprint, sessionHash *C.char) *C.char {
+	return retryRevocation(origin, recovery, size, network.MaxPairingRecoveryBytes, enrollmentFingerprint, sessionHash, network.RetryPairingRevocation)
+}
+
+func retryRevocation(origin, credential *C.char, size C.int, maxSize int, enrollmentFingerprint, sessionHash *C.char,
+	retry func(context.Context, string, []byte, string, string) error,
+) *C.char {
 	connection.Lock()
 	defer connection.Unlock()
 
-	if connection.session != nil || size <= 0 || size > network.MaxInvitationBytes {
-		return result(nil, errors.New("retry requires a saved enrollment and a locked app"))
+	if connection.session != nil || credential == nil || size <= 0 || int(size) > maxSize {
+		return result(nil, errors.New("retry requires protected enrollment data and a locked app"))
 	}
 
-	data := C.GoBytes(unsafe.Pointer(enrollment), size)
+	data := C.GoBytes(unsafe.Pointer(credential), size)
 	defer clear(data)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := network.RetryRevocation(ctx, C.GoString(origin), data, C.GoString(enrollmentFingerprint), C.GoString(sessionHash))
+	err := retry(ctx, C.GoString(origin), data, C.GoString(enrollmentFingerprint), C.GoString(sessionHash))
 	return result(nil, err)
 }
 

@@ -1183,6 +1183,7 @@ ApplicationWindow {
                                     }
 
                                     ActionButton {
+                                        visible: modelData.dismissible
                                         enabled: !client.busy
                                         text: qsTr("Dismiss warning")
                                         onClicked: client.acknowledgeRevocationWarning(modelData.id)

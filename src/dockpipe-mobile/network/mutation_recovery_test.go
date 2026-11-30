@@ -44,18 +44,24 @@ func TestMobileWorkflowCancellationDoesNotLoadLogs(t *testing.T) {
 }
 
 func TestMobileMutationAttemptsCancellationAfterLostSubmitReply(t *testing.T) {
-	for _, callerCancelled := range []bool{false, true} {
-		name := "interrupted response"
-		if callerCancelled {
-			name = "caller cancelled"
-		}
-		t.Run(name, func(t *testing.T) {
-			testMobileMutationCancellationAfterLostSubmit(t, callerCancelled)
+	for _, test := range []struct {
+		name            string
+		callerCancelled bool
+		outcome         string
+	}{
+		{name: "unverified rejection", outcome: "legacy"},
+		{name: "caller cancelled and unverified rejection", callerCancelled: true, outcome: "legacy"},
+		{name: "cancelled before dispatch", outcome: "fenced"},
+		{name: "already running", outcome: "running"},
+		{name: "mismatched receipt", outcome: "mismatched"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			testMobileMutationCancellationAfterLostSubmit(t, test.callerCancelled, test.outcome)
 		})
 	}
 }
 
-func testMobileMutationCancellationAfterLostSubmit(t *testing.T, callerCancelled bool) {
+func testMobileMutationCancellationAfterLostSubmit(t *testing.T, callerCancelled bool, outcome string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -80,12 +86,34 @@ func testMobileMutationCancellationAfterLostSubmit(t *testing.T, callerCancelled
 			if err := request.Context().Err(); err != nil {
 				t.Fatalf("cleanup did not outlive the caller: %v", err)
 			}
-			var reference contract.FeatureReference
-			if json.NewDecoder(request.Body).Decode(&reference) != nil || reference != submitted.Reference() {
-				t.Fatal("cancellation did not address the original request")
+			if cancelled {
+				t.Fatal("an unauthenticated cancellation response triggered a fallback")
+			}
+			var original contract.FeatureRequest
+			if json.NewDecoder(request.Body).Decode(&original) != nil || original.Validate() != nil || original.ID != submitted.ID {
+				t.Fatal("cancellation did not send the validated original request")
 			}
 			cancelled = true
-			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+			if outcome == "legacy" {
+				return &http.Response{StatusCode: http.StatusConflict, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+			}
+
+			original.Payload, original.Nonce = nil, ""
+			operation := contract.FeatureOperation{
+				Request: original, Status: "cancelled", CancelRequested: true, ReceiptOnly: true,
+				CancelledBeforeDispatch: true, Result: &contract.FeatureResult{Status: "cancelled"},
+			}
+			if outcome == "running" {
+				operation.Status, operation.CancelledBeforeDispatch, operation.Result = "running", false, nil
+			}
+			if outcome == "mismatched" {
+				operation.Request.Root = "wrong-root"
+			}
+			wire, err := json.Marshal(operation)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(wire))}, nil
 		default:
 			t.Fatalf("unexpected operation request: %s", request.URL.Path)
 			return nil, errors.New("unexpected request")
@@ -95,7 +123,12 @@ func testMobileMutationCancellationAfterLostSubmit(t *testing.T, callerCancelled
 	var response json.RawMessage
 	payload := map[string]string{"container": strings.Repeat("a", 64)}
 	err := session.executeFeature(ctx, target, "", "containers.restart", payload, &response)
-	if !cancelled || err == nil || !strings.Contains(err.Error(), "could not confirm") {
+
+	want := "could not confirm"
+	if outcome == "fenced" {
+		want = "cancelled the operation before it could run"
+	}
+	if !cancelled || err == nil || !strings.Contains(err.Error(), want) {
 		t.Fatalf("lost submit acknowledgement returned %v, cancellation attempted %t", err, cancelled)
 	}
 }

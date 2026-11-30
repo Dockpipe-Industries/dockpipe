@@ -281,22 +281,25 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 	}
 
 	operation, err := session.client.SubmitFeature(ctx, request)
-	if err != nil {
+	recoveringSubmit := err != nil
+	if recoveringSubmit {
 		var status *remote.HTTPError
-		if errors.Is(err, remote.ErrMachineAdmissionRejected) {
+		if !writing || errors.Is(err, remote.ErrMachineAdmissionRejected) || remote.IsAccessDenied(err) || errors.As(err, &status) {
 			return viewError(err)
 		}
-		if writing && !remote.IsAccessDenied(err) && !errors.As(err, &status) {
-			// Cancellation is best effort. An unacknowledged submit may still be in flight.
-			cancelRequest()
+
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		operation, err = session.client.CancelFeatureIntent(cleanup, request)
+		stop()
+		if err != nil || operation.Status == "queued" || operation.Status == "running" ||
+			operation.Status == "cancelled" && !operation.CancelledBeforeDispatch {
 			return unknownWrite
 		}
-		return viewError(err)
 	}
 
 	finished := false
 	defer func() {
-		if !finished {
+		if !finished && !recoveringSubmit {
 			cancelRequest()
 		}
 	}()
@@ -314,6 +317,10 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 			finished = true
 			if operation.Result == nil || operation.Result.Status != operation.Status || operation.Result.Validate() != nil {
 				return errors.New("the broker returned an invalid remote result")
+			}
+			if writing && operation.CancelledBeforeDispatch && operation.Status == "cancelled" &&
+				operation.CancelRequested && operation.ReceiptOnly {
+				return errors.New("the broker cancelled the operation before it could run")
 			}
 			if operation.Status != "success" || operation.ReceiptOnly {
 				if writing && operation.Status == "unknown" && !operation.Reconciled {

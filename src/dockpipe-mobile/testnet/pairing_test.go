@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -257,6 +258,9 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 
 		t.Run(name, func(t *testing.T) {
 			var revocations atomic.Int64
+			var requests atomic.Int64
+			var allowRevocation atomic.Bool
+			allowRevocation.Store(confirm)
 			var issued atomic.Pointer[remote.ScopedSession]
 			var redeemedFingerprint atomic.Pointer[string]
 			mux := http.NewServeMux()
@@ -278,6 +282,7 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 			}
 
 			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
 				switch r.URL.Path {
 				case network.PairingPath, remote.ScopedSignInPath:
 					record := httptest.NewRecorder()
@@ -301,7 +306,7 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 					w.WriteHeader(http.StatusServiceUnavailable)
 					return
 				case remote.ScopedSignOutPath:
-					if revocations.Add(1) == 1 || !confirm {
+					if revocations.Add(1) == 1 || !allowRevocation.Load() {
 						w.WriteHeader(http.StatusServiceUnavailable)
 						return
 					}
@@ -314,8 +319,9 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			session, _, enrollment, err := network.Pair(t.Context(), qr)
-			if err == nil || session != nil || enrollment != nil || revocations.Load() != 2 {
+			session, environments, enrollment, recovery, err := network.PairWithRecovery(t.Context(), qr)
+			defer clear(recovery)
+			if err == nil || session != nil || environments != nil || enrollment != nil || revocations.Load() != 2 {
 				t.Fatalf("discovery failure produced session %t, enrollment %t, revocations %d, error %v",
 					session != nil, enrollment != nil, revocations.Load(), err)
 			}
@@ -327,6 +333,9 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 			if errors.As(err, &pending) == confirm {
 				t.Fatalf("unexpected typed rollback result: %v", err)
 			}
+			if confirm && len(recovery) != 0 {
+				t.Fatal("a confirmed rollback returned a protected recovery capsule")
+			}
 			if !confirm {
 				if pending.Origin != server.URL || pending.SessionHash != remote.Hash(issuedSession.Token) {
 					t.Fatal("unconfirmed rollback did not retain the correct broker and issued session identity")
@@ -335,7 +344,6 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 				if fingerprint == nil || pending.EnrollmentFingerprint != *fingerprint {
 					t.Fatal("unconfirmed rollback did not identify the exact redeemed enrollment")
 				}
-				return
 			}
 
 			client, err := remote.NewWorkerClient(contract.WorkerConfig{
@@ -346,6 +354,59 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			client.HTTP = server.Client()
+			if !confirm {
+				if err := client.Call(t.Context(), remote.ScopedStatusPath, struct{}{}, nil); err != nil {
+					t.Fatalf("unconfirmed rollback unexpectedly revoked the issued session: %v", err)
+				}
+
+				var capsule struct {
+					Enrollment []byte `json:"enrollment"`
+				}
+				if err := json.Unmarshal(recovery, &capsule); err != nil {
+					t.Fatal(err)
+				}
+				defer clear(capsule.Enrollment)
+				if remote.Hash(string(capsule.Enrollment)) != pending.EnrollmentFingerprint ||
+					bytes.Contains(capsule.Enrollment, []byte(issuedSession.Token)) {
+					t.Fatal("recovery did not preserve only the original enrollment credential")
+				}
+
+				before := requests.Load()
+				if session, _, err := network.Unlock(t.Context(), pending.Origin, recovery); err == nil || session != nil {
+					t.Fatal("the recovery capsule was accepted for normal sign-in")
+				}
+				for _, mismatch := range []struct{ origin, fingerprint, digest string }{
+					{"https://other.example", pending.EnrollmentFingerprint, pending.SessionHash},
+					{pending.Origin, remote.Hash("other enrollment"), pending.SessionHash},
+					{pending.Origin, pending.EnrollmentFingerprint, remote.Hash("other session")},
+				} {
+					err := network.RetryPairingRevocation(t.Context(), mismatch.origin, recovery,
+						mismatch.fingerprint, mismatch.digest)
+					if err == nil {
+						t.Fatal("the recovery capsule was accepted for a different warning")
+					}
+				}
+
+				err := network.RetryPairingRevocation(t.Context(), pending.Origin, capsule.Enrollment,
+					pending.EnrollmentFingerprint, pending.SessionHash)
+				if err == nil || requests.Load() != before {
+					t.Fatal("invalid recovery reached the broker")
+				}
+
+				err = network.RetryPairingRevocation(t.Context(), pending.Origin, recovery,
+					pending.EnrollmentFingerprint, pending.SessionHash)
+				if err == nil {
+					t.Fatal("a transport failure was reported as confirmed revocation")
+				}
+
+				allowRevocation.Store(true)
+				err = network.RetryPairingRevocation(t.Context(), pending.Origin, recovery,
+					pending.EnrollmentFingerprint, pending.SessionHash)
+				if err != nil {
+					t.Fatalf("the exact recovery capsule could not revoke the session: %v", err)
+				}
+			}
+
 			probe, stop := context.WithTimeout(t.Context(), 3*time.Second)
 			defer stop()
 			if err := client.Call(probe, remote.ScopedStatusPath, struct{}{}, nil); !errors.Is(err, remote.ErrMachineAdmissionRejected) || probe.Err() != nil {

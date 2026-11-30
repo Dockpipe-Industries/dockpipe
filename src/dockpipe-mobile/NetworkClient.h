@@ -1,5 +1,7 @@
 #pragma once
 
+#include "SavedNetworkStore.h"
+
 #include <QFutureWatcher>
 #include <QJsonObject>
 #include <QMap>
@@ -77,7 +79,7 @@ signals:
 private:
     void clearApprovalTest();
     void loadNetworkLists();
-    bool canRetryRevocation(const QVariantMap &warning) const;
+    bool canRetryRevocation(const QString &warningId, const QVariantMap &warning) const;
     void usePendingDevice(const QString &origin, bool activate);
     void connectPairingLink(const QString &link);
     void start(std::function<QJsonObject()> operation);
@@ -85,10 +87,12 @@ private:
     bool m_busy = false;
     bool m_lockAfterOperation = false;
     bool m_savedNetworksKnown = false;
+    bool m_pendingRevocationsKnown = false;
     bool m_scanningPairingCode = false;
     bool m_signedIn = false;
     QString m_networkOrigin;
     QVariantMap m_revocationWarnings;
+    QMap<QString, SavedNetworkStore::PendingRevocation> m_pendingRevocations;
     QMap<QString, QString> m_savedEnrollmentFingerprints;
     QStringList m_savedNetworks;
     QStringList m_pendingNetworks;

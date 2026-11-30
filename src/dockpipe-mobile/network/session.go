@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -24,6 +25,18 @@ import (
 const InvitationSchema = "dockpipe.mobile.test/v1"
 
 const MaxInvitationBytes = 4096
+
+const MaxPairingRecoveryBytes = 2 * MaxInvitationBytes
+
+const pairingRevocationSchema = "dockpipe.mobile.pairing-revocation/v1"
+
+type pairingRevocation struct {
+	Schema                string `json:"schema"`
+	Origin                string `json:"origin"`
+	EnrollmentFingerprint string `json:"enrollment_fingerprint"`
+	SessionHash           string `json:"session_hash"`
+	Enrollment            []byte `json:"enrollment"`
+}
 
 type Invitation struct {
 	Schema               string                  `json:"schema"`
@@ -92,18 +105,43 @@ func Connect(ctx context.Context, pairingLink []byte) (*Session, []Environment, 
 // Pair redeems a single-use link and returns the validated enrollment for
 // storage by the platform credential store. The caller must clear it after use.
 func Pair(ctx context.Context, pairingLink []byte) (*Session, []Environment, []byte, error) {
+	session, environments, enrollment, recovery, err := PairWithRecovery(ctx, pairingLink)
+	clear(recovery)
+	return session, environments, enrollment, err
+}
+
+// PairWithRecovery also returns an owned revocation capsule when no session or
+// enrollment could be installed after pairing and rollback was unconfirmed.
+// The caller must clear both returned byte buffers after use.
+func PairWithRecovery(ctx context.Context, pairingLink []byte) (*Session, []Environment, []byte, []byte, error) {
 	enrollment, origin, err := redeemPairing(ctx, pairingLink)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	session, environments, err := signIn(ctx, origin, enrollment, remote.NewWorkerClient)
-	if err != nil {
-		clear(enrollment)
-		return nil, nil, nil, fmt.Errorf("%w. %s", err, errFreshPairingCode)
+	if err == nil {
+		return session, environments, enrollment, nil, nil
 	}
 
-	return session, environments, enrollment, nil
+	defer clear(enrollment)
+	err = fmt.Errorf("%w. %s", err, errFreshPairingCode)
+	var pending *UnconfirmedRevocationError
+	if !errors.As(err, &pending) {
+		return nil, nil, nil, nil, err
+	}
+
+	recovery, encodeErr := json.Marshal(pairingRevocation{
+		Schema: pairingRevocationSchema, Origin: pending.Origin,
+		EnrollmentFingerprint: pending.EnrollmentFingerprint, SessionHash: pending.SessionHash,
+		Enrollment: enrollment,
+	})
+	if encodeErr != nil || len(recovery) > MaxPairingRecoveryBytes {
+		clear(recovery)
+		return nil, nil, nil, nil, errors.Join(err, errors.New("could not prepare the session revocation for protected storage"))
+	}
+
+	return nil, nil, nil, recovery, err
 }
 
 // Unlock requests a new scoped session using an enrollment read from the
@@ -197,6 +235,20 @@ func RetryRevocation(ctx context.Context, origin string, enrollment []byte, enro
 
 	defer client.HTTP.CloseIdleConnections()
 	return revokeEnrollmentSession(ctx, client, sessionHash)
+}
+
+// RetryPairingRevocation accepts only the recovery capsule for this exact
+// warning. It cannot create a session and never accepts a scoped bearer.
+func RetryPairingRevocation(ctx context.Context, origin string, data []byte, enrollmentFingerprint, sessionHash string) error {
+	var recovery pairingRevocation
+	defer func() { clear(recovery.Enrollment) }()
+	if len(data) == 0 || len(data) > MaxPairingRecoveryBytes || remote.Decode(data, &recovery) != nil ||
+		recovery.Schema != pairingRevocationSchema || recovery.Origin != origin ||
+		recovery.EnrollmentFingerprint != enrollmentFingerprint || recovery.SessionHash != sessionHash {
+		return errors.New("the protected enrollment does not match this revocation")
+	}
+
+	return RetryRevocation(ctx, origin, recovery.Enrollment, enrollmentFingerprint, sessionHash)
 }
 
 func revokeEnrollmentSession(ctx context.Context, client *remote.Client, sessionHash string) error {

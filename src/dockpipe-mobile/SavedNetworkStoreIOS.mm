@@ -8,6 +8,8 @@
 #include <QCryptographicHash>
 
 namespace {
+NSString *const pendingRevocationService = @"com.dockpipe.mobile.pending-revocation";
+
 NSString *credentialService(SavedNetworkStore::Record record)
 {
     return record == SavedNetworkStore::Record::PendingDevice
@@ -51,6 +53,26 @@ NSData *enrollmentFingerprint(const char *bytes, qsizetype size)
 QString message(const char *text)
 {
     return QCoreApplication::translate("SavedNetworkStore", text);
+}
+
+SavedNetworkStore::PendingRevocation pendingRevocationIdentity(NSDictionary *attributes)
+{
+    NSData *metadata = attributes[(__bridge id)kSecAttrGeneric];
+    if (![metadata isKindOfClass:NSData.class] || metadata.length > 8192)
+        return {};
+
+    const auto fields = QJsonDocument::fromJson(QByteArray::fromNSData(metadata)).array();
+    if (fields.size() != 3)
+        return {};
+
+    const SavedNetworkStore::PendingRevocation identity{
+        fields.at(0).toString(), fields.at(1).toString(), fields.at(2).toString()
+    };
+    NSString *account = attributes[(__bridge id)kSecAttrAccount];
+    if (!identity.isValid() || ![account isKindOfClass:NSString.class] || identity.key() != QString::fromNSString(account))
+        return {};
+
+    return identity;
 }
 }
 
@@ -246,6 +268,136 @@ QString remove(const QString &origin, Record record)
         const OSStatus indexed = SecItemDelete((__bridge CFDictionaryRef)query(directoryService(record), origin));
         if (indexed != errSecSuccess && indexed != errSecItemNotFound)
             return message("The enrollment was erased. Try removing its entry again.");
+
+        return {};
+    }
+}
+
+QMap<QString, PendingRevocation> pendingRevocations(QString &error)
+{
+    @autoreleasepool {
+        NSMutableDictionary *attributes = query(pendingRevocationService);
+        LAContext *context = [[LAContext alloc] init];
+        context.interactionNotAllowed = YES;
+        attributes[(__bridge id)kSecUseAuthenticationContext] = context;
+        attributes[(__bridge id)kSecReturnAttributes] = @YES;
+        attributes[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitAll;
+
+        CFTypeRef result = nullptr;
+        const OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)attributes, &result);
+        if (status == errSecItemNotFound)
+            return {};
+
+        if (status != errSecSuccess) {
+            error = message("Could not list pending session revocations. Unlock your iPhone and try again.");
+            return {};
+        }
+
+        NSArray<NSDictionary *> *items = CFBridgingRelease(result);
+        if (items.count > NSUInteger(maxPendingRevocations)) {
+            error = message("The saved session revocation list exceeds its limit.");
+            return {};
+        }
+
+        QMap<QString, PendingRevocation> records;
+        for (NSDictionary *attributes in items) {
+            const auto identity = pendingRevocationIdentity(attributes);
+            if (!identity.origin.isEmpty())
+                records.insert(identity.key(), identity);
+        }
+
+        if (NSUInteger(records.size()) != items.count)
+            error = message("A saved session revocation record is invalid.");
+
+        return records;
+    }
+}
+
+QString savePendingRevocation(const PendingRevocation &identity, const char *recovery, int size)
+{
+    @autoreleasepool {
+        if (!identity.isValid() || !recovery || size <= 0 || size > maxRecoveryBytes)
+            return message("The session revocation recovery is invalid.");
+
+        QString error;
+        const auto records = pendingRevocations(error);
+        if (!error.isEmpty())
+            return error;
+
+        const QString key = identity.key();
+        if (records.contains(key))
+            return {};
+        if (records.size() >= maxPendingRevocations)
+            return message("The saved session revocation list is full.");
+
+        SecAccessControlRef access = SecAccessControlCreateWithFlags(kCFAllocatorDefault,
+            kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly, kSecAccessControlBiometryCurrentSet, nullptr);
+        if (!access)
+            return message("Could not protect session revocation recovery in Keychain.");
+
+        NSData *metadata = identity.metadata().toNSData();
+        NSMutableDictionary *attributes = query(pendingRevocationService, key);
+        attributes[(__bridge id)kSecAttrAccessControl] = CFBridgingRelease(access);
+        attributes[(__bridge id)kSecAttrGeneric] = metadata;
+        attributes[(__bridge id)kSecValueData] = [NSData dataWithBytesNoCopy:const_cast<char *>(recovery)
+            length:NSUInteger(size) freeWhenDone:NO];
+
+        if (SecItemAdd((__bridge CFDictionaryRef)attributes, nullptr) != errSecSuccess)
+            return message("Keychain could not save session revocation recovery.");
+
+        return {};
+    }
+}
+
+QByteArray readPendingRevocation(const PendingRevocation &identity, QString &error)
+{
+    @autoreleasepool {
+        if (!identity.isValid()) {
+            error = message("The session revocation recovery is invalid.");
+            return {};
+        }
+
+        LAContext *context = [[LAContext alloc] init];
+        context.localizedReason = message("Retry session revocation for this Dockpipe network").toNSString();
+        context.localizedFallbackTitle = @"";
+
+        const QString key = identity.key();
+        NSMutableDictionary *attributes = query(pendingRevocationService, key);
+        attributes[(__bridge id)kSecUseAuthenticationContext] = context;
+        attributes[(__bridge id)kSecReturnAttributes] = @YES;
+        attributes[(__bridge id)kSecReturnData] = @YES;
+        attributes[(__bridge id)kSecMatchLimit] = (__bridge id)kSecMatchLimitOne;
+
+        CFTypeRef result = nullptr;
+        const OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)attributes, &result);
+        [context invalidate];
+        if (status != errSecSuccess) {
+            if (status != errSecUserCanceled)
+                error = message("Could not unlock session revocation recovery with Face ID or Touch ID.");
+            return {};
+        }
+
+        NSDictionary *item = CFBridgingRelease(result);
+        NSData *recovery = item[(__bridge id)kSecValueData];
+        if (pendingRevocationIdentity(item).key() != key || ![recovery isKindOfClass:NSData.class]
+                || recovery.length == 0 || recovery.length > maxRecoveryBytes) {
+            error = message("The session revocation recovery is invalid.");
+            return {};
+        }
+
+        return QByteArray::fromNSData(recovery);
+    }
+}
+
+QString removePendingRevocation(const PendingRevocation &identity)
+{
+    @autoreleasepool {
+        if (!identity.isValid())
+            return message("The session revocation recovery is invalid.");
+
+        const OSStatus status = SecItemDelete((__bridge CFDictionaryRef)query(pendingRevocationService, identity.key()));
+        if (status != errSecSuccess && status != errSecItemNotFound)
+            return message("Could not remove session revocation recovery from Keychain. Try again.");
 
         return {};
     }
