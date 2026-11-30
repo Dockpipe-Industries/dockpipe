@@ -358,12 +358,24 @@ func (service *terminalWorkerService) exchange(ctx context.Context) (contract.Te
 			OutputStart: record.outputAck, Reason: record.reason}
 		record.mutex.Unlock()
 		if record.session != nil && !record.recovered {
-			if output, err := record.session.Read(ctx, report.OutputStart, contract.MaxTerminalChunk); err == nil {
-				report.Data, report.Truncated = output.Data, output.Truncated
-				report.OutputStart = output.Cursor - uint64(len(output.Data))
-			}
+			finished := false
+			limit := contract.MaxTerminalChunk
 			select {
 			case <-record.session.Done():
+				finished = true
+				// Look ahead one byte after the PTY has drained. This
+				// distinguishes a full final chunk from a partial report.
+				limit++
+			default:
+			}
+
+			output, outputErr := record.session.Read(ctx, report.OutputStart, limit)
+			if outputErr == nil {
+				report.Data = output.Data[:min(len(output.Data), contract.MaxTerminalChunk)]
+				report.Truncated = output.Truncated
+				report.OutputStart = output.Cursor - uint64(len(output.Data))
+			}
+			if finished && report.State == "running" {
 				result, _ := record.session.Wait(ctx)
 				report.State, report.Reason = "closed", "exited"
 				if record.hostJournal != nil {
@@ -411,7 +423,17 @@ func (service *terminalWorkerService) exchange(ctx context.Context) (contract.Te
 					record.state, record.reason = report.State, report.Reason
 				}
 				record.mutex.Unlock()
-			default:
+			}
+
+			if finished && report.State == "closed" {
+				switch {
+				case errors.Is(outputErr, terminalsession.ErrLeaseExpired):
+					report.Reason = "authority-lost"
+				case outputErr != nil || len(output.Data) > contract.MaxTerminalChunk:
+					// Keep reporting output until the broker receives the final
+					// chunk. Local cleanup and input state are already closed.
+					report.State, report.Reason = "running", ""
+				}
 			}
 		}
 		reports = append(reports, report)
@@ -628,6 +650,12 @@ func (service *terminalWorkerService) apply(ctx context.Context, directive contr
 	if closed {
 		return nil
 	}
+	select {
+	case <-record.session.Done():
+		return nil
+	default:
+	}
+
 	deadline, err := featureLeaseDeadline(started, directive.LeaseMillis)
 	if err != nil {
 		record.cancel()
@@ -704,6 +732,12 @@ func (service *terminalWorkerService) waitForWork(ctx context.Context) bool {
 		running := record.state == "running"
 		record.mutex.Unlock()
 		if record.session != nil && running {
+			select {
+			case <-record.session.Done():
+				// The bounded timer will retry any remaining output.
+				continue
+			default:
+			}
 			cases = append(cases,
 				reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(record.session.OutputReady())},
 				reflect.SelectCase{Dir: reflect.SelectRecv, Chan: reflect.ValueOf(record.session.Done())})

@@ -240,6 +240,14 @@ func TestNetworkOIDCAuthorizationEndpointRequiresQueryCallback(t *testing.T) {
 		{"?response_mode=form_post", false},
 		{"?response_mode=fragment", false},
 		{"?response_mode=query&response_mode=form_post", false},
+		{"?client_id=provider-client", false},
+		{"?response_type=code", false},
+		{"?redirect_uri=https://provider.example/other", false},
+		{"?scope=openid", false},
+		{"?state=provider-state", false},
+		{"?nonce=provider-nonce", false},
+		{"?code_challenge=provider-challenge", false},
+		{"?code_challenge_method=plain", false},
 	} {
 		t.Run(check.query, func(t *testing.T) {
 			provider, _, _ := newOIDCTestProvider(t, check.query)
