@@ -142,7 +142,7 @@
 <context>
     <name>ActivityWidget</name>
     <message>
-        <location filename="../src/execution/presentation/ActivityWidget.cpp" line="+49"/>
+        <location filename="../src/execution/presentation/ActivityWidget.cpp" line="+52"/>
         <source>Runs &amp; logs</source>
         <translation>実行とログ</translation>
     </message>
@@ -152,13 +152,13 @@
         <translation>各マシンの実行履歴、出力、結果。</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+224"/>
+        <location line="+11"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>このコンピューター</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>リモートジョブ</translation>
     </message>
@@ -168,7 +168,7 @@
         <translation>実行場所</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Your runs will appear here</source>
         <translation>実行がここに表示されます</translation>
     </message>
@@ -178,7 +178,7 @@
         <translation>表示するリモートジョブがありません</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Launch an app or workflow from this window to follow its progress,
 open its logs and manage the run.</source>
         <translation>このウィンドウからアプリやワークフローを起動して、進行状況の確認、
@@ -197,7 +197,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>ワークフローを参照</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Workflow / app</source>
         <translation>ワークフロー / アプリ</translation>
     </message>
@@ -212,17 +212,17 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>ステータス</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>ログを開く</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Stop selected run</source>
         <translation>選択した実行を停止</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Run logs</source>
         <translation>実行ログ</translation>
     </message>
@@ -242,22 +242,22 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>状態</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Refresh jobs</source>
         <translation>ジョブを更新</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Cancel selected job</source>
         <translation>選択したジョブをキャンセル</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Download results</source>
         <translation>結果をダウンロード</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Save result artifacts and workflow logs.</source>
         <translation>結果の成果物とワークフローログを保存します。</translation>
     </message>
@@ -272,7 +272,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>結果と workflow.log を %1 に保存しました</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>完了 / 停止</translation>
     </message>
@@ -337,12 +337,12 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>このジョブはブローカーのジョブ一覧で利用できなくなりました。</translation>
     </message>
     <message>
-        <location line="-329"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>ワークフローのライブ ログ</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -1221,7 +1221,7 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardRepositoryPanel</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardRepositoryPanel.cpp" line="+39"/>
+        <location filename="../src/dashboards/presentation/DashboardRepositoryPanel.cpp" line="+41"/>
         <source>Repository…</source>
         <translation>リポジトリ…</translation>
     </message>
@@ -1246,7 +1246,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>このビューで使用するリポジトリを選択</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+105"/>
         <source>Unsaved commit message</source>
         <translation>未保存のコミットメッセージ</translation>
     </message>
@@ -1270,22 +1270,23 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardSettingsDialog</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardSettingsDialog.cpp" line="+19"/>
+        <location filename="../src/dashboards/presentation/DashboardSettingsDialog.cpp" line="+21"/>
         <source>Dashboard settings</source>
         <translation>ダッシュボード設定</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+12"/>
         <source>Canvas is your independent workspace. Desktop applications stay attached in Tiling while you use Canvas. When app management is enabled, closing a panel asks that OS window to close. Quitting DockPipe releases the apps to the desktop.</source>
         <translation>キャンバスは独立したワークスペースです。キャンバスの使用中もデスクトップアプリはタイル表示に接続されたままです。アプリ管理が有効な場合、パネルを閉じると対応する OS ウィンドウに終了を要求します。DockPipe を終了するとアプリはデスクトップに戻ります。</translation>
     </message>
     <message>
         <location line="+3"/>
+        <location line="+106"/>
         <source>Compact tiling — no gaps, borders, or extra widget footers</source>
         <translation>コンパクトなタイル表示 — 隙間、枠、余分なウィジェットフッターなし</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-102"/>
         <source>Automatically hide the dock</source>
         <translation>ドックを自動的に隠す</translation>
     </message>
@@ -1296,16 +1297,18 @@ Independent repository · add multiple views for cross-repo work</source>
     </message>
     <message>
         <location line="+3"/>
+        <location line="+98"/>
         <source>Show widget titles on canvas and floating panels</source>
         <translation>キャンバスとフローティングパネルにウィジェット名を表示</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-94"/>
+        <location line="+95"/>
         <source>Bring open desktop apps into Tiling when I enter it</source>
         <translation>タイル表示に切り替えたときに開いているデスクトップアプリを取り込む</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="-81"/>
         <source>Grid</source>
         <translation>グリッド</translation>
     </message>
@@ -1399,6 +1402,21 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+1"/>
         <source>Remove dashboard…</source>
         <translation>ダッシュボードを削除…</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Compact tiling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show widget titles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bring open apps into Tiling</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -3991,12 +4009,12 @@ Select a row to get started.</source>
 <context>
     <name>EditContextDialog</name>
     <message>
-        <location filename="../src/execution/presentation/EditContextDialog.cpp" line="+32"/>
+        <location filename="../src/execution/presentation/EditContextDialog.cpp" line="+34"/>
         <source>Edit context</source>
         <translation>コンテキストを編集</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+16"/>
         <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
         <translation>1 行に 1 つの KEY=value を指定し、dockpipe --env として渡します（例: OPENAI_API_KEY=…）</translation>
     </message>
@@ -4033,18 +4051,18 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="-7"/>
-        <location line="+61"/>
+        <location line="+81"/>
         <source>Workflow file</source>
         <translation>ワークフローファイル</translation>
     </message>
     <message>
-        <location line="-51"/>
-        <location line="+59"/>
+        <location line="-71"/>
+        <location line="+79"/>
         <source>Env file</source>
         <translation>環境ファイル</translation>
     </message>
     <message>
-        <location line="-52"/>
+        <location line="-72"/>
         <source>Extra dockpipe env</source>
         <translation>追加の dockpipe 環境変数</translation>
     </message>
@@ -4074,7 +4092,7 @@ Select a row to get started.</source>
         <translation>dockpipe 実行ファイル</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+55"/>
         <source>YAML (*.yml *.yaml);;All files (*)</source>
         <translation>YAML (*.yml *.yaml);;すべてのファイル (*)</translation>
     </message>
@@ -5117,80 +5135,81 @@ Select a row to get started.</source>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+73"/>
-        <location line="+544"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+76"/>
+        <location line="+591"/>
         <source>Running workflows</source>
         <translation>実行中のワークフロー</translation>
     </message>
     <message>
-        <location line="-525"/>
+        <location line="-566"/>
         <source>Dockpipe Managed</source>
         <translation>Dockpipe 管理対象</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+519"/>
+        <location line="+560"/>
         <source>System</source>
         <translation>システム</translation>
     </message>
     <message>
-        <location line="-513"/>
+        <location line="-552"/>
         <source>Machine</source>
         <translation>マシン</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+213"/>
+        <location line="+219"/>
         <source>Automatic updates · every 4 seconds</source>
         <translation>自動更新 · 4 秒ごと</translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+35"/>
-        <location line="+300"/>
+        <location line="-214"/>
+        <location line="+36"/>
+        <location line="+308"/>
         <source>Standalone runs</source>
         <translation>単独の実行</translation>
     </message>
     <message>
-        <location line="-333"/>
+        <location line="-342"/>
         <source>Show operations recorded without a project.</source>
         <translation>プロジェクトなしで記録された操作を表示します。</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+504"/>
+        <location line="+542"/>
         <source>Search workflows or tasks…</source>
         <translation>ワークフローまたはタスクを検索…</translation>
     </message>
     <message>
-        <location line="-496"/>
-        <location line="+18"/>
+        <location line="-534"/>
+        <location line="+19"/>
         <source>Resource metrics</source>
         <translation>リソースメトリクス</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-15"/>
         <source>Options</source>
         <translation>オプション</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Refresh</source>
         <translation>更新</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+165"/>
+        <location line="+169"/>
         <source>Pause updates</source>
         <translation>更新を一時停止</translation>
     </message>
     <message>
-        <location line="-161"/>
+        <location line="-165"/>
+        <location line="+522"/>
         <source>Show more</source>
         <translation>さらに表示</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-512"/>
         <source>Canvas</source>
         <translation>キャンバス</translation>
     </message>
@@ -5215,18 +5234,18 @@ Select a row to get started.</source>
         <translation>実行の詳細とライフサイクル</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+46"/>
         <source>Filter run history by outcome</source>
         <translation>結果で実行履歴を絞り込み</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+263"/>
+        <location line="+268"/>
         <source>All states</source>
         <translation>すべての状態</translation>
     </message>
     <message>
-        <location line="-254"/>
+        <location line="-259"/>
         <source>Workflow</source>
         <translation>ワークフロー</translation>
     </message>
@@ -5237,12 +5256,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+262"/>
+        <location line="+267"/>
         <source>State</source>
         <translation>状態</translation>
     </message>
     <message>
-        <location line="-262"/>
+        <location line="-267"/>
         <source>Runtime</source>
         <translation>ランタイム</translation>
     </message>
@@ -5277,13 +5296,13 @@ Select a row to get started.</source>
         <translation>監視は一時停止中です。表示中の値はスナップショットです。</translation>
     </message>
     <message>
-        <location line="+105"/>
-        <location line="+211"/>
+        <location line="+109"/>
+        <location line="+240"/>
         <source>Active tasks</source>
         <translation>アクティブなタスク</translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-240"/>
         <source>Workflows</source>
         <translation>ワークフロー</translation>
     </message>
@@ -5309,12 +5328,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+207"/>
+        <location line="+236"/>
         <source>Recorded tasks</source>
         <translation>記録されたタスク</translation>
     </message>
     <message>
-        <location line="-207"/>
+        <location line="-236"/>
         <source>Succeeded</source>
         <translation>成功</translation>
     </message>
@@ -5360,12 +5379,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+91"/>
+        <location line="+93"/>
         <source>No processes loaded</source>
         <translation>プロセス未読み込み</translation>
     </message>
     <message>
-        <location line="-79"/>
+        <location line="-80"/>
         <source>Filter processes by state</source>
         <translation>状態でプロセスを絞り込み</translation>
     </message>
@@ -5410,15 +5429,15 @@ Select a row to get started.</source>
         <translation>CPU</translation>
     </message>
     <message>
-        <location line="+68"/>
-        <location line="+564"/>
+        <location line="+69"/>
+        <location line="+592"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>表示するプロセスデータがありません
 更新して選択したマシンのプロセス一覧を読み込んでください。</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-530"/>
         <source>Live resource usage and processes on the selected machine.</source>
         <translation>選択したマシンのリソース使用状況とプロセスをリアルタイムで表示します。</translation>
     </message>
@@ -5444,11 +5463,13 @@ Refresh to load the selected machine&apos;s process list.</source>
     </message>
     <message>
         <location line="+18"/>
+        <location line="+1"/>
         <source>Show more processes</source>
         <translation>プロセスをさらに表示</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-1"/>
+        <location line="+1"/>
         <source>Show more runs</source>
         <translation>実行をさらに表示</translation>
     </message>
@@ -5662,12 +5683,12 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>FileEditorWorkspace</name>
     <message>
-        <location filename="../src/files/presentation/FileEditorWorkspace.cpp" line="+64"/>
+        <location filename="../src/files/presentation/FileEditorWorkspace.cpp" line="+67"/>
         <source>Open a file in this pane</source>
         <translation>このペインでファイルを開く</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+83"/>
         <source>Open in other pane</source>
         <translation>別のペインで開く</translation>
     </message>
@@ -5687,8 +5708,8 @@ Start a workflow from the editor to follow it here.</source>
         <translation>他を閉じる</translation>
     </message>
     <message>
-        <location line="+178"/>
-        <location line="+165"/>
+        <location line="+179"/>
+        <location line="+174"/>
         <source>Close %1</source>
         <translation>%1 を閉じる</translation>
     </message>
@@ -5735,7 +5756,7 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>FileExplorerView</name>
     <message>
-        <location filename="../src/files/presentation/FileExplorerView.cpp" line="+144"/>
+        <location filename="../src/files/presentation/FileExplorerView.cpp" line="+159"/>
         <source>Tree</source>
         <translation>ツリー</translation>
     </message>
@@ -5912,13 +5933,13 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>GitConflictWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitConflictWidget.cpp" line="+24"/>
-        <location line="+151"/>
+        <location filename="../src/git/presentation/GitConflictWidget.cpp" line="+29"/>
+        <location line="+185"/>
         <source>No operation in progress</source>
         <translation>進行中の操作はありません</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-180"/>
         <source>1. Open each conflicted file, edit the conflict markers, and save.
 2. Stage each saved resolution, or choose a version below.
 3. Continue once all conflicts are resolved.</source>
@@ -5927,12 +5948,18 @@ Start a workflow from the editor to follow it here.</source>
 3. すべての競合を解決したら続行します。</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+10"/>
+        <source>Conflict panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
         <source>Unresolved files</source>
         <translation>未解決のファイル</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
         <source>Open selected file</source>
         <translation>選択したファイルを開く</translation>
     </message>
@@ -5962,22 +5989,34 @@ Start a workflow from the editor to follow it here.</source>
         <translation>自分側と相手側は、この操作における Git インデックスのバージョンを指します。バージョンを選ぶと作業ファイルを置き換えてステージします。バイナリファイルはバージョンを選ぶか削除して解決してください。</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+12"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>Continue</source>
         <translation>続行</translation>
     </message>
     <message>
         <location line="+6"/>
+        <location line="+55"/>
         <source>Skip current commit</source>
         <translation>現在のコミットをスキップ</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-49"/>
+        <location line="+49"/>
         <source>Skip commit</source>
         <translation>コミットをスキップ</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-48"/>
         <source>Discard the current commit&apos;s conflict resolution and skip this commit?</source>
         <translation>現在のコミットの競合解決を破棄して、このコミットをスキップしますか？</translation>
     </message>
@@ -6003,7 +6042,7 @@ Start a workflow from the editor to follow it here.</source>
         <translation>マージ、cherry-pick、stash に対応が必要な場合は、ここで解決できます。</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+52"/>
         <source>Project change cancelled; the conflict editor still contains the previous project.</source>
         <translation>プロジェクトの変更をキャンセルしました。競合エディターには以前のプロジェクトが残っています。</translation>
     </message>
@@ -6027,7 +6066,7 @@ Remaining:
 %2</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>%1 unresolved file(s)</source>
         <translation>未解決のファイル %1 件</translation>
     </message>
@@ -6047,12 +6086,12 @@ Remaining:
         <translation>%1 を開けませんでした。エディターのメッセージを確認してください。バイナリまたは見つからないファイルは、バージョンの選択か削除で解決できます。</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Edit and save %1, then stage its resolution.</source>
         <translation>%1 を編集して保存し、解決内容をステージしてください。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Stage the saved working-file resolution for %1? Verify that conflict markers have been removed.</source>
         <translation>%1 の保存済み作業ファイルを解決内容としてステージしますか？競合マーカーが削除されていることを確認してください。</translation>
     </message>
@@ -6082,17 +6121,17 @@ Remaining:
         <translation>選択した競合を解決</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-149"/>
         <source>The remote conflict editor context is unavailable. Select the authorized machine and root again.</source>
         <translation>リモート競合エディターのコンテキストを利用できません。許可されたマシンとルートを選択し直してください。</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+82"/>
         <source>The saved resolution changed the review. Refresh and review it before continuing.</source>
         <translation>保存済みの解決内容によりレビュー対象が変わりました。続行する前に更新して確認してください。</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <source>The saved resolution changed the review. Refresh and review it before staging a resolution.</source>
         <translation>保存済みの解決内容によりレビュー対象が変わりました。解決をステージする前に更新して確認してください。</translation>
     </message>
@@ -6100,7 +6139,7 @@ Remaining:
 <context>
     <name>GitDiffWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitDiffWidget.cpp" line="+101"/>
+        <location filename="../src/git/presentation/GitDiffWidget.cpp" line="+102"/>
         <location line="+8"/>
         <source>Commit message</source>
         <translation>コミットメッセージ</translation>
@@ -6111,7 +6150,7 @@ Remaining:
         <translation>変更されたファイル</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Previous</source>
         <translation>前へ</translation>
     </message>
@@ -6141,13 +6180,15 @@ Remaining:
         <translation>次の変更</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+55"/>
+        <location line="+43"/>
         <location line="+25"/>
         <source>Before</source>
         <translation>変更前</translation>
     </message>
     <message>
-        <location line="-24"/>
+        <location line="-67"/>
+        <location line="+43"/>
         <location line="+25"/>
         <source>After</source>
         <translation>変更後</translation>
@@ -6301,12 +6342,12 @@ This change may contain only a rename, file metadata, or merge information.</sou
 <context>
     <name>GitHistoryWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitHistoryWidget.cpp" line="+46"/>
+        <location filename="../src/git/presentation/GitHistoryWidget.cpp" line="+51"/>
         <source>Search commits…</source>
         <translation>コミットを検索…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+15"/>
         <source>Keywords</source>
         <translation>キーワード</translation>
     </message>
@@ -6321,66 +6362,105 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>キーワードではコミットの件名と本文を検索します。前方一致では SHA または件名の先頭を照合します。</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+180"/>
+        <location line="+7"/>
+        <location line="+210"/>
         <source>All branches</source>
         <translation>すべてのブランチ</translation>
     </message>
     <message>
-        <location line="-179"/>
-        <location line="+180"/>
+        <location line="-209"/>
+        <location line="+210"/>
         <source>Current HEAD</source>
         <translation>現在の HEAD</translation>
     </message>
     <message>
-        <location line="-178"/>
+        <location line="-232"/>
         <source>Search</source>
         <translation>検索</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-4"/>
+        <source>Search commits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Cancel read</source>
         <translation>読み取りをキャンセル</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+50"/>
+        <location line="+9"/>
+        <source>Commit search match</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Branch to search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+54"/>
+        <location line="+11"/>
         <source>Cherry-pick queue</source>
         <translation>cherry-pick キュー</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-59"/>
+        <source>History panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
         <source>Commit graph</source>
         <translation>コミットグラフ</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+8"/>
         <source>Previous</source>
         <translation>前へ</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+135"/>
+        <location line="+168"/>
         <source>Search to load history</source>
         <translation>検索して履歴を読み込み</translation>
     </message>
     <message>
-        <location line="-131"/>
+        <location line="-163"/>
         <source>Next</source>
         <translation>次へ</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
+        <source>Review commit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+112"/>
         <source>Add selected to queue</source>
         <translation>選択項目をキューに追加</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-111"/>
+        <location line="+112"/>
         <source>Revert selected…</source>
         <translation>選択項目をリバート…</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="-110"/>
+        <source>Commits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Diff</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Up</source>
         <translation>上へ</translation>
     </message>
@@ -6415,13 +6495,32 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>キューを cherry-pick…</translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>Queue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+9"/>
-        <location line="+3"/>
         <source>Cherry-pick queue · %1</source>
         <translation>cherry-pick キュー · %1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+1"/>
+        <source>Queue · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Add to queue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Revert…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
         <source>Use a search query of at most 256 UTF-8 bytes without null characters.</source>
         <translation>NULL 文字を含まない、UTF-8 で最大 256 バイトの検索語を使用してください。</translation>
     </message>
@@ -6478,12 +6577,12 @@ This change may contain only a rename, file metadata, or merge information.</sou
     <message>
         <location line="+24"/>
         <location line="+37"/>
-        <location line="+38"/>
+        <location line="+39"/>
         <source>detached HEAD</source>
         <translation>分離された HEAD</translation>
     </message>
     <message>
-        <location line="-74"/>
+        <location line="-75"/>
         <source>Apply %1 commits, in this order, onto %2?</source>
         <translation>%1 個のコミットをこの順序で %2 に適用しますか？</translation>
     </message>
@@ -6523,7 +6622,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>確認中にリポジトリが変更されました。確認してから再試行してください。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <source>%1 / %2 commits · Target: %3</source>
         <translation>%1 / %2 コミット · 適用先: %3</translation>
     </message>
@@ -6571,7 +6670,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
 <context>
     <name>GitRepositoryWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitRepositoryWidget.cpp" line="+33"/>
+        <location filename="../src/git/presentation/GitRepositoryWidget.cpp" line="+37"/>
         <source>Refresh</source>
         <translation>更新</translation>
     </message>
@@ -6581,12 +6680,25 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>フェッチ</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+3"/>
+        <source>Open review…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Repository panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
+        <location line="+30"/>
         <source>Branches</source>
         <translation>ブランチ</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-24"/>
+        <location line="+1"/>
         <source>New branch name</source>
         <translation>新しいブランチ名</translation>
     </message>
@@ -6596,7 +6708,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>ブランチを作成</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Switch</source>
         <translation>切り替え</translation>
     </message>
@@ -6611,12 +6723,19 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>削除</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
+        <location line="+5"/>
+        <location line="+27"/>
         <source>Stashes</source>
         <translation>スタッシュ</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-21"/>
+        <source>Stash description</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Stash description (optional)</source>
         <translation>スタッシュの説明（任意）</translation>
     </message>
@@ -6626,7 +6745,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>未追跡のファイルを含める</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -6646,7 +6765,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>破棄</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+104"/>
         <source>Loading branches and stashes…</source>
         <translation>ブランチとスタッシュを読み込み中…</translation>
     </message>
@@ -6808,7 +6927,7 @@ Upstream: %3
 <context>
     <name>LogViewerDialog</name>
     <message>
-        <location filename="../src/shell/presentation/LogViewerDialog.cpp" line="+33"/>
+        <location filename="../src/shell/presentation/LogViewerDialog.cpp" line="+34"/>
         <source>Logs</source>
         <translation>ログ</translation>
     </message>
@@ -6823,7 +6942,7 @@ Upstream: %3
         <translation>最後に取得したセッション出力</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Command unavailable</source>
         <translation>コマンドを利用できません</translation>
     </message>
@@ -6833,7 +6952,7 @@ Upstream: %3
         <translation>ログファイルのパスは記録されていません。</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>No log output yet.</source>
         <translation>ログ出力はまだありません。</translation>
     </message>
@@ -6843,7 +6962,7 @@ Upstream: %3
         <translation>更新</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+34"/>
         <source># No log file path recorded for this session.</source>
         <translation># このセッションのログファイルパスは記録されていません。</translation>
     </message>
@@ -6871,7 +6990,7 @@ Upstream: %3
     </message>
     <message>
         <location line="+1"/>
-        <location line="+274"/>
+        <location line="+277"/>
         <location line="+336"/>
         <location line="+825"/>
         <location line="+51"/>
@@ -6887,23 +7006,18 @@ Upstream: %3
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-2265"/>
+        <location line="-2268"/>
         <source>Review pairing request</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+110"/>
-        <location line="+555"/>
+        <location line="+558"/>
         <source>System</source>
         <translation>システム</translation>
     </message>
     <message>
-        <location line="-534"/>
-        <source>Opening Browser…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+35"/>
+        <location line="-499"/>
         <source>Unlock remote access to continue.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6947,12 +7061,7 @@ Upstream: %3
         <translation>ワークスペース</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>Unlock remote access…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
+        <location line="+33"/>
         <source>No shared folders available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7942,6 +8051,16 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>共有マシンを使用するか、このワークフロー用のワーカーを選択してください。</translation>
     </message>
+    <message>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-534"/>
+        <source>Opening Browser…</source>
+        <translation>ブラウザーを開いています…</translation>
+    </message>
+    <message>
+        <location line="+165"/>
+        <source>Unlock remote access…</source>
+        <translation>リモートアクセスのロックを解除…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8041,7 +8160,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>MonitoringMachineSelector</name>
     <message>
-        <location filename="../src/observability/presentation/MonitoringMachineSelector.h" line="+56"/>
+        <location filename="../src/observability/presentation/MonitoringMachineSelector.h" line="+57"/>
         <source>Application container</source>
         <translation>アプリケーションコンテナー</translation>
     </message>
@@ -8146,12 +8265,12 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
     </message>
     <message>
         <location line="+3"/>
-        <location line="+216"/>
+        <location line="+242"/>
         <source>Security settings…</source>
         <translation>セキュリティ設定…</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-241"/>
         <source>Check again</source>
         <translation>再確認</translation>
     </message>
@@ -8206,12 +8325,27 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ワークフロー履歴…</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
+        <source>PIPELANG EDITOR</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Configure PipeLang server…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stop PipeLang server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Mark all as read</source>
         <translation>すべて既読にする</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+131"/>
         <source>Notifications</source>
         <translation>通知</translation>
     </message>
@@ -8327,31 +8461,31 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>PackageManagerDialog</name>
     <message>
-        <location filename="../src/packages/presentation/PackageManagerDialog.cpp" line="+29"/>
-        <location line="+350"/>
+        <location filename="../src/packages/presentation/PackageManagerDialog.cpp" line="+30"/>
+        <location line="+400"/>
         <source>Name</source>
         <translation>名前</translation>
     </message>
     <message>
-        <location line="-350"/>
-        <location line="+352"/>
+        <location line="-400"/>
+        <location line="+402"/>
         <source>Version</source>
         <translation>バージョン</translation>
     </message>
     <message>
-        <location line="-352"/>
-        <location line="+353"/>
+        <location line="-402"/>
+        <location line="+403"/>
         <source>Type</source>
         <translation>種類</translation>
     </message>
     <message>
-        <location line="-353"/>
-        <location line="+358"/>
+        <location line="-403"/>
+        <location line="+408"/>
         <source>Source</source>
         <translation>ソース</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-408"/>
         <source>Size</source>
         <translation>サイズ</translation>
     </message>
@@ -8382,22 +8516,23 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
     </message>
     <message>
         <location line="+2"/>
-        <location line="+79"/>
+        <location line="+85"/>
         <source>Core</source>
         <translation>コア</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-46"/>
         <source>Compressed package archive size. Does not include extracted files, caches or separately installed dependencies.</source>
         <translation>圧縮済みパッケージアーカイブのサイズ。展開ファイル、キャッシュ、別途インストールする依存関係は含みません。</translation>
     </message>
     <message>
         <location line="+12"/>
+        <location line="+49"/>
         <source>Packages</source>
         <translation>パッケージ</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-42"/>
         <source>Install packages from Marketplace. Manage your packages in Installed.</source>
         <translation>マーケットプレイスからパッケージをインストールします。「インストール済み」で管理できます。</translation>
     </message>
@@ -8407,12 +8542,22 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>リモート</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
+        <source>Package remote</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Refresh</source>
         <translation>更新</translation>
     </message>
     <message>
         <location line="+5"/>
+        <source>Search packages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Search packages…</source>
         <translation>パッケージを検索…</translation>
     </message>
@@ -8442,31 +8587,47 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>連携</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+190"/>
-        <location line="+5"/>
-        <location line="+59"/>
+        <location line="+6"/>
+        <source>Package panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+226"/>
+        <location line="+6"/>
+        <location line="+18"/>
+        <location line="+45"/>
         <source>Installed</source>
         <translation>インストール済み</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-294"/>
         <source>Marketplace</source>
         <translation>マーケットプレイス</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+5"/>
+        <source>Selected package details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>Cancel operation</source>
         <translation>操作をキャンセル</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+231"/>
+        <location line="+269"/>
         <source>Install</source>
         <translation>インストール</translation>
     </message>
     <message>
-        <location line="-230"/>
+        <location line="-268"/>
         <source>Uninstall</source>
         <translation>アンインストール</translation>
     </message>
@@ -8496,7 +8657,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>%2 用のパッケージ %1 件</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+61"/>
         <source>Install remote-access provider</source>
         <translation>リモートアクセスプロバイダーをインストール</translation>
     </message>
@@ -8526,12 +8687,13 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>%1 をアンインストール中…</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
+        <location line="+15"/>
         <source>Available</source>
         <translation>利用可能</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-13"/>
         <source>Installed (%1)</source>
         <translation>インストール済み（%1）</translation>
     </message>
@@ -8541,7 +8703,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>マーケットプレイス（%1）</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Download size</source>
         <translation>ダウンロードサイズ</translation>
     </message>
@@ -8552,12 +8714,17 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
     </message>
     <message>
         <location line="+1"/>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-17"/>
+        <location line="-21"/>
+        <source>Status: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Title</source>
         <translation>タイトル</translation>
     </message>
@@ -8804,7 +8971,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>PipeLangEditorSession</name>
     <message>
-        <location filename="../src/files/presentation/PipeLangEditorSession.cpp" line="+139"/>
+        <location filename="../src/files/presentation/PipeLangEditorSession.cpp" line="+115"/>
         <source>Browse…</source>
         <translation>参照…</translation>
     </message>
@@ -8819,12 +8986,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>PipeLang 言語サーバーに接続</translation>
     </message>
     <message>
-        <location line="-19"/>
-        <source>Connect an explicitly selected installed language server for .pipe diagnostics and hover</source>
-        <translation>明示的に選択したインストール済みの言語サーバーに接続し、.pipe ファイルの診断とホバー情報を表示します</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location line="+28"/>
         <source>Node executable</source>
         <translation>Node の実行ファイル</translation>
     </message>
@@ -8834,17 +8996,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>PipeLang コンパイラの実行ファイル</translation>
     </message>
     <message>
-        <location line="-43"/>
-        <source>PipeLang language server disconnected.</source>
-        <translation>PipeLang 言語サーバーとの接続が切断されました。</translation>
-    </message>
-    <message>
-        <location line="-7"/>
-        <source>PipeLang server…</source>
-        <translation>PipeLang サーバー…</translation>
-    </message>
-    <message>
-        <location line="+41"/>
+        <location line="-9"/>
         <source>Select installed tool</source>
         <translation>インストール済みのツールを選択</translation>
     </message>
@@ -8868,16 +9020,11 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <source>Source root (optional)</source>
         <translation>ソースのルートディレクトリ（任意）</translation>
     </message>
-    <message>
-        <location line="-47"/>
-        <source>Stop</source>
-        <translation>停止</translation>
-    </message>
 </context>
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+374"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>PipeLang の JSON-RPC メッセージが無効です。</translation>
     </message>
@@ -8892,7 +9039,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>PipeLang プロトコルの Content-Length の値が無効です。</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-233"/>
         <source>Invalid absolute installed PipeLang selection (%1).</source>
         <translation>選択したインストール済み PipeLang ツールの絶対パスが無効です（%1）。</translation>
     </message>
@@ -8902,22 +9049,22 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>Node の実行ファイル: %1</translation>
     </message>
     <message>
-        <location line="+305"/>
+        <location line="+317"/>
         <source>PipeLang compiler diagnostics and hover connected.</source>
         <translation>PipeLang コンパイラの診断とホバー情報が利用可能になりました。</translation>
     </message>
     <message>
-        <location line="-178"/>
+        <location line="-187"/>
         <source>PipeLang document limit exceeded (1 MiB per file, 16 MiB total, 32 files).</source>
         <translation>PipeLang のドキュメント上限を超えました（1 ファイルあたり 1 MiB、合計 16 MiB、32 ファイル）。</translation>
     </message>
     <message>
-        <location line="-208"/>
+        <location line="-215"/>
         <source>PipeLang hover timed out.</source>
         <translation>PipeLang のホバー情報の取得がタイムアウトしました。</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+314"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>PipeLang プロトコルのヘッダーの上限を超えました。</translation>
@@ -8928,17 +9075,17 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>PipeLang プロトコルの入力上限を超えました。</translation>
     </message>
     <message>
-        <location line="-126"/>
+        <location line="-132"/>
         <source>PipeLang protocol output limit exceeded.</source>
         <translation>PipeLang プロトコルの出力上限を超えました。</translation>
     </message>
     <message>
-        <location line="+157"/>
+        <location line="+163"/>
         <source>PipeLang protocol requires one Content-Length header.</source>
         <translation>PipeLang プロトコルには Content-Length ヘッダーが 1 つだけ必要です。</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-157"/>
         <source>PipeLang protocol write failed.</source>
         <translation>PipeLang プロトコルへの書き込みに失敗しました。</translation>
     </message>
@@ -8948,47 +9095,47 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>PipeLang のリクエスト ID を使い切りました。エディターセッションを再起動してください。</translation>
     </message>
     <message>
-        <location line="-144"/>
+        <location line="-151"/>
         <source>PipeLang server could not start: %1</source>
         <translation>PipeLang サーバーを起動できませんでした: %1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>PipeLang server exited (%1). Reconnect explicitly.</source>
         <translation>PipeLang サーバーが終了しました（%1）。手動で再接続してください。</translation>
     </message>
     <message>
-        <location line="-40"/>
+        <location line="-41"/>
         <source>PipeLang server lifecycle deadline exceeded.</source>
         <translation>PipeLang サーバーのライフサイクル処理が制限時間を超えました。</translation>
     </message>
     <message>
-        <location line="+383"/>
+        <location line="+400"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>PipeLang サーバーがシャットダウン要求を拒否しました。</translation>
     </message>
     <message>
-        <location line="-385"/>
+        <location line="-402"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>stdin を閉じた後、PipeLang サーバーを強制終了する必要がありました。</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>PipeLang server stopped.</source>
         <translation>PipeLang サーバーが停止しました。</translation>
     </message>
     <message>
-        <location line="+332"/>
+        <location line="+344"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>選択した PipeLang サーバーは、ホバーに必要な UTF-16 の仕様を満たしていません。</translation>
     </message>
     <message>
-        <location line="-269"/>
+        <location line="-276"/>
         <source>Starting selected PipeLang server…</source>
         <translation>選択した PipeLang サーバーを起動しています…</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-36"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>再接続する前に現在の PipeLang サーバーを停止してください。</translation>
     </message>
@@ -9119,35 +9266,42 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>ProjectFilesWidget</name>
     <message>
-        <location filename="../src/files/presentation/ProjectFilesWidget.cpp" line="+62"/>
-        <location line="+175"/>
+        <location filename="../src/files/presentation/ProjectFilesWidget.cpp" line="+73"/>
+        <location line="+188"/>
         <source>Files</source>
         <translation>ファイル</translation>
     </message>
     <message>
-        <location line="-172"/>
+        <location line="-185"/>
         <source>Browse and edit your workspace.</source>
         <translation>ワークスペースを参照して編集します。</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+7"/>
+        <location line="+491"/>
+        <source>Editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-467"/>
+        <location line="+467"/>
         <source>Explorer</source>
         <translation>エクスプローラー</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+29"/>
+        <location line="-462"/>
+        <location line="+30"/>
         <source>New file</source>
         <translation>新しいファイル</translation>
     </message>
     <message>
-        <location line="-29"/>
-        <location line="+228"/>
+        <location line="-30"/>
+        <location line="+238"/>
         <source>Path relative to this folder</source>
         <translation>このフォルダーからの相対パス</translation>
     </message>
     <message>
-        <location line="-210"/>
+        <location line="-219"/>
         <source>Graph</source>
         <translation>グラフ</translation>
     </message>
@@ -9179,13 +9333,13 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>1 つ上のフォルダーへ</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <location line="+1"/>
         <source>Project root</source>
         <translation>プロジェクトのルート</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Filter filenames…</source>
         <translation>ファイル名を絞り込み…</translation>
     </message>
@@ -9195,17 +9349,19 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ファイル名を絞り込み</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+44"/>
+        <location line="+3"/>
+        <location line="+317"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-318"/>
         <source>Save file (Ctrl+S)</source>
         <translation>ファイルを保存（Ctrl+S）</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Open as workflow</source>
         <translation>ワークフローとして開く</translation>
     </message>
@@ -9220,14 +9376,14 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ファイル内を検索 · Enter で次、Shift+Enter で前</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <location line="+3"/>
-        <location line="+946"/>
+        <location line="+1081"/>
         <source>Preview Markdown</source>
         <translation>Markdown をプレビュー</translation>
     </message>
     <message>
-        <location line="-940"/>
+        <location line="-1075"/>
         <source>Find in file (Ctrl+F)</source>
         <translation>ファイル内を検索（Ctrl+F）</translation>
     </message>
@@ -9237,12 +9393,12 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>エディターを分割</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>Split right</source>
         <translation>右に分割</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Split below</source>
         <translation>下に分割</translation>
     </message>
@@ -9302,28 +9458,28 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ファイルを閉じる</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+30"/>
         <source>Everything in its place</source>
         <translation>すべてをあるべき場所に</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+223"/>
+        <location line="+346"/>
         <source>Select a file to edit, or create something new.</source>
         <translation>編集するファイルを選択するか、新しく作成してください。</translation>
     </message>
     <message>
-        <location line="-219"/>
+        <location line="-342"/>
         <source>Create a file</source>
         <translation>ファイルを作成</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+60"/>
         <source>No matches for “%1”.</source>
         <translation>「%1」に一致する項目がありません。</translation>
     </message>
     <message>
-        <location line="+244"/>
+        <location line="+359"/>
         <source>Unsaved file</source>
         <translation>未保存のファイル</translation>
     </message>
@@ -9355,22 +9511,22 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>プロジェクトを開いてファイルの参照と編集を行ってください。</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>Root</source>
         <translation>ルート</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+51"/>
         <source>Choose a regular file inside this folder. Linked files and Git metadata are not edited here.</source>
         <translation>このフォルダー内の通常のファイルを選択してください。リンクされたファイルや Git メタデータはここでは編集しません。</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+18"/>
         <source>Workflow YAML · shared with the canvas and YAML view</source>
         <translation>ワークフロー YAML · キャンバスおよび YAML ビューと共有</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+51"/>
         <source>This file is binary, is not UTF-8, or exceeds the 1 MiB editor limit.</source>
         <translation>このファイルはバイナリ、UTF-8 以外、またはエディターの上限 1 MiB を超えています。</translation>
     </message>
@@ -9435,23 +9591,23 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>%1   ·   UTF-8   ·   %2                         行 %3、列 %4</translation>
     </message>
     <message>
-        <location line="-1128"/>
+        <location line="-1268"/>
         <source>Refresh files</source>
         <translation>ファイルを更新</translation>
     </message>
     <message>
-        <location line="+518"/>
+        <location line="+649"/>
         <location line="+34"/>
         <source>A file operation is still running. Your open files are preserved.</source>
         <translation>ファイル操作がまだ実行中です。開いているファイルは保持されています。</translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+350"/>
         <source>Invalid workspace file response.</source>
         <translation>ワークスペースファイルの応答が無効です。</translation>
     </message>
     <message>
-        <location line="-440"/>
+        <location line="-449"/>
         <source>Select a file to read.</source>
         <translation>読み取るファイルを選択してください。</translation>
     </message>
@@ -9490,7 +9646,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>ProjectGitWidget</name>
     <message>
-        <location filename="../src/git/presentation/ProjectGitWidget.cpp" line="+82"/>
+        <location filename="../src/git/presentation/ProjectGitWidget.cpp" line="+89"/>
         <source>Project root</source>
         <translation>プロジェクトのルート</translation>
     </message>
@@ -9525,7 +9681,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>追加済み</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+32"/>
         <source>Git</source>
         <translation>Git</translation>
     </message>
@@ -9535,7 +9691,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>変更を確認して作業をコミットし、ブランチを同期します。</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>No project</source>
         <translation>プロジェクトなし</translation>
     </message>
@@ -9570,25 +9726,35 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>保存済みプロジェクトの変更を更新</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+27"/>
-        <location line="+292"/>
+        <location line="+5"/>
+        <source>Git actions…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <location line="+36"/>
+        <location line="+374"/>
         <source>Changed files</source>
         <translation>変更されたファイル</translation>
     </message>
     <message>
-        <location line="-319"/>
+        <location line="-410"/>
         <source>Staged files</source>
         <translation>ステージ済みファイル</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+239"/>
+        <location line="+263"/>
         <source>Conflicts</source>
         <translation>競合</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-244"/>
+        <source>Git section</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Folders</source>
         <translation>フォルダー</translation>
     </message>
@@ -9624,30 +9790,30 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
     </message>
     <message>
         <location line="+4"/>
-        <location line="+655"/>
+        <location line="+754"/>
         <source>Unstage all</source>
         <translation>すべてのステージを解除</translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+654"/>
+        <location line="-754"/>
+        <location line="+753"/>
         <source>Stage all</source>
         <translation>すべてステージ</translation>
     </message>
     <message>
-        <location line="-605"/>
-        <location line="+582"/>
+        <location line="-697"/>
+        <location line="+674"/>
         <source>Stage changes to include them in your commit.</source>
         <translation>コミットに含める変更をステージしてください。</translation>
     </message>
     <message>
-        <location line="-582"/>
-        <location line="+584"/>
+        <location line="-674"/>
+        <location line="+676"/>
         <source>No unstaged changes.</source>
         <translation>未ステージの変更はありません。</translation>
     </message>
     <message>
-        <location line="-560"/>
+        <location line="-646"/>
         <source>Commit changes</source>
         <translation>変更をコミット</translation>
     </message>
@@ -9672,21 +9838,26 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ステージ済みの変更のみをコミットします。未ステージの編集内容は作業ツリーに残ります。</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+149"/>
-        <location line="+268"/>
+        <location line="+5"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+218"/>
+        <location line="+276"/>
         <location line="+4"/>
         <source>Select a file to review</source>
         <translation>確認するファイルを選択</translation>
     </message>
     <message>
-        <location line="-410"/>
-        <location line="+481"/>
+        <location line="-486"/>
+        <location line="+557"/>
         <source>Unstaged changes</source>
         <translation>未ステージの変更</translation>
     </message>
     <message>
-        <location line="-478"/>
+        <location line="-554"/>
         <source>Stage</source>
         <translation>ステージ</translation>
     </message>
@@ -9711,21 +9882,26 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>%1 の未ステージの保存済み変更を破棄しますか？この操作は元に戻せません。</translation>
     </message>
     <message>
-        <location line="+21"/>
-        <location line="+100"/>
-        <location line="+171"/>
+        <location line="+22"/>
+        <location line="+167"/>
+        <location line="+178"/>
         <source>Your changes, in focus</source>
         <translation>変更に集中</translation>
     </message>
     <message>
-        <location line="-266"/>
-        <location line="+96"/>
-        <location line="+171"/>
+        <location line="-340"/>
+        <location line="+163"/>
+        <location line="+178"/>
         <source>Refresh the repository, then select a file to review its changes.</source>
         <translation>リポジトリを更新してから、ファイルを選択して変更を確認してください。</translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-332"/>
+        <source>Review</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Changes</source>
         <translation>変更</translation>
     </message>
@@ -9740,12 +9916,12 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ブランチ &amp;&amp; スタッシュ</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Cancel operation</source>
         <translation>操作をキャンセル</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+124"/>
         <source>Refresh to review this project&apos;s changes.</source>
         <translation>更新してこのプロジェクトの変更を確認してください。</translation>
     </message>
@@ -9765,7 +9941,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>%1…</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>%1 の保存済み変更を確認中</translation>
     </message>
@@ -9842,7 +10018,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ステージ済みの変更</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+44"/>
         <source>No files match your filter.</source>
         <translation>フィルターに一致するファイルがありません。</translation>
     </message>
@@ -9857,7 +10033,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>表示項目のステージを解除</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>選択した Git ルートではこの操作は許可されていません。</translation>
     </message>
@@ -10099,7 +10275,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ターミナルの自動設定が無効なホスト環境を受信しました。</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1195"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-829"/>
         <source>Running</source>
         <translation>実行中</translation>
     </message>
@@ -10132,6 +10308,86 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="+49"/>
         <source>Select an absolute local project folder.</source>
         <translation>絶対パスのローカルプロジェクトフォルダーを選択してください。</translation>
+    </message>
+    <message>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
+        <source>GitHub pull request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>GitHub repository</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Pull request number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Open pull request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in and open</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Open GitHub to enter the code</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>This workspace has no recognized GitHub remote.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The review viewer is unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Enter %1 on GitHub to authorize this review.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Starting GitHub sign-in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading pull request…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Could not load the pull request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>The review viewer failed to load.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Opening review…</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+158"/>
@@ -10225,12 +10481,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>Dockpipe が不完全なセキュリティ状態を返しました。</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>Start or update the local broker service, then check again.</source>
         <translation>ローカルのブローカーサービスを開始または更新してから、再確認してください。</translation>
     </message>
@@ -10238,6 +10489,11 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="+11"/>
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>必要なネイティブロック機能を利用できないため、ロック解除は拒否されます。</translation>
+    </message>
+    <message>
+        <location line="-15"/>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>ペアリング済みのコンピューターは引き続き作業を受け取れます。リモートアクセスは、接続を管理するコンピューターから管理してください。</translation>
     </message>
 </context>
 <context>
@@ -11177,13 +11433,7 @@ Operation: %6</source>
         <translation>リモートアクセスのセキュリティを確認中…</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+362"/>
-        <source>Unlock with Windows Hello…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-360"/>
+        <location line="+14"/>
         <location line="+362"/>
         <source>Unlock remote access…</source>
         <translation>リモートアクセスのロックを解除…</translation>
@@ -11243,22 +11493,7 @@ Operation: %6</source>
         <translation>セキュリティポリシーを保存</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Technical details</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Remote access could not be unlocked. Check the details before trying again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Remote access could not be locked. Check the details before trying again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+53"/>
         <source>Could not prepare scoped access.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11284,42 +11519,7 @@ of inactivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+138"/>
-        <source>Remote access locks %1 seconds after you unlock it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+31"/>
-        <source>Remote access status is unavailable. You can still try to lock or unlock remote access.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+53"/>
-        <source>Registration details…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign in with Windows Hello…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign in…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign out</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>Dockpipe could not update the remote access policy.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-236"/>
+        <location line="+20"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe がリモートアクセスのセキュリティ状態を読み取れませんでした。</translation>
     </message>
@@ -11379,12 +11579,7 @@ of inactivity</source>
         <translation> 現在の認可は %1 に期限切れになります。</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Lock after unlock</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>Idle lock</source>
         <translation>アイドルロック</translation>
     </message>
@@ -11394,7 +11589,12 @@ of inactivity</source>
         <translation>%1 秒後</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+1"/>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>リモートアクセスはロックを解除してから %1 秒後にロックされます。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Authentication required after %1 seconds.</source>
         <translation>%1 秒後に認証が必要です。</translation>
     </message>
@@ -11419,6 +11619,62 @@ of inactivity</source>
         <location line="-2"/>
         <source>Sleep lock</source>
         <translation>スリープロック</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Remote access status is unavailable. You can still try to lock or unlock remote access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Registration details…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in with Windows Hello…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-93"/>
+        <source>Lock after unlock</source>
+        <translation>ロック解除後にロック</translation>
+    </message>
+    <message>
+        <location line="-273"/>
+        <location line="+362"/>
+        <source>Unlock with Windows Hello…</source>
+        <translation>Windows Hello でロックを解除…</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe はリモートアクセスポリシーを更新できませんでした。</translation>
+    </message>
+    <message>
+        <location line="-310"/>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>リモートアクセスをロックできませんでした。再試行する前に詳細を確認してください。</translation>
+    </message>
+    <message>
+        <location line="-11"/>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>リモートアクセスのロックを解除できませんでした。再試行する前に詳細を確認してください。</translation>
+    </message>
+    <message>
+        <location line="-25"/>
+        <source>Technical details</source>
+        <translation>技術情報</translation>
     </message>
 </context>
 <context>
@@ -12590,12 +12846,7 @@ This machine is no longer in the available inventory.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Advanced</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+10"/>
         <source>Create a network on this computer or manage its pairing keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13011,6 +13262,11 @@ This machine is no longer in the available inventory.</source>
 
 Configured address: %2</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1385"/>
+        <source>Advanced</source>
+        <translation>詳細設定</translation>
     </message>
 </context>
 <context>
@@ -13604,7 +13860,7 @@ Configured address: %2</source>
         <translation>プロセスインスペクター</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>CPU usage</source>
         <translation>CPU 使用率</translation>
     </message>
@@ -13709,7 +13965,7 @@ Configured address: %2</source>
 <context>
     <name>SystemResourceOverview</name>
     <message>
-        <location filename="../src/observability/presentation/SystemResourceOverview.cpp" line="+41"/>
+        <location filename="../src/observability/presentation/SystemResourceOverview.cpp" line="+42"/>
         <source>CPU</source>
         <translation>CPU</translation>
     </message>
@@ -14807,13 +15063,13 @@ $ 次のコマンドを入力してください</translation>
 <context>
     <name>WorkflowEditorWidget</name>
     <message>
-        <location filename="../src/workflows/presentation/WorkflowEditorWidget.cpp" line="+69"/>
-        <location line="+940"/>
+        <location filename="../src/workflows/presentation/WorkflowEditorWidget.cpp" line="+70"/>
+        <location line="+942"/>
         <source>Workflow studio</source>
         <translation>ワークフロースタジオ</translation>
     </message>
     <message>
-        <location line="-927"/>
+        <location line="-930"/>
         <source>Canvas</source>
         <translation>キャンバス</translation>
     </message>
@@ -14824,12 +15080,15 @@ $ 次のコマンドを入力してください</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+36"/>
+        <location line="+38"/>
+        <location line="+3"/>
+        <location line="+1197"/>
         <source>Files</source>
         <translation>ファイル</translation>
     </message>
     <message>
-        <location line="-10"/>
+        <location line="-1212"/>
+        <location line="+2"/>
         <source>Workspace</source>
         <translation>ワークスペース</translation>
     </message>
@@ -14844,7 +15103,7 @@ $ 次のコマンドを入力してください</translation>
         <translation>ワークフローを開く（Ctrl+P / ⌘P）</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <location line="+346"/>
         <location line="+106"/>
         <source>Untitled</source>
@@ -15146,7 +15405,32 @@ If this Dockpipe does not support the editor, update the CLI and GUI together.</
         <translation>ワークフローを読み取れないか、エディターの上限 1 MiB を超えています。</translation>
     </message>
     <message>
-        <location line="-533"/>
+        <location line="+172"/>
+        <source>View</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Run output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Runs and logs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Runs &amp;&amp; logs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-737"/>
         <location line="+287"/>
         <source>Workflow exceeds the 1 MiB editor limit.</source>
         <translation>ワークフローがエディターの上限 1 MiB を超えています。</translation>
@@ -15812,7 +16096,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+68"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>エディター</translation>
     </message>
@@ -15857,12 +16141,12 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <translation>ルート</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Options</source>
         <translation>オプション</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Animate drone navigation</source>
         <translation>ドローン移動をアニメーション表示</translation>
     </message>
@@ -15893,12 +16177,12 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     </message>
     <message>
         <location line="+26"/>
-        <location line="+265"/>
+        <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>ノードをドラッグして配置 · 中ボタン/Shift+ドラッグで回転 · 背景をドラッグして移動 · スクロールでズーム</translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-257"/>
         <source>GPU</source>
         <translation>GPU</translation>
     </message>
@@ -15919,24 +16203,24 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+720"/>
+        <location line="+721"/>
         <location line="+18"/>
         <source>Expand</source>
         <translation>展開</translation>
     </message>
     <message>
-        <location line="-728"/>
-        <location line="+735"/>
+        <location line="-729"/>
+        <location line="+736"/>
         <source>Load more</source>
         <translation>さらに読み込み</translation>
     </message>
     <message>
-        <location line="-731"/>
+        <location line="-732"/>
         <source>Open file</source>
         <translation>ファイルを開く</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Focus</source>
         <translation>フォーカス</translation>
     </message>
