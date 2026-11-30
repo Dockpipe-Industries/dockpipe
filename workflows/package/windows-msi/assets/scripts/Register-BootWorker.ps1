@@ -227,6 +227,9 @@ try {
     $pending = $null
     if (Test-Path -LiteralPath $setupRegistry) {
         $saved = Get-ItemProperty -LiteralPath $setupRegistry
+        if ($saved.PSObject.Properties.Name -contains 'PendingUpgrade') {
+            throw 'A Dockpipe Worker upgrade is pending. Recover the upgrade before registering or recovering the service.'
+        }
         if ($saved.PSObject.Properties.Name -contains 'PendingSetup') {
             $pending = $saved.PendingSetup | ConvertFrom-Json
         }
