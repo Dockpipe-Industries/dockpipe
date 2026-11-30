@@ -12,6 +12,8 @@ import (
 
 type StartRenderer func(context.Context, ProxyDial, int, int) (Engine, error)
 
+var errRendererViewportLost = errors.New("the browser viewport could not be restored")
+
 type Renderer struct {
 	start    StartRenderer
 	width    int
@@ -92,10 +94,9 @@ func (server *Renderer) attach(ctx context.Context, secret string, conn net.Conn
 		delete(server.pending, secret)
 	}
 	server.mutex.Unlock()
-	if !ok || pending.ctx.Err() != nil || writeMessage(conn, maxCommand, View{Ready: true}) != nil {
+	if !ok || pending.ctx.Err() != nil {
 		return false
 	}
-	_ = conn.SetDeadline(time.Time{})
 	select {
 	case pending.link <- conn:
 		return true
@@ -137,6 +138,7 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 		server.mutex.Unlock()
 	}()
 
+	_ = control.SetWriteDeadline(time.Now().Add(exchangeTimeout))
 	if writeMessage(control, maxCommand, View{Ready: true}) != nil {
 		return
 	}
@@ -151,6 +153,12 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 		return
 	}
 	defer egress.Close()
+	_ = egress.SetWriteDeadline(time.Now().Add(exchangeTimeout))
+	if writeMessage(egress, maxCommand, View{Ready: true}) != nil {
+		return
+	}
+	_ = egress.SetDeadline(time.Time{})
+
 	reverse, err := NewReverseDialer(egress)
 	if err != nil {
 		return
@@ -165,6 +173,7 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 	}
 	engine, err := server.start(ctx, proxy.Dial, width, height)
 	if err != nil {
+		_ = control.SetWriteDeadline(time.Now().Add(exchangeTimeout))
 		_ = writeMessage(control, maxReply, View{Message: "The isolated browser could not start on this machine."})
 		return
 	}
@@ -177,7 +186,7 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 	})
 	adaptiveEnabled := false
 	for {
-		_ = control.SetDeadline(time.Now().Add(20 * time.Second))
+		_ = control.SetReadDeadline(time.Now().Add(20 * time.Second))
 		var request Command
 		if readMessage(control, maxCommand, &request) != nil {
 			return
@@ -190,7 +199,14 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 			result = View{Ready: true, Adaptive: adaptiveEnabled}
 		case request.Kind == "resize" && adaptiveEnabled:
 			newWidth, newHeight, err := (EngineConfig{Width: request.Width, Height: request.Height}).viewport()
-			if err != nil || request.Width == 0 || adaptive.Resize(call, newWidth, newHeight) != nil {
+			if err == nil && request.Width != 0 {
+				err = adaptive.Resize(call, newWidth, newHeight)
+			}
+			if errors.Is(err, errRendererViewportLost) {
+				stop()
+				return
+			}
+			if err != nil || request.Width == 0 {
 				result.Message = "The browser could not resize the page."
 			} else {
 				width, height = newWidth, newHeight
@@ -210,6 +226,7 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 			}
 			previousFrame = fingerprint
 		}
+		_ = control.SetWriteDeadline(time.Now().Add(exchangeTimeout))
 		if writeMessage(control, maxReply, result) != nil {
 			return
 		}

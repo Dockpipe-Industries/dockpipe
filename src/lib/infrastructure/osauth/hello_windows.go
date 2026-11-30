@@ -75,7 +75,7 @@ type asyncInfo struct {
 	}
 }
 
-func requestWindowsHello(ctx context.Context) error {
+func requestWindowsHello(ctx context.Context, peerPID int) error {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 
@@ -114,6 +114,15 @@ func requestWindowsHello(ctx context.Context) error {
 	}
 	defer helloDestroyWindow.Call(window)
 
+	session, stopWatching, err := watchWindowsHelloSession(window)
+	if err != nil {
+		return err
+	}
+	defer stopWatching()
+
+	if err := requireWindowsUnlockSession(peerPID); err != nil {
+		return err
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -129,10 +138,10 @@ func requestWindowsHello(ctx context.Context) error {
 	}
 	defer syscall.SyscallN(operation.vtable.release, uintptr(unsafe.Pointer(operation)))
 
-	return operation.await(ctx, window)
+	return operation.await(ctx, window, session)
 }
 
-func (operation *consentOperation) await(ctx context.Context, window uintptr) error {
+func (operation *consentOperation) await(ctx context.Context, window uintptr, session *windowsHelloSession) error {
 	var info *asyncInfo
 	handle := uintptr(unsafe.Pointer(operation))
 	result, _, _ := syscall.SyscallN(operation.vtable.queryInterface, handle,
@@ -165,6 +174,9 @@ func (operation *consentOperation) await(ctx context.Context, window uintptr) er
 		if !pumpWindowsHelloWindow(window) {
 			return errors.New("Windows Hello verification was cancelled")
 		}
+		if session.changed.Load() {
+			return errors.New("The Windows session changed during verification. Unlock the desktop and try again")
+		}
 
 		result, _, _ := syscall.SyscallN(info.vtable.getStatus, infoHandle, uintptr(unsafe.Pointer(&status)))
 		if err := windowsHelloHRESULT("read Windows Hello progress", result); err != nil {
@@ -181,6 +193,9 @@ func (operation *consentOperation) await(ctx context.Context, window uintptr) er
 
 			if err := ctx.Err(); err != nil {
 				return err
+			}
+			if !pumpWindowsHelloWindow(window) || session.changed.Load() {
+				return errors.New("The Windows session changed during verification. Unlock the desktop and try again")
 			}
 
 			return windowsHelloVerification(verification)

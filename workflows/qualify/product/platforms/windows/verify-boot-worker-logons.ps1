@@ -79,16 +79,40 @@ if ($boot -ne $actualBoot -or $workerStarted -lt $boot -or $started -lt $workerS
     throw 'The broker receipt does not describe a workflow from the current Windows boot.'
 }
 
-$oldest = Get-WinEvent -LogName Security -Oldest -MaxEvents 1
-if ($oldest.TimeCreated.ToUniversalTime() -gt $boot) {
-    # Older records can have later timestamps after the guest clock is corrected.
-    # A retained Windows startup audit record covers this boot directly.
-    $startup = @(Get-WinEvent -FilterHashtable @{
-        LogName = 'Security'; ProviderName = 'Microsoft-Windows-Security-Auditing'
-        Id = 4608; StartTime = $boot; EndTime = $workerStarted
-    } -MaxEvents 2 -ErrorAction SilentlyContinue)
-    if ($startup.Count -ne 1) {
-        throw 'The retained Security log does not cover the start of this boot.'
+$startup = Get-WinEvent -FilterHashtable @{
+    LogName = 'Security'; ProviderName = 'Microsoft-Windows-Security-Auditing'; Id = 4608
+} -MaxEvents 1
+if ($startup.RecordId -le 0 -or $startup.TimeCreated.ToUniversalTime() -lt $boot -or
+    $startup.TimeCreated.ToUniversalTime() -gt $workerStarted) {
+    throw 'The retained Security log does not cover the start of this boot.'
+}
+
+# Query by record order so a correction cannot hide its own audit event
+# outside the nominal boot-to-completion times.
+$startupRecord = [long]$startup.RecordId
+$clockQuery = "*[System[(EventID=4616 or EventID=1102) and (EventRecordID > $startupRecord)]]"
+try {
+    $clockEvents = @(Get-WinEvent -LogName Security -FilterXPath $clockQuery -MaxEvents 1025)
+} catch {
+    if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound,*') { throw }
+    $clockEvents = @()
+}
+if ($clockEvents.Count -gt 1024) {
+    throw 'Too many Security records to verify clock continuity since startup.'
+}
+foreach ($event in $clockEvents) {
+    if ($event.Id -eq 1102) {
+        throw 'The Windows Security log was cleared after startup.'
+    }
+    $data = @{}
+    foreach ($item in ([xml]$event.ToXml()).Event.EventData.Data) {
+        $data[$item.Name] = $item.'#text'
+    }
+    if (-not $data.PreviousTime -or -not $data.NewTime) {
+        throw 'A Windows clock-change event is missing its time values.'
+    }
+    if ([DateTimeOffset]$data.NewTime -lt [DateTimeOffset]$data.PreviousTime) {
+        throw 'The Windows clock moved backward after startup. Repeat the boot proof with a stable clock.'
     }
 }
 $events = @(Get-WinEvent -FilterHashtable @{

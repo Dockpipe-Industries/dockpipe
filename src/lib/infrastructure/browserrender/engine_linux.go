@@ -267,8 +267,9 @@ func (launch chromiumLaunch) arguments(socketPath string) []string {
 
 // Startup diagnostics are bounded and kept local to engine startup.
 type rendererDiagnostics struct {
-	mu   sync.Mutex
-	data []byte
+	mu        sync.Mutex
+	data      []byte
+	truncated bool
 }
 
 func (diagnostics *rendererDiagnostics) Write(data []byte) (int, error) {
@@ -278,6 +279,7 @@ func (diagnostics *rendererDiagnostics) Write(data []byte) (int, error) {
 	const limit = 2048
 	remaining := min(len(data), limit-len(diagnostics.data))
 	diagnostics.data = append(diagnostics.data, data[:remaining]...)
+	diagnostics.truncated = diagnostics.truncated || remaining < len(data)
 
 	return len(data), nil
 }
@@ -286,5 +288,9 @@ func (diagnostics *rendererDiagnostics) string() string {
 	diagnostics.mu.Lock()
 	defer diagnostics.mu.Unlock()
 
-	return strings.Join(strings.Fields(string(diagnostics.data)), " ")
+	detail := strings.Join(strings.Fields(string(diagnostics.data)), " ")
+	if diagnostics.truncated {
+		return strings.TrimSpace(detail + " [diagnostics truncated]")
+	}
+	return detail
 }
