@@ -14,7 +14,10 @@ Item {
     property var run: null
     property var pendingRuns: ({})
     property string requestedApp
+    property var requestedTarget: null
+    property string requestedProfile
     property string pendingAction
+    property bool catalogNeeded: false
     property string message
     property int missedStatus: 0
     readonly property int maxMissedStatus: 10
@@ -62,8 +65,18 @@ Item {
             return
 
         requestedApp = appKey(selected)
+        requestedTarget = intent.target || null
+        requestedProfile = intent.profile || ""
         pendingAction = intent.action
         transport.requestApp(intent)
+    }
+
+    function requestCatalog() {
+        if (!catalogNeeded || !active || !signedIn || selected !== null || transport.busy)
+            return
+
+        catalogNeeded = false
+        send({ action: "list" })
     }
 
     function showList() {
@@ -75,7 +88,8 @@ Item {
         message = ""
         missedStatus = 0
         transport.reset()
-        send({ action: "list" })
+        catalogNeeded = true
+        requestCatalog()
     }
 
     function refreshStatus() {
@@ -95,10 +109,12 @@ Item {
         if (!active || !signedIn)
             return
 
-        if (selected === null)
-            send({ action: "list" })
-        else if (running)
+        if (selected === null) {
+            catalogNeeded = true
+            requestCatalog()
+        } else if (running) {
             refreshStatus()
+        }
     }
 
     onSignedInChanged: {
@@ -109,12 +125,18 @@ Item {
             run = null
             message = ""
             missedStatus = 0
+            catalogNeeded = false
             transport.reset()
         }
     }
 
     ResourceViewClient {
         id: transport
+
+        onChanged: {
+            if (!busy && page.catalogNeeded)
+                Qt.callLater(page.requestCatalog)
+        }
 
         onCompleted: {
             if (!page.signedIn)
@@ -127,8 +149,15 @@ Item {
                 page.apps = reply.apps || []
                 break
             case "launch":
-                page.rememberRun(page.requestedApp, reply.run)
-                page.run = reply.run && reply.run.id ? reply.run : null
+            case "retry":
+                if (reply.run && reply.run.id) {
+                    if (!reply.run.status) {
+                        reply.run.retryTarget = page.requestedTarget
+                        reply.run.retryProfile = page.requestedProfile
+                    }
+                    page.rememberRun(page.requestedApp, reply.run)
+                    page.run = reply.run
+                }
                 page.missedStatus = 0
                 break
             case "status":
@@ -314,6 +343,15 @@ Item {
                         page.missedStatus = 0
                         page.refreshStatus()
                     }
+                }
+
+                AppButton {
+                    visible: page.run !== null && !page.run.status && Boolean(page.run.retryTarget)
+                        && page.missedStatus >= page.maxMissedStatus
+                    enabled: !transport.busy
+                    text: qsTr("Retry original launch")
+                    onClicked: page.send({ action: "retry", id: page.run.id,
+                                          target: page.run.retryTarget, profile: page.run.retryProfile })
                 }
 
                 AppButton {

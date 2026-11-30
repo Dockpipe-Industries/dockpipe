@@ -55,7 +55,7 @@ func DockpipeMobileResource(data *C.char, size C.int) *C.char {
 
 			var err error
 			if request.Catalog {
-				result.Targets, err = session.ViewTargets(ctx, request.View)
+				result.Targets, result.Notice, err = session.ViewTargetsWithNotice(ctx, request.View)
 			} else {
 				result.MobileView, err = session.LoadView(ctx, request.MobileViewRequest)
 			}

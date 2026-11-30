@@ -174,3 +174,41 @@ func terminalFixtureResponse(t *testing.T, view contract.TerminalView) *http.Res
 	}
 	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(data))}
 }
+
+func TestMobileTerminalRetriesOnlyReleaseAfterLostReply(t *testing.T) {
+	reference := contract.TerminalReference{
+		Schema: contract.TerminalVersion, ID: remote.Hash("terminal"), Epoch: remote.Hash("epoch"),
+		Target: contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")},
+	}
+	var releaseCalls int
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		var input contract.TerminalReference
+		if request.URL.Path != "/v1/terminal-release" ||
+			json.NewDecoder(request.Body).Decode(&input) != nil || input != reference {
+			t.Fatalf("retry changed terminal cleanup: %s, %+v", request.URL.Path, input)
+		}
+		releaseCalls++
+		if releaseCalls == 1 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		// Once an already-released record expires, the broker returns a
+		// closed acknowledgement carrying only the original reference.
+		return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed"}), nil
+	})
+	session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
+	terminal := &MobileTerminal{
+		session: session, reference: reference,
+		last: contract.TerminalView{Reference: reference, State: "closed", End: 4},
+	}
+	if _, err := terminal.Close(t.Context()); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("lost release acknowledgement was treated as confirmed: %v", err)
+	}
+	for range 2 {
+		if view, err := terminal.Close(t.Context()); err != nil || view.State != "closed" || view.End != 4 {
+			t.Fatalf("closed reference could not finish its release: %+v, %v", view, err)
+		}
+	}
+	if releaseCalls != 2 {
+		t.Fatalf("issued %d release attempts, want 2", releaseCalls)
+	}
+}

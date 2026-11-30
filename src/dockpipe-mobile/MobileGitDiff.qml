@@ -313,14 +313,32 @@ FocusScope {
                         return diff.writeError
                     if (diff.busy)
                         return qsTr("Loading comparison…")
-                    if (diff.result.message || diff.result.notice)
-                        return diff.result.message || diff.result.notice
-                    if (diff.parsed.limited)
-                        return qsTr("Showing the first 5,000 diff rows. Line totals reflect this preview.")
-                    return diff.review && !diff.parsed.rows.length ? qsTr("No text changes in this comparison.") : ""
+                    if (diff.result.message)
+                        return diff.result.message
+                    return diff.review && !diff.result.notice && !diff.parsed.rows.length
+                        ? qsTr("No text changes in this comparison.") : ""
                 }
                 visible: text.length > 0
                 textFormat: Text.PlainText
+                color: diff.theme.mutedColor
+                wrapMode: Text.Wrap
+            }
+
+            GitLabel {
+                objectName: "gitDiffServerNotice"
+                Layout.fillWidth: true
+                visible: !diff.busy && text.length > 0
+                text: diff.result.notice || ""
+                textFormat: Text.PlainText
+                color: diff.theme.mutedColor
+                wrapMode: Text.Wrap
+            }
+
+            GitLabel {
+                objectName: "gitDiffPreviewLimit"
+                Layout.fillWidth: true
+                visible: !diff.busy && diff.parsed.limited
+                text: qsTr("Showing the first 5,000 diff rows. Line totals reflect this preview.")
                 color: diff.theme.mutedColor
                 wrapMode: Text.Wrap
             }

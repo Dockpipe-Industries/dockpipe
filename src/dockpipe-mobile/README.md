@@ -281,7 +281,11 @@ Start the disposable broker as an unprivileged user with `--macos-probe`
 pointing to the compiled receipt probe. It creates a temporary P-256 signing
 key and publishes the corresponding public key and private spool location
 in `macos-policy.json`. The administrator enrolls that policy for the
-dedicated right alongside the plug-in.
+dedicated right alongside the plug-in. For a fresh enrollment, stop the old
+preview broker and retire its policy before removing the root-owned
+`/var/db/com.dockpipe.preview.mobile-approval/consumed` marker. Activate the
+new policy only after this reset. Keep the marker while its policy is active
+to prevent reusing an approval.
 
 The broker checks the phone's signed decision, then signs the same action
 and phone proof for the native plug-in. The plug-in reads the root-owned

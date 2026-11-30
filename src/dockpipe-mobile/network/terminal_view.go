@@ -221,8 +221,12 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 		}
 	}
 	if terminal.last.State == "closed" {
-		if _, err := client.ReleaseTerminal(call, terminal.reference); err != nil {
+		view, err := client.ReleaseTerminal(call, terminal.reference)
+		if err != nil {
 			return terminal.last, err
+		}
+		if view.State != "closed" {
+			return terminal.last, errors.New("the broker could not confirm terminal release")
 		}
 		terminal.released = true
 	}

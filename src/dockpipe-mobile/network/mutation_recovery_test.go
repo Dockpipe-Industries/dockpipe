@@ -44,6 +44,22 @@ func TestMobileWorkflowCancellationDoesNotLoadLogs(t *testing.T) {
 }
 
 func TestMobileMutationAttemptsCancellationAfterLostSubmitReply(t *testing.T) {
+	for _, callerCancelled := range []bool{false, true} {
+		name := "interrupted response"
+		if callerCancelled {
+			name = "caller cancelled"
+		}
+		t.Run(name, func(t *testing.T) {
+			testMobileMutationCancellationAfterLostSubmit(t, callerCancelled)
+		})
+	}
+}
+
+func testMobileMutationCancellationAfterLostSubmit(t *testing.T, callerCancelled bool) {
+	t.Helper()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+
 	target := contract.FeatureTarget{
 		Node: "worker", Fingerprint: remote.Hash("worker key"), Generation: remote.Hash("worker generation"),
 	}
@@ -55,8 +71,15 @@ func TestMobileMutationAttemptsCancellationAfterLostSubmitReply(t *testing.T) {
 			if submitted.Action != "" || json.NewDecoder(request.Body).Decode(&submitted) != nil {
 				t.Fatal("invalid or duplicate submit")
 			}
+			if callerCancelled {
+				cancel()
+				return nil, request.Context().Err()
+			}
 			return nil, errors.New("fixture lost the submit reply")
 		case "/v1/features-cancel":
+			if err := request.Context().Err(); err != nil {
+				t.Fatalf("cleanup did not outlive the caller: %v", err)
+			}
 			var reference contract.FeatureReference
 			if json.NewDecoder(request.Body).Decode(&reference) != nil || reference != submitted.Reference() {
 				t.Fatal("cancellation did not address the original request")
@@ -71,7 +94,7 @@ func TestMobileMutationAttemptsCancellationAfterLostSubmitReply(t *testing.T) {
 	session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
 	var response json.RawMessage
 	payload := map[string]string{"container": strings.Repeat("a", 64)}
-	err := session.executeFeature(context.Background(), target, "", "containers.restart", payload, &response)
+	err := session.executeFeature(ctx, target, "", "containers.restart", payload, &response)
 	if !cancelled || err == nil || !strings.Contains(err.Error(), "could not confirm") {
 		t.Fatalf("lost submit acknowledgement returned %v, cancellation attempted %t", err, cancelled)
 	}

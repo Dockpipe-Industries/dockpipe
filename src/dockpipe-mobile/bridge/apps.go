@@ -62,6 +62,8 @@ func appOperation(request profileIntent) appResult {
 		result.Apps, err = session.Apps(ctx)
 	case "launch":
 		result.Run, err = session.LaunchApp(ctx, request.Target, request.Profile)
+	case "retry":
+		result.Run, err = session.RetryAppLaunch(ctx, request.Target, request.Profile, request.ID)
 	case "status":
 		result.Run, err = session.RunStatus(ctx, request.ID, request.Machine)
 	default:

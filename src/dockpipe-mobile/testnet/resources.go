@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -44,6 +46,10 @@ func createPreviewResources(scratch string) (*previewResources, error) {
 	// Initialize an empty repository confined to the disposable preview root.
 	command := exec.Command("git", "init", "--quiet", "--initial-branch=main", "--template=")
 	command.Dir = workspace
+	command.Env = slices.DeleteFunc(command.Environ(), func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		return strings.HasPrefix(strings.ToUpper(name), "GIT_")
+	})
 	if err := command.Run(); err != nil {
 		return nil, err
 	}

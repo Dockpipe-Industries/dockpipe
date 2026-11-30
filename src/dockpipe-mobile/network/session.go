@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"sort"
@@ -87,7 +88,7 @@ func Pair(ctx context.Context, pairingLink []byte) (*Session, []Environment, []b
 	session, environments, err := signIn(ctx, origin, enrollment, remote.NewWorkerClient)
 	if err != nil {
 		clear(enrollment)
-		return nil, nil, nil, err
+		return nil, nil, nil, fmt.Errorf("%w. %s", err, errFreshPairingCode)
 	}
 
 	return session, environments, enrollment, nil
@@ -214,11 +215,21 @@ func (session *Session) Environments(ctx context.Context) ([]Environment, error)
 	var nodes []contract.NodeStatus
 	var groups []contract.ConnectionGroupView
 	if err := session.client.Call(ctx, "/v1/nodes", struct{}{}, &nodes); err != nil {
+		if session.expired() {
+			return nil, ErrSessionExpired
+		}
 		return nil, errors.New("could not confirm access to the network. Try refreshing or sign in again")
 	}
 	if err := session.client.Call(ctx, "/v1/group-list", struct{}{}, &groups); err != nil {
+		if session.expired() {
+			return nil, ErrSessionExpired
+		}
 		return nil, errors.New("could not load the network’s connection groups. Try refreshing")
 	}
+	if session.expired() {
+		return nil, ErrSessionExpired
+	}
+
 	if len(nodes) > 64 || len(groups) > contract.MaxConnectionGroups {
 		return nil, errors.New("the network returned more environments than this client supports")
 	}
@@ -282,8 +293,13 @@ func (session *Session) Environments(ctx context.Context) ([]Environment, error)
 	return environments, nil
 }
 
-func (session *Session) SignOut(ctx context.Context) error {
+// ClearHostedReviewConnection cancels GitHub sign-in and drops its local token.
+func (session *Session) ClearHostedReviewConnection() {
 	session.clearGitHubReviewConnection(true)
+}
+
+func (session *Session) SignOut(ctx context.Context) error {
+	session.ClearHostedReviewConnection()
 	defer session.client.HTTP.CloseIdleConnections()
 	if err := session.client.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
 		return errors.New("signed out on this device. The network could not confirm session revocation")

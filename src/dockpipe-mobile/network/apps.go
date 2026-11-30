@@ -23,6 +23,7 @@ type RunDetails struct {
 	Status          string `json:"status"`
 	Log             string `json:"log"`
 	Truncated       bool   `json:"truncated"`
+	LogObserved     bool   `json:"logObserved"`
 	CancelRequested bool   `json:"cancelRequested"`
 }
 
@@ -53,6 +54,18 @@ func (session *Session) Apps(ctx context.Context) ([]MobileApp, error) {
 }
 
 func (session *Session) LaunchApp(ctx context.Context, target contract.FeatureTarget, profile string) (RunDetails, error) {
+	return session.launchApp(ctx, target, profile, "")
+}
+
+// RetryAppLaunch reuses the original submission ID after an unconfirmed launch.
+func (session *Session) RetryAppLaunch(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, error) {
+	if !secret(id) {
+		return RunDetails{}, errors.New("retry requires the original run ID")
+	}
+	return session.launchApp(ctx, target, profile, id)
+}
+
+func (session *Session) launchApp(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, error) {
 	if target.Validate() != nil || !contract.ValidID(profile) {
 		return RunDetails{}, errors.New("choose an app and an available machine")
 	}
@@ -72,6 +85,9 @@ func (session *Session) LaunchApp(ctx context.Context, target contract.FeatureTa
 		return RunDetails{}, errors.New("this app or machine changed. Refresh Apps and try again")
 	}
 
+	if id != "" {
+		return session.submitProfileWithID(ctx, target, profile, id)
+	}
 	return session.submitProfile(ctx, target, profile)
 }
 
@@ -80,6 +96,10 @@ func (session *Session) submitProfile(ctx context.Context, target contract.Featu
 	if err != nil {
 		return RunDetails{}, err
 	}
+	return session.submitProfileWithID(ctx, target, profile, id)
+}
+
+func (session *Session) submitProfileWithID(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, error) {
 	request := contract.SubmitRequest{Submission: contract.Submission{
 		ID: id, Node: target.Node, Profile: profile, Target: target,
 	}}
@@ -111,6 +131,7 @@ func (session *Session) RunStatus(ctx context.Context, id, machine string) (RunD
 		request := map[string]string{"id": id}
 		if err := session.client.Call(ctx, "/v1/job-log", request, &log); err == nil && log.ID == id && log.Status == "running" {
 			view.Log, view.Truncated = boundedAppLog(string(log.Log.Data), log.Log.Truncated)
+			view.LogObserved = true
 		}
 	}
 
@@ -141,6 +162,7 @@ func runDetails(job contract.Job) RunDetails {
 	run := RunDetails{ID: job.ID, Machine: job.Node, Status: job.Status, CancelRequested: job.CancelRequested}
 	if job.Result != nil {
 		run.Log, run.Truncated = boundedAppLog(job.Result.Log, job.Result.LogTruncated)
+		run.LogObserved = true
 	}
 	return run
 }

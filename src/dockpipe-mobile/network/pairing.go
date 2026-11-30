@@ -18,6 +18,8 @@ const (
 	PairingPath     = "/v1/mobile-test/pair"
 )
 
+var errFreshPairingCode = errors.New("ask for a fresh pairing code")
+
 func PairingQR(origin, code string, certificate []byte) string {
 	digest := sha256.Sum256(certificate)
 	fields := url.Values{"origin": {origin}, "pin": {hex.EncodeToString(digest[:])}, "code": {code}}
@@ -40,7 +42,8 @@ func redeemPairing(ctx context.Context, data []byte) ([]byte, string, error) {
 		return nil, "", invalid
 	}
 
-	origin, code := fields.Get("origin"), fields.Get("code")
+	origin := strings.TrimSuffix(fields.Get("origin"), "/")
+	code := fields.Get("code")
 	endpoint, err := url.Parse(origin)
 	if err != nil || contract.Endpoint(origin) != nil || endpoint.Hostname() == "" ||
 		origin != "https://"+endpoint.Host || !secret(code) {
@@ -75,7 +78,7 @@ func redeemPairing(ctx context.Context, data []byte) ([]byte, string, error) {
 
 	invitation, err := io.ReadAll(io.LimitReader(response.Body, MaxInvitationBytes+1))
 	if err != nil || len(invitation) > MaxInvitationBytes {
-		return nil, "", invalid
+		return nil, "", errors.New("could not read the redeemed enrollment. Ask for a fresh pairing code")
 	}
 
 	return invitation, origin, nil

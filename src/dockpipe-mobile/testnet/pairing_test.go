@@ -12,7 +12,9 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -90,7 +92,8 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 		t.Fatal("sign-in accepted the wrong certificate pin")
 	}
 
-	session, environments, enrollment, err := network.Pair(ctx, data)
+	rootSlash := network.PairingQR(server.URL+"/", code, server.Certificate().Raw)
+	session, environments, enrollment, err := network.Pair(ctx, []byte(rootSlash))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +150,16 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 		t.Fatalf("replayed pairing code returned %d", status)
 	}
 
-	if _, _, err := network.Unlock(ctx, "https://different-network.invalid", enrollment); err == nil {
-		t.Fatal("saved enrollment unlocked the wrong network")
+	var unrelatedRequests atomic.Int64
+	unrelated := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		unrelatedRequests.Add(1)
+		http.NotFound(w, r)
+	}))
+	defer unrelated.Close()
+
+	if _, _, err := network.Unlock(ctx, unrelated.URL, enrollment); err == nil ||
+		err.Error() != "the network address does not match the invitation" || unrelatedRequests.Load() != 0 {
+		t.Fatalf("wrong origin produced %d requests and error %v", unrelatedRequests.Load(), err)
 	}
 	unlocked, visible, err := network.Unlock(ctx, server.URL, enrollment)
 	if err != nil || len(visible) != len(environments) {
@@ -162,5 +173,70 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 	}
 	if _, _, err := network.Unlock(ctx, server.URL, data); err == nil {
 		t.Fatal("unlock accepted a pairing QR in place of the enrollment")
+	}
+}
+
+func TestPairingRequiresFreshCodeAfterRedemptionMayHaveSucceeded(t *testing.T) {
+	for _, fixture := range []struct {
+		name        string
+		interrupted bool
+	}{
+		{name: "interrupted enrollment response", interrupted: true},
+		{name: "sign-in failure after redemption"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			var redemptions atomic.Int64
+			broker := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != network.PairingPath {
+					http.NotFound(w, r)
+					return
+				}
+				redemptions.Add(1)
+				if fixture.interrupted {
+					w.Header().Set("Content-Length", "20")
+				}
+				_, _ = io.WriteString(w, "{}")
+			}))
+			defer broker.Close()
+
+			code, err := remote.Secret()
+			if err != nil {
+				t.Fatal(err)
+			}
+			qr := network.PairingQR(broker.URL, code, broker.Certificate().Raw)
+			session, _, enrollment, err := network.Pair(t.Context(), []byte(qr))
+			if err == nil || !strings.Contains(strings.ToLower(err.Error()), "fresh pairing code") ||
+				session != nil || enrollment != nil || redemptions.Load() != 1 {
+				t.Fatalf("uncertain redemption produced session %t, enrollment %t, requests %d, error %v",
+					session != nil, enrollment != nil, redemptions.Load(), err)
+			}
+		})
+	}
+}
+
+func TestPAMPreviewRejectsUnusableProbeAndConfigurationPaths(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the PAM preview runs on Linux")
+	}
+
+	directory := t.TempDir()
+	probe := filepath.Join(directory, "native-probe")
+	if _, err := configurePAMApproval(directory, probe, network.Invitation{}); err == nil ||
+		!strings.Contains(err.Error(), "inspect the PAM preview probe") {
+		t.Fatalf("missing probe was not reported during setup: %v", err)
+	}
+	if err := os.WriteFile(probe, []byte("unused probe fixture"), 0700); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, name := range []string{"preview#comment", "preview\\continuation", "preview path"} {
+		scratch := filepath.Join(directory, name)
+		if err := os.Mkdir(scratch, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := configurePAMApproval(scratch, probe, network.Invitation{}); err == nil ||
+			!strings.Contains(err.Error(), "scratch paths must avoid") {
+			t.Fatalf("invalid PAM configuration path %q was not rejected: %v", name, err)
+		}
 	}
 }

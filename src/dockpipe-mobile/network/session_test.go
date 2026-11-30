@@ -4,17 +4,48 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
+
+type sessionTestTransport func(*http.Request) (*http.Response, error)
+
+func (transport sessionTestTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+func TestEnvironmentsDiscardsReplyIfSessionExpiresInFlight(t *testing.T) {
+	var session Session
+	client, err := remote.NewClient("https://fixture.invalid", testSecret(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.client = client
+	session.expiresAt = time.Now().Add(time.Hour)
+	client.HTTP.Transport = sessionTestTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == "/v1/group-list" {
+			session.expiresAt = time.Now().Add(-time.Second)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("[]"))}, nil
+	})
+
+	environments, err := session.Environments(t.Context())
+	if environments != nil || !errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("expected session expiry, got %+v and %v", environments, err)
+	}
+}
 
 func TestSignedSessionListsOnlyGrantedEnvironments(t *testing.T) {
 	brokerIdentity := testIdentity(t)

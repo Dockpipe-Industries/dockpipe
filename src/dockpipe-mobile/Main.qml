@@ -172,7 +172,11 @@ ApplicationWindow {
                                                                      : machineContext === preferred))
             return
 
+        const origin = client.networkOrigin
         const apply = () => {
+            if (!client.signedIn || client.networkOrigin !== origin)
+                return
+
             app.desktopHandoffNode = ""
             app.desktopHandoffFingerprint = ""
             app.machineContext = preferred
@@ -546,6 +550,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: app.pageTitle
+                    textFormat: Text.PlainText
                     color: app.textColor
                     font.pixelSize: 17
                     font.weight: Font.DemiBold
@@ -801,6 +806,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: browserMachine.text
+                            textFormat: Text.PlainText
                             color: app.mutedColor
                             elide: Text.ElideRight
                         }
@@ -1531,6 +1537,7 @@ ApplicationWindow {
                     RemoteContainersPage {
                         id: containerPage
                         theme: app
+                        signedIn: client.signedIn
                         active: app.showingContainers
                         machineContext: app.machineContext
                     }

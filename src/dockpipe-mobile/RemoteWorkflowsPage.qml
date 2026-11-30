@@ -18,6 +18,7 @@ Item {
     property var cancelIntent: null
     property string message: ""
     property int missedUpdates: 0
+    property bool refreshPending: false
 
     readonly property bool refreshAvailable: !transport.busy
     readonly property bool submitting: transport.busy && action === "run"
@@ -75,9 +76,17 @@ Item {
         refresh()
     }
 
+    function refreshWhenReady() {
+        if (!refreshPending || !active || !signedIn || transport.busy)
+            return
+
+        refreshPending = false
+        refresh()
+    }
+
     onActiveChanged: {
-        if (active)
-            refresh()
+        refreshPending = active
+        refreshWhenReady()
     }
 
     onSignedInChanged: {
@@ -92,11 +101,19 @@ Item {
             message = ""
             missedUpdates = 0
             transport.reset()
+        } else if (active) {
+            refreshPending = true
+            refreshWhenReady()
         }
     }
 
     ResourceViewClient {
         id: transport
+
+        onChanged: {
+            if (!transport.busy && page.refreshPending)
+                Qt.callLater(page.refreshWhenReady)
+        }
 
         onCompleted: {
             if (!page.signedIn)
@@ -125,8 +142,12 @@ Item {
                 break
             case "status":
             case "cancel":
-                if (page.run && reply.run && reply.run.id === page.run.id) {
-                    page.run = reply.run
+                if (page.run && reply.run && reply.run.id === page.run.id && reply.run.machine === page.run.machine) {
+                    const update = reply.run.logObserved ? reply.run : Object.assign({}, reply.run, {
+                        log: page.run.log || "",
+                        truncated: Boolean(page.run.truncated)
+                    })
+                    page.run = update
                     page.missedUpdates = 0
                 } else {
                     page.missedUpdates += 1
@@ -327,13 +348,13 @@ Item {
                 }
 
                 WorkflowText {
-                    visible: page.run !== null && (!page.run.status || (page.runPending && page.run.cancelRequested))
+                    visible: page.run !== null && (!page.run.status || (page.runPending && Boolean(page.run.cancelRequested)))
                     text: page.run && page.run.cancelRequested ? qsTr("Cancellation requested")
                         : page.run ? qsTr("Run ID %1").arg(page.run.id) : ""
                 }
 
                 WorkflowText {
-                    visible: page.run !== null && page.run.truncated
+                    visible: page.run !== null && Boolean(page.run.truncated)
                     text: qsTr("Only part of the run log is shown.")
                 }
 

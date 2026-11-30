@@ -159,6 +159,7 @@ func DockpipeMobileRefresh() *C.char {
 
 	if expired {
 		abandonMobileSession(session)
+		session.ClearHostedReviewConnection()
 	}
 	return response
 }

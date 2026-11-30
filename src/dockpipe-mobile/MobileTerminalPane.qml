@@ -105,13 +105,13 @@ ColumnLayout {
     }
 
     function closeTerminal() {
-        if (!locked)
-            return
-
-        openedContext = ""
-        clearContents()
-        closePending = true
+        closePending = locked
         closeAttempts = 0
+        closeRetry.stop()
+        openedContext = ""
+        requestedSize = null
+        pendingInput = false
+        clearContents()
         requestClose()
     }
 
@@ -185,7 +185,7 @@ ColumnLayout {
         onCompleted: {
             const result = transport.result
             pane.live = Boolean(result.active)
-            if (pane.closePending || pane.openedContext !== pane.context || !pane.live) {
+            if (pane.closePending || pane.openedContext !== pane.context) {
                 pane.clearContents()
                 pane.openedContext = ""
                 if (pane.live) {
@@ -197,9 +197,8 @@ ColumnLayout {
                     else
                         pane.message = qsTr("Terminal closure is unconfirmed. Retry disconnect.")
                 } else {
-                    if (!pane.closePending && pane.foreground)
-                        pane.message = result.message || ""
                     pane.closePending = false
+                    closeRetry.stop()
                 }
                 return
             }
@@ -212,7 +211,7 @@ ColumnLayout {
                 pane.requestedSize = null
                 pane.pollAfterResize = true
             }
-            pane.pendingInput = Boolean(result.waiting)
+            pane.pendingInput = pane.live && Boolean(result.waiting)
             if (result.state)
                 pane.state = result.state
             if (result.truncated)
@@ -226,7 +225,12 @@ ColumnLayout {
             else if (!pane.pendingInput)
                 pane.message = ""
 
-            pane.sendQueuedLine()
+            if (pane.live) {
+                pane.sendQueuedLine()
+            } else {
+                pane.queuedLine = ""
+                input.focus = false
+            }
         }
     }
 

@@ -50,10 +50,12 @@ func TestPreviewBrowserUsesSignedScopedRelay(t *testing.T) {
 	}))
 	defer origin.Close()
 
+	var redirectsServed atomic.Int64
 	fixtureHandler := worker.browser.server.Handler
 	worker.browser.server.Handler = http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if request.URL.Path == "/denied-redirect" {
 			http.Redirect(writer, request, origin.URL, http.StatusFound)
+			redirectsServed.Add(1)
 			return
 		}
 		fixtureHandler.ServeHTTP(writer, request)
@@ -96,8 +98,10 @@ func TestPreviewBrowserUsesSignedScopedRelay(t *testing.T) {
 	if err != nil || redirected.URL != linked.URL || redirected.Text != linked.Text {
 		t.Fatalf("redirected page %+v, error %v", redirected, err)
 	}
-	if _, err := session.LoadMobileBrowserPage(ctx, target, address+"/denied-redirect"); err == nil || localHits.Load() != 0 {
-		t.Fatalf("denied redirect produced %d local hits, error %v", localHits.Load(), err)
+	if _, err := session.LoadMobileBrowserPage(ctx, target, address+"/denied-redirect"); err == nil ||
+		redirectsServed.Load() != 1 || localHits.Load() != 0 {
+		t.Fatalf("denied redirect received %d fixture hits and %d ungranted origin hits, error %v",
+			redirectsServed.Load(), localHits.Load(), err)
 	}
 
 	if _, err := session.LoadMobileBrowserPage(ctx, target, origin.URL); err == nil || localHits.Load() != 0 {

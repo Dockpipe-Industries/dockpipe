@@ -8,6 +8,7 @@ Item {
 
     required property var theme
     required property bool active
+    required property bool signedIn
     required property var machineContext
 
     property var machines: []
@@ -20,6 +21,7 @@ Item {
     property string selectedShell: "/bin/sh"
     property string stateFilter: ""
     property string message
+    property string catalogNotice
     property string detailText
     property string detailError
     property string controlError
@@ -96,24 +98,22 @@ Item {
     }
 
     function resetInventory() {
-        if (locked)
-            return
-
         snapshotPending = false
         snapshot.reset()
         catalog.reset()
-        closeDetail()
+        clearDetail()
         machines = []
         machine = null
         inventory = null
         message = ""
+        catalogNotice = ""
         controlError = ""
-        needsRefresh = active
+        needsRefresh = signedIn && active
         requestCatalog()
     }
 
     function requestCatalog() {
-        if (!needsRefresh || !active || catalog.busy || locked)
+        if (!needsRefresh || !active || !signedIn || catalog.busy || locked)
             return
 
         needsRefresh = false
@@ -172,9 +172,11 @@ Item {
     }
 
     function closeDetail() {
-        if (locked)
-            return
+        if (!locked)
+            clearDetail()
+    }
 
+    function clearDetail() {
         selected = null
         detailTab = "inspect"
         detailText = ""
@@ -197,6 +199,8 @@ Item {
             leaveAfterShell = false
             closeDetail()
         }
+        if (!locked)
+            requestCatalog()
     }
 
     function confirmAction(action) {
@@ -211,7 +215,7 @@ Item {
 
     onActiveChanged: {
         if (active) {
-            if (!locked)
+            if (!locked || !machine)
                 resetInventory()
         } else {
             confirmControl.close()
@@ -219,8 +223,17 @@ Item {
             details.reset()
         }
     }
+    onSignedInChanged: {
+        if (!signedIn) {
+            mutation.reset()
+            leaveAfterShell = false
+            confirmedAction = null
+            confirmControl.close()
+            resetInventory()
+        }
+    }
     onMachineContextChanged: {
-        if (active)
+        if (active && !locked)
             resetInventory()
     }
 
@@ -240,6 +253,7 @@ Item {
             page.machine = preferred ? page.machines.find(entry => page.theme.matchesMachine(entry.target, preferred)) || null
                 : page.machines.length === 1 ? page.machines[0] : null
             page.message = result.message || ""
+            page.catalogNotice = result.notice || ""
             if (page.machine) {
                 page.loadSnapshot()
                 if (page.selected && page.featureReady)
@@ -290,6 +304,9 @@ Item {
     ResourceViewClient {
         id: mutation
         onCompleted: {
+            if (!page.signedIn)
+                return
+
             page.controlError = result.message || ""
             if (page.active) {
                 page.loadSnapshot()
@@ -360,7 +377,7 @@ Item {
             Layout.fillWidth: true
             visible: text.length > 0
             text: mutation.busy ? qsTr("Waiting for the Docker operation…")
-                : page.controlError || page.message
+                : page.controlError || page.message || page.catalogNotice
                     || (!page.inventory && (catalog.busy || snapshot.busy) ? qsTr("Loading Docker inventory…") : "")
             textFormat: Text.PlainText
             wrapMode: Text.Wrap

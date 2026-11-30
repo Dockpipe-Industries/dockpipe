@@ -14,6 +14,7 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"sync"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -101,6 +102,7 @@ type desktopRelayStream struct {
 	ctx           context.Context
 	relay         desktopBinaryRelay
 	readBuffer    []byte
+	deadlineMutex sync.Mutex
 	readDeadline  time.Time
 	writeDeadline time.Time
 }
@@ -110,7 +112,11 @@ func (stream *desktopRelayStream) Read(output []byte) (int, error) {
 		return 0, nil
 	}
 	if len(stream.readBuffer) == 0 {
-		ctx, stop := context.WithDeadline(stream.ctx, stream.readDeadline)
+		stream.deadlineMutex.Lock()
+		deadline := stream.readDeadline
+		stream.deadlineMutex.Unlock()
+
+		ctx, stop := context.WithDeadline(stream.ctx, deadline)
 		chunk, err := stream.relay.Read(ctx)
 		stop()
 		if err != nil {
@@ -127,7 +133,11 @@ func (stream *desktopRelayStream) Read(output []byte) (int, error) {
 }
 
 func (stream *desktopRelayStream) Write(payload []byte) (int, error) {
-	ctx, stop := context.WithDeadline(stream.ctx, stream.writeDeadline)
+	stream.deadlineMutex.Lock()
+	deadline := stream.writeDeadline
+	stream.deadlineMutex.Unlock()
+
+	ctx, stop := context.WithDeadline(stream.ctx, deadline)
 	defer stop()
 
 	written := 0
@@ -147,17 +157,26 @@ func (stream *desktopRelayStream) LocalAddr() net.Addr  { return desktopRelayAdd
 func (stream *desktopRelayStream) RemoteAddr() net.Addr { return desktopRelayAddress("worker") }
 
 func (stream *desktopRelayStream) SetDeadline(until time.Time) error {
+	stream.deadlineMutex.Lock()
+	defer stream.deadlineMutex.Unlock()
+
 	stream.readDeadline = until
 	stream.writeDeadline = until
 	return nil
 }
 
 func (stream *desktopRelayStream) SetReadDeadline(until time.Time) error {
+	stream.deadlineMutex.Lock()
+	defer stream.deadlineMutex.Unlock()
+
 	stream.readDeadline = until
 	return nil
 }
 
 func (stream *desktopRelayStream) SetWriteDeadline(until time.Time) error {
+	stream.deadlineMutex.Lock()
+	defer stream.deadlineMutex.Unlock()
+
 	stream.writeDeadline = until
 	return nil
 }

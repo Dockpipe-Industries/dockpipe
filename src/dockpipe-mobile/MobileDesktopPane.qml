@@ -328,6 +328,15 @@ ColumnLayout {
                 }
             }
 
+            function flushClick() {
+                if (!singleTap.running)
+                    return
+
+                singleTap.stop()
+                if (desktop.control && pane.fullScreen)
+                    desktop.clickAt(singleTap.position.x, singleTap.position.y, 0)
+            }
+
             function motion(point) {
                 if (gestureScroll) {
                     desktop.scrollAt(start.x, start.y, Math.round(point.x - previous.x),
@@ -363,6 +372,7 @@ ColumnLayout {
                     if (Math.hypot(point.x - start.x, point.y - start.y) < 8)
                         return
 
+                    flushClick()
                     dragging = true
                     if (!gestureScroll)
                         desktop.buttonAt(start.x, start.y, true)
@@ -376,6 +386,7 @@ ColumnLayout {
                 if (!desktop.control || dragging || gestureScroll)
                     return
 
+                flushClick()
                 handled = true
                 desktop.clickAt(mouse.x, mouse.y, 1)
             }
@@ -389,11 +400,11 @@ ColumnLayout {
                     if (!gestureScroll)
                         desktop.buttonAt(mouse.x, mouse.y, false)
                 } else if (!gestureScroll && pane.fullScreen && mouse.button === Qt.LeftButton) {
-                    if (singleTap.running)
-                        desktop.clickAt(singleTap.position.x, singleTap.position.y, 0)
+                    flushClick()
                     singleTap.position = Qt.point(mouse.x, mouse.y)
                     singleTap.restart()
                 } else if (!gestureScroll) {
+                    flushClick()
                     desktop.clickAt(mouse.x, mouse.y, mouse.button === Qt.RightButton ? 1 : 0)
                 }
             }

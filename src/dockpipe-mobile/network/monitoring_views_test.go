@@ -130,3 +130,41 @@ func TestMobileContainersUsesReadOnlyFeatureForCatalogTarget(t *testing.T) {
 		t.Fatalf("unexpected container view %+v, error %v", view, err)
 	}
 }
+
+func TestMobileContainersRetainsMonitoringTargetsWhenFeatureDiscoveryFails(t *testing.T) {
+	fingerprint := remote.Hash("worker key")
+	for _, available := range []bool{false, true} {
+		var targets []contract.NodeStatus
+		if available {
+			targets = []contract.NodeStatus{{
+				Node: "worker", Fingerprint: fingerprint, Status: "paired",
+				Access: &contract.NodeAccess{MonitoringContainers: true},
+			}}
+		}
+		transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+			switch request.URL.Path {
+			case "/v1/nodes":
+				data, err := json.Marshal(targets)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(data))}, nil
+			case "/v1/features-catalog":
+				return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+			default:
+				t.Fatalf("unexpected discovery route: %s", request.URL.Path)
+				return nil, nil
+			}
+		})
+		session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
+		list, notice, err := session.ViewTargetsWithNotice(t.Context(), "containers")
+		if available {
+			want := contract.FeatureTarget{Node: "worker", Fingerprint: fingerprint}
+			if err != nil || len(list) != 1 || list[0].Target != want || notice == "" {
+				t.Fatalf("monitoring-only discovery got %+v, notice %q, error %v", list, notice, err)
+			}
+		} else if err == nil || len(list) != 0 || notice != "" {
+			t.Fatalf("discovery without a monitoring target got %+v, notice %q, error %v", list, notice, err)
+		}
+	}
+}

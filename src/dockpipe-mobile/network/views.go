@@ -75,15 +75,23 @@ type MobileViewTarget struct {
 }
 
 func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileViewTarget, error) {
+	targets, _, err := session.ViewTargetsWithNotice(ctx, view)
+	return targets, err
+}
+
+// ViewTargetsWithNotice reports when monitoring-only targets are available but
+// optional feature discovery could not load detailed inventory and controls.
+func (session *Session) ViewTargetsWithNotice(ctx context.Context, view string) ([]MobileViewTarget, string, error) {
 	if session.expired() {
-		return nil, ErrSessionExpired
+		return nil, "", ErrSessionExpired
 	}
 
 	targets := make(map[string]MobileViewTarget)
+	var notice string
 	if view == "system" || view == "containers" {
 		var nodes []contract.NodeStatus
 		if err := session.client.Call(ctx, "/v1/nodes", struct{}{}, &nodes); err != nil {
-			return nil, viewError(err)
+			return nil, "", viewError(err)
 		}
 		for _, node := range nodes {
 			if node.Status != "paired" || node.Access == nil || !contract.ValidID(node.Node) || !secret(node.Fingerprint) {
@@ -100,8 +108,15 @@ func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileV
 	switch view {
 	case "files", "git", "containers", "terminal":
 		catalogs, err := session.client.FeatureCatalog(ctx)
+		if session.expired() {
+			return nil, "", ErrSessionExpired
+		}
 		if err != nil {
-			return nil, viewError(err)
+			if view != "containers" || len(targets) == 0 || ctx.Err() != nil {
+				return nil, "", viewError(err)
+			}
+			notice = "Showing published container monitoring. Detailed inventory and controls are unavailable."
+			break
 		}
 		for _, catalog := range catalogs {
 			entry := MobileViewTarget{
@@ -120,7 +135,7 @@ func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileV
 		}
 	case "system":
 	default:
-		return nil, errors.New("unsupported mobile view")
+		return nil, "", errors.New("unsupported mobile view")
 	}
 
 	result := make([]MobileViewTarget, 0, len(targets))
@@ -129,10 +144,14 @@ func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileV
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Target.Node < result[j].Target.Node })
 
-	return result, nil
+	return result, notice, nil
 }
 
 func (session *Session) LoadView(ctx context.Context, request MobileViewRequest) (MobileView, error) {
+	if request.View == "git-github-cancel" {
+		session.clearGitHubReviewConnection(false)
+		return MobileView{}, nil
+	}
 	if session.expired() {
 		return MobileView{}, ErrSessionExpired
 	}
@@ -145,9 +164,6 @@ func (session *Session) LoadView(ctx context.Context, request MobileViewRequest)
 		return session.startGitHubReviewSignIn(ctx, request.ProviderClientID)
 	case "git-github-complete":
 		return session.finishGitHubReviewSignIn(ctx)
-	case "git-github-cancel":
-		session.clearGitHubReviewConnection(false)
-		return MobileView{}, nil
 	case "system", "containers":
 		return session.loadMonitoringView(ctx, request)
 	case "container-detail":

@@ -105,8 +105,11 @@ Item {
             while (queuedRemoteInput.length > 0) {
                 const next = queuedRemoteInput[0]
                 queuedRemoteInput = queuedRemoteInput.slice(1)
-                if (next.frame !== null && next.frame !== frameRevision)
+                if (next.frame !== null && next.frame !== frameRevision) {
+                    if (next.command.kind === "tap")
+                        message = qsTr("The browser view changed before the tap was sent. Tap again on the current page.")
                     continue
+                }
 
                 dispatchCommand(next.command)
                 return
@@ -332,6 +335,8 @@ Item {
                         resizeTimer.restart()
                     }
                     if (result.render.address && result.render.address !== page.currentAddress) {
+                        if (page.queuedRemoteInput.some(entry => entry.command.kind === "tap"))
+                            page.message = qsTr("The browser view changed before the tap was sent. Tap again on the current page.")
                         page.queuedRemoteInput = []
                         page.focusedEditor = ""
                         browserPane.hideEditor()

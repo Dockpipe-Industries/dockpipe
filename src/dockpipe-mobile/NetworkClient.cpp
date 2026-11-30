@@ -47,14 +47,7 @@ QJsonObject finishEnrollment(QJsonObject result, const QString &origin, const QS
     const QString signOutError = result.value(QStringLiteral("message")).toString();
     if (!signOutError.isEmpty()) {
         message += QLatin1Char(' ') + signOutError;
-        QSettings settings;
-        auto origins = settings.value(revocationWarningsKey).toStringList();
-        if (!origins.contains(origin))
-            origins.append(origin);
-        settings.setValue(revocationWarningsKey, origins);
-        settings.sync();
-        if (settings.status() != QSettings::NoError)
-            message += QLatin1Char(' ') + NetworkClient::tr("Could not save the revocation warning on this device.");
+        result.insert(QStringLiteral("unconfirmedRevocationOrigin"), origin);
     }
 
     result.insert(QStringLiteral("message"), message);
@@ -78,6 +71,17 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
         m_hostApprovalTestAvailable = view.value("hostApprovalTest").toBool();
         m_hostApprovalPlatform = view.value("hostApprovalPlatform").toString();
         m_message = view.value("message").toString();
+        const auto unconfirmedOrigin = view.value(QStringLiteral("unconfirmedRevocationOrigin")).toString();
+        if (!unconfirmedOrigin.isEmpty()) {
+            QSettings settings;
+            auto origins = settings.value(revocationWarningsKey).toStringList();
+            if (!origins.contains(unconfirmedOrigin))
+                origins.append(unconfirmedOrigin);
+            settings.setValue(revocationWarningsKey, origins);
+            settings.sync();
+            if (settings.status() != QSettings::NoError)
+                m_message += QLatin1Char(' ') + tr("Could not save the revocation warning on this device.");
+        }
         m_devicePairing = view.value("devicePairing").toObject().toVariantMap();
         loadNetworkLists();
 
@@ -140,14 +144,10 @@ void NetworkClient::loadNetworkLists()
 
     error.clear();
     auto pending = SavedNetworkStore::networks(error, SavedNetworkStore::Record::PendingDevice);
-    if (error.isEmpty()) {
-        for (const auto &origin : m_savedNetworks)
-            pending.removeAll(origin);
-
+    if (error.isEmpty())
         m_pendingNetworks = pending;
-    } else if (m_message.isEmpty()) {
+    else if (m_message.isEmpty())
         m_message = error;
-    }
 }
 
 void NetworkClient::start(std::function<QJsonObject()> operation)
@@ -199,6 +199,11 @@ void NetworkClient::connectPairingLink(const QString &link)
     const QString origin = QUrlQuery(QUrl(link)).queryItemValue(QStringLiteral("origin"), QUrl::FullyDecoded);
     if (remember && m_savedNetworks.contains(origin)) {
         m_message = tr("This network is already saved. Unlock it from the list.");
+        emit changed();
+        return;
+    }
+    if (remember && m_pendingNetworks.contains(origin)) {
+        m_message = tr("This network has pending setup. Review or remove it before pairing again.");
         emit changed();
         return;
     }
@@ -325,6 +330,13 @@ void NetworkClient::usePendingDevice(const QString &origin, bool activate)
     if (m_busy || m_signedIn || m_scanningPairingCode || !m_pendingNetworks.contains(origin))
         return;
 
+    if (m_savedNetworks.contains(origin)) {
+        m_devicePairing.clear();
+        m_message = tr("This network is already saved. Remove the unfinished pairing from Pending networks.");
+        emit changed();
+        return;
+    }
+
     m_devicePairing.clear();
     start([origin, activate]() {
         QString error;
@@ -414,12 +426,18 @@ void NetworkClient::signOut()
     if (!m_signedIn || m_busy)
         return;
 
+    const QString origin = m_networkOrigin;
     clearApprovalTest();
     m_signedIn = false;
     m_networkOrigin.clear();
     m_hostApprovalTestAvailable = false;
     m_hostApprovalPlatform.clear();
-    start([] { return readResult(DockpipeMobileSignOut()); });
+    start([origin] {
+        auto view = readResult(DockpipeMobileSignOut());
+        if (!view.value(QStringLiteral("message")).toString().isEmpty())
+            view.insert(QStringLiteral("unconfirmedRevocationOrigin"), origin);
+        return view;
+    });
 }
 
 bool NetworkClient::faceIdApprovalTestAvailable() const

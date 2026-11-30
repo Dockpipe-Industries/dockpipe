@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -37,6 +39,26 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer worker.browser.close()
+
+	ungrantedRoot := filepath.Join(scratch, "other-workspace")
+	if err := os.Mkdir(ungrantedRoot, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ungrantedRoot, "secret.txt"), []byte("off-grant preview fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	permissions, err := remote.LoadFeaturePermissions(worker.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	permissions.Roots = append(permissions.Roots, remote.FeatureRootPermission{
+		FeatureRoot: contract.FeatureRoot{ID: "other-workspace", Name: "Other workspace", FilesRead: true},
+		Path:        ungrantedRoot,
+	})
+	if err := remote.SaveFeaturePermissions(worker.state, permissions); err != nil {
+		t.Fatal(err)
+	}
+
 	broker, invitation, err := createFixture(scratch, server.URL, worker)
 	if err != nil {
 		t.Fatal(err)
@@ -46,7 +68,26 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux.Handle("/", handler)
+	var lastReadAdmission atomic.Int32
+	var oldSession atomic.Pointer[string]
+	var oldSessionChallenge atomic.Int32
+	mux.HandleFunc("/", func(writer http.ResponseWriter, request *http.Request) {
+		switch request.URL.Path {
+		case remote.ScopedSignOutPath:
+			token := request.Header.Get("Authorization")
+			oldSession.Store(&token)
+		case "/v1/machine-challenge":
+			if token := oldSession.Load(); token != nil && *token == request.Header.Get("Authorization") {
+				handler.ServeHTTP(previewStatusWriter{ResponseWriter: writer, status: &oldSessionChallenge}, request)
+				return
+			}
+		case "/v1/features-read-submit":
+			handler.ServeHTTP(previewStatusWriter{ResponseWriter: writer, status: &lastReadAdmission}, request)
+			return
+		}
+
+		handler.ServeHTTP(writer, request)
+	})
 	if err := worker.start(ctx, server.URL, invitation.BrokerKey, server.Certificate()); err != nil {
 		t.Fatal(err)
 	}
@@ -95,9 +136,9 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 	if err != nil || !strings.Contains(view.Text, "isolated Dockpipe test worker") {
 		t.Fatalf("file preview: %+v, %v", view, err)
 	}
-	request.Root = "other-workspace"
-	if _, err := session.LoadView(ctx, request); err == nil {
-		t.Fatal("broker admitted a file read outside the granted workspace")
+	request.Root, request.Path = "other-workspace", "secret.txt"
+	if _, err := session.LoadView(ctx, request); err == nil || lastReadAdmission.Load() != http.StatusConflict {
+		t.Fatalf("expected the broker to deny the worker-readable root, got HTTP %d and %v", lastReadAdmission.Load(), err)
 	}
 
 	git := targetFor("git")
@@ -106,11 +147,26 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 		t.Fatalf("git view: %+v, %v", view, err)
 	}
 
+	monitoring := time.NewTicker(100 * time.Millisecond)
+	defer monitoring.Stop()
 	for feature, expected := range map[string]string{"system": "Logical CPUs", "containers": "preview-web"} {
 		target := targetFor(feature)
-		result, err := session.LoadView(ctx, network.MobileViewRequest{View: feature, Target: target.Target})
-		if err != nil {
-			t.Fatal(err)
+		request := network.MobileViewRequest{View: feature, Target: target.Target}
+		var result network.MobileView
+		for {
+			result, err = session.LoadView(ctx, request)
+			if err == nil {
+				break
+			}
+			if err.Error() != "the selected machine has no current monitoring snapshot" {
+				t.Fatal(err)
+			}
+
+			select {
+			case <-ctx.Done():
+				t.Fatalf("no monitoring sample for %s: %v", feature, ctx.Err())
+			case <-monitoring.C:
+			}
 		}
 		found := false
 		for _, row := range result.Rows {
@@ -132,14 +188,21 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 
 	staleTarget := apps[0].Target
 	staleTarget.Generation = strings.Repeat("a", 64)
-	if _, err := session.LaunchApp(ctx, staleTarget, apps[0].Profile); err == nil {
-		t.Fatal("app launch accepted a stale worker generation")
+	if stale, err := session.LaunchApp(ctx, staleTarget, apps[0].Profile); stale.ID != "" ||
+		err == nil || err.Error() != "this app or machine changed. Refresh Apps and try again" {
+		t.Fatalf("expected the stale app to be rejected before submission, got %+v and %v", stale, err)
 	}
 
 	run, err := session.LaunchApp(ctx, apps[0].Target, apps[0].Profile)
 	if err != nil || run.ID == "" || run.Machine != previewWorkerName {
 		t.Fatalf("app launch: %+v, %v", run, err)
 	}
+	recovered, err := session.RetryAppLaunch(ctx, apps[0].Target, apps[0].Profile, run.ID)
+	if err != nil || recovered.ID != run.ID || recovered.Machine != run.Machine {
+		t.Fatalf("app launch retry did not recover the original run: got %+v, %v, original %+v", recovered, err, run)
+	}
+	run = recovered
+
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
 	for run.Status == "queued" || run.Status == "running" {
@@ -172,8 +235,9 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 		t.Fatalf("installed workflows: %+v, %v", workflows, err)
 	}
 	workflow := workflows[workflowIndex]
-	if _, err := session.RunInstalledWorkflow(ctx, staleTarget, workflow.Profile); err == nil {
-		t.Fatal("installed workflow accepted a stale worker generation")
+	if stale, err := session.RunInstalledWorkflow(ctx, staleTarget, workflow.Profile); stale.ID != "" ||
+		err == nil || err.Error() != "this workflow or machine changed. Refresh Workflows and try again" {
+		t.Fatalf("expected the stale workflow to be rejected before submission, got %+v and %v", stale, err)
 	}
 	run, err = session.RunInstalledWorkflow(ctx, workflow.Target, workflow.Profile)
 	if err != nil || run.ID == "" || run.Machine != previewWorkerName {
@@ -197,7 +261,47 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 	if err := session.SignOut(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := session.ViewTargets(ctx, "files"); err == nil {
-		t.Fatal("signed-out client retained remote access")
+	probe, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	if _, err := session.ViewTargets(probe, "files"); err == nil || oldSessionChallenge.Load() != http.StatusUnauthorized {
+		t.Fatalf("expected broker challenge rejection for the signed-out session, got HTTP %d and %v", oldSessionChallenge.Load(), err)
+	}
+}
+
+type previewStatusWriter struct {
+	http.ResponseWriter
+	status *atomic.Int32
+}
+
+func (writer previewStatusWriter) WriteHeader(status int) {
+	writer.status.Store(int32(status))
+	writer.ResponseWriter.WriteHeader(status)
+}
+
+func TestPreviewGitInitializationIgnoresRepositoryOverrides(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("the preview worker fixture requires Git")
+	}
+
+	root := t.TempDir()
+	repositoryOverride := filepath.Join(root, "outside-git")
+	objectsOverride := filepath.Join(root, "outside-objects")
+	t.Setenv("GIT_DIR", repositoryOverride)
+	t.Setenv("GIT_OBJECT_DIRECTORY", objectsOverride)
+
+	scratch := filepath.Join(root, "preview")
+	worker, err := createPreviewResources(scratch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer worker.browser.close()
+
+	if info, err := os.Stat(filepath.Join(scratch, "workspace", ".git", "objects")); err != nil || !info.IsDir() {
+		t.Fatalf("fixture Git object directory was not created: %v", err)
+	}
+	for _, outside := range []string{repositoryOverride, objectsOverride} {
+		if _, err := os.Stat(outside); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Git used an inherited path outside the preview: %q, %v", outside, err)
+		}
 	}
 }

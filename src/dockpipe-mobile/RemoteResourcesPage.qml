@@ -470,8 +470,11 @@ Item {
         updateCatalog()
     }
     onSignedInChanged: {
-        if (!signedIn)
+        if (!signedIn) {
+            afterDiscard = null
+            discardChanges.close()
             workspaceContext = null
+        }
     }
     Component.onCompleted: {
         initialized = true
@@ -754,7 +757,7 @@ Item {
         interval: 5000
         repeat: true
         running: page.active && page.section === "system" && page.canLoad
-                 && Qt.application.state === Qt.ApplicationActive && page.message.length === 0
+                 && Qt.application.state === Qt.ApplicationActive
         onTriggered: page.refresh()
     }
 
@@ -775,6 +778,8 @@ Item {
                     page.restoreWorkspaceContext()
                     if (page.machines.length === 0 && page.message.length === 0)
                         page.message = qsTr("No available machines grant access to this view.")
+                    else if (result.notice)
+                        page.message = result.notice
                 }
             } else {
                 if (page.section === "system")

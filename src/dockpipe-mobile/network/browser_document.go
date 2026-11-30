@@ -36,10 +36,25 @@ func parseMobileBrowserPage(location *url.URL, contentType string, body []byte) 
 	}
 
 	var output strings.Builder
-	var visit func(*html.Node)
-	visit = func(node *html.Node) {
+	var paragraphs []string
+	flush := func(preformatted bool) {
+		text := output.String()
+		if !preformatted {
+			words := strings.FieldsFunc(text, func(character rune) bool {
+				return strings.ContainsRune(" \t\r\n\f", character)
+			})
+			text = strings.Join(words, " ")
+		}
+		if text != "" {
+			paragraphs = append(paragraphs, text)
+		}
+		output.Reset()
+	}
+
+	var visit func(*html.Node, bool)
+	visit = func(node *html.Node, preformatted bool) {
 		if node.Type == html.TextNode {
-			output.WriteString(strings.ReplaceAll(node.Data, "\n", " "))
+			output.WriteString(node.Data)
 			return
 		}
 		if node.Type == html.ElementNode {
@@ -55,6 +70,19 @@ func parseMobileBrowserPage(location *url.URL, contentType string, body []byte) 
 					}
 				}
 				return
+			case "br":
+				if preformatted {
+					output.WriteByte('\n')
+				} else {
+					flush(false)
+				}
+				return
+			case "pre":
+				if !preformatted {
+					flush(false)
+					defer flush(true)
+					preformatted = true
+				}
 			case "a":
 				if len(page.Links) < maxMobileBrowserLinks {
 					if link, ok := mobileBrowserDocumentLink(location, node); ok {
@@ -64,27 +92,21 @@ func parseMobileBrowserPage(location *url.URL, contentType string, body []byte) 
 			}
 		}
 
-		block := node.Type == html.ElementNode && mobileBrowserBlock(node.Data)
+		block := !preformatted && node.Type == html.ElementNode && mobileBrowserBlock(node.Data)
 		if block {
-			output.WriteByte('\n')
+			flush(false)
 		}
 		for child := node.FirstChild; child != nil; child = child.NextSibling {
-			visit(child)
+			visit(child, preformatted)
 		}
-		if block && node.Data != "br" {
-			output.WriteByte('\n')
-		} else if node.Type == html.ElementNode && (node.Data == "td" || node.Data == "th") {
+		if block {
+			flush(false)
+		} else if !preformatted && node.Type == html.ElementNode && (node.Data == "td" || node.Data == "th") {
 			output.WriteByte(' ')
 		}
 	}
-	visit(document)
-
-	var paragraphs []string
-	for line := range strings.SplitSeq(output.String(), "\n") {
-		if paragraph := strings.Join(strings.Fields(line), " "); paragraph != "" {
-			paragraphs = append(paragraphs, paragraph)
-		}
-	}
+	visit(document, false)
+	flush(false)
 	page.Text = strings.Join(paragraphs, "\n\n")
 	return page, nil
 }
@@ -104,8 +126,8 @@ func hiddenMobileBrowserNode(node *html.Node) bool {
 
 func mobileBrowserBlock(tag string) bool {
 	switch tag {
-	case "article", "aside", "blockquote", "br", "div", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
-		"header", "hr", "li", "main", "nav", "p", "pre", "section", "tr":
+	case "article", "aside", "blockquote", "div", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
+		"header", "hr", "li", "main", "nav", "p", "section", "tr":
 		return true
 	default:
 		return false

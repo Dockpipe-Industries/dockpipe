@@ -50,6 +50,7 @@ Item {
             property real lastY
             property double lastScrollTime
             property int pressedFrame
+            property var pressedPoint: null
             property bool dragging
 
             function position(x, y) {
@@ -66,7 +67,7 @@ Item {
             }
 
             function scroll(y) {
-                const point = position(startX, startY)
+                const point = pressedPoint
                 if (!point || y === lastY)
                     return
 
@@ -81,6 +82,7 @@ Item {
                 pressedFrame = pane.frameRevision
                 startX = mouse.x
                 startY = mouse.y
+                pressedPoint = position(startX, startY)
                 lastY = mouse.y
                 lastScrollTime = 0
                 dragging = false
@@ -104,12 +106,11 @@ Item {
                     return
                 }
 
-                if (Math.abs(startX - mouse.x) < 10) {
-                    const point = position(startX, startY)
-                    if (point) {
-                        const tap = { kind: "tap", x: point.x, y: point.y }
-                        pageText.sendWithDraft(tap)
-                    }
+                const point = pressedPoint
+                pressedPoint = null
+                if (point && Math.abs(startX - mouse.x) < 10) {
+                    const tap = { kind: "tap", x: point.x, y: point.y }
+                    pageText.sendWithDraft(tap)
                 }
             }
 
