@@ -115,6 +115,10 @@ func (c *contextTerminalIO) Read(buffer []byte) (int, error) {
 func waitForTerminalInput(descriptor int) (bool, error) {
 	const interval = 100 * time.Millisecond
 
+	if descriptor < 0 || descriptor > math.MaxInt32 {
+		return false, errors.New("terminal file descriptor exceeds the native range")
+	}
+
 	if runtime.GOOS == "darwin" {
 		// Darwin poll reports POLLNVAL for an open /dev/tty descriptor.
 		if descriptor >= unix.FD_SETSIZE {
