@@ -6865,6 +6865,234 @@ Upstream: %3
     </message>
 </context>
 <context>
+    <name>HostedReview</name>
+    <message>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <source>Dockpipe · Review</source>
+        <translation>Dockpipe · المراجعة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Overview</source>
+        <translation>نظرة عامة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changes</source>
+        <translation>التغييرات</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review view</source>
+        <translation>عرض المراجعة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Description</source>
+        <translation>الوصف</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Activity</source>
+        <translation>النشاط</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Filter activity by author</source>
+        <translation>تصفية النشاط حسب المؤلف</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review details</source>
+        <translation>تفاصيل المراجعة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files</source>
+        <translation>الملفات</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changed files</source>
+        <translation>الملفات المعدّلة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>File diff</source>
+        <translation>فروق الملف</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Completed task</source>
+        <translation>مهمة مكتملة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Pending task</source>
+        <translation>مهمة معلّقة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Load embedded images</source>
+        <translation>تحميل الصور المضمّنة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown author</source>
+        <translation>مؤلف غير معروف</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bot</source>
+        <translation>روبوت</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open thread ↗</source>
+        <translation>فتح النقاش ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open review ↗</source>
+        <translation>فتح المراجعة ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review thread · %1</source>
+        <translation>نقاش المراجعة · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No text diff is available. Open the review on %1 to see the file.</source>
+        <translation>لا تتوفر فروق نصية. افتح المراجعة على %1 لعرض الملف.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Threads outside this diff</source>
+        <translation>نقاشات خارج هذه الفروق</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Original line %1 · %2</source>
+        <translation>السطر الأصلي %1 · %2</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No changed files were returned.</source>
+        <translation>لم تُرجع أي ملفات معدّلة.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review threads on other files</source>
+        <translation>نقاشات المراجعة في ملفات أخرى</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>File unavailable</source>
+        <translation>الملف غير متاح</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Merged</source>
+        <translation>مدموجة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Draft</source>
+        <translation>مسودة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open</source>
+        <translation>مفتوحة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Closed</source>
+        <translation>مغلقة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown</source>
+        <translation>غير معروف</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No description provided.</source>
+        <translation>لم يُقدَّم وصف.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All authors</source>
+        <translation>كل المؤلفين</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No activity to show.</source>
+        <translation>لا يوجد نشاط لعرضه.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>See remaining comments on %1 ↗</source>
+        <translation>عرض التعليقات المتبقية على %1 ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Requested reviewers</source>
+        <translation>المراجعون المطلوبون</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>None reported</source>
+        <translation>لم يُذكر أحد</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>the provider</source>
+        <translation>المزوّد</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The file changes could not be verified against this review revision. Review threads appear separately from the diff.</source>
+        <translation>تعذّر التحقق من مطابقة تغييرات الملفات لإصدار المراجعة هذا. تظهر النقاشات بشكل منفصل عن الفروق.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing part of the review. Open it on %1 for the full changes and activity.</source>
+        <translation>يُعرض جزء من المراجعة. افتحها على %1 لرؤية جميع التغييرات والنشاط.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review summaries</source>
+        <translation>ملخصات المراجعات</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approved</source>
+        <translation>تمت الموافقة</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changes requested</source>
+        <translation>طُلبت تغييرات</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Commented</source>
+        <translation>أُضيف تعليق</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dismissed</source>
+        <translation>أُلغيت</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review submitted</source>
+        <translation>أُرسلت المراجعة</translation>
+    </message>
+</context>
+<context>
     <name>LauncherLock</name>
     <message>
         <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
@@ -10315,7 +10543,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>حدّد مجلد مشروع محليًا بمسار مطلق.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10390,8 +10618,8 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+49"/>
+        <location line="+33"/>
+        <location line="+47"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>

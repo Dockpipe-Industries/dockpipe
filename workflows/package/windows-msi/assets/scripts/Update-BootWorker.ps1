@@ -136,7 +136,7 @@ function Resume-WorkerUpgrade {
         throw 'The saved upgrade belongs to a different artifact or worker registration. Inspect its outcome before retrying.'
     }
 
-    if ($Record.phase -eq 'prepared') {
+    if ($Record.phase -eq 'prepared' -or ($Record.phase -eq 'installer-busy' -and $Record.exitCode -eq 1618)) {
         $version = Get-MsiComparableVersion (Get-InstalledProductVersion $Installer $Record.previousProduct)
         if ($version -ne [version]$Record.previousVersion -or
             (Get-FileHash -LiteralPath $InstalledCli -Algorithm SHA256).Hash -ine $Record.previousHash) {
@@ -179,7 +179,7 @@ function Resume-WorkerUpgrade {
 }
 
 function Update-WorkerPackage {
-    param($Installer, $Upgrade, $Registration, [string]$PackagePath, [string]$InstalledCli, [ref]$OutcomeKnown, [string]$PackageHash)
+    param($Installer, $Upgrade, $Registration, [string]$PackagePath, [string]$InstalledCli, [ref]$InstallerExit, [string]$PackageHash)
 
     Assert-ServiceRegistration $Registration
     $service = Get-Service -Name $serviceName
@@ -219,12 +219,15 @@ function Update-WorkerPackage {
 
         $record.phase = 'installing'
         Save-WorkerUpgrade $record
-        $OutcomeKnown.Value = $false
-        $installExit = Install-UpgradeMsi $PackagePath
+        $InstallerExit.Value = $null
+        $InstallerExit.Value = Install-UpgradeMsi $PackagePath
+        $installExit = $InstallerExit.Value
         if ($installExit -eq 1618) {
-            throw 'Another Windows Installer transaction is in progress. Verify its outcome before starting Dockpipe Worker.'
+            $record.phase = 'installer-busy'
+            $record.exitCode = $installExit
+            Save-WorkerUpgrade $record
+            throw 'Another Windows Installer transaction is in progress. Finish it, then rerun this command to recover Dockpipe Worker.'
         }
-        $OutcomeKnown.Value = $true
 
         if ($installExit -notin @(0, 3010)) {
             $recovery = 'The service remains stopped with Manual startup.'
@@ -313,7 +316,7 @@ $ownsSetupLock = $false
 $stage = $null
 $packagePath = $null
 $installer = $null
-$outcomeKnown = $true
+$installerExit = 0
 $upgradeExit = 0
 try {
     try {
@@ -334,6 +337,9 @@ try {
     $pendingUpgrade = $null
     if (Test-Path -LiteralPath $setupRegistry) {
         $saved = Get-ItemProperty -LiteralPath $setupRegistry
+        if ($saved.PSObject.Properties.Name -contains 'PendingSetup') {
+            throw 'Dockpipe Worker registration is pending. Recover registration before running the updater.'
+        }
         if ($saved.PSObject.Properties.Name -contains 'PendingUpgrade') {
             $pendingUpgrade = $saved.PendingUpgrade | ConvertFrom-Json
             if (-not $pendingUpgrade) {
@@ -369,13 +375,13 @@ try {
 
     $upgrade = Get-MsiUpgrade -Installer $installer -PackagePath $packagePath
     $upgradeExit = Update-WorkerPackage -Installer $installer -Upgrade $upgrade -Registration $registration `
-        -PackagePath $packagePath -InstalledCli $cli.FullName -OutcomeKnown ([ref]$outcomeKnown) -PackageHash $stagedHash
+        -PackagePath $packagePath -InstalledCli $cli.FullName -InstallerExit ([ref]$installerExit) -PackageHash $stagedHash
 } finally {
     try {
         if ($installer) {
             $null = [Runtime.InteropServices.Marshal]::FinalReleaseComObject($installer)
         }
-        if ($stage -and $outcomeKnown -and $upgradeExit -ne 3010) {
+        if ($stage -and $null -ne $installerExit -and $installerExit -ne 3010) {
             if ($packagePath) {
                 [IO.File]::Delete($packagePath)
             }

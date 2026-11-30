@@ -17,6 +17,7 @@ type networkKeyChallenge struct {
 	enrollment string
 	membership contract.NetworkMembership
 	change     contract.NetworkUserChange
+	target     contract.NetworkUserBinding
 	oidcState  string
 }
 
@@ -134,7 +135,11 @@ func (b *Broker) networkUserOperator(path string, raw []byte, admission operator
 		if Decode(raw, &change) != nil || !allowedNetworkChange(change.Path, admission.scopedClient != "") {
 			return nil, errAccessDenied
 		}
-		return b.beginNetworkKeyChallenge(networkKeyChallenge{actor: admission, membership: membership, change: change})
+		target, err := networkChangeTarget(change)
+		if err != nil {
+			return nil, errAccessDenied
+		}
+		return b.beginNetworkKeyChallenge(networkKeyChallenge{actor: admission, membership: membership, change: change, target: target})
 	case contract.NetworkUserChangeFinishPath:
 		challenge, response, err := b.takeNetworkKeyChallenge(raw)
 		if err != nil || challenge.enrollment != "" || !sameOperatorSession(challenge.actor, admission) ||
@@ -155,11 +160,43 @@ func (b *Broker) networkUserOperator(path string, raw []byte, admission operator
 			b.revokeScopedConnections()
 			return nil, err
 		}
-		clear(b.networkKeyChallenges)
 		b.revokeScopedConnections()
 		return result, nil
 	default:
 		return nil, errAccessDenied
+	}
+}
+
+func networkChangeTarget(change contract.NetworkUserChange) (contract.NetworkUserBinding, error) {
+	var target contract.NetworkUserBinding
+	switch change.Path {
+	case contract.NetworkUserSetPath:
+		var membership contract.NetworkMembership
+		err := Decode(change.Request, &membership)
+		target.NetworkUserIdentity = membership.NetworkUserIdentity
+		return target, err
+	case contract.NetworkUserBindPath:
+		err := Decode(change.Request, &target)
+		return target, err
+	default:
+		err := Decode(change.Request, &target.NetworkUserIdentity)
+		return target, err
+	}
+}
+
+// Invalidate challenges that rely on changed membership or binding state,
+// including pending changes to that same user or client.
+func (b *Broker) invalidateNetworkKeyChallenges(user contract.NetworkUserIdentity, client string) {
+	for id, challenge := range b.networkKeyChallenges {
+		if client != "" {
+			if challenge.enrollment == client || challenge.actor.scopedClient == client || challenge.target.ClientKey == client {
+				delete(b.networkKeyChallenges, id)
+			}
+			continue
+		}
+		if challenge.membership.NetworkUserIdentity == user || challenge.target.NetworkUserIdentity == user {
+			delete(b.networkKeyChallenges, id)
+		}
 	}
 }
 
