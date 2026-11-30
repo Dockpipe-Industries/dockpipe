@@ -116,6 +116,9 @@ func (c *Client) Call(ctx context.Context, path string, input, output any) error
 			if string(body) == errAccessDenied.Error() {
 				return errAccessDenied
 			}
+			if path == "/v1/terminal-open" && string(body) == ErrTerminalEpochChanged.Error() {
+				return ErrTerminalEpochChanged
+			}
 			if c.Identity != nil && string(body) == ErrNamedSignInRequired.Error() {
 				return ErrNamedSignInRequired
 			}
