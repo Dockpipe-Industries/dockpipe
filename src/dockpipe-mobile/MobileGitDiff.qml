@@ -68,6 +68,55 @@ FocusScope {
         patch.positionViewAtIndex(hunks[index], ListView.Beginning)
     }
 
+    function decodeGitPath(field) {
+        if (!field.startsWith('"') || !field.endsWith('"'))
+            return field
+
+        const escapes = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, '\\': 92 }
+        const contents = field.slice(1, -1)
+        try {
+            return contents.replace(/(?:\\(?:[0-3][0-7]{2}|[abtnvfr"\\]))+/g, sequence => {
+                const bytes = sequence.replace(/\\([0-3][0-7]{2}|[abtnvfr"\\])/g, (_, escape) => {
+                    const value = escape.length === 3 ? parseInt(escape, 8) : escapes[escape]
+                    return "%" + value.toString(16).padStart(2, "0")
+                })
+                return decodeURIComponent(bytes)
+            })
+        } catch (error) {
+            // Git paths need not be UTF-8. Preserve the quoted display in that case.
+            return field
+        }
+    }
+
+    function headerPath(field) {
+        const name = decodeGitPath(field.split("\t")[0])
+        return name === "/dev/null" ? "" : name.replace(/^[ab]\//, "")
+    }
+
+    function gitHeaderPaths(header) {
+        const quoted = /^("(?:\\.|[^"\\])*") (.+)$/.exec(header)
+        if (quoted)
+            return [headerPath(quoted[1]), headerPath(quoted[2])]
+
+        // An unquoted filename may itself contain " b/". Git repeats the
+        // path on mode-only changes, which disambiguates the separator.
+        const middle = (header.length - 1) / 2
+        if (Number.isInteger(middle) && header[middle] === " "
+                && header.slice(0, 2) === "a/" && header.slice(middle + 1, middle + 3) === "b/"
+                && header.slice(2, middle) === header.slice(middle + 3)) {
+            const path = header.slice(2, middle)
+            return [path, path]
+        }
+
+        let separator = header.indexOf(' "b/')
+        if (separator < 0)
+            separator = header.indexOf(" b/")
+        if (separator < 0)
+            return ["", ""]
+
+        return [headerPath(header.slice(0, separator)), headerPath(header.slice(separator + 1))]
+    }
+
     function parsePatch(text, showFiles) {
         const rows = []
         let additions = 0
@@ -100,22 +149,28 @@ FocusScope {
             if (line.startsWith("diff --git ")) {
                 inHunk = false
                 if (showFiles) {
-                    fileHeading = { kind: "file", text: line.slice(11), before: "", after: "", mark: "",
-                                    before_path: "", after_path: "" }
+                    const paths = gitHeaderPaths(line.slice(11))
+                    fileHeading = { kind: "file", text: paths[1] || paths[0] || line.slice(11),
+                                    before: "", after: "", mark: "", before_path: paths[0], after_path: paths[1] }
                     rows.push(fileHeading)
                 }
                 continue
             }
-            if (!inHunk && fileHeading && (line.startsWith("+++ ") || line.startsWith("--- "))) {
-                const name = line.slice(4).trim()
-                if (name !== "/dev/null") {
-                    const path = name.replace(/^"?[ab]\//, "").replace(/"$/, "")
-                    if (line.startsWith("+++ "))
-                        fileHeading.after_path = path
-                    else
-                        fileHeading.before_path = path
-                    fileHeading.text = path
-                }
+            if (!inHunk && fileHeading) {
+                if (line.startsWith("+++ "))
+                    fileHeading.after_path = headerPath(line.slice(4))
+                else if (line.startsWith("--- "))
+                    fileHeading.before_path = headerPath(line.slice(4))
+                else if (line.startsWith("new file mode "))
+                    fileHeading.before_path = ""
+                else if (line.startsWith("deleted file mode "))
+                    fileHeading.after_path = ""
+                else if (line.startsWith("rename from ") || line.startsWith("copy from "))
+                    fileHeading.before_path = decodeGitPath(line.slice(line.indexOf(" from ") + 6))
+                else if (line.startsWith("rename to ") || line.startsWith("copy to "))
+                    fileHeading.after_path = decodeGitPath(line.slice(line.indexOf(" to ") + 4))
+
+                fileHeading.text = fileHeading.after_path || fileHeading.before_path || fileHeading.text
             }
             if (!inHunk || !line.length)
                 continue

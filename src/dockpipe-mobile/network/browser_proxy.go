@@ -40,6 +40,11 @@ func (session *Session) StartBrowserProxy(request context.Context, target contra
 		_ = listener.Close()
 		return nil, context.Canceled
 	}
+	if err := lifetime.Err(); err != nil {
+		cancel()
+		_ = listener.Close()
+		return nil, ErrSessionExpired
+	}
 	_, portText, err := net.SplitHostPort(listener.Addr().String())
 	if err != nil {
 		cancel()

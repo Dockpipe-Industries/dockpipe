@@ -118,7 +118,17 @@ UIViewController *presenter()
     _preview.videoGravity = AVLayerVideoGravityResizeAspectFill;
     _preview.frame = self.view.bounds;
     [self.view.layer insertSublayer:_preview atIndex:0];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(captureFailed:)
+                                                 name:AVCaptureSessionRuntimeErrorNotification object:session];
     dispatch_async(_captureQueue, ^{ [session startRunning]; });
+}
+
+- (void)captureFailed:(NSNotification *)notification
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (notification.object == self->_capture)
+            [self finish:QString() error:QString::fromNSString(localized("The camera stopped. Try scanning again or paste the pairing link."))];
+    });
 }
 
 - (void)viewDidLayoutSubviews
@@ -153,8 +163,10 @@ UIViewController *presenter()
 
     PairingScanResult completion = std::exchange(_completion, {});
     AVCaptureSession *session = _capture;
-    if (session)
+    if (session) {
+        [[NSNotificationCenter defaultCenter] removeObserver:self name:AVCaptureSessionRuntimeErrorNotification object:session];
         dispatch_async(_captureQueue, ^{ [session stopRunning]; });
+    }
 
     [self dismissViewControllerAnimated:YES completion:^{
         completion(payload, error);

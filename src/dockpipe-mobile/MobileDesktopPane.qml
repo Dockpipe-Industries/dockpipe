@@ -311,6 +311,7 @@ ColumnLayout {
             property point start
             property point previous
             property double lastMotion
+            property bool leftPress
             property bool dragging
             property bool handled
             property bool gestureScroll
@@ -344,6 +345,7 @@ ColumnLayout {
                     return
                 }
 
+                leftPress = mouse.button === Qt.LeftButton
                 start = Qt.point(mouse.x, mouse.y)
                 previous = start
                 lastMotion = 0
@@ -353,7 +355,7 @@ ColumnLayout {
             }
 
             onPositionChanged: mouse => {
-                if (!desktop.control || !pressed || handled || !desktop.containsFramePoint(start.x, start.y))
+                if (!desktop.control || !leftPress || !pressed || handled || !desktop.containsFramePoint(start.x, start.y))
                     return
 
                 const point = Qt.point(mouse.x, mouse.y)
@@ -387,6 +389,8 @@ ColumnLayout {
                     if (!gestureScroll)
                         desktop.buttonAt(mouse.x, mouse.y, false)
                 } else if (!gestureScroll && pane.fullScreen && mouse.button === Qt.LeftButton) {
+                    if (singleTap.running)
+                        desktop.clickAt(singleTap.position.x, singleTap.position.y, 0)
                     singleTap.position = Qt.point(mouse.x, mouse.y)
                     singleTap.restart()
                 } else if (!gestureScroll) {
@@ -551,19 +555,26 @@ ColumnLayout {
             maximumLength: 256
 
             function sendCommittedText() {
-                if (inputMethodComposing || text.length === 0)
-                    return
+                if (inputMethodComposing)
+                    return false
+                if (text.length === 0)
+                    return true
 
-                const value = text
+                if (!desktop.typeText(text)) {
+                    pane.inputMessage = qsTr("Could not send that text. Use short entries and a US keyboard layout.")
+                    return false
+                }
+
                 clear()
-                pane.inputMessage = desktop.typeText(value) ? "" : qsTr("Could not send that text. Use short entries and a US keyboard layout.")
+                pane.inputMessage = ""
+                return true
             }
 
             onTextEdited: Qt.callLater(sendCommittedText)
             onInputMethodComposingChanged: Qt.callLater(sendCommittedText)
             onAccepted: {
-                sendCommittedText()
-                desktop.pressKey(Qt.Key_Return, Qt.NoModifier)
+                if (sendCommittedText())
+                    desktop.pressKey(Qt.Key_Return, Qt.NoModifier)
             }
 
             Keys.onPressed: event => {

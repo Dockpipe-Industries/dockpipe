@@ -120,18 +120,34 @@ func DockpipeMobileFreeEnrollment(value *C.char, size C.int) {
 //export DockpipeMobileRefresh
 func DockpipeMobileRefresh() *C.char {
 	connection.Lock()
-	defer connection.Unlock()
-
-	if connection.session == nil {
-		return result(nil, errors.New("sign in to refresh environments"))
+	session := connection.session
+	if session == nil {
+		response := result(nil, errors.New("sign in to refresh environments"))
+		connection.Unlock()
+		return response
 	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	environments, err := connection.session.Environments(ctx)
-	if errors.Is(err, network.ErrSessionExpired) {
+
+	environments, err := session.Environments(ctx)
+	expired := errors.Is(err, network.ErrSessionExpired)
+	if expired {
 		connection.session = nil
 	}
-	return result(environments, err)
+	response := result(environments, err)
+	connection.Unlock()
+
+	if expired {
+		abandonMobileSession(session)
+	}
+	return response
+}
+
+func abandonMobileSession(session *network.Session) {
+	abandonMobileBrowser(session)
+	abandonMobileDesktop(session)
+	abandonMobileTerminal(session)
 }
 
 //export DockpipeMobileSignOut
@@ -143,9 +159,7 @@ func DockpipeMobileSignOut() *C.char {
 
 	var err error
 	if session != nil {
-		abandonMobileBrowser(session)
-		abandonMobileDesktop(session)
-		abandonMobileTerminal(session)
+		abandonMobileSession(session)
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
 		err = session.SignOut(ctx)

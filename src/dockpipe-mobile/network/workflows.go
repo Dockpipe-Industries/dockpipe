@@ -88,12 +88,12 @@ func (session *Session) RunInstalledWorkflow(ctx context.Context, target contrac
 }
 
 func (session *Session) CancelWorkflowRun(ctx context.Context, id, machine string) (RunDetails, error) {
-	status, err := session.RunStatus(ctx, id, machine)
+	current, err := session.lookupRun(ctx, id, machine)
 	if err != nil {
 		return RunDetails{}, err
 	}
-	if status.Status != "queued" && status.Status != "running" || status.CancelRequested {
-		return status, nil
+	if current.Status != "queued" && current.Status != "running" || current.CancelRequested {
+		return runDetails(current), nil
 	}
 
 	var job contract.Job

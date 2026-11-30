@@ -289,7 +289,7 @@ NSArray<NSString *> *browserStateKeys()
     QUrl address(input, QUrl::StrictMode);
     NSURL *target = address.isValid() ? [NSURL URLWithString:address.toString(QUrl::FullyEncoded).toNSString()] : nil;
     if (input.toUtf8().size() > 2048 || !isWebAddress(target)) {
-        [self showMessage:localized("Enter an HTTP or HTTPS address without a username or password.")];
+        [self showMessage:localized("Enter an HTTPS address with a DNS hostname and no username or password.")];
         return NO;
     }
 

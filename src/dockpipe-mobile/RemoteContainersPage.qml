@@ -25,6 +25,7 @@ Item {
     property string controlError
     property bool needsRefresh: false
     property bool needsDetail: false
+    property bool snapshotPending: false
     property bool leaveAfterShell: false
 
     readonly property bool showingDetail: selected !== null
@@ -98,6 +99,7 @@ Item {
         if (locked)
             return
 
+        snapshotPending = false
         snapshot.reset()
         catalog.reset()
         closeDetail()
@@ -127,9 +129,16 @@ Item {
     }
 
     function loadSnapshot() {
-        if (!machine || snapshot.busy)
+        if (!active || !machine)
             return
 
+        if (snapshot.busy) {
+            snapshotPending = true
+            snapshot.reset()
+            return
+        }
+
+        snapshotPending = false
         snapshot.request({ view: "containers", target: machine.target })
     }
 
@@ -246,6 +255,10 @@ Item {
 
     ResourceViewClient {
         id: snapshot
+        onChanged: {
+            if (!busy && page.snapshotPending)
+                Qt.callLater(page.loadSnapshot)
+        }
         onCompleted: {
             if (!page.active || !page.machine)
                 return

@@ -22,10 +22,12 @@ var mobileTerminal struct {
 	sync.Mutex
 	session *network.Session
 	handle  *network.MobileTerminal
+	owner   string
 }
 
 type terminalIntent struct {
 	Action     string                 `json:"action"`
+	Owner      string                 `json:"owner"`
 	Target     contract.FeatureTarget `json:"target"`
 	Root       string                 `json:"root"`
 	Epoch      string                 `json:"epoch"`
@@ -63,12 +65,21 @@ func DockpipeMobileTerminal(data *C.char, size C.int) *C.char {
 }
 
 func terminalOperation(ctx context.Context, request terminalIntent) terminalResult {
+	if !contract.ValidID(request.Owner) {
+		return terminalResult{Message: "invalid terminal owner"}
+	}
+
 	mobileTerminal.Lock()
 	defer mobileTerminal.Unlock()
 
 	connection.Lock()
 	session := connection.session
 	connection.Unlock()
+
+	if request.Action != "open" &&
+		(mobileTerminal.handle == nil || mobileTerminal.session != session || mobileTerminal.owner != request.Owner) {
+		return terminalResult{State: "closed"}
+	}
 
 	var view contract.TerminalView
 	var err error
@@ -93,11 +104,9 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 				err = errors.New("select a workspace or an exact container for the terminal")
 			}
 			if err == nil {
-				mobileTerminal.handle, mobileTerminal.session = handle, session
+				mobileTerminal.handle, mobileTerminal.session, mobileTerminal.owner = handle, session, request.Owner
 			}
 		}
-	case mobileTerminal.handle == nil || mobileTerminal.session != session:
-		err = errors.New("open a terminal before using it")
 	default:
 		switch request.Action {
 		case "poll":
@@ -138,7 +147,7 @@ func closeMobileTerminal(ctx context.Context) (contract.TerminalView, error) {
 	}
 	view, err := mobileTerminal.handle.Close(ctx)
 	if err == nil {
-		mobileTerminal.handle, mobileTerminal.session = nil, nil
+		mobileTerminal.handle, mobileTerminal.session, mobileTerminal.owner = nil, nil, ""
 	}
 	return view, err
 }
@@ -152,6 +161,6 @@ func abandonMobileTerminal(session *network.Session) {
 		_, _ = closeMobileTerminal(ctx)
 		// Sign-out also revokes the broker's admission even if the final close
 		// acknowledgement was lost. No heartbeats survive this transition.
-		mobileTerminal.handle, mobileTerminal.session = nil, nil
+		mobileTerminal.handle, mobileTerminal.session, mobileTerminal.owner = nil, nil, ""
 	}
 }

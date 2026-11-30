@@ -44,6 +44,8 @@ Item {
     property bool fileBOM: false
     property bool fileCRLF: false
     property bool fileMixedEOL: false
+    property bool fileRepresentable: false
+    property int contextGeneration: 0
     property var afterDiscard: null
     property string fileError
     property bool fileRequestPending: false
@@ -68,9 +70,9 @@ Item {
     readonly property bool readingDiff: diffPath.length > 0 || diffCommit !== null
     readonly property bool splitEditor: readingFile && width >= 780
     readonly property string fileName: filePath.split("/").pop() || ""
-    readonly property bool canEditFile: readingFile && fileRevision.length > 0 && !fileMixedEOL
+    readonly property bool canEditFile: readingFile && fileRevision.length > 0 && !fileMixedEOL && fileRepresentable
         && selectedRoot !== null && selectedRoot.files_write
-    readonly property bool fileDirty: canEditFile && fileEditor.text !== savedFileText
+    readonly property bool fileDirty: canEditFile && codeDocument.sourceText !== savedFileText
     readonly property bool savingFile: fileSaver.busy
     readonly property bool savingGit: gitWriter.busy
     readonly property bool canFilterFiles: section === "files" && canLoad && !readingFile
@@ -97,6 +99,10 @@ Item {
         if (!initialized)
             return
 
+        ++contextGeneration
+        afterDiscard = null
+        discardChanges.close()
+        hostedReviewDialog.close()
         systemMetrics.reset()
         resetGitHistory()
         machineIndex = -1
@@ -191,7 +197,15 @@ Item {
             return
 
         if (fileDirty) {
-            afterDiscard = afterClose || null
+            const generation = contextGeneration
+            afterDiscard = () => {
+                if (!active || !signedIn || contextGeneration !== generation)
+                    return
+
+                closeFile()
+                if (afterClose)
+                    afterClose()
+            }
             discardChanges.open()
             return
         }
@@ -212,7 +226,7 @@ Item {
             root: selectedRoot.id,
             path: filePath,
             revision: fileRevision,
-            text: fileEditor.text,
+            text: codeDocument.sourceText,
             bom: fileBOM,
             crlf: fileCRLF
         })
@@ -222,10 +236,19 @@ Item {
         if (!canSwitchWorkspace)
             return
 
-        machineIndex = machinePosition
-        rootIndex = rootPosition
         workspacePicker.close()
-        selectRoot()
+        if (machineIndex === machinePosition && rootIndex === rootPosition)
+            return
+
+        const switchWorkspace = () => {
+            machineIndex = machinePosition
+            rootIndex = rootPosition
+            selectRoot()
+        }
+        if (readingFile)
+            leaveFile(switchWorkspace)
+        else
+            switchWorkspace()
     }
 
     function refresh() {
@@ -470,6 +493,7 @@ Item {
 
             page.savedFileText = (result.text || "").replace(/\r\n?/g, "\n")
             fileEditor.text = page.savedFileText
+            page.fileRepresentable = codeDocument.sourceText === page.savedFileText
             page.fileBOM = Boolean(result.bom)
             page.fileCRLF = Boolean(result.crlf)
             page.fileMixedEOL = Boolean(result.mixed_eol)
@@ -489,7 +513,7 @@ Item {
             if (page.fileError.length > 0)
                 return
 
-            page.savedFileText = fileEditor.text
+            page.savedFileText = codeDocument.sourceText
             page.fileSaved = true
             page.fileRevision = result.revision || ""
         }
@@ -500,16 +524,20 @@ Item {
     ResourceViewClient {
         id: hostedReviewReader
         onCompleted: {
-            if (!hostedReviewDialog.opened)
+            if (!hostedReviewDialog.acceptingReplies)
                 return
 
-            if (result.message) {
+            if (result.provider_reconnect) {
+                hostedReviewDialog.authorizationCode = ""
+                hostedReviewDialog.connected = false
+                hostedReviewDialog.message = qsTr("Reconnect GitHub to open this review.")
+            } else if (result.message) {
                 hostedReviewDialog.authorizationCode = ""
                 hostedReviewDialog.message = result.message
             } else if (result.provider_code) {
                 hostedReviewDialog.authorizationCode = result.provider_code
-                hostedReviewReader.request({ view: "git-github-complete", target: hostedReviewDialog.target, root: hostedReviewDialog.root })
-            } else if (result.provider_connected && !result.hosted_repositories && !result.hosted_review) {
+                hostedReviewDialog.request({ view: "git-github-complete", target: hostedReviewDialog.target, root: hostedReviewDialog.root })
+            } else if (hostedReviewDialog.operation === "git-github-complete" && result.provider_connected) {
                 hostedReviewDialog.authorizationCode = ""
                 hostedReviewDialog.connected = true
                 hostedReviewDialog.message = qsTr("GitHub connected.")
@@ -541,7 +569,16 @@ Item {
         property string authorizationCode
         property bool connected: false
 
-        onClosed: {
+        property string operation
+        function request(intent) {
+            operation = intent.view
+            hostedReviewReader.request(intent)
+        }
+
+        property bool acceptingReplies: false
+        onAboutToShow: acceptingReplies = true
+        onAboutToHide: {
+            acceptingReplies = false
             hostedReviewReader.reset()
             hostedReviewCancellation.request({ view: "git-github-cancel", target: hostedReviewDialog.target, root: hostedReviewDialog.root })
             authorizationCode = ""
@@ -564,7 +601,9 @@ Item {
                 Layout.fillWidth: true
                 Layout.minimumHeight: page.theme.touchTarget
                 inputMethodHints: Qt.ImhDigitsOnly
-                validator: IntValidator { bottom: 1; top: 2147483647 }
+                maximumLength: 10
+                validator: RegularExpressionValidator { regularExpression: /[0-9]{1,10}/ }
+                readonly property int number: acceptableInput && Number(text) <= 2147483647 ? Number(text) : 0
                 placeholderText: qsTr("Pull request number")
                 Accessible.name: placeholderText
             }
@@ -587,7 +626,7 @@ Item {
                 enabled: githubClientID.text.trim().length >= 8 && !hostedReviewReader.busy
                 onClicked: {
                     hostedReviewDialog.message = ""
-                    hostedReviewReader.request({ view: "git-github-start", target: hostedReviewDialog.target,
+                    hostedReviewDialog.request({ view: "git-github-start", target: hostedReviewDialog.target,
                         root: hostedReviewDialog.root, provider_client_id: githubClientID.text.trim() })
                 }
             }
@@ -624,15 +663,15 @@ Item {
                     Layout.fillWidth: true
                     theme: page.theme
                     text: qsTr("Open pull request")
-                    enabled: reviewRepository.currentIndex >= 0 && reviewNumber.acceptableInput
+                    enabled: reviewRepository.currentIndex >= 0 && reviewNumber.number > 0
                         && !hostedReviewReader.busy
                     onClicked: {
                         const repository = hostedReviewDialog.repositories[reviewRepository.currentIndex]
                         if (!repository)
                             return
                         hostedReviewDialog.message = ""
-                        hostedReviewReader.request({ view: "git-hosted-review", target: hostedReviewDialog.target,
-                            root: hostedReviewDialog.root, path: repository.web_url, review_number: Number(reviewNumber.text) })
+                        hostedReviewDialog.request({ view: "git-hosted-review", target: hostedReviewDialog.target,
+                            root: hostedReviewDialog.root, path: repository.web_url, review_number: reviewNumber.number })
                     }
                 }
             }
@@ -650,7 +689,7 @@ Item {
         standardButtons: Dialog.Discard | Dialog.Cancel
         onDiscarded: {
             const next = page.afterDiscard
-            page.closeFile()
+            page.afterDiscard = null
             close()
             if (next)
                 next()
@@ -1199,7 +1238,7 @@ Item {
         DockpipeActionButton {
             Layout.alignment: Qt.AlignLeft
             visible: Qt.platform.os === "ios" && page.section === "git" && page.canLoad
-            enabled: !hostedReviewReader.busy
+            enabled: !hostedReviewReader.busy && !hostedReviewCancellation.busy
             theme: page.theme
             text: qsTr("Open pull request…")
             onClicked: {
@@ -1210,7 +1249,7 @@ Item {
                 hostedReviewDialog.target = page.selectedMachine.target
                 hostedReviewDialog.root = page.selectedRoot.id
                 hostedReviewDialog.open()
-                hostedReviewReader.request({ view: "git-hosted-review", target: hostedReviewDialog.target,
+                hostedReviewDialog.request({ view: "git-hosted-review", target: hostedReviewDialog.target,
                     root: hostedReviewDialog.root })
             }
         }

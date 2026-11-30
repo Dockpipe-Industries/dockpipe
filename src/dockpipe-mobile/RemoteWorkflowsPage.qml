@@ -15,6 +15,7 @@ Item {
     property var selected: null
     property var run: null
     property string action: ""
+    property var cancelIntent: null
     property string message: ""
     property int missedUpdates: 0
 
@@ -44,13 +45,25 @@ Item {
     function refresh() {
         if (run !== null)
             request({ action: "status", id: run.id, machine: run.machine })
-        else if (selected === null)
+        else
             request({ action: history ? "history" : "catalog" })
     }
 
     function refreshManually() {
         missedUpdates = 0
         refresh()
+    }
+
+    function sendConfirmedCancel() {
+        if (!signedIn || !cancelIntent || transport.busy)
+            return
+
+        const intent = cancelIntent
+        cancelIntent = null
+        if (run && run.id === intent.id && run.machine === intent.machine && (!runPending || run.cancelRequested))
+            return
+
+        request(intent)
     }
 
     function showList(showHistory) {
@@ -69,6 +82,7 @@ Item {
 
     onSignedInChanged: {
         if (!signedIn) {
+            cancelIntent = null
             confirmCancel.close()
             choices = []
             runs = []
@@ -93,6 +107,14 @@ Item {
             switch (page.action) {
             case "catalog":
                 page.choices = reply.choices || []
+                if (page.selected && !page.run && !reply.message) {
+                    const previous = page.selected
+                    page.selected = page.choices.find(choice => choice.profile === previous.profile
+                        && choice.target.node === previous.target.node
+                        && choice.target.fingerprint === previous.target.fingerprint) || null
+                    if (!page.selected)
+                        page.message = qsTr("This workflow is no longer available.")
+                }
                 break
             case "history":
                 page.runs = reply.history || []
@@ -111,6 +133,7 @@ Item {
                 }
                 break
             }
+            page.sendConfirmedCancel()
         }
     }
 
@@ -346,9 +369,12 @@ Item {
         WorkflowButton {
             Layout.fillWidth: true
             visible: page.runPending && page.run.status !== "" && !page.run.cancelRequested
-            enabled: page.refreshAvailable
+            enabled: !page.cancelIntent && (!transport.busy || page.action === "status")
             text: qsTr("Cancel run…")
-            onClicked: confirmCancel.open()
+            onClicked: {
+                confirmCancel.intent = { action: "cancel", id: page.run.id, machine: page.run.machine }
+                confirmCancel.open()
+            }
         }
     }
 
@@ -360,10 +386,15 @@ Item {
         width: Math.min(360, parent.width - 2 * page.theme.gutter)
         title: qsTr("Cancel this workflow run?")
         standardButtons: Dialog.Yes | Dialog.No
+        property var intent: null
         onAccepted: {
-            if (page.runPending)
-                page.request({ action: "cancel", id: page.run.id, machine: page.run.machine })
+            if (page.signedIn && page.runPending && intent
+                    && intent.id === page.run.id && intent.machine === page.run.machine) {
+                page.cancelIntent = intent
+                page.sendConfirmedCancel()
+            }
         }
+        onClosed: intent = null
     }
 
     component WorkflowTab: DockpipeSectionTab {

@@ -111,6 +111,7 @@ func (session *Session) loadHostedReview(ctx context.Context, request MobileView
 		}
 		session.github.mu.Lock()
 		token := session.github.token
+		generation := session.github.generation
 		session.github.mu.Unlock()
 		var review hostedreview.Review
 		var err error
@@ -118,6 +119,15 @@ func (session *Session) loadHostedReview(ctx context.Context, request MobileView
 			review, err = hostedreview.ReadGitHub(ctx, repository, request.ReviewNumber)
 		} else {
 			review, err = hostedreview.ReadGitHubAuthenticated(ctx, repository, request.ReviewNumber, token)
+		}
+		if token != "" && errors.Is(err, hostedreview.ErrGitHubAuthentication) {
+			session.github.mu.Lock()
+			defer session.github.mu.Unlock()
+			if session.github.generation != generation || session.github.token != token {
+				return MobileView{}, errors.New("GitHub sign-in changed. Open the review again")
+			}
+			session.github.token = ""
+			return MobileView{ProviderReconnect: true}, nil
 		}
 		if err != nil {
 			return MobileView{}, err

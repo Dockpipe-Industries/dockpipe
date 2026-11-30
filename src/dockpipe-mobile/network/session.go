@@ -96,6 +96,7 @@ func Pair(ctx context.Context, pairingLink []byte) (*Session, []Environment, []b
 // Unlock requests a new scoped session using an enrollment read from the
 // platform credential store. It validates the broker and the current grants.
 func Unlock(ctx context.Context, origin string, enrollment []byte) (*Session, []Environment, error) {
+	origin = strings.TrimSpace(origin)
 	if origin == "" {
 		return nil, nil, errors.New("the saved network has no broker address")
 	}

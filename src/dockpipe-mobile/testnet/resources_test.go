@@ -101,7 +101,7 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 
 	git := targetFor("git")
 	view, err = session.LoadView(ctx, network.MobileViewRequest{View: "git", Target: git.Target, Root: "preview"})
-	if err != nil || len(view.Rows) == 0 || !strings.Contains(view.Text, "main") {
+	if err != nil || len(view.Rows) == 0 || view.Branch != "main" {
 		t.Fatalf("git view: %+v, %v", view, err)
 	}
 

@@ -19,6 +19,13 @@ ColumnLayout {
     property bool live: false
     property bool pendingInput: false
     property bool closePending: false
+    property int closeAttempts: 0
+    property string openedContext
+    property var requestedSize: null
+    property bool pollAfterResize: false
+    readonly property string context: foreground && target ? JSON.stringify([
+        target.node, target.fingerprint, target.generation, workspace, epoch, containerId, shell, restricted
+    ]) : ""
     property string state
     property string message
     property string output
@@ -58,22 +65,32 @@ ColumnLayout {
         }
     }
 
-    function openTerminal() {
-        if (!canOpen)
-            return
-
-        closePending = false
-        const size = dimensions()
-        columns = size.columns
-        rows = size.rows
-        state = ""
+    function clearContents() {
         message = ""
+        state = ""
         output = ""
+        queuedLine = ""
         followOutput = true
         commandHistory = []
         historyIndex = 0
         commandDraft = ""
         input.clear()
+        input.focus = false
+    }
+
+    function openTerminal() {
+        if (!canOpen)
+            return
+
+        clearContents()
+        openedContext = context
+        closePending = false
+        closeAttempts = 0
+        requestedSize = null
+        pollAfterResize = false
+        const size = dimensions()
+        columns = size.columns
+        rows = size.rows
         const intent = {
             action: "open", target: target, root: workspace, epoch: epoch,
             columns: columns, rows: rows
@@ -91,13 +108,19 @@ ColumnLayout {
         if (!locked)
             return
 
-        input.focus = false
-        queuedLine = ""
+        openedContext = ""
+        clearContents()
         closePending = true
-        if (!transport.busy && live) {
-            closePending = false
-            transport.requestTerminal({ action: "close" })
-        }
+        closeAttempts = 0
+        requestClose()
+    }
+
+    function requestClose() {
+        if (transport.busy || !live || !closePending)
+            return
+
+        ++closeAttempts
+        transport.requestTerminal({ action: "close" })
     }
 
     function sendInput(text) {
@@ -142,8 +165,8 @@ ColumnLayout {
         sendInput("\u0003")
     }
 
-    onForegroundChanged: {
-        if (!foreground)
+    onContextChanged: {
+        if (openedContext.length > 0 && openedContext !== context)
             closeTerminal()
     }
 
@@ -162,6 +185,33 @@ ColumnLayout {
         onCompleted: {
             const result = transport.result
             pane.live = Boolean(result.active)
+            if (pane.closePending || pane.openedContext !== pane.context || !pane.live) {
+                pane.clearContents()
+                pane.openedContext = ""
+                if (pane.live) {
+                    pane.closePending = true
+                    if (pane.closeAttempts === 0)
+                        pane.requestClose()
+                    else if (pane.closeAttempts < 3)
+                        closeRetry.restart()
+                    else
+                        pane.message = qsTr("Terminal closure is unconfirmed. Retry disconnect.")
+                } else {
+                    if (!pane.closePending && pane.foreground)
+                        pane.message = result.message || ""
+                    pane.closePending = false
+                }
+                return
+            }
+
+            if (pane.requestedSize !== null) {
+                if (!result.message) {
+                    pane.columns = pane.requestedSize.columns
+                    pane.rows = pane.requestedSize.rows
+                }
+                pane.requestedSize = null
+                pane.pollAfterResize = true
+            }
             pane.pendingInput = Boolean(result.waiting)
             if (result.state)
                 pane.state = result.state
@@ -176,14 +226,14 @@ ColumnLayout {
             else if (!pane.pendingInput)
                 pane.message = ""
 
-            if (pane.closePending) {
-                pane.closePending = false
-                if (pane.live)
-                    pane.closeTerminal()
-            } else {
-                pane.sendQueuedLine()
-            }
+            pane.sendQueuedLine()
         }
+    }
+
+    Timer {
+        id: closeRetry
+        interval: pane.closeAttempts * 1000
+        onTriggered: pane.requestClose()
     }
 
     Timer {
@@ -195,12 +245,12 @@ ColumnLayout {
                 return
 
             const size = pane.dimensions()
-            if (pane.state === "running" && !pane.pendingInput
+            if (!pane.pollAfterResize && pane.state === "running" && !pane.pendingInput
                     && (size.columns !== pane.columns || size.rows !== pane.rows)) {
-                pane.columns = size.columns
-                pane.rows = size.rows
-                transport.requestTerminal({ action: "resize", columns: pane.columns, rows: pane.rows })
+                pane.requestedSize = size
+                transport.requestTerminal({ action: "resize", columns: size.columns, rows: size.rows })
             } else {
+                pane.pollAfterResize = false
                 transport.requestTerminal({ action: "poll" })
             }
         }
@@ -280,7 +330,7 @@ ColumnLayout {
 
             objectName: "terminalActions"
             visible: pane.live || pane.output.length > 0
-            enabled: !pane.closePending
+            enabled: !pane.closePending || (!transport.busy && pane.closeAttempts >= 3)
             Layout.minimumHeight: pane.theme.touchTarget
             Layout.minimumWidth: pane.theme.touchTarget
             focusPolicy: Qt.NoFocus
@@ -324,7 +374,7 @@ ColumnLayout {
         MenuItem {
             implicitHeight: pane.theme.touchTarget
             text: qsTr("Disconnect")
-            enabled: pane.live && !pane.closePending
+            enabled: pane.live && (!pane.closePending || (!transport.busy && pane.closeAttempts >= 3))
             onTriggered: pane.closeTerminal()
         }
     }

@@ -1,4 +1,6 @@
 #include "ResourceViewClient.h"
+
+#include <QUuid>
 #include "dockpipe_mobile_transport.h"
 
 #include <QJsonDocument>
@@ -44,11 +46,17 @@ void ResourceViewClient::request(const QVariantMap &intent)
 
 void ResourceViewClient::requestTerminal(const QVariantMap &intent)
 {
-    if (!m_busy && intent.value(QStringLiteral("action")).toString() == QStringLiteral("open")) {
+    if (m_busy)
+        return;
+
+    if (intent.value(QStringLiteral("action")).toString() == QStringLiteral("open")) {
+        m_terminalOwner = QUuid::createUuid().toString(QUuid::WithoutBraces);
         m_terminalDecoder.resetState();
         m_escape = Escape::None;
     }
-    start(intent, DockpipeMobileTerminal);
+    auto ownedIntent = intent;
+    ownedIntent.insert(QStringLiteral("owner"), m_terminalOwner);
+    start(ownedIntent, DockpipeMobileTerminal);
 }
 
 void ResourceViewClient::requestApp(const QVariantMap &intent)

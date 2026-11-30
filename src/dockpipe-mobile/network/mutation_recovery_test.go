@@ -1,0 +1,78 @@
+package network
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
+)
+
+func TestMobileWorkflowCancellationDoesNotLoadLogs(t *testing.T) {
+	var paths []string
+	transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+		paths = append(paths, request.URL.Path)
+		job := contract.Job{
+			Submission: contract.Submission{ID: "run", Node: "worker"},
+			Status:     "running",
+		}
+		switch request.URL.Path {
+		case "/v1/job":
+		case "/v1/cancel":
+			job.CancelRequested = true
+		default:
+			t.Fatalf("unexpected workflow request: %s", request.URL.Path)
+		}
+
+		payload, err := json.Marshal(job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(payload))}, nil
+	})
+	session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
+	view, err := session.CancelWorkflowRun(context.Background(), "run", "worker")
+	if err != nil || !view.CancelRequested || strings.Join(paths, ",") != "/v1/job,/v1/cancel" {
+		t.Fatalf("cancel returned %+v, %v, calls %v", view, err, paths)
+	}
+}
+
+func TestMobileMutationAttemptsCancellationAfterLostSubmitReply(t *testing.T) {
+	target := contract.FeatureTarget{
+		Node: "worker", Fingerprint: remote.Hash("worker key"), Generation: remote.Hash("worker generation"),
+	}
+	var submitted contract.FeatureRequest
+	var cancelled bool
+	transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+		switch request.URL.Path {
+		case "/v1/features-write-submit":
+			if submitted.Action != "" || json.NewDecoder(request.Body).Decode(&submitted) != nil {
+				t.Fatal("invalid or duplicate submit")
+			}
+			return nil, errors.New("fixture lost the submit reply")
+		case "/v1/features-cancel":
+			var reference contract.FeatureReference
+			if json.NewDecoder(request.Body).Decode(&reference) != nil || reference != submitted.Reference() {
+				t.Fatal("cancellation did not address the original request")
+			}
+			cancelled = true
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{}"))}, nil
+		default:
+			t.Fatalf("unexpected operation request: %s", request.URL.Path)
+			return nil, errors.New("unexpected request")
+		}
+	})
+	session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
+	var response json.RawMessage
+	payload := map[string]string{"container": strings.Repeat("a", 64)}
+	err := session.executeFeature(context.Background(), target, "", "containers.restart", payload, &response)
+	if !cancelled || err == nil || !strings.Contains(err.Error(), "could not confirm") {
+		t.Fatalf("lost submit acknowledgement returned %v, cancellation attempted %t", err, cancelled)
+	}
+}

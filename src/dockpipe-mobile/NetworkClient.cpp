@@ -8,6 +8,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QPointer>
+#include <QSettings>
 #include <QUrl>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
@@ -28,6 +29,37 @@ QJsonObject readResult(char *result)
     DockpipeMobileFree(result);
     return document.object();
 }
+
+const QString revocationWarningsKey = QStringLiteral("pairing/unconfirmedRevocations");
+
+QJsonObject finishEnrollment(QJsonObject result, const QString &origin, const QString &saveError)
+{
+    if (saveError.isEmpty()) {
+        const QString cleanupError = SavedNetworkStore::remove(origin, SavedNetworkStore::Record::PendingDevice);
+        if (!cleanupError.isEmpty())
+            result.insert(QStringLiteral("message"), cleanupError);
+
+        return result;
+    }
+
+    result = readResult(DockpipeMobileSignOut());
+    QString message = saveError;
+    const QString signOutError = result.value(QStringLiteral("message")).toString();
+    if (!signOutError.isEmpty()) {
+        message += QLatin1Char(' ') + signOutError;
+        QSettings settings;
+        auto origins = settings.value(revocationWarningsKey).toStringList();
+        if (!origins.contains(origin))
+            origins.append(origin);
+        settings.setValue(revocationWarningsKey, origins);
+        settings.sync();
+        if (settings.status() != QSettings::NoError)
+            message += QLatin1Char(' ') + NetworkClient::tr("Could not save the revocation warning on this device.");
+    }
+
+    result.insert(QStringLiteral("message"), message);
+    return result;
+}
 }
 
 NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
@@ -36,8 +68,13 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
 
     connect(&m_operation, &QFutureWatcher<QJsonObject>::finished, this, [this] {
         const QJsonObject view = m_operation.result();
-        m_signedIn = view.value("signedIn").toBool();
-        m_networkOrigin = view.value("networkOrigin").toString();
+        const bool signedIn = view.value("signedIn").toBool();
+        const QString origin = view.value("networkOrigin").toString();
+        if (m_signedIn != signedIn || m_networkOrigin != origin)
+            clearApprovalTest();
+
+        m_signedIn = signedIn;
+        m_networkOrigin = origin;
         m_hostApprovalTestAvailable = view.value("hostApprovalTest").toBool();
         m_hostApprovalPlatform = view.value("hostApprovalPlatform").toString();
         m_message = view.value("message").toString();
@@ -71,14 +108,29 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
     }
 
     connect(&m_faceIdApprovalTest, &QFutureWatcher<QString>::finished, this, [this] {
-        m_faceIdApprovalTestMessage = m_faceIdApprovalTest.result();
+        if (m_testGeneration == m_sessionGeneration)
+            m_faceIdApprovalTestMessage = m_faceIdApprovalTest.result();
         m_faceIdApprovalTestBusy = false;
         emit faceIdApprovalTestChanged();
     });
 }
 
+void NetworkClient::acknowledgeRevocationWarning(const QString &origin)
+{
+    QSettings settings;
+    auto origins = settings.value(revocationWarningsKey).toStringList();
+    if (!origins.removeAll(origin))
+        return;
+
+    settings.setValue(revocationWarningsKey, origins);
+    settings.sync();
+    loadNetworkLists();
+    emit changed();
+}
+
 void NetworkClient::loadNetworkLists()
 {
+    m_revocationWarnings = QSettings().value(revocationWarningsKey).toStringList();
     QString error;
     const auto saved = SavedNetworkStore::networks(error);
     if (error.isEmpty())
@@ -173,10 +225,9 @@ void NetworkClient::connectPairingLink(const QString &link)
             const auto origin = result.value("networkOrigin").toString();
             const QString error = SavedNetworkStore::save(origin, enrollment, enrollmentSize);
             DockpipeMobileFreeEnrollment(enrollment, enrollmentSize);
-            if (!error.isEmpty()) {
-                result = readResult(DockpipeMobileSignOut());
-                result.insert(QStringLiteral("message"), error);
-            }
+            const QString saveError = error.isEmpty() ? QString{}
+                : tr("%1 Request a fresh pairing code and pair again.").arg(error);
+            result = finishEnrollment(result, origin, saveError);
         }
 
         return result;
@@ -212,6 +263,10 @@ void NetworkClient::removeSavedNetwork(const QString &origin)
         return;
 
     start([origin]() {
+        const auto error = SavedNetworkStore::remove(origin, SavedNetworkStore::Record::PendingDevice);
+        if (!error.isEmpty())
+            return QJsonObject{{QStringLiteral("message"), error}};
+
         return QJsonObject{{QStringLiteral("message"), SavedNetworkStore::remove(origin)}};
     });
 }
@@ -293,17 +348,7 @@ void NetworkClient::usePendingDevice(const QString &origin, bool activate)
 
         error = SavedNetworkStore::save(origin, credential, size);
         DockpipeMobileFreeEnrollment(credential, size);
-        if (!error.isEmpty()) {
-            result = readResult(DockpipeMobileSignOut());
-            result.insert(QStringLiteral("message"), error);
-            return result;
-        }
-
-        error = SavedNetworkStore::remove(origin, SavedNetworkStore::Record::PendingDevice);
-        if (!error.isEmpty())
-            result.insert(QStringLiteral("message"), error);
-
-        return result;
+        return finishEnrollment(result, origin, error);
     });
 }
 
@@ -369,6 +414,7 @@ void NetworkClient::signOut()
     if (!m_signedIn || m_busy)
         return;
 
+    clearApprovalTest();
     m_signedIn = false;
     m_networkOrigin.clear();
     m_hostApprovalTestAvailable = false;
@@ -385,12 +431,20 @@ bool NetworkClient::faceIdApprovalTestAvailable() const
 #endif
 }
 
+void NetworkClient::clearApprovalTest()
+{
+    ++m_sessionGeneration;
+    m_faceIdApprovalTestMessage.clear();
+    emit faceIdApprovalTestChanged();
+}
+
 void NetworkClient::testFaceIdApproval()
 {
 #ifdef DOCKPIPE_MOBILE_APPROVAL_TEST
     if (m_faceIdApprovalTestBusy)
         return;
 
+    m_testGeneration = m_sessionGeneration;
     m_faceIdApprovalTestBusy = true;
     m_faceIdApprovalTestMessage.clear();
     emit faceIdApprovalTestChanged();

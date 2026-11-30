@@ -1147,6 +1147,23 @@ ApplicationWindow {
                                 visible: text.length > 0
                                 text: client.message
                             }
+                            Repeater {
+                                model: client.revocationWarnings
+                                delegate: ColumnLayout {
+                                    required property string modelData
+                                    Layout.fillWidth: true
+
+                                    BodyText {
+                                        text: qsTr("Session revocation on %1 is unconfirmed. Ask the network owner to revoke the device’s access.").arg(modelData)
+                                    }
+
+                                    ActionButton {
+                                        text: qsTr("Dismiss warning")
+                                        onClicked: client.acknowledgeRevocationWarning(modelData)
+                                    }
+                                }
+                            }
+
                             BodyText {
                                 visible: Qt.application.version.length > 0
                                 text: qsTr("Dockpipe %1").arg(Qt.application.version)

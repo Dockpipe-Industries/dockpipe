@@ -135,7 +135,7 @@ func (worker *previewResources) runPreviewProfiles(ctx context.Context, client *
 		if err != nil || job == nil || job.Session != workerSession {
 			continue
 		}
-		if job.Status != "running" || job.CancelRequested {
+		if job.Status != "running" {
 			continue
 		}
 
@@ -149,11 +149,16 @@ func (worker *previewResources) runPreviewProfiles(ctx context.Context, client *
 			continue
 		}
 		update, stop := context.WithTimeout(ctx, 2*time.Second)
-		content, err := os.ReadFile(filepath.Join(filepath.Dir(worker.state), "workspace", "docs", "welcome.txt"))
-		result := contract.Result{Status: "success", Log: heading + "\n" + string(content)}
-		if err != nil {
-			result = contract.Result{Status: "failure", ExitCode: 1, Log: "Could not read the fixture report."}
+		result := contract.Result{Status: "cancelled", ExitCode: -1}
+		if !job.CancelRequested {
+			content, err := os.ReadFile(filepath.Join(filepath.Dir(worker.state), "workspace", "docs", "welcome.txt"))
+			if err == nil {
+				result = contract.Result{Status: "success", Log: heading + "\n" + string(content)}
+			} else {
+				result = contract.Result{Status: "failure", ExitCode: 1, Log: "Could not read the fixture report."}
+			}
 		}
+
 		_ = client.Call(update, "/v1/result", map[string]any{
 			"id": job.ID, "session": job.Session, "result": result,
 		}, nil)

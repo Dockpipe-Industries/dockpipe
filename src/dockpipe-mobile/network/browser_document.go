@@ -39,7 +39,7 @@ func parseMobileBrowserPage(location *url.URL, contentType string, body []byte) 
 	var visit func(*html.Node)
 	visit = func(node *html.Node) {
 		if node.Type == html.TextNode {
-			output.WriteString(node.Data)
+			output.WriteString(strings.ReplaceAll(node.Data, "\n", " "))
 			return
 		}
 		if node.Type == html.ElementNode {
@@ -73,6 +73,8 @@ func parseMobileBrowserPage(location *url.URL, contentType string, body []byte) 
 		}
 		if block && node.Data != "br" {
 			output.WriteByte('\n')
+		} else if node.Type == html.ElementNode && (node.Data == "td" || node.Data == "th") {
+			output.WriteByte(' ')
 		}
 	}
 	visit(document)

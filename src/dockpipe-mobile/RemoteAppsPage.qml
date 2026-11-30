@@ -12,6 +12,8 @@ Item {
     property var apps: []
     property var selected: null
     property var run: null
+    property var pendingRuns: ({})
+    property string requestedApp
     property string pendingAction
     property string message
     property int missedStatus: 0
@@ -32,15 +34,42 @@ Item {
     signal openBrowser(var target, string url)
     signal openDesktop(var target)
 
+    function appKey(app) {
+        return app ? JSON.stringify([app.target.node, app.target.fingerprint, app.profile]) : ""
+    }
+
+    function selectApp(app) {
+        selected = app
+        run = pendingRuns[appKey(app)] || null
+        message = ""
+        missedStatus = 0
+        if (run)
+            refreshStatus()
+    }
+
+    function rememberRun(key, details) {
+        if (!key || !details || !details.id)
+            return
+
+        if (!details.status || details.status === "queued" || details.status === "running")
+            pendingRuns[key] = details
+        else
+            delete pendingRuns[key]
+    }
+
     function send(intent) {
         if (transport.busy || !signedIn)
             return
 
+        requestedApp = appKey(selected)
         pendingAction = intent.action
         transport.requestApp(intent)
     }
 
     function showList() {
+        if (launching)
+            return
+
         selected = null
         run = null
         message = ""
@@ -75,6 +104,7 @@ Item {
     onSignedInChanged: {
         if (!signedIn) {
             selected = null
+            pendingRuns = ({})
             apps = []
             run = null
             message = ""
@@ -97,11 +127,13 @@ Item {
                 page.apps = reply.apps || []
                 break
             case "launch":
+                page.rememberRun(page.requestedApp, reply.run)
                 page.run = reply.run && reply.run.id ? reply.run : null
                 page.missedStatus = 0
                 break
             case "status":
                 if (page.run && reply.run && reply.run.id === page.run.id) {
+                    page.rememberRun(page.requestedApp, reply.run)
                     page.run = reply.run
                     page.missedStatus = 0
                 } else {
@@ -176,11 +208,7 @@ Item {
                 padding: 12
                 text: modelData.title
                 Accessible.description: qsTr("Run on %1").arg(modelData.target.node)
-                onClicked: {
-                    page.selected = modelData
-                    page.run = null
-                    page.message = ""
-                }
+                onClicked: page.selectApp(modelData)
 
                 background: Rectangle {
                     color: appRow.down ? page.theme.selectionColor : "transparent"

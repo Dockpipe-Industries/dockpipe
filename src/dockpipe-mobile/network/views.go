@@ -52,6 +52,7 @@ type MobileView struct {
 	HostedReview       *hostedreview.Review              `json:"hosted_review,omitempty"`
 	ProviderCode       string                            `json:"provider_code,omitempty"`
 	ProviderConnected  bool                              `json:"provider_connected,omitempty"`
+	ProviderReconnect  bool                              `json:"provider_reconnect,omitempty"`
 }
 
 type MobileViewRow struct {
@@ -201,10 +202,18 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 	if err != nil {
 		return err
 	}
+	cancelRequest := func() {
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer stop()
+
+		_ = session.client.CancelFeature(cleanup, request.Reference())
+	}
+
 	operation, err := session.client.SubmitFeature(ctx, request)
 	if err != nil {
 		var status *remote.HTTPError
 		if writing && !errors.As(err, &status) {
+			cancelRequest()
 			return unknownWrite
 		}
 		return viewError(err)
@@ -213,9 +222,7 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 	finished := false
 	defer func() {
 		if !finished {
-			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-			defer stop()
-			_ = session.client.CancelFeature(cleanup, request.Reference())
+			cancelRequest()
 		}
 	}()
 

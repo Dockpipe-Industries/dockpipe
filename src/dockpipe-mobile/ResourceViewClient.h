@@ -38,6 +38,7 @@ private:
     quint64 m_generation = 0;
     quint64 m_requestedGeneration = 0;
     QVariantMap m_result;
+    QString m_terminalOwner;
     QStringDecoder m_terminalDecoder{QStringDecoder::Utf8};
     enum class Escape { None, Prefix, Sequence, String, StringEnd };
     Escape m_escape = Escape::None;

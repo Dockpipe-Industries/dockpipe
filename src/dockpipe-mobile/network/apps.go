@@ -100,31 +100,41 @@ func (session *Session) submitProfile(ctx context.Context, target contract.Featu
 }
 
 func (session *Session) RunStatus(ctx context.Context, id, machine string) (RunDetails, error) {
-	if session.expired() {
-		return RunDetails{}, ErrSessionExpired
-	}
-	if !contract.ValidID(id) || !contract.ValidID(machine) {
-		return RunDetails{}, errors.New("invalid run identity")
-	}
-
-	var job contract.Job
-	request := map[string]string{"id": id}
-	if err := session.client.Call(ctx, "/v1/job", request, &job); err != nil {
-		return RunDetails{}, viewError(err)
-	}
-	if job.ID != id || job.Node != machine {
-		return RunDetails{}, errors.New("the broker returned a different run")
+	job, err := session.lookupRun(ctx, id, machine)
+	if err != nil {
+		return RunDetails{}, err
 	}
 
 	view := runDetails(job)
 	if job.Status == "running" {
 		var log contract.LiveLogView
+		request := map[string]string{"id": id}
 		if err := session.client.Call(ctx, "/v1/job-log", request, &log); err == nil && log.ID == id && log.Status == "running" {
 			view.Log, view.Truncated = boundedAppLog(string(log.Log.Data), log.Log.Truncated)
 		}
 	}
 
 	return view, nil
+}
+
+func (session *Session) lookupRun(ctx context.Context, id, machine string) (contract.Job, error) {
+	if session.expired() {
+		return contract.Job{}, ErrSessionExpired
+	}
+	if !contract.ValidID(id) || !contract.ValidID(machine) {
+		return contract.Job{}, errors.New("invalid run identity")
+	}
+
+	var job contract.Job
+	request := map[string]string{"id": id}
+	if err := session.client.Call(ctx, "/v1/job", request, &job); err != nil {
+		return contract.Job{}, viewError(err)
+	}
+	if job.ID != id || job.Node != machine {
+		return contract.Job{}, errors.New("the broker returned a different run")
+	}
+
+	return job, nil
 }
 
 func runDetails(job contract.Job) RunDetails {

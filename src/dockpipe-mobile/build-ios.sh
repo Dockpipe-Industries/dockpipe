@@ -54,6 +54,7 @@ cgo_flags="-target $clang_target -isysroot \"$sdk_path\""
 signing_options=(-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO)
 if [[ "$sdk" == iphoneos && -n "${DOCKPIPE_IOS_TEAM:-}" ]]; then
     signing_options=(
+        -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=YES
         -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGN_STYLE=Automatic
         "-DCMAKE_XCODE_ATTRIBUTE_DEVELOPMENT_TEAM=$DOCKPIPE_IOS_TEAM"
     )
