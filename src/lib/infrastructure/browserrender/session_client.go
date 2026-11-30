@@ -59,19 +59,31 @@ func OpenSession(parent context.Context, renderer string, width, height int, dia
 }
 
 func openConnection(ctx context.Context, dial DialDestination, renderer string, greeting hello, role string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
+	defer cancel()
+
 	greeting.Role = role
 	conn, err := dial(ctx, renderer)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := conn.SetDeadline(time.Now().Add(exchangeTimeout)); err != nil {
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+
+	deadline, _ := ctx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
 	var response View
 	if err = writeMessage(conn, maxCommand, greeting); err == nil {
 		err = readMessage(conn, maxCommand, &response)
+	}
+	stop()
+	if ctx.Err() != nil {
+		_ = conn.Close()
+		return nil, ctx.Err()
 	}
 	if err != nil || !response.Ready {
 		_ = conn.Close()
@@ -121,6 +133,11 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 			session.Close()
 			return View{}, errors.New("browser renderer returned an invalid PNG frame")
 		}
+	}
+	stop()
+	if ctx.Err() != nil {
+		session.Close()
+		return View{}, ctx.Err()
 	}
 	return view, nil
 }

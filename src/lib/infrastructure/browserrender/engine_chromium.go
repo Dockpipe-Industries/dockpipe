@@ -74,6 +74,13 @@ func (engine *chromiumEngine) setViewport(ctx context.Context, width, height int
 func (engine *chromiumEngine) Resize(ctx context.Context, width, height int) error {
 	return engine.operate(ctx, func(ctx context.Context) error {
 		if err := engine.setViewport(ctx, width, height); err != nil {
+			restoreCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+			defer cancel()
+
+			restoreErr := engine.setViewport(restoreCtx, engine.width, engine.height)
+			if restoreErr != nil {
+				return errors.Join(errRendererViewportLost, err, restoreErr)
+			}
 			return err
 		}
 
@@ -245,14 +252,8 @@ func (engine *chromiumEngine) Input(ctx context.Context, action Action) error {
 			code := engineKeys[action.Key]
 			params := map[string]any{"key": action.Key, "code": action.Key, "windowsVirtualKeyCode": code}
 			if action.Key == "Enter" {
-				params["type"] = "keyDown"
 				params["text"] = "\r"
-				if err := engine.request(ctx, "Input.dispatchKeyEvent", params, nil); err != nil {
-					return err
-				}
-				delete(params, "text")
-				params["type"] = "keyUp"
-				return engine.request(ctx, "Input.dispatchKeyEvent", params, nil)
+				return engine.pressAndRelease(ctx, "Input.dispatchKeyEvent", params, "keyDown", "keyUp")
 			}
 			return engine.pressAndRelease(ctx, "Input.dispatchKeyEvent", params, "rawKeyDown", "keyUp")
 		case "text":
@@ -338,6 +339,7 @@ func (engine *chromiumEngine) pressAndRelease(ctx context.Context, method string
 	pressErr := engine.request(ctx, method, params, nil)
 
 	params["type"] = release
+	delete(params, "text")
 	releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
 	defer cancel()
 

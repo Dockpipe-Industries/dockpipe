@@ -20,6 +20,20 @@ func TestWindowsHelloAcceptsOnlyVerifiedResult(t *testing.T) {
 	}
 }
 
+func TestWindowsHelloSessionChangeStaysLatched(t *testing.T) {
+	session := windowsHelloSession{id: 5}
+	session.observe(wtsSessionLockEvent, 6)
+	if session.changed.Load() {
+		t.Fatal("a different session invalidated the current verification")
+	}
+
+	session.observe(wtsSessionLockEvent, 5)
+	session.observe(wtsSessionUnlockEvent, 5)
+	if !session.changed.Load() {
+		t.Fatal("unlocking the desktop restored an interrupted verification")
+	}
+}
+
 func TestWindowsAuthenticateRejectsMissingPeerAndCancellationBeforePrompt(t *testing.T) {
 	platform := &windowsPlatform{}
 	for _, pid := range []int{-1, 0, 1 << 32} {
