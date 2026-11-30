@@ -5136,7 +5136,7 @@ Wybierz wiersz, aby zacząć.</translation>
     <name>ExecutionExplorer</name>
     <message>
         <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+76"/>
-        <location line="+591"/>
+        <location line="+592"/>
         <source>Running workflows</source>
         <translation>Działające przepływy pracy</translation>
     </message>
@@ -10337,12 +10337,12 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open GitHub to enter the code</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Open external link</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10362,12 +10362,7 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Enter %1 on GitHub to authorize this review.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+19"/>
+        <location line="+79"/>
         <source>Starting GitHub sign-in…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10382,12 +10377,18 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="-52"/>
         <source>The review viewer failed to load.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="-22"/>
+        <source>Enter %1 at %2 to authorize this review.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <location line="+49"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>

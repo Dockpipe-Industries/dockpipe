@@ -76,6 +76,15 @@ function safeComment(html, fallback, location) {
         continue;
       }
       if (child.nodeType !== Node.ELEMENT_NODE || omitTags.has(child.tagName)) continue;
+      if (child.tagName === "INPUT" && child.type === "checkbox") {
+        const marker = element("input");
+        marker.type = "checkbox";
+        marker.checked = child.hasAttribute("checked");
+        marker.disabled = true;
+        marker.setAttribute("aria-label", marker.checked ? "Completed task" : "Pending task");
+        target.append(marker);
+        continue;
+      }
       if (!allowedTags.has(child.tagName)) {
         appendChildren(child, target);
         continue;
@@ -229,7 +238,7 @@ function diffRow(kind, before, after, text) {
   return row;
 }
 
-function setupChanges(review, files, threads, providerName) {
+function setupChanges(review, files, threads, providerName, diffPinned) {
   const fileList = byId("file-list");
   const diff = byId("diff");
   const { roots, replies } = groupReviewThreads(threads);
@@ -292,7 +301,7 @@ function setupChanges(review, files, threads, providerName) {
         appendDiff(diffRow(addition ? "add" : removal ? "remove" : "", before, after, line || " "));
 
         for (const comment of threadsInFile) {
-          if (placed.has(comment.id) || !comment.line || comment.commit_id !== review.head.sha) continue;
+          if (!diffPinned || placed.has(comment.id) || !comment.line || comment.commit_id !== review.head.sha) continue;
           const renderedLine = comment.side === "LEFT" ? before : after;
           if (comment.line !== renderedLine) continue;
           placed.add(comment.id);
@@ -363,7 +372,7 @@ function setupChanges(review, files, threads, providerName) {
   }
 }
 
-function showReview(review, files, comments, threads, providerName) {
+function showReview(review, files, comments, threads, providerName, diffPinned) {
   const state = review.merged ? "merged" : review.draft ? "draft" : review.state || "unknown";
   const metadata = element("p", undefined, "metadata");
   const stateLabel = state[0].toUpperCase() + state.slice(1);
@@ -394,7 +403,7 @@ function showReview(review, files, comments, threads, providerName) {
 
   const reviewers = (review.requested_reviewers || []).map(user => ({ name: authorName(user) }));
   byId("details").replaceChildren(detailList("Requested reviewers", reviewers.length ? reviewers : [{ name: "None reported" }]));
-  setupChanges(review, files, threads, providerName);
+  setupChanges(review, files, threads, providerName, diffPinned);
   reviewSection.hidden = false;
   setView("overview");
   viewScroll.overview = 0;
@@ -407,7 +416,16 @@ window.showDockpipeReview = base64 => {
   const wire = new TextDecoder().decode(Uint8Array.from(atob(base64), char => char.charCodeAt(0)));
   const model = JSON.parse(wire);
   const providerName = Object.prototype.hasOwnProperty.call(providerNames, model.provider) ? providerNames[model.provider] : "the provider";
-  showReview(model.pull_request, model.files || [], model.comments || [], model.inline || [], providerName);
-  byId("load-status").textContent = model.more ? `Showing part of the review. Open it on ${providerName} for the full changes and activity.` : "";
+  const diffPinned = model.diff_pinned === true;
+  showReview(model.pull_request, model.files || [], model.comments || [], model.inline || [], providerName, diffPinned);
+
+  const notices = [];
+  if (!diffPinned && (model.files?.length || model.inline?.length)) {
+    notices.push("The file changes could not be verified against this review revision. Review threads appear separately from the diff.");
+  }
+  if (model.more) {
+    notices.push(`Showing part of the review. Open it on ${providerName} for the full changes and activity.`);
+  }
+  byId("load-status").textContent = notices.join(" ");
   return true;
 };

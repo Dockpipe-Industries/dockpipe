@@ -131,10 +131,6 @@ func (b *Broker) beginHardwarePairing(raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b.pairingChallenges == nil {
-		b.pairingChallenges = map[string]hardwarePairingChallenge{}
-	}
-	b.pairingChallenges[id] = hardwarePairingChallenge{Session: *session, Pairing: pairing, Grants: request.Grants, PolicyDigest: b.pairingPolicyDigest()}
 	challenge := contract.PairingChallenge{ID: id, Code: code, Node: pairing.Node,
 		RequestNonce: request.Nonce, BrokerKey: b.state.Identity.PublicKey,
 		WorkerFingerprint: remoteidentity.Fingerprint(pairing.MachineKey),
@@ -148,6 +144,11 @@ func (b *Broker) beginHardwarePairing(raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if b.pairingChallenges == nil {
+		b.pairingChallenges = map[string]hardwarePairingChallenge{}
+	}
+	b.pairingChallenges[id] = hardwarePairingChallenge{Session: *session, Pairing: pairing, Grants: request.Grants, PolicyDigest: b.pairingPolicyDigest()}
+
 	return challenge, nil
 }
 
@@ -187,11 +188,13 @@ func (b *Broker) finishHardwarePairing(raw []byte) (any, error) {
 	if !pairing.ExistingEnrollment {
 		b.state.Nodes[pairing.Node] = Enrollment{TokenHash: pairing.TokenHash, MachineKey: pairing.MachineKey}
 	}
-	b.state.AccessPolicy = policy
+	b.installAccessPolicy(policy)
 	pairing.Status = "approved"
 	b.state.Pairings[pairing.Code] = pairing
-	if err := b.save(); err != nil {
-		return nil, err
+	saveErr := b.save()
+	b.revokeScopedConnections()
+	if saveErr != nil {
+		return nil, saveErr
 	}
 	return b.signedPairingStatus(pairing.PairingStatus, pairing.MachineKey, pairing.TokenHash, "")
 }
@@ -202,7 +205,28 @@ func pairingChallengeMessage(challenge contract.PairingChallenge) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	return append([]byte("dockpipe.pairing-consent.v1\n"), data...), nil
+	const legacy = "dockpipe.pairing-consent.v1\n"
+	if len(legacy)+len(data) <= remoteidentity.MaxSignedPayload {
+		return append([]byte(legacy), data...), nil
+	}
+
+	// Keep the existing wire format and the v1 signature for small approvals.
+	// Larger approvals bind the complete grant selection by digest; the
+	// verifier computes that digest from the displayed grants.
+	grants, err := json.Marshal(challenge.Grants)
+	if err != nil {
+		return nil, err
+	}
+	challenge.Grants = nil
+	consent := struct {
+		contract.PairingChallenge
+		GrantsDigest string `json:"grants_digest"`
+	}{PairingChallenge: challenge, GrantsDigest: Hash(string(grants))}
+	data, err = json.Marshal(consent)
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte("dockpipe.pairing-consent.v2\n"), data...), nil
 }
 
 // VerifyPairingChallenge authenticates both the browser's consent details and its

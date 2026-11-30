@@ -70,13 +70,15 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
 
     auto *message = new QLabel(&dialog);
     message->setTextFormat(Qt::PlainText);
+    message->setTextInteractionFlags(Qt::TextSelectableByMouse | Qt::TextSelectableByKeyboard);
     message->setWordWrap(true);
     layout->addWidget(message);
     auto *verify = new QPushButton(QObject::tr("Open GitHub to enter the code"), &dialog);
     verify->hide();
     layout->addWidget(verify);
-    QObject::connect(verify, &QPushButton::clicked, &dialog, [] {
-        QDesktopServices::openUrl(QUrl(QStringLiteral("https://github.com/login/device")));
+    const auto verificationAddress = QStringLiteral("https://github.com/login/device");
+    QObject::connect(verify, &QPushButton::clicked, &dialog, [verificationAddress] {
+        QDesktopServices::openUrl(QUrl(verificationAddress));
     });
     auto *view = new QWebEngineView(&dialog);
     // Keep the modal window in place when Chromium attaches its native child.
@@ -147,14 +149,13 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
     });
     QByteArray reviewOutput;
     QObject::connect(&command, &RemoteCommand::standardOutput, &dialog,
-        [&reviewOutput, message, verify](const QByteArray &line) {
+        [&reviewOutput, message, verify, verificationAddress](const QByteArray &line) {
             const auto event = QJsonDocument::fromJson(line).object();
             if (event.value("event").toString() == QStringLiteral("github-device-sign-in")) {
                 const auto code = event.value("code").toString();
                 static const QRegularExpression codeFormat(QStringLiteral("^[A-Z0-9]{4}-[A-Z0-9]{4}$"));
-                if (event.value("url").toString() == QStringLiteral("https://github.com/login/device")
-                    && codeFormat.match(code).hasMatch()) {
-                    message->setText(QObject::tr("Enter %1 on GitHub to authorize this review.").arg(code));
+                if (event.value("url").toString() == verificationAddress && codeFormat.match(code).hasMatch()) {
+                    message->setText(QObject::tr("Enter %1 at %2 to authorize this review.").arg(code, verificationAddress));
                     verify->show();
                 }
             } else {
@@ -167,7 +168,50 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
         repository->setEnabled(enabled);
         number->setEnabled(enabled);
     };
+    QJsonObject loadedReview;
+    quint64 renderGeneration = 0;
+    const auto finishRendering = [view, message, setControlsEnabled](bool rendered) {
+        setControlsEnabled(true);
+        if (rendered) {
+            view->show();
+            message->clear();
+        } else {
+            view->hide();
+            message->setText(QObject::tr("The review viewer failed to load."));
+        }
+    };
+    QObject::connect(view, &QWebEngineView::loadStarted, &dialog, [&] {
+        ++renderGeneration;
+        if (!loadedReview.isEmpty()) {
+            setControlsEnabled(false);
+            view->hide();
+            message->setText(QObject::tr("Opening review…"));
+        }
+    });
+    QObject::connect(view, &QWebEngineView::loadFinished, &dialog, [&](bool loaded) {
+        if (loadedReview.isEmpty())
+            return;
+        if (!loaded) {
+            finishRendering(false);
+            return;
+        }
+
+        const auto generation = renderGeneration;
+        const QPointer<QWebEngineView> guard(view);
+        view->page()->runJavaScript(loadScript(loadedReview), [guard, generation, &renderGeneration, finishRendering](const QVariant &result) {
+            if (!guard)
+                return;
+            const bool rendered = result.toBool();
+            QTimer::singleShot(0, guard.data(), [generation, &renderGeneration, finishRendering, rendered] {
+                if (generation == renderGeneration)
+                    finishRendering(rendered);
+            });
+        });
+    });
+
     const auto loadReview = [&](bool signIn) {
+        ++renderGeneration;
+        loadedReview = {};
         failure.clear();
         reviewOutput.clear();
         verify->hide();
@@ -189,31 +233,7 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
                 return;
             }
 
-            const auto finishRendering = [view, message, setControlsEnabled](bool rendered) {
-                setControlsEnabled(true);
-                if (rendered) {
-                    view->show();
-                    message->clear();
-                } else {
-                    view->hide();
-                    message->setText(QObject::tr("The review viewer failed to load."));
-                }
-            };
-            QObject::connect(view, &QWebEngineView::loadFinished, view, [view, review, finishRendering](bool loaded) {
-                if (!loaded) {
-                    finishRendering(false);
-                    return;
-                }
-
-                const QPointer<QWebEngineView> guard(view);
-                view->page()->runJavaScript(loadScript(review), [guard, finishRendering](const QVariant &result) {
-                    const bool rendered = result.toBool();
-                    QTimer::singleShot(0, [guard, finishRendering, rendered] {
-                        if (guard)
-                            finishRendering(rendered);
-                    });
-                });
-            }, Qt::SingleShotConnection);
+            loadedReview = review;
             message->setText(QObject::tr("Opening review…"));
             view->setHtml(html);
         }, signIn ? 930000 : 30000);

@@ -14,6 +14,11 @@ import (
 
 var errAccessDenied = errors.New("broker access policy denied this operation")
 
+// IsAccessDenied reports whether the broker explicitly denied the operation.
+func IsAccessDenied(err error) bool {
+	return errors.Is(err, errAccessDenied)
+}
+
 type accessPolicyChange struct {
 	Policy         contract.AccessPolicy `json:"policy"`
 	ExpectedDigest string                `json:"expected_digest,omitempty"`
@@ -57,7 +62,7 @@ func (b *Broker) manageAccessPolicy(raw []byte, apply bool) (any, error) {
 		if request.ExpectedDigest != digest {
 			return nil, errors.New("access policy preview changed; preview again")
 		}
-		b.state.AccessPolicy = &request.Policy
+		b.installAccessPolicy(&request.Policy)
 		saveErr := b.save()
 		b.revokeScopedConnections()
 		if saveErr != nil {
@@ -69,6 +74,27 @@ func (b *Broker) manageAccessPolicy(raw []byte, apply bool) (any, error) {
 		Policy   contract.AccessPolicy  `json:"policy"`
 		Digest   string                 `json:"digest"`
 	}{previous, request.Policy, digest}, nil
+}
+
+// installAccessPolicy retires named bindings when the replacement removes the
+// enrollment's last rule. Revoking a user alone must leave its binding in place.
+func (b *Broker) installAccessPolicy(policy *contract.AccessPolicy) {
+	b.state.AccessPolicy = policy
+	if len(b.state.NetworkUserClients) == 0 {
+		return
+	}
+
+	retained := make(map[string]struct{})
+	if policy != nil {
+		for _, rule := range policy.Rules {
+			retained[rule.ClientKey] = struct{}{}
+		}
+	}
+	for key := range b.state.NetworkUserClients {
+		if _, exists := retained[key]; !exists {
+			delete(b.state.NetworkUserClients, key)
+		}
+	}
 }
 
 func (b *Broker) accessEnrollment(member contract.ConnectionMember) bool {
