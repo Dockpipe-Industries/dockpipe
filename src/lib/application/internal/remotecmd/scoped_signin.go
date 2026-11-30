@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -14,7 +15,11 @@ import (
 	remoteio "dockpipe/src/lib/infrastructure/remote"
 )
 
-const scopedSessionFilename = "scoped-session.json"
+const (
+	scopedSessionFilename    = "scoped-session.json"
+	scopedPendingSignOutFile = "scoped-sign-out-pending.json"
+	scopedSignOutUnconfirmed = "this device is locked, but the broker did not confirm sign-out"
+)
 
 func scopedSecurityStatus(root string, ctx context.Context) remoteio.SecurityStatus {
 	status := remoteio.SecurityStatus{
@@ -26,6 +31,8 @@ func scopedSecurityStatus(root string, ctx context.Context) remoteio.SecuritySta
 	if err != nil {
 		if !errors.Is(err, remoteio.ErrOperatorLocked) {
 			status.Detail = "Scoped sign-in configuration is unavailable."
+		} else if pending, _ := readScopedSignOut(root); pending != "" {
+			status.Detail = "This computer is locked. Repeat Lock to confirm sign-out with the broker."
 		}
 		return status
 	}
@@ -38,7 +45,8 @@ func scopedSecurityStatus(root string, ctx context.Context) remoteio.SecuritySta
 		return status
 	}
 	var session remoteio.ScopedSession
-	if err := remoteio.ReadPrivate(filepath.Join(root, scopedSessionFilename), &session); err != nil || session.Token != client.Token {
+	if err := remoteio.ReadPrivate(filepath.Join(root, scopedSessionFilename), &session); err != nil ||
+		session.Token != client.Token || !session.CurrentAt(time.Now()) {
 		return status
 	}
 	status.Locked = false
@@ -60,14 +68,13 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 	}
 
 	if command == "lock" {
-		client, err := lockScopedSession(root)
+		pending, err := lockScopedSession(root)
 		if err != nil {
 			return err
 		}
-		if client != nil {
-			defer client.HTTP.CloseIdleConnections()
-			if err := signOutScopedSession(ctx, client); err != nil {
-				return errors.New("this device is locked, but the broker did not confirm sign-out")
+		if pending.hash != "" {
+			if err := finishScopedSignOut(ctx, root, pending); err != nil {
+				return fmt.Errorf("%s: %w", scopedSignOutUnconfirmed, err)
 			}
 		}
 		return json.NewEncoder(os.Stdout).Encode(scopedSecurityStatus(root, ctx))
@@ -137,8 +144,8 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 	}
 	if err := publishScopedSession(root, revision, session); err != nil {
 		client.Token = session.Token
-		if signOutErr := signOutScopedSession(ctx, client); signOutErr != nil {
-			return errors.Join(err, errors.New("the broker did not confirm sign-out of the unpublished session"))
+		if signOutErr := callScopedSignOut(ctx, client, struct{}{}); signOutErr != nil {
+			return errors.Join(err, fmt.Errorf("the broker did not confirm sign-out of the unpublished session: %w", signOutErr))
 		}
 		return err
 	}
@@ -173,39 +180,117 @@ func publishScopedSession(root, revision string, session remoteio.ScopedSession)
 	return remoteio.WritePrivate(filepath.Join(root, scopedSessionFilename), session)
 }
 
-func lockScopedSession(root string) (*remoteio.Client, error) {
+type scopedSignOut struct {
+	hash  string
+	token string // A just-removed session can use the legacy broker request in this process.
+}
+
+func readScopedSignOut(root string) (string, error) {
+	var hash string
+	err := remoteio.ReadPrivate(filepath.Join(root, scopedPendingSignOutFile), &hash)
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	if len(hash) != 64 || strings.Trim(hash, "0123456789abcdef") != "" {
+		return "", errors.New("invalid pending scoped sign-out")
+	}
+	return hash, nil
+}
+
+// The caller holds the publication lock. The broker may have at most one
+// active session for this enrollment, so issuing session supersedes any
+// previously recorded session for the same device.
+func rememberScopedSignOut(root string, session remoteio.ScopedSession) (scopedSignOut, error) {
+	pending := scopedSignOut{hash: remoteio.Hash(session.Token)}
+	if session.CurrentAt(time.Now()) {
+		pending.token = session.Token
+	}
+	err := remoteio.WritePrivate(filepath.Join(root, scopedPendingSignOutFile), pending.hash)
+	return pending, err
+}
+
+func lockScopedSession(root string) (scopedSignOut, error) {
 	unlock, err := remoteio.LockScopedSessionPublication(root)
 	if err != nil {
-		return nil, err
+		return scopedSignOut{}, err
 	}
 	defer unlock()
 
 	revision, err := remoteio.Secret()
 	if err != nil {
-		return nil, err
+		return scopedSignOut{}, err
 	}
 	if err := remoteio.WritePrivate(filepath.Join(root, scopedRevisionFilename), revision); err != nil {
-		return nil, err
+		return scopedSignOut{}, err
 	}
 
-	client, _ := scopedOperatorClient(root)
-	if err := os.Remove(filepath.Join(root, scopedSessionFilename)); err != nil && !os.IsNotExist(err) {
-		if client != nil {
-			client.HTTP.CloseIdleConnections()
+	path := filepath.Join(root, scopedSessionFilename)
+	var session remoteio.ScopedSession
+	var pending scopedSignOut
+	if err := remoteio.ReadPrivate(path, &session); err == nil && len(session.Token) == 64 {
+		pending, err = rememberScopedSignOut(root, session)
+		if err != nil {
+			return scopedSignOut{}, err
 		}
-		return nil, err
+	} else {
+		pending.hash, err = readScopedSignOut(root)
+		if err != nil {
+			return scopedSignOut{}, err
+		}
 	}
-	if client != nil {
-		// This captured credential may now only be used to sign out at the broker.
-		client.CheckScopedSession = nil
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		return scopedSignOut{}, err
 	}
-	return client, nil
+	return pending, nil
 }
 
-func signOutScopedSession(ctx context.Context, client *remoteio.Client) error {
+func finishScopedSignOut(ctx context.Context, root string, pending scopedSignOut) error {
+	var config scopedOperatorConfig
+	if err := remoteio.ReadPrivate(filepath.Join(root, "scoped-operator.json"), &config); err != nil {
+		return err
+	}
+
+	// The first request uses the removed session for compatibility with older
+	// brokers. Retries use the signed enrollment and only the recorded hash.
+	token := pending.token
+	var request any = struct{}{}
+	if token == "" {
+		token = config.Token
+		request = remoteio.ScopedSignOutRequest{SessionHash: pending.hash}
+	}
+	client, err := config.client(token)
+	if err != nil {
+		return err
+	}
+	defer client.HTTP.CloseIdleConnections()
+
+	if err := callScopedSignOut(ctx, client, request); err != nil {
+		return err
+	}
+
+	unlock, err := remoteio.LockScopedSessionPublication(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	current, err := readScopedSignOut(root)
+	if err != nil || current != pending.hash {
+		return err
+	}
+	if err := os.Remove(filepath.Join(root, scopedPendingSignOutFile)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
+func callScopedSignOut(ctx context.Context, client *remoteio.Client, request any) error {
 	deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	return client.Call(deadline, remoteio.ScopedSignOutPath, struct{}{}, nil)
+	return client.Call(deadline, remoteio.ScopedSignOutPath, request, nil)
 }
 
 func canConfigureScoped(root string) bool {

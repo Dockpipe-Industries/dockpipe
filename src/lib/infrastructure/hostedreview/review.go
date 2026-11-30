@@ -6,6 +6,7 @@ type Review struct {
 	Files       []ChangedFile `json:"files"`
 	Comments    []Comment     `json:"comments"`
 	Inline      []Comment     `json:"inline"`
+	DiffPinned  bool          `json:"diff_pinned"`
 	More        bool          `json:"more"`
 }
 
