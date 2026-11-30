@@ -377,11 +377,24 @@ func TestTerminalAuthorityLossAndRestartCloseNativeSessions(t *testing.T) {
 				if _, err := admin.OpenTerminal(t.Context(), request); !errors.Is(err, ErrTerminalEpochChanged) {
 					t.Fatalf("authenticated retry did not confirm stale-epoch rejection: %v", err)
 				}
-				if _, err := admin.CloseTerminal(t.Context(), request.Reference()); err == nil || errors.Is(err, ErrTerminalEpochChanged) {
-					t.Fatalf("old-epoch close should remain unconfirmed: %v", err)
+				if _, err := admin.CloseTerminal(t.Context(), request.Reference()); !errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("authenticated close did not identify the old broker reference: %v", err)
 				}
-				if _, err := admin.ReleaseTerminal(t.Context(), request.Reference()); err == nil || errors.Is(err, ErrTerminalEpochChanged) {
-					t.Fatalf("old-epoch release should remain unconfirmed: %v", err)
+				if _, err := admin.ReleaseTerminal(t.Context(), request.Reference()); !errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("authenticated release did not identify the old broker reference: %v", err)
+				}
+				if _, err := admin.ReleaseUnconfirmedTerminal(t.Context(), request); !errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("authenticated release of the exact old intent did not confirm obsolescence: %v", err)
+				}
+				if _, err := admin.PollTerminal(t.Context(), request.Reference(), 0); err == nil ||
+					errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("a poll incorrectly received the close/release epoch proof: %v", err)
+				}
+				invalid := request.Reference()
+				invalid.ID = ""
+				if err := admin.Call(t.Context(), "/v1/terminal-close", invalid, nil); err == nil ||
+					errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("an invalid close incorrectly received the epoch proof: %v", err)
 				}
 			}
 			deadline := time.Now().Add(3 * time.Second)

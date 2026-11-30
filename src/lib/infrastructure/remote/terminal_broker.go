@@ -14,8 +14,19 @@ import (
 // ErrTerminalEpochChanged is a confirmed rejection of a terminal open in an old broker epoch.
 var ErrTerminalEpochChanged = errors.New("the terminal catalog expired after the broker restarted; refresh it before opening a terminal")
 
-func terminalEpochRejected(path string, err error) bool {
-	return path == "/v1/terminal-open" && errors.Is(err, ErrTerminalEpochChanged)
+// ErrTerminalReferenceObsolete confirms a close or release cannot address an
+// earlier broker epoch. It does not attest to native worker cleanup.
+var ErrTerminalReferenceObsolete = errors.New("the terminal reference belongs to an earlier broker epoch")
+
+func terminalEpochRejection(path string) error {
+	switch path {
+	case "/v1/terminal-open":
+		return ErrTerminalEpochChanged
+	case "/v1/terminal-close", "/v1/terminal-release":
+		return ErrTerminalReferenceObsolete
+	default:
+		return nil
+	}
 }
 
 type terminalBroker struct {
@@ -221,7 +232,13 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 	default:
 		return nil, errors.New("unknown terminal operator action")
 	}
-	if err != nil || reference.Validate() != nil || reference.Epoch != state.epoch {
+	if err != nil || reference.Validate() != nil {
+		return nil, errors.New("invalid terminal reference")
+	}
+	if reference.Epoch != state.epoch {
+		if terminalEpochRejection(path) == ErrTerminalReferenceObsolete {
+			return nil, ErrTerminalReferenceObsolete
+		}
 		return nil, errors.New("invalid terminal reference")
 	}
 	record := state.records[reference.ID]
