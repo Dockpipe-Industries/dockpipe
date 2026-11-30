@@ -81,12 +81,17 @@ func openBrokerBackup(archive, passphrase []byte) ([]byte, error) {
 }
 
 func appendBrokerBackupMember(archive []byte, name string, data []byte) ([]byte, error) {
-	if len(archive)+brokerBackupMemberHeader+len(name)+len(data) > maxBrokerBackupPlaintext {
+	nameBytes, dataBytes := len(name), len(data)
+	if nameBytes == 0 || nameBytes > maxBrokerBackupNameBytes {
+		return archive, errors.New("invalid broker backup member name length")
+	}
+	if dataBytes > maxBrokerBackupPlaintext ||
+		len(archive) > maxBrokerBackupPlaintext-brokerBackupMemberHeader-nameBytes-dataBytes {
 		return archive, errors.New("broker backup exceeds the 256 MiB snapshot limit")
 	}
 
-	archive = binary.BigEndian.AppendUint16(archive, uint16(len(name)))
-	archive = binary.BigEndian.AppendUint32(archive, uint32(len(data)))
+	archive = binary.BigEndian.AppendUint16(archive, uint16(nameBytes))
+	archive = binary.BigEndian.AppendUint32(archive, uint32(dataBytes))
 	archive = append(archive, name...)
 	return append(archive, data...), nil
 }
