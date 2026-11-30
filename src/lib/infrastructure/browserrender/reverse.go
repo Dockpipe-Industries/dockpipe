@@ -60,8 +60,9 @@ func ServeReverseDials(ctx context.Context, conn net.Conn, dial func(context.Con
 	server.ServeConn(conn, &http2.ServeConnOpts{
 		Context: ctx,
 		BaseConfig: &http.Server{
-			HTTP2:          reverseHTTP2Config(),
-			MaxHeaderBytes: reverseHeaderLimit,
+			HTTP2:             reverseHTTP2Config(),
+			MaxHeaderBytes:    reverseHeaderLimit,
+			ReadHeaderTimeout: exchangeTimeout,
 		},
 		Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			serveReverseStream(writer, request, dial)
@@ -100,6 +101,7 @@ func serveReverseStream(writer http.ResponseWriter, request *http.Request, dial 
 
 	controller := http.NewResponseController(writer)
 	writer.Header().Set("Content-Type", "application/octet-stream")
+	writer.Header().Set("X-Content-Type-Options", "nosniff")
 	writer.WriteHeader(http.StatusOK)
 	if controller.Flush() != nil {
 		return
@@ -113,7 +115,15 @@ func serveReverseStream(writer http.ResponseWriter, request *http.Request, dial 
 		}
 	}()
 
-	_, downloadErr := io.Copy(reverseResponseWriter{writer: writer, controller: controller}, upstream)
+	// Keep the binary response type and streaming writes on the same writer.
+	download := reverseResponseWriter(func(payload []byte) (int, error) {
+		written, err := writer.Write(payload)
+		if err != nil {
+			return written, err
+		}
+		return written, controller.Flush()
+	})
+	_, downloadErr := io.Copy(download, upstream)
 	_ = request.Body.Close()
 	_ = upstream.Close()
 	<-uploadDone
@@ -122,18 +132,10 @@ func serveReverseStream(writer http.ResponseWriter, request *http.Request, dial 
 	}
 }
 
-type reverseResponseWriter struct {
-	writer     http.ResponseWriter
-	controller *http.ResponseController
-}
+type reverseResponseWriter func([]byte) (int, error)
 
-func (writer reverseResponseWriter) Write(payload []byte) (int, error) {
-	written, err := writer.writer.Write(payload)
-	if err != nil {
-		return written, err
-	}
-
-	return written, writer.controller.Flush()
+func (write reverseResponseWriter) Write(payload []byte) (int, error) {
+	return write(payload)
 }
 
 // ReverseDialer multiplexes TCP streams over one authenticated relay connection.

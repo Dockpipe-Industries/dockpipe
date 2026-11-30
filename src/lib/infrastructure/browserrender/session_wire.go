@@ -90,11 +90,12 @@ func readMessage(reader io.Reader, limit uint32, output any) error {
 
 func writeMessage(writer io.Writer, limit uint32, value any) error {
 	data, err := json.Marshal(value)
-	if err != nil || len(data) > int(limit) {
+	size := len(data)
+	if err != nil || size > maxReply || uint64(size) > uint64(limit) {
 		return errors.New("browser response is too large")
 	}
 	var prefix [4]byte
-	binary.BigEndian.PutUint32(prefix[:], uint32(len(data)))
+	binary.BigEndian.PutUint32(prefix[:], uint32(size))
 	if err := writeChunk(writer, prefix[:]); err != nil {
 		return err
 	}
