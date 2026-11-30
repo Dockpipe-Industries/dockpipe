@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"sync"
 	"time"
 	"unsafe"
@@ -18,7 +19,15 @@ import (
 
 var connection struct {
 	sync.Mutex
-	session *network.Session
+	session    *network.Session
+	generation uint64
+}
+
+func setMobileSession(session *network.Session) {
+	if connection.session != session {
+		connection.session = session
+		connection.generation++
+	}
 }
 
 type state struct {
@@ -28,6 +37,7 @@ type state struct {
 	Environments                []network.Environment `json:"environments"`
 	HostApprovalPlatform        string                `json:"hostApprovalPlatform"`
 	HostApprovalTest            bool                  `json:"hostApprovalTest"`
+	ApprovalSession             string                `json:"approvalSession,omitempty"`
 	UnconfirmedRevocationOrigin string                `json:"unconfirmedRevocationOrigin,omitempty"`
 	UnconfirmedRevocationHash   string                `json:"unconfirmedRevocationHash,omitempty"`
 }
@@ -38,6 +48,9 @@ func result(environments []network.Environment, err error) *C.char {
 		view.NetworkOrigin = connection.session.Origin()
 		view.HostApprovalTest = connection.session.CanTestHostApproval()
 		view.HostApprovalPlatform = connection.session.HostApprovalPlatform()
+		if view.HostApprovalTest {
+			view.ApprovalSession = strconv.FormatUint(connection.generation, 10)
+		}
 	}
 	if err != nil {
 		view.Message = err.Error()
@@ -88,7 +101,7 @@ func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char
 		}
 	}
 
-	connection.session = session
+	setMobileSession(session)
 	return result(environments, err)
 }
 
@@ -129,7 +142,7 @@ func DockpipeMobileUnlock(origin *C.char, enrollment *C.char, size C.int) *C.cha
 	defer cancel()
 
 	session, environments, err := network.Unlock(ctx, C.GoString(origin), data)
-	connection.session = session
+	setMobileSession(session)
 	return result(environments, err)
 }
 
@@ -159,7 +172,7 @@ func DockpipeMobileRefresh() *C.char {
 	environments, err := session.Environments(ctx)
 	expired := errors.Is(err, network.ErrSessionExpired)
 	if expired {
-		connection.session = nil
+		setMobileSession(nil)
 	}
 	response := result(environments, err)
 	connection.Unlock()
@@ -181,7 +194,7 @@ func abandonMobileSession(session *network.Session) {
 func DockpipeMobileSignOut() *C.char {
 	connection.Lock()
 	session := connection.session
-	connection.session = nil
+	setMobileSession(nil)
 	connection.Unlock()
 
 	var err error

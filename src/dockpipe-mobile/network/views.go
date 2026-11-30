@@ -43,6 +43,7 @@ type MobileView struct {
 	Branch             string                            `json:"branch,omitempty"`
 	HasHead            bool                              `json:"has_head,omitempty"`
 	Notice             string                            `json:"notice,omitempty"`
+	FolderChanged      bool                              `json:"folder_changed,omitempty"`
 	Docker             *telemetry.DockerSnapshot         `json:"docker,omitempty"`
 	System             *MobileSystemSample               `json:"system,omitempty"`
 	GitReview          *MobileGitReview                  `json:"git_review,omitempty"`
@@ -74,7 +75,10 @@ type MobileViewTarget struct {
 	ScopedContainerControls  []string               `json:"scoped_container_controls,omitempty"`
 }
 
-const mobileContainerCatalogTimeout = 4 * time.Second
+const (
+	mobileContainerMonitoringTimeout = 4 * time.Second
+	mobileContainerCatalogTimeout    = 4 * time.Second
+)
 
 func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileViewTarget, error) {
 	targets, _, err := session.ViewTargetsWithNotice(ctx, view)
@@ -93,7 +97,14 @@ func (session *Session) ViewTargetsWithNotice(ctx context.Context, view string) 
 	var monitoringErr error
 	if view == "system" || view == "containers" {
 		var nodes []contract.NodeStatus
-		monitoringErr = session.client.Call(ctx, "/v1/nodes", struct{}{}, &nodes)
+		monitoringContext := ctx
+		cancel := func() {}
+		if view == "containers" {
+			monitoringContext, cancel = context.WithTimeout(ctx, mobileContainerMonitoringTimeout)
+		}
+		monitoringErr = session.client.Call(monitoringContext, "/v1/nodes", struct{}{}, &nodes)
+		cancel()
+
 		if monitoringErr != nil {
 			if view != "containers" {
 				return nil, "", viewError(monitoringErr)
@@ -265,7 +276,7 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 	operation, err := session.client.SubmitFeature(ctx, request)
 	if err != nil {
 		var status *remote.HTTPError
-		if writing && !errors.As(err, &status) {
+		if writing && !remote.IsAccessDenied(err) && !errors.As(err, &status) {
 			cancelRequest()
 			return unknownWrite
 		}

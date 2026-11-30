@@ -393,7 +393,7 @@ ApplicationWindow {
                 ActionButton {
                     Layout.fillWidth: true
                     highlighted: true
-                    enabled: !client.faceIdApprovalTestBusy
+                    enabled: !client.faceIdApprovalTestBusy && !client.busy
                     text: client.faceIdApprovalTestBusy ? qsTr("Waiting for Face ID…") : qsTr("Approve with Face ID")
                     onClicked: client.testFaceIdApproval()
                 }

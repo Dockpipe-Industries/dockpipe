@@ -25,6 +25,10 @@ Item {
     readonly property bool running: run !== null && (run.status === "" || run.status === "queued" || run.status === "running")
     readonly property bool launching: transport.busy && pendingAction === "launch"
     readonly property bool refreshAvailable: signedIn && !transport.busy
+    readonly property bool originalLaunchTargetCurrent: run !== null && Boolean(run.retryTarget) && selected !== null
+        && selected.target.node === run.retryTarget.node
+        && selected.target.fingerprint === run.retryTarget.fingerprint
+        && selected.target.generation === run.retryTarget.generation
 
     Connections {
         target: page.theme
@@ -158,7 +162,8 @@ Item {
                     page.rememberRun(page.requestedApp, reply.run)
                     page.run = reply.run
                 }
-                page.missedStatus = 0
+                if (reply.run && reply.run.status)
+                    page.missedStatus = 0
                 break
             case "status":
                 if (page.run && reply.run && reply.run.id === page.run.id) {
@@ -351,9 +356,9 @@ Item {
 
                 AppButton {
                     visible: page.run !== null && !page.run.status && Boolean(page.run.retryTarget)
-                        && page.missedStatus >= page.maxMissedStatus
+                        && (!page.originalLaunchTargetCurrent || page.missedStatus >= page.maxMissedStatus)
                     enabled: !transport.busy
-                    text: qsTr("Retry original launch")
+                    text: page.originalLaunchTargetCurrent ? qsTr("Retry original launch") : qsTr("Check original launch")
                     onClicked: page.send({ action: "retry", id: page.run.id,
                                           target: page.run.retryTarget, profile: page.run.retryProfile })
                 }

@@ -126,8 +126,9 @@ can be redeemed once. The test link pins the server certificate for its HTTPS
 origin. iOS remembers the validated enrollment in Keychain after a successful
 pairing. Android and desktop preview builds keep sign-in in memory.
 For Files, Git, System, Containers, Apps, Workflows, and Browser qualification,
-add `--remote-views`. This starts a worker in the disposable directory with
-sample resources, an installed workflow, and a background app. Open the
+install Git 2.28 or later and add `--remote-views`. This starts a worker in
+the disposable directory with sample resources, an installed workflow, and a
+background app. Open the
 printed Browser address through `preview-workstation` to read its loopback
 document. A Remote Desktop session requires a separately authorized sender.
 The fixture also serves an `/interactive` page with an external script and a
@@ -282,9 +283,11 @@ The test plug-in uses `ReceiptPolicy.plist` for the dedicated right.
 Start the disposable broker as an unprivileged user with `--macos-probe`
 pointing to the compiled receipt probe. It creates a temporary P-256 signing
 key and publishes the corresponding public key and private spool location
-in `macos-policy.json`. The administrator enrolls that policy for the
-dedicated right alongside the plug-in. For a fresh enrollment, stop the old
-preview broker and retire its policy before removing the root-owned
+in `macos-policy.json`. The administrator installs it as
+`/var/db/com.dockpipe.preview.mobile-approval/policy.json` for the dedicated
+right alongside the plug-in. Set the directory owner to root and mode to
+`0700`. Set the policy owner to root and mode to `0600`. For a fresh
+enrollment, stop the old preview broker and retire its policy before removing the root-owned
 `/var/db/com.dockpipe.preview.mobile-approval/consumed` marker. Activate the
 new policy only after this reset. Keep the marker while its policy is active
 to prevent reusing an approval.

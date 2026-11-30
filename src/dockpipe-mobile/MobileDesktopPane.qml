@@ -462,6 +462,7 @@ ColumnLayout {
 
                 const delta = Qt.point(activeTranslation.x - previousTranslation.x,
                                        activeTranslation.y - previousTranslation.y)
+                touch.flushClick()
                 desktop.transformView(activeScale / previousScale,
                                       Qt.point(centroid.position.x - delta.x, centroid.position.y - delta.y), delta)
                 previousScale = activeScale

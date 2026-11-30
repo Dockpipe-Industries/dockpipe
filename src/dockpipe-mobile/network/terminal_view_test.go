@@ -288,8 +288,11 @@ func TestMobileTerminalReadsLateOutputAfterLegacyClosedReport(t *testing.T) {
 		}
 	}
 
+	if !terminal.Draining() {
+		t.Fatal("a legacy terminal still inside its drain window did not report draining")
+	}
 	terminal.drainUntil = time.Now().Add(-time.Second)
-	if _, err := terminal.Poll(t.Context()); err != nil || calls != 2 {
+	if _, err := terminal.Poll(t.Context()); err != nil || calls != 2 || terminal.Draining() {
 		t.Fatalf("legacy output polling did not stop after the bounded drain window: %v", err)
 	}
 	if _, err := terminal.Close(t.Context()); err != nil || !terminal.released || calls != 3 {
@@ -301,5 +304,78 @@ func mobileTerminalTestReference() contract.TerminalReference {
 	return contract.TerminalReference{
 		Schema: contract.TerminalVersion, ID: remote.Hash("terminal"), Epoch: remote.Hash("epoch"),
 		Target: contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")},
+	}
+}
+
+func TestMobileTerminalRetainsUnconfirmedOpenForCleanup(t *testing.T) {
+	target := contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")}
+	var original contract.TerminalReference
+	var closeCalls, releaseCalls int
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		switch request.URL.Path {
+		case "/v1/terminal-open":
+			var open contract.TerminalOpen
+			if err := json.NewDecoder(request.Body).Decode(&open); err != nil || original.ID != "" {
+				t.Fatalf("unexpected terminal open: %v", err)
+			}
+			original = open.Reference()
+		case "/v1/terminal-close", "/v1/terminal-release":
+			var reference contract.TerminalReference
+			if err := json.NewDecoder(request.Body).Decode(&reference); err != nil || reference != original {
+				t.Fatalf("cleanup changed terminal identity: %+v, %v", reference, err)
+			}
+			if request.URL.Path == "/v1/terminal-close" {
+				closeCalls++
+			} else {
+				releaseCalls++
+				return terminalFixtureResponse(t, contract.TerminalView{Reference: original, State: "closed"}), nil
+			}
+		default:
+			t.Fatalf("cleanup-only handle sent data to route %s", request.URL.Path)
+		}
+		return nil, io.ErrUnexpectedEOF
+	})
+	session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
+	terminal, _, err := session.OpenMobileTerminal(t.Context(), target, remote.Hash("epoch"), "work", 80, 24)
+	if err == nil || terminal == nil || !terminal.CleanupOnly() || closeCalls != 1 || releaseCalls != 0 {
+		t.Fatalf("lost open and close replies did not preserve the pending reference: %v", err)
+	}
+	if _, err := terminal.Poll(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := terminal.Input(t.Context(), []byte("blocked\n")); err == nil {
+		t.Fatal("cleanup-only handle accepted input")
+	}
+	if _, err := terminal.Close(t.Context()); err == nil || closeCalls != 2 || releaseCalls != 0 {
+		t.Fatal("an absent release could clear the handle while the open was still admissible")
+	}
+
+	terminal.openDeadline = time.Now().Add(-time.Second)
+	if view, err := terminal.Close(t.Context()); err != nil || view.State != "closed" || closeCalls != 3 || releaseCalls != 1 {
+		t.Fatalf("expired original open did not reconcile its release: %+v, %v", view, err)
+	}
+}
+
+func TestMobileTerminalRetriesCleanupAfterUnknownReport(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	var paths []string
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		var requested contract.TerminalReference
+		if err := json.NewDecoder(request.Body).Decode(&requested); err != nil || requested != reference {
+			t.Fatalf("cleanup retry changed the reference: %+v, %v", requested, err)
+		}
+		paths = append(paths, request.URL.Path)
+		return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed"}), nil
+	})
+	terminal := &MobileTerminal{
+		session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+		reference: reference, cleanupOnly: true,
+		last: contract.TerminalView{Reference: reference, State: "unknown"},
+	}
+	if view, err := terminal.Close(t.Context()); err != nil || view.State != "closed" || !terminal.released {
+		t.Fatalf("retry did not verify recovery of the previously unknown terminal: %+v, %v", view, err)
+	}
+	if len(paths) != 2 || paths[0] != "/v1/terminal-close" || paths[1] != "/v1/terminal-release" {
+		t.Fatalf("unexpected cleanup sequence: %v", paths)
 	}
 }

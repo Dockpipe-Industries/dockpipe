@@ -7,7 +7,7 @@
 #include <QCoreApplication>
 #include <QString>
 
-QString runFaceIdApprovalTest(const QString &hostPlatform)
+QString runFaceIdApprovalTest(const QString &hostPlatform, quint64 session)
 {
     const bool hostTest = !hostPlatform.isEmpty();
     @autoreleasepool {
@@ -56,7 +56,7 @@ QString runFaceIdApprovalTest(const QString &hostPlatform)
             CFRelease(publicKey);
 
         QByteArray key = QByteArray::fromNSData(publicBytes);
-        char *encoded = DockpipeMobileApprovalTestChallenge(key.data(), int(key.size()), hostTest ? 1 : 0);
+        char *encoded = DockpipeMobileApprovalTestChallenge(key.data(), int(key.size()), hostTest ? 1 : 0, session);
         const QByteArray challenge = QByteArray::fromBase64(QByteArray(encoded));
         DockpipeMobileFree(encoded);
         if (challenge.isEmpty()) {

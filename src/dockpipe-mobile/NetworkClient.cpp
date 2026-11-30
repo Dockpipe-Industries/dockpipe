@@ -19,7 +19,7 @@ void scanDockpipePairingCode(std::function<void(QString, QString)> completion);
 #endif
 
 #ifdef DOCKPIPE_MOBILE_APPROVAL_TEST
-QString runFaceIdApprovalTest(const QString &hostPlatform);
+QString runFaceIdApprovalTest(const QString &hostPlatform, quint64 session);
 #endif
 
 namespace {
@@ -71,6 +71,7 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
         m_networkOrigin = origin;
         m_hostApprovalTestAvailable = view.value("hostApprovalTest").toBool();
         m_hostApprovalPlatform = view.value("hostApprovalPlatform").toString();
+        m_approvalSession = view.value("approvalSession").toString().toULongLong();
         m_message = view.value("message").toString();
         const auto unconfirmedOrigin = view.value(QStringLiteral("unconfirmedRevocationOrigin")).toString();
         const auto confirmedOrigin = view.value(QStringLiteral("confirmedRevocationOrigin")).toString();
@@ -102,7 +103,8 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
         m_environments = view.value("environments").toArray().toVariantList();
         m_busy = false;
 
-        const bool lock = std::exchange(m_lockAfterOperation, false) && m_signedIn && currentNetworkSaved();
+        const bool lock = std::exchange(m_lockAfterOperation, false) && m_signedIn
+            && (!m_savedNetworksKnown || currentNetworkSaved());
         if (lock) {
             signOut();
             return;
@@ -119,8 +121,11 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
 
             if (m_busy) {
                 m_lockAfterOperation = true;
-            } else if (m_signedIn && currentNetworkSaved()) {
-                signOut();
+            } else if (m_signedIn) {
+                if (!currentNetworkSaved())
+                    loadNetworkLists();
+                if (!m_savedNetworksKnown || currentNetworkSaved())
+                    signOut();
             }
         });
     }
@@ -195,7 +200,8 @@ void NetworkClient::loadNetworkLists()
     m_revocationHashes = settings.value(revocationHashesKey).toMap();
     QString error;
     const auto saved = SavedNetworkStore::networks(error);
-    if (error.isEmpty())
+    m_savedNetworksKnown = error.isEmpty();
+    if (m_savedNetworksKnown)
         m_savedNetworks = saved;
     else if (m_message.isEmpty())
         m_message = error;
@@ -495,6 +501,7 @@ void NetworkClient::signOut()
     m_networkOrigin.clear();
     m_hostApprovalTestAvailable = false;
     m_hostApprovalPlatform.clear();
+    m_approvalSession = 0;
     start([origin] {
         auto view = readResult(DockpipeMobileSignOut());
         if (!view.value(QStringLiteral("message")).toString().isEmpty())
@@ -522,13 +529,13 @@ void NetworkClient::clearApprovalTest()
 void NetworkClient::testFaceIdApproval()
 {
 #ifdef DOCKPIPE_MOBILE_APPROVAL_TEST
-    if (m_faceIdApprovalTestBusy)
+    if (m_faceIdApprovalTestBusy || m_busy)
         return;
 
     m_testGeneration = m_sessionGeneration;
     m_faceIdApprovalTestBusy = true;
     m_faceIdApprovalTestMessage.clear();
     emit faceIdApprovalTestChanged();
-    m_faceIdApprovalTest.setFuture(QtConcurrent::run(runFaceIdApprovalTest, m_hostApprovalPlatform));
+    m_faceIdApprovalTest.setFuture(QtConcurrent::run(runFaceIdApprovalTest, m_hostApprovalPlatform, m_approvalSession));
 #endif
 }

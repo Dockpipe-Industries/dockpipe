@@ -99,6 +99,9 @@ func (session *Session) loadFileDirectory(ctx context.Context, request MobileVie
 	}
 	var result workspacefiles.Result
 	if err := session.readFeature(ctx, request.Target, request.Root, "files.list", payload, &result); err != nil {
+		if err.Error() == workspacefiles.ErrChanged.Error() {
+			return MobileView{FolderChanged: true}, err
+		}
 		return MobileView{}, err
 	}
 	if result.Schema != workspacefiles.Schema || result.Path != directory || len(result.Entries) > payload.Limit ||

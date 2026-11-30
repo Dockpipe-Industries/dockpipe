@@ -18,12 +18,12 @@ document.</p><pre>cd /srv
     ./deploy
     ./verify</pre><table><tr><th>Status</th><th>Checks</th></tr><tr><td>Ready</td><td>3</td></tr></table>
 <script>hide this script</script><img src="http://local.invalid/" onload="fetch('http://local.invalid/')">
-<dl><dt>Host</dt><dd>example.test</dd></dl><span hidden>hide this span</span><a href="../other?a=1&amp;b=2">Details</a>
+<dl><dt>Host</dt><dd>example.test</dd></dl><figure><figcaption>Revenue</figcaption></figure><figure><figcaption>Costs</figcaption></figure><span hidden>hide this span</span><a href="../other?a=1&amp;b=2">Details</a>
 <a href="file:///local">Local file</a><a href="javascript:alert(1)">Script link</a>
 <a href="http://username:password@worker.example/">Embedded credentials</a></body>`)
 	page, err := parseMobileBrowserPage(location, "text/html; charset=UTF-8", body)
 	if err != nil || page.Title != "Mobile & remote" || page.URL != location.String() ||
-		!strings.Contains(page.Text, "Bonjour\n\nRead this document.\n\ncd /srv\n    ./deploy\n    ./verify\n\nStatus Checks\n\nReady 3\n\nHost\n\nexample.test") ||
+		!strings.Contains(page.Text, "Bonjour\n\nRead this document.\n\ncd /srv\n    ./deploy\n    ./verify\n\nStatus Checks\n\nReady 3\n\nHost\n\nexample.test\n\nRevenue\n\nCosts") ||
 		strings.Contains(page.Text, "hide this") {
 		t.Fatalf("document %+v, error %v", page, err)
 	}

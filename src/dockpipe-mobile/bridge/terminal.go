@@ -40,13 +40,15 @@ type terminalIntent struct {
 }
 
 type terminalResult struct {
-	Active    bool   `json:"active"`
-	Waiting   bool   `json:"waiting"`
-	State     string `json:"state"`
-	Data      []byte `json:"data"`
-	Message   string `json:"message"`
-	Reason    string `json:"reason"`
-	Truncated bool   `json:"truncated"`
+	Active      bool   `json:"active"`
+	Waiting     bool   `json:"waiting"`
+	Draining    bool   `json:"draining"`
+	CleanupOnly bool   `json:"cleanupOnly"`
+	State       string `json:"state"`
+	Data        []byte `json:"data"`
+	Message     string `json:"message"`
+	Reason      string `json:"reason"`
+	Truncated   bool   `json:"truncated"`
 }
 
 //export DockpipeMobileTerminal
@@ -103,7 +105,7 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 			} else {
 				err = errors.New("select a workspace or an exact container for the terminal")
 			}
-			if err == nil {
+			if handle != nil {
 				mobileTerminal.handle, mobileTerminal.session, mobileTerminal.owner = handle, session, request.Owner
 			}
 		}
@@ -131,10 +133,12 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 	}
 	if mobileTerminal.handle != nil {
 		result.Waiting = mobileTerminal.handle.AwaitingInput()
+		result.Draining = mobileTerminal.handle.Draining()
+		result.CleanupOnly = mobileTerminal.handle.CleanupOnly()
 	}
 	if err != nil {
 		result.Message = err.Error()
-		if request.Action == "open" {
+		if request.Action == "open" && !(mobileTerminal.owner == request.Owner && result.CleanupOnly) {
 			result.Active = false
 			result.Waiting = false
 		}

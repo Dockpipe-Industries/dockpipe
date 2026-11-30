@@ -39,6 +39,7 @@ Item {
     property string fileFilter
     property string filePath
     property string savedFileText
+    property string submittedFileText
     property string fileRevision
     property bool fileSaved: false
     property bool fileBOM: false
@@ -51,6 +52,7 @@ Item {
     property bool fileRequestPending: false
     property string nextAfter
     property string revision
+    property bool requestingNextPage: false
     property bool needsCatalog: false
     property bool discovering: false
     property bool initialized: false
@@ -121,6 +123,7 @@ Item {
         resetGitDiff()
         nextAfter = ""
         revision = ""
+        requestingNextPage = false
         needsCatalog = active
         transport.reset()
         loadPendingCatalog()
@@ -140,11 +143,14 @@ Item {
             return
 
         discovering = false
-        resultSummary = ""
-        rows = []
+        requestingNextPage = section === "files" && Boolean(after)
+        if (!requestingNextPage) {
+            resultSummary = ""
+            rows = []
+            nextAfter = ""
+            revision = ""
+        }
         message = ""
-        nextAfter = ""
-        revision = ""
         transport.request({
             view: section,
             target: selectedMachine.target,
@@ -186,6 +192,7 @@ Item {
         fileSaved = false
         fileRevision = ""
         savedFileText = ""
+        submittedFileText = ""
         fileEditor.text = ""
         fileError = ""
         fileReader.reset()
@@ -220,13 +227,14 @@ Item {
             return
 
         fileError = ""
+        submittedFileText = codeDocument.sourceText
         fileSaver.request({
             view: "file-save",
             target: selectedMachine.target,
             root: selectedRoot.id,
             path: filePath,
             revision: fileRevision,
-            text: codeDocument.sourceText,
+            text: submittedFileText,
             bom: fileBOM,
             crlf: fileCRLF
         })
@@ -519,12 +527,14 @@ Item {
                 return
 
             const result = fileSaver.result
+            const submitted = page.submittedFileText
+            page.submittedFileText = ""
             page.fileError = result.message || ""
             if (page.fileError.length > 0)
                 return
 
-            page.savedFileText = codeDocument.sourceText
-            page.fileSaved = true
+            page.savedFileText = submitted
+            page.fileSaved = !page.fileDirty
             page.fileRevision = result.revision || ""
         }
     }
@@ -777,6 +787,8 @@ Item {
                 return
 
             const result = transport.result
+            const wasNextPage = page.requestingNextPage
+            page.requestingNextPage = false
             page.message = result.message || ""
             if (page.discovering) {
                 page.machines = (result.targets || []).filter(entry =>
@@ -789,6 +801,14 @@ Item {
                         page.message = result.notice
                 }
             } else {
+                if (wasNextPage && page.message.length > 0) {
+                    if (result.folder_changed) {
+                        page.nextAfter = ""
+                        page.revision = ""
+                        page.message = qsTr("This folder changed. Refresh before loading another page.")
+                    }
+                    return
+                }
                 if (page.section === "system")
                     systemMetrics.record(result.system || null)
                 page.rows = result.rows || []

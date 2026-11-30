@@ -84,6 +84,7 @@ private:
 
     bool m_busy = false;
     bool m_lockAfterOperation = false;
+    bool m_savedNetworksKnown = false;
     bool m_scanningPairingCode = false;
     bool m_signedIn = false;
     QString m_networkOrigin;
@@ -96,6 +97,7 @@ private:
     QVariantList m_environments;
     QFutureWatcher<QJsonObject> m_operation;
     quint64 m_sessionGeneration = 0;
+    quint64 m_approvalSession = 0;
     quint64 m_testGeneration = 0;
     bool m_faceIdApprovalTestBusy = false;
     bool m_hostApprovalTestAvailable = false;

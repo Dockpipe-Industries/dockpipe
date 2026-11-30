@@ -35,7 +35,7 @@ func fixtureFingerprint(value string) string {
 }
 
 //export DockpipeMobileApprovalTestChallenge
-func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.int) *C.char {
+func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.int, expectedSession C.ulonglong) *C.char {
 	approvalFixture.Lock()
 	defer approvalFixture.Unlock()
 
@@ -60,7 +60,7 @@ func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.i
 		connection.Lock()
 		defer connection.Unlock()
 		session := connection.session
-		if session == nil || !session.CanTestHostApproval() {
+		if session == nil || !session.CanTestHostApproval() || connection.generation != uint64(expectedSession) {
 			return nil
 		}
 

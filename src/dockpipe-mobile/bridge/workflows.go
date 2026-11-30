@@ -55,6 +55,8 @@ func workflowOperation(request profileIntent) workflowResult {
 		result.History, err = session.RecentWorkflowRuns(ctx)
 	case "run":
 		result.Run, err = session.RunInstalledWorkflow(ctx, request.Target, request.Profile)
+	case "retry":
+		result.Run, err = session.RetryInstalledWorkflow(ctx, request.Target, request.Profile, request.ID)
 	case "status":
 		result.Run, err = session.RunStatus(ctx, request.ID, request.Machine)
 	case "cancel":

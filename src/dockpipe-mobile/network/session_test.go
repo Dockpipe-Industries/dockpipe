@@ -47,6 +47,28 @@ func TestEnvironmentsDiscardsReplyIfSessionExpiresInFlight(t *testing.T) {
 	}
 }
 
+func TestEnvironmentRefreshPreservesSessionOnUnavailableChallenge(t *testing.T) {
+	identity := testIdentity(t)
+	broker := testIdentity(t)
+	client, err := remote.NewWorkerClient(contract.WorkerConfig{
+		Endpoint: "https://fixture.invalid", Token: testSecret(t), MachineKey: identity.PublicKey,
+		MachinePrivateKey: identity.PrivateKey, BrokerKey: broker.PublicKey,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTP.Transport = sessionTestTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path != "/v1/machine-challenge" {
+			t.Fatalf("unexpected request without a challenge: %s", request.URL.Path)
+		}
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	session := &Session{client: client}
+	if _, err := session.Environments(t.Context()); err == nil || errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("a temporarily unavailable broker changed session admission: %v", err)
+	}
+}
+
 func TestSignedSessionListsOnlyGrantedEnvironments(t *testing.T) {
 	brokerIdentity := testIdentity(t)
 	phoneIdentity := testIdentity(t)
@@ -159,6 +181,20 @@ func TestSignedSessionListsOnlyGrantedEnvironments(t *testing.T) {
 	resumed, _, err := Unlock(ctx, server.URL, saved)
 	if err != nil {
 		t.Fatal(err)
+	}
+
+	// Restart the broker with the same enrollment and grants but no sessions.
+	restarted, err := remote.NewBroker(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeBroker.Store(restarted)
+	if _, err := resumed.Environments(ctx); !errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("restart did not return the saved network to unlock: %v", err)
+	}
+	resumed, _, err = Unlock(ctx, server.URL, saved)
+	if err != nil {
+		t.Fatalf("the saved enrollment did not recover after restart: %v", err)
 	}
 
 	// Reload the isolated broker with the device grants removed.

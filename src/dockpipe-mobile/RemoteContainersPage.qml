@@ -39,6 +39,7 @@ Item {
         if (!featureReady) {
             details.reset()
             detailText = ""
+            detailTab = "inspect"
         }
     }
     readonly property bool selectedContainer: showingDetail && selected.kind === "container"

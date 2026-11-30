@@ -62,7 +62,37 @@ func (session *Session) RetryAppLaunch(ctx context.Context, target contract.Feat
 	if !secret(id) {
 		return RunDetails{}, errors.New("retry requires the original run ID")
 	}
+	if run, found, err := session.findReviewedProfileRun(ctx, target, profile, id); found || err != nil {
+		return run, err
+	}
 	return session.launchApp(ctx, target, profile, id)
+}
+
+// findReviewedProfileRun reconciles the original intent without requiring its
+// worker generation to remain live. Only the broker's access-denied response
+// can represent an absent run and permit rechecking eligibility for a submit.
+func (session *Session) findReviewedProfileRun(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, bool, error) {
+	if session.expired() {
+		return RunDetails{}, false, ErrSessionExpired
+	}
+	if target.Validate() != nil || !contract.ValidID(profile) {
+		return RunDetails{}, false, errors.New("retry requires the original profile and machine")
+	}
+
+	var job contract.Job
+	request := map[string]string{"id": id}
+	if err := session.client.Call(ctx, "/v1/job", request, &job); err != nil {
+		if remote.IsAccessDenied(err) {
+			return RunDetails{}, false, nil
+		}
+		return RunDetails{ID: id, Machine: target.Node}, false, viewError(err)
+	}
+	expected := contract.Submission{ID: id, Node: target.Node, Profile: profile, Target: target}
+	if job.Submission != expected {
+		return RunDetails{ID: id, Machine: target.Node}, false, errors.New("the broker returned a different submission for this run")
+	}
+
+	return runDetails(job), true, nil
 }
 
 func (session *Session) launchApp(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, error) {

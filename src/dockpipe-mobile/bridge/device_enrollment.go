@@ -126,6 +126,6 @@ func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.ch
 		return result(nil, revokeUnsavedEnrollment(ctx, session, err))
 	}
 
-	connection.session = session
+	setMobileSession(session)
 	return result(environments, nil)
 }

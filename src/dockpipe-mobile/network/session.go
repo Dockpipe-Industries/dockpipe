@@ -206,7 +206,11 @@ func signIn(ctx context.Context, origin string, data []byte,
 	var issued remote.ScopedSession
 	if err := client.Call(ctx, remote.ScopedSignInPath, struct{}{}, &issued); err != nil {
 		client.HTTP.CloseIdleConnections()
-		return nil, nil, errors.New("sign-in failed. Check the network connection and ask the network owner to confirm the invitation")
+		if errors.Is(err, remote.ErrMachineAdmissionRejected) || remote.IsAccessDenied(err) ||
+			errors.Is(err, remote.ErrNamedSignInRequired) || errors.Is(err, remote.ErrOIDCSignInRequired) {
+			return nil, nil, errors.New("sign-in failed. Check the network connection and ask the network owner to confirm the invitation")
+		}
+		return nil, nil, errors.New("could not confirm sign-in. Sign in again to replace any earlier session")
 	}
 	if !secret(issued.Token) || !issued.CurrentAt(time.Now()) {
 		client.HTTP.CloseIdleConnections()
@@ -273,13 +277,13 @@ func (session *Session) Environments(ctx context.Context) ([]Environment, error)
 	var nodes []contract.NodeStatus
 	var groups []contract.ConnectionGroupView
 	if err := session.client.Call(ctx, "/v1/nodes", struct{}{}, &nodes); err != nil {
-		if session.expired() {
+		if session.expired() || errors.Is(err, remote.ErrMachineAdmissionRejected) {
 			return nil, ErrSessionExpired
 		}
 		return nil, errors.New("could not confirm access to the network. Try refreshing or sign in again")
 	}
 	if err := session.client.Call(ctx, "/v1/group-list", struct{}{}, &groups); err != nil {
-		if session.expired() {
+		if session.expired() || errors.Is(err, remote.ErrMachineAdmissionRejected) {
 			return nil, ErrSessionExpired
 		}
 		return nil, errors.New("could not load the network’s connection groups. Try refreshing")

@@ -16,17 +16,23 @@ Item {
     property var run: null
     property var unconfirmedRuns: ({})
     property string action: ""
+    property var requestedRunTarget: null
+    property string requestedRunProfile
     property var cancelIntent: null
     property string message: ""
     property int missedUpdates: 0
     property bool refreshPending: false
 
     readonly property bool refreshAvailable: !transport.busy
-    readonly property bool submitting: transport.busy && action === "run"
+    readonly property bool submitting: transport.busy && (action === "run" || action === "retry")
     readonly property string detailTitle: selected ? selected.profile || selected.id : ""
     readonly property bool viewingDetails: selected !== null || run !== null
     readonly property bool runPending: run !== null
         && (run.status === "" || run.status === "queued" || run.status === "running")
+    readonly property bool originalRunTargetCurrent: run !== null && Boolean(run.retryTarget) && selected !== null
+        && Boolean(selected.target) && selected.target.node === run.retryTarget.node
+        && selected.target.fingerprint === run.retryTarget.fingerprint
+        && selected.target.generation === run.retryTarget.generation
 
     Connections {
         target: page.theme
@@ -41,6 +47,10 @@ Item {
             return
 
         action = intent.action
+        if (action === "run" || action === "retry") {
+            requestedRunTarget = intent.target
+            requestedRunProfile = intent.profile
+        }
         transport.requestWorkflow(intent)
     }
 
@@ -144,10 +154,20 @@ Item {
                 page.runs = reply.history || []
                 break
             case "run":
+            case "retry":
                 if (reply.run && reply.run.id) {
                     page.run = reply.run
-                    if (!reply.run.status && page.selected && page.selected.target)
-                        page.unconfirmedRuns[page.workflowKey(page.selected)] = reply.run
+                    if (page.selected && page.selected.target) {
+                        const key = page.workflowKey(page.selected)
+                        if (!reply.run.status) {
+                            reply.run.retryTarget = page.requestedRunTarget
+                            reply.run.retryProfile = page.requestedRunProfile
+                            page.unconfirmedRuns[key] = reply.run
+                        } else {
+                            delete page.unconfirmedRuns[key]
+                            page.missedUpdates = 0
+                        }
+                    }
                 }
                 break
             case "status":
@@ -400,6 +420,15 @@ Item {
             highlighted: true
             text: transport.busy ? qsTr("Submitting…") : qsTr("Run workflow")
             onClicked: page.request({ action: "run", profile: page.selected.profile, target: page.selected.target })
+        }
+
+        WorkflowButton {
+            Layout.fillWidth: true
+            visible: page.run !== null && !page.run.status && Boolean(page.run.retryTarget)
+            enabled: page.refreshAvailable
+            text: page.originalRunTargetCurrent ? qsTr("Retry original workflow") : qsTr("Check original workflow")
+            onClicked: page.request({ action: "retry", id: page.run.id, target: page.run.retryTarget,
+                                     profile: page.run.retryProfile })
         }
 
         WorkflowButton {

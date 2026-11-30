@@ -174,10 +174,16 @@ func TestMobileContainersRetainsMonitoringTargetsWhenFeatureDiscoveryFails(t *te
 func TestMobileContainersUsesCatalogWhenMonitoringDiscoveryFails(t *testing.T) {
 	target := contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")}
 	for _, available := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(t.Context(), 18*time.Second)
 		transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
 			switch request.URL.Path {
 			case "/v1/nodes":
-				return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+				deadline, bounded := request.Context().Deadline()
+				parentDeadline, _ := ctx.Deadline()
+				if !bounded || !deadline.Before(parentDeadline) {
+					t.Fatal("monitoring discovery consumed the full parent budget")
+				}
+				return nil, context.DeadlineExceeded
 			case "/v1/features-catalog":
 				catalog := []contract.FeatureCatalog{{Schema: contract.FeatureVersion, Target: target, DockerRead: available}}
 				data, err := json.Marshal(catalog)
@@ -191,7 +197,8 @@ func TestMobileContainersUsesCatalogWhenMonitoringDiscoveryFails(t *testing.T) {
 			}
 		})
 		session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
-		list, notice, err := session.ViewTargetsWithNotice(t.Context(), "containers")
+		list, notice, err := session.ViewTargetsWithNotice(ctx, "containers")
+		cancel()
 		if available {
 			if err != nil || len(list) != 1 || list[0].Target != target || notice == "" {
 				t.Fatalf("catalog discovery was lost after monitoring failure: %+v, %q, %v", list, notice, err)

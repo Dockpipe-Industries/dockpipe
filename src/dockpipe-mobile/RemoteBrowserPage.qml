@@ -209,6 +209,15 @@ Item {
         return enqueueCommands([command])
     }
 
+    function discardQueuedInput() {
+        const discardedDraft = queuedRemoteInput.some(entry => entry.command.kind === "text")
+        queuedRemoteInput = []
+        if (discardedDraft)
+            browserPane.finishDraft(false)
+
+        return discardedDraft
+    }
+
     function enqueueCommands(commands) {
         if (!foreground || render === null || renderSessionLost || loadingPage || queuedNavigation !== null)
             return false
@@ -280,7 +289,7 @@ Item {
 
     function reload() {
         browserPane.hideEditor()
-        if (render !== null)
+        if (render !== null && !renderSessionLost)
             remoteInput({ kind: "reload" })
         else if (currentAddress.length > 0)
             navigate(currentAddress, "reload")
@@ -340,6 +349,8 @@ Item {
             if (action === "list") {
                 if (!result.message)
                     page.applyCatalog(result)
+                else
+                    page.pendingApp = null
             } else if (action === "renderer-open" || action === "renderer-command") {
                 if (result.render && result.render.ready) {
                     if (command === "text")
@@ -351,7 +362,9 @@ Item {
                     if (result.render.address && result.render.address !== page.currentAddress) {
                         if (page.queuedRemoteInput.some(entry => entry.command.kind === "tap"))
                             page.message = qsTr("The browser view changed before the tap was sent. Tap again on the current page.")
-                        page.queuedRemoteInput = []
+                        else if (page.queuedRemoteInput.some(entry => entry.command.kind === "key" || entry.command.kind === "text"))
+                            page.message = qsTr("The browser page changed before pending input could be sent.")
+                        page.discardQueuedInput()
                         page.focusedEditor = ""
                         browserPane.hideEditor()
                         ++page.frameRevision
@@ -389,8 +402,8 @@ Item {
                     if (detail)
                         page.message += " " + detail
                 } else if (result.render && result.render.message) {
-                    page.queuedRemoteInput = []
-                    if (["navigate", "back", "forward", "reload", "tap", "key"].includes(command)) {
+                    const discardedDraft = page.discardQueuedInput()
+                    if (!discardedDraft && ["navigate", "back", "forward", "reload", "tap", "key"].includes(command)) {
                         page.focusedEditor = ""
                         browserPane.hideEditor()
                     }
@@ -401,9 +414,12 @@ Item {
                     page.message = result.render.message
                 } else {
                     transport.closeRendered()
-                    page.render = null
-                    page.queuedRemoteInput = []
-                    browserPane.hideEditor()
+                    if (page.discardQueuedInput()) {
+                        page.renderSessionLost = true
+                    } else {
+                        page.render = null
+                        browserPane.hideEditor()
+                    }
                 }
             } else if (action === "open" && result.page) {
                 page.updateHistory(result.page.url)

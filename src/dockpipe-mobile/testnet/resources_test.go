@@ -262,6 +262,11 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 	if err != nil || run.ID == "" || run.Machine != previewWorkerName {
 		t.Fatalf("installed workflow submission: %+v, %v", run, err)
 	}
+	recovered, err = session.RetryInstalledWorkflow(ctx, workflow.Target, workflow.Profile, run.ID)
+	if err != nil || recovered.ID != run.ID || recovered.Machine != run.Machine {
+		t.Fatalf("workflow retry did not recover the original run: %+v, %v", recovered, err)
+	}
+	run = recovered
 	for run.Status == "queued" || run.Status == "running" {
 		select {
 		case <-ctx.Done():
@@ -275,6 +280,15 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 	}
 	if run.Status != "success" || !strings.Contains(run.Log, "Preview workspace verified.") {
 		t.Fatalf("installed workflow result: %+v", run)
+	}
+
+	retryID, err := remote.Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	recovered, err = session.RetryInstalledWorkflow(ctx, workflow.Target, workflow.Profile, retryID)
+	if err != nil || recovered.ID != retryID || recovered.Machine != workflow.Target.Node {
+		t.Fatalf("missing run retry did not submit the exact original id: %+v, %v", recovered, err)
 	}
 
 	if err := session.SignOut(ctx); err != nil {

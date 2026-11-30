@@ -20,6 +20,8 @@ ColumnLayout {
     property bool live: false
     property bool pendingInput: false
     property bool closePending: false
+    property bool draining: false
+    property bool cleanupOnly: false
     property int closeAttempts: 0
     property string openedContext
     property var requestedSize: null
@@ -41,7 +43,7 @@ ColumnLayout {
     readonly property bool keyboardShown: input.activeFocus && Qt.inputMethod.visible
 
     readonly property bool foreground: signedIn && pageActive && Qt.application.state === Qt.ApplicationActive
-    readonly property bool ready: live && state === "running" && !pendingInput && foreground && !closePending
+    readonly property bool ready: live && state === "running" && !pendingInput && foreground && !closePending && !cleanupOnly
     readonly property bool locked: live || transport.busy
     readonly property bool canOpen: !locked && foreground && target !== null && epoch.length > 0
         && (workspace.length > 0 || containerId.length > 0)
@@ -69,6 +71,8 @@ ColumnLayout {
     function clearContents() {
         message = ""
         state = ""
+        draining = false
+        cleanupOnly = false
         output = ""
         queuedLine = ""
         followOutput = true
@@ -215,6 +219,8 @@ ColumnLayout {
                 } else {
                     pane.closePending = false
                     closeRetry.stop()
+                    if (result.reason === "cleanup-unverified")
+                        pane.message = qsTr("The worker could not confirm the remote shell stopped.")
                 }
                 return
             }
@@ -228,6 +234,8 @@ ColumnLayout {
                 pane.pollAfterResize = true
             }
             pane.pendingInput = pane.live && Boolean(result.waiting)
+            pane.draining = pane.live && Boolean(result.draining)
+            pane.cleanupOnly = pane.live && Boolean(result.cleanupOnly)
             if (result.state)
                 pane.state = result.state
             if (result.truncated)
@@ -238,6 +246,8 @@ ColumnLayout {
                 pane.message = result.message
             else if (result.reason === "authority-lost")
                 pane.message = qsTr("The broker ended terminal access.")
+            else if (result.reason === "cleanup-unverified")
+                pane.message = qsTr("The worker could not confirm the remote shell stopped.")
             else if (!pane.pendingInput)
                 pane.message = ""
 
@@ -259,7 +269,8 @@ ColumnLayout {
     Timer {
         interval: 400
         repeat: true
-        running: pane.live && pane.foreground && !pane.closePending
+        running: pane.live && pane.foreground && !pane.closePending && !pane.cleanupOnly
+            && (pane.state !== "closed" || pane.draining)
         onTriggered: {
             if (transport.busy)
                 return
@@ -394,7 +405,7 @@ ColumnLayout {
         MenuItem {
             implicitHeight: pane.theme.touchTarget
             text: qsTr("Retry unconfirmed input")
-            enabled: pane.live && pane.pendingInput && !pane.closePending && !transport.busy
+            enabled: pane.live && pane.pendingInput && !pane.closePending && !pane.cleanupOnly && !transport.busy
             onTriggered: transport.requestTerminal({ action: "retry-input" })
         }
 
@@ -409,7 +420,9 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
-        text: pane.message || (pane.live && pane.state === "closed" ? qsTr("Reading final terminal output…") : "")
+        text: pane.message || (pane.live && pane.state === "closed"
+            ? (pane.draining ? qsTr("Reading final terminal output…") : qsTr("The terminal exited."))
+            : "")
         textFormat: Text.PlainText
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
@@ -524,7 +537,7 @@ ColumnLayout {
                 Accessible.name: placeholderText
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
                 maximumLength: 1024
-                enabled: pane.live && pane.state === "running" && pane.foreground && !pane.closePending
+                enabled: pane.live && pane.state === "running" && pane.foreground && !pane.closePending && !pane.cleanupOnly
                 font: terminalTypography.editorFont
                 onAccepted: pane.sendInput(text + "\n")
                 Keys.onUpPressed: pane.browseHistory(-1)

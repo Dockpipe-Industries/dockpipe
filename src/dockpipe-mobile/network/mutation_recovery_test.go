@@ -121,3 +121,59 @@ func TestMobileAppSubmitKeepsRecoveryIDOnlyForAmbiguousDelivery(t *testing.T) {
 		t.Fatalf("unknown submit outcome lost original recovery identity: %+v, %v", run, err)
 	}
 }
+
+func TestMobileFeatureWriteUsesSignedDenialWithoutCancellation(t *testing.T) {
+	ctx := t.Context()
+	session, _, catalog := mobileDesktopFixture(t, ctx, false)
+	transport := session.client.HTTP.Transport
+	var cancelCalls int
+	session.client.HTTP.Transport = monitoringTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == "/v1/features-cancel" {
+			cancelCalls++
+		}
+		return transport.RoundTrip(request)
+	})
+	var result json.RawMessage
+	payload := map[string]string{"container": strings.Repeat("a", 64)}
+	err := session.executeFeature(ctx, catalog.Target, "", "containers.restart", payload, &result)
+	if err == nil || !strings.Contains(err.Error(), "denied access") || cancelCalls != 0 {
+		t.Fatalf("signed feature denial was treated as an ambiguous write: %v, cancellation attempts %d", err, cancelCalls)
+	}
+}
+
+func TestMobileProfileRetriesReadOriginalRunBeforeCatalog(t *testing.T) {
+	target := contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("old generation")}
+	id := remote.Hash("run")
+	for _, mismatch := range []bool{false, true} {
+		transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+			var query map[string]string
+			if request.URL.Path != "/v1/job" || json.NewDecoder(request.Body).Decode(&query) != nil || query["id"] != id {
+				t.Fatalf("retry consulted current catalog or submitted new work: %s", request.URL.Path)
+			}
+			job := contract.Job{
+				Submission: contract.Submission{ID: id, Node: target.Node, Profile: "reviewed", Target: target}, Status: "running",
+			}
+			if mismatch {
+				job.Target.Generation = remote.Hash("different generation")
+			}
+			data, err := json.Marshal(job)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(data))}, nil
+		})
+		session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
+		for _, retry := range []func(context.Context, contract.FeatureTarget, string, string) (RunDetails, error){
+			session.RetryAppLaunch, session.RetryInstalledWorkflow,
+		} {
+			run, err := retry(t.Context(), target, "reviewed", id)
+			if mismatch {
+				if err == nil || run.Status != "" {
+					t.Fatalf("retry accepted a result for a different generation: %+v, %v", run, err)
+				}
+			} else if err != nil || run.ID != id || run.Machine != target.Node || run.Status != "running" {
+				t.Fatalf("original workflow identity did not reconcile: %+v, %v", run, err)
+			}
+		}
+	}
+}
