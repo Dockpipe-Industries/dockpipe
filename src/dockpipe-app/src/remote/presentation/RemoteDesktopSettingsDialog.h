@@ -39,6 +39,8 @@ private:
     QComboBox *m_scale;
     QComboBox *m_decoder;
     QComboBox *m_codec;
+    QString m_savedCodec;
+    bool m_codecEdited = false;
     QCheckBox *m_hideCursor;
     QCheckBox *m_swapControlCommand;
     QCheckBox *m_shareClipboard;

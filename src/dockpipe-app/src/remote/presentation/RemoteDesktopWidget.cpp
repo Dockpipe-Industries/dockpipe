@@ -468,12 +468,16 @@ void RemoteDesktopWidget::showDesktopSettings()
     const bool nativeControls = (m_connected && codecs.value("native_codec_settings") == QJsonValue(true))
         || (!m_connected && catalog.value("target") == m_displayCatalog.value("target")
             && m_display->surfaceMetadata(QByteArrayLiteral("codecManagement")).value("available") == QJsonValue(true));
-    if (nativeControls) {
+    if (nativeControls && m_display->supportsOptionalCodecSettings()) {
         auto *controls = new QPushButton(tr("Optional codecs and licenses…"), &dialog);
         dialog.layout()->addWidget(controls);
-        connect(controls, &QPushButton::clicked, this, [this, &dialog] {
-            dialog.reject();
-            m_display->showOptionalCodecSettings();
+        connect(controls, &QPushButton::clicked, this, [this, &dialog, controls] {
+            if (m_display->showOptionalCodecSettings()) {
+                dialog.reject();
+                return;
+            }
+            controls->setText(tr("Codec settings are unavailable"));
+            controls->setEnabled(false);
         });
     }
     connect(&dialog, &RemoteDesktopSettingsDialog::codecTipVisibilityChanged, this,
@@ -483,7 +487,7 @@ void RemoteDesktopWidget::showDesktopSettings()
         });
     if (dialog.exec() != QDialog::Accepted)
         return;
-    const bool codecChanged = !codecs.isEmpty() && dialog.codecSelection() != previousCodec;
+    const bool codecChanged = dialog.codecSelection() != previousCodec;
     if (codecChanged) {
         preferences.setValue(codecPreference, dialog.codecSelection());
         updateCodecTip();
@@ -902,10 +906,10 @@ void RemoteDesktopWidget::query(const QString &command, quint64 generation, std:
 
 void RemoteDesktopWidget::refresh()
 {
-    refreshMetadata(false);
+    refreshMetadata();
 }
 
-void RemoteDesktopWidget::refreshMetadata(bool connecting)
+void RemoteDesktopWidget::refreshMetadata(const QJsonObject &identity, const QString &mode)
 {
     if (!isVisible() || m_busy || m_closing || m_command.busy() || !accessUnlocked())
         return;
@@ -915,12 +919,10 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
         m_status->setText(error);
         return;
     }
-    const auto identity = selectedIdentity();
-    const QString mode = m_mode->currentData().toString();
     m_busy = true;
     const auto generation = ++m_generation;
     updateActions();
-    query("info", generation, [this, generation, identity, mode, connecting](const QJsonDocument &info) {
+    query("info", generation, [this, generation, identity, mode](const QJsonDocument &info) {
         m_stateDirectory = info.object().value("state_directory").toString();
         if (m_stateDirectory.isEmpty() || !QFileInfo(m_stateDirectory).isAbsolute()) {
             m_busy = false;
@@ -928,7 +930,7 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
             updateActions();
             return;
         }
-        query("nodes", generation, [this, generation, identity, mode, connecting](const QJsonDocument &nodes) {
+        query("nodes", generation, [this, generation, identity, mode](const QJsonDocument &nodes) {
             if (!nodes.isArray() || nodes.array().size() > 64) {
                 m_busy = false;
                 m_status->setText(tr("Invalid paired computer catalog."));
@@ -936,7 +938,7 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
                 return;
             }
             setPairedMachines(nodes.array());
-            query("desktop-catalog", generation, [this, identity, mode, connecting](const QJsonDocument &result) {
+            query("desktop-catalog", generation, [this, identity, mode](const QJsonDocument &result) {
                 m_busy = false;
                 m_catalogs = {};
                 if (!result.isArray() || result.array().size() > 64) {
@@ -953,7 +955,7 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
                 }
                 m_catalogs = result.array();
                 applySelection();
-                if (connecting)
+                if (!identity.isEmpty())
                     openDisplay(identity, mode);
             });
         });
@@ -969,7 +971,7 @@ void RemoteDesktopWidget::connectDesktop(const QJsonObject &identity, const QStr
             tr("The person at the Windows computer must approve administrator input for this session."),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
-    refreshMetadata(true);
+    refreshMetadata(identity, mode);
 }
 
 void RemoteDesktopWidget::openDisplay(const QJsonObject &identity, const QString &mode)

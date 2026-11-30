@@ -840,7 +840,7 @@ QWidget *RemoteWidget::buildPairing()
     auto *completeLayout = pageLayout(complete);
     m_pairingSuccess = textLabel(QString(), "sectionTitle");
     completeLayout->addWidget(m_pairingSuccess);
-    completeLayout->addWidget(textLabel(tr("Finish on the other computer. Dockpipe starts its worker after approval so it can receive workflows.")));
+    completeLayout->addWidget(textLabel(tr("Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.")));
     auto *done = new QPushButton(tr("Done"));
     done->setObjectName("primaryButton");
     connect(done, &QPushButton::clicked, this, &RemoteWidget::leaveManagementPage);
@@ -921,7 +921,7 @@ QWidget *RemoteWidget::buildConnection()
                 m_pairingCode->hide();
                 if (!ok)
                     return;
-                m_status->setText(tr("Connected to the network. Open Settings → Security to set up scoped access and sign in."));
+                m_status->setText(tr("Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work."));
                 m_status->show();
                 m_connectionDone->show();
             }, 16 * 60 * 1000);
@@ -1806,6 +1806,7 @@ void RemoteWidget::refreshSecurityStatus()
 void RemoteWidget::refreshPairings(bool allowAuthentication)
 {
     run({"pairings"}, [this](bool ok, const QByteArray &requests) {
+        ++m_pairingNoticeGeneration;
         if (!ok) {
             m_requestedPairingCode.clear();
             if (m_localPairingOwner)

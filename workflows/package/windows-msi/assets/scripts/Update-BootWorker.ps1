@@ -1,7 +1,10 @@
 # Upgrade the installed CLI without replacing the Windows service registration.
 #Requires -RunAsAdministrator
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
-param([Parameter(Mandatory)][string]$MsiPath)
+param(
+    [Parameter(Mandatory)][string]$MsiPath,
+    [Parameter(Mandatory)][ValidatePattern('\A[0-9a-fA-F]{64}\z')][string]$ExpectedSha256
+)
 
 $ErrorActionPreference = 'Stop'
 $serviceName = 'DockpipeWorker'
@@ -91,11 +94,11 @@ function Get-BootService {
 }
 
 function Assert-ServiceRegistration {
-    param($Expected)
+    param($Expected, [string]$StartMode = $Expected.StartMode)
 
     $current = Get-BootService
     if (-not $current -or $current.PathName -cne $Expected.PathName -or
-        $current.StartName -ine $Expected.StartName -or $current.StartMode -ne $Expected.StartMode) {
+        $current.StartName -ine $Expected.StartName -or $current.StartMode -ne $StartMode) {
         throw 'The service registration changed during the upgrade. Inspect Windows Services before starting it.'
     }
 }
@@ -120,12 +123,15 @@ function Update-WorkerPackage {
         }
         $wasRunning = $service.Status -eq 'Running'
         $previousHash = (Get-FileHash -LiteralPath $InstalledCli -Algorithm SHA256).Hash
+        # Keep Windows from starting an installation whose result is still unknown.
+        Set-Service -Name $serviceName -StartupType Manual
+        Assert-ServiceRegistration $Registration -StartMode Manual
         if ($wasRunning) {
             $service.Stop()
             $service.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(40))
         }
 
-        Assert-ServiceRegistration $Registration
+        Assert-ServiceRegistration $Registration -StartMode Manual
         $OutcomeKnown.Value = $false
         $installExit = Install-UpgradeMsi $PackagePath
         if ($installExit -eq 1618) {
@@ -134,16 +140,22 @@ function Update-WorkerPackage {
         $OutcomeKnown.Value = $true
 
         if ($installExit -notin @(0, 3010)) {
-            $recovery = 'The service remains stopped.'
+            $recovery = 'The service remains stopped with Manual startup.'
             try {
-                Assert-ServiceRegistration $Registration
-                if ($wasRunning -and (Test-Path -LiteralPath $InstalledCli -PathType Leaf) -and
+                Assert-ServiceRegistration $Registration -StartMode Manual
+                if ((Test-Path -LiteralPath $InstalledCli -PathType Leaf) -and
                     (Get-FileHash -LiteralPath $InstalledCli -Algorithm SHA256).Hash -eq $previousHash) {
                     $previousVersion = Get-MsiComparableVersion (Get-InstalledProductVersion $Installer $Upgrade.PreviousProduct)
                     if ($previousVersion -eq $Upgrade.PreviousVersion) {
-                        $service.Start()
-                        $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
-                        $recovery = 'The previous service was restarted.'
+                        if ($wasRunning) {
+                            $service.Start()
+                            $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
+                            $recovery = 'The previous service was restarted.'
+                        } else {
+                            $recovery = 'The verified previous service remains stopped.'
+                        }
+                        Set-Service -Name $serviceName -StartupType Automatic
+                        Assert-ServiceRegistration $Registration
                     }
                 }
             } catch {
@@ -152,12 +164,14 @@ function Update-WorkerPackage {
             throw "Windows Installer returned $installExit. $recovery"
         }
 
-        Assert-ServiceRegistration $Registration
+        Assert-ServiceRegistration $Registration -StartMode Manual
         $installedVersion = Get-MsiComparableVersion (Get-InstalledProductVersion $Installer $Upgrade.NewProduct)
         if ($installedVersion -ne $Upgrade.NewVersion) {
             throw 'Windows Installer did not register the expected boot-worker product version.'
         }
         if ($installExit -eq 3010) {
+            Set-Service -Name $serviceName -StartupType Automatic
+            Assert-ServiceRegistration $Registration
             return 3010
         }
 
@@ -169,6 +183,8 @@ function Update-WorkerPackage {
             $service.Start()
             $service.WaitForStatus('Running', [TimeSpan]::FromSeconds(30))
         }
+        Set-Service -Name $serviceName -StartupType Automatic
+        Assert-ServiceRegistration $Registration
         return 0
     } finally {
         $service.Dispose()
@@ -221,6 +237,11 @@ try {
     $stage = New-Item -ItemType Directory -Path (Join-Path $programFiles ('.DockpipeWorkerUpgrade-' + [guid]::NewGuid().ToString('N')))
     $packagePath = Join-Path $stage.FullName 'boot-worker.msi'
     Copy-Item -LiteralPath $source.FullName -Destination $packagePath
+    $stagedHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
+    if ($stagedHash -ine $ExpectedSha256) {
+        throw 'The staged MSI does not match the independently verified Dockpipe artifact digest.'
+    }
+
     $installer = New-Object -ComObject 'WindowsInstaller.Installer'
     $upgrade = Get-MsiUpgrade -Installer $installer -PackagePath $packagePath
     $upgradeExit = Update-WorkerPackage -Installer $installer -Upgrade $upgrade -Registration $registration `

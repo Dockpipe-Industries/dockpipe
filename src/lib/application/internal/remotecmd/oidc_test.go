@@ -45,7 +45,7 @@ func TestBrokerOIDCSettingsAreOptionalAndFailClosed(t *testing.T) {
 	if err := remoteio.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := configureBrokerOIDC(ctx, root, nil); err != nil {
+	if err := configureBrokerOIDC(ctx, root, nil); err != nil {
 		t.Fatalf("broker without an OIDC configuration: %v", err)
 	}
 
@@ -58,7 +58,7 @@ func TestBrokerOIDCSettingsAreOptionalAndFailClosed(t *testing.T) {
 	if err := remoteio.WritePrivate(path, config); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := configureBrokerOIDC(ctx, root, nil); err == nil || !strings.Contains(err.Error(), "callback path") {
+	if err := configureBrokerOIDC(ctx, root, nil); err == nil || !strings.Contains(err.Error(), "callback path") {
 		t.Fatalf("incorrect callback path did not fail configuration: %v", err)
 	}
 
@@ -68,7 +68,7 @@ func TestBrokerOIDCSettingsAreOptionalAndFailClosed(t *testing.T) {
 	if err := remoteio.WritePrivate(path, config); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := configureBrokerOIDC(ctx, root, nil); err == nil || !strings.Contains(err.Error(), "client secret is unavailable") {
+	if err := configureBrokerOIDC(ctx, root, nil); err == nil || !strings.Contains(err.Error(), "client secret is unavailable") {
 		t.Fatalf("missing secret reference did not fail configuration: %v", err)
 	}
 }
@@ -95,7 +95,7 @@ func TestBuiltinOIDCSettingsLoadBeforeThePublicEdgeStarts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := configureBrokerOIDC(context.Background(), root, broker); err != nil {
+	if err := configureBrokerOIDC(context.Background(), root, broker); err != nil {
 		t.Fatal(err)
 	}
 
@@ -120,12 +120,19 @@ func TestBrokerOIDCRecoversProviderWithoutBlockingOtherRequests(t *testing.T) {
 	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch attempts.Add(1) {
 		case 1:
-			close(offline)
-			http.Error(w, "offline", http.StatusServiceUnavailable)
+			http.NotFound(w, r)
 			return
 		case 2:
+			http.Error(w, "offline", http.StatusServiceUnavailable)
+			return
+		case 3:
 			w.Header().Set("Content-Length", "100")
 			_, _ = w.Write([]byte("{"))
+			return
+		case 4:
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"issuer":"https://invalid.example"}`))
+			close(offline)
 			return
 		}
 		select {

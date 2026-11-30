@@ -200,7 +200,11 @@ private slots:
                 continue;
 
             QVERIFY(item->isVisible());
-            canvas->accessGroupSelected(QStringLiteral("engineering"));
+            view->centerOn(item);
+            const auto header = item->boundingRect().topLeft() + QPointF(40, 18);
+            const auto click = view->mapFromScene(item->mapToScene(header));
+            QVERIFY(view->viewport()->rect().contains(click));
+            QTest::mouseClick(view->viewport(), Qt::LeftButton, Qt::NoModifier, click);
             auto *details = page.findChild<QLabel *>("environmentCanvasDefinition");
             QVERIFY(details && details->text().contains("Build agent"));
             QVERIFY(!details->text().contains("Other computer"));
@@ -215,6 +219,7 @@ private slots:
             list->setCurrentItem(list->topLevelItem(0));
             auto *group = list->findItems(QStringLiteral("engineering"), Qt::MatchExactly).value(0);
             QVERIFY(group);
+            QCOMPARE(group->text(3), tr("Access group"));
             list->setCurrentItem(group);
             list->itemActivated(group, 0);
             auto *listDetails = page.findChild<QLabel *>("environmentListDefinition");

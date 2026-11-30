@@ -26,7 +26,8 @@ public:
     bool updatePresentationOptions(const QJsonObject &options);
     QJsonObject surfaceMetadata(const QByteArray &propertyName) const;
     bool installOptionalCodec(const QString &id);
-    void showOptionalCodecSettings();
+    bool supportsOptionalCodecSettings() const;
+    bool showOptionalCodecSettings();
     void setCloseOnHide(bool enabled) { m_closeOnHide = enabled; }
     void setKeepSessionOnHide(bool enabled) { m_keepSessionOnHide = enabled; }
     bool isClosing() const { return m_closing; }

@@ -83,6 +83,15 @@ func TestConnectionGroupAdmissionAndPinnedAssignment(t *testing.T) {
 		t.Fatalf("blue assignment: %+v %v", assigned, err)
 	}
 
+	greenWithoutDelivery := green
+	greenWithoutDelivery.WorkflowDelivery = false
+	if err := greenWorker.Call(ctx, "/v1/features-next", greenWithoutDelivery, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.Call(ctx, "/v1/group-preview", preview, &selected); err != nil || selected != blue.Target {
+		t.Fatalf("a feature-only member affected delivery selection: %+v, %v", selected, err)
+	}
+
 	if err := greenWorker.Call(ctx, "/v1/features-next", green, nil); err != nil {
 		t.Fatal(err)
 	}

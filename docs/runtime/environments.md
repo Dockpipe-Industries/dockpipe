@@ -67,9 +67,10 @@ to receive jobs independently.
 After the broker owner applies the policy, choose **Sign in** in Security
 or run `dockpipe remote unlock`. Dockpipe prompts through the local OS and
 opens a scoped broker session. Use **Sign out** or `dockpipe remote lock`
-to end the session. Broker restart, enrollment revocation, and policy changes
-can also end access. The broker checks the current grant throughout active
-connections.
+to end the session. Signing out locks this device immediately and asks the
+broker to end its session. If the broker is unreachable, revoke the device's
+enrollment or remove its access policy grants at the broker to end access there.
+The broker checks the current grant throughout active connections.
 
 Dockpipe locks the whole launcher after 15 minutes of inactivity by default.
 Unlocking the launcher uses local OS authentication. The launcher lock leaves
@@ -263,8 +264,9 @@ dockpipe remote group-resolve --group prod
 
 Applying registers or updates `prod` on the broker. Registration requires two
 distinct, already paired workers and preserves their individual grants. Status
-shows the registered definition and its online members. Apply the same file
-again after an intentional membership change.
+compares the file to the broker's registered definition and shows its online
+members when they match. Applying replaces the saved membership with the file's
+members. Review the current registration before reapplying an older file.
 
 Use `prod` in **Run on** and the workspace machine picker. CLI callers and
 workflow steps can use `dockpipe remote submit --group prod` with the usual

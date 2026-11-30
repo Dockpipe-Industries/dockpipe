@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -265,6 +266,11 @@ func (launch chromiumLaunch) arguments(socketPath string) []string {
 	return args
 }
 
+const (
+	rendererDiagnosticsLimit  = 2048
+	rendererDiagnosticsMarker = " [diagnostics truncated]"
+)
+
 // Startup diagnostics are bounded and kept local to engine startup.
 type rendererDiagnostics struct {
 	mu        sync.Mutex
@@ -276,8 +282,7 @@ func (diagnostics *rendererDiagnostics) Write(data []byte) (int, error) {
 	diagnostics.mu.Lock()
 	defer diagnostics.mu.Unlock()
 
-	const limit = 2048
-	remaining := min(len(data), limit-len(diagnostics.data))
+	remaining := min(len(data), rendererDiagnosticsLimit-len(diagnostics.data))
 	diagnostics.data = append(diagnostics.data, data[:remaining]...)
 	diagnostics.truncated = diagnostics.truncated || remaining < len(data)
 
@@ -289,8 +294,15 @@ func (diagnostics *rendererDiagnostics) string() string {
 	defer diagnostics.mu.Unlock()
 
 	detail := strings.Join(strings.Fields(string(diagnostics.data)), " ")
-	if diagnostics.truncated {
-		return strings.TrimSpace(detail + " [diagnostics truncated]")
+	if !diagnostics.truncated {
+		return detail
 	}
-	return detail
+
+	limit := rendererDiagnosticsLimit - len(rendererDiagnosticsMarker)
+	for len(detail) > limit {
+		_, runeSize := utf8.DecodeLastRuneInString(detail)
+		detail = detail[:len(detail)-runeSize]
+	}
+
+	return strings.TrimSpace(detail + rendererDiagnosticsMarker)
 }

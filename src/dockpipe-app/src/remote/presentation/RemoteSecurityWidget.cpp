@@ -76,6 +76,9 @@ RemoteSecurityWidget::RemoteSecurityWidget(QWidget *parent)
     m_lockLauncherWhenIdle = new QCheckBox(tr("Lock Dockpipe after 15 minutes of inactivity"));
     m_lockLauncherWhenIdle->setObjectName(QStringLiteral("lockLauncherWhenIdle"));
     m_lockLauncherWhenIdle->setAccessibleName(m_lockLauncherWhenIdle->text());
+    const auto idleLockHelp = tr("Lock and unlock Dockpipe once to verify operating-system authentication for this session.");
+    m_lockLauncherWhenIdle->setToolTip(idleLockHelp);
+    m_lockLauncherWhenIdle->setAccessibleDescription(idleLockHelp);
     m_lockLauncherWhenIdle->setChecked(QSettings().value("security/lockLauncherWhenIdle", true).toBool());
     connect(m_lockLauncherWhenIdle, &QCheckBox::toggled, this, [](bool enabled) {
         QSettings().setValue("security/lockLauncherWhenIdle", enabled);

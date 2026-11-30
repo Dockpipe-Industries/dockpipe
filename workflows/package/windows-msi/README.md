@@ -48,9 +48,16 @@ pairing. Site policy controls the logon right.
 [Windows service account requirements](https://learn.microsoft.com/en-us/windows/win32/ad/installing-a-service-on-a-host-computer).
 
 To upgrade a registered boot worker, wait for its current workflows to finish,
-then run the installed `Update-BootWorker.ps1 -MsiPath <newer-boot-worker-msi>`
-from elevated 64-bit Windows PowerShell. It validates the package, stops the
-service for installation, and preserves the service account and startup mode.
+obtain the expected SHA-256 digest from the trusted Dockpipe release or build
+receipt, and run the installed script from elevated 64-bit Windows PowerShell.
+
+```powershell
+.\Update-BootWorker.ps1 -MsiPath <newer-boot-worker-msi> -ExpectedSha256 <sha256>
+```
+
+The script verifies the digest of the protected staged copy before Windows
+Installer opens it. It stops the service for installation and preserves the
+service account and startup mode.
 Exit code `3010` means Windows needs a reboot to complete the upgrade. The
 script leaves the existing automatic service stopped until that reboot.
 

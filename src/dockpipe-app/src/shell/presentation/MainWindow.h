@@ -167,6 +167,8 @@ private:
     bool saveSettings(const LauncherSettings &settings);
     void offerLanguageRestart();
     void confirmQuitAsync(std::function<void(bool)> completion);
+    bool canQuitWhileLocked() const;
+    void openSettings(bool showSecurity);
     void setupAdvancedPage(QWidget *page);
     void updateWorkflowLayout(bool compact);
     void openWorkflowRunLogs(bool remote = false);
@@ -274,6 +276,13 @@ private:
     QPushButton *m_consoleToggle = nullptr;
     QWidget *m_workspaceBar = nullptr;
     Context m_canvasContext;
+    struct GroupWorkflowRun {
+        QJsonObject target;
+        QString root;
+        QString group;
+        QString member;
+    };
+    QHash<QString, GroupWorkflowRun> m_groupWorkflowRuns;
     Context m_outputContext;
     QTabBar *m_workflowSections = nullptr;
     QComboBox *m_workflowSectionPicker = nullptr;

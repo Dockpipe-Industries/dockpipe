@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QJsonArray>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -54,6 +55,18 @@ int main(int argc, char **argv)
             qWarning("Hardware-key dialog at requested %dx235 is %dx%d: Confirm fits=%d, Cancel fits=%d, scroll range=%d",
                      width, dialog.width(), dialog.height(), confirmFits, cancelFits, scrollRange);
             return 9;
+        }
+
+        devices->setFocus(Qt::TabFocusReason);
+        scroller->verticalScrollBar()->setValue(0);
+        QKeyEvent tab(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier);
+        QApplication::sendEvent(devices, &tab);
+        QApplication::processEvents();
+        const auto *viewport = scroller->viewport();
+        const QRect pinBounds(pin->mapTo(viewport, QPoint()), pin->size());
+        if (!pin->hasFocus() || !viewport->rect().contains(pinBounds)) {
+            qWarning("Keyboard navigation did not reveal the PIN field at %d px", width);
+            return 10;
         }
     }
 
