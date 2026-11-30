@@ -525,6 +525,24 @@ function Test-BootWorkerAuthoring {
     Assert-Equal $product.SelectNodes("//wix:File", $namespaces).Count 3 "Only the CLI, setup and upgrade"
     Assert-Equal $product.SelectNodes("//wix:Environment | //wix:ServiceInstall | //wix:ServiceControl", $namespaces).Count 0 "Leave PATH and service registration alone"
     Assert-Equal $product.MajorUpgrade.Schedule "afterInstallInitialize" "Upgrade with rollback"
+
+    $serviceProperty = $product.SelectSingleNode("wix:Property[@Id='DOCKPIPEBOOTWORKERSERVICESTART']", $namespaces)
+    $serviceSearch = $serviceProperty.SelectSingleNode("wix:RegistrySearch", $namespaces)
+    Assert-Equal $serviceProperty.Secure "yes" "Pass the service search result to the elevated MSI"
+    Assert-Equal $serviceSearch.Root "HKLM" "Check machine service registration"
+    Assert-Equal $serviceSearch.Key 'SYSTEM\CurrentControlSet\Services\DockpipeWorker' "Check only the boot worker service"
+    Assert-Equal $serviceSearch.Name "Start" "Detect any registered startup mode"
+    Assert-Equal $serviceSearch.Type "raw" "Detect the service registry value without probing the executable"
+    Assert-Equal $serviceSearch.Win64 "yes" "Read the native registry"
+
+    $blockUninstall = $product.SelectSingleNode("wix:CustomAction[@Id='BlockUninstallWithBootWorkerService']", $namespaces)
+    Assert-Equal $blockUninstall.Error "Retire the DockpipeWorker service before uninstalling Dockpipe Boot Worker." "Explain how to retire the service"
+    Assert-Equal $blockUninstall.Attributes.Count 2 "Use only an MSI error action"
+    $uninstallCheck = $product.SelectSingleNode("wix:InstallExecuteSequence/wix:Custom[@Action='BlockUninstallWithBootWorkerService']", $namespaces)
+    Assert-Equal $uninstallCheck.After "InstallValidate" "Check the resolved removal state"
+    Assert-Equal $uninstallCheck.InnerText.Trim() 'Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND DOCKPIPEBOOTWORKERSERVICESTART' `
+        "Block direct full removal while the service exists and allow major upgrades"
+
     $buildScript = Get-Content -LiteralPath (Join-Path $assets "scripts/build.ps1") -Raw
     Assert-Equal ($buildScript.Contains($product.UpgradeCode)) $false "Separate upgrade family"
 
