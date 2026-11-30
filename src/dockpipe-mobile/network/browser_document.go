@@ -126,7 +126,7 @@ func hiddenMobileBrowserNode(node *html.Node) bool {
 
 func mobileBrowserBlock(tag string) bool {
 	switch tag {
-	case "article", "aside", "blockquote", "div", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
+	case "article", "aside", "blockquote", "dd", "div", "dt", "footer", "h1", "h2", "h3", "h4", "h5", "h6",
 		"header", "hr", "li", "main", "nav", "p", "section", "tr":
 		return true
 	default:

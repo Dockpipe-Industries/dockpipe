@@ -74,6 +74,8 @@ type MobileViewTarget struct {
 	ScopedContainerControls  []string               `json:"scoped_container_controls,omitempty"`
 }
 
+const mobileContainerCatalogTimeout = 4 * time.Second
+
 func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileViewTarget, error) {
 	targets, _, err := session.ViewTargetsWithNotice(ctx, view)
 	return targets, err
@@ -88,10 +90,15 @@ func (session *Session) ViewTargetsWithNotice(ctx context.Context, view string) 
 
 	targets := make(map[string]MobileViewTarget)
 	var notice string
+	var monitoringErr error
 	if view == "system" || view == "containers" {
 		var nodes []contract.NodeStatus
-		if err := session.client.Call(ctx, "/v1/nodes", struct{}{}, &nodes); err != nil {
-			return nil, "", viewError(err)
+		monitoringErr = session.client.Call(ctx, "/v1/nodes", struct{}{}, &nodes)
+		if monitoringErr != nil {
+			if view != "containers" {
+				return nil, "", viewError(monitoringErr)
+			}
+			nodes = nil
 		}
 		for _, node := range nodes {
 			if node.Status != "paired" || node.Access == nil || !contract.ValidID(node.Node) || !secret(node.Fingerprint) {
@@ -107,12 +114,32 @@ func (session *Session) ViewTargetsWithNotice(ctx context.Context, view string) 
 
 	switch view {
 	case "files", "git", "containers", "terminal":
-		catalogs, err := session.client.FeatureCatalog(ctx)
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
+		if session.expired() {
+			return nil, "", ErrSessionExpired
+		}
+		catalogContext := ctx
+		cancel := func() {}
+		if view == "containers" {
+			// Leave the outer bridge deadline for returning usable monitoring data.
+			catalogContext, cancel = context.WithTimeout(ctx, mobileContainerCatalogTimeout)
+		}
+		catalogs, err := session.client.FeatureCatalog(catalogContext)
+		cancel()
+
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
 		if session.expired() {
 			return nil, "", ErrSessionExpired
 		}
 		if err != nil {
-			if view != "containers" || len(targets) == 0 || ctx.Err() != nil {
+			if monitoringErr != nil {
+				return nil, "", viewError(monitoringErr)
+			}
+			if view != "containers" || len(targets) == 0 {
 				return nil, "", viewError(err)
 			}
 			notice = "Showing published container monitoring. Detailed inventory and controls are unavailable."
@@ -136,6 +163,13 @@ func (session *Session) ViewTargetsWithNotice(ctx context.Context, view string) 
 	case "system":
 	default:
 		return nil, "", errors.New("unsupported mobile view")
+	}
+
+	if monitoringErr != nil {
+		if len(targets) == 0 {
+			return nil, "", viewError(monitoringErr)
+		}
+		notice = "Showing detailed container inventory. Published-only monitoring targets are unavailable."
 	}
 
 	result := make([]MobileViewTarget, 0, len(targets))
@@ -180,6 +214,9 @@ func (session *Session) expired() bool {
 }
 
 func viewError(err error) error {
+	if remote.IsAccessDenied(err) {
+		return errors.New("the network denied access. Check your session and feature grants")
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return errors.New("the machine took too long to respond")
 	}

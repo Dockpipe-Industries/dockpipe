@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -157,9 +158,10 @@ func (worker *previewResources) runPreviewProfiles(ctx context.Context, client *
 		update, stop := context.WithTimeout(ctx, 2*time.Second)
 		result := contract.Result{Status: "cancelled", ExitCode: -1}
 		if !job.CancelRequested {
-			content, err := os.ReadFile(filepath.Join(filepath.Dir(worker.state), "workspace", "docs", "welcome.txt"))
+			reportPath := filepath.Join(filepath.Dir(worker.state), "workspace", "docs", "welcome.txt")
+			log, truncated, err := readPreviewReport(reportPath, heading)
 			if err == nil {
-				result = contract.Result{Status: "success", Log: heading + "\n" + string(content)}
+				result = contract.Result{Status: "success", Log: log, LogTruncated: truncated}
 			} else {
 				result = contract.Result{Status: "failure", ExitCode: 1, Log: "Could not read the fixture report."}
 			}
@@ -170,6 +172,28 @@ func (worker *previewResources) runPreviewProfiles(ctx context.Context, client *
 		}, nil)
 		stop()
 	}
+}
+
+func readPreviewReport(path, heading string) (string, bool, error) {
+	report, err := os.Open(path)
+	if err != nil {
+		return "", false, err
+	}
+	defer report.Close()
+
+	prefix := heading + "\n"
+	limit := contract.MaxLog - len(prefix)
+	content, err := io.ReadAll(io.LimitReader(report, int64(limit)+1))
+	if err != nil {
+		return "", false, err
+	}
+
+	truncated := len(content) > limit
+	if truncated {
+		content = content[:limit]
+	}
+
+	return prefix + strings.ToValidUTF8(string(content), ""), truncated, nil
 }
 
 func publishPreviewMonitoring(ctx context.Context, client *remote.Client) {

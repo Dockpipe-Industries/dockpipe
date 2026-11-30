@@ -49,6 +49,7 @@ ColumnLayout {
         if (!keyboardVisible)
             return
 
+        touch.flushClick()
         keyboardVisible = false
         keyboardEntry.clear()
         keyboardEntry.focus = false
@@ -61,6 +62,7 @@ ColumnLayout {
             return
         }
 
+        touch.flushClick()
         keyboardVisible = true
         keyboardEntry.forceActiveFocus()
         Qt.inputMethod.show()
@@ -349,6 +351,9 @@ ColumnLayout {
             }
 
             onPressed: mouse => {
+                if (leftPress && mouse.button !== Qt.LeftButton)
+                    return
+
                 if (!pane.fullScreen && !desktop.containsFramePoint(mouse.x, mouse.y)) {
                     mouse.accepted = false
                     return
@@ -383,7 +388,7 @@ ColumnLayout {
             }
 
             onPressAndHold: mouse => {
-                if (!desktop.control || dragging || gestureScroll)
+                if (!desktop.control || dragging || gestureScroll || (leftPress && mouse.button !== Qt.LeftButton))
                     return
 
                 flushClick()
@@ -392,6 +397,10 @@ ColumnLayout {
             }
 
             onReleased: mouse => {
+                if (leftPress && mouse.button !== Qt.LeftButton)
+                    return
+
+                leftPress = false
                 if (handled || !desktop.control)
                     return
 
@@ -410,7 +419,7 @@ ColumnLayout {
             }
 
             onDoubleClicked: mouse => {
-                mouse.accepted = pane.fullScreen && mouse.button === Qt.LeftButton
+                mouse.accepted = pane.fullScreen && !dragging && mouse.button === Qt.LeftButton
                 if (!mouse.accepted)
                     return
 
@@ -422,6 +431,7 @@ ColumnLayout {
                 if (dragging && !gestureScroll)
                     desktop.releaseInput()
                 dragging = false
+                leftPress = false
             }
 
             onWheel: wheel => {
@@ -589,6 +599,9 @@ ColumnLayout {
             }
 
             Keys.onPressed: event => {
+                if (event.key === Qt.Key_Backspace && (text.length > 0 || inputMethodComposing))
+                    return
+
                 const shortcut = event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier)
                 if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab || shortcut
                         || event.text.length === 0 && event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)

@@ -17,6 +17,8 @@ Item {
     property var pendingApp: null
     property var queuedNavigation: null
     property int frameRevision: 0
+    property int geometryRevision: 0
+    property bool renderSessionLost: false
     property string focusedEditor
     property string currentAddress
     property string pendingAction
@@ -71,7 +73,9 @@ Item {
         queuedNavigation = null
         focusedEditor = ""
         ++frameRevision
+        ++geometryRevision
         render = null
+        renderSessionLost = false
         queuedRemoteInput = []
         adaptive = false
         browserPane.hideEditor()
@@ -105,7 +109,8 @@ Item {
             while (queuedRemoteInput.length > 0) {
                 const next = queuedRemoteInput[0]
                 queuedRemoteInput = queuedRemoteInput.slice(1)
-                if (next.frame !== null && next.frame !== frameRevision) {
+                if ((next.frame !== null && next.frame !== frameRevision)
+                        || (next.geometry !== null && next.geometry !== geometryRevision)) {
                     if (next.command.kind === "tap")
                         message = qsTr("The browser view changed before the tap was sent. Tap again on the current page.")
                     continue
@@ -188,10 +193,12 @@ Item {
 
         const target = { node: selectedTarget.node, fingerprint: selectedTarget.fingerprint,
                          generation: selectedTarget.generation }
-        if (render !== null) {
+        if (render !== null && !renderSessionLost) {
             remoteInput({ kind: "navigate", address: url })
             return
         }
+        renderSessionLost = false
+        render = null
         pendingAction = selectedTarget.interactive ? "renderer-open" : transport.interactiveAvailable ? "interactive" : "open"
         message = ""
         transport.request({ action: pendingAction, target: target, url: url,
@@ -203,7 +210,7 @@ Item {
     }
 
     function enqueueCommands(commands) {
-        if (!foreground || render === null || loadingPage || queuedNavigation !== null)
+        if (!foreground || render === null || renderSessionLost || loadingPage || queuedNavigation !== null)
             return false
         if (commands.length === 1 && commands[0].kind === "view" && transport.busy)
             return false
@@ -214,7 +221,8 @@ Item {
 
         const entries = commands.map(command => ({
             command: command,
-            frame: ["tap", "scroll"].includes(command.kind) ? frameRevision : null
+            frame: command.kind === "tap" ? frameRevision : null,
+            geometry: command.kind === "scroll" ? geometryRevision : null
         }))
         queuedRemoteInput = queuedRemoteInput.concat(entries)
         advance()
@@ -227,6 +235,9 @@ Item {
             browserPane.hideEditor()
             queuedRemoteInput = []
             ++frameRevision
+            ++geometryRevision
+        } else if (command.kind === "resize") {
+            ++geometryRevision
         }
 
         commandInFlight = command.kind
@@ -236,7 +247,7 @@ Item {
 
     function stepHistory(direction) {
         browserPane.hideEditor()
-        if (render !== null) {
+        if (render !== null && !renderSessionLost) {
             remoteInput({ kind: direction })
             return
         }
@@ -327,9 +338,12 @@ Item {
             const command = page.commandInFlight
             page.commandInFlight = ""
             if (action === "list") {
-                page.applyCatalog(result)
+                if (!result.message)
+                    page.applyCatalog(result)
             } else if (action === "renderer-open" || action === "renderer-command") {
                 if (result.render && result.render.ready) {
+                    if (command === "text")
+                        browserPane.finishDraft(true)
                     if (action === "renderer-open") {
                         page.adaptive = result.render.adaptive === true
                         resizeTimer.restart()
@@ -341,8 +355,11 @@ Item {
                         page.focusedEditor = ""
                         browserPane.hideEditor()
                         ++page.frameRevision
+                        ++page.geometryRevision
                     }
                     if (result.render.image) {
+                        if (page.render && (result.render.width !== page.render.width || result.render.height !== page.render.height))
+                            ++page.geometryRevision
                         page.render = result.render
                         ++page.frameRevision
                     }
@@ -359,6 +376,18 @@ Item {
                         if (!addressField.activeFocus)
                             addressField.text = page.currentAddress
                     }
+                } else if (command === "text" && browserPane.draftPending) {
+                    page.queuedRemoteInput = []
+                    browserPane.finishDraft(false)
+                    if (!result.render) {
+                        transport.closeRendered()
+                        page.renderSessionLost = true
+                    }
+
+                    const detail = result.render ? result.render.message : result.message
+                    page.message = qsTr("Text delivery is unconfirmed. Check the remote page before sending the draft again.")
+                    if (detail)
+                        page.message += " " + detail
                 } else if (result.render && result.render.message) {
                     page.queuedRemoteInput = []
                     if (["navigate", "back", "forward", "reload", "tap", "key"].includes(command)) {
@@ -391,7 +420,7 @@ Item {
     Timer {
         interval: 900
         repeat: true
-        running: page.foreground && page.render !== null
+        running: page.foreground && page.render !== null && !page.renderSessionLost
         onTriggered: page.remoteInput({ kind: "view" })
     }
 
@@ -524,10 +553,11 @@ Item {
                 visible: page.render !== null
                 theme: page.theme
                 frame: page.render
-                interactionBlocked: page.loadingPage || page.queuedNavigation !== null
+                interactionBlocked: page.renderSessionLost || page.loadingPage || page.queuedNavigation !== null
                     || page.commandInFlight === "resize"
                     || page.queuedRemoteInput.some(entry => ["navigate", "back", "forward", "reload"].includes(entry.command.kind))
                 frameRevision: page.frameRevision
+                geometryRevision: page.geometryRevision
                 sendCommands: commands => page.enqueueCommands(commands)
             }
 

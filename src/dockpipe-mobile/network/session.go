@@ -51,6 +51,14 @@ type EnvironmentMember struct {
 	Online      bool   `json:"online"`
 }
 
+type UnconfirmedRevocationError struct {
+	Origin string
+	cause  error
+}
+
+func (err *UnconfirmedRevocationError) Error() string { return err.cause.Error() }
+func (err *UnconfirmedRevocationError) Unwrap() error { return err.cause }
+
 type Session struct {
 	client               *remote.Client
 	origin               string
@@ -188,9 +196,24 @@ func signIn(ctx context.Context, origin string, data []byte,
 	environments, err := session.Environments(ctx)
 	if err != nil {
 		revoke, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		revokeErr := session.SignOut(revoke)
+		cancel()
+		if revokeErr == nil {
+			return nil, nil, err
+		}
+
+		client.Token = invitation.Token
+		retry, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		_ = session.SignOut(revoke) // Never return a partially initialized session.
-		return nil, nil, err
+		request := remote.ScopedSignOutRequest{SessionHash: remote.Hash(issued.Token)}
+		if client.Call(retry, remote.ScopedSignOutPath, request, nil) == nil {
+			return nil, nil, err
+		}
+
+		return nil, nil, &UnconfirmedRevocationError{
+			Origin: session.origin,
+			cause:  fmt.Errorf("%w. The network could not confirm session revocation", err),
+		}
 	}
 
 	return session, environments, nil
@@ -302,7 +325,10 @@ func (session *Session) SignOut(ctx context.Context) error {
 	session.ClearHostedReviewConnection()
 	defer session.client.HTTP.CloseIdleConnections()
 	if err := session.client.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
-		return errors.New("signed out on this device. The network could not confirm session revocation")
+		return &UnconfirmedRevocationError{
+			Origin: session.origin,
+			cause:  errors.New("signed out on this device. The network could not confirm session revocation"),
+		}
 	}
 	return nil
 }

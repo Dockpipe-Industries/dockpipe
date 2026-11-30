@@ -12,6 +12,7 @@ ColumnLayout {
     required property string workspaceLabel
     required property string epoch
     required property bool pageActive
+    required property bool signedIn
     property bool restricted: false
     property string containerId
     property string shell: "/bin/sh"
@@ -39,7 +40,7 @@ ColumnLayout {
 
     readonly property bool keyboardShown: input.activeFocus && Qt.inputMethod.visible
 
-    readonly property bool foreground: pageActive && Qt.application.state === Qt.ApplicationActive
+    readonly property bool foreground: signedIn && pageActive && Qt.application.state === Qt.ApplicationActive
     readonly property bool ready: live && state === "running" && !pendingInput && foreground && !closePending
     readonly property bool locked: live || transport.busy
     readonly property bool canOpen: !locked && foreground && target !== null && epoch.length > 0
@@ -168,6 +169,21 @@ ColumnLayout {
     onContextChanged: {
         if (openedContext.length > 0 && openedContext !== context)
             closeTerminal()
+    }
+
+    onSignedInChanged: {
+        if (signedIn)
+            return
+
+        transport.reset()
+        openedContext = ""
+        live = false
+        closePending = false
+        pendingInput = false
+        requestedSize = null
+        closeAttempts = 0
+        closeRetry.stop()
+        clearContents()
     }
 
     FontMetrics {
@@ -377,6 +393,13 @@ ColumnLayout {
 
         MenuItem {
             implicitHeight: pane.theme.touchTarget
+            text: qsTr("Retry unconfirmed input")
+            enabled: pane.live && pane.pendingInput && !pane.closePending && !transport.busy
+            onTriggered: transport.requestTerminal({ action: "retry-input" })
+        }
+
+        MenuItem {
+            implicitHeight: pane.theme.touchTarget
             text: qsTr("Disconnect")
             enabled: pane.live && (!pane.closePending || (!transport.busy && pane.closeAttempts >= 3))
             onTriggered: pane.closeTerminal()
@@ -386,7 +409,7 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
-        text: pane.message
+        text: pane.message || (pane.live && pane.state === "closed" ? qsTr("Reading final terminal output…") : "")
         textFormat: Text.PlainText
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap

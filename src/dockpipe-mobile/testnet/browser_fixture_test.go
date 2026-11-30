@@ -129,6 +129,9 @@ func TestPreviewBrowserUsesSignedScopedRelay(t *testing.T) {
 	if localHits.Load() != 0 {
 		t.Fatalf("denied interactive destination produced %d local hits", localHits.Load())
 	}
+	if !proxy.Active() {
+		t.Fatal("browser proxy closed before sign-out")
+	}
 	if err := session.SignOut(ctx); err != nil {
 		t.Fatal(err)
 	}

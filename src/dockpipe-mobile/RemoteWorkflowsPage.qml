@@ -14,6 +14,7 @@ Item {
     property var runs: []
     property var selected: null
     property var run: null
+    property var unconfirmedRuns: ({})
     property string action: ""
     property var cancelIntent: null
     property string message: ""
@@ -67,6 +68,11 @@ Item {
         request(intent)
     }
 
+    function workflowKey(choice) {
+        const target = choice.target
+        return JSON.stringify([target.node, target.fingerprint, choice.profile])
+    }
+
     function showList(showHistory) {
         selected = null
         run = null
@@ -95,6 +101,7 @@ Item {
             confirmCancel.close()
             choices = []
             runs = []
+            unconfirmedRuns = ({})
             selected = null
             run = null
             history = false
@@ -137,8 +144,11 @@ Item {
                 page.runs = reply.history || []
                 break
             case "run":
-                if (reply.run && reply.run.id)
+                if (reply.run && reply.run.id) {
                     page.run = reply.run
+                    if (!reply.run.status && page.selected && page.selected.target)
+                        page.unconfirmedRuns[page.workflowKey(page.selected)] = reply.run
+                }
                 break
             case "status":
             case "cancel":
@@ -148,6 +158,12 @@ Item {
                         truncated: Boolean(page.run.truncated)
                     })
                     page.run = update
+                    if (update.status && page.selected && page.selected.target) {
+                        const key = page.workflowKey(page.selected)
+                        const pending = page.unconfirmedRuns[key]
+                        if (pending && pending.id === update.id)
+                            delete page.unconfirmedRuns[key]
+                    }
                     page.missedUpdates = 0
                 } else {
                     page.missedUpdates += 1
@@ -246,10 +262,9 @@ Item {
                     page.selected = modelData
                     page.message = ""
                     page.missedUpdates = 0
-                    if (page.history) {
-                        page.run = modelData
+                    page.run = page.history ? modelData : page.unconfirmedRuns[page.workflowKey(modelData)] || null
+                    if (page.run)
                         page.refresh()
-                    }
                 }
 
                 background: Rectangle {

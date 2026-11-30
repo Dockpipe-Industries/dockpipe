@@ -13,11 +13,30 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"dockpipe/src/dockpipe-mobile/network"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
 )
+
+func TestPreviewReportFitsBrokerResultLimit(t *testing.T) {
+	const heading = "Preview report complete."
+	path := filepath.Join(t.TempDir(), "welcome.txt")
+	content := strings.Repeat("x", contract.MaxLog-len(heading)-2) + "é"
+	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	log, truncated, err := readPreviewReport(path, heading)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !truncated || len(log) != contract.MaxLog-1 || !utf8.ValidString(log) ||
+		!strings.HasPrefix(log, heading+"\n") {
+		t.Fatalf("bounded report has %d bytes, truncation %t and valid UTF-8 %t", len(log), truncated, utf8.ValidString(log))
+	}
+}
 
 func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {

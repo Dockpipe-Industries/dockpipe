@@ -106,7 +106,8 @@ func (session *Session) submitProfileWithID(ctx context.Context, target contract
 	var job contract.Job
 	if err := session.client.Call(ctx, "/v1/submit", request, &job); err != nil {
 		var status *remote.HTTPError
-		if errors.As(err, &status) && (status.StatusCode == http.StatusForbidden || status.StatusCode == http.StatusUnauthorized) {
+		if remote.IsAccessDenied(err) ||
+			(errors.As(err, &status) && (status.StatusCode == http.StatusForbidden || status.StatusCode == http.StatusUnauthorized)) {
 			return RunDetails{}, viewError(err)
 		}
 		// Keep the submitted ID for status checks if the acknowledgement was lost.

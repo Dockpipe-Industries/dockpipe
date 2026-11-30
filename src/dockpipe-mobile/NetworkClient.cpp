@@ -196,7 +196,12 @@ void NetworkClient::connectPairingLink(const QString &link)
     }
 
     const bool remember = savedNetworksSupported();
-    const QString origin = QUrlQuery(QUrl(link)).queryItemValue(QStringLiteral("origin"), QUrl::FullyDecoded);
+    QString origin = QUrlQuery(QUrl(link)).queryItemValue(QStringLiteral("origin"), QUrl::FullyDecoded);
+    const auto previewOrigin = QUrl(origin, QUrl::StrictMode);
+    if (previewOrigin.isValid() && previewOrigin.path() == QStringLiteral("/") &&
+        !previewOrigin.hasQuery() && !previewOrigin.hasFragment())
+        origin.chop(1);
+
     if (remember && m_savedNetworks.contains(origin)) {
         m_message = tr("This network is already saved. Unlock it from the list.");
         emit changed();

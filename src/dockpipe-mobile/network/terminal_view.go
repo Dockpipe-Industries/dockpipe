@@ -1,6 +1,7 @@
 package network
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -13,18 +14,25 @@ import (
 	"dockpipe/src/lib/infrastructure/remote"
 )
 
-const mobileTerminalCallTimeout = 2 * time.Second
+const (
+	mobileTerminalCallTimeout = 2 * time.Second
+	// Legacy workers can report closed before their final chunks reach the
+	// broker. Probe only during this drain window and never auto-release them.
+	mobileTerminalLegacyDrain = 15 * time.Second
+)
 
 // MobileTerminal owns one broker terminal reference and its ordered byte stream.
 type MobileTerminal struct {
-	mutex     sync.Mutex
-	session   *Session
-	reference contract.TerminalReference
-	last      contract.TerminalView
-	cursor    uint64
-	pending   uint64
-	closing   bool
-	released  bool
+	mutex       sync.Mutex
+	session     *Session
+	reference   contract.TerminalReference
+	last        contract.TerminalView
+	cursor      uint64
+	pending     uint64
+	pendingData []byte
+	drainUntil  time.Time
+	closing     bool
+	released    bool
 }
 
 func (session *Session) OpenMobileTerminal(ctx context.Context, target contract.FeatureTarget, epoch, root string, columns, rows int) (*MobileTerminal, contract.TerminalView, error) {
@@ -90,7 +98,9 @@ func (terminal *MobileTerminal) Poll(ctx context.Context) (contract.TerminalView
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()
 
-	if terminal.released || terminal.finished() && terminal.cursor >= terminal.last.End {
+	outputCaughtUp := terminal.cursor >= terminal.last.End
+	if terminal.released || (outputCaughtUp && (terminal.last.State == "unknown" ||
+		terminal.last.State == "closed" && !time.Now().Before(terminal.drainUntil))) {
 		return terminal.last, nil
 	}
 	if err := terminal.checkSession(ctx); err != nil {
@@ -142,10 +152,33 @@ func (terminal *MobileTerminal) Input(ctx context.Context, data []byte) (contrac
 	}
 
 	terminal.pending = terminal.last.AckSequence + 1
+	terminal.pendingData = bytes.Clone(data)
+	return terminal.sendPendingInput(ctx)
+}
+
+// RetryInput only sends the exact original bytes and sequence, or does nothing
+// if a read-only poll already acknowledged them.
+func (terminal *MobileTerminal) RetryInput(ctx context.Context) (contract.TerminalView, error) {
+	terminal.mutex.Lock()
+	defer terminal.mutex.Unlock()
+
+	if err := terminal.checkSession(ctx); err != nil {
+		return contract.TerminalView{}, err
+	}
+	if terminal.pending == 0 {
+		return terminal.last, nil
+	}
+	if terminal.last.State != "running" || terminal.closing {
+		return contract.TerminalView{}, errors.New("the terminal is not ready for input")
+	}
+	return terminal.sendPendingInput(ctx)
+}
+
+func (terminal *MobileTerminal) sendPendingInput(ctx context.Context) (contract.TerminalView, error) {
 	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
 	defer cancel()
 	view, err := terminal.session.client.InputTerminal(call, contract.TerminalInput{
-		Reference: terminal.reference, Sequence: terminal.pending, Data: data,
+		Reference: terminal.reference, Sequence: terminal.pending, Data: terminal.pendingData,
 	})
 	if err == nil {
 		err = terminal.recordStatus(view)
@@ -191,6 +224,8 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 		return terminal.last, nil
 	}
 	terminal.closing = true
+	clear(terminal.pendingData)
+	terminal.pendingData = nil
 	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
 	defer cancel()
 	client := terminal.session.client
@@ -254,8 +289,13 @@ func (terminal *MobileTerminal) recordStatus(view contract.TerminalView) error {
 	if view.End < terminal.last.End || (terminal.finished() && view.State != "closed" && view.State != "unknown") {
 		return errors.New("terminal state changed unexpectedly")
 	}
-	if view.AckSequence > acknowledged {
+	if view.State == "closed" && !terminal.finished() {
+		terminal.drainUntil = time.Now().Add(mobileTerminalLegacyDrain)
+	}
+	if view.AckSequence > acknowledged || view.State == "closed" || view.State == "unknown" {
 		terminal.pending = 0
+		clear(terminal.pendingData)
+		terminal.pendingData = nil
 	}
 
 	view.Data = nil

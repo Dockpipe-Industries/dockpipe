@@ -118,7 +118,7 @@ Item {
         gitBranch = ""
         gitHasHead = false
         gitNotice = ""
-        closeGitDiff()
+        resetGitDiff()
         nextAfter = ""
         revision = ""
         needsCatalog = active
@@ -326,10 +326,16 @@ Item {
         if (savingGit)
             return
 
+        resetGitDiff()
+    }
+
+    function resetGitDiff() {
         diffChange = null
         diffCommit = null
+        diffComparison = ""
         gitIndexError = ""
         gitReader.reset()
+        gitWriter.reset()
     }
 
     function updateGitIndex(action) {
@@ -474,6 +480,7 @@ Item {
             afterDiscard = null
             discardChanges.close()
             workspaceContext = null
+            resetGitDiff()
         }
     }
     Component.onCompleted: {
@@ -1313,6 +1320,7 @@ Item {
             workspaceLabel: page.workspaceName
             epoch: page.selectedMachine ? page.selectedMachine.epoch || "" : ""
             pageActive: page.active && visible
+            signedIn: page.signedIn
         }
 
         ViewButton {

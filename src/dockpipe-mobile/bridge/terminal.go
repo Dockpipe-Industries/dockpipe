@@ -111,11 +111,13 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 		switch request.Action {
 		case "poll":
 			view, err = mobileTerminal.handle.Poll(ctx)
-			if err == nil && (view.State == "closed" || view.State == "unknown") && view.Cursor >= view.End {
+			if err == nil && view.State == "unknown" && view.Cursor >= view.End {
 				_, err = closeMobileTerminal(ctx)
 			}
 		case "input":
 			view, err = mobileTerminal.handle.Input(ctx, []byte(request.Input))
+		case "retry-input":
+			view, err = mobileTerminal.handle.RetryInput(ctx)
 		case "resize":
 			view, err = mobileTerminal.handle.Resize(ctx, request.Columns, request.Rows)
 		default:

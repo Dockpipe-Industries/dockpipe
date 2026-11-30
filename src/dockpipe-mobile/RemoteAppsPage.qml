@@ -162,8 +162,12 @@ Item {
                 break
             case "status":
                 if (page.run && reply.run && reply.run.id === page.run.id) {
-                    page.rememberRun(page.requestedApp, reply.run)
-                    page.run = reply.run
+                    const update = reply.run.logObserved ? reply.run : Object.assign({}, reply.run, {
+                        log: page.run.log,
+                        truncated: page.run.truncated
+                    })
+                    page.rememberRun(page.requestedApp, update)
+                    page.run = update
                     page.missedStatus = 0
                 } else {
                     page.missedStatus += 1

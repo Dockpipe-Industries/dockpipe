@@ -186,29 +186,113 @@ func TestPairingRequiresFreshCodeAfterRedemptionMayHaveSucceeded(t *testing.T) {
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			var redemptions atomic.Int64
-			broker := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != network.PairingPath {
-					http.NotFound(w, r)
-					return
-				}
-				redemptions.Add(1)
-				if fixture.interrupted {
-					w.Header().Set("Content-Length", "20")
-				}
-				_, _ = io.WriteString(w, "{}")
-			}))
-			defer broker.Close()
+			var signIns atomic.Int64
+			mux := http.NewServeMux()
+			server := httptest.NewTLSServer(mux)
+			defer server.Close()
 
-			code, err := remote.Secret()
+			scratch := filepath.Join(t.TempDir(), "network")
+			if err := remote.PrivateDirectory(scratch); err != nil {
+				t.Fatal(err)
+			}
+			broker, invitation, err := createFixture(scratch, server.URL, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			qr := network.PairingQR(broker.URL, code, broker.Certificate().Raw)
-			session, _, enrollment, err := network.Pair(t.Context(), []byte(qr))
+			invitation.TestCertificate = server.Certificate().Raw
+			pairing, err := qrPairing(scratch, invitation, inventoryOnly(broker))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case network.PairingPath:
+					redemptions.Add(1)
+					if fixture.interrupted {
+						w.Header().Set("Content-Length", "20")
+						_, _ = io.WriteString(w, "{}")
+						return
+					}
+				case remote.ScopedSignInPath:
+					signIns.Add(1)
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				}
+				pairing.ServeHTTP(w, r)
+			})
+
+			qr, err := os.ReadFile(filepath.Join(scratch, pairingName))
+			if err != nil {
+				t.Fatal(err)
+			}
+			session, _, enrollment, err := network.Pair(t.Context(), qr)
+			expectedSignIns := int64(1)
+			if fixture.interrupted {
+				expectedSignIns = 0
+			}
 			if err == nil || !strings.Contains(strings.ToLower(err.Error()), "fresh pairing code") ||
-				session != nil || enrollment != nil || redemptions.Load() != 1 {
-				t.Fatalf("uncertain redemption produced session %t, enrollment %t, requests %d, error %v",
-					session != nil, enrollment != nil, redemptions.Load(), err)
+				session != nil || enrollment != nil || redemptions.Load() != 1 || signIns.Load() != expectedSignIns {
+				t.Fatalf("uncertain redemption produced session %t, enrollment %t, redemptions %d, sign-ins %d, error %v",
+					session != nil, enrollment != nil, redemptions.Load(), signIns.Load(), err)
+			}
+		})
+	}
+}
+
+func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
+	for _, confirm := range []bool{true, false} {
+		name := "unconfirmed revocation"
+		if confirm {
+			name = "confirmed revocation"
+		}
+
+		t.Run(name, func(t *testing.T) {
+			var revocations atomic.Int64
+			mux := http.NewServeMux()
+			server := httptest.NewTLSServer(mux)
+			defer server.Close()
+
+			scratch := filepath.Join(t.TempDir(), "network")
+			if err := remote.PrivateDirectory(scratch); err != nil {
+				t.Fatal(err)
+			}
+			broker, invitation, err := createFixture(scratch, server.URL, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			invitation.TestCertificate = server.Certificate().Raw
+			pairing, err := qrPairing(scratch, invitation, inventoryOnly(broker))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/v1/nodes":
+					w.WriteHeader(http.StatusServiceUnavailable)
+					return
+				case remote.ScopedSignOutPath:
+					if revocations.Add(1) == 1 || !confirm {
+						w.WriteHeader(http.StatusServiceUnavailable)
+						return
+					}
+				}
+				pairing.ServeHTTP(w, r)
+			})
+
+			qr, err := os.ReadFile(filepath.Join(scratch, pairingName))
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			session, _, enrollment, err := network.Pair(t.Context(), qr)
+			if err == nil || session != nil || enrollment != nil || revocations.Load() != 2 {
+				t.Fatalf("discovery failure produced session %t, enrollment %t, revocations %d, error %v",
+					session != nil, enrollment != nil, revocations.Load(), err)
+			}
+			if warning := strings.Contains(err.Error(), "could not confirm session revocation"); warning == confirm {
+				t.Fatalf("unexpected rollback result: %v", err)
 			}
 		})
 	}

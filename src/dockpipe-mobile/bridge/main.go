@@ -22,12 +22,13 @@ var connection struct {
 }
 
 type state struct {
-	SignedIn             bool                  `json:"signedIn"`
-	NetworkOrigin        string                `json:"networkOrigin"`
-	Message              string                `json:"message"`
-	Environments         []network.Environment `json:"environments"`
-	HostApprovalPlatform string                `json:"hostApprovalPlatform"`
-	HostApprovalTest     bool                  `json:"hostApprovalTest"`
+	SignedIn                    bool                  `json:"signedIn"`
+	NetworkOrigin               string                `json:"networkOrigin"`
+	Message                     string                `json:"message"`
+	Environments                []network.Environment `json:"environments"`
+	HostApprovalPlatform        string                `json:"hostApprovalPlatform"`
+	HostApprovalTest            bool                  `json:"hostApprovalTest"`
+	UnconfirmedRevocationOrigin string                `json:"unconfirmedRevocationOrigin,omitempty"`
 }
 
 func result(environments []network.Environment, err error) *C.char {
@@ -39,6 +40,10 @@ func result(environments []network.Environment, err error) *C.char {
 	}
 	if err != nil {
 		view.Message = err.Error()
+		var revocation *network.UnconfirmedRevocationError
+		if errors.As(err, &revocation) {
+			view.UnconfirmedRevocationOrigin = revocation.Origin
+		}
 	}
 	data, _ := json.Marshal(view) // The view contains only primitive values.
 	return C.CString(string(data))

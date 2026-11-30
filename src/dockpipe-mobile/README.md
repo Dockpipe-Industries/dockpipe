@@ -169,7 +169,9 @@ bash src/dockpipe-mobile/build-ios.sh iphonesimulator /path/to/qt-cmake /path/to
 For a development-signed phone build, use the `iphoneos` target and set
 `DOCKPIPE_IOS_TEAM` to an already configured Xcode development team. A
 simulator build can validate the app and test-network sign-in. Test the
-Secure Enclave approval flow on a physical device once it is wired.
+Secure Enclave diagnostic on a development-signed iPhone using the
+[device approval instructions](#device-approval-design). Production approval
+is still pending.
 
 Set `DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER=ON` for an isolated iOS debug
 qualification build with iOS 17 or later. The interactive viewer uses the

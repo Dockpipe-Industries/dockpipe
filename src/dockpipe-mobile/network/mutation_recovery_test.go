@@ -99,3 +99,25 @@ func testMobileMutationCancellationAfterLostSubmit(t *testing.T, callerCancelled
 		t.Fatalf("lost submit acknowledgement returned %v, cancellation attempted %t", err, cancelled)
 	}
 }
+
+func TestMobileAppSubmitKeepsRecoveryIDOnlyForAmbiguousDelivery(t *testing.T) {
+	ctx := t.Context()
+	session, _, catalog := mobileDesktopFixture(t, ctx, false)
+	id := remote.Hash("requested launch")
+	run, err := session.submitProfileWithID(ctx, catalog.Target, "ungranted", id)
+	if err == nil || run.ID != "" || !strings.Contains(err.Error(), "denied access") {
+		t.Fatalf("confirmed signed denial started recovery: %+v, %v", run, err)
+	}
+
+	transport := session.client.HTTP.Transport
+	session.client.HTTP.Transport = monitoringTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path != "/v1/submit" {
+			return transport.RoundTrip(request)
+		}
+		return nil, io.ErrUnexpectedEOF
+	})
+	run, err = session.submitProfileWithID(ctx, catalog.Target, "unknown", id)
+	if err == nil || run.ID != id || run.Machine != catalog.Target.Node {
+		t.Fatalf("unknown submit outcome lost original recovery identity: %+v, %v", run, err)
+	}
+}

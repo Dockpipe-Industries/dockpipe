@@ -35,6 +35,12 @@ Item {
     readonly property bool controlBusy: mutation.busy
     readonly property bool canRefresh: active && !locked && !catalog.busy && !snapshot.busy
     readonly property bool featureReady: machine !== null && Boolean(machine.target.generation)
+    onFeatureReadyChanged: {
+        if (!featureReady) {
+            details.reset()
+            detailText = ""
+        }
+    }
     readonly property bool selectedContainer: showingDetail && selected.kind === "container"
     readonly property bool canControl: featureReady && selectedContainer && Boolean(machine.docker_control)
         && (!machine.scoped_container_controls || machine.scoped_container_controls.includes(selected.id))
@@ -658,6 +664,7 @@ Item {
             shell: page.selectedShell
             epoch: page.canExec ? page.machine.epoch : ""
             pageActive: page.active && visible
+            signedIn: page.signedIn
         }
     }
 

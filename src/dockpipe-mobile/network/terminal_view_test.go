@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"testing"
+	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
@@ -176,10 +177,7 @@ func terminalFixtureResponse(t *testing.T, view contract.TerminalView) *http.Res
 }
 
 func TestMobileTerminalRetriesOnlyReleaseAfterLostReply(t *testing.T) {
-	reference := contract.TerminalReference{
-		Schema: contract.TerminalVersion, ID: remote.Hash("terminal"), Epoch: remote.Hash("epoch"),
-		Target: contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")},
-	}
+	reference := mobileTerminalTestReference()
 	var releaseCalls int
 	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
 		var input contract.TerminalReference
@@ -210,5 +208,98 @@ func TestMobileTerminalRetriesOnlyReleaseAfterLostReply(t *testing.T) {
 	}
 	if releaseCalls != 2 {
 		t.Fatalf("issued %d release attempts, want 2", releaseCalls)
+	}
+}
+
+func TestMobileTerminalRetriesOriginalUnconfirmedInput(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	calls := 0
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		var input contract.TerminalInput
+		if request.URL.Path != "/v1/terminal-input" || json.NewDecoder(request.Body).Decode(&input) != nil ||
+			input.Reference != reference || input.Sequence != 1 || string(input.Data) != "once\n" {
+			t.Fatalf("retry changed the original input: %+v", input)
+		}
+		calls++
+		if calls == 1 {
+			return nil, io.ErrUnexpectedEOF
+		}
+		return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "running", AckSequence: 1}), nil
+	})
+	terminal := &MobileTerminal{
+		session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+		reference: reference, last: contract.TerminalView{Reference: reference, State: "running"},
+	}
+	input := []byte("once\n")
+	if _, err := terminal.Input(t.Context(), input); !errors.Is(err, io.ErrUnexpectedEOF) || !terminal.AwaitingInput() {
+		t.Fatalf("lost reply did not retain the pending operation: %v", err)
+	}
+	clear(input)
+	if _, err := terminal.Input(t.Context(), []byte("different\n")); err == nil {
+		t.Fatal("another sequence was sent while the original was pending")
+	}
+	for range 2 {
+		if view, err := terminal.RetryInput(t.Context()); err != nil || view.AckSequence != 1 || terminal.AwaitingInput() {
+			t.Fatalf("failed to reconcile the original input: %+v, %v", view, err)
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("acknowledged input was retried again: %d calls", calls)
+	}
+}
+
+func TestMobileTerminalReadsLateOutputAfterLegacyClosedReport(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	calls := 0
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		calls++
+		switch calls {
+		case 1, 2:
+			path := "/v1/terminal-pulse"
+			if calls == 2 {
+				path = "/v1/terminal-read"
+			}
+			var read contract.TerminalRead
+			if request.URL.Path != path || json.NewDecoder(request.Body).Decode(&read) != nil || read.Reference != reference ||
+				read.Cursor != uint64(calls-1) {
+				t.Fatalf("unexpected drain request %s: %+v", request.URL.Path, read)
+			}
+			data := []byte("ab")
+			return terminalFixtureResponse(t, contract.TerminalView{
+				Reference: reference, State: "closed", Cursor: uint64(calls), End: uint64(calls), Data: data[calls-1 : calls],
+			}), nil
+		case 3:
+			if request.URL.Path != "/v1/terminal-release" {
+				t.Fatalf("explicit close did not release the terminal: %s", request.URL.Path)
+			}
+			return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed"}), nil
+		default:
+			t.Fatalf("unexpected extra request: %s", request.URL.Path)
+			return nil, nil
+		}
+	})
+	terminal := &MobileTerminal{
+		session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+		reference: reference, last: contract.TerminalView{Reference: reference, State: "running"},
+	}
+	for _, expected := range []string{"a", "b"} {
+		if view, err := terminal.Poll(t.Context()); err != nil || string(view.Data) != expected {
+			t.Fatalf("lost terminal output after closure: %+v, %v", view, err)
+		}
+	}
+
+	terminal.drainUntil = time.Now().Add(-time.Second)
+	if _, err := terminal.Poll(t.Context()); err != nil || calls != 2 {
+		t.Fatalf("legacy output polling did not stop after the bounded drain window: %v", err)
+	}
+	if _, err := terminal.Close(t.Context()); err != nil || !terminal.released || calls != 3 {
+		t.Fatalf("explicit disconnect did not release the drained terminal: %v", err)
+	}
+}
+
+func mobileTerminalTestReference() contract.TerminalReference {
+	return contract.TerminalReference{
+		Schema: contract.TerminalVersion, ID: remote.Hash("terminal"), Epoch: remote.Hash("epoch"),
+		Target: contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")},
 	}
 }
