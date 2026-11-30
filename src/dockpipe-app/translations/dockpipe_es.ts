@@ -2,9 +2,147 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="es" sourcelanguage="en">
 <context>
+    <name>AccessMatrixDialog</name>
+    <message>
+        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+43"/>
+        <source>Folder grant IDs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Workflow profile names</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Workflow bundle SHA-256 values</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Full container IDs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Addresses and ports</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Read files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Write files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Read Git repositories</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Modify Git repositories</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Publish Git changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>View Remote Desktop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Control Remote Desktop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Request administrator control</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>View containers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Manage containers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Full terminal access</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open a restricted terminal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open a container terminal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Run workflows</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Connect to a browser service</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>View system monitoring</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>View container monitoring</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Files &amp; Git</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Desktop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Containers &amp; Terminal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Workflows</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Browser &amp; Monitoring</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>ActivityWidget</name>
     <message>
-        <location filename="../src/execution/presentation/ActivityWidget.cpp" line="+49"/>
+        <location filename="../src/execution/presentation/ActivityWidget.cpp" line="+52"/>
         <source>Runs &amp; logs</source>
         <translation>Ejecuciones y &amp;registros</translation>
     </message>
@@ -14,13 +152,13 @@
         <translation>Historial de ejecuciones, salida y resultados — en todos tus equipos.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+224"/>
+        <location line="+11"/>
+        <location line="+268"/>
         <source>This computer</source>
         <translation>Este equipo</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-268"/>
         <source>Remote jobs</source>
         <translation>Trabajos remotos</translation>
     </message>
@@ -30,7 +168,7 @@
         <translation>Ubicación de ejecución</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Your runs will appear here</source>
         <translation>Tus ejecuciones aparecerán aquí</translation>
     </message>
@@ -40,7 +178,7 @@
         <translation>No hay trabajos remotos que mostrar</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Launch an app or workflow from this window to follow its progress,
 open its logs and manage the run.</source>
         <translation>Inicia una aplicación o flujo de trabajo desde esta ventana para seguir su progreso,
@@ -59,7 +197,7 @@ Actualiza para comprobar si hay novedades o gestiona las conexiones en Equipos.<
         <translation>Explorar flujos de trabajo</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Workflow / app</source>
         <translation>Flujo de trabajo / aplicación</translation>
     </message>
@@ -79,12 +217,12 @@ Actualiza para comprobar si hay novedades o gestiona las conexiones en Equipos.<
         <translation>Abrir registros</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Stop selected run</source>
         <translation>Detener la ejecución seleccionada</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Run logs</source>
         <translation>Registros de ejecución</translation>
     </message>
@@ -104,22 +242,22 @@ Actualiza para comprobar si hay novedades o gestiona las conexiones en Equipos.<
         <translation>Estado</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Refresh jobs</source>
         <translation>Actualizar trabajos</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Cancel selected job</source>
         <translation>Cancelar el trabajo seleccionado</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Download results</source>
         <translation>Descargar resultados</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Save result artifacts and workflow logs.</source>
         <translation>Guardar los artefactos de resultados y los registros del flujo de trabajo.</translation>
     </message>
@@ -134,7 +272,7 @@ Actualiza para comprobar si hay novedades o gestiona las conexiones en Equipos.<
         <translation>Resultado y workflow.log guardados en %1</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+96"/>
         <source>Finished / stopped</source>
         <translation>Finalizado / detenido</translation>
     </message>
@@ -199,12 +337,12 @@ Actualiza para comprobar si hay novedades o gestiona las conexiones en Equipos.<
         <translation>Este trabajo ya no está disponible en la lista del intermediario.</translation>
     </message>
     <message>
-        <location line="-329"/>
+        <location line="-367"/>
         <source>Live workflow log</source>
         <translation>Registro del flujo de trabajo en directo</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+271"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -214,7 +352,7 @@ Se alcanzó el límite de la vista previa en directo. Descarga los resultados pa
 <context>
     <name>AppCardWidget</name>
     <message>
-        <location filename="../src/catalog/presentation/AppCardWidget.cpp" line="+40"/>
+        <location filename="../src/catalog/presentation/AppCardWidget.cpp" line="+43"/>
         <source>Starting</source>
         <translation>Iniciando</translation>
     </message>
@@ -229,7 +367,7 @@ Se alcanzó el límite de la vista previa en directo. Descarga los resultados pa
         <translation>Abre esta aplicación en tu espacio de trabajo.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Configure</source>
         <translation>Configurar</translation>
     </message>
@@ -272,12 +410,12 @@ Se alcanzó el límite de la vista previa en directo. Descarga los resultados pa
 <context>
     <name>BasicModeWidget</name>
     <message>
-        <location filename="../src/catalog/presentation/BasicModeWidget.cpp" line="+124"/>
+        <location filename="../src/catalog/presentation/BasicModeWidget.cpp" line="+127"/>
         <source>Choose your workspace</source>
         <translation>Elige tu espacio de trabajo</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Open a project to bring its apps and workflows together.</source>
         <translation>Abre un proyecto para reunir sus aplicaciones y flujos de trabajo.</translation>
     </message>
@@ -302,7 +440,7 @@ Se alcanzó el límite de la vista previa en directo. Descarga los resultados pa
         <translation>Continuar con el último proyecto</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+33"/>
         <source>Apps</source>
         <translation>Aplicaciones</translation>
     </message>
@@ -312,7 +450,7 @@ Se alcanzó el límite de la vista previa en directo. Descarga los resultados pa
         <translation>Tus aplicaciones instaladas, listas para este espacio de trabajo.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Refresh</source>
         <translation>Actualizar</translation>
     </message>
@@ -322,7 +460,7 @@ Se alcanzó el límite de la vista previa en directo. Descarga los resultados pa
         <translation>Explorar paquetes</translation>
     </message>
     <message>
-        <location line="+48"/>
+        <location line="+50"/>
         <source>Launch</source>
         <translation>Iniciar</translation>
     </message>
@@ -337,7 +475,7 @@ Se alcanzó el límite de la vista previa en directo. Descarga los resultados pa
         <translation>Configuración del flujo de trabajo…</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>Find an app</source>
         <translation>Buscar una aplicación</translation>
     </message>
@@ -347,12 +485,12 @@ Se alcanzó el límite de la vista previa en directo. Descarga los resultados pa
         <translation>Iniciando</translation>
     </message>
     <message>
-        <location line="+134"/>
+        <location line="+143"/>
         <source>Loading apps from Dockpipe...</source>
         <translation>Cargando aplicaciones de Dockpipe...</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+67"/>
         <source>Finding your apps…</source>
         <translation>Buscando tus aplicaciones…</translation>
     </message>
@@ -807,7 +945,7 @@ Explora los paquetes para añadir las herramientas que usas.</translation>
 <context>
     <name>DashboardPage</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardPage.cpp" line="+65"/>
+        <location filename="../src/dashboards/presentation/DashboardPage.cpp" line="+69"/>
         <source>DockPipe</source>
         <translation>DockPipe</translation>
     </message>
@@ -833,37 +971,68 @@ Explora los paquetes para añadir las herramientas que usas.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+801"/>
+        <location line="+900"/>
         <source>+ Add widget</source>
         <translation>+ Añadir widget</translation>
     </message>
     <message>
-        <location line="-799"/>
-        <location line="+801"/>
+        <location line="-898"/>
+        <location line="+900"/>
         <location line="+33"/>
         <source>Add dashboard widget</source>
         <translation>Añadir widget al panel</translation>
     </message>
     <message>
-        <location line="-830"/>
+        <location line="-929"/>
         <location line="+1"/>
         <source>Dashboard settings</source>
         <translation>Configuración del panel</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+783"/>
+        <location line="+21"/>
+        <location line="+860"/>
         <location line="+1"/>
         <source>Full screen</source>
         <translation>Pantalla completa</translation>
     </message>
     <message>
-        <location line="-782"/>
+        <location line="-880"/>
         <source>Toggle fullscreen · F11</source>
         <translation>Alternar pantalla completa · F11</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+3"/>
+        <source>Dashboard actions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Add widget…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open app…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Switch to canvas</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Switch to tiling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Dashboard settings…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Change selected project</source>
         <translation>Cambiar el proyecto seleccionado</translation>
     </message>
@@ -883,7 +1052,7 @@ Explora los paquetes para añadir las herramientas que usas.</translation>
         <translation>Elegir proyecto</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Choose the project used by DockPipe tools</source>
         <translation>Elige el proyecto que usarán las herramientas de DockPipe</translation>
     </message>
@@ -898,7 +1067,12 @@ Explora los paquetes para añadir las herramientas que usas.</translation>
         <translation>Guardar de nuevo</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+13"/>
+        <source>Dashboard widget</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+103"/>
         <source>A saved arrangement is invalid. Its widgets are retained in the default layout.</source>
         <translation>Una disposición guardada no es válida. Sus widgets se conservan en la disposición predeterminada.</translation>
     </message>
@@ -935,12 +1109,12 @@ Explora los paquetes para añadir las herramientas que usas.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+607"/>
+        <location line="+678"/>
         <source>Desktop window</source>
         <translation>Ventana de escritorio</translation>
     </message>
     <message>
-        <location line="-544"/>
+        <location line="-615"/>
         <source>This widget is unavailable: %1. Its saved identity is preserved.</source>
         <translation>Este widget no está disponible: %1. Se conserva su identidad guardada.</translation>
     </message>
@@ -960,7 +1134,7 @@ Explora los paquetes para añadir las herramientas que usas.</translation>
         <translation>Este espacio de trabajo admite 16 widgets por panel y 64 en total. Quita un widget antes de añadir otro.</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+176"/>
         <source>This app already has several panels. Select the window you want from the dock.</source>
         <translation>Esta aplicación ya tiene varios paneles. Selecciona la ventana que quieras en el dock.</translation>
     </message>
@@ -975,12 +1149,13 @@ Explora los paquetes para añadir las herramientas que usas.</translation>
         <translation>El panel de control no admite otro panel de visualización.</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="-796"/>
+        <location line="+861"/>
         <source>Exit fullscreen</source>
         <translation>Salir de pantalla completa</translation>
     </message>
     <message>
-        <location line="+58"/>
+        <location line="+59"/>
         <source>
 Live package display</source>
         <translation>
@@ -1013,7 +1188,7 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
         <translation>Añadir widget</translation>
     </message>
     <message>
-        <location line="+88"/>
+        <location line="+94"/>
         <source>Could not load this background. Choose a PNG, JPEG, WebP or BMP under 20 MiB and 16 megapixels. Your previous background was kept.</source>
         <translation>No se pudo cargar este fondo. Elige un PNG, JPEG, WebP o BMP de menos de 20 MiB y 16 megapíxeles. Se conservó el fondo anterior.</translation>
     </message>
@@ -1038,7 +1213,7 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
         <translation>Fondo de escritorio no disponible: %1 Se conservó el fondo anterior.</translation>
     </message>
     <message>
-        <location line="-827"/>
+        <location line="-898"/>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>No se puede iniciar workflows remotos desde esta vista.</translation>
     </message>
@@ -1046,7 +1221,7 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
 <context>
     <name>DashboardRepositoryPanel</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardRepositoryPanel.cpp" line="+39"/>
+        <location filename="../src/dashboards/presentation/DashboardRepositoryPanel.cpp" line="+41"/>
         <source>Repository…</source>
         <translation>Repositorio…</translation>
     </message>
@@ -1071,7 +1246,7 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
         <translation>Elige un repositorio para esta vista</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+105"/>
         <source>Unsaved commit message</source>
         <translation>Mensaje de commit sin guardar</translation>
     </message>
@@ -1095,22 +1270,23 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
 <context>
     <name>DashboardSettingsDialog</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardSettingsDialog.cpp" line="+19"/>
+        <location filename="../src/dashboards/presentation/DashboardSettingsDialog.cpp" line="+21"/>
         <source>Dashboard settings</source>
         <translation>Configuración del panel</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+12"/>
         <source>Canvas is your independent workspace. Desktop applications stay attached in Tiling while you use Canvas. When app management is enabled, closing a panel asks that OS window to close. Quitting DockPipe releases the apps to the desktop.</source>
         <translation>Lienzo es tu espacio de trabajo independiente. Las aplicaciones de escritorio permanecen vinculadas en Mosaico mientras usas Lienzo. Cuando se activa la gestión de aplicaciones, al cerrar un panel se solicita cerrar esa ventana del sistema. Al salir de DockPipe, las aplicaciones vuelven al escritorio.</translation>
     </message>
     <message>
         <location line="+3"/>
+        <location line="+106"/>
         <source>Compact tiling — no gaps, borders, or extra widget footers</source>
         <translation>Mosaico compacto — sin espacios, bordes ni pies de widget adicionales</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-102"/>
         <source>Automatically hide the dock</source>
         <translation>Ocultar el dock automáticamente</translation>
     </message>
@@ -1121,16 +1297,18 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
     </message>
     <message>
         <location line="+3"/>
+        <location line="+98"/>
         <source>Show widget titles on canvas and floating panels</source>
         <translation>Mostrar títulos de widgets en el lienzo y en los paneles flotantes</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-94"/>
+        <location line="+95"/>
         <source>Bring open desktop apps into Tiling when I enter it</source>
         <translation>Llevar las aplicaciones de escritorio abiertas a Mosaico al entrar</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="-81"/>
         <source>Grid</source>
         <translation>Cuadrícula</translation>
     </message>
@@ -1224,6 +1402,21 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
         <location line="+1"/>
         <source>Remove dashboard…</source>
         <translation>Eliminar panel…</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Compact tiling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show widget titles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bring open apps into Tiling</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -1611,7 +1804,7 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
         <translation>Envía texto a una sesión de terminal seleccionada explícitamente.</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+57"/>
         <source>Refresh</source>
         <translation>Actualizar</translation>
     </message>
@@ -1816,8 +2009,8 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
         <translation>%1 archivos modificados · %2 entradas de revisión mostradas</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-489"/>
-        <location line="+5"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-492"/>
+        <location line="+8"/>
         <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+14"/>
         <source>Machine</source>
         <translation>Equipo</translation>
@@ -2724,12 +2917,7 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
 <context>
     <name>DesktopPermissionsWidget</name>
     <message>
-        <location filename="../src/native-desktop/presentation/DesktopPermissionsWidget.cpp" line="+14"/>
-        <source>macOS permissions</source>
-        <translation>Permisos de macOS</translation>
-    </message>
-    <message>
-        <location line="+5"/>
+        <location filename="../src/native-desktop/presentation/DesktopPermissionsWidget.cpp" line="+21"/>
         <source>Permissions belong to Dockpipe and are managed by macOS. Request access when you use a feature that needs it. VM displays and Dockpipe&apos;s own panels do not need these permissions.</source>
         <translation>Los permisos pertenecen a Dockpipe y los gestiona macOS. Solicita acceso cuando uses una función que lo necesite. Las pantallas de máquinas virtuales y los propios paneles de Dockpipe no necesitan estos permisos.</translation>
     </message>
@@ -2754,7 +2942,7 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
         <translation>Permite que la automatización de escritorio compatible controle otras aplicaciones de Mac.</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Status updates when you return from System Settings. macOS may require restarting Dockpipe after a change.</source>
         <translation>El estado se actualiza al volver de Ajustes del Sistema. macOS puede requerir reiniciar Dockpipe después de un cambio.</translation>
     </message>
@@ -2774,7 +2962,7 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
         <translation>No se pudo abrir Ajustes del Sistema. Abre Privacidad y &amp;seguridad desde el menú Apple.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Allowed</source>
         <translation>Permitido</translation>
     </message>
@@ -2967,7 +3155,7 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
 <context>
     <name>DockerObservabilityWidget</name>
     <message>
-        <location filename="../src/observability/presentation/DockerObservabilityWidget.cpp" line="+329"/>
+        <location filename="../src/observability/presentation/DockerObservabilityWidget.cpp" line="+333"/>
         <source>Docker resources</source>
         <translation>Recursos de Docker</translation>
     </message>
@@ -2975,27 +3163,27 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
         <location line="+5"/>
         <location line="+12"/>
         <location line="+3"/>
-        <location line="+130"/>
-        <location line="+32"/>
+        <location line="+144"/>
+        <location line="+38"/>
         <source>Containers</source>
         <translation>Contenedores</translation>
     </message>
     <message>
-        <location line="-176"/>
+        <location line="-196"/>
         <location line="+15"/>
-        <location line="+163"/>
+        <location line="+183"/>
         <source>Networks</source>
         <translation>Redes</translation>
     </message>
     <message>
-        <location line="-177"/>
+        <location line="-197"/>
         <location line="+15"/>
-        <location line="+163"/>
+        <location line="+183"/>
         <source>Volumes</source>
         <translation>Volúmenes</translation>
     </message>
     <message>
-        <location line="-167"/>
+        <location line="-187"/>
         <source>Solid arrows: declared dependencies · Dashed lines: network or storage attachments</source>
         <translation>Flechas continuas: dependencias declaradas · Líneas discontinuas: conexiones de red o almacenamiento</translation>
     </message>
@@ -3005,7 +3193,7 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
         <translation>Inspector</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+13"/>
         <source>Machine</source>
         <translation>Equipo</translation>
     </message>
@@ -3030,24 +3218,24 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
         <translation>Vista de lienzo de contenedores</translation>
     </message>
     <message>
-        <location line="+112"/>
+        <location line="+124"/>
         <source>Manage containers, networks, and persistent storage.</source>
         <translation>Gestiona contenedores, redes y almacenamiento persistente.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+35"/>
         <source>Across all states</source>
         <translation>En todos los estados</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+28"/>
-        <location line="+1325"/>
+        <location line="+29"/>
+        <location line="+1359"/>
         <source>Running</source>
         <translation>En ejecución</translation>
     </message>
     <message>
-        <location line="-1353"/>
+        <location line="-1388"/>
         <source>Currently active</source>
         <translation>Actualmente activos</translation>
     </message>
@@ -3062,7 +3250,7 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
         <translation>Almacenamiento persistente</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Search by name, image, or port…</source>
         <translation>Buscar por nombre, imagen o puerto…</translation>
     </message>
@@ -3083,18 +3271,18 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
     </message>
     <message>
         <location line="+2"/>
-        <location line="+851"/>
+        <location line="+885"/>
         <location line="+482"/>
         <source>Stopped</source>
         <translation>Detenido</translation>
     </message>
     <message>
-        <location line="-1332"/>
+        <location line="-1366"/>
         <source>Needs attention</source>
         <translation>Requiere atención</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+94"/>
         <source>containers</source>
         <translation>contenedores</translation>
     </message>
@@ -3260,7 +3448,7 @@ Actualiza para cargar el inventario del equipo seleccionado.</translation>
     <message>
         <location line="+2"/>
         <location line="+236"/>
-        <location filename="../src/observability/presentation/DockerRemoteMonitoring.cpp" line="+130"/>
+        <location filename="../src/observability/presentation/DockerRemoteMonitoring.cpp" line="+137"/>
         <source>Loading container logs…</source>
         <translation>Cargando registros del contenedor…</translation>
     </message>
@@ -3716,23 +3904,23 @@ Actualiza para cargar el inventario del equipo seleccionado.</translation>
 <context>
     <name>DockerResourceInspector</name>
     <message>
-        <location filename="../src/observability/presentation/DockerResourceInspector.cpp" line="+23"/>
+        <location filename="../src/observability/presentation/DockerResourceInspector.cpp" line="+25"/>
         <source>RESOURCE INSPECTOR</source>
         <translation>INSPECTOR DE RECURSOS</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+121"/>
+        <location line="+122"/>
         <source>Select a resource</source>
         <translation>Selecciona un recurso</translation>
     </message>
     <message>
-        <location line="-112"/>
+        <location line="-113"/>
         <source>Choose a card on the canvas to inspect it.</source>
         <translation>Elige una tarjeta en el lienzo para inspeccionarla.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <source>Start</source>
         <translation>Iniciar</translation>
     </message>
@@ -3821,12 +4009,12 @@ Selecciona una fila para empezar.</translation>
 <context>
     <name>EditContextDialog</name>
     <message>
-        <location filename="../src/execution/presentation/EditContextDialog.cpp" line="+32"/>
+        <location filename="../src/execution/presentation/EditContextDialog.cpp" line="+34"/>
         <source>Edit context</source>
         <translation>Editar contexto</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+16"/>
         <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
         <translation>Un KEY=value por línea, pasado como dockpipe --env (p. ej. OPENAI_API_KEY=…)</translation>
     </message>
@@ -3863,18 +4051,18 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="-7"/>
-        <location line="+61"/>
+        <location line="+81"/>
         <source>Workflow file</source>
         <translation>Archivo del flujo de trabajo</translation>
     </message>
     <message>
-        <location line="-51"/>
-        <location line="+59"/>
+        <location line="-71"/>
+        <location line="+79"/>
         <source>Env file</source>
         <translation>Archivo de entorno</translation>
     </message>
     <message>
-        <location line="-52"/>
+        <location line="-72"/>
         <source>Extra dockpipe env</source>
         <translation>Entorno adicional de dockpipe</translation>
     </message>
@@ -3904,7 +4092,7 @@ Selecciona una fila para empezar.</translation>
         <translation>binario de dockpipe</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+55"/>
         <source>YAML (*.yml *.yaml);;All files (*)</source>
         <translation>YAML (*.yml *.yaml);;Todos los archivos (*)</translation>
     </message>
@@ -3917,7 +4105,7 @@ Selecciona una fila para empezar.</translation>
 <context>
     <name>EnvironmentDefinitionsClient</name>
     <message>
-        <location filename="../src/environments/infrastructure/EnvironmentDefinitionsClient.cpp" line="+150"/>
+        <location filename="../src/environments/infrastructure/EnvironmentDefinitionsClient.cpp" line="+154"/>
         <source>Could not start Dockpipe to read environment definitions.</source>
         <translation>No podría comenzar Dockpipe para leer las definiciones ambientales.</translation>
     </message>
@@ -3945,12 +4133,12 @@ Selecciona una fila para empezar.</translation>
 <context>
     <name>EnvironmentsPage</name>
     <message>
-        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+86"/>
+        <location filename="../src/environments/presentation/EnvironmentsPage.cpp" line="+104"/>
         <source>← Environments</source>
         <translation>← El entorno</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+18"/>
         <source>Canvas</source>
         <translation>Lienzo</translation>
     </message>
@@ -3960,41 +4148,42 @@ Selecciona una fila para empezar.</translation>
         <translation>Lista</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+33"/>
         <source>Refresh</source>
         <translation>Actualizar</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <location line="+247"/>
+        <location line="+1"/>
+        <location line="+362"/>
         <source>Add Environment</source>
         <translation>Añadir medio ambiente</translation>
     </message>
     <message>
-        <location line="-233"/>
-        <location line="+9"/>
+        <location line="-349"/>
+        <location line="+10"/>
         <source>Environments</source>
         <translation>El entorno</translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="-9"/>
         <source>Hosts, virtual machines, and containers</source>
         <translation>Hostes, máquinas virtuales y contenedores</translation>
     </message>
     <message>
         <location line="+1"/>
+        <location line="+31"/>
         <source>Details</source>
         <translation>Detalles</translation>
     </message>
     <message>
-        <location line="+20"/>
-        <location line="+331"/>
-        <location line="+121"/>
+        <location line="-10"/>
+        <location line="+461"/>
+        <location line="+133"/>
         <source>Name</source>
         <translation>Nombre</translation>
     </message>
     <message>
-        <location line="-452"/>
+        <location line="-594"/>
         <source>Type</source>
         <translation>Tipo</translation>
     </message>
@@ -4009,41 +4198,35 @@ Selecciona una fila para empezar.</translation>
         <translation>Estado</translation>
     </message>
     <message>
-        <location line="+201"/>
+        <location line="+316"/>
         <source>Reading environment definitions…</source>
         <translation>La definición del medio ambiente...</translation>
     </message>
     <message>
-        <location line="+26"/>
-        <location line="+727"/>
+        <location line="+1122"/>
         <source>Remote machine</source>
         <translation>Máquina remota</translation>
     </message>
     <message>
-        <location line="-727"/>
-        <source>Pair another computer with Dockpipe.</source>
-        <translation>Compartir otro ordenador con Dockpipe .</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <location line="+722"/>
-        <location line="+71"/>
+        <location line="-1097"/>
+        <location line="+1093"/>
+        <location line="+74"/>
         <source>Virtual machine</source>
         <translation>Máquina Virtual</translation>
     </message>
     <message>
-        <location line="-793"/>
+        <location line="-1167"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>Seleccione un sistema operativo y configure una VM.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+794"/>
+        <location line="+1168"/>
         <source>Container</source>
         <translation>Contenedor</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-1168"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>Seleccione una imagen y configure un contenedor Docker.</translation>
     </message>
@@ -4058,52 +4241,52 @@ Selecciona una fila para empezar.</translation>
         <translation>Definiciones ambientales existentes.</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+69"/>
         <source>Add Virtual Machine</source>
         <translation>Agregar la máquina virtual</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+7"/>
         <source>Runs on this computer’s VM provider.</source>
         <translation>Es el proveedor de VM de este ordenador.</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+11"/>
         <source>Development VM</source>
         <translation>Desarrollo VM</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+611"/>
+        <location line="+962"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-610"/>
-        <location line="+610"/>
+        <location line="-961"/>
+        <location line="+961"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-609"/>
-        <location line="+609"/>
+        <location line="-960"/>
+        <location line="+960"/>
         <source>Fedora</source>
         <translation>Fedora</translation>
     </message>
     <message>
-        <location line="-608"/>
-        <location line="+609"/>
+        <location line="-959"/>
+        <location line="+960"/>
         <source>Other Linux</source>
         <translation>Otros Linux</translation>
     </message>
     <message>
-        <location line="-608"/>
-        <location line="+608"/>
+        <location line="-959"/>
+        <location line="+959"/>
         <source>Windows 11</source>
         <translation>Windows 11</translation>
     </message>
     <message>
-        <location line="-603"/>
+        <location line="-954"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>GIB</translation>
@@ -4130,19 +4313,19 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+120"/>
-        <location line="+580"/>
+        <location line="+132"/>
+        <location line="+929"/>
         <source>Personal</source>
         <translation>Personalidad</translation>
     </message>
     <message>
-        <location line="-699"/>
-        <location line="+120"/>
+        <location line="-1060"/>
+        <location line="+132"/>
         <source>YAML file</source>
         <translation>El archivo YAML</translation>
     </message>
     <message>
-        <location line="-118"/>
+        <location line="-130"/>
         <source>Operating system</source>
         <translation>Sistema operativo</translation>
     </message>
@@ -4168,38 +4351,38 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+121"/>
+        <location line="+133"/>
         <source>Save to</source>
         <translation>Salvar a</translation>
     </message>
     <message>
-        <location line="-118"/>
+        <location line="-130"/>
         <source>The ISO is optional when saving a definition. Disk size applies when the virtual disk is first created.</source>
         <translation>El ISO es opcional cuando se salva una definición. el tamaño del disco se aplica cuando el disco virtual se crea por primera vez.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+151"/>
+        <location line="+163"/>
         <source>Save Definition</source>
         <translation>Salva la definición</translation>
     </message>
     <message>
-        <location line="-150"/>
+        <location line="-162"/>
         <source>Create VM</source>
         <translation>Creación VM</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+78"/>
         <source>Add Container</source>
         <translation>Añadir contenedores</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>Runs on this computer’s Docker engine.</source>
         <translation>Se utiliza en el motor Docker del ordenador.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>General</source>
         <translation>General</translation>
     </message>
@@ -4255,23 +4438,23 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+457"/>
+        <location line="+796"/>
         <source>No network</source>
         <translation>No hay red</translation>
     </message>
     <message>
-        <location line="-455"/>
+        <location line="-794"/>
         <source>Standard</source>
         <translation>estándar</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+456"/>
+        <location line="+795"/>
         <source>Restricted capabilities</source>
         <translation>Capacidades restringidas</translation>
     </message>
     <message>
-        <location line="-455"/>
+        <location line="-794"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>Ambos perfiles bloquean la escalada de privilegios. restringido también cae todas las capacidades de Linux.</translation>
     </message>
@@ -4291,7 +4474,8 @@ Selecciona una fila para empezar.</translation>
         <translation>Inicio</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-464"/>
+        <location line="+465"/>
         <source>Network</source>
         <translation>Red</translation>
     </message>
@@ -4301,12 +4485,124 @@ Selecciona una fila para empezar.</translation>
         <translation>Seguridad</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-649"/>
+        <location line="+654"/>
         <source>Advanced</source>
         <translation>Avanzado</translation>
     </message>
     <message>
+        <location line="-665"/>
+        <location line="+216"/>
+        <source>Sign in to network…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-211"/>
+        <source>Connect to a network…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+2"/>
+        <source>Connect to a hosted network…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>New access policy…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Edit active access policy…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Create a network…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Allow computers to join…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Back up this broker…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Network settings…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Blue/green targets…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+49"/>
+        <source>Inventory</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+122"/>
+        <source>Network status unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No network connected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Current network: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Network · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>This computer receives work from %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Signing in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Signed in</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Signed in as %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Network sign-in unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+258"/>
+        <source>Open a remote host’s desktop…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>To create a VM on another computer, open its desktop and run this form there.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+180"/>
         <source>Use the image’s user</source>
         <translation>Utilice el usuario de la imagen</translation>
     </message>
@@ -4401,18 +4697,19 @@ Selecciona una fila para empezar.</translation>
         <translation>Default (permanente en el terminal)</translation>
     </message>
     <message>
-        <location line="+56"/>
+        <location line="+69"/>
         <source>Save environment definition</source>
         <translation>Definición del medio ambiente</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+141"/>
+        <location line="+148"/>
+        <location line="+200"/>
         <source>Environment definitions (*.yaml *.yml)</source>
         <translation>Definiciones del medio ambiente (*.yaml *.yml)</translation>
     </message>
     <message>
-        <location line="-135"/>
+        <location line="-342"/>
         <source>Choose a YAML file and include at most 2,048 definitions.</source>
         <translation>Seleccione un archivo YAML y incluya a más de 2.048 definiciones.</translation>
     </message>
@@ -4422,17 +4719,23 @@ Selecciona una fila para empezar.</translation>
         <translation>Dockpipe no pudo salvar la definición ambiental.</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+68"/>
         <source>Edit YAML</source>
         <translation>Edición YAML</translation>
     </message>
     <message>
         <location line="+5"/>
+        <source>Edit access matrix…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+494"/>
         <source>Apply</source>
         <translation>Aplicar</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="-467"/>
         <source>Include environment definition files</source>
         <translation>Incluye los archivos de definición ambiental</translation>
     </message>
@@ -4452,7 +4755,119 @@ Selecciona una fila para empezar.</translation>
         <translation>No se puede abrir la definición del entorno seleccionado.</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+10"/>
+        <source>An access matrix operation is already running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Could not read or update the access matrix.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>The broker did not return a valid policy preview.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Review access policy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Applying replaces the broker’s active policy, including its groups, links, and access rules.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>No active policy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Proposed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Installed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Apply policy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Unlock remote access and preview the policy again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Access policy saved to the broker and active.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>There is no active access policy on this network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>The access matrix could not be loaded.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+26"/>
+        <source>Save access policy as</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Choose a new YAML filename using letters, numbers, hyphens, or underscores.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Could not prepare the access matrix for validation.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>The validated access matrix could not be saved.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Could not confirm that the access policy was saved to your profile.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <location line="+5"/>
+        <source>Could not create the access policy. Check that the file does not already exist.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>The YAML file changed. Reopen the matrix to review the current policy.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Could not save the access policy YAML.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <location line="+39"/>
+        <source>Draft saved. Preview it before applying it to the broker.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
@@ -4463,21 +4878,33 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="+5"/>
+        <location line="+13"/>
         <source>Remote</source>
         <translation>Remoto</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-13"/>
         <source>Local</source>
         <translation>Localidad</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+13"/>
+        <location line="+124"/>
+        <source>Access group</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-119"/>
         <source>No environments yet. Choose Add Environment to get started.</source>
         <translation>No hay ambientes todavía. Seleccione Adicionar entorno para comenzar.</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+36"/>
+        <source>Preview access policy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Open terminal</source>
         <translation>Terminal abierto</translation>
     </message>
@@ -4493,16 +4920,11 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Connection settings</source>
-        <translation>Configuración de conexión</translation>
-    </message>
-    <message>
-        <location line="+1"/>
         <source>Machine settings</source>
         <translation>Configuración del equipo</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Choose Add Environment to get started.</source>
         <translation>Elegir un entorno para comenzar.</translation>
     </message>
@@ -4582,7 +5004,7 @@ Selecciona una fila para empezar.</translation>
         <translation>Archivo de archivo %1</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+21"/>
         <source>Managing broker</source>
         <translation>Intermediario gestor</translation>
     </message>
@@ -4592,7 +5014,12 @@ Selecciona una fila para empezar.</translation>
         <translation>ordenador local</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+7"/>
+        <source>Access group: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Host  This computer</source>
         <translation>Host este ordenador</translation>
     </message>
@@ -4620,6 +5047,11 @@ Selecciona una fila para empezar.</translation>
         <location line="+1"/>
         <source>Terminal</source>
         <translation>Terminal</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Restricted terminal</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+6"/>
@@ -4668,7 +5100,17 @@ Selecciona una fila para empezar.</translation>
         <translation>Definición salvada</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+10"/>
+        <source>Access policy</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Blue/green target</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Selected file</source>
         <translation>El archivo seleccionado</translation>
     </message>
@@ -4691,80 +5133,81 @@ Selecciona una fila para empezar.</translation>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+49"/>
-        <location line="+543"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+52"/>
+        <location line="+590"/>
         <source>Running workflows</source>
         <translation>Flujos de trabajo en ejecución</translation>
     </message>
     <message>
-        <location line="-524"/>
+        <location line="-565"/>
         <source>Dockpipe Managed</source>
         <translation>Gestionado por Dockpipe</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+518"/>
+        <location line="+559"/>
         <source>System</source>
         <translation>Sistema</translation>
     </message>
     <message>
-        <location line="-512"/>
+        <location line="-551"/>
         <source>Machine</source>
         <translation>Equipo</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+213"/>
+        <location line="+219"/>
         <source>Automatic updates · every 4 seconds</source>
         <translation>Actualizaciones automáticas · cada 4 segundos</translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+35"/>
-        <location line="+300"/>
+        <location line="-214"/>
+        <location line="+36"/>
+        <location line="+308"/>
         <source>Standalone runs</source>
         <translation>Ejecuciones independientes</translation>
     </message>
     <message>
-        <location line="-333"/>
+        <location line="-342"/>
         <source>Show operations recorded without a project.</source>
         <translation>Mostrar operaciones registradas sin un proyecto.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+503"/>
+        <location line="+541"/>
         <source>Search workflows or tasks…</source>
         <translation>Buscar flujos de trabajo o tareas…</translation>
     </message>
     <message>
-        <location line="-495"/>
-        <location line="+18"/>
+        <location line="-533"/>
+        <location line="+19"/>
         <source>Resource metrics</source>
         <translation>Métricas de recursos</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-15"/>
         <source>Options</source>
         <translation>Opciones</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Refresh</source>
         <translation>Actualizar</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+165"/>
+        <location line="+169"/>
         <source>Pause updates</source>
         <translation>Pausar actualizaciones</translation>
     </message>
     <message>
-        <location line="-161"/>
+        <location line="-165"/>
+        <location line="+521"/>
         <source>Show more</source>
         <translation>Mostrar más</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-511"/>
         <source>Canvas</source>
         <translation>Lienzo</translation>
     </message>
@@ -4789,18 +5232,18 @@ Selecciona una fila para empezar.</translation>
         <translation>Detalles y &amp;ciclo de vida de ejecución</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+46"/>
         <source>Filter run history by outcome</source>
         <translation>Filtrar el historial de ejecuciones por resultado</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+262"/>
+        <location line="+267"/>
         <source>All states</source>
         <translation>Todos los estados</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-258"/>
         <source>Workflow</source>
         <translation>Flujo de trabajo</translation>
     </message>
@@ -4811,12 +5254,12 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+261"/>
+        <location line="+266"/>
         <source>State</source>
         <translation>Estado</translation>
     </message>
     <message>
-        <location line="-261"/>
+        <location line="-266"/>
         <source>Runtime</source>
         <translation>Entorno de ejecución</translation>
     </message>
@@ -4851,13 +5294,13 @@ Selecciona una fila para empezar.</translation>
         <translation>Monitorización en pausa. Los valores mostrados son una instantánea.</translation>
     </message>
     <message>
-        <location line="+105"/>
-        <location line="+210"/>
+        <location line="+109"/>
+        <location line="+239"/>
         <source>Active tasks</source>
         <translation>Tareas activas</translation>
     </message>
     <message>
-        <location line="-210"/>
+        <location line="-239"/>
         <source>Workflows</source>
         <translation>Flujos de trabajo</translation>
     </message>
@@ -4883,12 +5326,12 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+206"/>
+        <location line="+235"/>
         <source>Recorded tasks</source>
         <translation>Tareas registradas</translation>
     </message>
     <message>
-        <location line="-206"/>
+        <location line="-235"/>
         <source>Succeeded</source>
         <translation>Correctas</translation>
     </message>
@@ -4934,12 +5377,12 @@ Selecciona una fila para empezar.</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+91"/>
+        <location line="+93"/>
         <source>No processes loaded</source>
         <translation>No hay procesos cargados</translation>
     </message>
     <message>
-        <location line="-79"/>
+        <location line="-80"/>
         <source>Filter processes by state</source>
         <translation>Filtrar procesos por estado</translation>
     </message>
@@ -4984,15 +5427,15 @@ Selecciona una fila para empezar.</translation>
         <translation>CPU</translation>
     </message>
     <message>
-        <location line="+68"/>
-        <location line="+563"/>
+        <location line="+69"/>
+        <location line="+591"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>No hay datos de procesos que mostrar
 Actualiza para cargar la lista de procesos del equipo seleccionado.</translation>
     </message>
     <message>
-        <location line="-528"/>
+        <location line="-529"/>
         <source>Live resource usage and processes on the selected machine.</source>
         <translation>Uso de recursos y procesos en directo del equipo seleccionado.</translation>
     </message>
@@ -5018,11 +5461,13 @@ Actualiza para cargar la lista de procesos del equipo seleccionado.</translation
     </message>
     <message>
         <location line="+18"/>
+        <location line="+1"/>
         <source>Show more processes</source>
         <translation>Mostrar más procesos</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-1"/>
+        <location line="+1"/>
         <source>Show more runs</source>
         <translation>Mostrar más ejecuciones</translation>
     </message>
@@ -5236,12 +5681,12 @@ Inicia un flujo de trabajo desde el editor para seguirlo aquí.</translation>
 <context>
     <name>FileEditorWorkspace</name>
     <message>
-        <location filename="../src/files/presentation/FileEditorWorkspace.cpp" line="+64"/>
+        <location filename="../src/files/presentation/FileEditorWorkspace.cpp" line="+67"/>
         <source>Open a file in this pane</source>
         <translation>Abrir un archivo en este panel</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+83"/>
         <source>Open in other pane</source>
         <translation>Abrir en el otro panel</translation>
     </message>
@@ -5261,8 +5706,8 @@ Inicia un flujo de trabajo desde el editor para seguirlo aquí.</translation>
         <translation>Cerrar los demás</translation>
     </message>
     <message>
-        <location line="+178"/>
-        <location line="+165"/>
+        <location line="+179"/>
+        <location line="+174"/>
         <source>Close %1</source>
         <translation>Cerrar %1</translation>
     </message>
@@ -5309,7 +5754,7 @@ Inicia un flujo de trabajo desde el editor para seguirlo aquí.</translation>
 <context>
     <name>FileExplorerView</name>
     <message>
-        <location filename="../src/files/presentation/FileExplorerView.cpp" line="+144"/>
+        <location filename="../src/files/presentation/FileExplorerView.cpp" line="+159"/>
         <source>Tree</source>
         <translation>Árbol</translation>
     </message>
@@ -5486,13 +5931,13 @@ Inicia un flujo de trabajo desde el editor para seguirlo aquí.</translation>
 <context>
     <name>GitConflictWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitConflictWidget.cpp" line="+24"/>
-        <location line="+151"/>
+        <location filename="../src/git/presentation/GitConflictWidget.cpp" line="+29"/>
+        <location line="+185"/>
         <source>No operation in progress</source>
         <translation>No hay ninguna operación en curso</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-180"/>
         <source>1. Open each conflicted file, edit the conflict markers, and save.
 2. Stage each saved resolution, or choose a version below.
 3. Continue once all conflicts are resolved.</source>
@@ -5501,12 +5946,18 @@ Inicia un flujo de trabajo desde el editor para seguirlo aquí.</translation>
 3. Continúa cuando se hayan resuelto todos los conflictos.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+10"/>
+        <source>Conflict panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
         <source>Unresolved files</source>
         <translation>Archivos sin resolver</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
         <source>Open selected file</source>
         <translation>Abrir archivo seleccionado</translation>
     </message>
@@ -5536,22 +5987,34 @@ Inicia un flujo de trabajo desde el editor para seguirlo aquí.</translation>
         <translation>Nuestra versión y su versión se refieren a las versiones del índice de Git para esta operación. Elegir una versión sustituye el archivo de trabajo y lo prepara. Para archivos binarios, elige una versión o resuelve eliminando.</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+12"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>Continue</source>
         <translation>Continuar</translation>
     </message>
     <message>
         <location line="+6"/>
+        <location line="+55"/>
         <source>Skip current commit</source>
         <translation>Omitir commit actual</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-49"/>
+        <location line="+49"/>
         <source>Skip commit</source>
         <translation>Omitir commit</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-48"/>
         <source>Discard the current commit&apos;s conflict resolution and skip this commit?</source>
         <translation>¿Descartar la resolución de conflictos del commit actual y omitir este commit?</translation>
     </message>
@@ -5577,7 +6040,7 @@ Inicia un flujo de trabajo desde el editor para seguirlo aquí.</translation>
         <translation>Si una fusión, cherry-pick o stash requiere tu atención, puedes resolverlo aquí.</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+52"/>
         <source>Project change cancelled; the conflict editor still contains the previous project.</source>
         <translation>Cambio de proyecto cancelado; el editor de conflictos sigue conteniendo el proyecto anterior.</translation>
     </message>
@@ -5601,7 +6064,7 @@ Restantes:
 %2</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>%1 unresolved file(s)</source>
         <translation>%1 archivo(s) sin resolver</translation>
     </message>
@@ -5621,12 +6084,12 @@ Restantes:
         <translation>No se pudo abrir %1. Comprueba el mensaje del editor; los archivos binarios o ausentes se pueden resolver eligiendo una versión o eliminando.</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Edit and save %1, then stage its resolution.</source>
         <translation>Edita y guarda %1, y después prepara su resolución.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Stage the saved working-file resolution for %1? Verify that conflict markers have been removed.</source>
         <translation>¿Preparar la resolución guardada del archivo de trabajo para %1? Verifica que se hayan eliminado los marcadores de conflicto.</translation>
     </message>
@@ -5656,17 +6119,17 @@ Restantes:
         <translation>Resolver conflicto seleccionado</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-149"/>
         <source>The remote conflict editor context is unavailable. Select the authorized machine and root again.</source>
         <translation>El contexto del editor remoto de conflictos no está disponible. Vuelve a seleccionar la máquina y la raíz autorizadas.</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+82"/>
         <source>The saved resolution changed the review. Refresh and review it before continuing.</source>
         <translation>La resolución guardada cambió la revisión. Actualiza y revísala antes de continuar.</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <source>The saved resolution changed the review. Refresh and review it before staging a resolution.</source>
         <translation>La resolución guardada cambió la revisión. Actualiza y revísala antes de preparar una resolución.</translation>
     </message>
@@ -5674,7 +6137,7 @@ Restantes:
 <context>
     <name>GitDiffWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitDiffWidget.cpp" line="+101"/>
+        <location filename="../src/git/presentation/GitDiffWidget.cpp" line="+102"/>
         <location line="+8"/>
         <source>Commit message</source>
         <translation>Mensaje de commit</translation>
@@ -5685,7 +6148,7 @@ Restantes:
         <translation>Archivos modificados</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Previous</source>
         <translation>Anterior</translation>
     </message>
@@ -5715,13 +6178,15 @@ Restantes:
         <translation>Cambio siguiente</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+55"/>
+        <location line="+43"/>
         <location line="+25"/>
         <source>Before</source>
         <translation>Antes</translation>
     </message>
     <message>
-        <location line="-24"/>
+        <location line="-67"/>
+        <location line="+43"/>
         <location line="+25"/>
         <source>After</source>
         <translation>Después</translation>
@@ -5875,12 +6340,12 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
 <context>
     <name>GitHistoryWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitHistoryWidget.cpp" line="+46"/>
+        <location filename="../src/git/presentation/GitHistoryWidget.cpp" line="+51"/>
         <source>Search commits…</source>
         <translation>Buscar commits…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+15"/>
         <source>Keywords</source>
         <translation>Palabras clave</translation>
     </message>
@@ -5895,66 +6360,105 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
         <translation>Las palabras clave buscan en asuntos y cuerpos de commits. El prefijo coincide con un SHA o el principio de un asunto.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+180"/>
+        <location line="+7"/>
+        <location line="+210"/>
         <source>All branches</source>
         <translation>Todas las ramas</translation>
     </message>
     <message>
-        <location line="-179"/>
-        <location line="+180"/>
+        <location line="-209"/>
+        <location line="+210"/>
         <source>Current HEAD</source>
         <translation>HEAD actual</translation>
     </message>
     <message>
-        <location line="-178"/>
+        <location line="-232"/>
         <source>Search</source>
         <translation>Buscar</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-4"/>
+        <source>Search commits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Cancel read</source>
         <translation>Cancelar lectura</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+50"/>
+        <location line="+9"/>
+        <source>Commit search match</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Branch to search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+54"/>
+        <location line="+11"/>
         <source>Cherry-pick queue</source>
         <translation>Cola de cherry-pick</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-59"/>
+        <source>History panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
         <source>Commit graph</source>
         <translation>Grafo de commits</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+8"/>
         <source>Previous</source>
         <translation>Anterior</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+135"/>
+        <location line="+168"/>
         <source>Search to load history</source>
         <translation>Busca para cargar el historial</translation>
     </message>
     <message>
-        <location line="-131"/>
+        <location line="-163"/>
         <source>Next</source>
         <translation>Siguiente</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
+        <source>Review commit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+112"/>
         <source>Add selected to queue</source>
         <translation>Añadir selección a la cola</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-111"/>
+        <location line="+112"/>
         <source>Revert selected…</source>
         <translation>Revertir selección…</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="-110"/>
+        <source>Commits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Diff</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Up</source>
         <translation>Subir</translation>
     </message>
@@ -5989,13 +6493,32 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
         <translation>Aplicar cola de cherry-pick…</translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>Queue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+9"/>
-        <location line="+3"/>
         <source>Cherry-pick queue · %1</source>
         <translation>Cola de cherry-pick · %1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+1"/>
+        <source>Queue · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Add to queue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Revert…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
         <source>Use a search query of at most 256 UTF-8 bytes without null characters.</source>
         <translation>Usa una consulta de búsqueda de hasta 256 bytes UTF-8 sin caracteres nulos.</translation>
     </message>
@@ -6052,12 +6575,12 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
     <message>
         <location line="+24"/>
         <location line="+37"/>
-        <location line="+38"/>
+        <location line="+39"/>
         <source>detached HEAD</source>
         <translation>HEAD separado</translation>
     </message>
     <message>
-        <location line="-74"/>
+        <location line="-75"/>
         <source>Apply %1 commits, in this order, onto %2?</source>
         <translation>¿Aplicar %1 commits, en este orden, sobre %2?</translation>
     </message>
@@ -6097,7 +6620,7 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
         <translation>El repositorio cambió durante la confirmación. Revísalo antes de volver a intentarlo.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <source>%1 / %2 commits · Target: %3</source>
         <translation>%1 / %2 commits · Destino: %3</translation>
     </message>
@@ -6145,7 +6668,7 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
 <context>
     <name>GitRepositoryWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitRepositoryWidget.cpp" line="+33"/>
+        <location filename="../src/git/presentation/GitRepositoryWidget.cpp" line="+37"/>
         <source>Refresh</source>
         <translation>Actualizar</translation>
     </message>
@@ -6155,12 +6678,25 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
         <translation>Obtener</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+3"/>
+        <source>Open review…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Repository panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
+        <location line="+30"/>
         <source>Branches</source>
         <translation>Ramas</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-24"/>
+        <location line="+1"/>
         <source>New branch name</source>
         <translation>Nombre de la nueva rama</translation>
     </message>
@@ -6170,7 +6706,7 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
         <translation>Crear rama</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Switch</source>
         <translation>Cambiar</translation>
     </message>
@@ -6185,12 +6721,19 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
         <translation>Eliminar</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
+        <location line="+5"/>
+        <location line="+27"/>
         <source>Stashes</source>
         <translation>Stashes</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-21"/>
+        <source>Stash description</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Stash description (optional)</source>
         <translation>Descripción del stash (opcional)</translation>
     </message>
@@ -6200,7 +6743,7 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
         <translation>Incluir archivos sin seguimiento</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
@@ -6220,7 +6763,7 @@ Este cambio puede contener solo un cambio de nombre, metadatos de archivos o inf
         <translation>Descartar</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+104"/>
         <source>Loading branches and stashes…</source>
         <translation>Cargando ramas y stashes…</translation>
     </message>
@@ -6299,12 +6842,12 @@ Seguimiento: %3
 <context>
     <name>HardwareKeyDialog</name>
     <message>
-        <location filename="../src/remote/presentation/HardwareKeyDialog.cpp" line="+15"/>
+        <location filename="../src/remote/presentation/HardwareKeyDialog.cpp" line="+16"/>
         <source>Confirm and use security key</source>
         <translation>Confirmar y usar clave de seguridad</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+28"/>
         <source>Existing FIDO2 security-key PIN</source>
         <translation>PIN existente de la clave de seguridad FIDO2</translation>
     </message>
@@ -6317,6 +6860,35 @@ Seguimiento: %3
         <location line="+16"/>
         <source>Waiting for your physical security key…</source>
         <translation>Esperando tu clave de seguridad física…</translation>
+    </message>
+</context>
+<context>
+    <name>LauncherLock</name>
+    <message>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+359"/>
+        <location line="+3"/>
+        <source>Dockpipe is locked</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Unlock Dockpipe</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Quit Dockpipe</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Dockpipe is locked. Remote sign-out could not be confirmed.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+75"/>
+        <source>Unlock was not completed. Try authenticating with your operating system again.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -6335,7 +6907,7 @@ Seguimiento: %3
 <context>
     <name>LauncherRestart</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="+198"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="+207"/>
         <source>Could not restart Dockpipe</source>
         <translation>No se pudo reiniciar Dockpipe</translation>
     </message>
@@ -6348,7 +6920,7 @@ Seguimiento: %3
 <context>
     <name>LogViewerDialog</name>
     <message>
-        <location filename="../src/shell/presentation/LogViewerDialog.cpp" line="+33"/>
+        <location filename="../src/shell/presentation/LogViewerDialog.cpp" line="+34"/>
         <source>Logs</source>
         <translation>Registros</translation>
     </message>
@@ -6363,7 +6935,7 @@ Seguimiento: %3
         <translation>Última salida de sesión capturada</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Command unavailable</source>
         <translation>Comando no disponible</translation>
     </message>
@@ -6373,7 +6945,7 @@ Seguimiento: %3
         <translation>No se registró ninguna ruta de archivo de registro.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>No log output yet.</source>
         <translation>Todavía no hay salida en el registro.</translation>
     </message>
@@ -6383,7 +6955,7 @@ Seguimiento: %3
         <translation>Actualizar</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+34"/>
         <source># No log file path recorded for this session.</source>
         <translation># No se registró ninguna ruta de archivo de registro para esta sesión.</translation>
     </message>
@@ -6405,35 +6977,45 @@ Seguimiento: %3
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+340"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+77"/>
         <source>Dockpipe — %1</source>
         <translation>Dockpipe — %1</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+170"/>
-        <location line="+258"/>
-        <location line="+755"/>
+        <location line="+277"/>
+        <location line="+336"/>
+        <location line="+786"/>
         <location line="+51"/>
         <location line="+140"/>
         <location line="+6"/>
         <location line="+5"/>
         <location line="+24"/>
-        <location line="+299"/>
+        <location line="+297"/>
         <location line="+47"/>
-        <location line="+162"/>
+        <location line="+168"/>
         <location line="+118"/>
         <source>Dockpipe</source>
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-1943"/>
-        <location line="+449"/>
+        <location line="-2197"/>
+        <source>Review pairing request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+110"/>
+        <location line="+563"/>
         <source>System</source>
         <translation>Sistema</translation>
     </message>
     <message>
-        <location line="-368"/>
+        <location line="-504"/>
+        <source>Unlock remote access to continue.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
         <source>Your work. Anywhere.</source>
         <translation>Tu trabajo. En cualquier lugar.</translation>
     </message>
@@ -6444,45 +7026,67 @@ Seguimiento: %3
     </message>
     <message>
         <location line="+4"/>
-        <location line="+403"/>
+        <location line="+32"/>
+        <location line="+454"/>
         <source>Packages</source>
         <translation>Paquetes</translation>
     </message>
     <message>
-        <location line="-402"/>
-        <location line="+399"/>
+        <location line="-485"/>
+        <location line="+32"/>
+        <location line="+450"/>
         <source>Settings</source>
         <translation>Configuración</translation>
     </message>
     <message>
-        <location line="-384"/>
+        <location line="-473"/>
+        <source>Navigate…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Add dashboard…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>WORKSPACE</source>
         <translation>ESPACIO DE TRABAJO</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+33"/>
+        <source>No shared folders available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Refresh shared folders</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Open folder…</source>
         <translation>Abrir carpeta…</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+151"/>
-        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+190"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+347"/>
+        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+208"/>
         <source>This computer</source>
         <translation>Este equipo</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+155"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+174"/>
         <source>Workflow</source>
         <translation>Flujo de trabajo</translation>
     </message>
     <message>
         <location line="+23"/>
-        <location line="+1651"/>
+        <location line="+1686"/>
         <source>%1 logs</source>
         <translation>Registros de %1</translation>
     </message>
     <message>
-        <location line="-1641"/>
+        <location line="-1676"/>
         <source>Remote workflow</source>
         <translation>Flujo de trabajo remoto</translation>
     </message>
@@ -6502,7 +7106,7 @@ Seguimiento: %3
         <translation>Acceso remoto</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+21"/>
         <source>File</source>
         <translation>Archivo</translation>
     </message>
@@ -6517,13 +7121,18 @@ Seguimiento: %3
         <translation>Actualizar lista de aplicaciones</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <location line="+878"/>
+        <location line="+3"/>
+        <source>Lock Dockpipe</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+905"/>
         <source>Quit</source>
         <translation>Salir</translation>
     </message>
     <message>
-        <location line="-876"/>
+        <location line="-903"/>
         <source>View</source>
         <translation>Ver</translation>
     </message>
@@ -6534,8 +7143,9 @@ Seguimiento: %3
     </message>
     <message>
         <location line="+0"/>
-        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-137"/>
-        <location line="+200"/>
+        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-149"/>
+        <location line="+229"/>
+        <location line="+57"/>
         <source>Workflows</source>
         <translation>Flujos de trabajo</translation>
     </message>
@@ -6660,7 +7270,7 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
         <translation>&lt;h3&gt;Dockpipe&lt;/h3&gt;&lt;p&gt;Versión: %1&lt;/p&gt;&lt;p&gt;Dockpipe es la interfaz de escritorio y el espacio de trabajo centrado en lo local para los flujos de trabajo de Dockpipe.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://dockpipe.com&quot;&gt;dockpipe.com&lt;/a&gt;&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+92"/>
+        <location line="+93"/>
         <source>Restart Dockpipe</source>
         <translation>Reiniciar Dockpipe</translation>
     </message>
@@ -6680,7 +7290,7 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
         <translation>Más tarde</translation>
     </message>
     <message>
-        <location line="+195"/>
+        <location line="+224"/>
         <source>Workflow studio</source>
         <translation>Estudio de flujos de trabajo</translation>
     </message>
@@ -6700,7 +7310,7 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
         <translation>Abrir carpeta del proyecto</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+100"/>
         <source>Open a project</source>
         <translation>Abrir un proyecto</translation>
     </message>
@@ -6711,19 +7321,19 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
     </message>
     <message>
         <location line="+22"/>
-        <location line="+662"/>
+        <location line="+665"/>
         <location filename="../src/shell/presentation/MainWindowSurfaces.cpp" line="+151"/>
         <source>Workflow unavailable</source>
         <translation>Flujo de trabajo no disponible</translation>
     </message>
     <message>
-        <location line="-634"/>
-        <location line="+683"/>
+        <location line="-637"/>
+        <location line="+687"/>
         <source>Could not start dockpipe (see stderr).</source>
         <translation>No se pudo iniciar dockpipe (consulta stderr).</translation>
     </message>
     <message>
-        <location line="-593"/>
+        <location line="-597"/>
         <source>VS Code workflow</source>
         <translation>Flujo de trabajo de VS Code</translation>
     </message>
@@ -6752,18 +7362,18 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
 %1</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Show</source>
         <translation>Mostrar</translation>
     </message>
     <message>
-        <location line="+101"/>
+        <location line="+98"/>
         <source>No project selected</source>
         <translation>No hay ningún proyecto seleccionado</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+45"/>
+        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-14"/>
         <source>Open a project folder with File → Open project folder.</source>
         <translation>Abre una carpeta de proyecto con Archivo → Abrir carpeta del proyecto.</translation>
     </message>
@@ -6818,13 +7428,14 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
         <translation>Tipo de solicitud de Dockpipe no compatible: %1</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+109"/>
+        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+369"/>
         <source>Run target unavailable</source>
         <translation>Destino de ejecución no disponible</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+121"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+147"/>
         <source>Choose another computer or reconnect this machine before running.</source>
         <translation>Elige otro equipo o vuelve a conectar este equipo antes de ejecutar.</translation>
     </message>
@@ -6859,7 +7470,7 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
         <translation>Este inicio tiene anulaciones locales de entorno o ejecución. La entrega remota usa el YAML del flujo de trabajo. Borra las anulaciones locales e incluye la configuración de ejecución no secreta en el flujo antes de enviarlo.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Notification limit reached. Follow this run in Logs &amp; remote jobs.</source>
         <translation>Se alcanzó el límite de notificaciones. Sigue esta ejecución en Registros y &amp;trabajos remotos.</translation>
     </message>
@@ -6895,7 +7506,7 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-173"/>
+        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-557"/>
         <source>Stop</source>
         <translation>Detener</translation>
     </message>
@@ -6947,7 +7558,7 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
 </translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowDashboards.cpp" line="+78"/>
+        <location filename="../src/shell/presentation/MainWindowDashboards.cpp" line="+82"/>
         <source>This workflow is no longer in the project catalog. Refresh Workflows and try again.</source>
         <translation>Este flujo de trabajo ya no está en el catálogo del proyecto. Actualiza Flujos de trabajo e inténtalo de nuevo.</translation>
     </message>
@@ -6962,7 +7573,7 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
         <translation>Esta aplicación ya no está en el catálogo del proyecto. Actualiza Aplicaciones e inténtalo de nuevo.</translation>
     </message>
     <message>
-        <location line="+135"/>
+        <location line="+138"/>
         <source>Unsaved dashboard changes</source>
         <translation>Cambios del panel sin guardar</translation>
     </message>
@@ -7023,12 +7634,12 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
         <translation>El flujo de trabajo público de la acción del paquete no está instalado o no es compatible.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="+37"/>
         <source>Package launch unavailable</source>
         <translation>Inicio de paquete no disponible</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-62"/>
+        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-74"/>
         <source>Editor</source>
         <translation>Editor</translation>
     </message>
@@ -7043,12 +7654,17 @@ Si un flujo de trabajo necesita herramientas externas, debes instalarlas desde s
         <translation>Historial</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
+        <source>Workflow section</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Logs &amp;&amp; remote jobs</source>
         <translation>Registros &amp;&amp; trabajos remotos</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+62"/>
         <source>Full logs</source>
         <translation>Registros completos</translation>
     </message>
@@ -7110,28 +7726,28 @@ Selecciona una tarjeta para editar sus propiedades</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+145"/>
+        <location line="+158"/>
         <location line="+3"/>
         <source>Run on</source>
         <translation>Ejecutar en</translation>
     </message>
     <message>
-        <location line="-147"/>
+        <location line="-160"/>
         <source>Choose the computer to run this workflow</source>
         <translation>Elige el equipo donde ejecutar este flujo de trabajo</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Registros de flujos de trabajo y &amp;trabajos remotos</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Local logs are scoped to this workspace. Remote jobs includes all broker jobs.</source>
         <translation>Los registros locales se limitan a este espacio de trabajo. Los trabajos remotos incluyen todos los trabajos del intermediario.</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+28"/>
         <source>Run a saved workflow, or open it on the canvas to make changes.</source>
         <translation>Ejecuta un flujo de trabajo guardado o ábrelo en el lienzo para hacer cambios.</translation>
     </message>
@@ -7141,12 +7757,17 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <translation>Buscar flujos de trabajo por etiqueta, carpeta, flujo, resolvedor…</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+25"/>
         <source>No workflows yet</source>
         <translation>Todavía no hay flujos de trabajo</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+46"/>
+        <source>Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Open YAML file…</source>
         <translation>Abrir archivo YAML…</translation>
     </message>
@@ -7171,12 +7792,17 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <translation>Ejecutar</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+7"/>
         <source>Clone to workflows</source>
         <translation>Clonar a flujos de trabajo</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+7"/>
+        <source>More actions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
         <source>Open workflow</source>
         <translation>Abrir flujo de trabajo</translation>
     </message>
@@ -7186,7 +7812,7 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <translation>YAML de flujo de trabajo (*.yml *.yaml)</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+58"/>
         <source>Workflow source unavailable</source>
         <translation>Fuente del flujo de trabajo no disponible</translation>
     </message>
@@ -7206,7 +7832,7 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <translation>Este objetivo de ejecución no está disponible. Elija otro ordenador o reconecte en Environments.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1396"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1425"/>
         <source>Wait for the Git action to finish, or cancel it in Git before quitting.</source>
         <translation>Espera a que termine la acción de Git o cancélala en Git antes de salir.</translation>
     </message>
@@ -7246,7 +7872,17 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <translation>El equipo seleccionado necesita las herramientas y la plataforma que requiere este flujo de trabajo.</translation>
     </message>
     <message>
-        <location line="+45"/>
+        <location line="+30"/>
+        <source>No machines in this blue/green target are available. Refresh machines and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Choose a machine</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+36"/>
         <source>Clone failed</source>
         <translation>Error al clonar</translation>
     </message>
@@ -7261,12 +7897,107 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <translation>Flujo de trabajo clonado en %1</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-96"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-281"/>
+        <source>Could not load blue/green targets from the broker.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Unlock remote access to manage blue/green targets.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Blue/green targets</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>New target</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Target name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Target</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Name</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Blue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Green</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Use in Run on</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>No machines online.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 is online.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Both machines are online. Choose a machine when you run.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Enter a name and choose two different paired machines.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Could not prepare the blue/green target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+46"/>
+        <source>%1 · No machines online</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 · %2 online</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 · Choose a machine</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>%1 · Workflow access unavailable</source>
         <translation>%1 · Acceso al flujo de trabajo no disponible</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+22"/>
+        <source>Shared folders</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+46"/>
         <source>This machine or root changed. Refresh machines and select it again.</source>
         <translation>Esta máquina o raíz cambió. Actualiza la lista de máquinas y selecciónala de nuevo.</translation>
     </message>
@@ -7276,36 +8007,38 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <translation>Guarda o descarta los borradores abiertos y termina las operaciones activas antes de cambiar de máquina.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-443"/>
+        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-540"/>
         <source>Choose the computer with the shared machine selector.</source>
         <translation>Elige el equipo con el selector de máquina compartido.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+130"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+129"/>
         <source>Container terminal · %1 · %2</source>
         <translation>Terminal del contenedor · %1 · %2</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-209"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-210"/>
         <source>Remote Desktop</source>
         <translation>Escritorio remoto</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-216"/>
-        <location line="+28"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-241"/>
+        <location line="+40"/>
         <source>%1 · Unavailable</source>
         <translation>%1 · No disponible</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+145"/>
+        <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+158"/>
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>Usa el equipo compartido o elige un trabajador para este flujo de trabajo.</translation>
     </message>
     <message>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-539"/>
         <source>Opening Browser…</source>
         <translation>Abriendo el navegador…</translation>
     </message>
     <message>
+        <location line="+165"/>
         <source>Unlock remote access…</source>
         <translation>Desbloquear acceso remoto…</translation>
     </message>
@@ -7408,7 +8141,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>MonitoringMachineSelector</name>
     <message>
-        <location filename="../src/observability/presentation/MonitoringMachineSelector.h" line="+56"/>
+        <location filename="../src/observability/presentation/MonitoringMachineSelector.h" line="+57"/>
         <source>Application container</source>
         <translation>Contenedor de la aplicación</translation>
     </message>
@@ -7492,7 +8225,17 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>NotificationBell</name>
     <message>
-        <location filename="../src/shell/presentation/NotificationBell.cpp" line="+53"/>
+        <location filename="../src/shell/presentation/NotificationBell.cpp" line="+59"/>
+        <source>ACTION REQUIRED</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>%1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>REMOTE ACCESS</source>
         <translation>ACCESO REMOTO</translation>
     </message>
@@ -7503,17 +8246,32 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+145"/>
+        <location line="+242"/>
         <source>Security settings…</source>
         <translation>Configuración de seguridad…</translation>
     </message>
     <message>
-        <location line="-144"/>
+        <location line="-241"/>
         <source>Check again</source>
         <translation>Comprobar de nuevo</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
+        <source>REMOTE DESKTOP</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Install %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Don’t show this again</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+13"/>
         <source>WORKFLOW ACTIVITY</source>
         <translation>ACTIVIDAD DE FLUJOS DE TRABAJO</translation>
     </message>
@@ -7548,12 +8306,27 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Historial de flujos de trabajo…</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
+        <source>PIPELANG EDITOR</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Configure PipeLang server…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stop PipeLang server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Mark all as read</source>
         <translation>Marcar todo como leído</translation>
     </message>
     <message>
-        <location line="+86"/>
+        <location line="+131"/>
         <source>Notifications</source>
         <translation>Notificaciones</translation>
     </message>
@@ -7568,6 +8341,11 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Acceso remoto no disponible</translation>
     </message>
     <message>
+        <location line="+4"/>
+        <source>Action required</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+18"/>
         <source>Remote access is locked. Unlock to manage your machines and use remote workflows.</source>
         <translation>El acceso remoto está bloqueado. Desbloquéalo para gestionar tus equipos y usar flujos de trabajo remotos.</translation>
@@ -7578,19 +8356,19 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Desbloquear…</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+9"/>
         <source>Authenticating…</source>
         <translation>Autenticando…</translation>
     </message>
     <message>
         <location line="+0"/>
         <location line="+25"/>
-        <location line="+17"/>
+        <location line="+20"/>
         <source>Unlock remote access</source>
         <translation>Desbloquear acceso remoto</translation>
     </message>
     <message>
-        <location line="-10"/>
+        <location line="-50"/>
         <source>Authenticate with your computer to manage machines and run workflows remotely.</source>
         <translation>Autentícate con tu equipo para gestionar equipos y ejecutar flujos de trabajo de forma remota.</translation>
     </message>
@@ -7631,7 +8409,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>PackageDisplayWidget</name>
     <message>
-        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+104"/>
+        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+119"/>
         <source>Display options exceed 16 KiB, depth 8, 128 values, key 64 or string 4096 limits.</source>
         <translation>Las opciones de visualización superan los límites de 16 KiB, profundidad 8, 128 valores, clave de 64 o cadena de 4096.</translation>
     </message>
@@ -7664,31 +8442,31 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>PackageManagerDialog</name>
     <message>
-        <location filename="../src/packages/presentation/PackageManagerDialog.cpp" line="+29"/>
-        <location line="+350"/>
+        <location filename="../src/packages/presentation/PackageManagerDialog.cpp" line="+30"/>
+        <location line="+400"/>
         <source>Name</source>
         <translation>Nombre</translation>
     </message>
     <message>
-        <location line="-350"/>
-        <location line="+352"/>
+        <location line="-400"/>
+        <location line="+402"/>
         <source>Version</source>
         <translation>Versión</translation>
     </message>
     <message>
-        <location line="-352"/>
-        <location line="+353"/>
+        <location line="-402"/>
+        <location line="+403"/>
         <source>Type</source>
         <translation>Tipo</translation>
     </message>
     <message>
-        <location line="-353"/>
-        <location line="+358"/>
+        <location line="-403"/>
+        <location line="+408"/>
         <source>Source</source>
         <translation>Origen</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-408"/>
         <source>Size</source>
         <translation>Tamaño</translation>
     </message>
@@ -7719,22 +8497,23 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
     </message>
     <message>
         <location line="+2"/>
-        <location line="+79"/>
+        <location line="+85"/>
         <source>Core</source>
         <translation>Núcleo</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-46"/>
         <source>Compressed package archive size. Does not include extracted files, caches or separately installed dependencies.</source>
         <translation>Tamaño del archivo comprimido del paquete. No incluye archivos extraídos, cachés ni dependencias instaladas por separado.</translation>
     </message>
     <message>
         <location line="+12"/>
+        <location line="+49"/>
         <source>Packages</source>
         <translation>Paquetes</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-42"/>
         <source>Install packages from Marketplace. Manage your packages in Installed.</source>
         <translation>Instala paquetes desde el Mercado. Gestiona tus paquetes en Instalados.</translation>
     </message>
@@ -7744,12 +8523,22 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Remoto</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
+        <source>Package remote</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Refresh</source>
         <translation>Actualizar</translation>
     </message>
     <message>
         <location line="+5"/>
+        <source>Search packages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Search packages…</source>
         <translation>Buscar paquetes…</translation>
     </message>
@@ -7779,31 +8568,47 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Integraciones</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+190"/>
-        <location line="+5"/>
-        <location line="+59"/>
+        <location line="+6"/>
+        <source>Package panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+226"/>
+        <location line="+6"/>
+        <location line="+18"/>
+        <location line="+45"/>
         <source>Installed</source>
         <translation>Instalados</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-294"/>
         <source>Marketplace</source>
         <translation>Mercado</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+5"/>
+        <source>Selected package details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>Cancel operation</source>
         <translation>Cancelar operación</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+231"/>
+        <location line="+269"/>
         <source>Install</source>
         <translation>Instalar</translation>
     </message>
     <message>
-        <location line="-230"/>
+        <location line="-268"/>
         <source>Uninstall</source>
         <translation>Desinstalar</translation>
     </message>
@@ -7833,7 +8638,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>%1 paquetes para %2</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+61"/>
         <source>Install remote-access provider</source>
         <translation>Instalar proveedor de acceso remoto</translation>
     </message>
@@ -7863,12 +8668,13 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Desinstalando %1…</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
+        <location line="+15"/>
         <source>Available</source>
         <translation>Disponible</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-13"/>
         <source>Installed (%1)</source>
         <translation>Instalados (%1)</translation>
     </message>
@@ -7878,7 +8684,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Mercado (%1)</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Download size</source>
         <translation>Tamaño de descarga</translation>
     </message>
@@ -7889,12 +8695,17 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
     </message>
     <message>
         <location line="+1"/>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-17"/>
+        <location line="-21"/>
+        <source>Status: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Title</source>
         <translation>Título</translation>
     </message>
@@ -8141,7 +8952,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>PipeLangEditorSession</name>
     <message>
-        <location filename="../src/files/presentation/PipeLangEditorSession.cpp" line="+139"/>
+        <location filename="../src/files/presentation/PipeLangEditorSession.cpp" line="+115"/>
         <source>Browse…</source>
         <translation>Examinar…</translation>
     </message>
@@ -8156,12 +8967,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Conectar con el servidor de lenguaje de PipeLang</translation>
     </message>
     <message>
-        <location line="-19"/>
-        <source>Connect an explicitly selected installed language server for .pipe diagnostics and hover</source>
-        <translation>Conectar con un servidor de lenguaje instalado y seleccionado explícitamente para obtener diagnósticos de archivos .pipe e información al pasar el cursor</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location line="+28"/>
         <source>Node executable</source>
         <translation>Ejecutable de Node</translation>
     </message>
@@ -8171,17 +8977,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Ejecutable del compilador de PipeLang</translation>
     </message>
     <message>
-        <location line="-43"/>
-        <source>PipeLang language server disconnected.</source>
-        <translation>Se ha desconectado el servidor de lenguaje de PipeLang.</translation>
-    </message>
-    <message>
-        <location line="-7"/>
-        <source>PipeLang server…</source>
-        <translation>Servidor de PipeLang…</translation>
-    </message>
-    <message>
-        <location line="+41"/>
+        <location line="-9"/>
         <source>Select installed tool</source>
         <translation>Seleccionar una herramienta instalada</translation>
     </message>
@@ -8205,16 +9001,11 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <source>Source root (optional)</source>
         <translation>Raíz de código fuente (opcional)</translation>
     </message>
-    <message>
-        <location line="-47"/>
-        <source>Stop</source>
-        <translation>Detener</translation>
-    </message>
 </context>
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+374"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>Mensaje JSON-RPC de PipeLang no válido.</translation>
     </message>
@@ -8229,7 +9020,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Valor Content-Length no válido en el protocolo de PipeLang.</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-233"/>
         <source>Invalid absolute installed PipeLang selection (%1).</source>
         <translation>Selección no válida de una herramienta instalada de PipeLang mediante ruta absoluta (%1).</translation>
     </message>
@@ -8239,22 +9030,22 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Ejecutable de Node: %1</translation>
     </message>
     <message>
-        <location line="+305"/>
+        <location line="+317"/>
         <source>PipeLang compiler diagnostics and hover connected.</source>
         <translation>Ya están disponibles los diagnósticos del compilador de PipeLang y la información al pasar el cursor.</translation>
     </message>
     <message>
-        <location line="-178"/>
+        <location line="-187"/>
         <source>PipeLang document limit exceeded (1 MiB per file, 16 MiB total, 32 files).</source>
         <translation>Se superó el límite de documentos de PipeLang (1 MiB por archivo, 16 MiB en total, 32 archivos).</translation>
     </message>
     <message>
-        <location line="-208"/>
+        <location line="-215"/>
         <source>PipeLang hover timed out.</source>
         <translation>Se agotó el tiempo de espera de la información de PipeLang al pasar el cursor.</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+314"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>Se superó el límite de encabezados del protocolo de PipeLang.</translation>
@@ -8265,17 +9056,17 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Se superó el límite de entrada del protocolo de PipeLang.</translation>
     </message>
     <message>
-        <location line="-126"/>
+        <location line="-132"/>
         <source>PipeLang protocol output limit exceeded.</source>
         <translation>Se superó el límite de salida del protocolo de PipeLang.</translation>
     </message>
     <message>
-        <location line="+157"/>
+        <location line="+163"/>
         <source>PipeLang protocol requires one Content-Length header.</source>
         <translation>El protocolo de PipeLang requiere exactamente un encabezado Content-Length.</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-157"/>
         <source>PipeLang protocol write failed.</source>
         <translation>No se pudo escribir en el protocolo de PipeLang.</translation>
     </message>
@@ -8285,47 +9076,47 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Se agotaron los identificadores de solicitudes de PipeLang. Reinicia la sesión del editor.</translation>
     </message>
     <message>
-        <location line="-144"/>
+        <location line="-151"/>
         <source>PipeLang server could not start: %1</source>
         <translation>No se pudo iniciar el servidor de PipeLang: %1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>PipeLang server exited (%1). Reconnect explicitly.</source>
         <translation>El servidor de PipeLang terminó (%1). Vuelve a conectarlo manualmente.</translation>
     </message>
     <message>
-        <location line="-40"/>
+        <location line="-41"/>
         <source>PipeLang server lifecycle deadline exceeded.</source>
         <translation>Se superó el plazo del ciclo de vida del servidor de PipeLang.</translation>
     </message>
     <message>
-        <location line="+383"/>
+        <location line="+400"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>El servidor de PipeLang rechazó el cierre.</translation>
     </message>
     <message>
-        <location line="-385"/>
+        <location line="-402"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>Fue necesario forzar el cierre del servidor de PipeLang después de cerrar stdin.</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>PipeLang server stopped.</source>
         <translation>Se detuvo el servidor de PipeLang.</translation>
     </message>
     <message>
-        <location line="+332"/>
+        <location line="+344"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>El servidor de PipeLang seleccionado no admite el contrato UTF-16 requerido para la información al pasar el cursor.</translation>
     </message>
     <message>
-        <location line="-269"/>
+        <location line="-276"/>
         <source>Starting selected PipeLang server…</source>
         <translation>Iniciando el servidor de PipeLang seleccionado…</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-36"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>Detén el servidor de PipeLang actual antes de volver a conectarte.</translation>
     </message>
@@ -8456,35 +9247,42 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>ProjectFilesWidget</name>
     <message>
-        <location filename="../src/files/presentation/ProjectFilesWidget.cpp" line="+62"/>
-        <location line="+175"/>
+        <location filename="../src/files/presentation/ProjectFilesWidget.cpp" line="+73"/>
+        <location line="+188"/>
         <source>Files</source>
         <translation>Archivos</translation>
     </message>
     <message>
-        <location line="-172"/>
+        <location line="-185"/>
         <source>Browse and edit your workspace.</source>
         <translation>Explora y edita tu espacio de trabajo.</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+7"/>
+        <location line="+491"/>
+        <source>Editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-467"/>
+        <location line="+467"/>
         <source>Explorer</source>
         <translation>Explorador</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+29"/>
+        <location line="-462"/>
+        <location line="+30"/>
         <source>New file</source>
         <translation>Nuevo archivo</translation>
     </message>
     <message>
-        <location line="-29"/>
-        <location line="+228"/>
+        <location line="-30"/>
+        <location line="+238"/>
         <source>Path relative to this folder</source>
         <translation>Ruta relativa a esta carpeta</translation>
     </message>
     <message>
-        <location line="-210"/>
+        <location line="-219"/>
         <source>Graph</source>
         <translation>Grafo</translation>
     </message>
@@ -8516,13 +9314,13 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Subir una carpeta</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <location line="+1"/>
         <source>Project root</source>
         <translation>Raíz del proyecto</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Filter filenames…</source>
         <translation>Filtrar nombres de archivo…</translation>
     </message>
@@ -8532,17 +9330,19 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Filtrar nombres de archivo</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+44"/>
+        <location line="+3"/>
+        <location line="+317"/>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-318"/>
         <source>Save file (Ctrl+S)</source>
         <translation>Guardar archivo (Ctrl+S)</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Open as workflow</source>
         <translation>Abrir como flujo de trabajo</translation>
     </message>
@@ -8557,14 +9357,14 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Buscar en archivo · Intro para el siguiente, Mayús+Intro para el anterior</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <location line="+3"/>
-        <location line="+945"/>
+        <location line="+1081"/>
         <source>Preview Markdown</source>
         <translation>Vista previa de Markdown</translation>
     </message>
     <message>
-        <location line="-939"/>
+        <location line="-1075"/>
         <source>Find in file (Ctrl+F)</source>
         <translation>Buscar en archivo (Ctrl+F)</translation>
     </message>
@@ -8574,12 +9374,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Dividir editor</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>Split right</source>
         <translation>Dividir a la derecha</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Split below</source>
         <translation>Dividir debajo</translation>
     </message>
@@ -8639,28 +9439,28 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Cerrar archivo</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+30"/>
         <source>Everything in its place</source>
         <translation>Todo en su sitio</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+222"/>
+        <location line="+346"/>
         <source>Select a file to edit, or create something new.</source>
         <translation>Selecciona un archivo para editarlo o crea algo nuevo.</translation>
     </message>
     <message>
-        <location line="-218"/>
+        <location line="-342"/>
         <source>Create a file</source>
         <translation>Crear un archivo</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+60"/>
         <source>No matches for “%1”.</source>
         <translation>No hay coincidencias para «%1».</translation>
     </message>
     <message>
-        <location line="+243"/>
+        <location line="+359"/>
         <source>Unsaved file</source>
         <translation>Archivo sin guardar</translation>
     </message>
@@ -8693,22 +9493,22 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Abre un proyecto para explorar y editar sus archivos.</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>Root</source>
         <translation>Raíz</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+51"/>
         <source>Choose a regular file inside this folder. Linked files and Git metadata are not edited here.</source>
         <translation>Elige un archivo normal dentro de esta carpeta. Los archivos vinculados y los metadatos de Git no se editan aquí.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+18"/>
         <source>Workflow YAML · shared with the canvas and YAML view</source>
         <translation>YAML del flujo de trabajo · compartido con el lienzo y la vista YAML</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+51"/>
         <source>This file is binary, is not UTF-8, or exceeds the 1 MiB editor limit.</source>
         <translation>Este archivo es binario, no es UTF-8 o supera el límite del editor de 1 MiB.</translation>
     </message>
@@ -8773,23 +9573,23 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>%1   ·   UTF-8   ·   %2                         Lín. %3, Col. %4</translation>
     </message>
     <message>
-        <location line="-1127"/>
+        <location line="-1268"/>
         <source>Refresh files</source>
         <translation>Actualizar archivos</translation>
     </message>
     <message>
-        <location line="+517"/>
+        <location line="+649"/>
         <location line="+34"/>
         <source>A file operation is still running. Your open files are preserved.</source>
         <translation>Hay una operación de archivos en curso. Se conservan los archivos abiertos.</translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+350"/>
         <source>Invalid workspace file response.</source>
         <translation>La respuesta de los archivos del espacio de trabajo no es válida.</translation>
     </message>
     <message>
-        <location line="-440"/>
+        <location line="-449"/>
         <source>Select a file to read.</source>
         <translation>Selecciona un archivo para leerlo.</translation>
     </message>
@@ -8828,7 +9628,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>ProjectGitWidget</name>
     <message>
-        <location filename="../src/git/presentation/ProjectGitWidget.cpp" line="+82"/>
+        <location filename="../src/git/presentation/ProjectGitWidget.cpp" line="+89"/>
         <source>Project root</source>
         <translation>Raíz del proyecto</translation>
     </message>
@@ -8863,7 +9663,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Añadido</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+32"/>
         <source>Git</source>
         <translation>Git</translation>
     </message>
@@ -8873,7 +9673,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Revisa cambios, crea commits de tu trabajo y mantén las ramas sincronizadas.</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>No project</source>
         <translation>Sin proyecto</translation>
     </message>
@@ -8908,25 +9708,35 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Actualizar cambios guardados del proyecto</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+27"/>
-        <location line="+292"/>
+        <location line="+5"/>
+        <source>Git actions…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <location line="+36"/>
+        <location line="+374"/>
         <source>Changed files</source>
         <translation>Archivos modificados</translation>
     </message>
     <message>
-        <location line="-319"/>
+        <location line="-410"/>
         <source>Staged files</source>
         <translation>Archivos preparados</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+239"/>
+        <location line="+263"/>
         <source>Conflicts</source>
         <translation>Conflictos</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-244"/>
+        <source>Git section</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Folders</source>
         <translation>Carpetas</translation>
     </message>
@@ -8962,30 +9772,30 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
     </message>
     <message>
         <location line="+4"/>
-        <location line="+655"/>
+        <location line="+754"/>
         <source>Unstage all</source>
         <translation>Quitar todo del área de preparación</translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+654"/>
+        <location line="-754"/>
+        <location line="+753"/>
         <source>Stage all</source>
         <translation>Preparar todo</translation>
     </message>
     <message>
-        <location line="-605"/>
-        <location line="+582"/>
+        <location line="-697"/>
+        <location line="+674"/>
         <source>Stage changes to include them in your commit.</source>
         <translation>Prepara los cambios para incluirlos en tu commit.</translation>
     </message>
     <message>
-        <location line="-582"/>
-        <location line="+584"/>
+        <location line="-674"/>
+        <location line="+676"/>
         <source>No unstaged changes.</source>
         <translation>No hay cambios sin preparar.</translation>
     </message>
     <message>
-        <location line="-560"/>
+        <location line="-646"/>
         <source>Commit changes</source>
         <translation>Crear commit de cambios</translation>
     </message>
@@ -9010,21 +9820,26 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Solo se incluyen los cambios preparados en el commit. Los cambios sin preparar permanecen en el árbol de trabajo.</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+149"/>
-        <location line="+268"/>
+        <location line="+5"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+218"/>
+        <location line="+276"/>
         <location line="+4"/>
         <source>Select a file to review</source>
         <translation>Selecciona un archivo para revisarlo</translation>
     </message>
     <message>
-        <location line="-410"/>
-        <location line="+481"/>
+        <location line="-486"/>
+        <location line="+557"/>
         <source>Unstaged changes</source>
         <translation>Cambios sin preparar</translation>
     </message>
     <message>
-        <location line="-478"/>
+        <location line="-554"/>
         <source>Stage</source>
         <translation>Preparar</translation>
     </message>
@@ -9049,21 +9864,26 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>¿Descartar los cambios guardados sin preparar en %1? Esto no se puede deshacer.</translation>
     </message>
     <message>
-        <location line="+21"/>
-        <location line="+100"/>
-        <location line="+171"/>
+        <location line="+22"/>
+        <location line="+167"/>
+        <location line="+178"/>
         <source>Your changes, in focus</source>
         <translation>Tus cambios, en primer plano</translation>
     </message>
     <message>
-        <location line="-266"/>
-        <location line="+96"/>
-        <location line="+171"/>
+        <location line="-340"/>
+        <location line="+163"/>
+        <location line="+178"/>
         <source>Refresh the repository, then select a file to review its changes.</source>
         <translation>Actualiza el repositorio y después selecciona un archivo para revisar sus cambios.</translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-332"/>
+        <source>Review</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Changes</source>
         <translation>Cambios</translation>
     </message>
@@ -9078,12 +9898,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Ramas &amp;&amp; stashes</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Cancel operation</source>
         <translation>Cancelar operación</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+124"/>
         <source>Refresh to review this project&apos;s changes.</source>
         <translation>Actualiza para revisar los cambios de este proyecto.</translation>
     </message>
@@ -9103,7 +9923,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>%1…</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>Revisando cambios guardados en %1</translation>
     </message>
@@ -9180,7 +10000,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Cambios preparados</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+44"/>
         <source>No files match your filter.</source>
         <translation>Ningún archivo coincide con el filtro.</translation>
     </message>
@@ -9195,7 +10015,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Quitar de preparación los mostrados</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>La raíz de Git seleccionada no concede permiso para esta operación.</translation>
     </message>
@@ -9203,15 +10023,15 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>PromptDialog</name>
     <message>
-        <location filename="../src/shell/presentation/PromptDialog.cpp" line="+49"/>
-        <location line="+30"/>
-        <location line="+223"/>
+        <location filename="../src/shell/presentation/PromptDialog.cpp" line="+51"/>
+        <location line="+37"/>
+        <location line="+237"/>
         <location line="+72"/>
         <source>Dockpipe Prompt</source>
         <translation>Solicitud de Dockpipe</translation>
     </message>
     <message>
-        <location line="-311"/>
+        <location line="-325"/>
         <source>Action Required</source>
         <translation>Acción necesaria</translation>
     </message>
@@ -9246,7 +10066,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Esta acción usará credenciales configuradas para acceder a un servicio externo.</translation>
     </message>
     <message>
-        <location line="+123"/>
+        <location line="+137"/>
         <source>Choose how Dockpipe should continue.</source>
         <translation>Elige cómo debe continuar Dockpipe.</translation>
     </message>
@@ -9307,7 +10127,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>QObject</name>
     <message>
-        <location filename="../src/catalog/presentation/BasicModeWidget.cpp" line="-480"/>
+        <location filename="../src/catalog/presentation/BasicModeWidget.cpp" line="-508"/>
         <source>Inputs:</source>
         <translation>Entradas:</translation>
     </message>
@@ -9437,7 +10257,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>La configuración automática del terminal recibió un entorno de anfitrión no válido.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-774"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-817"/>
         <source>Running</source>
         <translation>En ejecución</translation>
     </message>
@@ -9471,11 +10291,114 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <source>Select an absolute local project folder.</source>
         <translation>Selecciona una carpeta de proyecto local con una ruta absoluta.</translation>
     </message>
+    <message>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <source>GitHub pull request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>GitHub repository</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Pull request number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Open pull request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in and open</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Open GitHub to enter the code</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+50"/>
+        <source>This workspace has no recognized GitHub remote.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The review viewer is unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Enter %1 on GitHub to authorize this review.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Starting GitHub sign-in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading pull request…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Could not load the pull request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>The review viewer failed to load.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Opening review…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+158"/>
+        <source>Apply permissions to machines</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Copy selected permissions from %1. Other permissions on the selected machines stay as they are.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Choose specific folders, containers, and workflows on each machine.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Select all</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Apply permissions</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
+    <name>Qualification</name>
+    <message>
+        <location filename="../src/bootstrap/composition/main.cpp" line="-132"/>
+        <source>Dockpipe test — %1</source>
+        <translation type="unfinished"></translation>
+    </message>
 </context>
 <context>
     <name>RemoteAccessMonitor</name>
     <message>
-        <location filename="../src/remote/application/RemoteAccessMonitor.cpp" line="+43"/>
+        <location filename="../src/remote/application/RemoteAccessMonitor.cpp" line="+85"/>
         <source>Checking remote access security…</source>
         <translation>Comprobando la seguridad del acceso remoto…</translation>
     </message>
@@ -9485,9 +10408,19 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>El acceso remoto está desbloqueado.</translation>
     </message>
     <message>
+        <location line="+0"/>
+        <source>Signed in with scoped access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+3"/>
         <source>Remote access is locked. Authenticate to continue.</source>
         <translation>El acceso remoto está bloqueado. Autentícate para continuar.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Sign in to continue.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+3"/>
@@ -9495,7 +10428,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>La seguridad del acceso remoto no está disponible.</translation>
     </message>
     <message>
-        <location line="+76"/>
+        <location line="+79"/>
+        <source>Sign-in was not completed. Check Settings → Security for details.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Unlock was not completed. %1</source>
         <translation>No se completó el desbloqueo. %1</translation>
     </message>
@@ -9515,16 +10453,17 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Dockpipe devolvió un estado de seguridad incompleto.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+12"/>
         <source>Start or update the local broker service, then check again.</source>
         <translation>Inicia o actualiza el servicio local del intermediario y vuelve a comprobarlo.</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+11"/>
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>Las capacidades de bloqueo nativo requeridas no están disponibles; se rechazará el desbloqueo.</translation>
     </message>
     <message>
+        <location line="-15"/>
         <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
         <translation>Un equipo emparejado puede seguir recibiendo tareas. Administra el acceso remoto desde el equipo que gestiona las conexiones.</translation>
     </message>
@@ -9532,7 +10471,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+67"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
         <source>Remote access is locked.</source>
         <translation>El acceso remoto está bloqueado.</translation>
     </message>
@@ -9542,7 +10481,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>El acceso al navegador remoto no está disponible.</translation>
     </message>
     <message>
-        <location line="+71"/>
+        <location line="+78"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>Contexto del navegador guardado. Seleccione este equipo para reconectar.</translation>
     </message>
@@ -9555,7 +10494,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>RemoteCommand</name>
     <message>
-        <location filename="../src/remote/infrastructure/RemoteCommand.cpp" line="+43"/>
+        <location filename="../src/remote/infrastructure/RemoteCommand.cpp" line="+63"/>
         <source>Operation timed out. Existing remote state is preserved.
 </source>
         <translation>La operación agotó el tiempo de espera. Se conserva el estado remoto existente.
@@ -9569,14 +10508,20 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 </translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+65"/>
         <source>Output exceeded the command response limit.
 </source>
         <translation>La salida superó el límite de la respuesta del comando.
 </translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+41"/>
+        <source>Rejected an invalid browser sign-in request.
+</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+56"/>
         <source>Rejected an invalid security-key interaction request.
 </source>
         <translation>Se rechazó una solicitud de interacción con clave de seguridad no válida.
@@ -9656,12 +10601,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>RemoteDesktopSettingsDialog</name>
     <message>
-        <location filename="../src/remote/presentation/RemoteDesktopSettingsDialog.cpp" line="+16"/>
+        <location filename="../src/remote/presentation/RemoteDesktopSettingsDialog.cpp" line="+17"/>
         <source>Remote desktop settings</source>
         <translation>Configuración del escritorio remoto</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
         <source>Low — 720p, 1 Mbps</source>
         <translation>Baja — 720p, 1 Mbps</translation>
     </message>
@@ -9697,11 +10642,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
     </message>
     <message>
         <location line="+4"/>
+        <location line="+9"/>
         <source>Automatic</source>
         <translation>Automático</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-8"/>
         <source>Hardware only</source>
         <translation>Solo hardware</translation>
     </message>
@@ -9716,7 +10662,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Decodificación de vídeo</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
+        <source>Codec</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Fit to window</source>
         <translation>Ajustar a la ventana</translation>
     </message>
@@ -9741,7 +10692,22 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>La selección de escritorio, la calidad y la velocidad de fotogramas se aplican en la próxima conexión. La resolución es un valor máximo; la tasa de bits es un valor objetivo.</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+24"/>
+        <source>Install %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Optional codec</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Show tips for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>Display %1 · %2×%3 (primary)</source>
         <translation>Pantalla %1 · %2×%3 (principal)</translation>
     </message>
@@ -9766,7 +10732,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>El vídeo del ordenador seleccionado no incluye un cursor.</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-199"/>
         <source>Current desktop</source>
         <translation>Escritorio actual</translation>
     </message>
@@ -9781,7 +10747,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Escritorio</translation>
     </message>
     <message>
-        <location line="+70"/>
+        <location line="+77"/>
         <source>Virtual desktop uses the selected resolution. Changes apply on the next connection.</source>
         <translation>El escritorio virtual usa la resolución seleccionada. Los cambios se aplican en la próxima conexión.</translation>
     </message>
@@ -9824,19 +10790,19 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>RemoteDesktopWidget</name>
     <message>
-        <location filename="../src/remote/presentation/RemoteDesktopWidget.cpp" line="+142"/>
-        <location line="+237"/>
-        <location line="+320"/>
+        <location filename="../src/remote/presentation/RemoteDesktopWidget.cpp" line="+190"/>
+        <location line="+355"/>
+        <location line="+446"/>
         <source>Remote Desktop</source>
         <translation>Escritorio remoto</translation>
     </message>
     <message>
-        <location line="-544"/>
+        <location line="-786"/>
         <source>View or control an existing desktop through its authorized native provider.</source>
         <translation>Ver o controlar un escritorio existente mediante su proveedor nativo autorizado.</translation>
     </message>
     <message>
-        <location line="-5"/>
+        <location line="-6"/>
         <source>Choose a paired computer</source>
         <translation>Elige un equipo emparejado</translation>
     </message>
@@ -9851,17 +10817,23 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Controlar</translation>
     </message>
     <message>
+        <location line="+1"/>
+        <source>Request administrator control</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+2"/>
         <source>Connect</source>
         <translation>Conectar</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location line="+646"/>
         <source>Disconnect</source>
         <translation>Desconectar</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-644"/>
         <source>Refresh</source>
         <translation>Actualizar</translation>
     </message>
@@ -9877,13 +10849,13 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+131"/>
+        <location line="+157"/>
         <location line="+1"/>
         <source>Keep connected across tabs</source>
         <translation>Mantener la conexión al cambiar de pestaña</translation>
     </message>
     <message>
-        <location line="-128"/>
+        <location line="-155"/>
         <source>Settings…</source>
         <translation>Configuración…</translation>
     </message>
@@ -9893,27 +10865,32 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Pantalla completa</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Choose a paired computer and refresh its desktop readiness.</source>
         <translation>Elige un equipo emparejado y actualiza la disponibilidad de su escritorio.</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+63"/>
         <source>Hardware decoding failed. Choose Automatic or Software and reconnect.</source>
         <translation>La decodificación por hardware falló. Elige Automático o Software y vuelve a conectarte.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+24"/>
         <source>Disconnected. Remote cleanup was verified.</source>
         <translation>Desconectado. Se verificó la limpieza de la sesión remota.</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+41"/>
         <source>Keep connected</source>
         <translation>Mantener la conexión</translation>
     </message>
     <message>
-        <location line="+67"/>
+        <location line="+95"/>
+        <source>Optional codecs and licenses…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+62"/>
         <source>Some settings will apply on the next connection.</source>
         <translation>Algunos ajustes se aplicarán en la próxima conexión.</translation>
     </message>
@@ -9923,7 +10900,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Salir de pantalla completa</translation>
     </message>
     <message>
-        <location line="+40"/>
+        <location line="+49"/>
         <source>Hardware (CUDA/NVDEC)</source>
         <translation>Hardware (CUDA/NVDEC)</translation>
     </message>
@@ -9948,12 +10925,17 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Decodificador: %1</translation>
     </message>
     <message>
-        <location line="+49"/>
+        <location line="+129"/>
+        <source>%1 · %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
         <source>%1 (pairing update required)</source>
         <translation>%1 (es necesario actualizar el emparejamiento)</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+79"/>
         <source>Choose a paired computer.</source>
         <translation>Elige un equipo emparejado.</translation>
     </message>
@@ -9983,7 +10965,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Listo. Conectar abre el equipo y el modo de acceso seleccionados.</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+16"/>
+        <source>Close failed session</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+32"/>
         <source>Desktop discovery failed. Check remote access and refresh.</source>
         <translation>No se pudieron detectar escritorios. Comprueba el acceso remoto y actualiza.</translation>
     </message>
@@ -10004,7 +10991,17 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Catálogo de disponibilidad de escritorios no válido.</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+19"/>
+        <source>Request administrator control?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The person at the Windows computer must approve administrator input for this session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>The selected desktop identity or permission changed. Refresh and connect again.</source>
         <translation>La identidad o el permiso del escritorio seleccionado ha cambiado. Actualiza y vuelve a conectar.</translation>
     </message>
@@ -10014,7 +11011,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>La pantalla guardada ya no está disponible. Elige una pantalla en Configuración.</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+30"/>
         <source>Opening the selected desktop with administrator control…</source>
         <translation>Abriendo el ordenador seleccionado con control de administrador...</translation>
     </message>
@@ -10024,12 +11021,12 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Abriendo el escritorio seleccionado…</translation>
     </message>
     <message>
-        <location line="-461"/>
+        <location line="-704"/>
         <source>Disconnected locally. The native provider reports any unconfirmed remote cleanup.</source>
         <translation>Desconectado localmente. El proveedor nativo informa de cualquier limpieza remota sin confirmar.</translation>
     </message>
     <message>
-        <location line="+472"/>
+        <location line="+723"/>
         <source>Closing the selected desktop…</source>
         <translation>Cerrando el escritorio seleccionado…</translation>
     </message>
@@ -10347,7 +11344,7 @@ Operación: %6</translation>
 <context>
     <name>RemoteSecurityWidget</name>
     <message>
-        <location filename="../src/remote/presentation/RemoteSecurityWidget.cpp" line="+36"/>
+        <location filename="../src/remote/presentation/RemoteSecurityWidget.cpp" line="+45"/>
         <source>%1: unavailable on this host</source>
         <translation>%1: no disponible en este anfitrión</translation>
     </message>
@@ -10362,7 +11359,23 @@ Operación: %6</translation>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+26"/>
+        <source>Dockpipe lock</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <location line="+169"/>
+        <source>Lock Dockpipe after 15 minutes of inactivity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-162"/>
+        <source>Also lock remote access for the CLI</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
         <source>Remote access</source>
         <translation>Acceso remoto</translation>
     </message>
@@ -10372,38 +11385,47 @@ Operación: %6</translation>
         <translation>Comprobando la seguridad del acceso remoto…</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+14"/>
+        <location line="+362"/>
         <source>Unlock remote access…</source>
         <translation>Desbloquear acceso remoto…</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-359"/>
+        <location line="+361"/>
         <source>Lock now</source>
         <translation>Bloquear ahora</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-359"/>
         <source>Refresh</source>
         <translation>Actualizar</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+2"/>
+        <location line="+351"/>
+        <source>Set up scoped access…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-342"/>
         <source>Automatic remote access lock</source>
         <translation>Bloqueo automático del acceso remoto</translation>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+5"/>
+        <location line="+8"/>
         <source> seconds</source>
         <translation> segundos</translation>
     </message>
     <message>
-        <location line="-4"/>
+        <location line="-7"/>
+        <location line="+247"/>
         <source>Lock after idle</source>
         <translation>Bloquear tras inactividad</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="-239"/>
         <source>Require authentication after</source>
         <translation>Requerir autenticación después de</translation>
     </message>
@@ -10423,7 +11445,33 @@ Operación: %6</translation>
         <translation>Guardar política de seguridad</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+53"/>
+        <source>Could not prepare scoped access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Scoped access registration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Give these registration details to the broker owner. Sign in after they approve your access policy.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Copy registration</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+34"/>
+        <source>Lock Dockpipe after 15 minutes
+of inactivity</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe no pudo leer el estado de seguridad del acceso remoto.</translation>
     </message>
@@ -10433,7 +11481,7 @@ Operación: %6</translation>
         <translation>Dockpipe devolvió un estado de seguridad no válido.</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+44"/>
         <source>Dockpipe returned an incomplete security status.</source>
         <translation>Dockpipe devolvió un estado de seguridad incompleto.</translation>
     </message>
@@ -10443,7 +11491,7 @@ Operación: %6</translation>
         <translation>Dockpipe devolvió capacidades de seguridad incompletas.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+21"/>
         <source>Dockpipe returned an out-of-range idle lock policy.</source>
         <translation>Dockpipe devolvió una política de bloqueo por inactividad fuera de rango.</translation>
     </message>
@@ -10453,7 +11501,17 @@ Operación: %6</translation>
         <translation>Dockpipe devolvió una política de duración de autorización fuera de rango.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
+        <source>Sign in with your broker-approved access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Signed in with scoped access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Remote access is locked.</source>
         <translation>El acceso remoto está bloqueado.</translation>
     </message>
@@ -10473,13 +11531,12 @@ Operación: %6</translation>
         <translation> La autorización actual caduca a las %1.</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+36"/>
+        <location line="+7"/>
         <source>Idle lock</source>
         <translation>Bloqueo por inactividad</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="+0"/>
         <source>after %1 seconds</source>
         <translation>tras %1 segundos</translation>
     </message>
@@ -10495,12 +11552,11 @@ Operación: %6</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+32"/>
         <source>Screen lock</source>
         <translation>Bloqueo de pantalla</translation>
     </message>
     <message>
-        <location line="-30"/>
+        <location line="+2"/>
         <location line="+4"/>
         <source>enabled</source>
         <translation>activado</translation>
@@ -10513,54 +11569,124 @@ Operación: %6</translation>
     </message>
     <message>
         <location line="-2"/>
-        <location line="+29"/>
         <source>Sleep lock</source>
         <translation>Bloqueo por suspensión</translation>
     </message>
     <message>
+        <location line="+23"/>
+        <source>Remote access status is unavailable. You can still try to lock or unlock remote access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Registration details…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in with Windows Hello…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-93"/>
         <source>Lock after unlock</source>
         <translation>Bloquear tras desbloquear</translation>
     </message>
     <message>
+        <location line="-273"/>
+        <location line="+362"/>
         <source>Unlock with Windows Hello…</source>
         <translation>Desbloquear con Windows Hello…</translation>
     </message>
     <message>
-        <source>Remote access controls are unavailable on this computer. If this computer receives work, use the computer that manages connections to change remote access settings.</source>
-        <translation>Los controles de acceso remoto no están disponibles en este equipo. Si recibe tareas, usa el equipo que gestiona las conexiones para cambiar la configuración de acceso remoto.</translation>
-    </message>
-    <message>
+        <location line="+32"/>
         <source>Dockpipe could not update the remote access policy.</source>
         <translation>Dockpipe no pudo actualizar la política de acceso remoto.</translation>
     </message>
     <message>
+        <location line="-310"/>
         <source>Remote access could not be locked. Check the details before trying again.</source>
         <translation>No se pudo bloquear el acceso remoto. Revisa los detalles antes de volver a intentarlo.</translation>
     </message>
     <message>
+        <location line="-11"/>
         <source>Remote access could not be unlocked. Check the details before trying again.</source>
         <translation>No se pudo desbloquear el acceso remoto. Revisa los detalles antes de volver a intentarlo.</translation>
     </message>
     <message>
+        <location line="-25"/>
         <source>Technical details</source>
         <translation>Detalles técnicos</translation>
     </message>
 </context>
 <context>
+    <name>RemoteSignInDialogs</name>
+    <message>
+        <location filename="../src/remote/presentation/RemoteSignInDialogs.cpp" line="+145"/>
+        <source>Sign in to the network</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Signing in with %1…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Open in system browser…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Dockpipe couldn’t load the broker’s confirmation page.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>Continue in your browser to sign in with %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Continue in browser</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Complete sign-in in your browser, then return to Dockpipe.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Dockpipe couldn’t open your browser. Try again or cancel.</source>
+        <translation type="unfinished"></translation>
+    </message>
+</context>
+<context>
     <name>RemoteTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/RemoteTerminalSession.cpp" line="+108"/>
+        <location filename="../src/terminal/infrastructure/RemoteTerminalSession.cpp" line="+116"/>
         <location line="+28"/>
         <source>Could not start the trusted remote terminal client.</source>
         <translation>No se pudo iniciar el cliente de terminal remoto de confianza.</translation>
     </message>
     <message>
-        <location line="-49"/>
+        <location line="-51"/>
         <source>Remote terminal access is unavailable for this machine or root.</source>
         <translation>El acceso al terminal remoto no está disponible para esta máquina o raíz.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+91"/>
         <location line="+22"/>
         <location line="+7"/>
         <location line="+12"/>
@@ -10575,8 +11701,8 @@ Operación: %6</translation>
         <translation>El terminal remoto devolvió una respuesta no válida.</translation>
     </message>
     <message>
-        <location line="-282"/>
-        <location line="+108"/>
+        <location line="-289"/>
+        <location line="+115"/>
         <location line="+65"/>
         <location line="+22"/>
         <location line="+56"/>
@@ -10591,7 +11717,7 @@ Operación: %6</translation>
 <context>
     <name>RemoteWidget</name>
     <message>
-        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+172"/>
+        <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+134"/>
         <location line="+21"/>
         <source>Show details</source>
         <translation>Mostrar detalles</translation>
@@ -10607,14 +11733,14 @@ Operación: %6</translation>
         <translation>Ocultar detalles</translation>
     </message>
     <message>
-        <location line="+65"/>
+        <location line="+68"/>
         <location line="+33"/>
-        <location line="+872"/>
+        <location line="+1137"/>
         <source>Machines</source>
         <translation>Equipos</translation>
     </message>
     <message>
-        <location line="-904"/>
+        <location line="-1169"/>
         <source>Pairing and access relationships · Connection health is not checked here</source>
         <translation>Relaciones de vinculación y acceso · Aquí no se comprueba el estado de la conexión</translation>
     </message>
@@ -10625,25 +11751,24 @@ Operación: %6</translation>
     </message>
     <message>
         <location line="+16"/>
-        <location line="+887"/>
+        <location line="+1152"/>
         <source>Machine setup</source>
         <translation>Configuración inicial del equipo</translation>
     </message>
     <message>
-        <location line="-872"/>
+        <location line="-1137"/>
         <source>Manage trusted computers and workflow access.</source>
         <translation>Gestiona los equipos de confianza y el acceso a flujos de trabajo.</translation>
     </message>
     <message>
         <location line="+2"/>
         <location line="+62"/>
-        <location line="+216"/>
-        <location line="+591"/>
+        <location line="+211"/>
         <source>Add machine</source>
         <translation>Añadir equipo</translation>
     </message>
     <message>
-        <location line="-858"/>
+        <location line="-262"/>
         <source>Canvas</source>
         <translation>Lienzo</translation>
     </message>
@@ -10669,12 +11794,12 @@ Operación: %6</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+475"/>
+        <location line="+499"/>
         <source>Connection settings</source>
         <translation>Configuración de conexión</translation>
     </message>
     <message>
-        <location line="-463"/>
+        <location line="-487"/>
         <source>Remote connection</source>
         <translation>Conexión remota</translation>
     </message>
@@ -10684,24 +11809,7 @@ Operación: %6</translation>
         <translation>Cargando detalles de conexión…</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>Update broker service…</source>
-        <translation>Actualizar servicio del intermediario…</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Update worker service…</source>
-        <translation>Actualizar servicio del ejecutor…</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <location line="+343"/>
-        <location line="+421"/>
-        <source>Connect this computer</source>
-        <translation>Conectar este equipo</translation>
-    </message>
-    <message>
-        <location line="-760"/>
+        <location line="+22"/>
         <source>Checking remote access lock status…</source>
         <translation>Comprobando el estado del bloqueo de acceso remoto…</translation>
     </message>
@@ -10717,12 +11825,12 @@ Operación: %6</translation>
     </message>
     <message>
         <location line="+10"/>
-        <location line="+247"/>
+        <location line="+248"/>
         <source>Machine</source>
         <translation>Equipo</translation>
     </message>
     <message>
-        <location line="-247"/>
+        <location line="-248"/>
         <source>Access</source>
         <translation>Acceso</translation>
     </message>
@@ -10758,34 +11866,34 @@ Operación: %6</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+830"/>
+        <location line="+1108"/>
         <source>Paired</source>
         <translation>Vinculado</translation>
     </message>
     <message>
-        <location line="-829"/>
+        <location line="-1107"/>
         <source>Invitations</source>
         <translation>Invitaciones</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+836"/>
+        <location line="+1114"/>
         <source>Access removed</source>
         <translation>Acceso retirado</translation>
     </message>
     <message>
-        <location line="-833"/>
+        <location line="-1111"/>
         <source>Refresh to load managed machines.</source>
         <translation>Actualiza para cargar los equipos gestionados.</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1270"/>
+        <location line="+1939"/>
         <source>Select a machine to view its settings.</source>
         <translation>Selecciona un equipo para ver su configuración.</translation>
     </message>
     <message>
-        <location line="-1266"/>
+        <location line="-1935"/>
         <source>Configure this computer…</source>
         <translation>Configurar este equipo…</translation>
     </message>
@@ -10847,21 +11955,20 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
     </message>
     <message>
         <location line="+8"/>
-        <location line="+435"/>
-        <location line="+519"/>
+        <location line="+493"/>
         <source>Set up remote access…</source>
         <translation>Configurar acceso remoto…</translation>
     </message>
     <message>
-        <location line="-934"/>
-        <location line="+170"/>
-        <location line="+212"/>
-        <location line="+208"/>
+        <location line="-473"/>
+        <location line="+176"/>
+        <location line="+249"/>
+        <location line="+434"/>
         <source>← Machines</source>
         <translation>← Equipos</translation>
     </message>
     <message>
-        <location line="-568"/>
+        <location line="-837"/>
         <source>Add another computer</source>
         <translation>Añadir otro equipo</translation>
     </message>
@@ -10877,12 +11984,12 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+608"/>
+        <location line="+879"/>
         <source>Start pairing</source>
         <translation>Iniciar vinculación</translation>
     </message>
     <message>
-        <location line="-603"/>
+        <location line="-874"/>
         <source>Connect this computer instead</source>
         <translation>Conectar este equipo en su lugar</translation>
     </message>
@@ -10897,7 +12004,7 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>En el otro equipo</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <source>Copy address</source>
         <translation>Copiar dirección</translation>
     </message>
@@ -10908,12 +12015,12 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+775"/>
+        <location line="+1072"/>
         <source>Review request</source>
         <translation>Revisar solicitud</translation>
     </message>
     <message>
-        <location line="-771"/>
+        <location line="-1068"/>
         <source>Check again</source>
         <translation>Comprobar de nuevo</translation>
     </message>
@@ -10949,11 +12056,13 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
     </message>
     <message>
         <location line="+5"/>
+        <location line="+787"/>
+        <location line="+420"/>
         <source>Approve with security key</source>
         <translation>Aprobar con clave de seguridad</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-1206"/>
         <source>Deny request</source>
         <translation>Denegar solicitud</translation>
     </message>
@@ -10974,12 +12083,12 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
     </message>
     <message>
         <location line="+1"/>
-        <location line="+119"/>
+        <location line="+137"/>
         <source>Done</source>
         <translation>Hecho</translation>
     </message>
     <message>
-        <location line="-106"/>
+        <location line="-124"/>
         <source>1 of 3 · Prepare</source>
         <translation>1 de 3 · Preparar</translation>
     </message>
@@ -10999,57 +12108,53 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>Vinculación completada</translation>
     </message>
     <message>
-        <location line="+25"/>
-        <source>Enter the broker address provided by the person who will approve this computer.</source>
-        <translation>Introduce la dirección del intermediario que te dio la persona que aprobará este equipo.</translation>
+        <location line="+34"/>
+        <location line="+680"/>
+        <source>Connect to a network</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-679"/>
+        <source>Enter the address from the person who manages the network.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>https://your-broker.example.com</source>
-        <translation>https://your-broker.example.com</translation>
+        <source>https://your-network.example.com</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Remote address</source>
-        <translation>Dirección remota</translation>
+        <source>Network address</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+4"/>
+        <source>A network owner approves this computer using a registered security key.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>After approval, open Settings → Security to sign in. The network’s access policy controls which machines and features you can use.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-3"/>
         <source>Name for this computer</source>
         <translation>Nombre de este equipo</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Allow workflows from the managing computer to run as my user</source>
-        <translation>Permitir que los flujos del equipo gestor se ejecuten como mi usuario</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Connect only to a computer you trust. Its workflows run as your user and can access your files and tools.</source>
-        <translation>Conéctate solo a un equipo de confianza. Sus flujos de trabajo se ejecutan como tu usuario y pueden acceder a tus archivos y herramientas.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Allow Terminal access as my user</source>
-        <translation>Permitir el acceso de Terminal como mi usuario</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Terminal opens in your home folder and runs with your account&apos;s permissions.</source>
-        <translation>El Terminal se abre en su pasta de inicio y se ejecuta con las permisiones de su cuenta.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>After approval, Dockpipe starts a background worker service for your user so this computer can receive workflows.</source>
-        <translation>Tras la aprobación, Dockpipe inicia un servicio ejecutor en segundo plano para tu usuario, de modo que este equipo pueda recibir flujos de trabajo.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+5"/>
         <source>Request pairing</source>
         <translation>Solicitar vinculación</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+15"/>
+        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Waiting for approval. Compare the code below on the managing computer.</source>
         <translation>Esperando aprobación. Compara el código siguiente en el equipo gestor.</translation>
     </message>
@@ -11059,12 +12164,7 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>Reinicia la recepción de flujos de trabajo sin volver a vincular. Mantén este equipo despierto mientras se ejecuta trabajo.</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Start worker service</source>
-        <translation>Iniciar servicio del ejecutor</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+4"/>
         <location line="+6"/>
         <source>Enable Terminal</source>
         <translation>El Terminal</translation>
@@ -11075,67 +12175,17 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>Permite al ordenador de gestión abrir una shell con las permisiciones de su cuenta, comenzando en su pasta de inicio? Dockpipe reiniciará brevemente el trabajador de fondo.</translation>
     </message>
     <message>
-        <location line="+23"/>
-        <source>Connection settings · Update available</source>
-        <translation>Configuración de conexión · Actualización disponible</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>The background service needs an update. It may still use an older Dockpipe installation or an unfinished update. Update it before retrying remote work.</source>
-        <translation>El servicio en segundo plano necesita una actualización. Puede seguir usando una instalación anterior de Dockpipe o una actualización incompleta. Actualízalo antes de reintentar el trabajo remoto.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>The background service is not installed. Install it to receive remote work.</source>
-        <translation>El servicio en segundo plano no está instalado. Instálalo para recibir trabajo remoto.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>The background service registration could not be inspected. Check its configuration before retrying remote work.</source>
-        <translation>No se pudo inspeccionar el registro del servicio en segundo plano. Comprueba su configuración antes de reintentar el trabajo remoto.</translation>
-    </message>
-    <message>
-        <location line="+15"/>
+        <location line="+102"/>
         <source>Could not remove %1. Its entry is unchanged. See details below.</source>
         <translation>No se pudo eliminar %1. Su entrada no ha cambiado. Consulta los detalles a continuación.</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <source>Update broker service</source>
-        <translation>Actualizar servicio del intermediario</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Update worker service</source>
-        <translation>Actualizar servicio del ejecutor</translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+14"/>
         <source>Replace this background service&apos;s configuration with the current Dockpipe installation and restart it? This replaces custom service settings and interrupts active remote work. Pairing and remote-access settings are preserved.</source>
         <translation>¿Sustituir la configuración de este servicio en segundo plano por la instalación actual de Dockpipe y reiniciarlo? Esto sustituye la configuración personalizada del servicio e interrumpe el trabajo remoto activo. Se conservan la vinculación y la configuración de acceso remoto.</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>The service update did not finish. Pairing is preserved. See details, then retry Update service.</source>
-        <translation>La actualización del servicio no terminó. Se conserva la vinculación. Consulta los detalles y vuelve a intentar Actualizar servicio.</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Could not start the worker service. Your pairing is preserved. See details, then choose Start worker service to retry.</source>
-        <translation>No se pudo iniciar el servicio del ejecutor. Se conserva la vinculación. Consulta los detalles y elige Iniciar servicio del ejecutor para reintentar.</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Background worker startup requested. Terminal setup failed. Use Manage access to retry.</source>
-        <translation>El funcionario de fondo solicitó el inicio. la configuración del terminal falleció. Use Manage access to retry.</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Pairing is complete. Windows could not start administrator input approval.</source>
-        <translation>Windows no podía iniciar la aprobación de entrada de administrador.</translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+27"/>
         <source>Starting the background worker service…</source>
         <translation>Iniciando el servicio ejecutor en segundo plano…</translation>
     </message>
@@ -11165,18 +12215,12 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>El acceso al terminal...</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+47"/>
+        <location line="+97"/>
         <source>Set up remote access</source>
         <translation>Configurar acceso remoto</translation>
     </message>
     <message>
-        <location line="-46"/>
-        <source>Choose a provider to connect your machines. Install a provider package here if you don&apos;t have one yet.</source>
-        <translation>Elige un proveedor para conectar tus equipos. Instala aquí un paquete de proveedor si aún no tienes uno.</translation>
-    </message>
-    <message>
-        <location line="+11"/>
+        <location line="-47"/>
         <source>remote.example.com</source>
         <translation>remote.example.com</translation>
     </message>
@@ -11191,18 +12235,18 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>Proveedor</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+521"/>
+        <location line="+6"/>
+        <location line="+1068"/>
         <source>Install provider…</source>
         <translation>Instalar proveedor…</translation>
     </message>
     <message>
-        <location line="-511"/>
+        <location line="-1056"/>
         <source>Check connection</source>
         <translation>Comprobar conexión</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+24"/>
         <source>Sign in using %1? Its package may install dependencies and open browser authentication. Your broker will be hosted by the provider.</source>
         <translation>¿Iniciar sesión con %1? Su paquete puede instalar dependencias y abrir la autenticación en el navegador. El proveedor alojará tu intermediario.</translation>
     </message>
@@ -11257,17 +12301,12 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>El registro de la clave de seguridad no se completó. Comprueba los detalles antes de reintentar.</translation>
     </message>
     <message>
-        <location line="+114"/>
+        <location line="+306"/>
         <source>← Environments</source>
         <translation>← El entorno</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>Connection setup</source>
-        <translation>Configuración inicial de conexión</translation>
-    </message>
-    <message>
-        <location line="+39"/>
+        <location line="+47"/>
         <source>Set up connection</source>
         <translation>Configurar conexión</translation>
     </message>
@@ -11282,12 +12321,12 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>No se pudo completar este paso. Consulta el error en los detalles; se conserva la configuración guardada.</translation>
     </message>
     <message>
-        <location line="+19"/>
+        <location line="+25"/>
         <source>Couldn&apos;t load managed machines. Retry, or use Connect this computer to join a machine you&apos;ve already set up.</source>
         <translation>No se pudieron cargar los equipos gestionados. Reintenta o usa Conectar este equipo para unirte a un equipo ya configurado.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Invitation created</source>
         <translation>Invitación creada</translation>
     </message>
@@ -11302,7 +12341,7 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>Vuelve a vincular para restaurar el acceso</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Settings</source>
         <translation>Configuración</translation>
     </message>
@@ -11312,7 +12351,7 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>Configuración de %1</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+15"/>
         <source>No machines added yet. Choose Add another machine to get started.</source>
         <translation>Todavía no se han añadido equipos. Elige Añadir otro equipo para empezar.</translation>
     </message>
@@ -11322,7 +12361,7 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>Añade un equipo aquí y después elígelo al iniciar un flujo de trabajo.</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+21"/>
         <source>Remote access lock status unavailable: %1</source>
         <translation>Estado del bloqueo de acceso remoto no disponible: %1</translation>
     </message>
@@ -11377,7 +12416,7 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation> y </translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+17"/>
         <source>Couldn&apos;t check requests. Use Check for requests to retry.</source>
         <translation>No se pudieron comprobar las solicitudes. Usa Comprobar solicitudes para reintentar.</translation>
     </message>
@@ -11387,7 +12426,7 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>No se pudieron buscar solicitudes. Elige Comprobar de nuevo para reintentar.</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+32"/>
         <source>Waiting for the other computer. Requests appear here automatically.</source>
         <translation>Esperando al otro equipo. Las solicitudes aparecen aquí automáticamente.</translation>
     </message>
@@ -11417,7 +12456,7 @@ Primero debe actualizarse el servicio del intermediario. Continuar sustituye su 
         <translation>Revisar solicitudes de conexión (%1)</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+295"/>
         <source>Verify this machine</source>
         <translation>Verificar este equipo</translation>
     </message>
@@ -11435,17 +12474,17 @@ Approve only if you can verify it on that machine.</source>
 Aprueba solo si puedes verificarlo en ese equipo.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+13"/>
         <source>Request from %1 denied.</source>
         <translation>Solicitud de %1 denegada.</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+6"/>
         <source>%1 is paired</source>
         <translation>%1 está vinculado</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+75"/>
         <source>Add provider…</source>
         <translation>Añadir proveedor…</translation>
     </message>
@@ -11455,118 +12494,47 @@ Aprueba solo si puedes verificarlo en ese equipo.</translation>
         <translation>Iniciar sesión y conectar…</translation>
     </message>
     <message>
+        <location line="+0"/>
+        <source>Create a network…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+2"/>
         <source>Install a provider to continue. You&apos;ll return here with it selected, ready to complete setup.</source>
         <translation>Instala un proveedor para continuar. Volverás aquí con él seleccionado, listo para completar la configuración.</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>Hosted broker — the provider runs the service. No hostname or local broker setup is needed.</source>
-        <translation>Intermediario alojado — el proveedor ejecuta el servicio. No se necesita nombre de host ni configuración de intermediario local.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Broker on this computer — the provider connects it to your public hostname. Keep this computer available for remote work.</source>
-        <translation>Intermediario en este equipo — el proveedor lo conecta a tu nombre de host público. Mantén este equipo disponible para el trabajo remoto.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
+        <location line="+10"/>
         <source>Setup opens a terminal for browser sign-in and checks your connection. When it finishes, choose Check connection.</source>
         <translation>La configuración abre un terminal para iniciar sesión en el navegador y comprueba tu conexión. Cuando termine, elige Comprobar conexión.</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Setup opens a terminal for installation and browser sign-in, then configures your tunnel, DNS and broker service. When it finishes, choose Check connection.</source>
-        <translation>La configuración abre un terminal para instalar e iniciar sesión en el navegador y después configura el túnel, DNS y servicio del intermediario. Cuando termine, elige Comprobar conexión.</translation>
-    </message>
-    <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Connection details unavailable. Update the CLI if it does not support remote info.</source>
         <translation>Detalles de conexión no disponibles. Actualiza la CLI si no admite remote info.</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
         <source>Connection address unavailable.</source>
         <translation>Dirección de conexión no disponible.</translation>
     </message>
     <message>
-        <location line="+26"/>
-        <source>Choose your provider in Review remote setup.</source>
-        <translation>Elige tu proveedor en Revisar configuración remota.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Hosted broker</source>
-        <translation>Intermediario alojado</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Broker on this computer</source>
-        <translation>Intermediario en este equipo</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Current remote address: %1
-Use the provider that manages this address.</source>
-        <translation>Dirección remota actual: %1
-Usa el proveedor que gestiona esta dirección.</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>No remote connection configured. Set up remote access, or connect this computer to an existing broker.</source>
-        <translation>No hay conexión remota configurada. Configura el acceso remoto o conecta este equipo a un intermediario existente.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>This computer is paired as %1
-Remote address: %2
-The provider is configured on the managing computer.</source>
-        <translation>Este equipo está vinculado como %1
-Dirección remota: %2
-El proveedor está configurado en el equipo gestor.</translation>
-    </message>
-    <message>
-        <location line="+3"/>
+        <location line="+88"/>
         <source>Set up a connection before adding another computer.</source>
         <translation>Configura una conexión antes de añadir otro equipo.</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <source>No broker is managed from this computer.</source>
-        <translation>No se gestiona ningún intermediario desde este equipo.</translation>
-    </message>
-    <message>
-        <location line="+14"/>
+        <location line="+22"/>
         <source>This computer</source>
         <translation>Este equipo</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Manages pairing</source>
-        <translation>Gestiona la vinculación</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>Remote setup</source>
-        <translation>Configuración remota</translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Managing broker</source>
-        <translation>Intermediario gestor</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+4"/>
         <source>Configured address</source>
         <translation>Dirección configurada</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Worker configured for this broker; connectivity not verified</source>
-        <translation>Ejecutor configurado para este intermediario; conectividad sin verificar</translation>
-    </message>
-    <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Pairing · %1</source>
         <translation>Título: %1</translation>
     </message>
@@ -11581,12 +12549,12 @@ El proveedor está configurado en el equipo gestor.</translation>
         <translation>Impresión de la máquina · %1 ...</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+5"/>
         <source>Access relationship: %1</source>
         <translation>Relación de acceso: %1</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+53"/>
         <source>Managed machine inventory is unavailable. Refresh to check access.</source>
         <translation>El inventario de equipos gestionados no está disponible. Actualiza para comprobar el acceso.</translation>
     </message>
@@ -11648,20 +12616,7 @@ El proveedor está configurado en el equipo gestor.</translation>
 %2</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Managing broker
-
-%1
-
-Connectivity is not checked here.</source>
-        <translation>Intermediario gestor
-
-%1
-
-Aquí no se comprueba la conectividad.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>%1
 
 This machine is no longer in the available inventory.</source>
@@ -11670,17 +12625,29 @@ This machine is no longer in the available inventory.</source>
 Este equipo ya no está en el inventario disponible.</translation>
     </message>
     <message>
-        <location line="-987"/>
+        <location line="-1645"/>
         <source>Enter a valid remote address starting with https://.</source>
         <translation>Introduce una dirección remota válida que empiece por https://.</translation>
     </message>
     <message>
-        <location line="-123"/>
+        <location line="-373"/>
+        <location line="+502"/>
+        <source>Update connection service…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-501"/>
+        <location line="+501"/>
+        <source>Update work service…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-263"/>
         <source>In Dockpipe, open connection setup for that computer, select Connect this computer, then enter this address and request pairing.</source>
         <translation>En Dockpipe, abre la configuración de conexión para ese ordenador, seleccione Conectar este ordenador, entró esta dirección y solicite la pareja.</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+45"/>
         <source>Connect a physical FIDO2 security key to this computer before approving. If you have not registered a key, use Register pairing key in connection setup.</source>
         <translation>Conecta una llave de seguridad física FIDO2 a este equipo antes de aprobar la solicitud. Si aún no has registrado ninguna, usa «Registrar clave de vinculación» en la configuración de la conexión.</translation>
     </message>
@@ -11690,89 +12657,595 @@ Este equipo ya no está en el inventario disponible.</translation>
         <translation>No se ha detectado ninguna llave de seguridad accesible. Conecta tu llave registrada e inténtalo de nuevo. Si ya está conectada, comprueba los permisos del dispositivo.</translation>
     </message>
     <message>
-        <location line="+94"/>
-        <source>The managing computer needs a registered physical FIDO2 security key to approve pairing.</source>
-        <translation>El equipo administrador necesita una llave de seguridad física FIDO2 registrada para aprobar la vinculación.</translation>
-    </message>
-    <message>
-        <location line="+32"/>
+        <location line="+125"/>
         <source>Already paired? Manage access</source>
         <translation>¿Hay accesos?  Gestión de accesos</translation>
     </message>
     <message>
-        <location line="+219"/>
+        <location line="+8"/>
+        <source>Start receiving work</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Set up administrator input…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Authorize the Windows component for administrator input in Remote Desktop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Install and start the Dockpipe Desktop Input component in Windows first.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Windows could not start administrator input approval.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Complete the administrator input approval on this Windows desktop.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Connection settings · Service needs attention</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>The service that manages connections needs an update.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The service that receives work needs an update.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Start the connection service so other computers can connect.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Start the work service so this computer can receive work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Dockpipe couldn&apos;t check the connection service.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dockpipe couldn&apos;t check the work service.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Start connection service…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Start work service…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>The Windows work service is running.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Check the Dockpipe Worker in Windows Services.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>The connection service change did not finish. Your pairing is preserved. See details before trying again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The work service change did not finish. Your pairing is preserved. See details before trying again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Work service startup requested. On the computer that manages connections, look for this computer under Run on.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Could not start the work service. Your pairing is preserved. See details, then choose Start receiving work to retry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Work service startup requested. Terminal setup failed. Use Manage access to retry.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+48"/>
+        <location line="+433"/>
+        <source>Network settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-432"/>
+        <source>Connect to a network…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Use the address of an existing Dockpipe network.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dockpipe Cloud networks are planned.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Connect to a hosted network</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Create a network on this computer or manage its pairing keys.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+75"/>
         <source>Continue setup in the terminal. When it finishes, choose Check connection.</source>
         <translation>Continúa la configuración en el terminal.Cuando se termine, seleccione Check connection.</translation>
     </message>
     <message>
-        <location line="+266"/>
+        <location line="+131"/>
+        <source>Broker backup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Back up this broker</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Stop the local broker before creating a backup. Keep the passphrase somewhere safe. You’ll need it to restore the backup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+10"/>
+        <source>Passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Confirm passphrase</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Use at least 12 characters.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Save backup…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Save encrypted broker backup</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Dockpipe broker backup (*.dpbak)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Creating encrypted backup…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Encrypted backup saved to %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Close</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Dockpipe couldn’t create the backup.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+129"/>
+        <source>← Network settings</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Allow computers to join</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Choose access…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Broker enrollment is active.</source>
         <translation>El registro de los agentes es activo.</translation>
     </message>
     <message>
-        <location line="+165"/>
+        <location line="+166"/>
+        <source>This request is no longer pending.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>System monitoring</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Monitoring</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Container monitoring</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>View desktop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Remote desktop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Control desktop</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Windows administrator input</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Read files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Edit files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Read Git</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Git</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Change Git</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Publish Git changes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Full terminal access</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Terminal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Restricted terminal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Container shell</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Read containers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Containers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Manage containers</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Browser</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Browser and workflows</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Run workflows</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>Review access for %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Match the verification code on %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Verification code %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>&amp;Machine</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Apply to machines…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+43"/>
+        <source>Runs with the worker account’s permissions. The selected folder only sets where the shell starts.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>%1 access on %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>No paired machines</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Pair a destination machine before granting access to this device.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <location line="+29"/>
+        <source>Select the permissions to grant.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-25"/>
+        <source>Permission selection error</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>%1 (%2)</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>1 permission selected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>%1 permissions selected</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
+        <source>Choose the allowed scope for %1 on %2.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
+        <source>%1 is paired with the selected access. Return to that device to connect.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>%1 is paired. Start the worker on that computer to receive workflows.</source>
         <translation>%1 está vinculado. Inicia el agente en ese equipo para recibir flujos de trabajo.</translation>
     </message>
     <message>
-        <location line="-552"/>
-        <source>Background worker startup requested. Check this computer under Run on from your managing computer.</source>
-        <translation>Se solicitó iniciar el trabajador en segundo plano. Busca este equipo en Ejecutar en desde el equipo que lo administra.</translation>
+        <location line="+87"/>
+        <source>Your provider runs the connection service for you.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Pair using the address of an existing broker.</source>
-        <translation>Vincula este equipo con la dirección de un intermediario existente.</translation>
+        <location line="+1"/>
+        <source>This computer manages connections. Your provider connects it to your public hostname. Keep this computer available for remote work.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Dockpipe Cloud pairing is planned.</source>
-        <translation>Está previsto habilitar la vinculación con Dockpipe Cloud.</translation>
+        <location line="+7"/>
+        <source>Setup opens a terminal for installation and browser sign-in, then configures your connection service. When it finishes, choose Check connection.</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
-        <source>Connect to a hosted broker</source>
-        <translation>Conectar a un intermediario alojado</translation>
+        <location line="+38"/>
+        <source>Manages connections and receives work</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>Manages connections</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Receives work</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Connection manager</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+21"/>
+        <source>This computer manages connections.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This computer (%1) manages connections.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>A hosted service manages connections.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Hosted connection manager</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Provider: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Connection address: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>This computer receives work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>This computer receives work as %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Work comes from this computer&apos;s connection service.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Work comes from the hosted service above.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Work comes from the connection manager at %1.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Set up remote access or connect this computer to receive work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>Use a computer that manages connections to view its machines.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Receives work from this address</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+139"/>
+        <source>%1
+
+Configured address: %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1384"/>
         <source>Advanced</source>
         <translation>Avanzado</translation>
-    </message>
-    <message>
-        <source>Host a broker on this computer or manage its pairing keys.</source>
-        <translation>Aloja un intermediario en este equipo o administra sus claves de vinculación.</translation>
-    </message>
-    <message>
-        <source>Host a broker…</source>
-        <translation>Alojar un intermediario…</translation>
-    </message>
-    <message>
-        <source>← Connection setup</source>
-        <translation>← Configuración de conexión</translation>
     </message>
 </context>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+154"/>
+        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
         <source>Find on canvas…</source>
         <translation>Buscar en el lienzo…</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
         <translation>Ajustar grafo</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>Details &amp; actions</source>
         <translation>Detalles y &amp;acciones</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+4"/>
         <source>Reset layout</source>
         <translation>Restablecer disposición</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+27"/>
         <source> · Details &amp; actions</source>
         <translation> · Detalles y &amp;acciones</translation>
     </message>
@@ -11782,7 +13255,7 @@ Este equipo ya no está en el inventario disponible.</translation>
         <translation>Cerrar detalles</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+156"/>
         <source> Graph limited to 1,024 objects and 4,096 links; the full inventory remains in Details &amp; actions.</source>
         <translation> Grafo limitado a 1.024 objetos y 4.096 enlaces; el inventario completo sigue en Detalles y &amp;acciones.</translation>
     </message>
@@ -11792,7 +13265,7 @@ Este equipo ya no está en el inventario disponible.</translation>
         <translation>No hay recursos que mostrar. Abre Detalles y &amp;acciones para actualizar o empezar.</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+65"/>
         <source>Show or hide %1 on the canvas. Inventory and controls remain available.</source>
         <translation>Mostrar u ocultar %1 en el lienzo. El inventario y los controles siguen disponibles.</translation>
     </message>
@@ -11895,12 +13368,12 @@ Este equipo ya no está en el inventario disponible.</translation>
 <context>
     <name>SettingsDialog</name>
     <message>
-        <location filename="../src/shell/presentation/SettingsDialog.cpp" line="+87"/>
+        <location filename="../src/shell/presentation/SettingsDialog.cpp" line="+91"/>
         <source>Settings</source>
         <translation>Configuración</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+6"/>
         <source>Appearance &amp; workspace</source>
         <translation>Aspecto y &amp;espacio de trabajo</translation>
     </message>
@@ -11975,12 +13448,18 @@ Este equipo ya no está en el inventario disponible.</translation>
         <translation>Tus widgets y disposición se conservan al ocultar el panel.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+5"/>
+        <source>macOS permissions</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <location line="+140"/>
         <source>Packages &amp; paths</source>
         <translation>Paquetes y &amp;rutas</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-139"/>
         <source>Manage package catalogs and discovery defaults for this device.</source>
         <translation>Gestiona los catálogos de paquetes y los valores predeterminados de búsqueda de este dispositivo.</translation>
     </message>
@@ -12057,12 +13536,13 @@ Este equipo ya no está en el inventario disponible.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+81"/>
+        <location line="+82"/>
+        <location line="+4"/>
         <source>Advanced</source>
         <translation>Avanzado</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-85"/>
         <source>Experimental workspace modes. These features are optional and off by default.</source>
         <translation>Modos experimentales del espacio de trabajo. Estas funciones son opcionales y están desactivadas de forma predeterminada.</translation>
     </message>
@@ -12167,32 +13647,39 @@ Este equipo ya no está en el inventario disponible.</translation>
         <translation>Reintentar descarga</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+13"/>
+        <location line="+8"/>
         <source>General</source>
         <translation>General</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-7"/>
         <source>Packages &amp;&amp; paths</source>
         <translation>Paquetes &amp;&amp; rutas</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location line="+5"/>
         <source>Security</source>
         <translation>Seguridad</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="-1"/>
+        <source>Settings section</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+14"/>
         <source>Save</source>
         <translation>Guardar</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+20"/>
         <source>Cockpit is installed and ready.</source>
         <translation>Cabina está instalada y lista.</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+95"/>
         <source>Could not save appearance</source>
         <translation>No se pudo guardar el aspecto</translation>
     </message>
@@ -12325,7 +13812,7 @@ Este equipo ya no está en el inventario disponible.</translation>
         <translation>INSPECTOR DE PROCESOS</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>CPU usage</source>
         <translation>Uso de CPU</translation>
     </message>
@@ -12430,7 +13917,7 @@ Este equipo ya no está en el inventario disponible.</translation>
 <context>
     <name>SystemResourceOverview</name>
     <message>
-        <location filename="../src/observability/presentation/SystemResourceOverview.cpp" line="+41"/>
+        <location filename="../src/observability/presentation/SystemResourceOverview.cpp" line="+42"/>
         <source>CPU</source>
         <translation>CPU</translation>
     </message>
@@ -12744,7 +14231,7 @@ Este equipo ya no está en el inventario disponible.</translation>
         <translation>El terminal dejó de aceptar entrada.</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+62"/>
         <source>Could not resize the terminal.</source>
         <translation>No se pudo cambiar el tamaño del terminal.</translation>
     </message>
@@ -12754,7 +14241,7 @@ Este equipo ya no está en el inventario disponible.</translation>
         <translation>La limpieza del terminal alcanzó su límite de inspección de procesos. Pueden quedar trabajos separados.</translation>
     </message>
     <message>
-        <location line="-423"/>
+        <location line="-422"/>
         <source>Host terminal bridges are unavailable on Windows.</source>
         <translation>Los puentes de terminal del host no están disponibles en Windows.</translation>
     </message>
@@ -13109,7 +14596,7 @@ $ Listo para tu próximo comando</translation>
         <translation>La búsqueda de intérpretes de comandos agotó el tiempo de espera.</translation>
     </message>
     <message>
-        <location line="+95"/>
+        <location line="+102"/>
         <location line="+189"/>
         <source>Shell discovery exceeded the 128-profile menu limit.</source>
         <translation>La búsqueda de intérpretes superó el límite del menú de 128 perfiles.</translation>
@@ -13207,7 +14694,7 @@ $ Listo para tu próximo comando</translation>
 <context>
     <name>TerminalWidget</name>
     <message>
-        <location filename="../src/terminal/presentation/TerminalWidget.cpp" line="+93"/>
+        <location filename="../src/terminal/presentation/TerminalWidget.cpp" line="+103"/>
         <source>Terminal</source>
         <translation>Terminal</translation>
     </message>
@@ -13217,22 +14704,23 @@ $ Listo para tu próximo comando</translation>
         <translation>El Terminal Objetivo</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Shells and sessions</source>
         <translation>Intérpretes y sesiones</translation>
     </message>
     <message>
         <location line="+2"/>
+        <location line="+152"/>
         <source>New terminal</source>
         <translation>Nuevo terminal</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-150"/>
         <source>Open a new terminal (Ctrl+Shift+T)</source>
         <translation>Abrir un nuevo terminal (Ctrl+Shift+T)</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Choose a shell for a new terminal</source>
         <translation>Elige un intérprete para un nuevo terminal</translation>
     </message>
@@ -13254,12 +14742,12 @@ $ Listo para tu próximo comando</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+748"/>
+        <location line="+855"/>
         <source>Restart DockPipe to enable desktop transparency. Your desktop must support compositing.</source>
         <translation>Reinicia DockPipe para activar la transparencia del escritorio. Tu escritorio debe admitir composición.</translation>
     </message>
     <message>
-        <location line="-739"/>
+        <location line="-846"/>
         <source>No terminals open</source>
         <translation>No hay terminales abiertos</translation>
     </message>
@@ -13284,7 +14772,7 @@ $ Listo para tu próximo comando</translation>
         <translation>Iniciar terminal</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+120"/>
         <location line="+26"/>
         <source>Discovering installed host shells…</source>
         <translation>Buscando intérpretes de comandos instalados en el anfitrión…</translation>
@@ -13320,7 +14808,7 @@ $ Listo para tu próximo comando</translation>
         <translation>Nuevo %1</translation>
     </message>
     <message>
-        <location line="+135"/>
+        <location line="+141"/>
         <location line="+3"/>
         <source>This computer</source>
         <translation>Este equipo</translation>
@@ -13338,12 +14826,20 @@ $ Listo para tu próximo comando</translation>
     <message>
         <location line="+1"/>
         <location line="+11"/>
-        <location line="+8"/>
+        <location line="+25"/>
+        <location line="+1"/>
+        <location line="+11"/>
         <source>%1 · %2</source>
         <translation>%1 · %2</translation>
     </message>
     <message>
-        <location line="-2"/>
+        <location line="-34"/>
+        <location line="+26"/>
+        <source>%1 · Restricted terminal</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>%1 · Container</source>
         <translation>%1 · Contenedor</translation>
     </message>
@@ -13368,7 +14864,7 @@ $ Listo para tu próximo comando</translation>
         <translation> · Finalizado</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+12"/>
         <source>Stop and close %1 for all views</source>
         <translation>Detener y cerrar %1 en todas las vistas</translation>
     </message>
@@ -13413,17 +14909,17 @@ $ Listo para tu próximo comando</translation>
         <translation>La salida superó la ventana de reproducción de 256 KiB; se omitió la salida más antigua.</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+34"/>
         <source>Restart DockPipe to enable terminal transparency with compatible browser rendering.</source>
         <translation>Reinicia DockPipe para activar la transparencia del terminal con representación compatible del navegador.</translation>
     </message>
     <message>
-        <location line="-186"/>
+        <location line="-187"/>
         <source>Connecting to remote terminal…</source>
         <translation>Conectando al terminal remoto…</translation>
     </message>
     <message>
-        <location line="-100"/>
+        <location line="-101"/>
         <source>Remote terminal access is unavailable for this machine or root.</source>
         <translation>El acceso al terminal remoto no está disponible para esta máquina o raíz.</translation>
     </message>
@@ -13470,7 +14966,7 @@ $ Listo para tu próximo comando</translation>
 <context>
     <name>WindowButton</name>
     <message>
-        <location filename="../src/shared-ui/presentation/WindowChrome.cpp" line="+32"/>
+        <location filename="../src/shared-ui/presentation/WindowChrome.cpp" line="+38"/>
         <source>Maximize or restore</source>
         <translation>Maximizar o restaurar</translation>
     </message>
@@ -13519,13 +15015,13 @@ $ Listo para tu próximo comando</translation>
 <context>
     <name>WorkflowEditorWidget</name>
     <message>
-        <location filename="../src/workflows/presentation/WorkflowEditorWidget.cpp" line="+69"/>
-        <location line="+940"/>
+        <location filename="../src/workflows/presentation/WorkflowEditorWidget.cpp" line="+70"/>
+        <location line="+942"/>
         <source>Workflow studio</source>
         <translation>Estudio de flujos de trabajo</translation>
     </message>
     <message>
-        <location line="-927"/>
+        <location line="-930"/>
         <source>Canvas</source>
         <translation>Lienzo</translation>
     </message>
@@ -13536,12 +15032,15 @@ $ Listo para tu próximo comando</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+36"/>
+        <location line="+38"/>
+        <location line="+3"/>
+        <location line="+1197"/>
         <source>Files</source>
         <translation>Archivos</translation>
     </message>
     <message>
-        <location line="-10"/>
+        <location line="-1212"/>
+        <location line="+2"/>
         <source>Workspace</source>
         <translation>Espacio de trabajo</translation>
     </message>
@@ -13556,7 +15055,7 @@ $ Listo para tu próximo comando</translation>
         <translation>Abrir un flujo de trabajo (Ctrl+P / ⌘P)</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <location line="+346"/>
         <location line="+106"/>
         <source>Untitled</source>
@@ -13858,7 +15357,32 @@ Si este Dockpipe no admite el editor, actualiza la CLI y la GUI a la vez.</trans
         <translation>No se puede leer el flujo de trabajo o supera el límite del editor de 1 MiB.</translation>
     </message>
     <message>
-        <location line="-533"/>
+        <location line="+172"/>
+        <source>View</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Run output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Runs and logs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Runs &amp;&amp; logs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-737"/>
         <location line="+287"/>
         <source>Workflow exceeds the 1 MiB editor limit.</source>
         <translation>El flujo de trabajo supera el límite del editor de 1 MiB.</translation>
@@ -14524,7 +16048,7 @@ La altura de la ficha usa una escala logarítmica de tamaño, limitada para faci
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+68"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
         <source>Editor</source>
         <translation>Editor</translation>
     </message>
@@ -14569,12 +16093,12 @@ La altura de la ficha usa una escala logarítmica de tamaño, limitada para faci
         <translation>Raíz</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Options</source>
         <translation>Opciones</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Animate drone navigation</source>
         <translation>Animar navegación del dron</translation>
     </message>
@@ -14604,13 +16128,13 @@ La altura de la ficha usa una escala logarítmica de tamaño, limitada para faci
         <translation>Actualizar vista</translation>
     </message>
     <message>
-        <location line="+26"/>
-        <location line="+265"/>
+        <location line="+25"/>
+        <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>Arrastra nodos para organizar · Arrastra con botón central/Mayús para orbitar · Arrastra el fondo para desplazarte · Desplaza para ampliar</translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-257"/>
         <source>GPU</source>
         <translation>GPU</translation>
     </message>
@@ -14631,24 +16155,24 @@ La altura de la ficha usa una escala logarítmica de tamaño, limitada para faci
     </message>
     <message>
         <location line="+7"/>
-        <location line="+720"/>
+        <location line="+721"/>
         <location line="+18"/>
         <source>Expand</source>
         <translation>Expandir</translation>
     </message>
     <message>
-        <location line="-728"/>
-        <location line="+735"/>
+        <location line="-729"/>
+        <location line="+736"/>
         <source>Load more</source>
         <translation>Cargar más</translation>
     </message>
     <message>
-        <location line="-731"/>
+        <location line="-732"/>
         <source>Open file</source>
         <translation>Abrir archivo</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Focus</source>
         <translation>Enfocar</translation>
     </message>
@@ -14817,25 +16341,25 @@ La altura de la ficha usa una escala logarítmica de tamaño, limitada para faci
 <context>
     <name>WorkspaceMachineMenu</name>
     <message>
-        <location filename="../src/remote/presentation/WorkspaceMachineMenu.cpp" line="+62"/>
-        <location line="+42"/>
+        <location filename="../src/remote/presentation/WorkspaceMachineMenu.cpp" line="+82"/>
+        <location line="+112"/>
         <source>Follow main machine</source>
         <translation>Seguir la máquina principal</translation>
     </message>
     <message>
-        <location line="-41"/>
-        <location line="+34"/>
+        <location line="-111"/>
+        <location line="+35"/>
         <source>Shared machine selection. Dashboard widgets can choose their own machine.</source>
         <translation>Selección de máquina compartida. Los widgets del panel pueden elegir su propia máquina.</translation>
     </message>
     <message>
-        <location line="-30"/>
-        <location line="+42"/>
+        <location line="-31"/>
+        <location line="+112"/>
         <source>This computer</source>
         <translation>Este equipo</translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-111"/>
         <source>Choose the machine for Containers, Files, Git, Terminal and the dashboard.</source>
         <translation>Elige la máquina para Contenedores, Archivos, Git, Terminal y el panel.</translation>
     </message>
@@ -14846,13 +16370,33 @@ La altura de la ficha usa una escala logarítmica de tamaño, limitada para faci
     </message>
     <message>
         <location line="+2"/>
-        <location line="+40"/>
+        <location line="+111"/>
         <location line="+22"/>
         <source> · Unavailable</source>
         <translation> · No disponible</translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-129"/>
+        <source>Open workspace on %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+62"/>
+        <source>No shared workspace available</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>No machines online</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>No available access</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+22"/>
         <source>Unlock remote access…</source>
         <translation>Desbloquear el acceso remoto…</translation>
     </message>
@@ -14862,7 +16406,8 @@ La altura de la ficha usa una escala logarítmica de tamaño, limitada para faci
         <translation>No hay espacios de trabajo remotos disponibles</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="-35"/>
+        <location line="+70"/>
         <source>Containers</source>
         <translation>Contenedores</translation>
     </message>

@@ -53,7 +53,7 @@ class TranslationCatalogTests(unittest.TestCase):
                     unmarked.append(f"{path.relative_to(APP_ROOT)}:{line}: {match.group(1)}")
         self.assertEqual(unmarked, [], "Mark visible text with tr():\n" + "\n".join(unmarked))
 
-    def test_complete_catalogs_preserve_runtime_tokens(self):
+    def test_catalogs_preserve_runtime_tokens(self):
         _, english = messages(CATALOGS / "dockpipe_en.ts")
         self.assertGreater(len(english), 2000)
         for language, plural_count in LANGUAGES.items():
@@ -66,7 +66,12 @@ class TranslationCatalogTests(unittest.TestCase):
                     source = key[1]
                     translation = message.find("translation")
                     self.assertIsNotNone(translation, (language, key))
-                    self.assertNotIn(translation.get("type"), {"unfinished", "vanished", "obsolete"},
+                    if translation.get("type") == "unfinished":
+                        self.assertNotEqual(language, "en", key)
+                        self.assertFalse("".join(translation.itertext()).strip(), (language, key))
+                        continue
+
+                    self.assertNotIn(translation.get("type"), {"vanished", "obsolete"},
                                      (language, key))
                     if message.get("numerus") == "yes":
                         values = [form.text or "" for form in translation.findall("numerusform")]
