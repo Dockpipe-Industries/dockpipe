@@ -231,25 +231,6 @@ QComboBox {
     border-color: #c4cad4;
 }
 
-QComboBox::down-arrow {
-    image: url(:/theme/chevron-down-light.svg);
-    width: 12px;
-    height: 12px;
-}
-QComboBox:hover:enabled { border-color: #879cb2; }
-QComboBox:focus, QComboBox:on { border-color: #237e69; }
-QComboBox:disabled { color: #657587; }
-QComboBox QAbstractItemView {
-    background-color: #ffffff;
-    color: #24354a;
-    border-color: #bac7d7;
-    selection-background-color: #e3f0ed;
-    selection-color: #24354a;
-}
-QComboBox QAbstractItemView::item:hover,
-QComboBox QAbstractItemView::item:selected { background-color: #e3f0ed; color: #24354a; }
-QComboBox QAbstractItemView::item:disabled { color: #657587; }
-
 QLineEdit#promptInput {
     background-color: #fbfcfe;
     color: #1b2230;
@@ -284,7 +265,7 @@ QLabel#dockerMetric {
 QLabel#dockerStatusPill {
     padding: 4px 10px;
     border-radius: 10px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QLabel#dockerStatusPill[state="healthy"] {
@@ -544,7 +525,7 @@ QWidget#runHistoryPage QTableWidget {
 /* Shared project/workflow editor and source control. */
 QWidget#editorWorkspace { background: #ffffff; border: 1px solid #d7e0e9; border-radius: 10px; }
 QWidget#projectFiles QPlainTextEdit { border: none; border-radius: 0px; }
-QLabel#editorSectionLabel { color: #61738a; font-size: 10px; font-weight: 600; letter-spacing: 1px; }
+QLabel#editorSectionLabel { color: #61738a; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
 QLabel#editorMuted, QLabel#editorStatus { color: #61738a; font-size: 11px; }
 QLabel#editorEmptyTitle { color: #25374a; font-size: 20px; font-weight: 600; }
 QToolButton#editorIconButton, QToolButton#fileMarkdownPreviewButton { background: transparent; border: none; border-radius: 6px; padding: 6px; }
@@ -576,7 +557,7 @@ QFrame#dashboardTopBar QPushButton {
 }
 QFrame#dashboardTopBar QPushButton:hover { background: #e3e8ed; }
 QFrame#dashboardTopBar QPushButton:focus { border: 1px solid #6dbaa9; }
-QFrame#dashboardTopBar QPushButton#dashboardFullscreenSidebar { font-weight: 600; }
+QFrame#dashboardTopBar QPushButton#dashboardFullscreenSidebar { font-weight: 700; }
 QFrame#dashboardTopBar QLabel#dashboardTitle {
     color: #607080; font-size: 13px; font-weight: 500; padding: 0 8px;
 }
@@ -740,20 +721,9 @@ QDialog#machineSetupDialog QWidget#machineContent,
 QDialog#machineSetupDialog QWidget#machineScrollViewport,
 QDialog#machineSetupDialog QStackedWidget#machinePages { background: #fafbfd; border: none; }
 
-QScrollArea#pairingPermissionScroll,
-QWidget#pairingPermissionViewport, QWidget#pairingPermissionPage { background: #f3f6fa; }
-QDialog#pairingAccessDialog QCheckBox::indicator,
-QDialog#pairingBulkMachinesDialog QCheckBox::indicator {
-    width: 16px; height: 16px; border: 1px solid #a1b0c4; border-radius: 4px;
-}
-QDialog#pairingAccessDialog QCheckBox::indicator:checked,
-QDialog#pairingBulkMachinesDialog QCheckBox::indicator:checked {
-    background: #167e71; border-color: #167e71; image: url(:/theme/settings-check.svg);
-}
-
 /* Files: workspace header, explorer and document surface. */
 QWidget#projectFiles { background: #f3f6fa; }
-QLabel#filesPageTitle { color: #25344a; font-size: 24px; font-weight: 600; }
+QLabel#filesPageTitle { color: #25344a; font-size: 24px; font-weight: 700; }
 QLabel#filesPageSubtitle, QLabel#filesDocumentLocation { color: #64758b; font-size: 12px; }
 QWidget#filesExplorerPanel { background: #ffffff; border: 1px solid #d7e0eb; border-radius: 12px; }
 QLabel#filesPanelTitle, QLabel#filesDocumentTitle { color: #25344a; font-size: 13px; font-weight: 600; }
@@ -792,13 +762,13 @@ QSplitter#filesPaneSplitter::handle { background: #d7e0eb; width: 5px; height: 5
 
 /* Git workspace: navigation, review cards and restrained actions. */
 QWidget#projectGit { background: #f4f6fa; }
-QLabel#gitHeading { color: #25344a; font-size: 25px; font-weight: 600; }
+QLabel#gitHeading { color: #25344a; font-size: 25px; font-weight: 700; }
 QLabel#gitSubtitle, QLabel#gitMetricCaption, QLabel#gitStatus,
 QLabel#gitHistoryStatus, QLabel#gitRepositoryStatus, QLabel#gitConflictStatus,
 QLabel#gitHistoryPage, QLabel#gitQueueTarget { color: #64758b; font-size: 12px; }
 QLabel#gitBranch { background: #ffffff; color: #237e69; border: 1px solid #d7e0eb; border-radius: 7px; padding: 8px 12px; }
 QWidget#gitSummary { background: #ffffff; border: 1px solid #d7e0eb; border-radius: 10px; }
-QLabel[gitMetric="true"] { color: #25344a; font-size: 21px; font-weight: 600; }
+QLabel[gitMetric="true"] { color: #25344a; font-size: 21px; font-weight: 700; }
 QTabWidget#gitTabs::pane { border: none; background: transparent; top: 0; }
 QTabWidget#gitTabs > QTabBar::tab {
     background: transparent; color: #64758b; border: none; border-bottom: 2px solid transparent;
@@ -913,18 +883,17 @@ QTabWidget#settingsTabs QTabBar::tab:hover { color: #24354c; }
 QDialog#settingsDialog QLineEdit, QDialog#settingsDialog QComboBox,
 QDialog#settingsDialog QSpinBox, QDialog#terminalSettingsDialog QLineEdit,
 QDialog#terminalSettingsDialog QComboBox, QDialog#terminalSettingsDialog QSpinBox,
-QDialog#hostedReviewDialog QSpinBox, QDialog#environmentVmForm QSpinBox {
+QDialog#environmentVmForm QSpinBox {
     background: #f8faff; color: #24354c; border: 1px solid #d5deea; border-radius: 6px; min-height: 24px; padding: 5px 10px;
 }
 QDialog#settingsDialog QComboBox:editable QLineEdit,
 QDialog#terminalSettingsDialog QComboBox:editable QLineEdit { border: none; padding: 0; min-height: 0; }
 QDialog#settingsDialog QSpinBox::up-button, QDialog#settingsDialog QSpinBox::down-button,
 QDialog#terminalSettingsDialog QSpinBox::up-button, QDialog#terminalSettingsDialog QSpinBox::down-button,
-QDialog#hostedReviewDialog QSpinBox::up-button, QDialog#hostedReviewDialog QSpinBox::down-button,
 QDialog#environmentVmForm QSpinBox::up-button, QDialog#environmentVmForm QSpinBox::down-button { width: 20px; border: none; }
 QDialog#settingsDialog QLineEdit:focus, QDialog#settingsDialog QComboBox:focus,
 QDialog#settingsDialog QSpinBox:focus, QDialog#terminalSettingsDialog QComboBox:focus,
-QDialog#terminalSettingsDialog QSpinBox:focus, QDialog#hostedReviewDialog QSpinBox:focus, QDialog#environmentVmForm QSpinBox:focus { border-color: #167e71; }
+QDialog#terminalSettingsDialog QSpinBox:focus, QDialog#environmentVmForm QSpinBox:focus { border-color: #167e71; }
 QDialog#settingsDialog QCheckBox, QDialog#terminalSettingsDialog QCheckBox { spacing: 8px; min-height: 24px; }
 QDialog#settingsDialog QWidget:disabled, QDialog#terminalSettingsDialog QWidget:disabled { color: #61748d; }
 QPlainTextEdit#terminalSettingsPreview { border: 1px solid #d5deea; border-radius: 8px; padding: 10px; }
@@ -933,6 +902,8 @@ QDialog#settingsDialog QCheckBox::indicator, QDialog#terminalSettingsDialog QChe
 QDialog#settingsDialog QCheckBox::indicator:checked, QDialog#terminalSettingsDialog QCheckBox::indicator:checked { background: #167e71; border-color: #167e71; image: url(:/theme/settings-check.svg); }
 QDialog#settingsDialog QCheckBox::indicator:disabled, QDialog#terminalSettingsDialog QCheckBox::indicator:disabled { border-color: #c1ccda; background: #ffffff; }
 QDialog#settingsDialog QCheckBox::indicator:checked:disabled, QDialog#terminalSettingsDialog QCheckBox::indicator:checked:disabled { background: #c1ccda; }
+QDialog#settingsDialog QComboBox::drop-down, QDialog#terminalSettingsDialog QComboBox::drop-down { border: none; width: 28px; }
+QDialog#settingsDialog QComboBox::down-arrow, QDialog#terminalSettingsDialog QComboBox::down-arrow { image: url(:/theme/chevron-down-light.svg); width: 12px; height: 12px; }
 
 QDialog#settingsDialog QPlainTextEdit { background: #f8faff; color: #24354c; border: 1px solid #d5deea; border-radius: 6px; padding: 8px; }
 
@@ -947,9 +918,9 @@ QToolButton#notificationBell { background: transparent; color: #61748d; border: 
 QToolButton#notificationBell[needsAttention="true"] { background: #fff2d9; color: #845511; border-color: #d5deea; }
 QToolButton#notificationBell:hover { background: #f8faff; color: #24354c; }
 QToolButton#notificationBell::menu-indicator { image: none; width: 0; }
-QLabel#remoteNotificationDetail, QLabel#pipeLangNotificationDetail { padding: 14px; background: transparent; color: #24354c; }
+QLabel#remoteNotificationDetail { padding: 14px; background: transparent; color: #24354c; }
 QFrame#remoteAccessNotice { background: #fff2d9; border: none; border-bottom: 1px solid #d5deea; }
 QFrame#remoteAccessNotice QLabel { background: transparent; color: #845511; }
-QPlainTextEdit#remoteUnlockDetail { color: #61748d; background: transparent; }
+QLabel#remoteUnlockDetail { color: #61748d; background: transparent; }
 
 QLabel#notificationSection { padding: 10px 14px 4px; color: #61748d; font-weight: 600; font-size: 10px; background: transparent; }

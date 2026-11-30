@@ -894,9 +894,19 @@ private slots:
         QCOMPARE(surface->property("presentationOptions").toJsonObject().value("swap_control_command"), QJsonValue(true));
         QCOMPARE(surface->property("decoderMode").toString(), QStringLiteral("hardware"));
         surface->setProperty("decoderFailure", QJsonObject{{"code", "hardware-unavailable"}});
+        if (virtualDesktop)
+            surface->setProperty("codecManagement", QJsonObject{{"available", true}});
         display->displayFailed(QStringLiteral("Opaque fixed package failure"));
         QVERIFY(page.findChild<QLabel *>("desktopStatus")->text().contains("Choose Automatic or Software"));
+        if (virtualDesktop) {
+            auto *close = page.findChild<QPushButton *>("desktopDisconnect");
+            QVERIFY(display->hasPackageSurface());
+            QVERIFY(close->isVisible() && close->isEnabled());
+            QVERIFY(!page.findChild<QPushButton *>("desktopConnect")->isVisible());
+            QTest::mouseClick(close, Qt::LeftButton);
+        }
         QTRY_VERIFY(!display->hasPackageSurface());
+        QTRY_VERIFY(page.findChild<QPushButton *>("desktopConnect")->isVisible());
         qunsetenv("DOCKPIPE_DISPLAY_CLOSE_FIXTURE");
     }
     void fullscreenKeepsSessionUntilExplicitDisconnect()

@@ -46,12 +46,12 @@ QStatusBar {
 
 QLabel#appTitle {
     font-size: 22px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QLabel#sectionTitle {
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QLabel#appSubtitle {
@@ -101,14 +101,14 @@ QWidget#launchOverlay {
 
 QLabel#promptEyebrow {
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 0.8px;
     text-transform: uppercase;
 }
 
 QLabel#promptTitle {
     font-size: 24px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QLabel#promptBody {
@@ -129,7 +129,7 @@ QLineEdit#promptInput {
 
 QLabel#launchOverlayGlyph {
     font-size: 30px;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 2px;
     color: palette(highlight);
     padding: 2px 0 6px 0;
@@ -137,7 +137,7 @@ QLabel#launchOverlayGlyph {
 
 QLabel#launchOverlayTitle {
     font-size: 21px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QLabel#launchOverlayBody {
@@ -207,7 +207,7 @@ QWidget#contextRow {
 
 QLabel#contextTitle {
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QLabel#contextPath {
@@ -221,7 +221,7 @@ QLabel#consoleMeta {
 
 QLabel#consoleTitle {
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QLabel#statusBadge {
@@ -229,7 +229,7 @@ QLabel#statusBadge {
     padding: 5px 11px;
     border-radius: 10px;
     font-size: 11px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QGroupBox {
@@ -332,33 +332,9 @@ QPlainTextEdit:focus {
     border: 1px solid palette(highlight);
 }
 
-QComboBox {
-    combobox-popup: 0;
-    padding-right: 32px;
-}
-
-QComboBox:editable QLineEdit {
-    border: none;
-    padding: 0;
-    min-height: 0;
-}
-
 QComboBox::drop-down {
     border: none;
-    width: 28px;
-}
-
-QComboBox QAbstractItemView {
-    border: 1px solid;
-    border-radius: 8px;
-    outline: 0;
-    padding: 4px;
-}
-
-QComboBox QAbstractItemView::item {
-    min-height: 26px;
-    padding: 4px 9px;
-    border-radius: 5px;
+    width: 24px;
 }
 
 QPlainTextEdit#inlineConsole {
@@ -421,7 +397,7 @@ QFrame#emptyState {
 
 QLabel#emptyTitle {
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 700;
 }
 
 QLabel#emptyBody {
@@ -487,7 +463,7 @@ QFrame#workspaceBar {
 
 QLabel#eyebrow {
     font-size: 10px;
-    font-weight: 600;
+    font-weight: 700;
     letter-spacing: 1px;
 }
 
@@ -785,14 +761,14 @@ QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QLabel#dashboard
 }
 
 /* Container inventory: quiet surfaces, strong hierarchy, and a dedicated inspector. */
-QLabel#dockerPageTitle { font-size: 26px; font-weight: 600; }
+QLabel#dockerPageTitle { font-size: 26px; font-weight: 700; }
 QLabel#dockerPageDescription { font-size: 13px; }
 QFrame#dockerSummaryCard, QFrame#dockerInventoryCard, QWidget#dockerInspector { border-radius: 12px; }
 QLabel#dockerMetricTitle { font-size: 12px; font-weight: 600; }
-QLabel#dockerMetricValue { font-size: 28px; font-weight: 600; }
+QLabel#dockerMetricValue { font-size: 28px; font-weight: 700; }
 QLabel#dockerMetricCaption, QLabel#dockerListResults, QLabel#dockerInspectorStatus { font-size: 11px; }
-QLabel#dockerEyebrow { font-size: 10px; font-weight: 600; letter-spacing: 1px; }
-QLabel#dockerResourceTitle { font-size: 18px; font-weight: 600; }
+QLabel#dockerEyebrow { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+QLabel#dockerResourceTitle { font-size: 18px; font-weight: 700; }
 QLabel#dockerEmptySelection, QLabel#dockerListEmptyState { padding: 24px; font-size: 13px; }
 QFrame#dockerSummaryCard QLabel, QWidget#dockerInspector QLabel { background: transparent; border: none; }
 QWidget#dockerDashboard QLineEdit, QWidget#dockerDashboard QComboBox { min-height: 20px; padding: 8px 10px; border-radius: 7px; }
@@ -808,9 +784,9 @@ QWidget#dockerDashboard QHeaderView::section { padding: 10px; font-size: 11px; f
 QWidget#dockerDashboard QTableWidget#dockerTable::item { padding: 8px 10px; border-bottom: 1px solid palette(midlight); }
 
 /* Workflow activity and machine monitoring share the desktop's inventory hierarchy. */
-QLabel#observabilityPageTitle { font-size: 26px; font-weight: 600; }
+QLabel#observabilityPageTitle { font-size: 26px; font-weight: 700; }
 QLabel#observabilityPageDescription { font-size: 13px; }
-QLabel#workflowSectionTitle { font-size: 16px; font-weight: 600; padding-right: 16px; }
+QLabel#workflowSectionTitle { font-size: 16px; font-weight: 700; padding-right: 16px; }
 QTabBar#workflowSections::tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 10px 14px; margin-right: 6px; }
 QFrame#workflowRunTableCard, QWidget#workflowRunInspector { border-radius: 12px; }
 QWidget#workflowRunInspector QLabel { border: none; background: transparent; }
@@ -820,23 +796,23 @@ QWidget#executionExplorerPage QTableWidget { border: none; }
 QWidget#executionExplorerPage QHeaderView::section { padding: 10px; font-size: 11px; font-weight: 600; }
 QWidget#executionExplorerPage QTableWidget::item { padding: 8px 10px; }
 QLabel#workflowRunsEmpty { padding: 32px; font-size: 14px; }
-QLabel#executionTitle { font-size: 18px; font-weight: 600; }
+QLabel#executionTitle { font-size: 18px; font-weight: 700; }
 QLabel#executionStatus { font-size: 11px; }
 
 /* Machine observability follows the same card and inspector system as Containers. */
 QFrame#systemSummaryCard, QFrame#systemCpuHistoryCard, QFrame#systemProcessCard,
 QWidget#systemProcessInspector { border-radius: 12px; }
 QFrame#systemSummaryCard QLabel, QWidget#systemProcessInspector QLabel { background: transparent; border: none; }
-QLabel[systemSummaryValue="true"] { font-size: 26px; font-weight: 600; }
+QLabel[systemSummaryValue="true"] { font-size: 26px; font-weight: 700; }
 QLabel[systemSummaryCaption="true"] { font-size: 11px; }
 QFrame#systemSummaryCard QLabel#systemMetricTitle { font-size: 12px; font-weight: 600; }
 QFrame#systemSummaryCard QProgressBar { min-height: 6px; max-height: 6px; border: none; border-radius: 3px; }
 QFrame#systemSummaryCard QProgressBar::chunk { border-radius: 3px; }
-QLabel#systemProcessSectionTitle { font-size: 15px; font-weight: 600; }
+QLabel#systemProcessSectionTitle { font-size: 15px; font-weight: 700; }
 QLabel#systemMonitoringCadence, QLabel#systemProcessCount, QLabel#systemInspectorLabel,
 QLabel#systemInspectorNotice, QLabel#systemProcessSubtitle { font-size: 11px; }
-QLabel#systemInspectorEyebrow { font-size: 10px; font-weight: 600; letter-spacing: 1px; }
-QLabel#systemProcessTitle { font-size: 18px; font-weight: 600; }
+QLabel#systemInspectorEyebrow { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+QLabel#systemProcessTitle { font-size: 18px; font-weight: 700; }
 QLabel#systemProcessState { padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 600; }
 QLabel#systemProcessCpu, QLabel#systemProcessMemory { font-size: 18px; font-weight: 600; }
 QFrame#systemProcessMetricCard { border-radius: 8px; }
@@ -847,7 +823,7 @@ QFrame#systemProcessCard QTableWidget::item { padding: 8px 10px; border-bottom: 
 QFrame#systemProcessCard QHeaderView::section { padding: 10px; font-size: 11px; font-weight: 600; }
 
 /* Machines inventory and shared management controls. */
-QLabel#machinesTitle { font-size: 26px; font-weight: 600; }
+QLabel#machinesTitle { font-size: 26px; font-weight: 700; }
 QLabel#machinesSubtitle { font-size: 12px; }
 QWidget#machinesOverview, QWidget#machineFormPage, QWidget#machineScrollViewport,
 QStackedWidget#machinePages { background: transparent; border: none; }
@@ -885,11 +861,11 @@ QTableWidget#managedMachines QHeaderView::section { border: none; border-bottom:
 QFrame#workflowSummaryCard { border-radius: 12px; }
 QFrame#workflowSummaryCard QLabel { border: none; background: transparent; }
 QLabel#workflowSummaryTitle { font-size: 12px; font-weight: 600; }
-QLabel[workflowSummaryValue="true"] { font-size: 28px; font-weight: 600; }
+QLabel[workflowSummaryValue="true"] { font-size: 28px; font-weight: 700; }
 QLabel#workflowSummaryCaption, QLabel#workflowRunScope, QLabel#workflowRunResults,
 QLabel#workflowInspectorNotice, QLabel#workflowInspectorLabel { font-size: 11px; }
-QLabel#workflowRunTableTitle { font-size: 15px; font-weight: 600; }
-QLabel#workflowInspectorEyebrow { font-size: 10px; font-weight: 600; letter-spacing: 1px; }
+QLabel#workflowRunTableTitle { font-size: 15px; font-weight: 700; }
+QLabel#workflowInspectorEyebrow { font-size: 10px; font-weight: 700; letter-spacing: 1px; }
 QLabel#workflowRunState { padding: 4px 10px; border-radius: 5px; font-size: 11px; font-weight: 600; }
 QLabel[workflowInspectorValue="true"] { font-size: 18px; font-weight: 600; }
 QFrame#workflowInspectorMetric { border-radius: 8px; }

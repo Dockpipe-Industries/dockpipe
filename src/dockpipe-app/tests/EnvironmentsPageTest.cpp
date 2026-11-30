@@ -177,7 +177,7 @@ private slots:
         QVERIFY(QFileInfo::exists(receipt));
     }
 
-    void canvasShowsAccessGroupsWithoutReplacingMachineCards()
+    void accessGroupsOpenFromCompactInventoryAndCanvas()
     {
         EnvironmentsPage page;
         page.resize(1100, 690);
@@ -204,6 +204,22 @@ private slots:
             auto *details = page.findChild<QLabel *>("environmentCanvasDefinition");
             QVERIFY(details && details->text().contains("Build agent"));
             QVERIFY(!details->text().contains("Other computer"));
+
+            page.resize(390, 500);
+            auto *views = page.findChild<QTabBar *>("environmentViewTabs");
+            auto *list = page.findChild<QTreeWidget *>("environmentDefinitionsList");
+            QVERIFY(views && list);
+            views->setCurrentIndex(1);
+            QTRY_VERIFY(list->currentItem());
+            QCOMPARE(list->currentItem()->text(0), QStringLiteral("engineering"));
+            list->setCurrentItem(list->topLevelItem(0));
+            auto *group = list->findItems(QStringLiteral("engineering"), Qt::MatchExactly).value(0);
+            QVERIFY(group);
+            list->setCurrentItem(group);
+            list->itemActivated(group, 0);
+            auto *listDetails = page.findChild<QLabel *>("environmentListDefinition");
+            QVERIFY(listDetails && listDetails->isVisible());
+            QCOMPARE(listDetails->text(), details->text());
             return;
         }
         QFAIL("The canvas did not render the access-group boundary.");
@@ -710,8 +726,8 @@ private slots:
                     return false;
                 grant->setChecked(true);
                 if (auto *mode = grant->findChild<QComboBox *>("accessScopeMode")) {
-                    mode->setCurrentIndex(mode->findData(QStringLiteral("all")));
-                    return scopes.isEmpty();
+                    const auto scope = scopes.isEmpty() ? QStringLiteral("all") : QStringLiteral("limit");
+                    mode->setCurrentIndex(mode->findData(scope));
                 }
                 for (auto iterator = scopes.cbegin(); iterator != scopes.cend(); ++iterator) {
                     auto *field = grant->findChild<QLineEdit *>(iterator.key());
@@ -732,7 +748,7 @@ private slots:
                 && setGrant("terminal.host", {{"roots", "project"}})
                 && setGrant("terminal.restricted", {})
                 && setGrant("terminal.container", {})
-                && setGrant("workflows.run", {})
+                && setGrant("workflows.run", {{"bundles", QString(64, 'd')}, {"roots", "project"}})
                 && setGrant("browser.connect", {})
                 && setGrant("monitoring.system", {}) && setGrant("monitoring.containers", {});
             if (filled)
@@ -768,6 +784,14 @@ private slots:
         QVERIFY(files != grants.cend());
         QCOMPARE((*files).toObject().value("scope").toString(), QStringLiteral("all"));
         QVERIFY(!(*files).toObject().contains("roots"));
+        const auto workflows = std::find_if(grants.cbegin(), grants.cend(), [](const QJsonValue &entry) {
+            return entry.toObject().value("feature").toString() == "workflows.run";
+        });
+        QVERIFY(workflows != grants.cend());
+        const auto workflow = (*workflows).toObject();
+        QCOMPARE(workflow.value("scope").toString(), QStringLiteral("limit"));
+        QCOMPARE(workflow.value("bundles").toArray(), QJsonArray{QString(64, 'd')});
+        QCOMPARE(workflow.value("roots").toArray(), QJsonArray{"project"});
         const auto restricted = std::find_if(grants.cbegin(), grants.cend(), [](const QJsonValue &entry) {
             return entry.toObject().value("feature").toString() == "terminal.restricted";
         });

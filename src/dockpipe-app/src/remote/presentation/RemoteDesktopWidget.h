@@ -60,6 +60,7 @@ private:
     QJsonObject selectedCatalog() const;
     const ResolverMeta *providerFor(const QJsonObject &catalog) const;
     bool accessUnlocked() const;
+    bool hasOpenDisplay() const;
     void cancelRefresh();
     void showProviderSetup();
     void showDesktopSettings();
