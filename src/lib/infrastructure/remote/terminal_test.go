@@ -306,6 +306,9 @@ func TestTerminalWrongTargetOwnerEpochAndGrantFailClosed(t *testing.T) {
 func TestTerminalUnconfirmedReleaseRequiresOriginalExpiredOpen(t *testing.T) {
 	_, admin, _, _, _, catalog := terminalFixture(t)
 	open := terminalIntent(t, catalog)
+	if _, err := admin.ReleaseTerminal(t.Context(), open.Reference()); err == nil {
+		t.Fatal("reference-only release confirmed a terminal whose open had not arrived")
+	}
 	if _, err := admin.ReleaseUnconfirmedTerminal(t.Context(), open); err == nil {
 		t.Fatal("the broker confirmed release while the original open was still admissible")
 	}
@@ -322,6 +325,81 @@ func TestTerminalUnconfirmedReleaseRequiresOriginalExpiredOpen(t *testing.T) {
 	view, err := admin.ReleaseUnconfirmedTerminal(t.Context(), expired)
 	if err != nil || view.Reference != expired.Reference() || view.State != "closed" {
 		t.Fatalf("the broker did not confirm release of the expired missing intent: %+v, %v", view, err)
+	}
+}
+
+func TestTerminalRetiredReferenceRecoversAfterScopedGrantRevocation(t *testing.T) {
+	broker, client, worker, catalog, identity, rule := scopedFeatureCancellationFixture(t)
+	catalog.Roots = []contract.FeatureRoot{
+		{ID: "project", Name: "Project", Terminal: true},
+		{ID: "other", Name: "Other", Terminal: true},
+	}
+	rule.Grants = []contract.AccessGrant{{Feature: "terminal.host", Roots: []string{"project", "other"}}}
+	broker.mutex.Lock()
+	broker.state.AccessPolicy.Rules[0] = rule
+	epoch := broker.terminalState().epoch
+	broker.mutex.Unlock()
+
+	exchange := contract.TerminalExchange{Schema: contract.TerminalVersion, Epoch: epoch, Catalog: catalog}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+	catalog.TerminalEpoch = epoch
+	open := terminalIntent(t, catalog)
+	reference := open.Reference()
+	if view, err := client.OpenTerminal(t.Context(), open); err != nil || view.State != "queued" {
+		t.Fatalf("terminal was not queued: %+v, %v", view, err)
+	}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+	exchange.Reports = []contract.TerminalReport{{Reference: reference, State: "running"}}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	broker.state.AccessPolicy.Rules[0].Grants[0].Roots = []string{"other"}
+	broker.revokeScopedConnections()
+	broker.mutex.Unlock()
+	if _, err := client.ReadTerminal(t.Context(), reference, 0); !IsAccessDenied(err) {
+		t.Fatalf("revocation did not deny terminal output: %v", err)
+	}
+	if view, err := client.CloseTerminal(t.Context(), reference); err != nil || view.State != "running" || len(view.Data) != 0 {
+		t.Fatalf("the original session could not request output-free cleanup: %+v, %v", view, err)
+	}
+	if _, err := client.ReleaseTerminal(t.Context(), reference); err == nil {
+		t.Fatal("a live terminal was released before worker closure")
+	}
+	exchange.Reports = []contract.TerminalReport{{Reference: reference, State: "closed", Reason: "authority-lost"}}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	broker.terminalState().retireExpiredTerminals(open.Deadline)
+	_, stillLive := broker.terminalState().records[reference.ID]
+	broker.mutex.Unlock()
+	if stillLive {
+		t.Fatal("worker-confirmed terminal stayed in the live records")
+	}
+	for _, operation := range []func(context.Context, contract.TerminalReference) (contract.TerminalView, error){
+		client.CloseTerminal, client.ReleaseTerminal,
+	} {
+		view, err := operation(t.Context(), reference)
+		if err != nil || view.Reference != reference || view.State != "closed" || len(view.Data) != 0 {
+			t.Fatalf("the original session lost its settled retirement receipt: %+v, %v", view, err)
+		}
+	}
+	other := terminalIntent(t, catalog)
+	other.Root = "other"
+	other.ID, _ = other.Digest()
+	if view, err := client.OpenTerminal(t.Context(), other); err != nil || view.State != "queued" {
+		t.Fatalf("the session could not use its remaining grant: %+v, %v", view, err)
+	}
+	refreshed := scopedFeatureCancellationClient(t, broker, client.Endpoint, identity, Hash(scopedFeatureCancellationEnrollment))
+	if _, err := refreshed.CloseTerminal(t.Context(), reference); !IsAccessDenied(err) {
+		t.Fatalf("a replacement session could obtain the original session's retirement proof: %v", err)
 	}
 }
 

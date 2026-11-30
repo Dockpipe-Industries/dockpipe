@@ -41,6 +41,7 @@ type featureLedger struct {
 	Schema                    string                    `json:"schema"`
 	Records                   map[string]featureReceipt `json:"records"`
 	CancellationReplayThrough *time.Time                `json:"cancellation_replay_through,omitempty"`
+	RetiredCancellations      map[string]featureReceipt `json:"retired_cancellations,omitempty"`
 }
 
 func readFeatureLedger(path string) (featureLedger, error) {
@@ -48,8 +49,14 @@ func readFeatureLedger(path string) (featureLedger, error) {
 	if err := readPrivateBounded(path, &ledger, contract.MaxFeatureStorage); err != nil && !os.IsNotExist(err) {
 		return featureLedger{}, err
 	}
-	if ledger.Schema != contract.FeatureVersion || ledger.Records == nil || len(ledger.Records) > contract.MaxJobs {
+	if ledger.Schema != contract.FeatureVersion || ledger.Records == nil || len(ledger.Records) > contract.MaxJobs ||
+		len(ledger.RetiredCancellations) > maxFeatureCancellationHistory {
 		return featureLedger{}, errors.New("invalid remote feature journal")
+	}
+	for id, receipt := range ledger.RetiredCancellations {
+		if _, live := ledger.Records[id]; live || id != receipt.ID || receipt.CancelFenceOwner == "" || receipt.validate() != nil {
+			return featureLedger{}, errors.New("invalid retired feature cancellation receipt")
+		}
 	}
 	return ledger, nil
 }
@@ -93,7 +100,9 @@ func (receipt featureReceipt) validate() error {
 	}
 	if receipt.CancelFenceOwner != "" && (!validMachineNonce(receipt.CancelFenceOwner) || receipt.Status != "cancelled" ||
 		!receipt.CancelRequested || receipt.RecoveryRequested || receipt.Reconciled || receipt.RecoveryChoice != "" ||
-		receipt.RecoveryResource != "" || receipt.RecoveryError != "" || receipt.Supervised || receipt.HostRecovery != nil) {
+		receipt.RecoveryResource != "" && !featureContainerControl(receipt.Action) ||
+		receipt.ScopedOwner != "" && receipt.ScopedOwner != receipt.CancelFenceOwner ||
+		receipt.RecoveryError != "" || receipt.Supervised || receipt.HostRecovery != nil) {
 		return errors.New("invalid feature cancellation fence")
 	}
 
