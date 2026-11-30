@@ -4,7 +4,7 @@
 <context>
     <name>AccessMatrixDialog</name>
     <message>
-        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+43"/>
+        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+44"/>
         <source>Folder grant IDs</source>
         <translation type="unfinished"></translation>
     </message>
@@ -142,7 +142,7 @@
 <context>
     <name>ActivityWidget</name>
     <message>
-        <location filename="../src/execution/presentation/ActivityWidget.cpp" line="+52"/>
+        <location filename="../src/execution/presentation/ActivityWidget.cpp" line="+49"/>
         <source>Runs &amp; logs</source>
         <translation>실행 및 로그</translation>
     </message>
@@ -152,13 +152,13 @@
         <translation>모든 머신의 실행 기록, 출력 및 결과입니다.</translation>
     </message>
     <message>
-        <location line="+11"/>
-        <location line="+271"/>
+        <location line="+10"/>
+        <location line="+224"/>
         <source>This computer</source>
         <translation>이 컴퓨터</translation>
     </message>
     <message>
-        <location line="-271"/>
+        <location line="-224"/>
         <source>Remote jobs</source>
         <translation>원격 작업</translation>
     </message>
@@ -168,7 +168,7 @@
         <translation>실행 위치</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+17"/>
         <source>Your runs will appear here</source>
         <translation>실행 내역이 여기에 표시됩니다</translation>
     </message>
@@ -178,7 +178,7 @@
         <translation>표시할 원격 작업이 없습니다</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
         <source>Launch an app or workflow from this window to follow its progress,
 open its logs and manage the run.</source>
         <translation>이 창에서 앱이나 워크플로를 시작하여 진행 상황을 확인하고,
@@ -197,7 +197,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>워크플로 찾아보기</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+13"/>
         <source>Workflow / app</source>
         <translation>워크플로 / 앱</translation>
     </message>
@@ -212,17 +212,17 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>상태</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+8"/>
         <source>Open logs</source>
         <translation>로그 열기</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Stop selected run</source>
         <translation>선택한 실행 중지</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+16"/>
         <source>Run logs</source>
         <translation>실행 로그</translation>
     </message>
@@ -242,22 +242,22 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>상태</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+15"/>
         <source>Refresh jobs</source>
         <translation>작업 새로 고침</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+1"/>
         <source>Cancel selected job</source>
         <translation>선택한 작업 취소</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Download results</source>
         <translation>결과 다운로드</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
         <source>Save result artifacts and workflow logs.</source>
         <translation>결과 아티팩트와 워크플로 로그를 저장합니다.</translation>
     </message>
@@ -272,7 +272,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>결과와 workflow.log를 %1에 저장했습니다</translation>
     </message>
     <message>
-        <location line="+98"/>
+        <location line="+63"/>
         <source>Finished / stopped</source>
         <translation>완료 / 중지됨</translation>
     </message>
@@ -337,12 +337,12 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>이 작업은 더 이상 브로커 작업 목록에 없습니다.</translation>
     </message>
     <message>
-        <location line="-369"/>
+        <location line="-329"/>
         <source>Live workflow log</source>
         <translation>워크플로 실시간 로그</translation>
     </message>
     <message>
-        <location line="+273"/>
+        <location line="+233"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -971,19 +971,19 @@ Browse packages to add the tools you use.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+900"/>
+        <location line="+912"/>
         <source>+ Add widget</source>
         <translation>+ 위젯 추가</translation>
     </message>
     <message>
-        <location line="-898"/>
-        <location line="+900"/>
+        <location line="-910"/>
+        <location line="+912"/>
         <location line="+33"/>
         <source>Add dashboard widget</source>
         <translation>대시보드 위젯 추가</translation>
     </message>
     <message>
-        <location line="-929"/>
+        <location line="-941"/>
         <location line="+1"/>
         <source>Dashboard settings</source>
         <translation>대시보드 설정</translation>
@@ -991,13 +991,13 @@ Browse packages to add the tools you use.</source>
     <message>
         <location line="+8"/>
         <location line="+21"/>
-        <location line="+860"/>
+        <location line="+872"/>
         <location line="+1"/>
         <source>Full screen</source>
         <translation>전체 화면</translation>
     </message>
     <message>
-        <location line="-880"/>
+        <location line="-892"/>
         <source>Toggle fullscreen · F11</source>
         <translation>전체 화면 전환 · F11</translation>
     </message>
@@ -1052,7 +1052,7 @@ Browse packages to add the tools you use.</source>
         <translation>프로젝트 선택</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
         <source>Choose the project used by DockPipe tools</source>
         <translation>DockPipe 도구에서 사용할 프로젝트 선택</translation>
     </message>
@@ -1077,13 +1077,13 @@ Browse packages to add the tools you use.</source>
         <translation>저장된 배치가 올바르지 않습니다. 위젯은 기본 레이아웃에 유지됩니다.</translation>
     </message>
     <message>
-        <location line="+273"/>
-        <location line="+210"/>
+        <location line="+274"/>
+        <location line="+213"/>
         <source>Diff · %1 · %2</source>
         <translation>차이 · %1 · %2</translation>
     </message>
     <message>
-        <location line="-177"/>
+        <location line="-180"/>
         <source>Files · Full view</source>
         <translation>파일 · 전체 보기</translation>
     </message>
@@ -1109,12 +1109,12 @@ Browse packages to add the tools you use.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+678"/>
+        <location line="+691"/>
         <source>Desktop window</source>
         <translation>데스크톱 창</translation>
     </message>
     <message>
-        <location line="-615"/>
+        <location line="-628"/>
         <source>This widget is unavailable: %1. Its saved identity is preserved.</source>
         <translation>이 위젯을 사용할 수 없습니다: %1. 저장된 식별 정보는 유지됩니다.</translation>
     </message>
@@ -1134,7 +1134,7 @@ Browse packages to add the tools you use.</source>
         <translation>이 작업 공간은 대시보드당 16개, 총 64개의 위젯을 지원합니다. 새로 추가하기 전에 위젯을 제거하세요.</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+189"/>
         <source>This app already has several panels. Select the window you want from the dock.</source>
         <translation>이 앱에는 이미 여러 패널이 있습니다. 도크에서 원하는 창을 선택하세요.</translation>
     </message>
@@ -1149,8 +1149,8 @@ Browse packages to add the tools you use.</source>
         <translation>대시보드에 디스플레이 패널을 더 추가할 수 없습니다.</translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+861"/>
+        <location line="-808"/>
+        <location line="+873"/>
         <source>Exit fullscreen</source>
         <translation>전체 화면 종료</translation>
     </message>
@@ -1213,7 +1213,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>데스크톱 배경을 사용할 수 없습니다: %1 이전 배경은 유지됩니다.</translation>
     </message>
     <message>
-        <location line="-898"/>
+        <location line="-911"/>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>이 보기에서는 원격 워크플로를 시작할 수 없습니다.</translation>
     </message>
@@ -1221,7 +1221,7 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardRepositoryPanel</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardRepositoryPanel.cpp" line="+41"/>
+        <location filename="../src/dashboards/presentation/DashboardRepositoryPanel.cpp" line="+39"/>
         <source>Repository…</source>
         <translation>저장소…</translation>
     </message>
@@ -1246,7 +1246,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>이 보기에서 사용할 저장소 선택</translation>
     </message>
     <message>
-        <location line="+105"/>
+        <location line="+90"/>
         <source>Unsaved commit message</source>
         <translation>저장하지 않은 커밋 메시지</translation>
     </message>
@@ -1270,23 +1270,22 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardSettingsDialog</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardSettingsDialog.cpp" line="+21"/>
+        <location filename="../src/dashboards/presentation/DashboardSettingsDialog.cpp" line="+19"/>
         <source>Dashboard settings</source>
         <translation>대시보드 설정</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+3"/>
         <source>Canvas is your independent workspace. Desktop applications stay attached in Tiling while you use Canvas. When app management is enabled, closing a panel asks that OS window to close. Quitting DockPipe releases the apps to the desktop.</source>
         <translation>캔버스는 독립적인 작업 공간입니다. 캔버스를 사용하는 동안에도 데스크톱 앱은 타일링에 연결된 상태로 유지됩니다. 앱 관리를 사용하면 패널을 닫을 때 해당 OS 창에 닫기를 요청합니다. DockPipe를 종료하면 앱이 데스크톱으로 돌아갑니다.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+106"/>
         <source>Compact tiling — no gaps, borders, or extra widget footers</source>
         <translation>간결한 타일링 — 간격, 테두리 및 추가 위젯 바닥글 없음</translation>
     </message>
     <message>
-        <location line="-102"/>
+        <location line="+4"/>
         <source>Automatically hide the dock</source>
         <translation>도크 자동 숨기기</translation>
     </message>
@@ -1297,18 +1296,16 @@ Independent repository · add multiple views for cross-repo work</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+98"/>
         <source>Show widget titles on canvas and floating panels</source>
         <translation>캔버스 및 플로팅 패널에 위젯 제목 표시</translation>
     </message>
     <message>
-        <location line="-94"/>
-        <location line="+95"/>
+        <location line="+4"/>
         <source>Bring open desktop apps into Tiling when I enter it</source>
         <translation>타일링에 진입할 때 열려 있는 데스크톱 앱 가져오기</translation>
     </message>
     <message>
-        <location line="-81"/>
+        <location line="+14"/>
         <source>Grid</source>
         <translation>격자</translation>
     </message>
@@ -1402,21 +1399,6 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+1"/>
         <source>Remove dashboard…</source>
         <translation>대시보드 제거…</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Compact tiling</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Show widget titles</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Bring open apps into Tiling</source>
-        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -1835,7 +1817,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>캔버스에서 전체 보기</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+257"/>
         <source>Waiting for this project&apos;s measurements…</source>
         <translation>이 프로젝트의 측정값을 기다리는 중…</translation>
     </message>
@@ -2009,7 +1991,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>변경된 파일 %1개 · 검토 항목 %2개 표시</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-492"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-501"/>
         <location line="+8"/>
         <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+14"/>
         <source>Machine</source>
@@ -4009,12 +3991,12 @@ Select a row to get started.</source>
 <context>
     <name>EditContextDialog</name>
     <message>
-        <location filename="../src/execution/presentation/EditContextDialog.cpp" line="+34"/>
+        <location filename="../src/execution/presentation/EditContextDialog.cpp" line="+32"/>
         <source>Edit context</source>
         <translation>컨텍스트 편집</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
         <translation>줄마다 KEY=value 하나를 입력하며 dockpipe --env로 전달합니다(예: OPENAI_API_KEY=…).</translation>
     </message>
@@ -4051,18 +4033,18 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="-7"/>
-        <location line="+81"/>
+        <location line="+61"/>
         <source>Workflow file</source>
         <translation>워크플로 파일</translation>
     </message>
     <message>
-        <location line="-71"/>
-        <location line="+79"/>
+        <location line="-51"/>
+        <location line="+59"/>
         <source>Env file</source>
         <translation>환경 파일</translation>
     </message>
     <message>
-        <location line="-72"/>
+        <location line="-52"/>
         <source>Extra dockpipe env</source>
         <translation>추가 dockpipe 환경 변수</translation>
     </message>
@@ -4092,7 +4074,7 @@ Select a row to get started.</source>
         <translation>dockpipe 바이너리</translation>
     </message>
     <message>
-        <location line="+55"/>
+        <location line="+35"/>
         <source>YAML (*.yml *.yaml);;All files (*)</source>
         <translation>YAML (*.yml *.yaml);;모든 파일 (*)</translation>
     </message>
@@ -4154,12 +4136,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+368"/>
         <source>Add Environment</source>
         <translation>환경 추가</translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-355"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>주변 환경</translation>
@@ -4177,13 +4159,13 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="-10"/>
-        <location line="+461"/>
+        <location line="+467"/>
         <location line="+133"/>
         <source>Name</source>
         <translation>이름</translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-600"/>
         <source>Type</source>
         <translation>유형</translation>
     </message>
@@ -4198,35 +4180,35 @@ Select a row to get started.</source>
         <translation>상태</translation>
     </message>
     <message>
-        <location line="+316"/>
+        <location line="+322"/>
         <source>Reading environment definitions…</source>
         <translation>환경의 정의를 읽는 것...</translation>
     </message>
     <message>
-        <location line="+1122"/>
+        <location line="+1123"/>
         <source>Remote machine</source>
         <translation>원격 기계</translation>
     </message>
     <message>
-        <location line="-1097"/>
-        <location line="+1093"/>
+        <location line="-1098"/>
+        <location line="+1094"/>
         <location line="+74"/>
         <source>Virtual machine</source>
         <translation>가상 기계</translation>
     </message>
     <message>
-        <location line="-1167"/>
+        <location line="-1168"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>운영 체제를 선택하고 VM을 설정합니다.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1168"/>
+        <location line="+1169"/>
         <source>Container</source>
         <translation>컨테이너</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1169"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>이미지를 선택하고 Docker 컨테이너를 설정합니다.</translation>
     </message>
@@ -4257,36 +4239,36 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+962"/>
+        <location line="+963"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-962"/>
+        <location line="+962"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-961"/>
+        <location line="+961"/>
         <source>Fedora</source>
         <translation>페도라</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+960"/>
+        <location line="-960"/>
+        <location line="+961"/>
         <source>Other Linux</source>
         <translation>다른 리눅스</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+959"/>
+        <location line="-960"/>
+        <location line="+960"/>
         <source>Windows 11</source>
         <translation>윈도우 11</translation>
     </message>
     <message>
-        <location line="-954"/>
+        <location line="-955"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>지브</translation>
@@ -4314,12 +4296,12 @@ Select a row to get started.</source>
     <message>
         <location line="+6"/>
         <location line="+132"/>
-        <location line="+929"/>
+        <location line="+930"/>
         <source>Personal</source>
         <translation>개인적인</translation>
     </message>
     <message>
-        <location line="-1060"/>
+        <location line="-1061"/>
         <location line="+132"/>
         <source>YAML file</source>
         <translation>YAML 파일</translation>
@@ -4438,23 +4420,23 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+797"/>
         <source>No network</source>
         <translation>네트워크 없음</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Standard</source>
         <translation>표준</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+795"/>
+        <location line="+796"/>
         <source>Restricted capabilities</source>
         <translation>제한된 능력</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>두 프로파일 모두 우선 순위 확장을 차단합니다.제한은 또한 모든 Linux 기능을 떨어 뜨립니다.</translation>
     </message>
@@ -4485,19 +4467,19 @@ Select a row to get started.</source>
         <translation>보안</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+654"/>
+        <location line="-655"/>
+        <location line="+660"/>
         <source>Advanced</source>
         <translation>고급</translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+216"/>
+        <location line="-671"/>
+        <location line="+222"/>
         <source>Sign in to network…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-217"/>
         <source>Connect to a network…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4547,7 +4529,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+128"/>
         <source>Network status unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4730,12 +4712,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+494"/>
+        <location line="+495"/>
         <source>Apply</source>
         <translation>적용</translation>
     </message>
     <message>
-        <location line="-467"/>
+        <location line="-468"/>
         <source>Include environment definition files</source>
         <translation>환경 정의 파일 포함</translation>
     </message>
@@ -4888,7 +4870,9 @@ Select a row to get started.</source>
         <translation>현지</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-1175"/>
+        <location line="+1188"/>
+        <location line="+1"/>
         <location line="+124"/>
         <source>Access group</source>
         <translation type="unfinished"></translation>
@@ -5133,81 +5117,80 @@ Select a row to get started.</source>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+52"/>
-        <location line="+590"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+73"/>
+        <location line="+544"/>
         <source>Running workflows</source>
         <translation>실행 중인 워크플로</translation>
     </message>
     <message>
-        <location line="-565"/>
+        <location line="-525"/>
         <source>Dockpipe Managed</source>
         <translation>Dockpipe 관리</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+559"/>
+        <location line="+519"/>
         <source>System</source>
         <translation>시스템</translation>
     </message>
     <message>
-        <location line="-551"/>
+        <location line="-513"/>
         <source>Machine</source>
         <translation>머신</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+219"/>
+        <location line="+213"/>
         <source>Automatic updates · every 4 seconds</source>
         <translation>자동 업데이트 · 4초마다</translation>
     </message>
     <message>
-        <location line="-214"/>
-        <location line="+36"/>
-        <location line="+308"/>
+        <location line="-209"/>
+        <location line="+35"/>
+        <location line="+300"/>
         <source>Standalone runs</source>
         <translation>독립 실행</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-333"/>
         <source>Show operations recorded without a project.</source>
         <translation>프로젝트 없이 기록된 작업을 표시합니다.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+541"/>
+        <location line="+504"/>
         <source>Search workflows or tasks…</source>
         <translation>워크플로 또는 태스크 검색…</translation>
     </message>
     <message>
-        <location line="-533"/>
-        <location line="+19"/>
+        <location line="-496"/>
+        <location line="+18"/>
         <source>Resource metrics</source>
         <translation>리소스 지표</translation>
     </message>
     <message>
-        <location line="-15"/>
+        <location line="-14"/>
         <source>Options</source>
         <translation>옵션</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+17"/>
         <source>Refresh</source>
         <translation>새로 고침</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+169"/>
+        <location line="+165"/>
         <source>Pause updates</source>
         <translation>업데이트 일시 중지</translation>
     </message>
     <message>
-        <location line="-165"/>
-        <location line="+521"/>
+        <location line="-161"/>
         <source>Show more</source>
         <translation>더 보기</translation>
     </message>
     <message>
-        <location line="-511"/>
+        <location line="+10"/>
         <source>Canvas</source>
         <translation>캔버스</translation>
     </message>
@@ -5232,18 +5215,18 @@ Select a row to get started.</source>
         <translation>실행 세부 정보 및 수명 주기</translation>
     </message>
     <message>
-        <location line="+46"/>
+        <location line="+42"/>
         <source>Filter run history by outcome</source>
         <translation>결과별 실행 기록 필터</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+267"/>
+        <location line="+263"/>
         <source>All states</source>
         <translation>모든 상태</translation>
     </message>
     <message>
-        <location line="-258"/>
+        <location line="-254"/>
         <source>Workflow</source>
         <translation>워크플로</translation>
     </message>
@@ -5254,12 +5237,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+266"/>
+        <location line="+262"/>
         <source>State</source>
         <translation>상태</translation>
     </message>
     <message>
-        <location line="-266"/>
+        <location line="-262"/>
         <source>Runtime</source>
         <translation>런타임</translation>
     </message>
@@ -5294,13 +5277,13 @@ Select a row to get started.</source>
         <translation>모니터링이 일시 중지되었습니다. 표시된 값은 스냅샷입니다.</translation>
     </message>
     <message>
-        <location line="+109"/>
-        <location line="+239"/>
+        <location line="+105"/>
+        <location line="+211"/>
         <source>Active tasks</source>
         <translation>활성 태스크</translation>
     </message>
     <message>
-        <location line="-239"/>
+        <location line="-211"/>
         <source>Workflows</source>
         <translation>워크플로</translation>
     </message>
@@ -5326,12 +5309,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+235"/>
+        <location line="+207"/>
         <source>Recorded tasks</source>
         <translation>기록된 태스크</translation>
     </message>
     <message>
-        <location line="-235"/>
+        <location line="-207"/>
         <source>Succeeded</source>
         <translation>성공</translation>
     </message>
@@ -5371,18 +5354,18 @@ Select a row to get started.</source>
         <translation>작업 공간 실행</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Processes</source>
         <translation>프로세스</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+93"/>
+        <location line="+91"/>
         <source>No processes loaded</source>
         <translation>불러온 프로세스 없음</translation>
     </message>
     <message>
-        <location line="-80"/>
+        <location line="-79"/>
         <source>Filter processes by state</source>
         <translation>상태별 프로세스 필터</translation>
     </message>
@@ -5427,8 +5410,8 @@ Select a row to get started.</source>
         <translation>CPU</translation>
     </message>
     <message>
-        <location line="+69"/>
-        <location line="+591"/>
+        <location line="+68"/>
+        <location line="+564"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>표시할 프로세스 데이터가 없습니다
@@ -5461,18 +5444,16 @@ Refresh to load the selected machine&apos;s process list.</source>
     </message>
     <message>
         <location line="+18"/>
-        <location line="+1"/>
         <source>Show more processes</source>
         <translation>프로세스 더 보기</translation>
     </message>
     <message>
-        <location line="-1"/>
-        <location line="+1"/>
+        <location line="+0"/>
         <source>Show more runs</source>
         <translation>실행 더 보기</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+92"/>
         <source>Native host unavailable. Open this application through its authenticated host session.</source>
         <translation>네이티브 호스트를 사용할 수 없습니다. 인증된 호스트 세션을 통해 이 애플리케이션을 여세요.</translation>
     </message>
@@ -5681,12 +5662,12 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>FileEditorWorkspace</name>
     <message>
-        <location filename="../src/files/presentation/FileEditorWorkspace.cpp" line="+67"/>
+        <location filename="../src/files/presentation/FileEditorWorkspace.cpp" line="+64"/>
         <source>Open a file in this pane</source>
         <translation>이 창에서 파일 열기</translation>
     </message>
     <message>
-        <location line="+83"/>
+        <location line="+73"/>
         <source>Open in other pane</source>
         <translation>다른 창에서 열기</translation>
     </message>
@@ -5706,8 +5687,8 @@ Start a workflow from the editor to follow it here.</source>
         <translation>다른 항목 닫기</translation>
     </message>
     <message>
-        <location line="+179"/>
-        <location line="+174"/>
+        <location line="+178"/>
+        <location line="+165"/>
         <source>Close %1</source>
         <translation>%1 닫기</translation>
     </message>
@@ -5754,7 +5735,7 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>FileExplorerView</name>
     <message>
-        <location filename="../src/files/presentation/FileExplorerView.cpp" line="+159"/>
+        <location filename="../src/files/presentation/FileExplorerView.cpp" line="+144"/>
         <source>Tree</source>
         <translation>트리</translation>
     </message>
@@ -5931,13 +5912,13 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>GitConflictWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitConflictWidget.cpp" line="+29"/>
-        <location line="+185"/>
+        <location filename="../src/git/presentation/GitConflictWidget.cpp" line="+24"/>
+        <location line="+151"/>
         <source>No operation in progress</source>
         <translation>진행 중인 작업 없음</translation>
     </message>
     <message>
-        <location line="-180"/>
+        <location line="-146"/>
         <source>1. Open each conflicted file, edit the conflict markers, and save.
 2. Stage each saved resolution, or choose a version below.
 3. Continue once all conflicts are resolved.</source>
@@ -5946,18 +5927,12 @@ Start a workflow from the editor to follow it here.</source>
 3. 모든 충돌이 해결되면 계속하세요.</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <source>Conflict panes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <location line="+5"/>
+        <location line="+17"/>
         <source>Unresolved files</source>
         <translation>해결되지 않은 파일</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+6"/>
         <source>Open selected file</source>
         <translation>선택한 파일 열기</translation>
     </message>
@@ -5987,34 +5962,22 @@ Start a workflow from the editor to follow it here.</source>
         <translation>현재 버전과 상대 버전은 이 작업의 Git 인덱스 버전을 의미합니다. 버전을 선택하면 작업 파일을 교체하고 스테이징합니다. 바이너리 파일은 버전을 선택하거나 삭제하여 해결하세요.</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Files</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Editor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+16"/>
+        <location line="+33"/>
         <source>Continue</source>
         <translation>계속</translation>
     </message>
     <message>
         <location line="+6"/>
-        <location line="+55"/>
         <source>Skip current commit</source>
         <translation>현재 커밋 건너뛰기</translation>
     </message>
     <message>
-        <location line="-49"/>
-        <location line="+49"/>
+        <location line="+4"/>
         <source>Skip commit</source>
         <translation>커밋 건너뛰기</translation>
     </message>
     <message>
-        <location line="-48"/>
+        <location line="+1"/>
         <source>Discard the current commit&apos;s conflict resolution and skip this commit?</source>
         <translation>현재 커밋의 충돌 해결 내용을 버리고 이 커밋을 건너뛸까요?</translation>
     </message>
@@ -6040,7 +6003,7 @@ Start a workflow from the editor to follow it here.</source>
         <translation>병합, cherry-pick 또는 stash에 주의가 필요하면 여기서 해결할 수 있습니다.</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+24"/>
         <source>Project change cancelled; the conflict editor still contains the previous project.</source>
         <translation>프로젝트 변경이 취소되었습니다. 충돌 편집기에는 이전 프로젝트가 남아 있습니다.</translation>
     </message>
@@ -6064,7 +6027,7 @@ Remaining:
 %2</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+22"/>
         <source>%1 unresolved file(s)</source>
         <translation>해결되지 않은 파일 %1개</translation>
     </message>
@@ -6084,12 +6047,12 @@ Remaining:
         <translation>%1을 열지 못했습니다. 편집기 메시지를 확인하세요. 바이너리나 없는 파일은 버전을 선택하거나 삭제하여 해결할 수 있습니다.</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>Edit and save %1, then stage its resolution.</source>
         <translation>%1을 편집하고 저장한 다음 해결 내용을 스테이징하세요.</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+13"/>
         <source>Stage the saved working-file resolution for %1? Verify that conflict markers have been removed.</source>
         <translation>%1의 저장된 작업 파일 해결 내용을 스테이징할까요? 충돌 표시가 제거되었는지 확인하세요.</translation>
     </message>
@@ -6119,17 +6082,17 @@ Remaining:
         <translation>선택한 충돌 해결</translation>
     </message>
     <message>
-        <location line="-149"/>
+        <location line="-146"/>
         <source>The remote conflict editor context is unavailable. Select the authorized machine and root again.</source>
         <translation>원격 충돌 편집기 컨텍스트를 사용할 수 없습니다. 권한이 있는 머신과 루트를 다시 선택하세요.</translation>
     </message>
     <message>
-        <location line="+82"/>
+        <location line="+81"/>
         <source>The saved resolution changed the review. Refresh and review it before continuing.</source>
         <translation>저장된 해결 방법으로 검토 내용이 바뀌었습니다. 계속하기 전에 새로 고쳐 검토하세요.</translation>
     </message>
     <message>
-        <location line="+64"/>
+        <location line="+62"/>
         <source>The saved resolution changed the review. Refresh and review it before staging a resolution.</source>
         <translation>저장된 해결 방법으로 검토 내용이 바뀌었습니다. 해결 방법을 스테이징하기 전에 새로 고쳐 검토하세요.</translation>
     </message>
@@ -6137,7 +6100,7 @@ Remaining:
 <context>
     <name>GitDiffWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitDiffWidget.cpp" line="+102"/>
+        <location filename="../src/git/presentation/GitDiffWidget.cpp" line="+101"/>
         <location line="+8"/>
         <source>Commit message</source>
         <translation>커밋 메시지</translation>
@@ -6148,7 +6111,7 @@ Remaining:
         <translation>변경된 파일</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+9"/>
         <source>Previous</source>
         <translation>이전</translation>
     </message>
@@ -6178,15 +6141,13 @@ Remaining:
         <translation>다음 변경 사항</translation>
     </message>
     <message>
-        <location line="+55"/>
-        <location line="+43"/>
+        <location line="+84"/>
         <location line="+25"/>
         <source>Before</source>
         <translation>이전</translation>
     </message>
     <message>
-        <location line="-67"/>
-        <location line="+43"/>
+        <location line="-24"/>
         <location line="+25"/>
         <source>After</source>
         <translation>이후</translation>
@@ -6340,12 +6301,12 @@ This change may contain only a rename, file metadata, or merge information.</sou
 <context>
     <name>GitHistoryWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitHistoryWidget.cpp" line="+51"/>
+        <location filename="../src/git/presentation/GitHistoryWidget.cpp" line="+46"/>
         <source>Search commits…</source>
         <translation>커밋 검색…</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+5"/>
         <source>Keywords</source>
         <translation>키워드</translation>
     </message>
@@ -6360,105 +6321,66 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>키워드는 커밋 제목과 본문을 검색합니다. 접두사는 SHA 또는 제목의 시작 부분과 일치합니다.</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+210"/>
+        <location line="+4"/>
+        <location line="+180"/>
         <source>All branches</source>
         <translation>모든 브랜치</translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+210"/>
+        <location line="-179"/>
+        <location line="+180"/>
         <source>Current HEAD</source>
         <translation>현재 HEAD</translation>
     </message>
     <message>
-        <location line="-232"/>
+        <location line="-178"/>
         <source>Search</source>
         <translation>검색</translation>
     </message>
     <message>
-        <location line="-4"/>
-        <source>Search commits</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+6"/>
+        <location line="+2"/>
         <source>Cancel read</source>
         <translation>읽기 취소</translation>
     </message>
     <message>
-        <location line="+9"/>
-        <source>Commit search match</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Branch to search</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <location line="+54"/>
-        <location line="+11"/>
+        <location line="+4"/>
+        <location line="+50"/>
         <source>Cherry-pick queue</source>
         <translation>cherry-pick 대기열</translation>
     </message>
     <message>
-        <location line="-59"/>
-        <source>History panes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <location line="+5"/>
+        <location line="-37"/>
         <source>Commit graph</source>
         <translation>커밋 그래프</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+13"/>
         <source>Previous</source>
         <translation>이전</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+168"/>
+        <location line="+135"/>
         <source>Search to load history</source>
         <translation>검색하여 기록 불러오기</translation>
     </message>
     <message>
-        <location line="-163"/>
+        <location line="-131"/>
         <source>Next</source>
         <translation>다음</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Review commit</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <location line="+112"/>
+        <location line="+3"/>
         <source>Add selected to queue</source>
         <translation>선택 항목을 대기열에 추가</translation>
     </message>
     <message>
-        <location line="-111"/>
-        <location line="+112"/>
+        <location line="+1"/>
         <source>Revert selected…</source>
         <translation>선택 항목 되돌리기…</translation>
     </message>
     <message>
-        <location line="-110"/>
-        <source>Commits</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>Diff</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+24"/>
+        <location line="+30"/>
         <source>Up</source>
         <translation>위로</translation>
     </message>
@@ -6493,32 +6415,13 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>대기열 cherry-pick…</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Queue</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+9"/>
+        <location line="+3"/>
         <source>Cherry-pick queue · %1</source>
         <translation>cherry-pick 대기열 · %1</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Queue · %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+56"/>
-        <source>Add to queue</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Revert…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+81"/>
+        <location line="+109"/>
         <source>Use a search query of at most 256 UTF-8 bytes without null characters.</source>
         <translation>NUL 문자 없이 최대 256 UTF-8 바이트의 검색어를 사용하세요.</translation>
     </message>
@@ -6575,12 +6478,12 @@ This change may contain only a rename, file metadata, or merge information.</sou
     <message>
         <location line="+24"/>
         <location line="+37"/>
-        <location line="+39"/>
+        <location line="+38"/>
         <source>detached HEAD</source>
         <translation>분리된 HEAD</translation>
     </message>
     <message>
-        <location line="-75"/>
+        <location line="-74"/>
         <source>Apply %1 commits, in this order, onto %2?</source>
         <translation>커밋 %1개를 이 순서로 %2에 적용할까요?</translation>
     </message>
@@ -6620,7 +6523,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>확인 중 저장소가 변경되었습니다. 검토한 후 다시 시도하세요.</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+29"/>
         <source>%1 / %2 commits · Target: %3</source>
         <translation>커밋 %1 / %2개 · 대상: %3</translation>
     </message>
@@ -6668,7 +6571,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
 <context>
     <name>GitRepositoryWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitRepositoryWidget.cpp" line="+37"/>
+        <location filename="../src/git/presentation/GitRepositoryWidget.cpp" line="+33"/>
         <source>Refresh</source>
         <translation>새로 고침</translation>
     </message>
@@ -6678,25 +6581,12 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>가져오기</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <source>Open review…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+15"/>
-        <source>Repository panes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <location line="+5"/>
-        <location line="+30"/>
+        <location line="+17"/>
         <source>Branches</source>
         <translation>브랜치</translation>
     </message>
     <message>
-        <location line="-24"/>
-        <location line="+1"/>
+        <location line="+8"/>
         <source>New branch name</source>
         <translation>새 브랜치 이름</translation>
     </message>
@@ -6706,7 +6596,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>브랜치 만들기</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+10"/>
         <source>Switch</source>
         <translation>전환</translation>
     </message>
@@ -6721,19 +6611,12 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>삭제</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <location line="+5"/>
-        <location line="+27"/>
+        <location line="+15"/>
         <source>Stashes</source>
         <translation>스태시</translation>
     </message>
     <message>
-        <location line="-21"/>
-        <source>Stash description</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+8"/>
         <source>Stash description (optional)</source>
         <translation>스태시 설명(선택 사항)</translation>
     </message>
@@ -6743,7 +6626,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>추적되지 않는 파일 포함</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+5"/>
         <source>Save</source>
         <translation>저장</translation>
     </message>
@@ -6763,7 +6646,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>버리기</translation>
     </message>
     <message>
-        <location line="+104"/>
+        <location line="+77"/>
         <source>Loading branches and stashes…</source>
         <translation>브랜치와 스태시를 불러오는 중…</translation>
     </message>
@@ -6865,7 +6748,7 @@ Upstream: %3
 <context>
     <name>LauncherLock</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+359"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
         <location line="+3"/>
         <source>Dockpipe is locked</source>
         <translation type="unfinished"></translation>
@@ -6881,12 +6764,17 @@ Upstream: %3
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+55"/>
         <source>Dockpipe is locked. Remote sign-out could not be confirmed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+24"/>
+        <source>Unlock Dockpipe to review open work before quitting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Unlock was not completed. Try authenticating with your operating system again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6907,7 +6795,7 @@ Upstream: %3
 <context>
     <name>LauncherRestart</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="+207"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="+227"/>
         <source>Could not restart Dockpipe</source>
         <translation>Dockpipe를 다시 시작할 수 없습니다</translation>
     </message>
@@ -6920,7 +6808,7 @@ Upstream: %3
 <context>
     <name>LogViewerDialog</name>
     <message>
-        <location filename="../src/shell/presentation/LogViewerDialog.cpp" line="+34"/>
+        <location filename="../src/shell/presentation/LogViewerDialog.cpp" line="+33"/>
         <source>Logs</source>
         <translation>로그</translation>
     </message>
@@ -6935,7 +6823,7 @@ Upstream: %3
         <translation>마지막으로 수집한 세션 출력</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Command unavailable</source>
         <translation>명령 사용 불가</translation>
     </message>
@@ -6945,7 +6833,7 @@ Upstream: %3
         <translation>기록된 로그 파일 경로가 없습니다.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+9"/>
         <source>No log output yet.</source>
         <translation>아직 로그 출력이 없습니다.</translation>
     </message>
@@ -6955,7 +6843,7 @@ Upstream: %3
         <translation>새로 고침</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+26"/>
         <source># No log file path recorded for this session.</source>
         <translation># 이 세션에 기록된 로그 파일 경로가 없습니다.</translation>
     </message>
@@ -6977,15 +6865,15 @@ Upstream: %3
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+77"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+80"/>
         <source>Dockpipe — %1</source>
         <translation>Dockpipe — %1</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+277"/>
+        <location line="+274"/>
         <location line="+336"/>
-        <location line="+786"/>
+        <location line="+825"/>
         <location line="+51"/>
         <location line="+140"/>
         <location line="+6"/>
@@ -6993,24 +6881,29 @@ Upstream: %3
         <location line="+24"/>
         <location line="+297"/>
         <location line="+47"/>
-        <location line="+168"/>
-        <location line="+118"/>
+        <location line="+183"/>
+        <location line="+135"/>
         <source>Dockpipe</source>
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-2197"/>
+        <location line="-2265"/>
         <source>Review pairing request</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+110"/>
-        <location line="+563"/>
+        <location line="+555"/>
         <source>System</source>
         <translation>시스템</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-534"/>
+        <source>Opening Browser…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+35"/>
         <source>Unlock remote access to continue.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7027,19 +6920,19 @@ Upstream: %3
     <message>
         <location line="+4"/>
         <location line="+32"/>
-        <location line="+454"/>
+        <location line="+449"/>
         <source>Packages</source>
         <translation>패키지</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-480"/>
         <location line="+32"/>
-        <location line="+450"/>
+        <location line="+445"/>
         <source>Settings</source>
         <translation>설정</translation>
     </message>
     <message>
-        <location line="-473"/>
+        <location line="-468"/>
         <source>Navigate…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7054,7 +6947,12 @@ Upstream: %3
         <translation>작업 공간</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+13"/>
+        <source>Unlock remote access…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+20"/>
         <source>No shared folders available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7069,7 +6967,7 @@ Upstream: %3
         <translation>폴더 열기…</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+347"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+360"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+208"/>
         <source>This computer</source>
         <translation>이 컴퓨터</translation>
@@ -7081,12 +6979,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+23"/>
-        <location line="+1686"/>
+        <location line="+1757"/>
         <source>%1 logs</source>
         <translation>%1 로그</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1747"/>
         <source>Remote workflow</source>
         <translation>원격 워크플로</translation>
     </message>
@@ -7106,7 +7004,7 @@ Upstream: %3
         <translation>원격 액세스</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+16"/>
         <source>File</source>
         <translation>파일</translation>
     </message>
@@ -7127,12 +7025,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+3"/>
-        <location line="+905"/>
+        <location line="+949"/>
         <source>Quit</source>
         <translation>종료</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-947"/>
         <source>View</source>
         <translation>보기</translation>
     </message>
@@ -7270,7 +7168,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>&lt;h3&gt;Dockpipe&lt;/h3&gt;&lt;p&gt;버전: %1&lt;/p&gt;&lt;p&gt;Dockpipe는 Dockpipe 워크플로를 위한 데스크톱 셸이자 로컬 우선 작업 공간입니다.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://dockpipe.com&quot;&gt;dockpipe.com&lt;/a&gt;&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+115"/>
         <source>Restart Dockpipe</source>
         <translation>Dockpipe 다시 시작</translation>
     </message>
@@ -7290,7 +7188,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>나중에</translation>
     </message>
     <message>
-        <location line="+224"/>
+        <location line="+246"/>
         <source>Workflow studio</source>
         <translation>워크플로 스튜디오</translation>
     </message>
@@ -7321,19 +7219,19 @@ If a workflow needs external tools, you install them yourself from official sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+665"/>
+        <location line="+676"/>
         <location filename="../src/shell/presentation/MainWindowSurfaces.cpp" line="+151"/>
         <source>Workflow unavailable</source>
         <translation>워크플로 사용 불가</translation>
     </message>
     <message>
-        <location line="-637"/>
-        <location line="+687"/>
+        <location line="-648"/>
+        <location line="+702"/>
         <source>Could not start dockpipe (see stderr).</source>
         <translation>dockpipe를 시작하지 못했습니다(stderr 참조).</translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-612"/>
         <source>VS Code workflow</source>
         <translation>VS Code 워크플로</translation>
     </message>
@@ -7428,19 +7326,26 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>Dockpipe의 지원하지 않는 프롬프트 유형: %1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+104"/>
+        <location line="+16"/>
+        <location line="+86"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+369"/>
         <source>Run target unavailable</source>
         <translation>실행 대상 사용 불가</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-101"/>
+        <source>The selected machine is no longer available in this blue/green target. Refresh machines and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+147"/>
         <source>Choose another computer or reconnect this machine before running.</source>
         <translation>실행 전에 다른 컴퓨터를 선택하거나 이 머신을 다시 연결하세요.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Clone for remote execution</source>
         <translation>원격 실행용으로 복제</translation>
     </message>
@@ -7475,7 +7380,12 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>알림 한도에 도달했습니다. 로그 및 원격 작업에서 이 실행을 추적하세요.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+51"/>
+        <source>The machine used for this run is no longer available in its blue/green target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Finding running workflows in this repository…</source>
         <translation>이 저장소에서 실행 중인 워크플로를 찾는 중…</translation>
     </message>
@@ -7568,7 +7478,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>대시보드</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+119"/>
         <source>This app is no longer in the project catalog. Refresh Apps and try again.</source>
         <translation>이 앱은 프로젝트 카탈로그에 없습니다. 앱을 새로 고침한 후 다시 시도하세요.</translation>
     </message>
@@ -7832,7 +7742,7 @@ Ctrl / ⌘ + `     출력 전환
         <translation>이 실행 목표는 사용할 수 없습니다.다른 컴퓨터를 선택하거나 환경에서 다시 연결합니다.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1425"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1457"/>
         <source>Wait for the Git action to finish, or cancel it in Git before quitting.</source>
         <translation>Git 작업이 끝날 때까지 기다리거나 Git에서 취소한 후 종료하세요.</translation>
     </message>
@@ -7897,7 +7807,7 @@ Ctrl / ⌘ + `     출력 전환
         <translation>워크플로를 %1에 복제했습니다</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-281"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-292"/>
         <source>Could not load blue/green targets from the broker.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7912,7 +7822,7 @@ Ctrl / ⌘ + `     출력 전환
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>New target</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7947,7 +7857,7 @@ Ctrl / ⌘ + `     출력 전환
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>No machines online.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8017,7 +7927,7 @@ Ctrl / ⌘ + `     출력 전환
         <translation>컨테이너 터미널 · %1 · %2</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-210"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-254"/>
         <source>Remote Desktop</source>
         <translation>원격 데스크톱</translation>
     </message>
@@ -8031,16 +7941,6 @@ Ctrl / ⌘ + `     출력 전환
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+158"/>
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>공유 컴퓨터를 사용하거나 이 워크플로를 실행할 작업자를 선택하세요.</translation>
-    </message>
-    <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-539"/>
-        <source>Opening Browser…</source>
-        <translation>브라우저를 여는 중…</translation>
-    </message>
-    <message>
-        <location line="+165"/>
-        <source>Unlock remote access…</source>
-        <translation>원격 액세스 잠금 해제…</translation>
     </message>
 </context>
 <context>
@@ -8141,7 +8041,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>MonitoringMachineSelector</name>
     <message>
-        <location filename="../src/observability/presentation/MonitoringMachineSelector.h" line="+57"/>
+        <location filename="../src/observability/presentation/MonitoringMachineSelector.h" line="+56"/>
         <source>Application container</source>
         <translation>애플리케이션 컨테이너</translation>
     </message>
@@ -8246,12 +8146,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     </message>
     <message>
         <location line="+3"/>
-        <location line="+242"/>
+        <location line="+216"/>
         <source>Security settings…</source>
         <translation>보안 설정…</translation>
     </message>
     <message>
-        <location line="-241"/>
+        <location line="-215"/>
         <source>Check again</source>
         <translation>다시 확인</translation>
     </message>
@@ -8306,27 +8206,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>워크플로 기록…</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>PIPELANG EDITOR</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Configure PipeLang server…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Stop PipeLang server</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>Mark all as read</source>
         <translation>모두 읽음으로 표시</translation>
     </message>
     <message>
-        <location line="+131"/>
+        <location line="+119"/>
         <source>Notifications</source>
         <translation>알림</translation>
     </message>
@@ -8409,7 +8294,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>PackageDisplayWidget</name>
     <message>
-        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+119"/>
+        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+125"/>
         <source>Display options exceed 16 KiB, depth 8, 128 values, key 64 or string 4096 limits.</source>
         <translation>디스플레이 옵션이 16 KiB, 깊이 8, 값 128개, 키 64자 또는 문자열 4096자 한도를 초과합니다.</translation>
     </message>
@@ -8442,31 +8327,31 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>PackageManagerDialog</name>
     <message>
-        <location filename="../src/packages/presentation/PackageManagerDialog.cpp" line="+30"/>
-        <location line="+400"/>
+        <location filename="../src/packages/presentation/PackageManagerDialog.cpp" line="+29"/>
+        <location line="+350"/>
         <source>Name</source>
         <translation>이름</translation>
     </message>
     <message>
-        <location line="-400"/>
-        <location line="+402"/>
+        <location line="-350"/>
+        <location line="+352"/>
         <source>Version</source>
         <translation>버전</translation>
     </message>
     <message>
-        <location line="-402"/>
-        <location line="+403"/>
+        <location line="-352"/>
+        <location line="+353"/>
         <source>Type</source>
         <translation>유형</translation>
     </message>
     <message>
-        <location line="-403"/>
-        <location line="+408"/>
+        <location line="-353"/>
+        <location line="+358"/>
         <source>Source</source>
         <translation>소스</translation>
     </message>
     <message>
-        <location line="-408"/>
+        <location line="-358"/>
         <source>Size</source>
         <translation>크기</translation>
     </message>
@@ -8497,23 +8382,22 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     </message>
     <message>
         <location line="+2"/>
-        <location line="+85"/>
+        <location line="+79"/>
         <source>Core</source>
         <translation>코어</translation>
     </message>
     <message>
-        <location line="-46"/>
+        <location line="-43"/>
         <source>Compressed package archive size. Does not include extracted files, caches or separately installed dependencies.</source>
         <translation>압축된 패키지 아카이브 크기입니다. 추출된 파일, 캐시 또는 별도로 설치된 종속성은 포함하지 않습니다.</translation>
     </message>
     <message>
         <location line="+12"/>
-        <location line="+49"/>
         <source>Packages</source>
         <translation>패키지</translation>
     </message>
     <message>
-        <location line="-42"/>
+        <location line="+8"/>
         <source>Install packages from Marketplace. Manage your packages in Installed.</source>
         <translation>마켓플레이스에서 패키지를 설치하세요. 설치됨에서 패키지를 관리하세요.</translation>
     </message>
@@ -8523,22 +8407,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>원격</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Package remote</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+5"/>
+        <location line="+4"/>
         <source>Refresh</source>
         <translation>새로 고침</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Search packages</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
         <source>Search packages…</source>
         <translation>패키지 검색…</translation>
     </message>
@@ -8568,47 +8442,31 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>통합</translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>Package panes</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <location line="+226"/>
-        <location line="+6"/>
-        <location line="+18"/>
-        <location line="+45"/>
+        <location line="+10"/>
+        <location line="+190"/>
+        <location line="+5"/>
+        <location line="+59"/>
         <source>Installed</source>
         <translation>설치됨</translation>
     </message>
     <message>
-        <location line="-294"/>
+        <location line="-253"/>
         <source>Marketplace</source>
         <translation>마켓플레이스</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Selected package details</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Details</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+17"/>
+        <location line="+20"/>
         <source>Cancel operation</source>
         <translation>작업 취소</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+269"/>
+        <location line="+231"/>
         <source>Install</source>
         <translation>설치</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-230"/>
         <source>Uninstall</source>
         <translation>제거</translation>
     </message>
@@ -8638,7 +8496,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>%2용 패키지 %1개</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+28"/>
         <source>Install remote-access provider</source>
         <translation>원격 액세스 공급자 설치</translation>
     </message>
@@ -8668,13 +8526,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>%1 제거 중…</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <location line="+15"/>
+        <location line="+27"/>
         <source>Available</source>
         <translation>사용 가능</translation>
     </message>
     <message>
-        <location line="-13"/>
+        <location line="+1"/>
         <source>Installed (%1)</source>
         <translation>설치됨(%1)</translation>
     </message>
@@ -8684,7 +8541,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>마켓플레이스(%1)</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+9"/>
         <source>Download size</source>
         <translation>다운로드 크기</translation>
     </message>
@@ -8695,17 +8552,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     </message>
     <message>
         <location line="+1"/>
-        <location line="+23"/>
+        <location line="+21"/>
         <source>%1: %2</source>
         <translation>%1: %2</translation>
     </message>
     <message>
-        <location line="-21"/>
-        <source>Status: %1</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="-17"/>
         <source>Title</source>
         <translation>제목</translation>
     </message>
@@ -8952,7 +8804,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>PipeLangEditorSession</name>
     <message>
-        <location filename="../src/files/presentation/PipeLangEditorSession.cpp" line="+115"/>
+        <location filename="../src/files/presentation/PipeLangEditorSession.cpp" line="+139"/>
         <source>Browse…</source>
         <translation>찾아보기…</translation>
     </message>
@@ -8967,7 +8819,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 언어 서버에 연결</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="-19"/>
+        <source>Connect an explicitly selected installed language server for .pipe diagnostics and hover</source>
+        <translation>명시적으로 선택한 설치된 언어 서버에 연결해 .pipe 파일의 진단 및 마우스 오버 정보 표시</translation>
+    </message>
+    <message>
+        <location line="+47"/>
         <source>Node executable</source>
         <translation>Node 실행 파일</translation>
     </message>
@@ -8977,7 +8834,17 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 컴파일러 실행 파일</translation>
     </message>
     <message>
-        <location line="-9"/>
+        <location line="-43"/>
+        <source>PipeLang language server disconnected.</source>
+        <translation>PipeLang 언어 서버 연결이 끊겼습니다.</translation>
+    </message>
+    <message>
+        <location line="-7"/>
+        <source>PipeLang server…</source>
+        <translation>PipeLang 서버…</translation>
+    </message>
+    <message>
+        <location line="+41"/>
         <source>Select installed tool</source>
         <translation>설치된 도구 선택</translation>
     </message>
@@ -9001,11 +8868,16 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <source>Source root (optional)</source>
         <translation>소스 루트 디렉터리 (선택 사항)</translation>
     </message>
+    <message>
+        <location line="-47"/>
+        <source>Stop</source>
+        <translation>중지</translation>
+    </message>
 </context>
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+374"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>PipeLang JSON-RPC 메시지가 유효하지 않습니다.</translation>
     </message>
@@ -9020,7 +8892,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 프로토콜의 Content-Length 값이 유효하지 않습니다.</translation>
     </message>
     <message>
-        <location line="-233"/>
+        <location line="-224"/>
         <source>Invalid absolute installed PipeLang selection (%1).</source>
         <translation>설치된 PipeLang 도구를 선택한 절대 경로가 유효하지 않습니다 (%1).</translation>
     </message>
@@ -9030,22 +8902,22 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>Node 실행 파일: %1</translation>
     </message>
     <message>
-        <location line="+317"/>
+        <location line="+305"/>
         <source>PipeLang compiler diagnostics and hover connected.</source>
         <translation>PipeLang 컴파일러 진단 및 마우스 오버 정보를 사용할 수 있습니다.</translation>
     </message>
     <message>
-        <location line="-187"/>
+        <location line="-178"/>
         <source>PipeLang document limit exceeded (1 MiB per file, 16 MiB total, 32 files).</source>
         <translation>PipeLang 문서 한도를 초과했습니다 (파일당 1 MiB, 총 16 MiB, 최대 32개 파일).</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-208"/>
         <source>PipeLang hover timed out.</source>
         <translation>PipeLang 마우스 오버 정보 요청 시간이 초과되었습니다.</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+301"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>PipeLang 프로토콜 헤더 한도를 초과했습니다.</translation>
@@ -9056,17 +8928,17 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 프로토콜 입력 한도를 초과했습니다.</translation>
     </message>
     <message>
-        <location line="-132"/>
+        <location line="-126"/>
         <source>PipeLang protocol output limit exceeded.</source>
         <translation>PipeLang 프로토콜 출력 한도를 초과했습니다.</translation>
     </message>
     <message>
-        <location line="+163"/>
+        <location line="+157"/>
         <source>PipeLang protocol requires one Content-Length header.</source>
         <translation>PipeLang 프로토콜에는 Content-Length 헤더가 정확히 하나 필요합니다.</translation>
     </message>
     <message>
-        <location line="-157"/>
+        <location line="-151"/>
         <source>PipeLang protocol write failed.</source>
         <translation>PipeLang 프로토콜에 쓰지 못했습니다.</translation>
     </message>
@@ -9076,47 +8948,47 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 요청 ID를 모두 사용했습니다. 편집기 세션을 다시 시작하세요.</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-144"/>
         <source>PipeLang server could not start: %1</source>
         <translation>PipeLang 서버를 시작할 수 없습니다: %1</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+9"/>
         <source>PipeLang server exited (%1). Reconnect explicitly.</source>
         <translation>PipeLang 서버가 종료되었습니다 (%1). 수동으로 다시 연결하세요.</translation>
     </message>
     <message>
-        <location line="-41"/>
+        <location line="-40"/>
         <source>PipeLang server lifecycle deadline exceeded.</source>
         <translation>PipeLang 서버 수명 주기 작업의 제한 시간이 초과되었습니다.</translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+383"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>PipeLang 서버가 종료 요청을 거부했습니다.</translation>
     </message>
     <message>
-        <location line="-402"/>
+        <location line="-385"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>stdin을 닫은 후 PipeLang 서버를 강제로 종료해야 했습니다.</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+42"/>
         <source>PipeLang server stopped.</source>
         <translation>PipeLang 서버가 중지되었습니다.</translation>
     </message>
     <message>
-        <location line="+344"/>
+        <location line="+332"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>선택한 PipeLang 서버가 마우스 오버 정보에 필요한 UTF-16 규약을 지원하지 않습니다.</translation>
     </message>
     <message>
-        <location line="-276"/>
+        <location line="-269"/>
         <source>Starting selected PipeLang server…</source>
         <translation>선택한 PipeLang 서버를 시작하는 중…</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-34"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>다시 연결하기 전에 현재 PipeLang 서버를 중지하세요.</translation>
     </message>
@@ -9247,42 +9119,35 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>ProjectFilesWidget</name>
     <message>
-        <location filename="../src/files/presentation/ProjectFilesWidget.cpp" line="+73"/>
-        <location line="+188"/>
+        <location filename="../src/files/presentation/ProjectFilesWidget.cpp" line="+62"/>
+        <location line="+175"/>
         <source>Files</source>
         <translation>파일</translation>
     </message>
     <message>
-        <location line="-185"/>
+        <location line="-172"/>
         <source>Browse and edit your workspace.</source>
         <translation>작업 공간을 탐색하고 편집합니다.</translation>
     </message>
     <message>
-        <location line="+7"/>
-        <location line="+491"/>
-        <source>Editor</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-467"/>
-        <location line="+467"/>
+        <location line="+22"/>
         <source>Explorer</source>
         <translation>탐색기</translation>
     </message>
     <message>
-        <location line="-462"/>
-        <location line="+30"/>
+        <location line="+5"/>
+        <location line="+29"/>
         <source>New file</source>
         <translation>새 파일</translation>
     </message>
     <message>
-        <location line="-30"/>
-        <location line="+238"/>
+        <location line="-29"/>
+        <location line="+228"/>
         <source>Path relative to this folder</source>
         <translation>이 폴더에 대한 상대 경로</translation>
     </message>
     <message>
-        <location line="-219"/>
+        <location line="-210"/>
         <source>Graph</source>
         <translation>그래프</translation>
     </message>
@@ -9314,13 +9179,13 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>상위 폴더로 이동</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+6"/>
         <location line="+1"/>
         <source>Project root</source>
         <translation>프로젝트 루트</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+34"/>
         <source>Filter filenames…</source>
         <translation>파일 이름 필터…</translation>
     </message>
@@ -9330,19 +9195,17 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>파일 이름 필터</translation>
     </message>
     <message>
-        <location line="+44"/>
-        <location line="+3"/>
-        <location line="+317"/>
+        <location line="+43"/>
         <source>Save</source>
         <translation>저장</translation>
     </message>
     <message>
-        <location line="-318"/>
+        <location line="+2"/>
         <source>Save file (Ctrl+S)</source>
         <translation>파일 저장(Ctrl+S)</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Open as workflow</source>
         <translation>워크플로로 열기</translation>
     </message>
@@ -9357,14 +9220,14 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>파일에서 찾기 · Enter로 다음, Shift+Enter로 이전</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+13"/>
         <location line="+3"/>
-        <location line="+1081"/>
+        <location line="+946"/>
         <source>Preview Markdown</source>
         <translation>Markdown 미리 보기</translation>
     </message>
     <message>
-        <location line="-1075"/>
+        <location line="-940"/>
         <source>Find in file (Ctrl+F)</source>
         <translation>파일에서 찾기(Ctrl+F)</translation>
     </message>
@@ -9374,12 +9237,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>편집기 분할</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+9"/>
         <source>Split right</source>
         <translation>오른쪽으로 분할</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+1"/>
         <source>Split below</source>
         <translation>아래로 분할</translation>
     </message>
@@ -9439,28 +9302,28 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>파일 닫기</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="+31"/>
         <source>Everything in its place</source>
         <translation>모든 것을 제자리에</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+346"/>
+        <location line="+223"/>
         <source>Select a file to edit, or create something new.</source>
         <translation>편집할 파일을 선택하거나 새로 만드세요.</translation>
     </message>
     <message>
-        <location line="-342"/>
+        <location line="-219"/>
         <source>Create a file</source>
         <translation>파일 만들기</translation>
     </message>
     <message>
-        <location line="+60"/>
+        <location line="+52"/>
         <source>No matches for “%1”.</source>
         <translation>“%1”과 일치하는 항목이 없습니다.</translation>
     </message>
     <message>
-        <location line="+359"/>
+        <location line="+244"/>
         <source>Unsaved file</source>
         <translation>저장하지 않은 파일</translation>
     </message>
@@ -9492,22 +9355,22 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>프로젝트를 열어 파일을 탐색하고 편집하세요.</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+27"/>
         <source>Root</source>
         <translation>루트</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+39"/>
         <source>Choose a regular file inside this folder. Linked files and Git metadata are not edited here.</source>
         <translation>이 폴더 안의 일반 파일을 선택하세요. 연결된 파일과 Git 메타데이터는 여기서 편집하지 않습니다.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="+21"/>
         <source>Workflow YAML · shared with the canvas and YAML view</source>
         <translation>워크플로 YAML · 캔버스 및 YAML 보기와 공유</translation>
     </message>
     <message>
-        <location line="+51"/>
+        <location line="+52"/>
         <source>This file is binary, is not UTF-8, or exceeds the 1 MiB editor limit.</source>
         <translation>이 파일은 바이너리이거나 UTF-8이 아니거나 편집기 한도인 1 MiB를 초과합니다.</translation>
     </message>
@@ -9572,23 +9435,23 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>%1   ·   UTF-8   ·   %2                         %3행, %4열</translation>
     </message>
     <message>
-        <location line="-1268"/>
+        <location line="-1128"/>
         <source>Refresh files</source>
         <translation>파일 새로 고침</translation>
     </message>
     <message>
-        <location line="+649"/>
+        <location line="+518"/>
         <location line="+34"/>
         <source>A file operation is still running. Your open files are preserved.</source>
         <translation>파일 작업이 아직 실행 중입니다. 열려 있는 파일은 보존됩니다.</translation>
     </message>
     <message>
-        <location line="+350"/>
+        <location line="+341"/>
         <source>Invalid workspace file response.</source>
         <translation>잘못된 작업공간 파일 응답입니다.</translation>
     </message>
     <message>
-        <location line="-449"/>
+        <location line="-440"/>
         <source>Select a file to read.</source>
         <translation>읽을 파일을 선택하세요.</translation>
     </message>
@@ -9627,7 +9490,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>ProjectGitWidget</name>
     <message>
-        <location filename="../src/git/presentation/ProjectGitWidget.cpp" line="+89"/>
+        <location filename="../src/git/presentation/ProjectGitWidget.cpp" line="+82"/>
         <source>Project root</source>
         <translation>프로젝트 루트</translation>
     </message>
@@ -9662,7 +9525,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>추가됨</translation>
     </message>
     <message>
-        <location line="+32"/>
+        <location line="+17"/>
         <source>Git</source>
         <translation>Git</translation>
     </message>
@@ -9672,7 +9535,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>변경 사항을 검토하고 작업을 커밋하며 브랜치를 동기화하세요.</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+5"/>
         <source>No project</source>
         <translation>프로젝트 없음</translation>
     </message>
@@ -9707,35 +9570,25 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>저장된 프로젝트 변경 사항 새로 고침</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Git actions…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <location line="+36"/>
-        <location line="+374"/>
+        <location line="+12"/>
+        <location line="+27"/>
+        <location line="+292"/>
         <source>Changed files</source>
         <translation>변경된 파일</translation>
     </message>
     <message>
-        <location line="-410"/>
+        <location line="-319"/>
         <source>Staged files</source>
         <translation>스테이징된 파일</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+263"/>
+        <location line="+239"/>
         <source>Conflicts</source>
         <translation>충돌</translation>
     </message>
     <message>
-        <location line="-244"/>
-        <source>Git section</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+30"/>
+        <location line="-199"/>
         <source>Folders</source>
         <translation>폴더</translation>
     </message>
@@ -9771,30 +9624,30 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     </message>
     <message>
         <location line="+4"/>
-        <location line="+754"/>
+        <location line="+655"/>
         <source>Unstage all</source>
         <translation>모두 스테이징 해제</translation>
     </message>
     <message>
-        <location line="-754"/>
-        <location line="+753"/>
+        <location line="-655"/>
+        <location line="+654"/>
         <source>Stage all</source>
         <translation>모두 스테이징</translation>
     </message>
     <message>
-        <location line="-697"/>
-        <location line="+674"/>
+        <location line="-605"/>
+        <location line="+582"/>
         <source>Stage changes to include them in your commit.</source>
         <translation>커밋에 포함할 변경 사항을 스테이징하세요.</translation>
     </message>
     <message>
-        <location line="-674"/>
-        <location line="+676"/>
+        <location line="-582"/>
+        <location line="+584"/>
         <source>No unstaged changes.</source>
         <translation>스테이징되지 않은 변경 사항이 없습니다.</translation>
     </message>
     <message>
-        <location line="-646"/>
+        <location line="-560"/>
         <source>Commit changes</source>
         <translation>변경 사항 커밋</translation>
     </message>
@@ -9819,26 +9672,21 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>스테이징된 변경 사항만 커밋합니다. 스테이징되지 않은 편집 내용은 작업 트리에 남습니다.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Files</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <location line="+218"/>
-        <location line="+276"/>
+        <location line="+12"/>
+        <location line="+149"/>
+        <location line="+268"/>
         <location line="+4"/>
         <source>Select a file to review</source>
         <translation>검토할 파일 선택</translation>
     </message>
     <message>
-        <location line="-486"/>
-        <location line="+557"/>
+        <location line="-410"/>
+        <location line="+481"/>
         <source>Unstaged changes</source>
         <translation>스테이징되지 않은 변경 사항</translation>
     </message>
     <message>
-        <location line="-554"/>
+        <location line="-478"/>
         <source>Stage</source>
         <translation>스테이징</translation>
     </message>
@@ -9863,26 +9711,21 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>%1의 스테이징되지 않은 저장된 변경 사항을 버릴까요? 되돌릴 수 없습니다.</translation>
     </message>
     <message>
-        <location line="+22"/>
-        <location line="+167"/>
-        <location line="+178"/>
+        <location line="+21"/>
+        <location line="+100"/>
+        <location line="+171"/>
         <source>Your changes, in focus</source>
         <translation>변경 사항에 집중</translation>
     </message>
     <message>
-        <location line="-340"/>
-        <location line="+163"/>
-        <location line="+178"/>
+        <location line="-266"/>
+        <location line="+96"/>
+        <location line="+171"/>
         <source>Refresh the repository, then select a file to review its changes.</source>
         <translation>저장소를 새로 고침한 후 파일을 선택하여 변경 사항을 검토하세요.</translation>
     </message>
     <message>
-        <location line="-332"/>
-        <source>Review</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+3"/>
+        <location line="-255"/>
         <source>Changes</source>
         <translation>변경 사항</translation>
     </message>
@@ -9897,12 +9740,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>브랜치 &amp;&amp; 스태시</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+25"/>
         <source>Cancel operation</source>
         <translation>작업 취소</translation>
     </message>
     <message>
-        <location line="+124"/>
+        <location line="+61"/>
         <source>Refresh to review this project&apos;s changes.</source>
         <translation>이 프로젝트의 변경 사항을 검토하려면 새로 고침하세요.</translation>
     </message>
@@ -9922,7 +9765,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>%1…</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+27"/>
         <source>Reviewing saved changes in %1</source>
         <translation>%1의 저장된 변경 사항 검토 중</translation>
     </message>
@@ -9999,7 +9842,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>스테이징된 변경 사항</translation>
     </message>
     <message>
-        <location line="+44"/>
+        <location line="+35"/>
         <source>No files match your filter.</source>
         <translation>필터와 일치하는 파일이 없습니다.</translation>
     </message>
@@ -10014,7 +9857,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>표시된 항목 스테이징 해제</translation>
     </message>
     <message>
-        <location line="-280"/>
+        <location line="-263"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>선택한 Git 루트에는 이 작업을 수행할 권한이 없습니다.</translation>
     </message>
@@ -10256,7 +10099,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>자동 터미널 설정이 올바르지 않은 호스트 환경을 수신했습니다.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-817"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1195"/>
         <source>Running</source>
         <translation>실행 중</translation>
     </message>
@@ -10291,86 +10134,6 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>절대 경로가 있는 로컬 프로젝트 폴더를 선택하세요.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
-        <source>GitHub pull request</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>GitHub repository</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>Pull request number</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Open pull request</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign in and open</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>Open GitHub to enter the code</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Open external link</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Open %1 in your default browser?</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+37"/>
-        <source>This workspace has no recognized GitHub remote.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>The review viewer is unavailable.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+18"/>
-        <source>Enter %1 on GitHub to authorize this review.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+19"/>
-        <source>Starting GitHub sign-in…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Loading pull request…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Could not load the pull request.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>The review viewer failed to load.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+18"/>
-        <source>Opening review…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+158"/>
         <source>Apply permissions to machines</source>
         <translation type="unfinished"></translation>
@@ -10399,7 +10162,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>Qualification</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="-132"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="-148"/>
         <source>Dockpipe test — %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10462,7 +10225,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>Dockpipe가 불완전한 보안 상태를 반환했습니다.</translation>
     </message>
     <message>
-        <location line="+12"/>
+        <location line="+8"/>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Start or update the local broker service, then check again.</source>
         <translation>로컬 브로커 서비스를 시작하거나 업데이트한 후 다시 확인하세요.</translation>
     </message>
@@ -10470,11 +10238,6 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+11"/>
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>필요한 네이티브 잠금 기능을 사용할 수 없어 잠금 해제가 거부됩니다.</translation>
-    </message>
-    <message>
-        <location line="-15"/>
-        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
-        <translation>페어링된 컴퓨터는 계속 작업을 받을 수 있습니다. 연결을 관리하는 컴퓨터에서 원격 액세스를 관리하세요.</translation>
     </message>
 </context>
 <context>
@@ -10651,12 +10414,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     </message>
     <message>
         <location line="+4"/>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Automatic</source>
         <translation>자동</translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="-12"/>
         <source>Hardware only</source>
         <translation>하드웨어만</translation>
     </message>
@@ -10671,7 +10434,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>비디오 디코딩</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Codec</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10701,17 +10464,27 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>데스크톱 선택, 화질, 프레임 속도는 다음 연결부터 적용됩니다. 해상도는 최대값이고 비트 전송률은 목표값입니다.</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+39"/>
+        <source>Install</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Install %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-3"/>
         <source>Optional codec</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Show codec tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Show tips for %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10741,7 +10514,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>선택한 컴퓨터의 비디오에는 코서가 포함되지 않습니다.</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-220"/>
         <source>Current desktop</source>
         <translation>현재 데스크톱</translation>
     </message>
@@ -10756,7 +10529,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>데스크톱</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+81"/>
         <source>Virtual desktop uses the selected resolution. Changes apply on the next connection.</source>
         <translation>가상 데스크톱은 선택한 해상도를 사용합니다. 변경 사항은 다음 연결부터 적용됩니다.</translation>
     </message>
@@ -10800,13 +10573,13 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     <name>RemoteDesktopWidget</name>
     <message>
         <location filename="../src/remote/presentation/RemoteDesktopWidget.cpp" line="+190"/>
-        <location line="+355"/>
-        <location line="+446"/>
+        <location line="+359"/>
+        <location line="+444"/>
         <source>Remote Desktop</source>
         <translation>원격 데스크톱</translation>
     </message>
     <message>
-        <location line="-786"/>
+        <location line="-788"/>
         <source>View or control an existing desktop through its authorized native provider.</source>
         <translation>인증된 네이티브 공급자를 통해 기존 데스크톱을 보거나 제어합니다.</translation>
     </message>
@@ -10837,12 +10610,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     </message>
     <message>
         <location line="+2"/>
-        <location line="+646"/>
+        <location line="+650"/>
         <source>Disconnect</source>
         <translation>연결 해제</translation>
     </message>
     <message>
-        <location line="-644"/>
+        <location line="-648"/>
         <source>Refresh</source>
         <translation>새로 고침</translation>
     </message>
@@ -10899,7 +10672,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+7"/>
+        <source>Codec settings are unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Some settings will apply on the next connection.</source>
         <translation>일부 설정은 다음 연결부터 적용됩니다.</translation>
     </message>
@@ -10984,7 +10762,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>데스크톱 검색에 실패했습니다. 원격 액세스를 확인하고 새로 고치세요.</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+39"/>
         <source>The operator CLI does not provide a valid remote state directory. Update the CLI and refresh.</source>
         <translation>운영자 CLI에서 유효한 원격 상태 디렉터리를 제공하지 않습니다. CLI를 업데이트한 후 새로 고치세요.</translation>
     </message>
@@ -11030,12 +10808,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>선택한 데스크톱을 여는 중…</translation>
     </message>
     <message>
-        <location line="-704"/>
+        <location line="-706"/>
         <source>Disconnected locally. The native provider reports any unconfirmed remote cleanup.</source>
         <translation>로컬 연결을 해제했습니다. 확인되지 않은 원격 정리가 있으면 네이티브 공급자가 알립니다.</translation>
     </message>
     <message>
-        <location line="+723"/>
+        <location line="+725"/>
         <source>Closing the selected desktop…</source>
         <translation>선택한 데스크톱을 닫는 중…</translation>
     </message>
@@ -11374,12 +11152,17 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+169"/>
+        <location line="+172"/>
         <source>Lock Dockpipe after 15 minutes of inactivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
+        <source>Lock and unlock Dockpipe once to verify operating-system authentication for this session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Also lock remote access for the CLI</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11394,7 +11177,13 @@ Operation: %6</source>
         <translation>원격 액세스 보안 확인 중…</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="+12"/>
+        <location line="+362"/>
+        <source>Unlock with Windows Hello…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-360"/>
         <location line="+362"/>
         <source>Unlock remote access…</source>
         <translation>원격 액세스 잠금 해제…</translation>
@@ -11454,7 +11243,22 @@ Operation: %6</source>
         <translation>보안 정책 저장</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+5"/>
+        <source>Technical details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
         <source>Could not prepare scoped access.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11480,7 +11284,42 @@ of inactivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+138"/>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+31"/>
+        <source>Remote access status is unavailable. You can still try to lock or unlock remote access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Registration details…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in with Windows Hello…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+28"/>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-236"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe가 원격 액세스 보안 상태를 읽지 못했습니다.</translation>
     </message>
@@ -11540,7 +11379,12 @@ of inactivity</source>
         <translation> 현재 인증은 %1에 만료됩니다.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+5"/>
+        <source>Lock after unlock</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Idle lock</source>
         <translation>유휴 잠금</translation>
     </message>
@@ -11550,12 +11394,7 @@ of inactivity</source>
         <translation>%1초 후</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Remote access locks %1 seconds after you unlock it.</source>
-        <translation>원격 액세스는 잠금을 해제한 후 %1초가 지나면 다시 잠깁니다.</translation>
-    </message>
-    <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Authentication required after %1 seconds.</source>
         <translation>%1초 후 인증이 필요합니다.</translation>
     </message>
@@ -11580,62 +11419,6 @@ of inactivity</source>
         <location line="-2"/>
         <source>Sleep lock</source>
         <translation>절전 잠금</translation>
-    </message>
-    <message>
-        <location line="+23"/>
-        <source>Remote access status is unavailable. You can still try to lock or unlock remote access.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+53"/>
-        <source>Registration details…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign in with Windows Hello…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign in…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign out</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-93"/>
-        <source>Lock after unlock</source>
-        <translation>잠금 해제 후 잠그기</translation>
-    </message>
-    <message>
-        <location line="-273"/>
-        <location line="+362"/>
-        <source>Unlock with Windows Hello…</source>
-        <translation>Windows Hello로 잠금 해제…</translation>
-    </message>
-    <message>
-        <location line="+32"/>
-        <source>Dockpipe could not update the remote access policy.</source>
-        <translation>Dockpipe가 원격 액세스 정책을 업데이트하지 못했습니다.</translation>
-    </message>
-    <message>
-        <location line="-310"/>
-        <source>Remote access could not be locked. Check the details before trying again.</source>
-        <translation>원격 액세스를 잠글 수 없습니다. 다시 시도하기 전에 세부 정보를 확인하세요.</translation>
-    </message>
-    <message>
-        <location line="-11"/>
-        <source>Remote access could not be unlocked. Check the details before trying again.</source>
-        <translation>원격 액세스 잠금을 해제할 수 없습니다. 다시 시도하기 전에 세부 정보를 확인하세요.</translation>
-    </message>
-    <message>
-        <location line="-25"/>
-        <source>Technical details</source>
-        <translation>기술 세부 정보</translation>
     </message>
 </context>
 <context>
@@ -11897,12 +11680,12 @@ of inactivity</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1939"/>
+        <location line="+1940"/>
         <source>Select a machine to view its settings.</source>
         <translation>설정을 보려면 머신을 선택하세요.</translation>
     </message>
     <message>
-        <location line="-1935"/>
+        <location line="-1936"/>
         <source>Configure this computer…</source>
         <translation>이 컴퓨터 구성…</translation>
     </message>
@@ -12024,12 +11807,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1072"/>
+        <location line="+1073"/>
         <source>Review request</source>
         <translation>요청 검토</translation>
     </message>
     <message>
-        <location line="-1068"/>
+        <location line="-1069"/>
         <source>Check again</source>
         <translation>다시 확인</translation>
     </message>
@@ -12066,12 +11849,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     <message>
         <location line="+5"/>
         <location line="+787"/>
-        <location line="+420"/>
+        <location line="+421"/>
         <source>Approve with security key</source>
         <translation>보안 키로 승인</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1207"/>
         <source>Deny request</source>
         <translation>요청 거부</translation>
     </message>
@@ -12086,12 +11869,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>연결 지침으로 돌아가기</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Finish on the other computer. Dockpipe starts its worker after approval so it can receive workflows.</source>
-        <translation>다른 컴퓨터에서 완료하세요. 승인 후 Dockpipe가 워커를 시작하여 워크플로를 수신할 수 있게 합니다.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+13"/>
         <location line="+137"/>
         <source>Done</source>
         <translation>완료</translation>
@@ -12158,12 +11936,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>페어링 요청</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+19"/>
         <source>Waiting for approval. Compare the code below on the managing computer.</source>
         <translation>승인을 기다리는 중입니다. 관리 컴퓨터에서 아래 코드를 비교하세요.</translation>
     </message>
@@ -12245,12 +12018,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1068"/>
+        <location line="+1069"/>
         <source>Install provider…</source>
         <translation>공급자 설치…</translation>
     </message>
     <message>
-        <location line="-1056"/>
+        <location line="-1057"/>
         <source>Check connection</source>
         <translation>연결 확인</translation>
     </message>
@@ -12425,7 +12198,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation> 및 </translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Couldn&apos;t check requests. Use Check for requests to retry.</source>
         <translation>요청을 확인하지 못했습니다. 요청 확인을 사용하여 다시 시도하세요.</translation>
     </message>
@@ -12634,7 +12407,7 @@ This machine is no longer in the available inventory.</source>
 이 머신은 더 이상 사용 가능한 목록에 없습니다.</translation>
     </message>
     <message>
-        <location line="-1645"/>
+        <location line="-1646"/>
         <source>Enter a valid remote address starting with https://.</source>
         <translation>https://로 시작하는 유효한 원격 주소를 입력하세요.</translation>
     </message>
@@ -12666,7 +12439,17 @@ This machine is no longer in the available inventory.</source>
         <translation>접근할 수 있는 보안 키를 찾지 못했습니다. 등록한 키를 연결한 후 다시 시도하세요. 이미 연결되어 있다면 장치 접근 권한을 확인하세요.</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+33"/>
+        <source>Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
+        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Already paired? Manage access</source>
         <translation>이미 파이어? 액세스 관리</translation>
     </message>
@@ -12807,7 +12590,12 @@ This machine is no longer in the available inventory.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+8"/>
+        <source>Advanced</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Create a network on this computer or manage its pairing keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -12902,7 +12690,7 @@ This machine is no longer in the available inventory.</source>
         <translation>브로커 등록은 활성화됩니다.</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+167"/>
         <source>This request is no longer pending.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13224,11 +13012,6 @@ This machine is no longer in the available inventory.</source>
 Configured address: %2</source>
         <translation type="unfinished"></translation>
     </message>
-    <message>
-        <location line="-1384"/>
-        <source>Advanced</source>
-        <translation>고급</translation>
-    </message>
 </context>
 <context>
     <name>ResourceCanvas</name>
@@ -13264,7 +13047,7 @@ Configured address: %2</source>
         <translation>세부 정보 닫기</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+159"/>
         <source> Graph limited to 1,024 objects and 4,096 links; the full inventory remains in Details &amp; actions.</source>
         <translation> 그래프는 개체 1,024개 및 링크 4,096개로 제한됩니다. 전체 목록은 세부 정보 및 작업에 유지됩니다.</translation>
     </message>
@@ -13821,7 +13604,7 @@ Configured address: %2</source>
         <translation>프로세스 검사기</translation>
     </message>
     <message>
-        <location line="+38"/>
+        <location line="+37"/>
         <source>CPU usage</source>
         <translation>CPU 사용량</translation>
     </message>
@@ -13926,7 +13709,7 @@ Configured address: %2</source>
 <context>
     <name>SystemResourceOverview</name>
     <message>
-        <location filename="../src/observability/presentation/SystemResourceOverview.cpp" line="+42"/>
+        <location filename="../src/observability/presentation/SystemResourceOverview.cpp" line="+41"/>
         <source>CPU</source>
         <translation>CPU</translation>
     </message>
@@ -15024,13 +14807,13 @@ $ 다음 명령을 입력할 준비가 되었습니다</translation>
 <context>
     <name>WorkflowEditorWidget</name>
     <message>
-        <location filename="../src/workflows/presentation/WorkflowEditorWidget.cpp" line="+70"/>
-        <location line="+942"/>
+        <location filename="../src/workflows/presentation/WorkflowEditorWidget.cpp" line="+69"/>
+        <location line="+940"/>
         <source>Workflow studio</source>
         <translation>워크플로 스튜디오</translation>
     </message>
     <message>
-        <location line="-930"/>
+        <location line="-927"/>
         <source>Canvas</source>
         <translation>캔버스</translation>
     </message>
@@ -15041,15 +14824,12 @@ $ 다음 명령을 입력할 준비가 되었습니다</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+38"/>
-        <location line="+3"/>
-        <location line="+1197"/>
+        <location line="+36"/>
         <source>Files</source>
         <translation>파일</translation>
     </message>
     <message>
-        <location line="-1212"/>
-        <location line="+2"/>
+        <location line="-10"/>
         <source>Workspace</source>
         <translation>작업 공간</translation>
     </message>
@@ -15064,7 +14844,7 @@ $ 다음 명령을 입력할 준비가 되었습니다</translation>
         <translation>워크플로 열기(Ctrl+P / ⌘P)</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="+10"/>
         <location line="+346"/>
         <location line="+106"/>
         <source>Untitled</source>
@@ -15366,32 +15146,7 @@ If this Dockpipe does not support the editor, update the CLI and GUI together.</
         <translation>워크플로를 읽을 수 없거나 편집기 한도인 1 MiB를 초과합니다.</translation>
     </message>
     <message>
-        <location line="+172"/>
-        <source>View</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+29"/>
-        <source>Run output</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Runs and logs</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Output</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Runs &amp;&amp; logs</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-737"/>
+        <location line="-533"/>
         <location line="+287"/>
         <source>Workflow exceeds the 1 MiB editor limit.</source>
         <translation>워크플로가 편집기 한도인 1 MiB를 초과합니다.</translation>
@@ -16057,7 +15812,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+68"/>
         <source>Editor</source>
         <translation>편집기</translation>
     </message>
@@ -16102,12 +15857,12 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <translation>루트</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Options</source>
         <translation>옵션</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
         <source>Animate drone navigation</source>
         <translation>드론 탐색 애니메이션</translation>
     </message>
@@ -16138,12 +15893,12 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     </message>
     <message>
         <location line="+26"/>
-        <location line="+266"/>
+        <location line="+265"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>노드를 드래그하여 배치 · 가운데 버튼/Shift 드래그로 회전 · 배경 드래그로 이동 · 스크롤로 확대/축소</translation>
     </message>
     <message>
-        <location line="-257"/>
+        <location line="-256"/>
         <source>GPU</source>
         <translation>GPU</translation>
     </message>
@@ -16164,24 +15919,24 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+721"/>
+        <location line="+720"/>
         <location line="+18"/>
         <source>Expand</source>
         <translation>확장</translation>
     </message>
     <message>
-        <location line="-729"/>
-        <location line="+736"/>
+        <location line="-728"/>
+        <location line="+735"/>
         <source>Load more</source>
         <translation>더 불러오기</translation>
     </message>
     <message>
-        <location line="-732"/>
+        <location line="-731"/>
         <source>Open file</source>
         <translation>파일 열기</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+3"/>
         <source>Focus</source>
         <translation>포커스</translation>
     </message>

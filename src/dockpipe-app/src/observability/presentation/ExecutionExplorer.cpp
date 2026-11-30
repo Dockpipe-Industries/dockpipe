@@ -1,5 +1,4 @@
 #include "ExecutionExplorer.h"
-#include "ResponsiveWidth.h"
 #include "MonitoringMachineSelector.h"
 #include "SystemResourceOverview.h"
 #include "SystemProcessInspector.h"
@@ -24,9 +23,7 @@
 #include <QResizeEvent>
 #include <QSignalBlocker>
 #include <QScrollArea>
-#include <QScroller>
 #include <QComboBox>
-#include <QGridLayout>
 #include <QDateTime>
 #include <QHeaderView>
 #include <QJsonDocument>
@@ -40,12 +37,36 @@
 #include <QVBoxLayout>
 #include <QSet>
 
+namespace {
+
+void arrangeRunChrome(QWidget *explorer, QWidget *runListPage, bool listMode)
+{
+    auto *chrome = explorer->findChild<QWidget *>(QStringLiteral("executionPageChrome"));
+    auto *listContent = static_cast<QScrollArea *>(runListPage)->widget();
+    const bool needsScroll = listMode && explorer->height() < chrome->sizeHint().height() + 240;
+    auto *destination = needsScroll ? listContent : explorer;
+    if (chrome->parentWidget() == destination)
+        return;
+
+    auto *layout = static_cast<QVBoxLayout *>(destination->layout());
+    layout->insertWidget(needsScroll ? 0 : 1, chrome);
+    chrome->show();
+}
+
+}
+
 ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget(parent), m_command(this)
 {
     setObjectName("executionExplorerPage");
     setAttribute(Qt::WA_StyledBackground, true);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    auto *chrome = new QWidget(this);
+    chrome->setObjectName(QStringLiteral("executionPageChrome"));
+    auto *chromeLayout = new QVBoxLayout(chrome);
+    chromeLayout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(chrome);
+
     auto *heading = new QVBoxLayout;
     heading->setContentsMargins(0, 0, 0, 0);
     heading->setSpacing(4);
@@ -57,20 +78,14 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     m_pageDescription->setWordWrap(true);
     heading->addWidget(m_pageDescription);
     auto *header = new QHBoxLayout;
-    m_headerLayout = header;
     header->setContentsMargins(24, 16, 24, 8);
     header->addLayout(heading, 1);
     auto *monitoringActions = new QHBoxLayout;
     monitoringActions->setSpacing(8);
     header->addLayout(monitoringActions);
-    auto *headerHost = new QWidget;
-    headerHost->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    headerHost->setLayout(header);
-    layout->addWidget(headerHost);
+    chromeLayout->addLayout(header);
     m_workflowControls = new QWidget;
-    m_workflowControls->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto *toolbar = new QHBoxLayout(m_workflowControls);
-    m_workflowToolbar = toolbar;
     toolbar->setContentsMargins(24, 12, 24, 4);
     m_mode = new QComboBox(this);
     m_mode->setObjectName("executionMode");
@@ -78,18 +93,15 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     m_mode->hide();
     m_machineBar = new QWidget;
     m_machineBar->setObjectName("systemMachineBar");
-    m_machineBar->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    auto *machineLayout = new QGridLayout(m_machineBar);
-    m_machineLayout = machineLayout;
+    auto *machineLayout = new QHBoxLayout(m_machineBar);
     machineLayout->setContentsMargins(24, 12, 24, 4);
-    machineLayout->addWidget(new QLabel(tr("Machine")), 0, 0);
+    machineLayout->addWidget(new QLabel(tr("Machine")));
     m_machine = new MonitoringMachineSelector;
-    machineLayout->addWidget(m_machine, 0, 1);
-    machineLayout->setColumnStretch(2, 1);
+    machineLayout->addWidget(m_machine);
+    machineLayout->addStretch();
     m_monitoringCadence = new QLabel(tr("Automatic updates · every 4 seconds"));
     m_monitoringCadence->setObjectName("systemMonitoringCadence");
-    m_monitoringCadence->setWordWrap(true);
-    machineLayout->addWidget(m_monitoringCadence, 0, 3);
+    machineLayout->addWidget(m_monitoringCadence);
     layout->insertWidget(0, m_machineBar);
     m_global = new QCheckBox(tr("Standalone runs"), this);
     m_global->setObjectName("executionStandalone");
@@ -114,7 +126,6 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     m_resources->setChecked(true);
     m_resources->hide();
     auto *options = new QPushButton(tr("Options"));
-    m_options = options;
     options->setObjectName("workflowRunOptions");
     options->setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     options->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Settings));
@@ -163,7 +174,7 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     toolbar->addWidget(viewSwitcher);
     connect(m_canvasViewButton, &QPushButton::clicked, this, [this]() { setListView(false); });
     connect(m_listViewButton, &QPushButton::clicked, this, [this]() { setListView(true); });
-    layout->addWidget(m_workflowControls);
+    chromeLayout->addWidget(m_workflowControls);
     m_overview = new SystemResourceOverview;
     m_overview->hide();
     connect(m_machine, qOverload<int>(&QComboBox::currentIndexChanged), this, &ExecutionExplorer::changeMachine);
@@ -182,7 +193,6 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
         tr("Follow each workflow through its tasks and processes."), m_canvasInspectorHost, this, true);
     m_canvas->setObjectName("executionCanvas");
     m_canvas->setDetailsLabel(tr("Execution details & lifecycle"));
-    m_canvas->setResponsiveControls(true);
 
     m_views = new QStackedWidget;
     m_views->addWidget(m_canvas);
@@ -191,11 +201,9 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     runListContents->setObjectName("workflowRunListContents");
     runListContents->setAttribute(Qt::WA_StyledBackground, true);
     auto *runListScroll = new QScrollArea;
-    runListScroll->setObjectName("workflowRunScroll");
     runListScroll->setFrameShape(QFrame::NoFrame);
     runListScroll->setWidgetResizable(true);
     runListScroll->setWidget(runListContents);
-    QScroller::grabGesture(runListScroll->viewport(), QScroller::TouchGesture);
     m_runListPage = runListScroll;
     auto *runListLayout = new QVBoxLayout(runListContents);
     runListLayout->setContentsMargins(24, 12, 24, 16);
@@ -219,7 +227,6 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     runHeader->addWidget(m_runResults);
     runTableLayout->addLayout(runHeader);
     auto *runToolbar = new QHBoxLayout;
-    m_runToolbar = runToolbar;
     runToolbar->setSpacing(12);
     m_runSearchHost = new QWidget;
     auto *runSearchLayout = new QHBoxLayout(m_runSearchHost);
@@ -364,9 +371,7 @@ void ExecutionExplorer::setListView(bool list)
 QWidget *ExecutionExplorer::buildRunSummary()
 {
     auto *summary = new QWidget;
-    summary->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    auto *layout = new QGridLayout(summary);
-    m_summaryLayout = layout;
+    auto *layout = new QHBoxLayout(summary);
     layout->setContentsMargins(24, 12, 24, 8);
     layout->setSpacing(12);
     for (int index = 0; index < 4; ++index) {
@@ -378,7 +383,6 @@ QWidget *ExecutionExplorer::buildRunSummary()
         cardLayout->setSpacing(4);
         m_runSummaryTitles[index] = new QLabel;
         m_runSummaryTitles[index]->setObjectName("workflowSummaryTitle");
-        m_runSummaryTitles[index]->setWordWrap(true);
         m_runSummaryValues[index] = new QLabel;
         m_runSummaryValues[index]->setObjectName("workflowSummaryValue" + QString::number(index));
         m_runSummaryValues[index]->setProperty("workflowSummaryValue", true);
@@ -388,8 +392,7 @@ QWidget *ExecutionExplorer::buildRunSummary()
         cardLayout->addWidget(m_runSummaryTitles[index]);
         cardLayout->addWidget(m_runSummaryValues[index]);
         cardLayout->addWidget(m_runSummaryCaptions[index]);
-        layout->addWidget(card, 0, index);
-        layout->setColumnStretch(index, 1);
+        layout->addWidget(card, 1);
     }
     return summary;
 }
@@ -440,6 +443,7 @@ void ExecutionExplorer::updateRunSummary()
 
 void ExecutionExplorer::updateRunLayout()
 {
+    arrangeRunChrome(this, m_runListPage, true);
     const Qt::Orientation orientation = width() < 1180 ? Qt::Vertical : Qt::Horizontal;
     const bool changed = m_runListSplitter->orientation() != orientation;
     if (changed)
@@ -491,7 +495,6 @@ QWidget *ExecutionExplorer::buildSystemPage()
     auto *toolbar = new QHBoxLayout;
     toolbar->setSpacing(12);
     toolbar->addWidget(m_systemSearchHost, 1);
-    m_systemToolbar = toolbar;
     m_processFilter = new QComboBox;
     m_processFilter->setObjectName("systemProcessFilter");
     m_processFilter->setAccessibleName(tr("Filter processes by state"));
@@ -543,7 +546,6 @@ QWidget *ExecutionExplorer::buildSystemPage()
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
     scroll->setWidget(contents);
-    QScroller::grabGesture(scroll->viewport(), QScroller::TouchGesture);
     return scroll;
 }
 
@@ -595,38 +597,11 @@ int ExecutionExplorer::visibleRecordCeiling() const
 void ExecutionExplorer::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
-    if (compact != m_compact)
-        updateCompactLayout(compact);
     if (m_mode->currentIndex() == 1) {
         updateSystemLayout();
     } else if (m_listView) {
         updateRunLayout();
     }
-}
-
-void ExecutionExplorer::updateCompactLayout(bool compact)
-{
-    m_compact = compact;
-    const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
-    for (auto *layout : {m_headerLayout, m_workflowToolbar, m_runToolbar, m_systemToolbar})
-        layout->setDirection(direction);
-    m_machineLayout->addWidget(m_monitoringCadence, compact ? 1 : 0, compact ? 0 : 3, 1, compact ? 4 : 1);
-    const int target = compact ? dockpipe::ui::touchTarget : 0;
-    for (auto *control : QList<QWidget *>{m_machine, m_search, m_runStateFilter, m_processFilter, m_refresh,
-            m_pause, m_more, m_canvasViewButton, m_listViewButton, m_options})
-        control->setMinimumHeight(target);
-    const int columns = compact ? 2 : 4;
-    for (int index = 0; index < 4; ++index) {
-        m_summaryLayout->addWidget(m_runSummaryCards[index], index / columns, index % columns);
-        m_summaryLayout->setColumnStretch(index, index < columns ? 1 : 0);
-    }
-    for (const int column : {2, 4, 5})
-        m_system->setColumnHidden(column, compact);
-    for (const int column : {1, 3, 4})
-        m_runs->setColumnHidden(column, compact);
-    m_systemInspector->setMinimumWidth(compact ? 0 : 340);
-    updatePresentation();
 }
 
 void ExecutionExplorer::updatePresentation()
@@ -660,15 +635,15 @@ void ExecutionExplorer::updatePresentation()
     m_runTableTitle->setText(m_history ? tr("Recorded tasks") : tr("Active tasks"));
     m_canvasViewButton->parentWidget()->setVisible(!system && !m_history);
     m_overview->setVisible(system);
-    m_more->setText(m_compact ? tr("Show more") : (system ? tr("Show more processes") : tr("Show more runs")));
-    m_more->setAccessibleName(system ? tr("Show more processes") : tr("Show more runs"));
+    m_more->setText(system ? tr("Show more processes") : tr("Show more runs"));
     if (!system && m_listView) {
         m_runListSplitter->addWidget(m_inspector);
-        m_inspector->setMinimumWidth(m_compact ? 0 : 360);
+        m_inspector->setMinimumWidth(360);
         updateRunLayout();
         m_inspector->show();
         m_views->setCurrentWidget(m_runListPage);
     } else {
+        arrangeRunChrome(this, m_runListPage, false);
         m_canvasInspectorHost->layout()->addWidget(m_inspector);
         m_inspector->setMinimumWidth(0);
         m_inspector->setMinimumHeight(0);
