@@ -101,6 +101,15 @@ function Invoke-SmokeMsi {
     return $process.ExitCode
 }
 
+function Assert-BootWorkerCliCapability {
+    param([string]$Path)
+
+    $remoteUsage = @(& $Path 'remote' '--help')
+    if ($LASTEXITCODE -ne 0 -or -not ($remoteUsage -cmatch '^\s+worker-service\s+--state(?:\s|$)')) {
+        throw "Installed boot-worker CLI does not advertise remote worker-service --state."
+    }
+}
+
 function Assert-WorkerSubsystem {
     param([string]$Path)
 
@@ -218,6 +227,9 @@ try {
     & $exePath '--help' | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Installed dockpipe.exe --help exited $LASTEXITCODE"
+    }
+    if ($ExpectBootWorker) {
+        Assert-BootWorkerCliCapability -Path $exePath
     }
 } catch {
     $smokeFailure = $_

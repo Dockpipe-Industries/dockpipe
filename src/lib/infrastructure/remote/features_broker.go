@@ -22,14 +22,19 @@ type featureBrokerState struct {
 const maxFeatureCancelFencesPerEnrollment = 4
 const maxFeatureCancelFences = 32
 
+// Once acknowledged, an exact cancellation stays durable. The lifetime bound
+// limits new cancellation proofs instead of evicting old replay protection.
+const maxFeatureCancellationHistory = 4096
+
 type featureBroker struct {
-	state        featureBrokerState
-	catalogs     map[string]contract.FeatureCatalog
-	admissions   map[string]operatorAdmission
-	recoveries   map[string]operatorAdmission
-	cancelOwners map[string]string
-	scopedOwners map[string]string
-	// Deadlines through this cutoff have retired acknowledged cancellations.
+	state                featureBrokerState
+	catalogs             map[string]contract.FeatureCatalog
+	admissions           map[string]operatorAdmission
+	recoveries           map[string]operatorAdmission
+	cancelOwners         map[string]string
+	scopedOwners         map[string]string
+	retiredCancellations map[string]featureReceipt
+	// Preserve cutoffs from ledgers written before exact retirement receipts.
 	cancellationReplayThrough time.Time
 }
 
@@ -38,14 +43,20 @@ func (broker *Broker) loadFeatures() error {
 		state:    featureBrokerState{Schema: contract.FeatureVersion, Operations: map[string]contract.FeatureOperation{}},
 		catalogs: map[string]contract.FeatureCatalog{}, admissions: map[string]operatorAdmission{}, recoveries: map[string]operatorAdmission{},
 		cancelOwners: map[string]string{}, scopedOwners: map[string]string{},
+		retiredCancellations: map[string]featureReceipt{},
 	}
 	path := filepath.Join(filepath.Dir(broker.path), "feature-operations.json")
 	ledger, err := readFeatureLedger(path)
 	if err != nil {
-		return err
+		// Older brokers must fail closed on ownership and replay metadata
+		// they cannot enforce. Use a compatible binary for the saved state.
+		return fmt.Errorf("load durable feature receipts: %w", err)
 	}
 	if ledger.CancellationReplayThrough != nil {
 		features.cancellationReplayThrough = *ledger.CancellationReplayThrough
+	}
+	if ledger.RetiredCancellations != nil {
+		features.retiredCancellations = ledger.RetiredCancellations
 	}
 	for id, receipt := range ledger.Records {
 		if id != receipt.ID || receipt.validate() != nil {
@@ -59,6 +70,9 @@ func (broker *Broker) loadFeatures() error {
 			features.scopedOwners[id] = receipt.ScopedOwner
 		}
 	}
+	if len(features.cancelOwners)+len(features.retiredCancellations) > maxFeatureCancellationHistory {
+		return errors.New("invalid feature cancellation history size")
+	}
 	broker.features = features
 	return nil
 }
@@ -66,18 +80,28 @@ func (broker *Broker) loadFeatures() error {
 // Only the status route can read a reclaimed, expired mutation from the last
 // durable snapshot. The caller never gets the payload or an execution lease.
 func (broker *Broker) retainedFeatureStatus(reference contract.FeatureReference) (contract.FeatureOperation, string, bool) {
-	ledger, err := readFeatureLedger(filepath.Join(filepath.Dir(broker.path), "feature-operations.json"))
-	if err != nil {
-		return contract.FeatureOperation{}, "", false
+	receipt, retired := broker.features.retiredCancellations[reference.ID]
+	if !retired {
+		ledger, err := readFeatureLedger(filepath.Join(filepath.Dir(broker.path), "feature-operations.json"))
+		if err != nil {
+			return contract.FeatureOperation{}, "", false
+		}
+		var exists bool
+		receipt, exists = ledger.Records[reference.ID]
+		if !exists || time.Now().Before(receipt.Deadline) {
+			return contract.FeatureOperation{}, "", false
+		}
 	}
-	receipt, exists := ledger.Records[reference.ID]
-	if !exists || receipt.ID != reference.ID || receipt.Target != reference.Target ||
-		receipt.validate() != nil || time.Now().Before(receipt.Deadline) {
+	if receipt.ID != reference.ID || receipt.Target != reference.Target || receipt.validate() != nil {
 		return contract.FeatureOperation{}, "", false
 	}
 	switch receipt.Status {
 	case "success", "failure", "cancelled":
-		return receipt.metadataOperation(), receipt.ScopedOwner, true
+		owner := receipt.ScopedOwner
+		if owner == "" {
+			owner = receipt.CancelFenceOwner
+		}
+		return receipt.metadataOperation(), owner, true
 	default:
 		return contract.FeatureOperation{}, "", false
 	}
@@ -105,7 +129,10 @@ func (broker *Broker) storeFeature(operation contract.FeatureOperation) error {
 	if contract.FeatureAccess(operation.Request.Action) == "read" {
 		return nil
 	}
-	ledger := featureLedger{Schema: contract.FeatureVersion, Records: map[string]featureReceipt{}}
+	ledger := featureLedger{
+		Schema: contract.FeatureVersion, Records: map[string]featureReceipt{},
+		RetiredCancellations: broker.features.retiredCancellations,
+	}
 	if !broker.features.cancellationReplayThrough.IsZero() {
 		cutoff := broker.features.cancellationReplayThrough
 		ledger.CancellationReplayThrough = &cutoff
@@ -114,20 +141,7 @@ func (broker *Broker) storeFeature(operation contract.FeatureOperation) error {
 		if contract.FeatureAccess(retained.Request.Action) == "read" {
 			continue
 		}
-		digest := retained.ResultDigest
-		if !retained.ReceiptOnly {
-			digest = featureResultDigest(retained.Result)
-		}
-		receipt := receiptFor(retained.Request, retained.Status, retained.CancelRequested, digest)
-		receipt.CancelFenceOwner = broker.features.cancelOwners[id]
-		receipt.ScopedOwner = broker.features.scopedOwners[id]
-		receipt.RecoveryRequested = retained.RecoveryRequested
-		receipt.Reconciled = retained.Reconciled
-		receipt.RecoveryChoice = retained.RecoveryChoice
-		receipt.RecoveryResource = retained.RecoveryResource
-		receipt.RecoveryError = retained.RecoveryError
-		receipt.HostRecovery = retained.HostRecovery
-		ledger.Records[id] = receipt
+		ledger.Records[id] = broker.featureReceipt(retained)
 	}
 	if err := WritePrivate(filepath.Join(filepath.Dir(broker.path), "feature-operations.json"), ledger); err != nil {
 		broker.poisoned = true
@@ -136,22 +150,39 @@ func (broker *Broker) storeFeature(operation contract.FeatureOperation) error {
 	return nil
 }
 
+func (broker *Broker) featureReceipt(operation contract.FeatureOperation) featureReceipt {
+	digest := operation.ResultDigest
+	if !operation.ReceiptOnly {
+		digest = featureResultDigest(operation.Result)
+	}
+
+	receipt := receiptFor(operation.Request, operation.Status, operation.CancelRequested, digest)
+	receipt.CancelFenceOwner = broker.features.cancelOwners[operation.Request.ID]
+	receipt.ScopedOwner = broker.features.scopedOwners[operation.Request.ID]
+	receipt.RecoveryRequested = operation.RecoveryRequested
+	receipt.Reconciled = operation.Reconciled
+	receipt.RecoveryChoice = operation.RecoveryChoice
+	receipt.RecoveryResource = operation.RecoveryResource
+	receipt.RecoveryError = operation.RecoveryError
+	receipt.HostRecovery = operation.HostRecovery
+	return receipt
+}
+
 func (broker *Broker) reclaimFeatures(now time.Time) {
 	for id, operation := range broker.features.state.Operations {
 		if now.Before(operation.Request.Deadline) || operation.Status == "running" || operation.Status == "unknown" || operation.Status == "queued" {
 			continue
 		}
-		if operation.CancelledBeforeDispatch && broker.features.cancelOwners[id] != "" &&
-			operation.Request.Deadline.After(broker.features.cancellationReplayThrough) {
-			broker.features.cancellationReplayThrough = operation.Request.Deadline
+		if operation.CancelledBeforeDispatch && broker.features.cancelOwners[id] != "" {
+			broker.features.retiredCancellations[id] = broker.featureReceipt(operation)
 		}
 		delete(broker.features.state.Operations, id)
 		delete(broker.features.admissions, id)
 		delete(broker.features.cancelOwners, id)
 		delete(broker.features.scopedOwners, id)
 	}
-	// The ledger publishes fence retirement and its cutoff together. Until that
-	// publication succeeds, a restart still loads the original durable fence.
+	// The ledger publishes the move to exact retirement receipts atomically.
+	// Until publication succeeds, a restart loads the original live proof.
 }
 
 func featureAdmissionDeadlineValid(now, deadline time.Time) bool {
@@ -172,17 +203,36 @@ func (broker *Broker) featureScopedOwner(admission operatorAdmission) (string, e
 	return Hash(strings.Join(identity, "\x00")), nil
 }
 
+func featureContainerControl(action string) bool {
+	switch action {
+	case "containers.start", "containers.stop", "containers.restart":
+		return true
+	default:
+		return false
+	}
+}
+
+func featureControlResource(request contract.FeatureRequest) (string, error) {
+	if !featureContainerControl(request.Action) {
+		return "", nil
+	}
+	var input featureContainerRequest
+	if decodeFeature(request.Payload, &input) != nil || !validMachineNonce(input.Container) {
+		return "", errors.New("invalid container recovery identity")
+	}
+	return input.Container, nil
+}
+
 func (broker *Broker) scopedMutationStatusAllowed(client string, operation contract.FeatureOperation) bool {
 	request := operation.Request
-	switch request.Action {
-	case "containers.start", "containers.stop", "containers.restart":
-		grants := broker.accessGrants(client, request.Target.Node, request.Target.Fingerprint)
-		return validMachineNonce(operation.RecoveryResource) && slices.ContainsFunc(grants, func(grant contract.AccessGrant) bool {
-			return grant.Feature == "containers.control" && grant.AllowsContainer(operation.RecoveryResource)
-		})
-	default:
+	if !featureContainerControl(request.Action) {
 		return broker.featureAllowed(client, request)
 	}
+
+	grants := broker.accessGrants(client, request.Target.Node, request.Target.Fingerprint)
+	return validMachineNonce(operation.RecoveryResource) && slices.ContainsFunc(grants, func(grant contract.AccessGrant) bool {
+		return grant.Feature == "containers.control" && grant.AllowsContainer(operation.RecoveryResource)
+	})
 }
 
 func sameFeatureIntent(metadata, request contract.FeatureRequest) bool {
@@ -191,13 +241,17 @@ func sameFeatureIntent(metadata, request contract.FeatureRequest) bool {
 }
 
 func (broker *Broker) retainedFeatureCancel(request contract.FeatureRequest, owner string) (contract.FeatureOperation, bool, error) {
-	ledger, err := readFeatureLedger(filepath.Join(filepath.Dir(broker.path), "feature-operations.json"))
-	if err != nil {
-		return contract.FeatureOperation{}, false, err
-	}
-	receipt, exists := ledger.Records[request.ID]
-	if !exists || receipt.CancelFenceOwner == "" {
-		return contract.FeatureOperation{}, false, nil
+	receipt, retired := broker.features.retiredCancellations[request.ID]
+	if !retired {
+		ledger, err := readFeatureLedger(filepath.Join(filepath.Dir(broker.path), "feature-operations.json"))
+		if err != nil {
+			return contract.FeatureOperation{}, false, err
+		}
+		var exists bool
+		receipt, exists = ledger.Records[request.ID]
+		if !exists || receipt.CancelFenceOwner == "" {
+			return contract.FeatureOperation{}, false, nil
+		}
 	}
 	if receipt.validate() != nil || !sameFeatureIntent(receipt.requestMetadata(), request) ||
 		receipt.CancelFenceOwner != owner {
@@ -238,8 +292,9 @@ func (broker *Broker) cancelFeatureIntent(raw []byte, admission operatorAdmissio
 
 	now := time.Now().UTC()
 	belowCutoff := !request.Deadline.After(broker.features.cancellationReplayThrough)
-	if !exists && (belowCutoff || !featureAdmissionDeadlineValid(now, request.Deadline)) {
-		if belowCutoff || !now.Before(request.Deadline) {
+	_, retired := broker.features.retiredCancellations[request.ID]
+	if !exists && (retired || belowCutoff || !featureAdmissionDeadlineValid(now, request.Deadline)) {
+		if retired || belowCutoff || !now.Before(request.Deadline) {
 			if retained, ok, err := broker.retainedFeatureCancel(request, owner); ok || err != nil {
 				return retained, err
 			}
@@ -253,6 +308,7 @@ func (broker *Broker) cancelFeatureIntent(raw []byte, admission operatorAdmissio
 		}
 	}
 	if ownerCount >= maxFeatureCancelFencesPerEnrollment || len(broker.features.cancelOwners) >= maxFeatureCancelFences ||
+		len(broker.features.cancelOwners)+len(broker.features.retiredCancellations) >= maxFeatureCancellationHistory ||
 		!exists && len(broker.features.state.Operations) >= contract.MaxJobs {
 		if exists {
 			// Already queued operations can still use ordinary cancellation
@@ -262,13 +318,24 @@ func (broker *Broker) cancelFeatureIntent(raw []byte, admission operatorAdmissio
 		return contract.FeatureOperation{}, errors.New("remote feature cancellation capacity reached")
 	}
 
+	resource, err := featureControlResource(request)
+	if err != nil {
+		return contract.FeatureOperation{}, err
+	}
 	cancelled := &contract.FeatureResult{Status: "cancelled"}
 	receipt := receiptFor(request, "cancelled", true, featureResultDigest(cancelled))
-	receipt.CancelFenceOwner = owner
+	receipt.CancelFenceOwner, receipt.ScopedOwner, receipt.RecoveryResource = owner, owner, resource
 	operation = receipt.metadataOperation()
+	previousOwner := broker.features.scopedOwners[request.ID]
 	broker.features.cancelOwners[request.ID] = owner
+	broker.features.scopedOwners[request.ID] = owner
 	if err := broker.storeFeature(operation); err != nil {
 		delete(broker.features.cancelOwners, request.ID)
+		if previousOwner == "" {
+			delete(broker.features.scopedOwners, request.ID)
+		} else {
+			broker.features.scopedOwners[request.ID] = previousOwner
+		}
 		return contract.FeatureOperation{}, err
 	}
 	delete(broker.features.admissions, request.ID)
@@ -393,8 +460,13 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 			return previous, nil
 		}
 		now := time.Now().UTC()
-		if path == "/v1/features-write-submit" && !request.Deadline.After(broker.features.cancellationReplayThrough) {
-			return nil, errors.New("mutation deadline is at or before the retired cancellation cutoff")
+		if path == "/v1/features-write-submit" {
+			if _, retired := broker.features.retiredCancellations[request.ID]; retired {
+				return nil, errors.New("the exact mutation was cancelled before dispatch")
+			}
+			if !request.Deadline.After(broker.features.cancellationReplayThrough) {
+				return nil, errors.New("mutation deadline is at or before the legacy cancellation cutoff")
+			}
 		}
 		if !featureAdmissionDeadlineValid(now, request.Deadline) {
 			return nil, errors.New("feature deadline must be within two minutes")
@@ -413,13 +485,11 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 				return nil, err
 			}
 		}
-		if strings.HasPrefix(request.Action, "containers.") && request.Action != "containers.terminal-recover" && contract.FeatureAccess(request.Action) == "write" {
-			var input featureContainerRequest
-			if decodeFeature(request.Payload, &input) != nil {
-				return nil, errors.New("invalid container recovery identity")
-			}
-			operation.RecoveryResource = input.Container
+		resource, err := featureControlResource(request)
+		if err != nil {
+			return nil, err
 		}
+		operation.RecoveryResource = resource
 		if admission.scopedClient != "" && path == "/v1/features-write-submit" {
 			owner, err := broker.featureScopedOwner(admission)
 			if err != nil {
@@ -456,6 +526,9 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 	}
 	operation, exists := broker.features.state.Operations[reference.ID]
 	scopedOwner := broker.features.scopedOwners[reference.ID]
+	if scopedOwner == "" {
+		scopedOwner = broker.features.cancelOwners[reference.ID]
+	}
 	if !exists && path == "/v1/features-write-status" {
 		operation, scopedOwner, exists = broker.retainedFeatureStatus(reference)
 	}
