@@ -24,7 +24,7 @@ func pinnedServerTrust(fingerprint, hostname string, checkChannel func(tls.Conne
 		ServerName: hostname,
 		// VerifyConnection authenticates the leaf against the supplied pin
 		// before using it as the sole trust anchor for X.509 verification.
-		InsecureSkipVerify: true,
+		InsecureSkipVerify: true, // #nosec G402 -- VerifyConnection requires the exact pin and validates the leaf.
 		VerifyConnection: func(state tls.ConnectionState) error {
 			if len(state.PeerCertificates) == 0 {
 				return errors.New("missing server certificate")

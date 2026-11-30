@@ -76,12 +76,31 @@ func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char
 	session, environments, enrollment, err := network.Pair(ctx, data)
 	defer clear(enrollment)
 	if saved != nil && err == nil {
-		*saved = (*C.char)(C.CBytes(enrollment))
-		*savedSize = C.int(len(enrollment))
+		if err := copyEnrollmentToBridge(enrollment, saved, savedSize); err != nil {
+			return result(nil, revokeUnsavedEnrollment(ctx, session, err))
+		}
 	}
 
 	connection.session = session
 	return result(environments, err)
+}
+
+func copyEnrollmentToBridge(data []byte, saved **C.char, size *C.int) error {
+	length := len(data)
+	if length == 0 || length > network.MaxInvitationBytes {
+		return errors.New("saved network enrollment exceeds its bounds")
+	}
+
+	*saved = (*C.char)(C.CBytes(data))
+	*size = C.int(length)
+	return nil
+}
+
+func revokeUnsavedEnrollment(ctx context.Context, session *network.Session, saveErr error) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+
+	return errors.Join(saveErr, session.SignOut(cleanup))
 }
 
 //export DockpipeMobileUnlock

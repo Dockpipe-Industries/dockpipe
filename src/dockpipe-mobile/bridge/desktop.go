@@ -9,6 +9,7 @@ import "C"
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"sync"
 	"time"
 	"unsafe"
@@ -163,10 +164,12 @@ func DockpipeMobileDesktopFrame(handle, after C.uint64_t, sequence *C.uint64_t, 
 	}
 
 	frame := mobileDesktop.handle.FrameAfter(uint64(after))
-	if frame.Sequence == 0 {
+	frameWidth, frameHeight := frame.Width, frame.Height
+	if frame.Sequence == 0 || frameWidth <= 0 || frameWidth > math.MaxInt32 ||
+		frameHeight <= 0 || frameHeight > math.MaxInt32 {
 		return nil
 	}
-	*sequence, *width, *height = C.uint64_t(frame.Sequence), C.int(frame.Width), C.int(frame.Height)
+	*sequence, *width, *height = C.uint64_t(frame.Sequence), C.int(frameWidth), C.int(frameHeight)
 	return C.CBytes(frame.Pixels)
 }
 

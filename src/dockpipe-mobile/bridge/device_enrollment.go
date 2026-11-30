@@ -51,9 +51,7 @@ func DockpipeMobileNewDevice(origin, node, key *C.char, saved **C.char, size *C.
 	}
 	defer clear(data)
 
-	*saved = (*C.char)(C.CBytes(data))
-	*size = C.int(len(data))
-	return pairingResult(nil, nil)
+	return pairingResult(nil, copyEnrollmentToBridge(data, saved, size))
 }
 
 func wipeDeviceKeys(device *network.DeviceEnrollment) {
@@ -124,8 +122,10 @@ func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.ch
 		return result(nil, err)
 	}
 
-	*saved = (*C.char)(C.CBytes(enrollment))
-	*savedSize = C.int(len(enrollment))
+	if err := copyEnrollmentToBridge(enrollment, saved, savedSize); err != nil {
+		return result(nil, revokeUnsavedEnrollment(ctx, session, err))
+	}
+
 	connection.session = session
 	return result(environments, nil)
 }

@@ -259,12 +259,13 @@ func negotiateDesktopViewer(connection io.ReadWriter, reference contract.Desktop
 }
 
 func writeDesktopEnvelope(writer io.Writer, sequence uint64, kind byte, payload []byte) error {
-	if len(payload) > desktopMaximumMedia {
+	payloadBytes := len(payload)
+	if payloadBytes > desktopMaximumMedia {
 		return errors.New("desktop record exceeds its bounds")
 	}
 
-	record := make([]byte, 4+desktopEnvelopeBytes+len(payload))
-	binary.BigEndian.PutUint32(record[:4], uint32(len(record)-4))
+	record := make([]byte, 4+desktopEnvelopeBytes+payloadBytes)
+	binary.BigEndian.PutUint32(record[:4], uint32(payloadBytes)+desktopEnvelopeBytes)
 	record[4] = kind
 	binary.BigEndian.PutUint64(record[5:13], sequence)
 	copy(record[13:], payload)
@@ -277,12 +278,16 @@ func writeDesktopEnvelope(writer io.Writer, sequence uint64, kind byte, payload 
 }
 
 func readDesktopEnvelope(reader io.Reader, sequence uint64, maximum int) (byte, []byte, error) {
+	if maximum < 0 || maximum > desktopMaximumMedia {
+		return 0, nil, errors.New("desktop record limit is invalid")
+	}
+
 	var header [4 + desktopEnvelopeBytes]byte
 	if _, err := io.ReadFull(reader, header[:4]); err != nil {
 		return 0, nil, err
 	}
 	size := binary.BigEndian.Uint32(header[:4])
-	if size < desktopEnvelopeBytes || size > uint32(maximum+desktopEnvelopeBytes) {
+	if size < desktopEnvelopeBytes || size > uint32(maximum)+desktopEnvelopeBytes {
 		return 0, nil, errors.New("desktop record exceeds its bounds")
 	}
 	if _, err := io.ReadFull(reader, header[4:]); err != nil {
