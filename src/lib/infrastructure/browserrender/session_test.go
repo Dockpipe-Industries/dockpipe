@@ -124,9 +124,19 @@ func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 	if err != nil || !result.Ready || len(result.Image) == 0 || visits.Load() != 1 {
 		t.Fatalf("authorized view was not delivered: ready=%v visits=%d err=%v", result.Ready, visits.Load(), err)
 	}
+	originalImage := result.Image
 	result, err = session.Run(ctx, Command{Kind: "view"})
 	if err != nil || !result.Ready || len(result.Image) != 0 {
 		t.Fatalf("identical image was sent again: ready=%v err=%v", result.Ready, err)
+	}
+	result, err = session.Run(ctx, Command{Kind: "capture"})
+	if err != nil || !result.Ready || !bytes.Equal(result.Image, originalImage) || visits.Load() != 1 {
+		t.Fatalf("full capture did not return the existing frame: ready=%v visits=%d err=%v",
+			result.Ready, visits.Load(), err)
+	}
+	result, err = session.Run(ctx, Command{Kind: "view"})
+	if err != nil || !result.Ready || len(result.Image) != 0 {
+		t.Fatalf("ordinary view no longer suppresses duplicate frames: ready=%v err=%v", result.Ready, err)
 	}
 	result, err = session.Run(ctx, Command{Kind: "tap", X: 2, Y: 3})
 	if err != nil || !result.Ready || result.Editor != "" {
