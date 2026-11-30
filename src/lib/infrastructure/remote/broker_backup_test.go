@@ -232,6 +232,28 @@ func TestBrokerBackupAtomicPublicationRejectsAnExistingEmptyDirectory(t *testing
 	assertBrokerBackupPermissions(t, filepath.Join(dir, "destination"), 0o700)
 }
 
+func TestBrokerBackupReportsPublishedDestinationWhenFinalSyncFails(t *testing.T) {
+	root := t.TempDir()
+	name := "restored"
+	destination := filepath.Join(root, name)
+	if err := os.Mkdir(destination, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	err = syncBrokerBackupPublication(parent, name)
+	if err == nil || !strings.Contains(err.Error(), destination) || !strings.Contains(err.Error(), "inspect the destination before retrying") {
+		t.Fatalf("final sync failure did not identify the published destination: %v", err)
+	}
+	assertBrokerBackupPermissions(t, destination, 0o700)
+}
+
 func TestBrokerBackupRejectsLinkedStateAndUnresolvedSigningIdentity(t *testing.T) {
 	root, archive, passphrase := newBrokerBackupFixture(t)
 	operator, err := os.ReadFile(filepath.Join(root, "operator.json"))
