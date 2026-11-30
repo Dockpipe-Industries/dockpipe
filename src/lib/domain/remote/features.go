@@ -265,13 +265,16 @@ func (result FeatureResult) Validate() error {
 type FeatureOperation struct {
 	// ReceiptOnly responses contain routing metadata, not a replayable Request.
 	// Input and result bodies are intentionally unavailable after restart.
-	Request           FeatureRequest `json:"request"`
-	Status            string         `json:"status"`
-	Result            *FeatureResult `json:"result,omitempty"`
-	CancelRequested   bool           `json:"cancel_requested"`
-	ReceiptOnly       bool           `json:"receipt_only,omitempty"`
-	ResultDigest      string         `json:"result_digest,omitempty"`
-	RecoveryRequested bool           `json:"recovery_requested,omitempty"`
+	Request         FeatureRequest `json:"request"`
+	Status          string         `json:"status"`
+	Result          *FeatureResult `json:"result,omitempty"`
+	CancelRequested bool           `json:"cancel_requested"`
+	// CancelledBeforeDispatch certifies the broker durably fenced the exact
+	// intent before any assignment could be returned to a worker.
+	CancelledBeforeDispatch bool   `json:"cancelled_before_dispatch,omitempty"`
+	ReceiptOnly             bool   `json:"receipt_only,omitempty"`
+	ResultDigest            string `json:"result_digest,omitempty"`
+	RecoveryRequested       bool   `json:"recovery_requested,omitempty"`
 	// Reconciled acknowledges stopped execution, never a successful mutation.
 	Reconciled       bool                  `json:"reconciled,omitempty"`
 	RecoveryChoice   string                `json:"recovery_choice,omitempty"`

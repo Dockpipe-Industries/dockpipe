@@ -154,6 +154,33 @@ func (client *Client) CancelFeatureResult(ctx context.Context, reference contrac
 	return operation, err
 }
 
+// CancelFeatureIntent provides the exact original mutation to fence a submit
+// whose response may have been lost before the broker admitted the request.
+func (client *Client) CancelFeatureIntent(ctx context.Context, request contract.FeatureRequest) (contract.FeatureOperation, error) {
+	var operation contract.FeatureOperation
+	if err := request.Validate(); err != nil {
+		return operation, err
+	}
+	if contract.FeatureAccess(request.Action) == "read" {
+		return operation, errors.New("feature cancellation requires a mutation intent")
+	}
+
+	if err := client.Call(ctx, "/v1/features-cancel", request, &operation); err != nil {
+		var status *HTTPError
+		if errors.As(err, &status) && status.authenticated && status.StatusCode == http.StatusConflict && ctx.Err() == nil {
+			// Older brokers can still cancel a known operation. That answer
+			// cannot fence a submit whose admission is uncertain.
+			_ = client.CancelFeature(ctx, request.Reference())
+		}
+		return contract.FeatureOperation{}, err
+	}
+	if !sameFeatureIntent(operation.Request, request) || !operation.CancelRequested {
+		return contract.FeatureOperation{}, errors.New("feature cancellation response identity changed")
+	}
+
+	return operation, nil
+}
+
 // ReconcileFeature revokes the captured invocation and asks the idle worker for
 // cleanup proof. It never resubmits a payload or infers a successful mutation.
 func (client *Client) ReconcileFeature(ctx context.Context, reference contract.FeatureReference) (contract.FeatureOperation, error) {
