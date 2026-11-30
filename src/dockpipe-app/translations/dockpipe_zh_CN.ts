@@ -142,7 +142,7 @@
 <context>
     <name>ActivityWidget</name>
     <message>
-        <location filename="../src/execution/presentation/ActivityWidget.cpp" line="+49"/>
+        <location filename="../src/execution/presentation/ActivityWidget.cpp" line="+52"/>
         <source>Runs &amp; logs</source>
         <translation>运行与日志</translation>
     </message>
@@ -152,13 +152,13 @@
         <translation>查看各台计算机的运行历史、输出和结果。</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+224"/>
+        <location line="+11"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>此计算机</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>远程作业</translation>
     </message>
@@ -168,7 +168,7 @@
         <translation>运行位置</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Your runs will appear here</source>
         <translation>运行记录将在此显示</translation>
     </message>
@@ -178,7 +178,7 @@
         <translation>没有可显示的远程作业</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>Launch an app or workflow from this window to follow its progress,
 open its logs and manage the run.</source>
         <translation>从此窗口启动应用或工作流，以跟踪进度、
@@ -197,7 +197,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>浏览工作流</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+15"/>
         <source>Workflow / app</source>
         <translation>工作流 / 应用</translation>
     </message>
@@ -212,17 +212,17 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>打开日志</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Stop selected run</source>
         <translation>停止选定的运行</translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+17"/>
         <source>Run logs</source>
         <translation>运行日志</translation>
     </message>
@@ -242,22 +242,22 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
         <source>Refresh jobs</source>
         <translation>刷新作业</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Cancel selected job</source>
         <translation>取消选定作业</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Download results</source>
         <translation>下载结果</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+2"/>
         <source>Save result artifacts and workflow logs.</source>
         <translation>保存结果产物和工作流日志。</translation>
     </message>
@@ -272,7 +272,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>结果和 workflow.log 已保存到 %1</translation>
     </message>
     <message>
-        <location line="+63"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>已完成 / 已停止</translation>
     </message>
@@ -337,12 +337,12 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>代理的作业列表中已无此作业。</translation>
     </message>
     <message>
-        <location line="-329"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>实时工作流日志</translation>
     </message>
     <message>
-        <location line="+233"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -1221,7 +1221,7 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardRepositoryPanel</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardRepositoryPanel.cpp" line="+39"/>
+        <location filename="../src/dashboards/presentation/DashboardRepositoryPanel.cpp" line="+41"/>
         <source>Repository…</source>
         <translation>仓库…</translation>
     </message>
@@ -1246,7 +1246,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>为此视图选择仓库</translation>
     </message>
     <message>
-        <location line="+90"/>
+        <location line="+105"/>
         <source>Unsaved commit message</source>
         <translation>未保存的提交消息</translation>
     </message>
@@ -1270,22 +1270,23 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardSettingsDialog</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardSettingsDialog.cpp" line="+19"/>
+        <location filename="../src/dashboards/presentation/DashboardSettingsDialog.cpp" line="+21"/>
         <source>Dashboard settings</source>
         <translation>仪表板设置</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+12"/>
         <source>Canvas is your independent workspace. Desktop applications stay attached in Tiling while you use Canvas. When app management is enabled, closing a panel asks that OS window to close. Quitting DockPipe releases the apps to the desktop.</source>
         <translation>画布是您的独立工作区。使用画布时，桌面应用仍附加在平铺视图中。启用应用管理后，关闭面板会请求关闭对应的系统窗口。退出 DockPipe 会将应用释放回桌面。</translation>
     </message>
     <message>
         <location line="+3"/>
+        <location line="+106"/>
         <source>Compact tiling — no gaps, borders, or extra widget footers</source>
         <translation>紧凑平铺 — 无间隙、边框或额外的小组件页脚</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-102"/>
         <source>Automatically hide the dock</source>
         <translation>自动隐藏停靠栏</translation>
     </message>
@@ -1296,16 +1297,18 @@ Independent repository · add multiple views for cross-repo work</source>
     </message>
     <message>
         <location line="+3"/>
+        <location line="+98"/>
         <source>Show widget titles on canvas and floating panels</source>
         <translation>在画布和浮动面板上显示小组件标题</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-94"/>
+        <location line="+95"/>
         <source>Bring open desktop apps into Tiling when I enter it</source>
         <translation>进入平铺视图时引入已打开的桌面应用</translation>
     </message>
     <message>
-        <location line="+14"/>
+        <location line="-81"/>
         <source>Grid</source>
         <translation>网格</translation>
     </message>
@@ -1399,6 +1402,21 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+1"/>
         <source>Remove dashboard…</source>
         <translation>移除仪表板…</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Compact tiling</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Show widget titles</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bring open apps into Tiling</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>
@@ -3991,12 +4009,12 @@ Select a row to get started.</source>
 <context>
     <name>EditContextDialog</name>
     <message>
-        <location filename="../src/execution/presentation/EditContextDialog.cpp" line="+32"/>
+        <location filename="../src/execution/presentation/EditContextDialog.cpp" line="+34"/>
         <source>Edit context</source>
         <translation>编辑上下文</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+16"/>
         <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
         <translation>每行一个 KEY=value，通过 dockpipe --env 传递（例如 OPENAI_API_KEY=…）</translation>
     </message>
@@ -4033,18 +4051,18 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="-7"/>
-        <location line="+61"/>
+        <location line="+81"/>
         <source>Workflow file</source>
         <translation>工作流文件</translation>
     </message>
     <message>
-        <location line="-51"/>
-        <location line="+59"/>
+        <location line="-71"/>
+        <location line="+79"/>
         <source>Env file</source>
         <translation>环境文件</translation>
     </message>
     <message>
-        <location line="-52"/>
+        <location line="-72"/>
         <source>Extra dockpipe env</source>
         <translation>额外的 dockpipe 环境变量</translation>
     </message>
@@ -4074,7 +4092,7 @@ Select a row to get started.</source>
         <translation>dockpipe 可执行文件</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+55"/>
         <source>YAML (*.yml *.yaml);;All files (*)</source>
         <translation>YAML (*.yml *.yaml);;所有文件 (*)</translation>
     </message>
@@ -5117,80 +5135,81 @@ Select a row to get started.</source>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+73"/>
-        <location line="+544"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+76"/>
+        <location line="+591"/>
         <source>Running workflows</source>
         <translation>运行中的工作流</translation>
     </message>
     <message>
-        <location line="-525"/>
+        <location line="-566"/>
         <source>Dockpipe Managed</source>
         <translation>Dockpipe 管理</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+519"/>
+        <location line="+560"/>
         <source>System</source>
         <translation>系统</translation>
     </message>
     <message>
-        <location line="-513"/>
+        <location line="-552"/>
         <source>Machine</source>
         <translation>计算机</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+213"/>
+        <location line="+219"/>
         <source>Automatic updates · every 4 seconds</source>
         <translation>自动更新 · 每 4 秒</translation>
     </message>
     <message>
-        <location line="-209"/>
-        <location line="+35"/>
-        <location line="+300"/>
+        <location line="-214"/>
+        <location line="+36"/>
+        <location line="+308"/>
         <source>Standalone runs</source>
         <translation>独立运行</translation>
     </message>
     <message>
-        <location line="-333"/>
+        <location line="-342"/>
         <source>Show operations recorded without a project.</source>
         <translation>显示未关联项目的已记录操作。</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+504"/>
+        <location line="+542"/>
         <source>Search workflows or tasks…</source>
         <translation>搜索工作流或任务…</translation>
     </message>
     <message>
-        <location line="-496"/>
-        <location line="+18"/>
+        <location line="-534"/>
+        <location line="+19"/>
         <source>Resource metrics</source>
         <translation>资源指标</translation>
     </message>
     <message>
-        <location line="-14"/>
+        <location line="-15"/>
         <source>Options</source>
         <translation>选项</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+165"/>
+        <location line="+169"/>
         <source>Pause updates</source>
         <translation>暂停更新</translation>
     </message>
     <message>
-        <location line="-161"/>
+        <location line="-165"/>
+        <location line="+522"/>
         <source>Show more</source>
         <translation>显示更多</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-512"/>
         <source>Canvas</source>
         <translation>画布</translation>
     </message>
@@ -5215,18 +5234,18 @@ Select a row to get started.</source>
         <translation>执行详情与生命周期</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+46"/>
         <source>Filter run history by outcome</source>
         <translation>按结果筛选运行历史</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+263"/>
+        <location line="+268"/>
         <source>All states</source>
         <translation>所有状态</translation>
     </message>
     <message>
-        <location line="-254"/>
+        <location line="-259"/>
         <source>Workflow</source>
         <translation>工作流</translation>
     </message>
@@ -5237,12 +5256,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+262"/>
+        <location line="+267"/>
         <source>State</source>
         <translation>状态</translation>
     </message>
     <message>
-        <location line="-262"/>
+        <location line="-267"/>
         <source>Runtime</source>
         <translation>运行时</translation>
     </message>
@@ -5277,13 +5296,13 @@ Select a row to get started.</source>
         <translation>监控已暂停。显示的数值为快照。</translation>
     </message>
     <message>
-        <location line="+105"/>
-        <location line="+211"/>
+        <location line="+109"/>
+        <location line="+240"/>
         <source>Active tasks</source>
         <translation>活动任务</translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-240"/>
         <source>Workflows</source>
         <translation>工作流</translation>
     </message>
@@ -5309,12 +5328,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+207"/>
+        <location line="+236"/>
         <source>Recorded tasks</source>
         <translation>已记录任务</translation>
     </message>
     <message>
-        <location line="-207"/>
+        <location line="-236"/>
         <source>Succeeded</source>
         <translation>成功</translation>
     </message>
@@ -5360,12 +5379,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+4"/>
-        <location line="+91"/>
+        <location line="+93"/>
         <source>No processes loaded</source>
         <translation>未加载进程</translation>
     </message>
     <message>
-        <location line="-79"/>
+        <location line="-80"/>
         <source>Filter processes by state</source>
         <translation>按状态筛选进程</translation>
     </message>
@@ -5410,15 +5429,15 @@ Select a row to get started.</source>
         <translation>CPU</translation>
     </message>
     <message>
-        <location line="+68"/>
-        <location line="+564"/>
+        <location line="+69"/>
+        <location line="+592"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>没有可显示的进程数据
 刷新以加载选定计算机的进程列表。</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-530"/>
         <source>Live resource usage and processes on the selected machine.</source>
         <translation>选定计算机上的实时资源使用情况和进程。</translation>
     </message>
@@ -5444,11 +5463,13 @@ Refresh to load the selected machine&apos;s process list.</source>
     </message>
     <message>
         <location line="+18"/>
+        <location line="+1"/>
         <source>Show more processes</source>
         <translation>显示更多进程</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-1"/>
+        <location line="+1"/>
         <source>Show more runs</source>
         <translation>显示更多运行</translation>
     </message>
@@ -5662,12 +5683,12 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>FileEditorWorkspace</name>
     <message>
-        <location filename="../src/files/presentation/FileEditorWorkspace.cpp" line="+64"/>
+        <location filename="../src/files/presentation/FileEditorWorkspace.cpp" line="+67"/>
         <source>Open a file in this pane</source>
         <translation>在此窗格中打开文件</translation>
     </message>
     <message>
-        <location line="+73"/>
+        <location line="+83"/>
         <source>Open in other pane</source>
         <translation>在另一窗格中打开</translation>
     </message>
@@ -5687,8 +5708,8 @@ Start a workflow from the editor to follow it here.</source>
         <translation>关闭其他</translation>
     </message>
     <message>
-        <location line="+178"/>
-        <location line="+165"/>
+        <location line="+179"/>
+        <location line="+174"/>
         <source>Close %1</source>
         <translation>关闭 %1</translation>
     </message>
@@ -5735,7 +5756,7 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>FileExplorerView</name>
     <message>
-        <location filename="../src/files/presentation/FileExplorerView.cpp" line="+144"/>
+        <location filename="../src/files/presentation/FileExplorerView.cpp" line="+159"/>
         <source>Tree</source>
         <translation>树</translation>
     </message>
@@ -5912,13 +5933,13 @@ Start a workflow from the editor to follow it here.</source>
 <context>
     <name>GitConflictWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitConflictWidget.cpp" line="+24"/>
-        <location line="+151"/>
+        <location filename="../src/git/presentation/GitConflictWidget.cpp" line="+29"/>
+        <location line="+185"/>
         <source>No operation in progress</source>
         <translation>没有正在进行的操作</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-180"/>
         <source>1. Open each conflicted file, edit the conflict markers, and save.
 2. Stage each saved resolution, or choose a version below.
 3. Continue once all conflicts are resolved.</source>
@@ -5927,12 +5948,18 @@ Start a workflow from the editor to follow it here.</source>
 3. 解决所有冲突后继续。</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+10"/>
+        <source>Conflict panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
         <source>Unresolved files</source>
         <translation>未解决的文件</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+4"/>
         <source>Open selected file</source>
         <translation>打开选定文件</translation>
     </message>
@@ -5962,22 +5989,34 @@ Start a workflow from the editor to follow it here.</source>
         <translation>我方和对方指此操作的 Git 索引版本。选择版本会替换工作文件并暂存。对于二进制文件，请选择一个版本或通过删除解决。</translation>
     </message>
     <message>
-        <location line="+33"/>
+        <location line="+12"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <source>Continue</source>
         <translation>继续</translation>
     </message>
     <message>
         <location line="+6"/>
+        <location line="+55"/>
         <source>Skip current commit</source>
         <translation>跳过当前提交</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="-49"/>
+        <location line="+49"/>
         <source>Skip commit</source>
         <translation>跳过提交</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-48"/>
         <source>Discard the current commit&apos;s conflict resolution and skip this commit?</source>
         <translation>放弃当前提交的冲突解决结果并跳过此提交？</translation>
     </message>
@@ -6003,7 +6042,7 @@ Start a workflow from the editor to follow it here.</source>
         <translation>如果合并、cherry-pick 或 stash 需要处理，可在此解决。</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+52"/>
         <source>Project change cancelled; the conflict editor still contains the previous project.</source>
         <translation>项目更改已取消；冲突编辑器仍包含上一个项目。</translation>
     </message>
@@ -6027,7 +6066,7 @@ Remaining:
 %2</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+23"/>
         <source>%1 unresolved file(s)</source>
         <translation>%1 个未解决文件</translation>
     </message>
@@ -6047,12 +6086,12 @@ Remaining:
         <translation>无法打开 %1。请查看编辑器消息；二进制或缺失文件可通过选择版本或删除来解决。</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Edit and save %1, then stage its resolution.</source>
         <translation>编辑并保存 %1，然后暂存其解决方案。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <source>Stage the saved working-file resolution for %1? Verify that conflict markers have been removed.</source>
         <translation>暂存 %1 已保存的工作文件解决方案？请确认已移除冲突标记。</translation>
     </message>
@@ -6082,17 +6121,17 @@ Remaining:
         <translation>解决选定冲突</translation>
     </message>
     <message>
-        <location line="-146"/>
+        <location line="-149"/>
         <source>The remote conflict editor context is unavailable. Select the authorized machine and root again.</source>
         <translation>远程冲突编辑器上下文不可用。请重新选择已授权的机器和根目录。</translation>
     </message>
     <message>
-        <location line="+81"/>
+        <location line="+82"/>
         <source>The saved resolution changed the review. Refresh and review it before continuing.</source>
         <translation>已保存的解决方案更改了审查内容。请刷新并检查后再继续。</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+64"/>
         <source>The saved resolution changed the review. Refresh and review it before staging a resolution.</source>
         <translation>已保存的解决方案更改了审查内容。请刷新并检查后再暂存解决方案。</translation>
     </message>
@@ -6100,7 +6139,7 @@ Remaining:
 <context>
     <name>GitDiffWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitDiffWidget.cpp" line="+101"/>
+        <location filename="../src/git/presentation/GitDiffWidget.cpp" line="+102"/>
         <location line="+8"/>
         <source>Commit message</source>
         <translation>提交消息</translation>
@@ -6111,7 +6150,7 @@ Remaining:
         <translation>已更改文件</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+12"/>
         <source>Previous</source>
         <translation>上一个</translation>
     </message>
@@ -6141,13 +6180,15 @@ Remaining:
         <translation>下一个更改</translation>
     </message>
     <message>
-        <location line="+84"/>
+        <location line="+55"/>
+        <location line="+43"/>
         <location line="+25"/>
         <source>Before</source>
         <translation>之前</translation>
     </message>
     <message>
-        <location line="-24"/>
+        <location line="-67"/>
+        <location line="+43"/>
         <location line="+25"/>
         <source>After</source>
         <translation>之后</translation>
@@ -6301,12 +6342,12 @@ This change may contain only a rename, file metadata, or merge information.</sou
 <context>
     <name>GitHistoryWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitHistoryWidget.cpp" line="+46"/>
+        <location filename="../src/git/presentation/GitHistoryWidget.cpp" line="+51"/>
         <source>Search commits…</source>
         <translation>搜索提交…</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+15"/>
         <source>Keywords</source>
         <translation>关键字</translation>
     </message>
@@ -6321,66 +6362,105 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>关键字搜索提交主题和正文。前缀匹配 SHA 或主题开头。</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+180"/>
+        <location line="+7"/>
+        <location line="+210"/>
         <source>All branches</source>
         <translation>所有分支</translation>
     </message>
     <message>
-        <location line="-179"/>
-        <location line="+180"/>
+        <location line="-209"/>
+        <location line="+210"/>
         <source>Current HEAD</source>
         <translation>当前 HEAD</translation>
     </message>
     <message>
-        <location line="-178"/>
+        <location line="-232"/>
         <source>Search</source>
         <translation>搜索</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-4"/>
+        <source>Search commits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+6"/>
         <source>Cancel read</source>
         <translation>取消读取</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <location line="+50"/>
+        <location line="+9"/>
+        <source>Commit search match</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Branch to search</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+54"/>
+        <location line="+11"/>
         <source>Cherry-pick queue</source>
         <translation>cherry-pick 队列</translation>
     </message>
     <message>
-        <location line="-37"/>
+        <location line="-59"/>
+        <source>History panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
         <source>Commit graph</source>
         <translation>提交图</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+8"/>
         <source>Previous</source>
         <translation>上一个</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+135"/>
+        <location line="+168"/>
         <source>Search to load history</source>
         <translation>搜索以加载历史</translation>
     </message>
     <message>
-        <location line="-131"/>
+        <location line="-163"/>
         <source>Next</source>
         <translation>下一步</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+2"/>
+        <source>Review commit</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <location line="+112"/>
         <source>Add selected to queue</source>
         <translation>将选定项添加到队列</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-111"/>
+        <location line="+112"/>
         <source>Revert selected…</source>
         <translation>还原选定项…</translation>
     </message>
     <message>
-        <location line="+30"/>
+        <location line="-110"/>
+        <source>Commits</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Diff</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+24"/>
         <source>Up</source>
         <translation>向上</translation>
     </message>
@@ -6415,13 +6495,32 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>对队列执行 cherry-pick…</translation>
     </message>
     <message>
+        <location line="+2"/>
+        <source>Queue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
         <location line="+9"/>
-        <location line="+3"/>
         <source>Cherry-pick queue · %1</source>
         <translation>cherry-pick 队列 · %1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+1"/>
+        <source>Queue · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+56"/>
+        <source>Add to queue</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Revert…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
         <source>Use a search query of at most 256 UTF-8 bytes without null characters.</source>
         <translation>请使用最多 256 个 UTF-8 字节且不含空字符的搜索查询。</translation>
     </message>
@@ -6478,12 +6577,12 @@ This change may contain only a rename, file metadata, or merge information.</sou
     <message>
         <location line="+24"/>
         <location line="+37"/>
-        <location line="+38"/>
+        <location line="+39"/>
         <source>detached HEAD</source>
         <translation>分离的 HEAD</translation>
     </message>
     <message>
-        <location line="-74"/>
+        <location line="-75"/>
         <source>Apply %1 commits, in this order, onto %2?</source>
         <translation>按此顺序将 %1 个提交应用到 %2？</translation>
     </message>
@@ -6523,7 +6622,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>确认期间仓库已更改。请审查后重试。</translation>
     </message>
     <message>
-        <location line="+29"/>
+        <location line="+30"/>
         <source>%1 / %2 commits · Target: %3</source>
         <translation>%1 / %2 个提交 · 目标：%3</translation>
     </message>
@@ -6571,7 +6670,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
 <context>
     <name>GitRepositoryWidget</name>
     <message>
-        <location filename="../src/git/presentation/GitRepositoryWidget.cpp" line="+33"/>
+        <location filename="../src/git/presentation/GitRepositoryWidget.cpp" line="+37"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
@@ -6581,12 +6680,25 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>获取</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+3"/>
+        <source>Open review…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+15"/>
+        <source>Repository panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+5"/>
+        <location line="+30"/>
         <source>Branches</source>
         <translation>分支</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-24"/>
+        <location line="+1"/>
         <source>New branch name</source>
         <translation>新分支名称</translation>
     </message>
@@ -6596,7 +6708,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>创建分支</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+12"/>
         <source>Switch</source>
         <translation>切换</translation>
     </message>
@@ -6611,12 +6723,19 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>删除</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+16"/>
+        <location line="+5"/>
+        <location line="+27"/>
         <source>Stashes</source>
         <translation>暂存储藏</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-21"/>
+        <source>Stash description</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Stash description (optional)</source>
         <translation>储藏描述（可选）</translation>
     </message>
@@ -6626,7 +6745,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>包括未跟踪文件</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
@@ -6646,7 +6765,7 @@ This change may contain only a rename, file metadata, or merge information.</sou
         <translation>丢弃</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+104"/>
         <source>Loading branches and stashes…</source>
         <translation>正在加载分支和储藏…</translation>
     </message>
@@ -6808,7 +6927,7 @@ Upstream: %3
 <context>
     <name>LogViewerDialog</name>
     <message>
-        <location filename="../src/shell/presentation/LogViewerDialog.cpp" line="+33"/>
+        <location filename="../src/shell/presentation/LogViewerDialog.cpp" line="+34"/>
         <source>Logs</source>
         <translation>日志</translation>
     </message>
@@ -6823,7 +6942,7 @@ Upstream: %3
         <translation>上次捕获的会话输出</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Command unavailable</source>
         <translation>命令不可用</translation>
     </message>
@@ -6833,7 +6952,7 @@ Upstream: %3
         <translation>未记录日志文件路径。</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>No log output yet.</source>
         <translation>尚无日志输出。</translation>
     </message>
@@ -6843,7 +6962,7 @@ Upstream: %3
         <translation>刷新</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+34"/>
         <source># No log file path recorded for this session.</source>
         <translation># 未记录此会话的日志文件路径。</translation>
     </message>
@@ -6871,7 +6990,7 @@ Upstream: %3
     </message>
     <message>
         <location line="+1"/>
-        <location line="+274"/>
+        <location line="+277"/>
         <location line="+336"/>
         <location line="+825"/>
         <location line="+51"/>
@@ -6887,23 +7006,18 @@ Upstream: %3
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-2265"/>
+        <location line="-2268"/>
         <source>Review pairing request</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+110"/>
-        <location line="+555"/>
+        <location line="+558"/>
         <source>System</source>
         <translation>系统</translation>
     </message>
     <message>
-        <location line="-534"/>
-        <source>Opening Browser…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+35"/>
+        <location line="-499"/>
         <source>Unlock remote access to continue.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6947,12 +7061,7 @@ Upstream: %3
         <translation>工作区</translation>
     </message>
     <message>
-        <location line="+13"/>
-        <source>Unlock remote access…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+20"/>
+        <location line="+33"/>
         <source>No shared folders available</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7942,6 +8051,16 @@ Ctrl / ⌘ + `     切换输出
         <source>Use the shared machine or choose a worker for this workflow.</source>
         <translation>请使用共享计算机，或为此工作流选择一个工作节点。</translation>
     </message>
+    <message>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-534"/>
+        <source>Opening Browser…</source>
+        <translation>正在打开浏览器…</translation>
+    </message>
+    <message>
+        <location line="+165"/>
+        <source>Unlock remote access…</source>
+        <translation>解锁远程访问…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8041,7 +8160,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
 <context>
     <name>MonitoringMachineSelector</name>
     <message>
-        <location filename="../src/observability/presentation/MonitoringMachineSelector.h" line="+56"/>
+        <location filename="../src/observability/presentation/MonitoringMachineSelector.h" line="+57"/>
         <source>Application container</source>
         <translation>应用容器</translation>
     </message>
@@ -8146,12 +8265,12 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
     </message>
     <message>
         <location line="+3"/>
-        <location line="+216"/>
+        <location line="+242"/>
         <source>Security settings…</source>
         <translation>安全设置…</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-241"/>
         <source>Check again</source>
         <translation>重新检查</translation>
     </message>
@@ -8206,12 +8325,27 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>工作流历史…</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+1"/>
+        <source>PIPELANG EDITOR</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Configure PipeLang server…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Stop PipeLang server</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Mark all as read</source>
         <translation>全部标为已读</translation>
     </message>
     <message>
-        <location line="+119"/>
+        <location line="+131"/>
         <source>Notifications</source>
         <translation>通知</translation>
     </message>
@@ -8327,31 +8461,31 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
 <context>
     <name>PackageManagerDialog</name>
     <message>
-        <location filename="../src/packages/presentation/PackageManagerDialog.cpp" line="+29"/>
-        <location line="+350"/>
+        <location filename="../src/packages/presentation/PackageManagerDialog.cpp" line="+30"/>
+        <location line="+400"/>
         <source>Name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location line="-350"/>
-        <location line="+352"/>
+        <location line="-400"/>
+        <location line="+402"/>
         <source>Version</source>
         <translation>版本</translation>
     </message>
     <message>
-        <location line="-352"/>
-        <location line="+353"/>
+        <location line="-402"/>
+        <location line="+403"/>
         <source>Type</source>
         <translation>类型</translation>
     </message>
     <message>
-        <location line="-353"/>
-        <location line="+358"/>
+        <location line="-403"/>
+        <location line="+408"/>
         <source>Source</source>
         <translation>来源</translation>
     </message>
     <message>
-        <location line="-358"/>
+        <location line="-408"/>
         <source>Size</source>
         <translation>大小</translation>
     </message>
@@ -8382,22 +8516,23 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
     </message>
     <message>
         <location line="+2"/>
-        <location line="+79"/>
+        <location line="+85"/>
         <source>Core</source>
         <translation>核心</translation>
     </message>
     <message>
-        <location line="-43"/>
+        <location line="-46"/>
         <source>Compressed package archive size. Does not include extracted files, caches or separately installed dependencies.</source>
         <translation>压缩软件包归档大小。不包括解压文件、缓存或单独安装的依赖项。</translation>
     </message>
     <message>
         <location line="+12"/>
+        <location line="+49"/>
         <source>Packages</source>
         <translation>软件包</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="-42"/>
         <source>Install packages from Marketplace. Manage your packages in Installed.</source>
         <translation>从“市场”安装软件包。在“已安装”中管理软件包。</translation>
     </message>
@@ -8407,12 +8542,22 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>远程</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
+        <source>Package remote</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
     <message>
         <location line="+5"/>
+        <source>Search packages</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Search packages…</source>
         <translation>搜索软件包…</translation>
     </message>
@@ -8442,31 +8587,47 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>集成</translation>
     </message>
     <message>
-        <location line="+10"/>
-        <location line="+190"/>
-        <location line="+5"/>
-        <location line="+59"/>
+        <location line="+6"/>
+        <source>Package panes</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+226"/>
+        <location line="+6"/>
+        <location line="+18"/>
+        <location line="+45"/>
         <source>Installed</source>
         <translation>已安装</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-294"/>
         <source>Marketplace</source>
         <translation>市场</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+5"/>
+        <source>Selected package details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Details</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+17"/>
         <source>Cancel operation</source>
         <translation>取消操作</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+231"/>
+        <location line="+269"/>
         <source>Install</source>
         <translation>安装</translation>
     </message>
     <message>
-        <location line="-230"/>
+        <location line="-268"/>
         <source>Uninstall</source>
         <translation>卸载</translation>
     </message>
@@ -8496,7 +8657,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>%2 的 %1 个软件包</translation>
     </message>
     <message>
-        <location line="+28"/>
+        <location line="+61"/>
         <source>Install remote-access provider</source>
         <translation>安装远程访问提供程序</translation>
     </message>
@@ -8526,12 +8687,13 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>正在卸载 %1…</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
+        <location line="+15"/>
         <source>Available</source>
         <translation>可用</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-13"/>
         <source>Installed (%1)</source>
         <translation>已安装（%1）</translation>
     </message>
@@ -8541,7 +8703,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>市场（%1）</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>Download size</source>
         <translation>下载大小</translation>
     </message>
@@ -8552,12 +8714,17 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
     </message>
     <message>
         <location line="+1"/>
-        <location line="+21"/>
+        <location line="+23"/>
         <source>%1: %2</source>
         <translation>%1：%2</translation>
     </message>
     <message>
-        <location line="-17"/>
+        <location line="-21"/>
+        <source>Status: %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
         <source>Title</source>
         <translation>标题</translation>
     </message>
@@ -8804,7 +8971,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
 <context>
     <name>PipeLangEditorSession</name>
     <message>
-        <location filename="../src/files/presentation/PipeLangEditorSession.cpp" line="+139"/>
+        <location filename="../src/files/presentation/PipeLangEditorSession.cpp" line="+115"/>
         <source>Browse…</source>
         <translation>浏览…</translation>
     </message>
@@ -8819,12 +8986,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>连接到 PipeLang 语言服务器</translation>
     </message>
     <message>
-        <location line="-19"/>
-        <source>Connect an explicitly selected installed language server for .pipe diagnostics and hover</source>
-        <translation>连接到明确选定的已安装语言服务器，以获取 .pipe 文件的诊断和悬停信息</translation>
-    </message>
-    <message>
-        <location line="+47"/>
+        <location line="+28"/>
         <source>Node executable</source>
         <translation>Node 可执行文件</translation>
     </message>
@@ -8834,17 +8996,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>PipeLang 编译器可执行文件</translation>
     </message>
     <message>
-        <location line="-43"/>
-        <source>PipeLang language server disconnected.</source>
-        <translation>已断开与 PipeLang 语言服务器的连接。</translation>
-    </message>
-    <message>
-        <location line="-7"/>
-        <source>PipeLang server…</source>
-        <translation>PipeLang 服务器…</translation>
-    </message>
-    <message>
-        <location line="+41"/>
+        <location line="-9"/>
         <source>Select installed tool</source>
         <translation>选择已安装的工具</translation>
     </message>
@@ -8868,16 +9020,11 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <source>Source root (optional)</source>
         <translation>源代码根目录（可选）</translation>
     </message>
-    <message>
-        <location line="-47"/>
-        <source>Stop</source>
-        <translation>停止</translation>
-    </message>
 </context>
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+374"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>PipeLang JSON-RPC 消息无效。</translation>
     </message>
@@ -8892,7 +9039,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>PipeLang 协议的 Content-Length 值无效。</translation>
     </message>
     <message>
-        <location line="-224"/>
+        <location line="-233"/>
         <source>Invalid absolute installed PipeLang selection (%1).</source>
         <translation>为已安装的 PipeLang 工具选择的绝对路径无效（%1）。</translation>
     </message>
@@ -8902,22 +9049,22 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>Node 可执行文件：%1</translation>
     </message>
     <message>
-        <location line="+305"/>
+        <location line="+317"/>
         <source>PipeLang compiler diagnostics and hover connected.</source>
         <translation>可以使用 PipeLang 编译器诊断和悬停信息了。</translation>
     </message>
     <message>
-        <location line="-178"/>
+        <location line="-187"/>
         <source>PipeLang document limit exceeded (1 MiB per file, 16 MiB total, 32 files).</source>
         <translation>超出 PipeLang 文档限制（每个文件 1 MiB，总计 16 MiB，最多 32 个文件）。</translation>
     </message>
     <message>
-        <location line="-208"/>
+        <location line="-215"/>
         <source>PipeLang hover timed out.</source>
         <translation>PipeLang 悬停信息请求超时。</translation>
     </message>
     <message>
-        <location line="+301"/>
+        <location line="+314"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>超出 PipeLang 协议标头限制。</translation>
@@ -8928,17 +9075,17 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>超出 PipeLang 协议输入限制。</translation>
     </message>
     <message>
-        <location line="-126"/>
+        <location line="-132"/>
         <source>PipeLang protocol output limit exceeded.</source>
         <translation>超出 PipeLang 协议输出限制。</translation>
     </message>
     <message>
-        <location line="+157"/>
+        <location line="+163"/>
         <source>PipeLang protocol requires one Content-Length header.</source>
         <translation>PipeLang 协议要求有且仅有一个 Content-Length 标头。</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-157"/>
         <source>PipeLang protocol write failed.</source>
         <translation>写入 PipeLang 协议失败。</translation>
     </message>
@@ -8948,47 +9095,47 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>PipeLang 请求标识符已用尽。请重启编辑器会话。</translation>
     </message>
     <message>
-        <location line="-144"/>
+        <location line="-151"/>
         <source>PipeLang server could not start: %1</source>
         <translation>无法启动 PipeLang 服务器：%1</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+10"/>
         <source>PipeLang server exited (%1). Reconnect explicitly.</source>
         <translation>PipeLang 服务器已退出（%1）。请手动重新连接。</translation>
     </message>
     <message>
-        <location line="-40"/>
+        <location line="-41"/>
         <source>PipeLang server lifecycle deadline exceeded.</source>
         <translation>PipeLang 服务器生命周期操作超时。</translation>
     </message>
     <message>
-        <location line="+383"/>
+        <location line="+400"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>PipeLang 服务器拒绝关闭请求。</translation>
     </message>
     <message>
-        <location line="-385"/>
+        <location line="-402"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>关闭 stdin 后，必须强制结束 PipeLang 服务器。</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>PipeLang server stopped.</source>
         <translation>PipeLang 服务器已停止。</translation>
     </message>
     <message>
-        <location line="+332"/>
+        <location line="+344"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>所选的 PipeLang 服务器不支持悬停信息所需的 UTF-16 约定。</translation>
     </message>
     <message>
-        <location line="-269"/>
+        <location line="-276"/>
         <source>Starting selected PipeLang server…</source>
         <translation>正在启动所选的 PipeLang 服务器…</translation>
     </message>
     <message>
-        <location line="-34"/>
+        <location line="-36"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>重新连接前，请先停止当前的 PipeLang 服务器。</translation>
     </message>
@@ -9119,35 +9266,42 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
 <context>
     <name>ProjectFilesWidget</name>
     <message>
-        <location filename="../src/files/presentation/ProjectFilesWidget.cpp" line="+62"/>
-        <location line="+175"/>
+        <location filename="../src/files/presentation/ProjectFilesWidget.cpp" line="+73"/>
+        <location line="+188"/>
         <source>Files</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location line="-172"/>
+        <location line="-185"/>
         <source>Browse and edit your workspace.</source>
         <translation>浏览并编辑工作区。</translation>
     </message>
     <message>
-        <location line="+22"/>
+        <location line="+7"/>
+        <location line="+491"/>
+        <source>Editor</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-467"/>
+        <location line="+467"/>
         <source>Explorer</source>
         <translation>资源管理器</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <location line="+29"/>
+        <location line="-462"/>
+        <location line="+30"/>
         <source>New file</source>
         <translation>新建文件</translation>
     </message>
     <message>
-        <location line="-29"/>
-        <location line="+228"/>
+        <location line="-30"/>
+        <location line="+238"/>
         <source>Path relative to this folder</source>
         <translation>相对于此文件夹的路径</translation>
     </message>
     <message>
-        <location line="-210"/>
+        <location line="-219"/>
         <source>Graph</source>
         <translation>图</translation>
     </message>
@@ -9179,13 +9333,13 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>上一级文件夹</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="+7"/>
         <location line="+1"/>
         <source>Project root</source>
         <translation>项目根目录</translation>
     </message>
     <message>
-        <location line="+34"/>
+        <location line="+35"/>
         <source>Filter filenames…</source>
         <translation>筛选文件名…</translation>
     </message>
@@ -9195,17 +9349,19 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>筛选文件名</translation>
     </message>
     <message>
-        <location line="+43"/>
+        <location line="+44"/>
+        <location line="+3"/>
+        <location line="+317"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="-318"/>
         <source>Save file (Ctrl+S)</source>
         <translation>保存文件（Ctrl+S）</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Open as workflow</source>
         <translation>作为工作流打开</translation>
     </message>
@@ -9220,14 +9376,14 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>文件内查找 · Enter 查找下一个，Shift+Enter 查找上一个</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+14"/>
         <location line="+3"/>
-        <location line="+946"/>
+        <location line="+1081"/>
         <source>Preview Markdown</source>
         <translation>预览 Markdown</translation>
     </message>
     <message>
-        <location line="-940"/>
+        <location line="-1075"/>
         <source>Find in file (Ctrl+F)</source>
         <translation>文件内查找（Ctrl+F）</translation>
     </message>
@@ -9237,12 +9393,12 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>拆分编辑器</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>Split right</source>
         <translation>向右拆分</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="+3"/>
         <source>Split below</source>
         <translation>向下拆分</translation>
     </message>
@@ -9302,28 +9458,28 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>关闭文件</translation>
     </message>
     <message>
-        <location line="+31"/>
+        <location line="+30"/>
         <source>Everything in its place</source>
         <translation>井然有序</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+223"/>
+        <location line="+346"/>
         <source>Select a file to edit, or create something new.</source>
         <translation>选择要编辑的文件，或创建新内容。</translation>
     </message>
     <message>
-        <location line="-219"/>
+        <location line="-342"/>
         <source>Create a file</source>
         <translation>创建文件</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+60"/>
         <source>No matches for “%1”.</source>
         <translation>没有与“%1”匹配的结果。</translation>
     </message>
     <message>
-        <location line="+244"/>
+        <location line="+359"/>
         <source>Unsaved file</source>
         <translation>未保存的文件</translation>
     </message>
@@ -9355,22 +9511,22 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>打开项目以浏览和编辑文件。</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+28"/>
         <source>Root</source>
         <translation>根目录</translation>
     </message>
     <message>
-        <location line="+39"/>
+        <location line="+51"/>
         <source>Choose a regular file inside this folder. Linked files and Git metadata are not edited here.</source>
         <translation>请选择此文件夹中的常规文件。链接文件和 Git 元数据不能在此编辑。</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+18"/>
         <source>Workflow YAML · shared with the canvas and YAML view</source>
         <translation>工作流 YAML · 与画布和 YAML 视图共享</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+51"/>
         <source>This file is binary, is not UTF-8, or exceeds the 1 MiB editor limit.</source>
         <translation>此文件为二进制、非 UTF-8，或超过编辑器的 1 MiB 上限。</translation>
     </message>
@@ -9435,23 +9591,23 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>%1   ·   UTF-8   ·   %2                         第 %3 行，第 %4 列</translation>
     </message>
     <message>
-        <location line="-1128"/>
+        <location line="-1268"/>
         <source>Refresh files</source>
         <translation>刷新文件</translation>
     </message>
     <message>
-        <location line="+518"/>
+        <location line="+649"/>
         <location line="+34"/>
         <source>A file operation is still running. Your open files are preserved.</source>
         <translation>文件操作仍在进行中。已保留打开的文件。</translation>
     </message>
     <message>
-        <location line="+341"/>
+        <location line="+350"/>
         <source>Invalid workspace file response.</source>
         <translation>工作区文件响应无效。</translation>
     </message>
     <message>
-        <location line="-440"/>
+        <location line="-449"/>
         <source>Select a file to read.</source>
         <translation>请选择要读取的文件。</translation>
     </message>
@@ -9490,7 +9646,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
 <context>
     <name>ProjectGitWidget</name>
     <message>
-        <location filename="../src/git/presentation/ProjectGitWidget.cpp" line="+82"/>
+        <location filename="../src/git/presentation/ProjectGitWidget.cpp" line="+89"/>
         <source>Project root</source>
         <translation>项目根目录</translation>
     </message>
@@ -9525,7 +9681,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>已添加</translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+32"/>
         <source>Git</source>
         <translation>Git</translation>
     </message>
@@ -9535,7 +9691,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>审查更改、提交工作并保持分支同步。</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+6"/>
         <source>No project</source>
         <translation>无项目</translation>
     </message>
@@ -9570,25 +9726,35 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>刷新已保存的项目更改</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+27"/>
-        <location line="+292"/>
+        <location line="+5"/>
+        <source>Git actions…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <location line="+36"/>
+        <location line="+374"/>
         <source>Changed files</source>
         <translation>已更改文件</translation>
     </message>
     <message>
-        <location line="-319"/>
+        <location line="-410"/>
         <source>Staged files</source>
         <translation>已暂存文件</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+239"/>
+        <location line="+263"/>
         <source>Conflicts</source>
         <translation>冲突</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-244"/>
+        <source>Git section</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+30"/>
         <source>Folders</source>
         <translation>文件夹</translation>
     </message>
@@ -9624,30 +9790,30 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
     </message>
     <message>
         <location line="+4"/>
-        <location line="+655"/>
+        <location line="+754"/>
         <source>Unstage all</source>
         <translation>全部取消暂存</translation>
     </message>
     <message>
-        <location line="-655"/>
-        <location line="+654"/>
+        <location line="-754"/>
+        <location line="+753"/>
         <source>Stage all</source>
         <translation>全部暂存</translation>
     </message>
     <message>
-        <location line="-605"/>
-        <location line="+582"/>
+        <location line="-697"/>
+        <location line="+674"/>
         <source>Stage changes to include them in your commit.</source>
         <translation>暂存更改以将其包含在提交中。</translation>
     </message>
     <message>
-        <location line="-582"/>
-        <location line="+584"/>
+        <location line="-674"/>
+        <location line="+676"/>
         <source>No unstaged changes.</source>
         <translation>没有未暂存更改。</translation>
     </message>
     <message>
-        <location line="-560"/>
+        <location line="-646"/>
         <source>Commit changes</source>
         <translation>提交更改</translation>
     </message>
@@ -9672,21 +9838,26 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>仅提交已暂存的更改。未暂存的编辑保留在工作区中。</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+149"/>
-        <location line="+268"/>
+        <location line="+5"/>
+        <source>Files</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <location line="+218"/>
+        <location line="+276"/>
         <location line="+4"/>
         <source>Select a file to review</source>
         <translation>选择要审查的文件</translation>
     </message>
     <message>
-        <location line="-410"/>
-        <location line="+481"/>
+        <location line="-486"/>
+        <location line="+557"/>
         <source>Unstaged changes</source>
         <translation>未暂存更改</translation>
     </message>
     <message>
-        <location line="-478"/>
+        <location line="-554"/>
         <source>Stage</source>
         <translation>暂存</translation>
     </message>
@@ -9711,21 +9882,26 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>放弃 %1 中未暂存的已保存更改？此操作无法撤销。</translation>
     </message>
     <message>
-        <location line="+21"/>
-        <location line="+100"/>
-        <location line="+171"/>
+        <location line="+22"/>
+        <location line="+167"/>
+        <location line="+178"/>
         <source>Your changes, in focus</source>
         <translation>聚焦您的更改</translation>
     </message>
     <message>
-        <location line="-266"/>
-        <location line="+96"/>
-        <location line="+171"/>
+        <location line="-340"/>
+        <location line="+163"/>
+        <location line="+178"/>
         <source>Refresh the repository, then select a file to review its changes.</source>
         <translation>刷新仓库，然后选择文件审查更改。</translation>
     </message>
     <message>
-        <location line="-255"/>
+        <location line="-332"/>
+        <source>Review</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Changes</source>
         <translation>更改</translation>
     </message>
@@ -9740,12 +9916,12 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>分支 &amp;&amp; 储藏</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+29"/>
         <source>Cancel operation</source>
         <translation>取消操作</translation>
     </message>
     <message>
-        <location line="+61"/>
+        <location line="+124"/>
         <source>Refresh to review this project&apos;s changes.</source>
         <translation>刷新以审查此项目的更改。</translation>
     </message>
@@ -9765,7 +9941,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>%1…</translation>
     </message>
     <message>
-        <location line="+27"/>
+        <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>正在查看 %1 中已保存的更改</translation>
     </message>
@@ -9842,7 +10018,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>已暂存更改</translation>
     </message>
     <message>
-        <location line="+35"/>
+        <location line="+44"/>
         <source>No files match your filter.</source>
         <translation>没有符合筛选条件的文件。</translation>
     </message>
@@ -9857,7 +10033,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>取消暂存显示项</translation>
     </message>
     <message>
-        <location line="-263"/>
+        <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>所选 Git 根目录未授予此操作的权限。</translation>
     </message>
@@ -10099,7 +10275,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>自动终端设置收到无效的宿主环境。</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1195"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-829"/>
         <source>Running</source>
         <translation>运行中</translation>
     </message>
@@ -10132,6 +10308,86 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <location line="+49"/>
         <source>Select an absolute local project folder.</source>
         <translation>请选择具有绝对路径的本地项目文件夹。</translation>
+    </message>
+    <message>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
+        <source>GitHub pull request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>GitHub repository</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+12"/>
+        <source>Pull request number</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Open pull request</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in and open</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Open GitHub to enter the code</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
+        <source>This workspace has no recognized GitHub remote.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The review viewer is unavailable.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Enter %1 on GitHub to authorize this review.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+19"/>
+        <source>Starting GitHub sign-in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Loading pull request…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Could not load the pull request.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>The review viewer failed to load.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+18"/>
+        <source>Opening review…</source>
+        <translation type="unfinished"></translation>
     </message>
     <message>
         <location filename="../src/remote/presentation/RemoteWidget.cpp" line="+158"/>
@@ -10225,12 +10481,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>Dockpipe 返回不完整的安全状态。</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>Start or update the local broker service, then check again.</source>
         <translation>启动或更新本地代理服务，然后重新检查。</translation>
     </message>
@@ -10238,6 +10489,11 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <location line="+11"/>
         <source>Required native lock capabilities are unavailable; unlock will be refused.</source>
         <translation>所需原生锁定功能不可用；解锁将被拒绝。</translation>
+    </message>
+    <message>
+        <location line="-15"/>
+        <source>A paired computer can still receive work. Manage remote access from the computer that handles connections.</source>
+        <translation>已配对的计算机仍可接收任务。请在负责管理连接的计算机上管理远程访问。</translation>
     </message>
 </context>
 <context>
@@ -11177,13 +11433,7 @@ Operation: %6</source>
         <translation>正在检查远程访问安全性…</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <location line="+362"/>
-        <source>Unlock with Windows Hello…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-360"/>
+        <location line="+14"/>
         <location line="+362"/>
         <source>Unlock remote access…</source>
         <translation>解锁远程访问…</translation>
@@ -11243,22 +11493,7 @@ Operation: %6</source>
         <translation>保存安全策略</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Technical details</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Remote access could not be unlocked. Check the details before trying again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+11"/>
-        <source>Remote access could not be locked. Check the details before trying again.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+12"/>
+        <location line="+53"/>
         <source>Could not prepare scoped access.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11284,42 +11519,7 @@ of inactivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+138"/>
-        <source>Remote access locks %1 seconds after you unlock it.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+31"/>
-        <source>Remote access status is unavailable. You can still try to lock or unlock remote access.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+53"/>
-        <source>Registration details…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign in with Windows Hello…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign in…</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
-        <source>Sign out</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>Dockpipe could not update the remote access policy.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="-236"/>
+        <location line="+20"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe 无法读取远程访问安全状态。</translation>
     </message>
@@ -11379,12 +11579,7 @@ of inactivity</source>
         <translation> 当前授权将于 %1 过期。</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Lock after unlock</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+7"/>
         <source>Idle lock</source>
         <translation>空闲锁定</translation>
     </message>
@@ -11394,7 +11589,12 @@ of inactivity</source>
         <translation>%1 秒后</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+1"/>
+        <source>Remote access locks %1 seconds after you unlock it.</source>
+        <translation>解锁 %1 秒后，远程访问将自动锁定。</translation>
+    </message>
+    <message>
+        <location line="+3"/>
         <source>Authentication required after %1 seconds.</source>
         <translation>%1 秒后需要验证身份。</translation>
     </message>
@@ -11419,6 +11619,62 @@ of inactivity</source>
         <location line="-2"/>
         <source>Sleep lock</source>
         <translation>睡眠锁定</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Remote access status is unavailable. You can still try to lock or unlock remote access.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+53"/>
+        <source>Registration details…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in with Windows Hello…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign in…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Sign out</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-93"/>
+        <source>Lock after unlock</source>
+        <translation>解锁后锁定</translation>
+    </message>
+    <message>
+        <location line="-273"/>
+        <location line="+362"/>
+        <source>Unlock with Windows Hello…</source>
+        <translation>使用 Windows Hello 解锁…</translation>
+    </message>
+    <message>
+        <location line="+32"/>
+        <source>Dockpipe could not update the remote access policy.</source>
+        <translation>Dockpipe 无法更新远程访问策略。</translation>
+    </message>
+    <message>
+        <location line="-310"/>
+        <source>Remote access could not be locked. Check the details before trying again.</source>
+        <translation>无法锁定远程访问。请查看详细信息后重试。</translation>
+    </message>
+    <message>
+        <location line="-11"/>
+        <source>Remote access could not be unlocked. Check the details before trying again.</source>
+        <translation>无法解锁远程访问。请查看详细信息后重试。</translation>
+    </message>
+    <message>
+        <location line="-25"/>
+        <source>Technical details</source>
+        <translation>技术详细信息</translation>
     </message>
 </context>
 <context>
@@ -12590,12 +12846,7 @@ This machine is no longer in the available inventory.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Advanced</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+2"/>
+        <location line="+10"/>
         <source>Create a network on this computer or manage its pairing keys.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13011,6 +13262,11 @@ This machine is no longer in the available inventory.</source>
 
 Configured address: %2</source>
         <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-1385"/>
+        <source>Advanced</source>
+        <translation>高级</translation>
     </message>
 </context>
 <context>
@@ -13604,7 +13860,7 @@ Configured address: %2</source>
         <translation>进程检查器</translation>
     </message>
     <message>
-        <location line="+37"/>
+        <location line="+38"/>
         <source>CPU usage</source>
         <translation>CPU 使用率</translation>
     </message>
@@ -13709,7 +13965,7 @@ Configured address: %2</source>
 <context>
     <name>SystemResourceOverview</name>
     <message>
-        <location filename="../src/observability/presentation/SystemResourceOverview.cpp" line="+41"/>
+        <location filename="../src/observability/presentation/SystemResourceOverview.cpp" line="+42"/>
         <source>CPU</source>
         <translation>CPU</translation>
     </message>
@@ -14807,13 +15063,13 @@ $ 准备接收您的下一个命令</translation>
 <context>
     <name>WorkflowEditorWidget</name>
     <message>
-        <location filename="../src/workflows/presentation/WorkflowEditorWidget.cpp" line="+69"/>
-        <location line="+940"/>
+        <location filename="../src/workflows/presentation/WorkflowEditorWidget.cpp" line="+70"/>
+        <location line="+942"/>
         <source>Workflow studio</source>
         <translation>工作流工作室</translation>
     </message>
     <message>
-        <location line="-927"/>
+        <location line="-930"/>
         <source>Canvas</source>
         <translation>画布</translation>
     </message>
@@ -14824,12 +15080,15 @@ $ 准备接收您的下一个命令</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+36"/>
+        <location line="+38"/>
+        <location line="+3"/>
+        <location line="+1197"/>
         <source>Files</source>
         <translation>文件</translation>
     </message>
     <message>
-        <location line="-10"/>
+        <location line="-1212"/>
+        <location line="+2"/>
         <source>Workspace</source>
         <translation>工作区</translation>
     </message>
@@ -14844,7 +15103,7 @@ $ 准备接收您的下一个命令</translation>
         <translation>打开工作流（Ctrl+P / ⌘P）</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="+11"/>
         <location line="+346"/>
         <location line="+106"/>
         <source>Untitled</source>
@@ -15146,7 +15405,32 @@ If this Dockpipe does not support the editor, update the CLI and GUI together.</
         <translation>无法读取工作流，或超过编辑器的 1 MiB 上限。</translation>
     </message>
     <message>
-        <location line="-533"/>
+        <location line="+172"/>
+        <source>View</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+29"/>
+        <source>Run output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Runs and logs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Output</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Runs &amp;&amp; logs</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="-737"/>
         <location line="+287"/>
         <source>Workflow exceeds the 1 MiB editor limit.</source>
         <translation>工作流超过编辑器的 1 MiB 上限。</translation>
@@ -15812,7 +16096,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+68"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>编辑器</translation>
     </message>
@@ -15857,12 +16141,12 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <translation>根目录</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Options</source>
         <translation>选项</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+3"/>
         <source>Animate drone navigation</source>
         <translation>无人机导航动画</translation>
     </message>
@@ -15893,12 +16177,12 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     </message>
     <message>
         <location line="+26"/>
-        <location line="+265"/>
+        <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>拖动节点以排列 · 中键/Shift 拖动以环绕 · 拖动背景以平移 · 滚动以缩放</translation>
     </message>
     <message>
-        <location line="-256"/>
+        <location line="-257"/>
         <source>GPU</source>
         <translation>GPU</translation>
     </message>
@@ -15919,24 +16203,24 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     </message>
     <message>
         <location line="+7"/>
-        <location line="+720"/>
+        <location line="+721"/>
         <location line="+18"/>
         <source>Expand</source>
         <translation>展开</translation>
     </message>
     <message>
-        <location line="-728"/>
-        <location line="+735"/>
+        <location line="-729"/>
+        <location line="+736"/>
         <source>Load more</source>
         <translation>加载更多</translation>
     </message>
     <message>
-        <location line="-731"/>
+        <location line="-732"/>
         <source>Open file</source>
         <translation>打开文件</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+4"/>
         <source>Focus</source>
         <translation>聚焦</translation>
     </message>
