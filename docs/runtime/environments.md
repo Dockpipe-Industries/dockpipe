@@ -46,10 +46,9 @@ Select a saved definition in Canvas or List and use **Apply** to run
 the same action through the GUI. Personal definitions use the current project
 while explicit files use their containing directory.
 
-To create a VM on a paired computer with desktop control, choose **Add
-Environment → Virtual machine → Open a remote host’s desktop**. Connect to
-that computer in **Control** mode, then use **Add Environment → Virtual machine**
-in its Dockpipe app. The VM provider, installer media, and resulting disk
+To create a VM on a paired computer, connect to it in **Remote Desktop**
+using **Control** mode. In the host's Dockpipe app, choose
+**Add Environment → Virtual machine**. The VM provider, installer media, and resulting disk
 belong to that host. On a headless host, run `dockpipe environment create` in
 an authorized remote Terminal with the host’s installed VM resolver and
 installer ISO. Direct remote placement from the local VM form is not yet supported.
@@ -111,6 +110,8 @@ access:
         profiles: [lint]
       - feature: desktop.view
       - feature: containers.read
+        scope: limit
+        containers: ["<exact container ID>"]
       - feature: terminal.container
         containers: ["<exact container ID>"]
       - feature: browser.connect
@@ -222,10 +223,8 @@ filters scoped discovery and checks the same boundary before scoped operations
 and workflow delivery. It closes affected feature sessions when the policy
 changes. The broker owner retains administrative access.
 
-Canvas displays the groups around the paired machines visible to the viewer.
-Select a group label to see its visible members. This boundary applies to
-Dockpipe operations governed by the broker. The host network's firewall still
-controls ordinary IP traffic.
+Group boundaries apply to Dockpipe operations governed by the broker. The host
+network's firewall still controls ordinary IP traffic.
 
 ## Blue/green targets
 
@@ -258,9 +257,8 @@ compares the file to the broker's registered definition and shows its online
 members when they match. Applying replaces the saved membership with the file's
 members. Review the current registration before reapplying an older file.
 
-Use `prod` in **Run on** and the workspace machine picker. CLI callers and
-workflow steps can use `dockpipe remote submit --group prod` with the usual
-workflow bundle options. Use `--group-member blue` or `--group-member green`
+Use `dockpipe remote submit --group prod` with the usual workflow bundle
+options from the CLI or a workflow step. Use `--group-member blue` or `--group-member green`
 when both are online. If both are offline, selection fails. An admitted job or
 an open session stays on its captured worker. For other remote CLI operations,
 `group-resolve` returns a concrete identity that the operation can use with
@@ -270,9 +268,9 @@ Online status here is Dockpipe worker presence. It does not read or change
 production traffic routing.
 
 **Environments** is the entry point for paired hosts, supported VM inventory,
-and saved definitions. Use the **Network** menu to join a network. In **Add
-Environment**, choose **Container** to configure a Docker container, choose
-**Virtual machine** to configure a guest and its hardware, or import existing YAML.
+and saved definitions. Choose **Add Environment → Remote machine** to pair
+another computer. The same menu opens **Container** and **Virtual machine**
+configuration or imports an existing YAML definition.
 Selecting an environment in Canvas or List
 shows its details and available actions. **Open VM console** opens the provider's native display
 for a selected running local VM. This includes the guest boot or installer

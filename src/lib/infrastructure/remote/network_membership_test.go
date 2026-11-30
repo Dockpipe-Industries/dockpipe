@@ -232,6 +232,22 @@ func TestNamedAdminOnTwoClientsLosesAccessOnRevocation(t *testing.T) {
 		t.Fatalf("a sign-in proof could be transferred to another machine: %v", err)
 	}
 
+	var reviewed contract.NetworkKeyChallenge
+	if err := firstEnrollmentClient.Call(ctx, ScopedSignInBeginPath, struct{}{}, &reviewed); err != nil {
+		t.Fatal(err)
+	}
+	other := contract.NetworkMembership{
+		NetworkUserIdentity: contract.NetworkUserIdentity{Issuer: "https://identity.example.test", Subject: "unrelated"},
+		Role:                contract.NetworkRoleMember,
+	}
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserSetPath, other, nil)
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserRemovePath, other.NetworkUserIdentity, nil)
+	proof := contract.NetworkKeyAssertion{ChallengeID: reviewed.ID, Response: hardware.Assertion(reviewed.Options)}
+	var session ScopedSession
+	if err := firstEnrollmentClient.Call(ctx, ScopedSignInPath, proof, &session); err != nil || session.Token == "" {
+		t.Fatalf("a different membership update invalidated the pending sign-in: %v", err)
+	}
+
 	first := signIn(firstEnrollmentClient)
 	second := signIn(secondEnrollmentClient)
 	if first.Token == second.Token {
@@ -459,5 +475,8 @@ func TestScopedEnrollmentCanRevokeOnlyItsExactSession(t *testing.T) {
 	}
 	if err := next.Call(ctx, ScopedSignOutPath, struct{}{}, nil); err != nil {
 		t.Fatalf("interactive sign-out was not preserved: %v", err)
+	}
+	if err := next.Call(ctx, ScopedStatusPath, struct{}{}, nil); err == nil {
+		t.Fatal("interactive sign-out did not revoke the session")
 	}
 }
