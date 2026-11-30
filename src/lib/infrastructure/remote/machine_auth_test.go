@@ -3,11 +3,15 @@ package remote
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
+
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
 func recordedWorkerCall(t *testing.T, broker *Broker, token, path, nonce, signature string, body []byte) *httptest.ResponseRecorder {
@@ -103,5 +107,69 @@ func TestMachineChallengeCapacityIsPerNode(t *testing.T) {
 	_ = testMachineNonce(t, broker, healthy)
 	if len(broker.machineChallenges) != 5 {
 		t.Fatal("one machine starved another machine's challenge capacity")
+	}
+}
+
+func TestMachineChallengeBudgetsSeparateScopedAndWorkerTraffic(t *testing.T) {
+	_, broker, _, _ := testBroker(t)
+	machine := remoteidentityMustNew(t)
+	workerToken, err := Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	enrollmentToken, err := Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopedIdentity := remoteidentityMustNew(t)
+	fingerprint := remoteidentity.Fingerprint(machine.PublicKey)
+	broker.state.Nodes["worker"] = Enrollment{MachineKey: machine.PublicKey, TokenHash: Hash(workerToken)}
+	broker.state.Nodes["source"] = Enrollment{MachineKey: machine.PublicKey, TokenHash: Hash("source token")}
+	rule := contract.AccessRule{
+		Source:          contract.ConnectionMember{Node: "source", Fingerprint: fingerprint},
+		Destination:     contract.ConnectionMember{Node: "worker", Fingerprint: fingerprint},
+		ClientKey:       scopedIdentity.PublicKey,
+		ClientTokenHash: Hash(enrollmentToken),
+		Grants:          []contract.AccessGrant{{Feature: "monitoring.system"}},
+	}
+	broker.state.AccessPolicy = &contract.AccessPolicy{Name: "network", Rules: []contract.AccessRule{rule}}
+
+	for range machineChallengesPerIdentity + 1 {
+		_ = testMachineNonce(t, broker, enrollmentToken)
+	}
+	if len(broker.scopedMachineChallenges) != machineChallengesPerIdentity || len(broker.machineChallenges) != 0 {
+		t.Fatal("scoped enrollment challenges did not respect their per-identity budget")
+	}
+
+	expires := time.Now().Add(time.Minute)
+	for index := len(broker.scopedMachineChallenges); index < maxScopedMachineChallenges; index++ {
+		identity := fmt.Sprintf("scoped:fixture-%d", index)
+		broker.scopedMachineChallenges[Hash(identity)] = machineChallenge{Node: identity, ExpiresAt: expires}
+	}
+	_ = testMachineNonce(t, broker, workerToken)
+	if len(broker.scopedMachineChallenges) != maxScopedMachineChallenges || len(broker.machineChallenges) != 1 {
+		t.Fatal("a full scoped budget blocked worker issuance")
+	}
+
+	session, err := broker.issueScopedSession(rule, contract.NetworkMembership{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := json.Marshal(machineChallengeRequest{Nonce: Hash("test nonce")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := recordedWorkerCall(t, broker, session.Token, "/v1/machine-challenge", "", "", body)
+	if response.Code != http.StatusTooManyRequests {
+		t.Fatalf("a new scoped identity exceeded its budget: HTTP %d", response.Code)
+	}
+
+	for index := len(broker.machineChallenges); index < maxWorkerMachineChallenges; index++ {
+		identity := fmt.Sprintf("fixture-worker-%d", index)
+		broker.machineChallenges[Hash(identity)] = machineChallenge{Node: identity, ExpiresAt: expires}
+	}
+	_ = testMachineNonce(t, broker, enrollmentToken)
+	if len(broker.scopedMachineChallenges) != maxScopedMachineChallenges || len(broker.machineChallenges) != maxWorkerMachineChallenges {
+		t.Fatal("a full worker budget prevented a scoped challenge replacement")
 	}
 }

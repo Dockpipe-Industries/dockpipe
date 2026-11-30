@@ -263,11 +263,12 @@ func TestNetworkOIDCAuthorizationEndpointRequiresQueryCallback(t *testing.T) {
 
 func TestNetworkOIDCDiscoveryRequiresCompatibleTokenAuthAndResponseMode(t *testing.T) {
 	for _, fixture := range []struct {
-		name      string
-		secret    string
-		methods   []string
-		modes     []string
-		wantStyle oauth2.AuthStyle
+		name       string
+		secret     string
+		methods    []string
+		modes      []string
+		tokenQuery string
+		wantStyle  oauth2.AuthStyle
 	}{
 		{name: "default rejects public client"},
 		{name: "default accepts client secret basic", secret: "test-secret", wantStyle: oauth2.AuthStyleInHeader},
@@ -276,12 +277,19 @@ func TestNetworkOIDCDiscoveryRequiresCompatibleTokenAuthAndResponseMode(t *testi
 		{name: "form POST only", methods: []string{"none"}, modes: []string{"form_post"}},
 		{name: "empty response modes", methods: []string{"none"}, modes: []string{}},
 		{name: "unsupported token auth", secret: "test-secret", methods: []string{"private_key_jwt"}},
+		{name: "provider token query is preserved", methods: []string{"none"}, tokenQuery: "?provider_setting=enabled", wantStyle: oauth2.AuthStyleInParams},
+		{name: "duplicate grant type", methods: []string{"none"}, tokenQuery: "?grant_type=authorization_code"},
+		{name: "encoded duplicate code", methods: []string{"none"}, tokenQuery: "?co%64e=synthetic"},
+		{name: "duplicate redirect", methods: []string{"none"}, tokenQuery: "?redirect_uri=https://callback.example"},
+		{name: "duplicate verifier", methods: []string{"none"}, tokenQuery: "?code_verifier=synthetic"},
+		{name: "duplicate client ID", methods: []string{"none"}, tokenQuery: "?client_id=synthetic"},
+		{name: "duplicate client secret", secret: "test-secret", tokenQuery: "?client_secret=synthetic"},
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				issuer := "https://" + r.Host
 				metadata := map[string]any{
-					"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token",
+					"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token" + fixture.tokenQuery,
 					"jwks_uri": issuer + "/keys", "response_types_supported": []string{"code"},
 				}
 				if fixture.methods != nil {
@@ -303,6 +311,8 @@ func TestNetworkOIDCDiscoveryRequiresCompatibleTokenAuthAndResponseMode(t *testi
 				}
 			} else if err != nil || connector.oauth.Endpoint.AuthStyle != fixture.wantStyle {
 				t.Fatalf("expected token auth style %d, setup returned %v", fixture.wantStyle, err)
+			} else if connector.oauth.Endpoint.TokenURL != server.URL+"/token"+fixture.tokenQuery {
+				t.Fatal("discovery modified unrelated token endpoint query settings")
 			}
 		})
 	}
