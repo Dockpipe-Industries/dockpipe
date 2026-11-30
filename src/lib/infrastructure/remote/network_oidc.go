@@ -60,8 +60,7 @@ func (t oidcProviderTransport) RoundTrip(request *http.Request) (*http.Response,
 		return nil, errors.Join(ErrOIDCProviderUnavailable, err)
 	}
 	if response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusRequestTimeout || response.StatusCode >= 500 {
-		response.Body.Close()
-		return nil, ErrOIDCProviderUnavailable
+		return nil, errors.Join(ErrOIDCProviderUnavailable, response.Body.Close())
 	}
 
 	response.Body = http.MaxBytesReader(nil, response.Body, maxOIDCProviderResponse)

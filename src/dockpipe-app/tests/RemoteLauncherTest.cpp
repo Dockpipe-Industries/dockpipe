@@ -639,7 +639,7 @@ remote:submit)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/submit-args"
   echo '{"submission":{"bundle_hash":"abc123"},"files":["work/config.yml"],"bytes":100}' ;;
 package:list) echo '{"packages":[],"warnings":[],"install_root":"/example/packages"}' ;;
-package:catalog) echo '{"manifest":"https://example.com/pinned/store.json","platform":"test-platform","packages":[{"name":"example.tunnel","kind":"resolver","capability":"remote.edge","version":"1.2.0","sha256":"edge-digest"},{"name":"example.hosted","kind":"resolver","capability":"remote.broker","version":"2.0.0","sha256":"provider-digest","size_bytes":1572864}]}' ;;
+package:catalog) echo '{"manifest":"https://example.com/pinned/store.json","platform":"test-platform","packages":[{"name":"example.hosted","kind":"resolver","capability":"remote.broker","version":"2.0.0","sha256":"provider-digest","size_bytes":1572864}]}' ;;
 package:install)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/provider-install-args"
   echo '{"path":"/example/packages/provider.tar.gz"}' ;;
