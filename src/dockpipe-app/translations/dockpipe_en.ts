@@ -5136,7 +5136,7 @@ Select a row to get started.</translation>
     <name>ExecutionExplorer</name>
     <message>
         <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+76"/>
-        <location line="+591"/>
+        <location line="+592"/>
         <source>Running workflows</source>
         <translation>Running workflows</translation>
     </message>
@@ -10336,12 +10336,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Sign in and open</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open GitHub to enter the code</source>
         <translation>Open GitHub to enter the code</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <source>Open external link</source>
         <translation>Open external link</translation>
     </message>
@@ -10361,12 +10361,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>The review viewer is unavailable.</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Enter %1 on GitHub to authorize this review.</source>
-        <translation>Enter %1 on GitHub to authorize this review.</translation>
-    </message>
-    <message>
-        <location line="+19"/>
+        <location line="+79"/>
         <source>Starting GitHub sign-in…</source>
         <translation>Starting GitHub sign-in…</translation>
     </message>
@@ -10381,12 +10376,18 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Could not load the pull request.</translation>
     </message>
     <message>
-        <location line="+11"/>
+        <location line="-52"/>
         <source>The review viewer failed to load.</source>
         <translation>The review viewer failed to load.</translation>
     </message>
     <message>
-        <location line="+18"/>
+        <location line="-22"/>
+        <source>Enter %1 at %2 to authorize this review.</source>
+        <translation>Enter %1 at %2 to authorize this review.</translation>
+    </message>
+    <message>
+        <location line="+30"/>
+        <location line="+49"/>
         <source>Opening review…</source>
         <translation>Opening review…</translation>
     </message>

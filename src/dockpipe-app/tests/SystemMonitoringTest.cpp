@@ -176,6 +176,43 @@ int verifySystemMonitoring(const QString &directory)
             && fitsWidth(explorer, processes) && fitsWidth(explorer, processTitle);
     }) || executionRefresh->height() < dockpipe::ui::touchTarget || processTitle->text() != "remote-worker")
         return 141;
+
+    QJsonArray crowdedProcesses{process};
+    for (int index = 0; index < 260; ++index) {
+        const int pid = 100 + index;
+        auto otherProcess = process;
+        otherProcess.insert("pid", pid);
+        otherProcess.insert("start_token", QStringLiteral("boot:%1").arg(pid));
+        crowdedProcesses.append(otherProcess);
+    }
+    execution.insert("processes", crowdedProcesses);
+    execution.insert("captured_at", "2026-01-01T12:00:12.000Z");
+    envelope.insert("execution", execution);
+    if (!saveSnapshot(path, envelope))
+        return 151;
+
+    auto *executionPause = explorer.findChild<QPushButton *>("executionPause");
+    auto *more = explorer.findChild<QPushButton *>("executionMore");
+    if (!executionPause || !more)
+        return 152;
+    explorer.resize(320, 760);
+    if (!waitFor([&] { return executionRefresh->isEnabled(); }))
+        return 152;
+    explorer.refresh();
+    if (!waitFor([&] {
+        return explorer.width() == 320 && more->isEnabled()
+            && fitsWidth(explorer, executionRefresh) && fitsWidth(explorer, executionPause) && fitsWidth(explorer, more);
+    }) || executionRefresh->y() >= executionPause->y() || executionPause->y() >= more->y()) {
+        qWarning() << "Compact monitoring controls" << explorer.width() << processes->rowCount()
+                   << executionRefresh->geometry() << executionPause->geometry() << more->geometry() << more->isEnabled();
+        return 153;
+    }
+
+    execution.insert("processes", QJsonArray{process});
+    execution.insert("captured_at", "2026-01-01T12:00:16.000Z");
+    envelope.insert("execution", execution);
+    if (!saveSnapshot(path, envelope))
+        return 154;
     explorer.resize(1400, 900);
 
     QSettings().setValue("docker/viewMode", "invalid");

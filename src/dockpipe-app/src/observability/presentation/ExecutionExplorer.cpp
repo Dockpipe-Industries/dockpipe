@@ -85,6 +85,7 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     header->setContentsMargins(24, 16, 24, 8);
     header->addLayout(heading, 1);
     auto *monitoringActions = new QHBoxLayout;
+    m_monitoringActionsLayout = monitoringActions;
     monitoringActions->setSpacing(8);
     header->addLayout(monitoringActions);
     auto *headerHost = new QWidget;
@@ -634,7 +635,7 @@ void ExecutionExplorer::updateCompactLayout(bool compact)
 {
     m_compact = compact;
     const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
-    for (auto *layout : {m_headerLayout, m_workflowToolbar, m_runToolbar, m_systemToolbar})
+    for (auto *layout : {m_headerLayout, m_monitoringActionsLayout, m_workflowToolbar, m_runToolbar, m_systemToolbar})
         layout->setDirection(direction);
     m_machineLayout->addWidget(m_monitoringCadence, compact ? 1 : 0, compact ? 0 : 3, 1, compact ? 4 : 1);
     const int target = compact ? dockpipe::ui::touchTarget : 0;
