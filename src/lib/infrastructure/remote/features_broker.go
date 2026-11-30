@@ -28,18 +28,24 @@ type featureBroker struct {
 	admissions   map[string]operatorAdmission
 	recoveries   map[string]operatorAdmission
 	cancelOwners map[string]string
+	scopedOwners map[string]string
+	// Deadlines through this cutoff have retired acknowledged cancellations.
+	cancellationReplayThrough time.Time
 }
 
 func (broker *Broker) loadFeatures() error {
 	features := &featureBroker{
 		state:    featureBrokerState{Schema: contract.FeatureVersion, Operations: map[string]contract.FeatureOperation{}},
 		catalogs: map[string]contract.FeatureCatalog{}, admissions: map[string]operatorAdmission{}, recoveries: map[string]operatorAdmission{},
-		cancelOwners: map[string]string{},
+		cancelOwners: map[string]string{}, scopedOwners: map[string]string{},
 	}
 	path := filepath.Join(filepath.Dir(broker.path), "feature-operations.json")
 	ledger, err := readFeatureLedger(path)
 	if err != nil {
 		return err
+	}
+	if ledger.CancellationReplayThrough != nil {
+		features.cancellationReplayThrough = *ledger.CancellationReplayThrough
 	}
 	for id, receipt := range ledger.Records {
 		if id != receipt.ID || receipt.validate() != nil {
@@ -49,6 +55,9 @@ func (broker *Broker) loadFeatures() error {
 		if receipt.CancelFenceOwner != "" {
 			features.cancelOwners[id] = receipt.CancelFenceOwner
 		}
+		if receipt.ScopedOwner != "" {
+			features.scopedOwners[id] = receipt.ScopedOwner
+		}
 	}
 	broker.features = features
 	return nil
@@ -56,21 +65,21 @@ func (broker *Broker) loadFeatures() error {
 
 // Only the status route can read a reclaimed, expired mutation from the last
 // durable snapshot. The caller never gets the payload or an execution lease.
-func (broker *Broker) retainedFeatureStatus(reference contract.FeatureReference) (contract.FeatureOperation, bool) {
+func (broker *Broker) retainedFeatureStatus(reference contract.FeatureReference) (contract.FeatureOperation, string, bool) {
 	ledger, err := readFeatureLedger(filepath.Join(filepath.Dir(broker.path), "feature-operations.json"))
 	if err != nil {
-		return contract.FeatureOperation{}, false
+		return contract.FeatureOperation{}, "", false
 	}
 	receipt, exists := ledger.Records[reference.ID]
 	if !exists || receipt.ID != reference.ID || receipt.Target != reference.Target ||
 		receipt.validate() != nil || time.Now().Before(receipt.Deadline) {
-		return contract.FeatureOperation{}, false
+		return contract.FeatureOperation{}, "", false
 	}
 	switch receipt.Status {
 	case "success", "failure", "cancelled":
-		return receipt.metadataOperation(), true
+		return receipt.metadataOperation(), receipt.ScopedOwner, true
 	default:
-		return contract.FeatureOperation{}, false
+		return contract.FeatureOperation{}, "", false
 	}
 }
 
@@ -97,6 +106,10 @@ func (broker *Broker) storeFeature(operation contract.FeatureOperation) error {
 		return nil
 	}
 	ledger := featureLedger{Schema: contract.FeatureVersion, Records: map[string]featureReceipt{}}
+	if !broker.features.cancellationReplayThrough.IsZero() {
+		cutoff := broker.features.cancellationReplayThrough
+		ledger.CancellationReplayThrough = &cutoff
+	}
 	for id, retained := range broker.features.state.Operations {
 		if contract.FeatureAccess(retained.Request.Action) == "read" {
 			continue
@@ -107,6 +120,7 @@ func (broker *Broker) storeFeature(operation contract.FeatureOperation) error {
 		}
 		receipt := receiptFor(retained.Request, retained.Status, retained.CancelRequested, digest)
 		receipt.CancelFenceOwner = broker.features.cancelOwners[id]
+		receipt.ScopedOwner = broker.features.scopedOwners[id]
 		receipt.RecoveryRequested = retained.RecoveryRequested
 		receipt.Reconciled = retained.Reconciled
 		receipt.RecoveryChoice = retained.RecoveryChoice
@@ -127,19 +141,24 @@ func (broker *Broker) reclaimFeatures(now time.Time) {
 		if now.Before(operation.Request.Deadline) || operation.Status == "running" || operation.Status == "unknown" || operation.Status == "queued" {
 			continue
 		}
+		if operation.CancelledBeforeDispatch && broker.features.cancelOwners[id] != "" &&
+			operation.Request.Deadline.After(broker.features.cancellationReplayThrough) {
+			broker.features.cancellationReplayThrough = operation.Request.Deadline
+		}
 		delete(broker.features.state.Operations, id)
 		delete(broker.features.admissions, id)
 		delete(broker.features.cancelOwners, id)
+		delete(broker.features.scopedOwners, id)
 	}
-	// The next successful durable publication commits this reclamation. An old
-	// on-disk receipt is harmless: its digest-bound deadline forbids replay.
+	// The ledger publishes fence retirement and its cutoff together. Until that
+	// publication succeeds, a restart still loads the original durable fence.
 }
 
 func featureAdmissionDeadlineValid(now, deadline time.Time) bool {
 	return now.Before(deadline) && deadline.Sub(now) <= contract.FeatureLifetime
 }
 
-func (broker *Broker) featureCancelOwner(admission operatorAdmission) (string, error) {
+func (broker *Broker) featureScopedOwner(admission operatorAdmission) (string, error) {
 	if admission.scopedClient == "" || broker.checkOperatorAdmission(admission) != nil {
 		return "", errAccessDenied
 	}
@@ -151,6 +170,19 @@ func (broker *Broker) featureCancelOwner(admission operatorAdmission) (string, e
 		record.source.Node, record.source.Fingerprint, record.user.Issuer, record.user.Subject}
 
 	return Hash(strings.Join(identity, "\x00")), nil
+}
+
+func (broker *Broker) scopedMutationStatusAllowed(client string, operation contract.FeatureOperation) bool {
+	request := operation.Request
+	switch request.Action {
+	case "containers.start", "containers.stop", "containers.restart":
+		grants := broker.accessGrants(client, request.Target.Node, request.Target.Fingerprint)
+		return validMachineNonce(operation.RecoveryResource) && slices.ContainsFunc(grants, func(grant contract.AccessGrant) bool {
+			return grant.Feature == "containers.control" && grant.AllowsContainer(operation.RecoveryResource)
+		})
+	default:
+		return broker.featureAllowed(client, request)
+	}
 }
 
 func sameFeatureIntent(metadata, request contract.FeatureRequest) bool {
@@ -181,7 +213,7 @@ func (broker *Broker) cancelFeatureIntent(raw []byte, admission operatorAdmissio
 		contract.FeatureAccess(request.Action) == "read" {
 		return contract.FeatureOperation{}, errors.New("invalid feature cancellation intent")
 	}
-	owner, err := broker.featureCancelOwner(admission)
+	owner, err := broker.featureScopedOwner(admission)
 	if err != nil || !broker.featureAllowed(admission.scopedClient, request) {
 		return contract.FeatureOperation{}, errAccessDenied
 	}
@@ -205,8 +237,9 @@ func (broker *Broker) cancelFeatureIntent(raw []byte, admission operatorAdmissio
 	}
 
 	now := time.Now().UTC()
-	if !exists && !featureAdmissionDeadlineValid(now, request.Deadline) {
-		if !now.Before(request.Deadline) {
+	belowCutoff := !request.Deadline.After(broker.features.cancellationReplayThrough)
+	if !exists && (belowCutoff || !featureAdmissionDeadlineValid(now, request.Deadline)) {
+		if belowCutoff || !now.Before(request.Deadline) {
 			if retained, ok, err := broker.retainedFeatureCancel(request, owner); ok || err != nil {
 				return retained, err
 			}
@@ -303,6 +336,10 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 				if !request.IncludeApps {
 					catalog.Apps = nil
 				}
+				if !request.IncludeWorkflowProfiles {
+					catalog.WorkflowProfiles = nil
+					catalog.WorkflowDelivery = false
+				}
 				if !catalog.WorkflowOnly {
 					catalog = broker.publishTerminalCatalog(catalog)
 				}
@@ -343,7 +380,7 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 		}
 		if previous, exists := broker.features.state.Operations[request.ID]; exists {
 			if currentOwner, fenced := broker.features.cancelOwners[request.ID]; fenced {
-				owner, err := broker.featureCancelOwner(admission)
+				owner, err := broker.featureScopedOwner(admission)
 				if err != nil || owner != currentOwner || !sameFeatureIntent(previous.Request, request) {
 					return nil, errAccessDenied
 				}
@@ -356,6 +393,9 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 			return previous, nil
 		}
 		now := time.Now().UTC()
+		if path == "/v1/features-write-submit" && !request.Deadline.After(broker.features.cancellationReplayThrough) {
+			return nil, errors.New("mutation deadline is at or before the retired cancellation cutoff")
+		}
 		if !featureAdmissionDeadlineValid(now, request.Deadline) {
 			return nil, errors.New("feature deadline must be within two minutes")
 		}
@@ -380,7 +420,15 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 			}
 			operation.RecoveryResource = input.Container
 		}
+		if admission.scopedClient != "" && path == "/v1/features-write-submit" {
+			owner, err := broker.featureScopedOwner(admission)
+			if err != nil {
+				return nil, err
+			}
+			broker.features.scopedOwners[request.ID] = owner
+		}
 		if err := broker.storeFeature(operation); err != nil {
+			delete(broker.features.scopedOwners, request.ID)
 			return nil, err
 		}
 		broker.features.admissions[request.ID] = admission
@@ -407,14 +455,26 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 		return nil, errors.New("invalid feature operation reference")
 	}
 	operation, exists := broker.features.state.Operations[reference.ID]
-	if admission.scopedClient != "" &&
-		(!exists || !sameOperatorSession(broker.features.admissions[reference.ID], admission) ||
-			!broker.featureAllowed(admission.scopedClient, operation.Request)) {
-		return nil, errAccessDenied
-	}
+	scopedOwner := broker.features.scopedOwners[reference.ID]
 	if !exists && path == "/v1/features-write-status" {
-		if retained, ok := broker.retainedFeatureStatus(reference); ok {
-			return retained, nil
+		operation, scopedOwner, exists = broker.retainedFeatureStatus(reference)
+	}
+	if admission.scopedClient != "" {
+		if !exists || operation.Request.Target != reference.Target {
+			return nil, errAccessDenied
+		}
+
+		sameSession := sameOperatorSession(broker.features.admissions[reference.ID], admission)
+		if path == "/v1/features-write-status" && scopedOwner != "" {
+			owner, err := broker.featureScopedOwner(admission)
+			if err != nil || owner != scopedOwner || !broker.scopedMutationStatusAllowed(admission.scopedClient, operation) {
+				return nil, errAccessDenied
+			}
+			if !sameSession {
+				return featureMetadataOperation(operation), nil
+			}
+		} else if !sameSession || !broker.featureAllowed(admission.scopedClient, operation.Request) {
+			return nil, errAccessDenied
 		}
 	}
 	if !exists || operation.Request.Target != reference.Target {
