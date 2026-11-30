@@ -16,6 +16,7 @@ class QPlainTextEdit;
 class QLineEdit;
 class QTemporaryFile;
 class QPushButton;
+class QScrollArea;
 class QTreeWidget;
 class QStackedWidget;
 class QShowEvent;
@@ -86,6 +87,7 @@ private:
     QLabel *m_subtitle;
     QComboBox *m_sectionPicker;
     QPushButton *m_compactActions;
+    QScrollArea *m_pageScroller;
     dockpipe::ui::ResponsivePanes *m_changesPanes;
     dockpipe::ui::WidthClass m_widthClass = dockpipe::ui::WidthClass::Expanded;
 };

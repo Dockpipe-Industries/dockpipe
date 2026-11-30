@@ -426,7 +426,8 @@ set(DOCKPIPE_UI_SOURCES
     ${DOCKPIPE_NATIVE_HOST_SOURCES}
     src/workspace-graph/infrastructure/WorkspaceGraphPage.cpp src/workspace-graph/infrastructure/WorkspaceGraphReader.cpp src/workspace-graph/presentation/WorkspaceGraphNode.cpp
     src/workspace-graph/presentation/WorkspaceGraphView.cpp src/workspace-graph/presentation/WorkspaceGraphWidget.cpp src/workspace-graph/presentation/WorkspaceGraphLayout.cpp
-    src/git/presentation/GitCommitQueueModel.cpp src/git/presentation/GitCommitGraphDelegate.cpp src/git/presentation/GitDiffWidget.cpp src/git/presentation/GitCommitPreviewDialog.cpp src/git/presentation/GitHistoryWidget.cpp src/git/presentation/GitRepositoryWidget.cpp src/git/presentation/GitConflictWidget.cpp
+    src/git/presentation/GitCommitQueueModel.cpp src/git/presentation/GitCommitGraphDelegate.cpp src/git/presentation/GitDiffWidget.cpp src/git/presentation/GitCommitPreviewDialog.cpp src/git/presentation/GitHistoryWidget.cpp src/git/presentation/GitRepositoryWidget.cpp src/git/presentation/HostedReviewDialog.cpp src/git/presentation/GitConflictWidget.cpp
+    resources/hosted-review/hosted-review.qrc
     src/shared-ui/presentation/LauncherStatusBar.cpp
     src/git/infrastructure/RemoteGitContext.cpp
     src/git/infrastructure/ProjectGitClient.cpp src/remote/infrastructure/RemoteCommand.cpp

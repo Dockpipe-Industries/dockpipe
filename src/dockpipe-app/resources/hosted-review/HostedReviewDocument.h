@@ -19,12 +19,15 @@ inline QByteArray asset(const char *path)
 
 inline QString document()
 {
-    const auto script = asset(":/dockpipe/hosted-review/review.js");
-    const auto style = asset(":/dockpipe/hosted-review/review.css");
+    auto script = asset(":/dockpipe/hosted-review/review.js");
+    auto style = asset(":/dockpipe/hosted-review/review.css");
     auto page = asset(":/dockpipe/hosted-review/review.html");
     if (script.isEmpty() || style.isEmpty() || page.isEmpty())
         return {};
 
+    // The HTML parser normalizes line endings before checking inline content against CSP.
+    script.replace("\r\n", "\n").replace('\r', '\n');
+    style.replace("\r\n", "\n").replace('\r', '\n');
     page.replace("{{SCRIPT_HASH}}", QCryptographicHash::hash(script, QCryptographicHash::Sha256).toBase64());
     page.replace("{{STYLE_HASH}}", QCryptographicHash::hash(style, QCryptographicHash::Sha256).toBase64());
     page.replace("{{STYLE}}", style);
