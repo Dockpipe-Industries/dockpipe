@@ -100,8 +100,14 @@ func configureScopedOperator(root string) error {
 	case config.Endpoint != pairing.Endpoint:
 		// The same paired source and broker key retain their registration
 		// when the pinned broker is reached at a different address.
+		publication, err := remoteio.LockScopedSessionPublication(root)
+		if err != nil {
+			return err
+		}
 		config.Endpoint = pairing.Endpoint
-		if err := remoteio.WritePrivate(path, config); err != nil {
+		err = remoteio.WritePrivate(path, config)
+		publication()
+		if err != nil {
 			return err
 		}
 	}
@@ -115,10 +121,11 @@ func configureScopedOperator(root string) error {
 }
 
 func replaceScopedOperator(root, path string, pairing scopedPairing, previous, next scopedOperatorConfig) error {
-	pending, signOutErr := lockScopedSession(root)
-	if pending.hash != "" {
-		signOutErr = errors.Join(signOutErr, finishScopedSignOut(context.Background(), root, pending))
+	pending, err := lockScopedSession(root)
+	if err != nil {
+		return err
 	}
+	signOutErr := finishScopedSignOuts(context.Background(), root, pending)
 
 	unlock, err := remoteio.LockScopedSessionPublication(root)
 	if err != nil {
@@ -164,6 +171,12 @@ func replaceScopedOperator(root, path string, pairing scopedPairing, previous, n
 }
 
 func scopedOperatorClient(root string) (*remoteio.Client, error) {
+	unlock, err := remoteio.LockScopedSessionPublication(root)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+
 	var config scopedOperatorConfig
 	if err := remoteio.ReadPrivate(filepath.Join(root, "scoped-operator.json"), &config); err != nil {
 		return nil, err
