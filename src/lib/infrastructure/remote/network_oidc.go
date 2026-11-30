@@ -1,10 +1,12 @@
 package remote
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -55,20 +57,47 @@ type oidcProviderTransport struct {
 func (t oidcProviderTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	response, err := t.RoundTripper.RoundTrip(request)
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(ErrOIDCProviderUnavailable, err)
+	}
+	if response.StatusCode == http.StatusTooManyRequests || response.StatusCode == http.StatusRequestTimeout || response.StatusCode >= 500 {
+		response.Body.Close()
+		return nil, ErrOIDCProviderUnavailable
 	}
 
 	response.Body = http.MaxBytesReader(nil, response.Body, maxOIDCProviderResponse)
+	if response.StatusCode == http.StatusOK && strings.HasSuffix(request.URL.Path, "/.well-known/openid-configuration") {
+		// go-oidc flattens body read errors into strings. Preserve a broken
+		// transfer as retryable before handing completed metadata to its parser.
+		defer response.Body.Close()
+		metadata, err := io.ReadAll(response.Body)
+		if err != nil {
+			var limit *http.MaxBytesError
+			if errors.As(err, &limit) {
+				return nil, err
+			}
+			return nil, errors.Join(ErrOIDCProviderUnavailable, err)
+		}
+		response.Body = io.NopCloser(bytes.NewReader(metadata))
+	}
 	return response, nil
 }
 
-func NewNetworkOIDC(ctx context.Context, config NetworkOIDCConfig, transport http.RoundTripper) (*NetworkOIDC, error) {
+func (config NetworkOIDCConfig) Validate() error {
 	issuer := contract.NetworkUserIdentity{Issuer: config.Issuer, Subject: "validation"}
 	if issuer.Validate() != nil || !validOIDCURL(config.Issuer) ||
 		!validOIDCURL(config.RedirectURI) || strings.TrimSpace(config.ClientID) == "" {
-		return nil, errors.New("OIDC requires an HTTPS issuer, HTTPS redirect URI, and client ID")
+		return errors.New("OIDC requires an HTTPS issuer, HTTPS redirect URI, and client ID")
 	}
 
+	return nil
+}
+
+var ErrOIDCProviderUnavailable = errors.New("OIDC provider is unavailable")
+
+func NewNetworkOIDC(ctx context.Context, config NetworkOIDCConfig, transport http.RoundTripper) (*NetworkOIDC, error) {
+	if err := config.Validate(); err != nil {
+		return nil, err
+	}
 	if transport == nil {
 		transport = http.DefaultTransport
 	}
@@ -81,7 +110,13 @@ func NewNetworkOIDC(ctx context.Context, config NetworkOIDCConfig, transport htt
 	}
 	provider, err := oidc.NewProvider(oidc.ClientContext(ctx, client), config.Issuer)
 	if err != nil {
-		return nil, errors.New("OIDC discovery failed")
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		if errors.Is(err, ErrOIDCProviderUnavailable) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, ErrOIDCProviderUnavailable
+		}
+		return nil, errors.New("invalid OIDC discovery response")
 	}
 
 	var metadata struct {
@@ -170,11 +205,14 @@ func (o *NetworkOIDC) verifyCode(ctx context.Context, signIn oidcSignIn, code st
 	if err != nil || verified.Issuer != o.issuer || verified.Nonce != signIn.nonce {
 		return identity, errors.New("OIDC ID token verification failed")
 	}
+	if len(verified.Audience) != 1 || verified.Audience[0] != o.oauth.ClientID {
+		return identity, errors.New("OIDC ID token has an untrusted audience")
+	}
 	var claims struct {
 		AuthorizedParty string `json:"azp"`
 	}
 	if verified.Claims(&claims) != nil ||
-		((len(verified.Audience) > 1 || claims.AuthorizedParty != "") && claims.AuthorizedParty != o.oauth.ClientID) {
+		(claims.AuthorizedParty != "" && claims.AuthorizedParty != o.oauth.ClientID) {
 		return identity, errors.New("OIDC ID token has an invalid authorized party")
 	}
 

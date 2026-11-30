@@ -111,6 +111,11 @@ func (b *Broker) resolveGroupFor(request contract.GroupPreview, client string) (
 		return empty, errGroupUnavailable
 	}
 	online := view.Online
+	if request.WorkflowDelivery {
+		online = slices.DeleteFunc(online, func(target contract.FeatureTarget) bool {
+			return !b.features.catalogs[target.Node].WorkflowDelivery
+		})
+	}
 	if len(online) == 0 {
 		return empty, errGroupOffline
 	}

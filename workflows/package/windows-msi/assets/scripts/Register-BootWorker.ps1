@@ -8,6 +8,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $serviceName = 'DockpipeWorker'
+$setupRegistry = 'HKLM:\SOFTWARE\DockpipeBootWorkerSetup'
 
 function Get-AccountSid {
     param([string]$Account)
@@ -77,26 +78,26 @@ function Wait-BootWorkerStatus {
 }
 
 function Register-BootWorker {
-    param([string]$Command, [PSCredential]$Account, $LegacyTask)
+    param([string]$Command, [PSCredential]$Account, $LegacyTask, $PendingSetup, $ExistingService, [string]$Journal)
 
-    $serviceCreated = $false
-    $restoreTask = $false
-    $restartTask = $false
+    $ownsService = $null -ne $ExistingService
+    $restoreTask = if ($PendingSetup) { $PendingSetup.task_enabled } else { $LegacyTask -and $LegacyTask.Enabled }
+    $restartTask = if ($PendingSetup) { $PendingSetup.task_running } else { $LegacyTask -and $LegacyTask.GetInstances(0).Count -gt 0 }
     try {
-        if ($LegacyTask -and -not $LegacyTask.Enabled -and $LegacyTask.GetInstances(0).Count -gt 0) {
+        if (-not $PendingSetup -and $LegacyTask -and -not $LegacyTask.Enabled -and $restartTask) {
             throw 'The scheduled worker is disabled but still running. Stop that instance before migration.'
         }
 
         # Keep automatic startup disarmed until the service owns the worker lock.
-        New-Service -Name $serviceName -DisplayName 'Dockpipe Worker' `
-            -BinaryPathName $Command -Credential $Account -StartupType Manual | Out-Null
-        $serviceCreated = $true
+        if (-not $ownsService) {
+            New-Service -Name $serviceName -DisplayName 'Dockpipe Worker' `
+                -BinaryPathName $Command -Credential $Account -StartupType Manual | Out-Null
+            $ownsService = $true
+        }
 
         if ($LegacyTask) {
-            $restoreTask = $LegacyTask.Enabled
             $LegacyTask.Enabled = $false
-            $restartTask = $LegacyTask.GetInstances(0).Count -gt 0
-            if ($restartTask) {
+            if ($LegacyTask.GetInstances(0).Count -gt 0) {
                 $null = $LegacyTask.Stop(0)
                 $deadline = [DateTime]::UtcNow.AddSeconds(30)
                 while ($LegacyTask.GetInstances(0).Count -gt 0) {
@@ -109,7 +110,12 @@ function Register-BootWorker {
         }
 
         try {
-            Start-Service -Name $serviceName
+            if ($ExistingService.StartMode -eq 'Disabled') {
+                Set-Service -Name $serviceName -StartupType Manual
+            }
+            if ($ExistingService.State -ne 'Running') {
+                Start-Service -Name $serviceName
+            }
             Wait-BootWorkerStatus -Status Running
         } catch {
             $startupFailure = $_
@@ -131,7 +137,7 @@ function Register-BootWorker {
         Write-Host 'Verify a workflow result from the broker before relying on the new service.'
     } catch {
         $failure = $_
-        if ($serviceCreated) {
+        if ($ownsService) {
             try {
                 Set-Service -Name $serviceName -StartupType Disabled
                 $registered = Get-CimInstance -ClassName Win32_Service -Filter "Name = '$serviceName'"
@@ -153,7 +159,13 @@ function Register-BootWorker {
                 $null = $LegacyTask.Run($null)
             }
         }
+        if ($Journal -and ($ownsService -or -not (Get-CimInstance -ClassName Win32_Service -Filter "Name = '$serviceName'"))) {
+            Remove-ItemProperty -LiteralPath $Journal -Name PendingSetup
+        }
         throw $failure
+    }
+    if ($Journal) {
+        Remove-ItemProperty -LiteralPath $Journal -Name PendingSetup
     }
 }
 
@@ -197,18 +209,54 @@ try {
     if (-not $ownsSetupLock) {
         throw 'Another Dockpipe boot-worker setup is in progress.'
     }
-    if (Get-CimInstance -ClassName Win32_Service -Filter "Name = '$serviceName'") {
+    $existingService = Get-CimInstance -ClassName Win32_Service -Filter "Name = '$serviceName'"
+    $legacyTask = Get-WorkerTask -State $state -AccountSid $accountSid
+    # The service validates the protected pairing under its own Windows account.
+    $serviceCommand = '"{0}" remote worker-service --state "{1}"' -f $cli.FullName, $state
+    $pending = $null
+    if (Test-Path -LiteralPath $setupRegistry) {
+        $saved = Get-ItemProperty -LiteralPath $setupRegistry
+        if ($saved.PSObject.Properties.Name -contains 'PendingSetup') {
+            $pending = $saved.PendingSetup | ConvertFrom-Json
+        }
+    }
+    if ($pending) {
+        if ($pending.version -ne 1 -or $pending.command -cne $serviceCommand -or $pending.account_sid -ne $accountSid -or
+            $pending.has_task -isnot [bool] -or $pending.has_task -ne [bool]$legacyTask -or
+            $pending.task_enabled -isnot [bool] -or $pending.task_running -isnot [bool] -or
+            ($existingService -and ($existingService.PathName -cne $serviceCommand -or
+                (Get-AccountSid $existingService.StartName) -ne $accountSid))) {
+            throw 'An interrupted boot-worker setup belongs to a different service, account, state directory, or scheduled task.'
+        }
+    } elseif ($existingService) {
         throw 'Dockpipe Worker is already registered. Preserve the existing service account during upgrades.'
     }
-    $legacyTask = Get-WorkerTask -State $state -AccountSid $accountSid
     if (-not [Diagnostics.EventLog]::SourceExists($serviceName)) {
         New-EventLog -LogName Application -Source $serviceName
     } elseif ([Diagnostics.EventLog]::LogNameFromSourceName($serviceName, '.') -ne 'Application') {
         throw 'The DockpipeWorker event source belongs to a different event log.'
     }
-    # The service validates the protected pairing under its own Windows account.
-    $serviceCommand = '"{0}" remote worker-service --state "{1}"' -f $cli.FullName, $state
-    Register-BootWorker -Command $serviceCommand -Account $Credential -LegacyTask $legacyTask
+    if (-not $pending) {
+        $pending = @{
+            version = 1
+            command = $serviceCommand
+            account_sid = $accountSid
+            has_task = [bool]$legacyTask
+            task_enabled = $legacyTask -and $legacyTask.Enabled
+            task_running = $legacyTask -and $legacyTask.GetInstances(0).Count -gt 0
+        }
+        if (-not $pending.task_enabled -and $pending.task_running) {
+            throw 'The scheduled worker is disabled but still running. Stop that instance before migration.'
+        }
+        if (-not (Test-Path -LiteralPath $setupRegistry)) {
+            $null = New-Item -Path $setupRegistry
+        }
+        # Save the original task state before touching either startup mechanism.
+        $null = New-ItemProperty -LiteralPath $setupRegistry -Name PendingSetup -PropertyType String `
+            -Value ($pending | ConvertTo-Json -Compress)
+    }
+    Register-BootWorker -Command $serviceCommand -Account $Credential -LegacyTask $legacyTask `
+        -PendingSetup $pending -ExistingService $existingService -Journal $setupRegistry
 } finally {
     if ($ownsSetupLock) {
         $setupLock.ReleaseMutex()

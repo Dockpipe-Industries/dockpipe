@@ -37,6 +37,12 @@ type AccessGrant struct {
 const MaxAccessRules = 128
 const MaxAccessGrants = 17
 
+// A compact rule including 32 values per selector, all 17 feature grants,
+// and the longer DNS selectors fits within 64 KiB with its identity fields.
+// The two-policy preview response fits within MaxBody.
+const MaxAccessPolicyBody = (MaxAccessRules + 1) * (64 << 10)
+const MaxPairingGrantsBody = (64 + 1) * (64 << 10)
+
 func (policy AccessPolicy) Validate() error {
 	if !ValidID(policy.Name) || len(policy.Rules) > MaxAccessRules {
 		return errors.New("invalid access policy name or rule count")

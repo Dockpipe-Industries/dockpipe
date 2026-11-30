@@ -184,6 +184,14 @@ func TestTerminalRealPTYTypedInputResizeAndNoJournal(t *testing.T) {
 	if _, err := admin.ReleaseTerminal(context.Background(), reference); err != nil {
 		t.Fatal(err)
 	}
+	broker.mutex.Lock()
+	broker.terminals.records[reference.ID].open.Deadline = time.Now().Add(-time.Second)
+	broker.mutex.Unlock()
+
+	retried, err := admin.ReleaseTerminal(context.Background(), reference)
+	if err != nil || retried.Reference != reference || retried.State != "closed" || len(retried.Data) != 0 {
+		t.Fatalf("release retry after record expiration returned %+v, %v", retried, err)
+	}
 	for _, directory := range []string{root, filepath.Dir(broker.path)} {
 		entries, err := os.ReadDir(directory)
 		if err != nil {
