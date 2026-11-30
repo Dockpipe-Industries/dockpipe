@@ -11,6 +11,13 @@ import (
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
+// ErrTerminalEpochChanged is a confirmed rejection of a terminal open in an old broker epoch.
+var ErrTerminalEpochChanged = errors.New("the terminal catalog expired after the broker restarted; refresh it before opening a terminal")
+
+func terminalEpochRejected(path string, err error) bool {
+	return path == "/v1/terminal-open" && errors.Is(err, ErrTerminalEpochChanged)
+}
+
 type terminalBroker struct {
 	epoch    string
 	records  map[string]*terminalRecord
@@ -141,8 +148,11 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 	}
 	if path == "/v1/terminal-open" {
 		var request contract.TerminalOpen
-		if decodeFeature(raw, &request) != nil || request.Validate() != nil || request.Epoch != state.epoch {
-			return nil, errors.New("invalid terminal open intent or broker epoch")
+		if decodeFeature(raw, &request) != nil || request.Validate() != nil {
+			return nil, errors.New("invalid terminal open intent")
+		}
+		if request.Epoch != state.epoch {
+			return nil, ErrTerminalEpochChanged
 		}
 		if !broker.scopedTerminalAllowed(admission, request) {
 			return nil, errAccessDenied
