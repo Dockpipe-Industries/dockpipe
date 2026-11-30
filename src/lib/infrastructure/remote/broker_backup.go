@@ -242,11 +242,11 @@ func openBrokerBackupDestination(destination string) (*os.Root, string, error) {
 
 	_, err = parent.Lstat(name)
 	if !errors.Is(err, os.ErrNotExist) {
-		parent.Close()
+		closeErr := parent.Close()
 		if err == nil {
 			err = os.ErrExist
 		}
-		return nil, "", fmt.Errorf("backup destination must be new: %w", err)
+		return nil, "", fmt.Errorf("backup destination must be new: %w", errors.Join(err, closeErr))
 	}
 	return parent, name, nil
 }
