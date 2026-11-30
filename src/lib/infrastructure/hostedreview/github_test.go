@@ -45,8 +45,10 @@ func TestGitHubReviewKeepsRichCommentsAndRejectsChangedDiff(t *testing.T) {
 		repo             string
 		reverted         bool
 		comparisonStatus int
+		reviewsNext      bool
 	}{
 		{name: "stable", finalHead: head, repo: "team/project"},
+		{name: "review summaries have another page", finalHead: head, repo: "team/project", reviewsNext: true},
 		{name: "fork", finalHead: head, repo: "contributor/project"},
 		{name: "push while opening", finalHead: changed, repo: "team/project"},
 		{name: "push and revert during patch request", finalHead: head, repo: "team/project", reverted: true},
@@ -77,6 +79,7 @@ func TestGitHubReviewKeepsRichCommentsAndRejectsChangedDiff(t *testing.T) {
 					t.Fatalf("unexpected media type for %s", path)
 				}
 				paths = append(paths, path)
+				headers := make(http.Header)
 				var body string
 				switch path {
 				case "/repos/team/project/pulls/12":
@@ -85,7 +88,7 @@ func TestGitHubReviewKeepsRichCommentsAndRejectsChangedDiff(t *testing.T) {
 						sha = test.finalHead
 					}
 					metadataReads++
-					body = fmt.Sprintf(`{"number":12,"title":"Change","head":{"sha":%q,"repo":{"full_name":%q}},"base":{"sha":%q,"repo":{"full_name":"team/project"}},"changed_files":2,"comments":1,"review_comments":1}`, sha, test.repo, base)
+					body = fmt.Sprintf(`{"number":12,"title":"Change","head":{"sha":%q,"repo":{"full_name":%q}},"base":{"sha":%q,"repo":{"full_name":"team/project"}},"changed_files":1,"comments":1,"review_comments":1}`, sha, test.repo, base)
 					if test.reverted && metadataReads == 1 {
 						activeHead = changed
 					}
@@ -104,10 +107,17 @@ func TestGitHubReviewKeepsRichCommentsAndRejectsChangedDiff(t *testing.T) {
 				case "/repos/team/project/pulls/12/comments?per_page=30":
 					activeHead = head
 					body = fmt.Sprintf(`[{"id":45,"path":"src/app.go","line":1,"side":"RIGHT","commit_id":%q}]`, head)
+				case "/repos/team/project/pulls/12/reviews?per_page=30":
+					body = `[{"id":50,"state":"CHANGES_REQUESTED","submitted_at":"2026-11-29T12:00:00Z","user":{"login":"reviewer"},"body":"Fix the preview.","body_html":"<p>Fix the preview.</p>"},
+                        {"id":51,"state":"PENDING","body":"Draft must stay hidden"},
+                        {"id":52,"state":"APPROVED","submitted_at":"2026-11-29T13:00:00Z","body":" "}]`
+					if test.reviewsNext {
+						headers.Set("Link", `<https://api.github.com/repos/team/project/pulls/12/reviews?per_page=30&page=2>; rel="next"`)
+					}
 				default:
 					t.Fatalf("unexpected GitHub request %s", path)
 				}
-				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+				return &http.Response{StatusCode: http.StatusOK, Header: headers, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})
 
 			result, err := readGitHub(context.Background(), transport, repository, 12)
@@ -116,6 +126,7 @@ func TestGitHubReviewKeepsRichCommentsAndRejectsChangedDiff(t *testing.T) {
 				comparisonPath,
 				"/repos/team/project/issues/12/comments?per_page=30",
 				"/repos/team/project/pulls/12/comments?per_page=30",
+				"/repos/team/project/pulls/12/reviews?per_page=30",
 				"/repos/team/project/pulls/12",
 			}
 			if test.comparisonStatus == http.StatusInternalServerError {
@@ -140,11 +151,16 @@ func TestGitHubReviewKeepsRichCommentsAndRejectsChangedDiff(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !result.More || result.DiffPinned == fallback || activeHead != head || result.PullRequest.Head.SHA != head || len(result.Inline) != 1 ||
+			if result.More != test.reviewsNext || result.DiffPinned == fallback || activeHead != head || result.PullRequest.Head.SHA != head || len(result.Inline) != 1 ||
 				len(result.Files) != 1 || !strings.Contains(result.Files[0].Patch, "+new") ||
 				result.Inline[0].CommitID != head || result.Inline[0].Line != 1 ||
 				len(result.Comments) != 1 || !strings.Contains(result.Comments[0].BodyHTML, "<details>") {
 				t.Fatalf("review lost its page, revision or comment data: %+v", result)
+			}
+			if len(result.Reviews) != 1 || result.Reviews[0].State != "CHANGES_REQUESTED" ||
+				result.Reviews[0].SubmittedAt != "2026-11-29T12:00:00Z" || result.Reviews[0].User.Login != "reviewer" ||
+				result.Reviews[0].BodyHTML != "<p>Fix the preview.</p>" {
+				t.Fatalf("review lost submitted summary or exposed a pending/empty review: %+v", result.Reviews)
 			}
 		})
 	}

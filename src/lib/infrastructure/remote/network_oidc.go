@@ -123,6 +123,7 @@ func NewNetworkOIDC(ctx context.Context, config NetworkOIDCConfig, transport htt
 		PKCE                  []string `json:"code_challenge_methods_supported"`
 		TokenEndpointAuth     []string `json:"token_endpoint_auth_methods_supported"`
 		AuthorizationResponse []string `json:"response_types_supported"`
+		ResponseModes         []string `json:"response_modes_supported"`
 	}
 	endpoint := provider.Endpoint()
 	if provider.Claims(&metadata) != nil || !validOIDCURL(endpoint.AuthURL) ||
@@ -149,15 +150,23 @@ func NewNetworkOIDC(ctx context.Context, config NetworkOIDCConfig, transport htt
 		return nil, errors.New("OIDC provider must support authorization code flow")
 	}
 
+	if metadata.ResponseModes != nil && !slices.Contains(metadata.ResponseModes, "query") {
+		return nil, errors.New("OIDC provider must support a query callback")
+	}
+
+	tokenEndpointAuth := metadata.TokenEndpointAuth
+	if tokenEndpointAuth == nil {
+		tokenEndpointAuth = []string{"client_secret_basic"}
+	}
 	switch {
 	case config.ClientSecret == "":
-		if len(metadata.TokenEndpointAuth) > 0 && !slices.Contains(metadata.TokenEndpointAuth, "none") {
+		if !slices.Contains(tokenEndpointAuth, "none") {
 			return nil, errors.New("OIDC provider does not advertise public clients")
 		}
 		endpoint.AuthStyle = oauth2.AuthStyleInParams
-	case len(metadata.TokenEndpointAuth) == 0 || slices.Contains(metadata.TokenEndpointAuth, "client_secret_basic"):
+	case slices.Contains(tokenEndpointAuth, "client_secret_basic"):
 		endpoint.AuthStyle = oauth2.AuthStyleInHeader
-	case slices.Contains(metadata.TokenEndpointAuth, "client_secret_post"):
+	case slices.Contains(tokenEndpointAuth, "client_secret_post"):
 		endpoint.AuthStyle = oauth2.AuthStyleInParams
 	default:
 		return nil, errors.New("OIDC provider does not support client-secret authentication")

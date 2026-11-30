@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	remoteio "dockpipe/src/lib/infrastructure/remote"
@@ -81,15 +80,7 @@ func scopedOperatorClient(root string) (*remoteio.Client, error) {
 		return nil, err
 	}
 
-	readSession := func() (remoteio.ScopedSession, error) {
-		var session remoteio.ScopedSession
-		if err := remoteio.ReadPrivate(filepath.Join(root, scopedSessionFilename), &session); err != nil ||
-			len(session.Token) != 64 || !session.CurrentAt(time.Now()) {
-			return session, remoteio.ErrOperatorLocked
-		}
-		return session, nil
-	}
-	session, err := readSession()
+	session, err := readCurrentScopedSession(root)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +89,7 @@ func scopedOperatorClient(root string) (*remoteio.Client, error) {
 		return nil, err
 	}
 	client.CheckScopedSession = func() error {
-		current, err := readSession()
+		current, err := readCurrentScopedSession(root)
 		if err != nil || current.Token != session.Token {
 			return remoteio.ErrOperatorLocked
 		}

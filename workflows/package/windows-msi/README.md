@@ -63,12 +63,17 @@ script leaves the existing automatic service stopped until that reboot.
 
 If the updater is interrupted, rerun it with the same verified MSI. It can
 restore the previous worker before installation began or finish restoring
-automatic startup after it had verified the new installation. Drain workflows
-again before retrying an upgrade of a recovered previous installation. If the
+automatic startup after it had verified the new installation. If Windows
+Installer reports another transaction in progress, wait for that transaction
+to finish before rerunning the updater to verify and restore the previous
+worker. Drain workflows again before upgrading a recovered worker. If the
 installer outcome was unknown when the updater stopped, it leaves the service
 under Manual startup. Inspect Windows Installer and the installed worker
 before restoring service, and clear the `PendingUpgrade` registry value under
 `HKLM:\SOFTWARE\DockpipeBootWorkerSetup` only after recovery is confirmed.
+Finish interrupted registration before starting an upgrade. Finish interrupted
+upgrade recovery before running registration again. If both records are present,
+inspect the worker and Windows Installer before clearing either record.
 
 To remove a registered worker, wait for active workflows to finish. In elevated
 Windows PowerShell, remove this specific service before uninstalling the MSI.
@@ -79,8 +84,16 @@ sc.exe delete DockpipeWorker
 ```
 
 Confirm Windows has removed `DockpipeWorker`, then uninstall Dockpipe Boot
-Worker. The pairing stays in the original private state directory. To resume use
-of the previous scheduled worker, re-enable its task after service removal.
+Worker. If you are retiring this installation permanently, confirm the
+service and MSI are both gone and Windows Installer has no pending transaction
+or reboot before removing any remaining upgrade journal.
+
+```powershell
+Remove-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\DockpipeBootWorkerSetup' -Name PendingUpgrade
+```
+
+The pairing stays in the original private state directory. To resume use of
+the previous scheduled worker, re-enable its task after service removal.
 
 To bundle Windows administrator input, supply `-DesktopInputService`,
 `-DesktopInputHelper`, and `-DesktopInputNotices` from the signed native desktop
