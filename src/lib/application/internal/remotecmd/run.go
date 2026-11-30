@@ -41,7 +41,10 @@ const usage = `dockpipe remote <command> [options]
   approve --code <code>                          Verify hardware key and approve the worker code
   deny    --code <code>                          Reject a pairing request
   pairing-close                                  Close pairing and deny pending requests
-  client-init [--state <directory>]                Register a scoped client or replace its identity after re-pairing
+  client-init [--state <directory>]              Prepare a local scoped identity and print its registration details.
+                                                 The broker owner grants access separately. An address-only move preserves
+                                                 the identity for the same source and broker key. Re-pairing with a different
+                                                 source or broker key generates a new registration.
   group-list                                     List blue/green targets and their online members
   group-save --request <json|->                   Save two exact paired identities under a group name
   group-resolve --group <name> [--group-member <node>]
