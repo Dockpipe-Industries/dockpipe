@@ -57,7 +57,7 @@ ApplicationWindow {
     }
     property var machineContext: null
     readonly property bool canSignOut: !client.busy && !client.faceIdApprovalTestBusy
-        && !workspacePage.savingFile && !workspacePage.savingGit
+        && !workspacePage.savingFile && !workspacePage.savingGit && !appsView.launching
     readonly property bool machineSwitchAvailable: !workspacePage.terminalLocked && !containerPage.locked
         && !desktopPane.sessionActive && !workspacePage.savingFile && !workspacePage.savingGit
         && !workflowPage.submitting && !appsView.launching

@@ -49,10 +49,9 @@ QString savePendingRevocation(const PendingRevocation &, const char *, int)
     return QCoreApplication::translate("SavedNetworkStore", "This build cannot protect session revocation recovery.");
 }
 
-QByteArray readPendingRevocation(const PendingRevocation &, QString &error)
+PendingRevocationRead readPendingRevocation(const PendingRevocation &)
 {
-    error = QCoreApplication::translate("SavedNetworkStore", "This build cannot unlock session revocation recovery.");
-    return {};
+    return {{}, QCoreApplication::translate("SavedNetworkStore", "This build cannot unlock session revocation recovery.")};
 }
 
 QString removePendingRevocation(const PendingRevocation &)

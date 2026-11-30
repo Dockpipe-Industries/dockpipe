@@ -125,9 +125,11 @@ link and choose **Paste pairing link**. The code expires after 15 minutes and
 can be redeemed once. The test link pins the server certificate for its HTTPS
 origin. iOS remembers the validated enrollment in Keychain after a successful
 pairing. Android and desktop preview builds keep sign-in in memory.
-If pairing fails and the preview cannot confirm session revocation, ask the
-network owner to revoke the device's access. These builds lack protected
-enrollment storage for a later retry.
+If pairing fails and session revocation remains unconfirmed, use the retry
+action in the iOS revocation warning when it is available. This action uses
+protected recovery and needs neither a saved network nor a new pairing code.
+On Android and desktop, or when iOS could not retain recovery, ask the network
+owner to revoke the device's access.
 For Files, Git, System, Containers, Apps, Workflows, and Browser qualification,
 install Git 2.28 or later and add `--remote-views`. This starts a worker in
 the disposable directory with sample resources, an installed workflow, and a

@@ -45,7 +45,8 @@ ResourceViewClient::ResourceViewClient(QObject *parent) : QObject(parent)
 {
     connect(&m_operation, &QFutureWatcher<QVariantMap>::finished, this, [this] {
         m_busy = false;
-        const bool current = m_requestedGeneration == m_generation;
+        const auto publishedGeneration = m_requestedGeneration;
+        const bool current = publishedGeneration == m_generation;
         if (current) {
             m_result = m_operation.result();
             if (m_result.value(QStringLiteral("truncated")).toBool()) {
@@ -58,7 +59,7 @@ ResourceViewClient::ResourceViewClient(QObject *parent) : QObject(parent)
         }
 
         emit changed();
-        if (current)
+        if (current && publishedGeneration == m_generation)
             emit completed();
     });
 }
@@ -87,7 +88,12 @@ void ResourceViewClient::requestTerminal(const QVariantMap &intent)
 
 void ResourceViewClient::requestApp(const QVariantMap &intent)
 {
-    start(intent, DockpipeMobileApp);
+    if (m_busy)
+        return;
+
+    auto ownedIntent = intent;
+    ownedIntent.insert(QStringLiteral("session_generation"), QString::number(DockpipeMobileTerminalSession()));
+    start(ownedIntent, DockpipeMobileApp);
 }
 
 void ResourceViewClient::requestWorkflow(const QVariantMap &intent)
@@ -101,7 +107,7 @@ void ResourceViewClient::start(const QVariantMap &intent, RequestFunction invoke
         return;
 
     QByteArray request = QJsonDocument(QJsonObject::fromVariantMap(intent)).toJson(QJsonDocument::Compact);
-    m_requestedGeneration = m_generation;
+    m_requestedGeneration = ++m_generation;
     m_busy = true;
     m_result.clear();
     emit changed();

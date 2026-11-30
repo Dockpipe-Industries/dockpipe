@@ -199,15 +199,18 @@ func DockpipeMobileFreeEnrollment(value *C.char, size C.int) {
 
 //export DockpipeMobileRefresh
 func DockpipeMobileRefresh() *C.char {
+	view, err := refreshMobileState()
+	return encodeState(view, err)
+}
+
+func refreshMobileState() (state, error) {
 	connection.Lock()
 	session := connection.session
-	if session == nil {
-		response := result(nil, errors.New("sign in to refresh environments"))
-		connection.Unlock()
-		return response
-	}
-
 	connection.Unlock()
+
+	if session == nil {
+		return state{}, errors.New("sign in to refresh environments")
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
@@ -215,23 +218,23 @@ func DockpipeMobileRefresh() *C.char {
 	environments, err := session.Environments(ctx)
 	connection.Lock()
 	if connection.session != session {
-		response := result(nil, errors.New("the network changed while environments were refreshing"))
+		view := connectionState(nil)
 		connection.Unlock()
-		return response
+		return view, errors.New("the network changed while environments were refreshing")
 	}
 
 	expired := errors.Is(err, network.ErrSessionExpired)
 	if expired {
 		setMobileSession(nil)
 	}
-	response := result(environments, err)
+	view := connectionState(environments)
 	connection.Unlock()
 
 	if expired {
 		abandonMobileSession(session)
 		session.ClearHostedReviewConnection()
 	}
-	return response
+	return view, err
 }
 
 func abandonMobileSession(session *network.Session) {

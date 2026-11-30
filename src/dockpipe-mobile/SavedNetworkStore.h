@@ -42,6 +42,12 @@ struct PendingRevocation {
     }
 };
 
+struct PendingRevocationRead {
+    QByteArray recovery;
+    QString error;
+    bool unreadable = false;
+};
+
 constexpr int maxPendingRevocations = 16;
 constexpr int maxRecoveryBytes = 8192;
 
@@ -55,6 +61,6 @@ QString remove(const QString &origin, Record record = Record::Enrollment);
 
 QMap<QString, PendingRevocation> pendingRevocations(QString &error);
 QString savePendingRevocation(const PendingRevocation &identity, const char *recovery, int size);
-QByteArray readPendingRevocation(const PendingRevocation &identity, QString &error);
+PendingRevocationRead readPendingRevocation(const PendingRevocation &identity);
 QString removePendingRevocation(const PendingRevocation &identity);
 }

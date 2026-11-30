@@ -18,12 +18,13 @@ import (
 )
 
 type profileIntent struct {
-	Action         string                 `json:"action"`
-	Target         contract.FeatureTarget `json:"target"`
-	OriginalTarget contract.FeatureTarget `json:"originalTarget"`
-	Profile        string                 `json:"profile"`
-	ID             string                 `json:"id"`
-	Machine        string                 `json:"machine"`
+	SessionGeneration uint64                 `json:"session_generation,string"`
+	Action            string                 `json:"action"`
+	Target            contract.FeatureTarget `json:"target"`
+	OriginalTarget    contract.FeatureTarget `json:"originalTarget"`
+	Profile           string                 `json:"profile"`
+	ID                string                 `json:"id"`
+	Machine           string                 `json:"machine"`
 }
 
 type appResult struct {
@@ -48,10 +49,14 @@ func DockpipeMobileApp(data *C.char, size C.int) *C.char {
 func appOperation(request profileIntent) appResult {
 	connection.Lock()
 	session := connection.session
+	generation := connection.generation
 	connection.Unlock()
 
 	if session == nil {
 		return appResult{Message: "sign in to use remote apps"}
+	}
+	if request.SessionGeneration == 0 || request.SessionGeneration != generation {
+		return appResult{Message: "the network changed before the app request started"}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

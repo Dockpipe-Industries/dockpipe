@@ -22,6 +22,7 @@ Item {
     property bool renderFrameStale: false
     property bool viewportAwaitingFrame: false
     property var requestedResize: null
+    property var resizeRetry: null
     property var recoveryDraft: null
     property var submittedDraft: null
     property string currentAddress
@@ -89,6 +90,7 @@ Item {
         renderFrameStale = false
         viewportAwaitingFrame = false
         requestedResize = null
+        resizeRetry = null
         recoveryDraft = null
         submittedDraft = null
         queuedRemoteInput = []
@@ -219,6 +221,7 @@ Item {
         }
         renderSessionLost = false
         render = null
+        resizeRetry = null
         pendingAction = selectedTarget.interactive ? "renderer-open" : transport.interactiveAvailable ? "interactive" : "open"
         message = ""
         transport.request({ action: pendingAction, target: target, url: url,
@@ -273,6 +276,8 @@ Item {
         } else if (command.kind === "resize") {
             resizeTimer.stop()
             requestedResize = command
+            resizeRetry = sameViewportSize(resizeRetry, command.width, command.height)
+                ? { width: command.width, height: command.height, attempted: true } : null
             ++geometryRevision
         } else if (command.kind === "text") {
             submittedDraft = draftForRecovery(command.text)
@@ -347,6 +352,10 @@ Item {
         recoveryDraft = draftForRecovery(browserPane.draftText)
     }
 
+    function sameViewportSize(size, width, height) {
+        return size !== null && size.width === width && size.height === height
+    }
+
     onViewportWidthChanged: resizeTimer.restart()
     onViewportHeightChanged: resizeTimer.restart()
 
@@ -363,10 +372,13 @@ Item {
                 return
             }
 
-            const alreadyRequested = page.requestedResize
-                && page.requestedResize.width === page.viewportWidth
-                && page.requestedResize.height === page.viewportHeight
-            if (!alreadyRequested && (page.render.width !== page.viewportWidth || page.render.height !== page.viewportHeight))
+            if (page.sameViewportSize(page.render, page.viewportWidth, page.viewportHeight)) {
+                page.resizeRetry = null
+                return
+            }
+
+            if (!page.sameViewportSize(page.resizeRetry, page.viewportWidth, page.viewportHeight)
+                    || !page.resizeRetry.attempted)
                 page.remoteInput({ kind: "resize", width: page.viewportWidth, height: page.viewportHeight })
         }
     }
@@ -425,24 +437,32 @@ Item {
                     return
                 }
                 if (command === "view" && page.viewportAwaitingFrame) {
+                    const completedResize = page.requestedResize
                     const confirmedRender = result.render
                     const unchanged = confirmedRender && confirmedRender.ready && !confirmedRender.image
                         && page.render && confirmedRender.address && confirmedRender.address === page.render.address
                         && confirmedRender.address === page.currentAddress
                         && confirmedRender.width === page.render.width && confirmedRender.height === page.render.height
                     page.viewportAwaitingFrame = false
-                    if (!unchanged)
-                        page.requestedResize = null
+                    page.requestedResize = null
                     if (!frameConfirmed && !unchanged) {
+                        page.resizeRetry = null
                         transport.closeRendered()
                         page.renderSessionLost = true
                         page.message = qsTr("Could not confirm the resized browser view. Reload to reopen the page.")
                         return
                     }
 
+                    if (frameConfirmed) {
+                        page.resizeRetry = null
+                    } else if (completedResize && !page.sameViewportSize(page.resizeRetry, completedResize.width,
+                                                                         completedResize.height)) {
+                        page.resizeRetry = { width: completedResize.width, height: completedResize.height, attempted: false }
+                    }
                     resizeTimer.restart()
                 } else if (command === "resize") {
                     page.requestedResize = null
+                    page.resizeRetry = null
                     resizeTimer.restart()
                 }
                 if (result.render && result.render.ready) {

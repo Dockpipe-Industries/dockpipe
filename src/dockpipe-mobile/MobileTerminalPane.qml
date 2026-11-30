@@ -58,6 +58,8 @@ ColumnLayout {
     readonly property real keyboardOverlap: parent && keyboardShown && keyboardArea.y > 0
         ? Math.max(0, parent.mapToItem(null, 0, parent.height).y - keyboardArea.y) : 0
 
+    signal detachedWithUnconfirmedCleanup(string notice)
+
     spacing: 6
 
     function dimensions() {
@@ -235,12 +237,14 @@ ColumnLayout {
                     else
                         pane.message = qsTr("Terminal closure is unconfirmed. Retry disconnect.")
                 } else {
-                    pane.closePending = false
                     closeRetry.stop()
                     if (epochReleaseNotice)
                         pane.message = epochReleaseNotice
                     else if (result.reason === "cleanup-unverified")
                         pane.message = qsTr("The worker could not confirm the remote shell stopped.")
+                    if (pane.message)
+                        pane.detachedWithUnconfirmedCleanup(pane.message)
+                    pane.closePending = false
                 }
                 return
             }

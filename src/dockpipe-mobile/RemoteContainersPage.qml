@@ -35,6 +35,7 @@ Item {
     property bool controlCompleted: false
     property bool snapshotAfterControl: false
     property bool leaveAfterShell: false
+    property string terminalCleanupWarning
 
     readonly property bool showingDetail: selected !== null
     readonly property bool locked: mutation.busy || shellPane.locked
@@ -220,6 +221,7 @@ Item {
     function back() {
         if (shellPane.locked) {
             leaveAfterShell = true
+            terminalCleanupWarning = ""
             shellPane.closeTerminal()
         } else {
             closeDetail()
@@ -269,6 +271,7 @@ Item {
         if (!signedIn) {
             mutation.reset()
             leaveAfterShell = false
+            terminalCleanupWarning = ""
             confirmedAction = null
             confirmControl.close()
             resetInventory()
@@ -445,6 +448,15 @@ Item {
             text: mutation.busy ? qsTr("Waiting for the Docker operation…")
                 : page.controlError || page.message || page.catalogNotice
                     || (!page.inventory && (catalog.busy || snapshot.busy) ? qsTr("Loading Docker inventory…") : "")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: page.theme.mutedColor
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: !page.showingDetail && text.length > 0
+            text: page.terminalCleanupWarning
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: page.theme.mutedColor
@@ -725,6 +737,10 @@ Item {
             epoch: page.canExec ? page.machine.epoch : ""
             pageActive: page.active && page.detailTab === "terminal" && page.canExec
             signedIn: page.signedIn
+            onDetachedWithUnconfirmedCleanup: notice => {
+                if (page.leaveAfterShell)
+                    page.terminalCleanupWarning = notice
+            }
         }
     }
 

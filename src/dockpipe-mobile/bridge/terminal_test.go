@@ -94,7 +94,7 @@ func TestMobileRefreshReleasesConnectionWhileRequestWaits(t *testing.T) {
 	}
 	source := contract.ConnectionMember{Node: "phone", Fingerprint: remoteidentity.Fingerprint(sourceKey.PublicKey)}
 	target := contract.ConnectionMember{Node: "worker", Fingerprint: remoteidentity.Fingerprint(targetKey.PublicKey)}
-	state := remote.BrokerState{
+	brokerState := remote.BrokerState{
 		Schema: contract.Version, Identity: &brokerKey, AdminHash: remote.Hash("operator fixture"), Jobs: map[string]contract.Job{},
 		Nodes: map[string]remote.Enrollment{
 			source.Node: {MachineKey: sourceKey.PublicKey, TokenHash: remote.Hash(source.Node)},
@@ -109,7 +109,7 @@ func TestMobileRefreshReleasesConnectionWhileRequestWaits(t *testing.T) {
 	if err := remote.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
-	if err := remote.WritePrivate(filepath.Join(root, "broker.json"), state); err != nil {
+	if err := remote.WritePrivate(filepath.Join(root, "broker.json"), brokerState); err != nil {
 		t.Fatal(err)
 	}
 	broker, err := remote.NewBroker(root)
@@ -160,8 +160,10 @@ func TestMobileRefreshReleasesConnectionWhileRequestWaits(t *testing.T) {
 
 	block.Store(true)
 	done := make(chan struct{})
+	var view state
+	var refreshErr error
 	go func() {
-		DockpipeMobileFree(DockpipeMobileRefresh())
+		view, refreshErr = refreshMobileState()
 		close(done)
 	}()
 	defer func() {
@@ -190,10 +192,39 @@ func TestMobileRefreshReleasesConnectionWhileRequestWaits(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatalf("refresh did not complete: %v", ctx.Err())
 	}
+
+	if refreshErr == nil || refreshErr.Error() != "the network changed while environments were refreshing" || len(view.Environments) != 0 {
+		t.Fatalf("stale refresh returned view %+v and error %v", view, refreshErr)
+	}
+
 	connection.Lock()
 	defer connection.Unlock()
 	if connection.session != replacement {
 		t.Fatal("an earlier refresh mutated the replacement session")
+	}
+}
+
+func TestQueuedAppRequestsRejectReplacementSession(t *testing.T) {
+	connection.Lock()
+	original := connection.session
+	setMobileSession(&network.Session{})
+	staleGeneration := connection.generation
+	setMobileSession(nil)
+	setMobileSession(&network.Session{})
+	connection.Unlock()
+	t.Cleanup(func() {
+		connection.Lock()
+		setMobileSession(original)
+		connection.Unlock()
+	})
+
+	for _, action := range []string{"list", "launch", "retry", "retry-current", "status"} {
+		for _, generation := range []uint64{0, staleGeneration} {
+			reply := appOperation(profileIntent{Action: action, SessionGeneration: generation})
+			if reply.Message != "the network changed before the app request started" {
+				t.Fatalf("%s accepted stale session generation %d: %+v", action, generation, reply)
+			}
+		}
 	}
 }
 

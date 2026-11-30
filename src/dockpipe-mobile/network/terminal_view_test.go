@@ -526,3 +526,42 @@ func TestMobileTerminalRetriesCleanupAfterUnknownReport(t *testing.T) {
 		t.Fatalf("unexpected cleanup sequence: %v", paths)
 	}
 }
+
+func TestMobileTerminalWaitsForSameEpochRetirementAfterGrantRevoked(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	retired := false
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		switch request.URL.Path {
+		case "/v1/terminal-read":
+			return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(bytes.NewBufferString("access denied"))}, nil
+		case "/v1/terminal-close", "/v1/terminal-release":
+			var requested contract.TerminalReference
+			if err := json.NewDecoder(request.Body).Decode(&requested); err != nil || requested != reference {
+				t.Fatalf("cleanup changed the reference: %+v, %v", requested, err)
+			}
+			if retired {
+				return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed"}), nil
+			}
+			if request.URL.Path == "/v1/terminal-close" {
+				return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closing"}), nil
+			}
+		}
+
+		t.Fatalf("unexpected terminal request: %s", request.URL.Path)
+		return nil, nil
+	})
+	terminal := &MobileTerminal{
+		session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+		reference: reference,
+		last:      contract.TerminalView{Reference: reference, State: "running"},
+	}
+
+	if _, err := terminal.Close(t.Context()); err == nil || terminal.released {
+		t.Fatalf("read denial confirmed retirement: released=%t, err=%v", terminal.released, err)
+	}
+
+	retired = true
+	if view, err := terminal.Close(t.Context()); err != nil || view.State != "closed" || !terminal.released {
+		t.Fatalf("verified retirement did not release the local terminal: %+v, %v", view, err)
+	}
+}

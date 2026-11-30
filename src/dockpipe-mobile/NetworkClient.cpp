@@ -99,9 +99,11 @@ bool saveRevocationRecords(QSettings &settings, const QVariantMap &records)
     return settings.status() == QSettings::NoError;
 }
 
-QJsonObject finishEnrollment(QJsonObject result, const QString &origin, const QString &saveError)
+QJsonObject finishEnrollment(QJsonObject result, const QString &origin, char *enrollment, int enrollmentSize)
 {
+    const QString saveError = SavedNetworkStore::save(origin, enrollment, enrollmentSize);
     if (saveError.isEmpty()) {
+        DockpipeMobileFreeEnrollment(enrollment, enrollmentSize);
         const QString cleanupError = SavedNetworkStore::remove(origin, SavedNetworkStore::Record::PendingDevice);
         if (!cleanupError.isEmpty())
             result.insert(QStringLiteral("message"), cleanupError);
@@ -109,15 +111,23 @@ QJsonObject finishEnrollment(QJsonObject result, const QString &origin, const QS
         return result;
     }
 
-    result = readResult(DockpipeMobileSignOut());
+    const auto generation = result.value(QStringLiteral("pairingGeneration")).toString().toULongLong();
+    char *recovery = nullptr;
+    int recoverySize = 0;
+    result = readResult(DockpipeMobileSignOutWithPairingRecovery(generation, enrollment, enrollmentSize,
+        &recovery, &recoverySize));
+    DockpipeMobileFreeEnrollment(enrollment, enrollmentSize);
+
     QString message = saveError;
-    const QString signOutError = result.value(QStringLiteral("message")).toString();
+    const auto signOutError = result.value(QStringLiteral("message")).toString();
     if (!signOutError.isEmpty()) {
         message += QLatin1Char(' ') + signOutError;
-        result.insert(QStringLiteral("unconfirmedRevocationOrigin"), origin);
+        if (pendingRevocationIdentity(result).origin.isEmpty())
+            result.insert(QStringLiteral("unconfirmedRevocationOrigin"), origin);
     }
 
     result.insert(QStringLiteral("message"), message);
+    protectPairingRecovery(result, recovery, recoverySize);
     return result;
 }
 }
@@ -263,11 +273,10 @@ void NetworkClient::retryRevocation(const QString &warningId)
     if (pending != m_pendingRevocations.cend()) {
         m_unreadablePendingRevocations.remove(warningId);
         start([identity = pending.value(), warningId] {
-            QString error;
-            QByteArray recovery = SavedNetworkStore::readPendingRevocation(identity, error);
-            if (recovery.isEmpty()) {
-                QJsonObject result{{QStringLiteral("message"), error}};
-                if (!error.isEmpty())
+            auto read = SavedNetworkStore::readPendingRevocation(identity);
+            if (read.recovery.isEmpty()) {
+                QJsonObject result{{QStringLiteral("message"), read.error}};
+                if (read.unreadable)
                     result.insert(QStringLiteral("unreadableRevocationId"), warningId);
 
                 return result;
@@ -276,9 +285,9 @@ void NetworkClient::retryRevocation(const QString &warningId)
             QByteArray address = identity.origin.toUtf8();
             QByteArray enrollmentFingerprint = identity.enrollmentFingerprint.toLatin1();
             QByteArray sessionDigest = identity.sessionDigest.toLatin1();
-            auto result = readResult(DockpipeMobileRetryPairingRevocation(address.data(), recovery.data(),
-                int(recovery.size()), enrollmentFingerprint.data(), sessionDigest.data()));
-            recovery.fill('\0');
+            auto result = readResult(DockpipeMobileRetryPairingRevocation(address.data(), read.recovery.data(),
+                int(read.recovery.size()), enrollmentFingerprint.data(), sessionDigest.data()));
+            read.recovery.fill('\0');
 
             const auto reply = result.value(QStringLiteral("message"));
             if (!reply.isString() || !reply.toString().isEmpty())
@@ -294,7 +303,7 @@ void NetworkClient::retryRevocation(const QString &warningId)
                 return result;
             }
 
-            error = SavedNetworkStore::removePendingRevocation(identity);
+            const QString error = SavedNetworkStore::removePendingRevocation(identity);
             if (!error.isEmpty())
                 result.insert(QStringLiteral("message"), error);
 
@@ -485,29 +494,7 @@ void NetworkClient::connectPairingLink(const QString &link)
             return result;
 
         const auto origin = result.value("networkOrigin").toString();
-        const QString saveError = SavedNetworkStore::save(origin, enrollment, enrollmentSize);
-        if (saveError.isEmpty()) {
-            DockpipeMobileFreeEnrollment(enrollment, enrollmentSize);
-            return finishEnrollment(result, origin, {});
-        }
-
-        const auto pairingGeneration = result.value(QStringLiteral("pairingGeneration")).toString().toULongLong();
-        recovery = nullptr;
-        recoverySize = 0;
-        result = readResult(DockpipeMobileSignOutWithPairingRecovery(pairingGeneration, enrollment, enrollmentSize,
-            &recovery, &recoverySize));
-        DockpipeMobileFreeEnrollment(enrollment, enrollmentSize);
-
-        QString message = tr("%1 Request a fresh pairing code and pair again.").arg(saveError);
-        const auto signOutError = result.value(QStringLiteral("message")).toString();
-        if (!signOutError.isEmpty()) {
-            message += QLatin1Char(' ') + signOutError;
-            if (pendingRevocationIdentity(result).origin.isEmpty())
-                result.insert(QStringLiteral("unconfirmedRevocationOrigin"), origin);
-        }
-        result.insert(QStringLiteral("message"), message);
-        protectPairingRecovery(result, recovery, recoverySize);
-        return result;
+        return finishEnrollment(std::move(result), origin, enrollment, enrollmentSize);
     });
 }
 
@@ -632,12 +619,10 @@ void NetworkClient::usePendingDevice(const QString &origin, bool activate)
         int size = 0;
         auto result = readResult(DockpipeMobileActivateDevice(endpoint.data(), pending.data(), int(pending.size()), &credential, &size));
         pending.fill('\0');
-        if (size <= 0)
+        if (!credential)
             return result;
 
-        error = SavedNetworkStore::save(origin, credential, size);
-        DockpipeMobileFreeEnrollment(credential, size);
-        return finishEnrollment(result, origin, error);
+        return finishEnrollment(std::move(result), origin, credential, size);
     });
 }
 

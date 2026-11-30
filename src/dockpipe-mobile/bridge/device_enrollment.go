@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 	"unsafe"
 
@@ -127,5 +128,7 @@ func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.ch
 	}
 
 	setMobileSession(session)
-	return result(environments, nil)
+	view := connectionState(environments)
+	view.PairingGeneration = strconv.FormatUint(connection.generation, 10)
+	return encodeState(view, nil)
 }

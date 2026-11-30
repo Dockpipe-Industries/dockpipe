@@ -349,13 +349,11 @@ QString savePendingRevocation(const PendingRevocation &identity, const char *rec
     }
 }
 
-QByteArray readPendingRevocation(const PendingRevocation &identity, QString &error)
+PendingRevocationRead readPendingRevocation(const PendingRevocation &identity)
 {
     @autoreleasepool {
-        if (!identity.isValid()) {
-            error = message("The session revocation recovery is invalid.");
-            return {};
-        }
+        if (!identity.isValid())
+            return {{}, message("The session revocation recovery is invalid.")};
 
         LAContext *context = [[LAContext alloc] init];
         context.localizedReason = message("Retry session revocation for this Dockpipe network").toNSString();
@@ -371,21 +369,22 @@ QByteArray readPendingRevocation(const PendingRevocation &identity, QString &err
         CFTypeRef result = nullptr;
         const OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)attributes, &result);
         [context invalidate];
-        if (status != errSecSuccess) {
-            if (status != errSecUserCanceled)
-                error = message("Could not unlock session revocation recovery with Face ID or Touch ID.");
+        if (status == errSecUserCanceled)
             return {};
-        }
+        if (status != errSecSuccess)
+            return {{}, message("Could not unlock session revocation recovery with Face ID or Touch ID.")};
 
-        NSDictionary *item = CFBridgingRelease(result);
+        id attributesWithData = CFBridgingRelease(result);
+        if (![attributesWithData isKindOfClass:NSDictionary.class])
+            return {{}, message("The session revocation recovery is invalid."), true};
+
+        NSDictionary *item = attributesWithData;
         NSData *recovery = item[(__bridge id)kSecValueData];
         if (pendingRevocationIdentity(item).key() != key || ![recovery isKindOfClass:NSData.class]
-                || recovery.length == 0 || recovery.length > maxRecoveryBytes) {
-            error = message("The session revocation recovery is invalid.");
-            return {};
-        }
+                || recovery.length == 0 || recovery.length > maxRecoveryBytes)
+            return {{}, message("The session revocation recovery is invalid."), true};
 
-        return QByteArray::fromNSData(recovery);
+        return {QByteArray::fromNSData(recovery), {}};
     }
 }
 
