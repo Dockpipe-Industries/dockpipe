@@ -6867,7 +6867,7 @@ Upstream: %3
 <context>
     <name>HostedReview</name>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <location filename="../resources/hosted-review/HostedReviewDocument.h" line="+16"/>
         <source>Dockpipe · Review</source>
         <translation>Dockpipe · 审查</translation>
     </message>
@@ -9252,7 +9252,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+389"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>PipeLang JSON-RPC 消息无效。</translation>
     </message>
@@ -9287,12 +9287,12 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>超出 PipeLang 文档限制（每个文件 1 MiB，总计 16 MiB，最多 32 个文件）。</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-217"/>
         <source>PipeLang hover timed out.</source>
         <translation>PipeLang 悬停信息请求超时。</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+316"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>超出 PipeLang 协议标头限制。</translation>
@@ -9323,7 +9323,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>PipeLang 请求标识符已用尽。请重启编辑器会话。</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-153"/>
         <source>PipeLang server could not start: %1</source>
         <translation>无法启动 PipeLang 服务器：%1</translation>
     </message>
@@ -9338,12 +9338,12 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>PipeLang 服务器生命周期操作超时。</translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+402"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>PipeLang 服务器拒绝关闭请求。</translation>
     </message>
     <message>
-        <location line="-402"/>
+        <location line="-404"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>关闭 stdin 后，必须强制结束 PipeLang 服务器。</translation>
     </message>
@@ -9353,7 +9353,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>PipeLang 服务器已停止。</translation>
     </message>
     <message>
-        <location line="+344"/>
+        <location line="+346"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>所选的 PipeLang 服务器不支持悬停信息所需的 UTF-16 约定。</translation>
     </message>
@@ -9363,12 +9363,12 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>正在启动所选的 PipeLang 服务器…</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>重新连接前，请先停止当前的 PipeLang 服务器。</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>compiler executable: %1</source>
         <translation>编译器可执行文件：%1</translation>
     </message>
@@ -10538,7 +10538,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>请选择具有绝对路径的本地项目文件夹。</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+51"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10614,7 +10614,7 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
     </message>
     <message>
         <location line="+33"/>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>

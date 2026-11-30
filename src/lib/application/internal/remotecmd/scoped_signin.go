@@ -23,6 +23,8 @@ const (
 	scopedSignOutUnconfirmed = "this device is locked, but the broker did not confirm sign-out"
 )
 
+var errMissingScopedRecovery = errors.New("the local session record is missing before sign-out could be recovered")
+
 func scopedSecurityStatus(root string, ctx context.Context) remoteio.SecurityStatus {
 	status := remoteio.SecurityStatus{
 		RemoteSecurityPolicy: contract.DefaultRemoteSecurityPolicy(),
@@ -142,23 +144,37 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 	if len(session.Token) != 64 || !session.CurrentAt(time.Now()) {
 		return errors.New("invalid scoped sign-in response")
 	}
+	status, err := completeScopedSignIn(ctx, root, revision, session, config, client)
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(os.Stdout).Encode(status)
+}
+
+func completeScopedSignIn(ctx context.Context, root, revision string, session remoteio.ScopedSession,
+	config scopedOperatorConfig, client *remoteio.Client,
+) (remoteio.SecurityStatus, error) {
 	if pending, err := publishScopedSession(ctx, root, revision, session); err != nil {
+		compensation := context.WithoutCancel(ctx)
 		var signOutErr error
 		if pending.hash != "" {
 			pending.operator = &config
-			signOutErr = finishScopedSignOut(ctx, root, pending)
+			signOutErr = finishScopedSignOut(compensation, root, pending)
 		} else {
 			// State I/O prevented recording compensation. Attempt the
 			// existing exact-session request before discarding the token.
 			client.Token = session.Token
-			signOutErr = callScopedSignOut(ctx, client, struct{}{})
+			signOutErr = callScopedSignOut(compensation, client, struct{}{})
 		}
 		if signOutErr != nil {
-			return errors.Join(err, fmt.Errorf("the broker did not confirm sign-out of the unpublished session: %w", signOutErr))
+			return remoteio.SecurityStatus{}, errors.Join(err, fmt.Errorf("the broker did not confirm sign-out of the unpublished session: %w", signOutErr))
 		}
-		return err
+		return remoteio.SecurityStatus{}, err
 	}
-	return json.NewEncoder(os.Stdout).Encode(scopedSecurityStatus(root, ctx))
+
+	// A successful private write is the commit point. The status probe has
+	// its own deadline and checks whether Lock superseded the committed file.
+	return scopedSecurityStatus(root, context.WithoutCancel(ctx)), nil
 }
 
 type scopedLockState struct {
@@ -283,15 +299,18 @@ func publishScopedSession(ctx context.Context, root, revision string, session re
 	if err != nil {
 		return scopedSignOut{}, err
 	}
-	if state.Revision != revision {
+	switch {
+	case state.Revision != revision:
 		err = remoteio.ErrOperatorLocked
-	} else {
-		err = remoteio.WritePrivate(filepath.Join(root, scopedSessionFilename), localScopedSession{session, revision})
-		if err == nil && state.RecoverSession {
-			// A newly published broker session replaces the unreadable
-			// file. Keep any exact digests already captured for retries.
-			state.RecoverSession = false
-			err = writeScopedLockState(root, state)
+	case ctx.Err() != nil:
+		err = ctx.Err()
+	default:
+		err = recoverScopedSessionBeforePublication(root, &state)
+		if err == nil {
+			err = ctx.Err()
+		}
+		if err == nil {
+			err = remoteio.WritePrivate(filepath.Join(root, scopedSessionFilename), localScopedSession{session, revision})
 		}
 	}
 	if err == nil {
@@ -306,6 +325,29 @@ func publishScopedSession(ctx context.Context, root, revision string, session re
 		return scopedSignOut{}, errors.Join(err, saveErr)
 	}
 	return pending, err
+}
+
+func recoverScopedSessionBeforePublication(root string, state *scopedLockState) error {
+	if !state.RecoverSession {
+		return nil
+	}
+
+	var prior localScopedSession
+	err := remoteio.ReadPrivate(filepath.Join(root, scopedSessionFilename), &prior)
+	switch {
+	case os.IsNotExist(err):
+		// The same enrollment just obtained a new broker session, which
+		// ends any earlier session even if its local file cannot be recovered.
+	case err != nil:
+		return fmt.Errorf("recover the prior local session with Lock before signing in: %w", err)
+	case len(prior.Token) != 64:
+		return errors.New("recover the invalid prior local session with Lock before signing in")
+	default:
+		state.remember(remoteio.Hash(prior.Token))
+	}
+
+	state.RecoverSession = false
+	return writeScopedLockState(root, *state)
 }
 
 type scopedSignOut struct {
@@ -357,8 +399,12 @@ func lockScopedSession(root string) ([]scopedSignOut, error) {
 		if captured.hash != "" {
 			state.remember(captured.hash)
 		}
-	case os.IsNotExist(readErr) && !state.RecoverSession:
-		readErr = nil
+	case os.IsNotExist(readErr):
+		if state.RecoverSession {
+			readErr = errMissingScopedRecovery
+		} else {
+			readErr = nil
+		}
 	}
 
 	// Commit the new revision and retry state together. A surviving session
