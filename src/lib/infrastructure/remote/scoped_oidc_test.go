@@ -23,6 +23,8 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	provider, signer, exchanges := newOIDCTestProvider(t, "")
 	browser := httptest.NewTLSServer(broker)
 	t.Cleanup(browser.Close)
+	browserClient := *browser.Client()
+	browserClient.Timeout = 5 * time.Second
 	redirectURI := browser.URL + ScopedOIDCCallbackPath
 	ctx := context.Background()
 
@@ -86,9 +88,9 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 		NetworkUserIdentity: contract.NetworkUserIdentity{Issuer: provider.URL, Subject: "expected-subject"},
 		Role:                contract.NetworkRoleAdmin,
 	}
-	changeNetworkUser(t, owner, hardware, contract.NetworkUserSetPath, user, nil)
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserSetPath, user, nil)
 	for _, enrolled := range []*Client{client, second} {
-		changeNetworkUser(t, owner, hardware, contract.NetworkUserBindPath, contract.NetworkUserBinding{
+		changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserBindPath, contract.NetworkUserBinding{
 			NetworkUserIdentity: user.NetworkUserIdentity, ClientKey: enrolled.Identity.PublicKey,
 		}, nil)
 	}
@@ -140,7 +142,7 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return browser.Client().Do(request)
+		return browserClient.Do(request)
 	}
 	checkCallback := func(resp *http.Response, err error, status int) {
 		t.Helper()
@@ -251,8 +253,8 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 
 	start, query = begin()
 	callbackWithToken(query, "before-revocation", user.Subject, http.StatusOK)
-	changeNetworkUser(t, owner, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
-	changeNetworkUser(t, owner, hardware, contract.NetworkUserSetPath, user, nil)
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserSetPath, user, nil)
 	if _, err := redeem(client, start.ID); !errors.Is(err, errAccessDenied) {
 		t.Fatalf("regrant revived a browser authorization: %v", err)
 	}
@@ -271,8 +273,8 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	if err := owner.Call(healthCtx, "/v1/health", struct{}{}, nil); err != nil {
 		t.Fatalf("provider exchange blocked unrelated broker traffic: %v", err)
 	}
-	changeNetworkUser(t, owner, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
-	changeNetworkUser(t, owner, hardware, contract.NetworkUserSetPath, user, nil)
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserSetPath, user, nil)
 	respondOIDCTestExchange(t, exchange, prepareToken(query, user.Subject))
 	response := <-returned
 	checkCallback(response.response, response.err, http.StatusForbidden)
@@ -287,7 +289,7 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 		t.Fatalf("test key discovery: %v", err)
 	}
 	user.CredentialFingerprint = fingerprints[0]
-	changeNetworkUser(t, owner, hardware, contract.NetworkUserSetPath, user, nil)
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserSetPath, user, nil)
 	start, query = begin()
 	callbackWithToken(query, "assigned-key", user.Subject, http.StatusOK)
 	result, err = redeem(client, start.ID)
@@ -298,7 +300,7 @@ func TestScopedOIDCBrowserCallbackAndSignedRedemption(t *testing.T) {
 	if err := session.Call(ctx, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil); !errors.Is(err, errAccessDenied) {
 		t.Fatalf("OIDC session alone changed membership: %v", err)
 	}
-	changeNetworkUser(t, session, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
+	changeNetworkUser(t, ctx, session, hardware, contract.NetworkUserRemovePath, user.NetworkUserIdentity, nil)
 	if err := session.Call(ctx, ScopedStatusPath, struct{}{}, nil); err == nil {
 		t.Fatal("hardware-approved revocation retained the OIDC session")
 	}

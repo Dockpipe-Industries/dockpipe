@@ -29,6 +29,12 @@ func (q Queue) Submit(request Submission, nodeEnrolled bool, now time.Time) (job
 }
 
 func (q Queue) Next(node, session string) (job *Job, changed bool, err error) {
+	return q.NextEligible(node, session, nil)
+}
+
+// NextEligible filters queued candidates while preserving a running or
+// unresolved assignment even when that job is currently ineligible.
+func (q Queue) NextEligible(node, session string, eligible func(Job) bool) (job *Job, changed bool, err error) {
 	if len(session) != 64 || !ValidID(session) {
 		return nil, false, errors.New("worker session identity required")
 	}
@@ -42,7 +48,10 @@ func (q Queue) Next(node, session string) (job *Job, changed bool, err error) {
 		if candidate.Status == "running" || (candidate.Status == "unknown" && !candidate.HasAcknowledgedInterruption()) {
 			return &candidate, false, nil
 		}
-		if candidate.Status == "queued" && (selected == nil || candidate.CreatedAt.Before(selected.CreatedAt)) {
+		if candidate.Status != "queued" || (selected != nil && !candidate.CreatedAt.Before(selected.CreatedAt)) {
+			continue
+		}
+		if eligible == nil || eligible(candidate) {
 			selected = &candidate
 		}
 	}
