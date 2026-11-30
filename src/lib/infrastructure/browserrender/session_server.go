@@ -251,7 +251,7 @@ func renderCommand(ctx context.Context, engine Engine, request Command, width, h
 			Kind: request.Kind, X: request.X, Y: request.Y, DeltaX: request.DeltaX, DeltaY: request.DeltaY,
 			Key: request.Key, Text: request.Text,
 		})
-	case "view":
+	case "view", "capture":
 	default:
 		return View{Message: "Unsupported browser action."}
 	}
