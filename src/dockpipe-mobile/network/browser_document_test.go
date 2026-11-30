@@ -14,7 +14,8 @@ func TestMobileBrowserDocumentExposesTextAndExplicitHTTPLinks(t *testing.T) {
 	body := []byte(`<!doctype html><head><title>Mobile &amp; remote</title>
 <meta http-equiv="refresh" content="0;url=http://local.invalid/"><base href="http://local.invalid/">
 <style>hide this style</style></head><body><h1>Bonjour</h1><p>Read <b>this</b>
-document.</p><pre>cd /srv
+document.</p><p>Main
+  Street<br> Springfield <br><br> MA</p><pre>cd /srv
     ./deploy
     ./verify</pre><table><tr><th>Status</th><th>Checks</th></tr><tr><td>Ready</td><td>3</td></tr></table>
 <script>hide this script</script><img src="http://local.invalid/" onload="fetch('http://local.invalid/')">
@@ -24,7 +25,7 @@ document.</p><pre>cd /srv
 <a href="http://username:password@worker.example/">Embedded credentials</a></body>`)
 	page, err := parseMobileBrowserPage(location, "text/html; charset=UTF-8", body)
 	if err != nil || page.Title != "Mobile & remote" || page.URL != location.String() ||
-		!strings.Contains(page.Text, "Bonjour\n\nRead this document.\n\ncd /srv\n    ./deploy\n    ./verify\n\nStatus Checks\n\nReady 3\n\nHost\n\nexample.test\n\nRevenue\n\nCosts") ||
+		!strings.Contains(page.Text, "Bonjour\n\nRead this document.\n\nMain Street\nSpringfield\n\nMA\n\ncd /srv\n    ./deploy\n    ./verify\n\nStatus Checks\n\nReady 3\n\nHost\n\nexample.test\n\nRevenue\n\nCosts") ||
 		strings.Contains(page.Text, "hide this") {
 		t.Fatalf("document %+v, error %v", page, err)
 	}

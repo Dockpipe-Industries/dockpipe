@@ -312,8 +312,8 @@ Item {
                 const current = page.objectsFor(page.selected.kind, page.inventory).find(entry => entry.id === page.selected.id)
                 if (current)
                     page.selected = current
-                else
-                    page.closeDetail()
+                else if (!page.inventory.truncated)
+                    page.clearDetail()
             }
         }
     }
@@ -425,7 +425,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 0
-            visible: !page.showingDetail && !page.theme.useBottomTools
+            visible: !page.showingDetail && !shellPane.locked && !page.theme.useBottomTools
 
             Repeater {
                 model: [{key: "container", title: qsTr("Containers")}, {key: "network", title: qsTr("Networks")},
@@ -444,7 +444,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: !page.showingDetail && page.inventory !== null
+            visible: !page.showingDetail && !shellPane.locked && page.inventory !== null
 
             TextField {
                 id: inventorySearch
@@ -472,7 +472,7 @@ Item {
 
         Label {
             Layout.fillWidth: true
-            visible: !page.showingDetail && page.inventory !== null && page.resources.length === 0
+            visible: !page.showingDetail && !shellPane.locked && page.inventory !== null && page.resources.length === 0
             text: inventorySearch.text.trim() || (page.category === "container" && page.stateFilter)
                 ? qsTr("No resources match your filters.") : qsTr("No resources in this view.")
             color: page.theme.mutedColor
@@ -483,7 +483,7 @@ Item {
             objectName: "dockerInventory"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !page.showingDetail
+            visible: !page.showingDetail && !shellPane.locked
             clip: true
             model: page.resources
             ScrollBar.vertical: ScrollBar {}
@@ -684,7 +684,7 @@ Item {
 
         MobileTerminalPane {
             id: shellPane
-            visible: page.showingDetail && page.detailTab === "terminal"
+            visible: shellPane.locked || (page.showingDetail && page.detailTab === "terminal")
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.bottomMargin: keyboardOverlap
@@ -695,7 +695,7 @@ Item {
             containerId: page.canExec ? page.selected.id : ""
             shell: page.selectedShell
             epoch: page.canExec ? page.machine.epoch : ""
-            pageActive: page.active && visible
+            pageActive: page.active && page.detailTab === "terminal" && page.canExec
             signedIn: page.signedIn
         }
     }

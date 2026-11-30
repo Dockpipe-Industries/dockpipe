@@ -44,6 +44,7 @@ type MobileView struct {
 	HasHead            bool                              `json:"has_head,omitempty"`
 	Notice             string                            `json:"notice,omitempty"`
 	FolderChanged      bool                              `json:"folder_changed,omitempty"`
+	RevisionConflict   bool                              `json:"file_revision_conflict,omitempty"`
 	Docker             *telemetry.DockerSnapshot         `json:"docker,omitempty"`
 	System             *MobileSystemSample               `json:"system,omitempty"`
 	GitReview          *MobileGitReview                  `json:"git_review,omitempty"`

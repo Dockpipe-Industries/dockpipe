@@ -49,6 +49,9 @@ Item {
     property int contextGeneration: 0
     property var afterDiscard: null
     property string fileError
+    property bool fileRevisionConflict: false
+    property var reviewedFile: null
+    property string conflictReadError
     property bool fileRequestPending: false
     property string nextAfter
     property string revision
@@ -76,6 +79,7 @@ Item {
         && selectedRoot !== null && selectedRoot.files_write
     readonly property bool fileDirty: canEditFile && codeDocument.sourceText !== savedFileText
     readonly property bool savingFile: fileSaver.busy
+    readonly property bool canSaveFile: fileDirty && !savingFile && !fileRevisionConflict
     readonly property bool savingGit: gitWriter.busy
     readonly property bool canFilterFiles: section === "files" && canLoad && !readingFile
     readonly property var visibleRows: {
@@ -162,6 +166,7 @@ Item {
     }
 
     function openFile(path) {
+        clearFileConflict()
         filePath = path
         savedFileText = ""
         fileRevision = ""
@@ -187,6 +192,7 @@ Item {
     }
 
     function closeFile() {
+        clearFileConflict()
         fileRequestPending = false
         filePath = ""
         fileSaved = false
@@ -222,8 +228,49 @@ Item {
             afterClose()
     }
 
+    function reviewFileConflict() {
+        if (!fileRevisionConflict || fileConflictReader.busy || !active || !canLoad)
+            return
+
+        reviewedFile = null
+        conflictReadError = ""
+        fileConflictReview.showDraft = false
+        fileConflictReview.open()
+        fileConflictReader.request({
+            view: "file-content",
+            target: selectedMachine.target,
+            root: selectedRoot.id,
+            path: filePath
+        })
+    }
+
+    function clearFileConflict() {
+        fileRevisionConflict = false
+        reviewedFile = null
+        conflictReadError = ""
+        fileConflictReader.reset()
+        fileConflictReview.close()
+    }
+
+    function useReviewedRevision() {
+        if (!fileRevisionConflict || !reviewedFile || !reviewedFile.revision || reviewedFile.mixed_eol)
+            return
+
+        savedFileText = normalizedFileText(reviewedFile)
+        fileBOM = Boolean(reviewedFile.bom)
+        fileCRLF = Boolean(reviewedFile.crlf)
+        fileRevision = reviewedFile.revision
+        fileSaved = !fileDirty
+        fileError = ""
+        clearFileConflict()
+    }
+
+    function normalizedFileText(result) {
+        return (result.text || "").replace(/\r\n?/g, "\n")
+    }
+
     function saveFile() {
-        if (!fileDirty || savingFile)
+        if (!canSaveFile)
             return
 
         fileError = ""
@@ -510,13 +557,27 @@ Item {
             if (page.fileError.length > 0)
                 return
 
-            page.savedFileText = (result.text || "").replace(/\r\n?/g, "\n")
+            page.savedFileText = page.normalizedFileText(result)
             fileEditor.text = page.savedFileText
             page.fileRepresentable = codeDocument.sourceText === page.savedFileText
             page.fileBOM = Boolean(result.bom)
             page.fileCRLF = Boolean(result.crlf)
             page.fileMixedEOL = Boolean(result.mixed_eol)
             page.fileRevision = result.revision || ""
+        }
+    }
+
+    ResourceViewClient {
+        id: fileConflictReader
+
+        onCompleted: {
+            if (!page.readingFile || !page.fileRevisionConflict)
+                return
+
+            if (result.revision)
+                page.reviewedFile = result
+            else
+                page.conflictReadError = result.message || qsTr("Could not read the current file.")
         }
     }
 
@@ -531,6 +592,7 @@ Item {
             const submitted = page.submittedFileText
             page.submittedFileText = ""
             page.fileError = result.message || ""
+            page.fileRevisionConflict = Boolean(result.file_revision_conflict)
             if (page.fileError.length > 0)
                 return
 
@@ -707,6 +769,67 @@ Item {
                             root: hostedReviewDialog.root, path: repository.web_url, review_number: reviewNumber.number })
                     }
                 }
+            }
+        }
+    }
+
+    Dialog {
+        id: fileConflictReview
+
+        property bool showDraft: false
+
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * page.theme.gutter, 640)
+        title: qsTr("Review the current file")
+        modal: true
+        standardButtons: Dialog.Cancel
+
+        ColumnLayout {
+            width: parent.width
+            spacing: page.theme.pageSpacing
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: {
+                    if (fileConflictReader.busy || !page.reviewedFile)
+                        return page.conflictReadError || qsTr("Reading the current file…")
+                    if (page.reviewedFile.mixed_eol)
+                        return qsTr("The current file has mixed line endings. Your draft is still available.")
+                    return qsTr("Compare the current file with your draft before choosing a revision. Your draft stays in the editor.")
+                }
+            }
+
+            ViewButton {
+                visible: page.reviewedFile !== null
+                text: fileConflictReview.showDraft ? qsTr("Show current file") : qsTr("Show my draft")
+                onClicked: fileConflictReview.showDraft = !fileConflictReview.showDraft
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(280, fileConflictReview.parent.height / 3)
+                visible: page.reviewedFile !== null
+                contentWidth: availableWidth
+                clip: true
+
+                Basic.TextArea {
+                    readOnly: true
+                    selectByMouse: true
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.Wrap
+                    font: codeDocument.editorFont
+                    Accessible.name: fileConflictReview.showDraft ? qsTr("My draft") : qsTr("Current file")
+                    text: fileConflictReview.showDraft ? codeDocument.sourceText
+                        : page.reviewedFile ? page.normalizedFileText(page.reviewedFile) : ""
+                }
+            }
+
+            ViewButton {
+                visible: page.reviewedFile !== null && !page.reviewedFile.mixed_eol
+                text: qsTr("Use this revision")
+                onClicked: page.useReviewedRevision()
             }
         }
     }
@@ -1349,14 +1472,14 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.bottomMargin: keyboardOverlap
-            visible: page.section === "terminal" && page.canLoad
+            visible: page.section === "terminal" && (page.canLoad || locked)
             theme: page.theme
             target: page.selectedMachine ? page.selectedMachine.target : null
             restricted: page.selectedRoot !== null && Boolean(page.selectedRoot.restricted_terminal)
             workspace: page.selectedRoot ? page.selectedRoot.id : ""
             workspaceLabel: page.workspaceName
             epoch: page.selectedMachine ? page.selectedMachine.epoch || "" : ""
-            pageActive: page.active && visible
+            pageActive: page.active && page.section === "terminal" && page.canLoad
             signedIn: page.signedIn
         }
 
@@ -1412,7 +1535,7 @@ Item {
 
         Shortcut {
             sequences: [StandardKey.Save]
-            enabled: readerPage.visible && page.fileDirty && !page.savingFile
+            enabled: readerPage.visible && page.canSaveFile
             onActivated: page.saveFile()
         }
 
@@ -1447,6 +1570,14 @@ Item {
                 background: Rectangle {
                     color: page.theme.surfaceColor
                 }
+            }
+
+            ViewButton {
+                visible: page.fileRevisionConflict
+                enabled: !fileConflictReader.busy
+                Layout.leftMargin: page.theme.gutter
+                text: qsTr("Review current file")
+                onClicked: page.reviewFileConflict()
             }
 
             ViewButton {

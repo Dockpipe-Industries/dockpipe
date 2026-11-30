@@ -115,9 +115,6 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 		switch request.Action {
 		case "poll":
 			view, err = mobileTerminal.handle.Poll(ctx)
-			if err == nil && view.State == "unknown" && view.Cursor >= view.End {
-				_, err = closeMobileTerminal(ctx)
-			}
 		case "input":
 			view, err = mobileTerminal.handle.Input(ctx, []byte(request.Input))
 		case "retry-input":

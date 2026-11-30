@@ -216,7 +216,7 @@ func (session *Session) saveFile(ctx context.Context, request MobileViewRequest)
 	var result workspacefiles.Result
 	if err := session.executeFeature(ctx, request.Target, request.Root, "files.write", payload, &result); err != nil {
 		if err.Error() == workspacefiles.ErrChanged.Error() {
-			return MobileView{}, errors.New("the file changed on the machine. Your unsaved edits are still here")
+			return MobileView{RevisionConflict: true}, errors.New("the file changed on the machine. Your unsaved edits are still here")
 		}
 		return MobileView{}, err
 	}

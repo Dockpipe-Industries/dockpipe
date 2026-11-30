@@ -18,6 +18,7 @@ ColumnLayout {
     property string shell: "/bin/sh"
 
     property bool live: false
+    property bool opening: false
     property bool pendingInput: false
     property bool closePending: false
     property bool draining: false
@@ -47,7 +48,10 @@ ColumnLayout {
 
     readonly property bool foreground: signedIn && pageActive && Qt.application.state === Qt.ApplicationActive
     readonly property bool ready: live && state === "running" && !pendingInput && foreground && !closePending && !cleanupOnly
-    readonly property bool locked: live || transport.busy
+    readonly property bool locked: live || opening || closePending || transport.busy
+    readonly property bool showingSession: foreground && openedContext.length > 0
+        && openedContext === context && !closePending && !cleanupOnly
+    readonly property bool showingCleanup: closePending || cleanupOnly
     readonly property bool canOpen: !locked && foreground && target !== null && epoch.length > 0
         && (workspace.length > 0 || containerId.length > 0)
     readonly property rect keyboardArea: Qt.inputMethod.keyboardRectangle
@@ -87,6 +91,7 @@ ColumnLayout {
         commandDraft = ""
         input.clear()
         input.focus = false
+        terminalMenu.close()
     }
 
     function openTerminal() {
@@ -112,6 +117,7 @@ ColumnLayout {
         } else if (restricted) {
             intent.restricted = true
         }
+        opening = true
         transport.requestTerminal(intent)
     }
 
@@ -189,6 +195,7 @@ ColumnLayout {
         transport.reset()
         openedContext = ""
         live = false
+        opening = false
         closePending = false
         pendingInput = false
         requestedSize = null
@@ -212,6 +219,7 @@ ColumnLayout {
         onCompleted: {
             const result = transport.result
             pane.live = Boolean(result.active)
+            pane.opening = false
             if (pane.closePending || pane.openedContext !== pane.context) {
                 pane.clearContents()
                 pane.openedContext = ""
@@ -308,7 +316,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         Rectangle {
-            visible: pane.live
+            visible: pane.showingSession && pane.live
             width: 7
             height: 7
             radius: 4
@@ -331,7 +339,7 @@ ColumnLayout {
             }
 
             Label {
-                visible: pane.live
+                visible: pane.showingSession && pane.live
                 Layout.fillWidth: true
                 color: pane.theme.mutedColor
                 elide: Text.ElideRight
@@ -347,7 +355,7 @@ ColumnLayout {
             Layout.minimumHeight: pane.theme.touchTarget
             text: transport.busy && !pane.live ? qsTr("Opening…") : (pane.restricted ? qsTr("Open restricted terminal") : qsTr("Open terminal"))
             enabled: pane.canOpen
-            visible: !pane.live
+            visible: pane.foreground && !pane.live && !pane.closePending
             highlighted: true
             onClicked: pane.openTerminal()
         }
@@ -355,7 +363,7 @@ ColumnLayout {
         TerminalButton {
             Layout.minimumHeight: pane.theme.touchTarget
             objectName: "openTerminalKeyboard"
-            visible: pane.live
+            visible: pane.showingSession && pane.live
             enabled: input.enabled
             focusPolicy: Qt.NoFocus
             selected: pane.keyboardShown
@@ -377,8 +385,7 @@ ColumnLayout {
             id: sessionActions
 
             objectName: "terminalActions"
-            visible: pane.live || pane.output.length > 0 || pane.unsentInput.endsWith("\n")
-            enabled: !pane.closePending || (!transport.busy && pane.closeAttempts >= 3)
+            visible: pane.showingSession && (pane.live || pane.output.length > 0 || pane.unsentInput.endsWith("\n"))
             Layout.minimumHeight: pane.theme.touchTarget
             Layout.minimumWidth: pane.theme.touchTarget
             focusPolicy: Qt.NoFocus
@@ -439,15 +446,24 @@ ColumnLayout {
         MenuItem {
             implicitHeight: pane.theme.touchTarget
             text: qsTr("Disconnect")
-            enabled: pane.live && (!pane.closePending || (!transport.busy && pane.closeAttempts >= 3))
+            enabled: pane.live
             onTriggered: pane.closeTerminal()
         }
+    }
+
+    TerminalButton {
+        Layout.minimumHeight: pane.theme.touchTarget
+        visible: pane.showingCleanup && pane.live
+        enabled: !transport.busy && (!pane.closePending || pane.closeAttempts >= 3)
+        text: pane.closeAttempts >= 3 ? qsTr("Retry disconnect") : qsTr("Disconnect")
+        onClicked: pane.closeTerminal()
     }
 
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
-        text: pane.message || (pane.incompleteOutput ? qsTr("Some final terminal output may be missing.")
+        text: pane.message || (pane.closePending ? qsTr("Disconnecting…") : "")
+            || (pane.incompleteOutput ? qsTr("Some final terminal output may be missing.")
             : pane.live && pane.state === "closed"
                 ? (pane.draining ? qsTr("Reading final terminal output…") : qsTr("The terminal exited."))
                 : "")
@@ -458,7 +474,7 @@ ColumnLayout {
 
     Label {
         Layout.fillWidth: true
-        visible: pane.unsentInput.length > 0
+        visible: pane.showingSession && pane.unsentInput.length > 0
         text: qsTr("The queued terminal input was not sent.")
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
@@ -475,7 +491,7 @@ ColumnLayout {
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        visible: pane.live || pane.output.length > 0
+        visible: pane.showingSession && (pane.live || pane.output.length > 0)
 
         Rectangle {
             anchors.fill: parent
@@ -548,7 +564,7 @@ ColumnLayout {
         Layout.fillHeight: true
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
-        visible: !consoleView.visible && pane.message.length === 0
+        visible: pane.foreground && !pane.showingCleanup && !consoleView.visible && pane.message.length === 0
         text: pane.containerId.length > 0 ? qsTr("Open a shell inside this container.")
               : pane.target && pane.workspace.length > 0 ? qsTr("Open a terminal to run commands in this workspace.")
               : qsTr("Choose a machine and workspace to open a terminal.")
@@ -556,7 +572,7 @@ ColumnLayout {
 
     Pane {
         Layout.fillWidth: true
-        visible: pane.live
+        visible: pane.showingSession && pane.live
         padding: 4
 
         background: Rectangle {
@@ -641,7 +657,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        visible: pane.live && pane.keyboardShown
+        visible: pane.showingSession && pane.live && pane.keyboardShown
         spacing: 4
 
         Repeater {

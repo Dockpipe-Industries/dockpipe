@@ -427,6 +427,11 @@ ApplicationWindow {
                                                  : qsTr("You’ll need a pairing link or code to connect again.")
             }
 
+            BodyText {
+                visible: app.showingFile && workspacePage.fileDirty
+                text: qsTr("Unsaved edits to this file will be discarded.")
+            }
+
             ActionButton {
                 Layout.fillWidth: true
                 text: client.currentNetworkSaved ? qsTr("Lock network") : qsTr("Sign out")
@@ -653,7 +658,7 @@ ApplicationWindow {
 
                     visible: app.showingFile && workspacePage.canEditFile
                     objectName: "saveRemoteFile"
-                    enabled: workspacePage.fileDirty && !workspacePage.savingFile
+                    enabled: workspacePage.canSaveFile
                     highlighted: enabled
                     Layout.rightMargin: 8
                     text: {
@@ -1686,7 +1691,7 @@ ApplicationWindow {
             ActionButton {
                 objectName: "switchSavedNetwork"
                 visible: client.currentNetworkSaved
-                enabled: !client.busy && !client.faceIdApprovalTestBusy
+                enabled: !client.busy && !client.faceIdApprovalTestBusy && !workspacePage.savingFile
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8

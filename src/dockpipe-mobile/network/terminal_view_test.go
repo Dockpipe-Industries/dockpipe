@@ -319,6 +319,24 @@ func mobileTerminalTestReference() contract.TerminalReference {
 	}
 }
 
+func TestMobileTerminalRejectsStaleCatalogWithoutRetainingSlot(t *testing.T) {
+	ctx := t.Context()
+	session, _, catalog := mobileDesktopFixture(t, ctx, false)
+	transport := session.client.HTTP.Transport
+	var closeCalls int
+	session.client.HTTP.Transport = terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == "/v1/terminal-close" || request.URL.Path == "/v1/terminal-release" {
+			closeCalls++
+		}
+		return transport.RoundTrip(request)
+	})
+
+	terminal, _, err := session.OpenMobileTerminal(ctx, catalog.Target, remote.Hash("old epoch"), "work", 80, 24)
+	if !errors.Is(err, remote.ErrTerminalEpochChanged) || terminal != nil || closeCalls != 0 {
+		t.Fatalf("stale catalog retained an unopened terminal or attempted cleanup: %v (cleanup requests: %d)", err, closeCalls)
+	}
+}
+
 func TestMobileTerminalRetainsUnconfirmedOpenForCleanup(t *testing.T) {
 	target := contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")}
 	var original contract.TerminalReference
@@ -365,6 +383,42 @@ func TestMobileTerminalRetainsUnconfirmedOpenForCleanup(t *testing.T) {
 	terminal.openDeadline = time.Now().Add(-time.Second)
 	if view, err := terminal.Close(t.Context()); err != nil || view.State != "closed" || closeCalls != 3 || releaseCalls != 1 {
 		t.Fatalf("expired original open did not reconcile its release: %+v, %v", view, err)
+	}
+}
+
+func TestMobileTerminalKeepsUnverifiedCleanupForAnOpenedShell(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	var paths []string
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		paths = append(paths, request.URL.Path)
+		view := contract.TerminalView{Reference: reference, State: "unknown", Reason: "cleanup-unverified", End: 1}
+		switch request.URL.Path {
+		case "/v1/terminal-pulse":
+			view.Cursor, view.Data = 1, []byte("x")
+		case "/v1/terminal-close":
+			var requested contract.TerminalReference
+			if err := json.NewDecoder(request.Body).Decode(&requested); err != nil || requested != reference {
+				t.Fatalf("disconnect changed the terminal reference: %+v, %v", requested, err)
+			}
+		default:
+			t.Fatalf("unverified cleanup sent an unexpected request: %s", request.URL.Path)
+		}
+		return terminalFixtureResponse(t, view), nil
+	})
+	terminal := &MobileTerminal{
+		session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+		reference: reference,
+		last:      contract.TerminalView{Reference: reference, State: "running"},
+	}
+
+	if view, err := terminal.Poll(t.Context()); err != nil || view.State != "unknown" || string(view.Data) != "x" {
+		t.Fatalf("terminal did not expose unverified cleanup and retained output: %+v, %v", view, err)
+	}
+	for attempts := 1; attempts <= 2; attempts++ {
+		view, err := terminal.Close(t.Context())
+		if err == nil || view.State != "unknown" || terminal.released || len(paths) != attempts+1 {
+			t.Fatalf("attempt %d lost follow-up cleanup: %+v, %v, %v", attempts, view, err, paths)
+		}
 	}
 }
 

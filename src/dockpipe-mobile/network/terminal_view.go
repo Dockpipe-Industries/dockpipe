@@ -87,11 +87,14 @@ func (session *Session) openMobileTerminal(ctx context.Context, request contract
 		err = terminal.recordStatus(view)
 	}
 	if err != nil {
-		// Use the original reference for cleanup even if the open response was lost.
-		// A replacement open could start a second shell.
 		if remote.IsAccessDenied(err) {
 			return nil, contract.TerminalView{}, viewError(err)
 		}
+		if errors.Is(err, remote.ErrTerminalEpochChanged) {
+			return nil, contract.TerminalView{}, err
+		}
+
+		// A replacement open could start a second shell after a lost reply.
 		terminal.cleanupOnly = true
 		closed, closeErr := terminal.Close(context.WithoutCancel(ctx))
 		if closeErr != nil {
@@ -249,7 +252,7 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
 	defer cancel()
 	client := terminal.session.client
-	if !terminal.finished() || (terminal.cleanupOnly && terminal.last.State == "unknown") {
+	if terminal.last.State != "closed" {
 		view, err := client.CloseTerminal(call, terminal.reference)
 		if err != nil {
 			if terminal.cleanupOnly && !time.Now().Before(terminal.openDeadline) && call.Err() == nil {
@@ -285,10 +288,7 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 	if terminal.last.State == "closed" {
 		return terminal.last, terminal.release(call)
 	}
-	if terminal.cleanupOnly {
-		return terminal.last, errors.New("the broker could not verify cleanup of the original terminal")
-	}
-	return terminal.last, nil
+	return terminal.last, errors.New("the broker could not verify cleanup of the original terminal")
 }
 
 func (terminal *MobileTerminal) release(ctx context.Context) error {

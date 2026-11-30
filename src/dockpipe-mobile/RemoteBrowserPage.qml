@@ -40,6 +40,7 @@ Item {
     readonly property bool loadingPage: transport.busy && (pendingAction === "open"
         || pendingAction === "interactive" || pendingAction === "renderer-open"
         || (pendingAction === "renderer-command" && ["navigate", "back", "forward", "reload"].includes(commandInFlight)))
+    readonly property bool canReload: currentAddress.length > 0 && !loadingPage && !viewportAwaitingFrame
 
     readonly property int viewportWidth: Math.max(1, Math.min(1280, Math.round(browserBody.width)))
     readonly property int viewportHeight: Math.max(1, Math.min(800, Math.round(browserBody.height)))
@@ -110,7 +111,7 @@ Item {
             pendingAction = "list"
             message = ""
             transport.request({ action: "list" })
-        } else if (queuedNavigation !== null) {
+        } else if (queuedNavigation !== null && !viewportAwaitingFrame) {
             const next = queuedNavigation
             queuedNavigation = null
             if (sameTarget(next.target, selectedTarget))
@@ -191,7 +192,7 @@ Item {
         focusedEditor = ""
         browserPane.hideEditor()
         queuedRemoteInput = []
-        if (transport.busy) {
+        if (transport.busy || viewportAwaitingFrame) {
             queuedNavigation = { target: selectedTarget, address: address, intent: intent }
             return
         }
@@ -310,10 +311,13 @@ Item {
     }
 
     function reload() {
+        if (!canReload)
+            return
+
         browserPane.hideEditor()
         if (render !== null && !renderSessionLost)
             remoteInput({ kind: "reload" })
-        else if (currentAddress.length > 0)
+        else
             navigate(currentAddress, "reload")
     }
 
@@ -436,9 +440,10 @@ Item {
                         ++page.frameRevision
                         ++page.geometryRevision
                     }
-                    if (result.render.image) {
+                    if (frameConfirmed) {
                         if (page.render && (result.render.width !== page.render.width || result.render.height !== page.render.height))
                             ++page.geometryRevision
+                        page.document = null
                         page.render = result.render
                         ++page.frameRevision
                     }
@@ -577,8 +582,7 @@ Item {
                     visible: addressField.activeFocus || !page.bottomControls
                     focusPolicy: Qt.NoFocus
                     Accessible.name: addressField.activeFocus ? qsTr("Open address") : qsTr("Reload")
-                    enabled: addressField.activeFocus ? addressField.text.trim().length > 0
-                                                     : page.currentAddress.length > 0 && !page.loadingPage
+                    enabled: addressField.activeFocus ? addressField.text.trim().length > 0 : page.canReload
                     onClicked: {
                         if (addressField.activeFocus)
                             page.navigate(addressField.text, "open")
@@ -815,7 +819,7 @@ Item {
                     Layout.fillWidth: true
                     symbol: "reload"
                     Accessible.name: qsTr("Reload")
-                    enabled: page.currentAddress.length > 0 && !page.loadingPage
+                    enabled: page.canReload
                     onClicked: page.reload()
                 }
 

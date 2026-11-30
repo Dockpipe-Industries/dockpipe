@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
 	"testing"
 
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
 	"dockpipe/src/lib/infrastructure/workspacefiles"
 )
 
@@ -52,6 +57,53 @@ func TestMobileFilePreviewValidatesTextAndRevision(t *testing.T) {
 			if !test.wantError && (view.BOM != test.wantBOM || view.CRLF != test.wantCRLF ||
 				view.MixedEOL != test.wantMixed || view.Revision != revision) {
 				t.Fatalf("preview returned unexpected encoding or revision metadata")
+			}
+		})
+	}
+}
+
+func TestMobileFileSaveReportsOnlyConfirmedRevisionConflict(t *testing.T) {
+	target := contract.FeatureTarget{
+		Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation"),
+	}
+
+	for _, test := range []struct {
+		name         string
+		failure      string
+		wantConflict bool
+	}{
+		{name: "stale revision", failure: workspacefiles.ErrChanged.Error(), wantConflict: true},
+		{name: "other rejection", failure: "the file is read only"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+				var input contract.FeatureRequest
+				if request.URL.Path != "/v1/features-write-submit" || json.NewDecoder(request.Body).Decode(&input) != nil ||
+					input.Target != target || input.Action != "files.write" || input.Root != "workspace" {
+					t.Fatalf("unexpected file save request %s %+v", request.URL.Path, input)
+				}
+
+				payload, err := json.Marshal(contract.FeatureOperation{
+					Request: input,
+					Status:  "failure",
+					Result:  &contract.FeatureResult{Status: "failure", Error: test.failure},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(payload))}, nil
+			})
+			session := &Session{client: &remote.Client{
+				Endpoint: "https://broker.example",
+				HTTP:     &http.Client{Transport: transport},
+			}}
+			view, err := session.LoadView(t.Context(), MobileViewRequest{
+				View: "file-save", Target: target, Root: "workspace", Path: "report.txt",
+				Revision: remote.Hash("original"), Text: "draft",
+			})
+			if err == nil || view.RevisionConflict != test.wantConflict || view.Revision != "" {
+				t.Fatalf("file save returned %+v, error %v, want conflict %t", view, err, test.wantConflict)
 			}
 		})
 	}

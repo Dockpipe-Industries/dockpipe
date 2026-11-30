@@ -374,8 +374,14 @@ Item {
                         && (!page.originalLaunchTargetCurrent || page.missedStatus >= page.maxMissedStatus)
                     enabled: !transport.busy
                     text: page.originalLaunchTargetCurrent ? qsTr("Retry original launch") : qsTr("Check original launch")
-                    onClicked: page.send({ action: "retry", id: page.run.id,
-                                          target: page.run.retryTarget, profile: page.run.retryProfile })
+                    onClicked: {
+                        if (page.originalLaunchTargetCurrent) {
+                            page.send({ action: "retry", id: page.run.id,
+                                        target: page.run.retryTarget, profile: page.run.retryProfile })
+                        } else {
+                            page.refreshStatus()
+                        }
+                    }
                 }
 
                 AppButton {

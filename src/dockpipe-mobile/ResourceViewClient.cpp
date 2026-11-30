@@ -124,6 +124,11 @@ QString ResourceViewClient::terminalText(const QByteArray &bytes)
 
     for (const QChar character : decoded) {
         const ushort value = character.unicode();
+        if (value == 0x18 || value == 0x1a) { // CAN or SUB cancels an escape or control string.
+            m_escape = Escape::None;
+            continue;
+        }
+
         switch (m_escape) {
         case Escape::None:
             if (value == 0x1b)

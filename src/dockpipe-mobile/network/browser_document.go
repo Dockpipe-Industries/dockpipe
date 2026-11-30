@@ -36,14 +36,16 @@ func parseMobileBrowserPage(location *url.URL, contentType string, body []byte) 
 	}
 
 	var output strings.Builder
-	var paragraphs []string
+	var paragraphs, lines []string
 	flush := func(preformatted bool) {
 		text := output.String()
 		if !preformatted {
-			words := strings.FieldsFunc(text, func(character rune) bool {
-				return strings.ContainsRune(" \t\r\n\f", character)
-			})
-			text = strings.Join(words, " ")
+			text = collapseMobileBrowserLine(text)
+			if len(lines) > 0 {
+				lines = append(lines, text)
+				text = strings.Join(lines, "\n")
+				lines = nil
+			}
 		}
 		if text != "" {
 			paragraphs = append(paragraphs, text)
@@ -74,7 +76,8 @@ func parseMobileBrowserPage(location *url.URL, contentType string, body []byte) 
 				if preformatted {
 					output.WriteByte('\n')
 				} else {
-					flush(false)
+					lines = append(lines, collapseMobileBrowserLine(output.String()))
+					output.Reset()
 				}
 				return
 			case "pre":
@@ -109,6 +112,13 @@ func parseMobileBrowserPage(location *url.URL, contentType string, body []byte) 
 	flush(false)
 	page.Text = strings.Join(paragraphs, "\n\n")
 	return page, nil
+}
+
+func collapseMobileBrowserLine(text string) string {
+	words := strings.FieldsFunc(text, func(character rune) bool {
+		return strings.ContainsRune(" \t\r\n\f", character)
+	})
+	return strings.Join(words, " ")
 }
 
 func hiddenMobileBrowserNode(node *html.Node) bool {
