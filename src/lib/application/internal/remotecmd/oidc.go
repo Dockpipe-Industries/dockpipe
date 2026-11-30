@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -28,23 +29,23 @@ type builtinOIDCSettings struct {
 	ClientID string `json:"client_id"`
 }
 
-func configureBrokerOIDC(ctx context.Context, root string, broker *remoteio.Broker) (<-chan error, error) {
+func configureBrokerOIDC(ctx context.Context, root string, broker *remoteio.Broker) error {
 	builtinIssuer, err := configureBuiltinOIDC(ctx, root, broker)
 	if err != nil {
-		return nil, err
+		return err
 	}
 
 	var settings brokerOIDCSettings
 	if err := remoteio.ReadPrivate(filepath.Join(root, "oidc.json"), &settings); err != nil {
 		if os.IsNotExist(err) {
-			return nil, nil
+			return nil
 		}
-		return nil, errors.New("could not read the broker's private OIDC settings")
+		return errors.New("could not read the broker's private OIDC settings")
 	}
 
 	redirect, err := url.Parse(settings.RedirectURI)
 	if err != nil || redirect.EscapedPath() != remoteio.ScopedOIDCCallbackPath || redirect.ForceQuery || redirect.RawQuery != "" {
-		return nil, errors.New("OIDC redirect URI must point to the broker's callback path without a query")
+		return errors.New("OIDC redirect URI must point to the broker's callback path without a query")
 	}
 
 	config := remoteio.NetworkOIDCConfig{
@@ -55,35 +56,39 @@ func configureBrokerOIDC(ctx context.Context, root string, broker *remoteio.Brok
 	if settings.ClientSecretEnv != "" {
 		config.ClientSecret = os.Getenv(settings.ClientSecretEnv)
 		if config.ClientSecret == "" {
-			return nil, errors.New("the broker's referenced OIDC client secret is unavailable")
+			return errors.New("the broker's referenced OIDC client secret is unavailable")
 		}
 	}
 	if err := config.Validate(); err != nil {
-		return nil, err
+		return err
 	}
 
 	if config.Issuer == builtinIssuer {
-		return nil, errors.New("built-in and external OIDC issuers must be distinct")
+		return errors.New("built-in and external OIDC issuers must be distinct")
 	}
 
-	failures := make(chan error, 1)
 	go func() {
 		err := connectBrokerOIDC(ctx, broker, config, nil, time.Second)
 		if err != nil && ctx.Err() == nil {
-			failures <- err
+			log.Printf("External OIDC sign-in is unavailable: %v", err)
 		}
 	}()
-	return failures, nil
+	return nil
 }
 
 func connectBrokerOIDC(ctx context.Context, broker *remoteio.Broker, config remoteio.NetworkOIDCConfig, transport http.RoundTripper, delay time.Duration) error {
+	previousFailure := ""
 	for {
 		connector, err := remoteio.NewNetworkOIDC(ctx, config, transport)
 		if err == nil {
 			return broker.SetNetworkOIDC(connector)
 		}
-		if !errors.Is(err, remoteio.ErrOIDCProviderUnavailable) {
-			return err
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if message := err.Error(); message != previousFailure {
+			log.Printf("External OIDC discovery failed; retrying: %s", message)
+			previousFailure = message
 		}
 
 		select {

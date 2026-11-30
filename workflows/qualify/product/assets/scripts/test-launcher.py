@@ -52,6 +52,24 @@ def close_previous(endpoint):
         raise RuntimeError("the previous test launcher did not confirm closure")
 
 
+def start_candidate(endpoint, label, command):
+    # The candidate retains the lease even if the supervisor is killed.
+    descriptor = os.open(endpoint.with_name("candidate.lock"), os.O_CREAT | os.O_NOFOLLOW | os.O_RDWR, 0o600)
+    with os.fdopen(descriptor, "rb") as lease:
+        try:
+            fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise RuntimeError("the previous candidate still owns the test slot") from None
+
+        environment = dict(
+            os.environ,
+            DOCKPIPE_TEST_WINDOW_LABEL=label,
+            DOCKPIPE_TEST_SUPERVISED_RESTART="1",
+            DOCKPIPE_TEST_SLOT_FD=str(lease.fileno()),
+        )
+        return subprocess.Popen(command, env=environment, pass_fds=(lease.fileno(),), start_new_session=True)
+
+
 def stop_candidate(child):
     if child.poll() is not None:
         return
@@ -82,19 +100,14 @@ def serve_candidate(start_lock, endpoint, label, command):
                 endpoint.unlink()
 
         try:
-            environment = dict(
-                os.environ,
-                DOCKPIPE_TEST_WINDOW_LABEL=label,
-                DOCKPIPE_TEST_SUPERVISED_RESTART="1",
-            )
-            child = subprocess.Popen(command, env=environment, start_new_session=True)
+            child = start_candidate(endpoint, label, command)
             fcntl.flock(start_lock, fcntl.LOCK_UN)
             while True:
                 exit_code = child.poll()
                 if exit_code is not None:
                     if exit_code != RESTART_EXIT_CODE:
                         return exit_code
-                    child = subprocess.Popen(command, env=environment, start_new_session=True)
+                    child = start_candidate(endpoint, label, command)
 
                 try:
                     connection, _ = server.accept()
