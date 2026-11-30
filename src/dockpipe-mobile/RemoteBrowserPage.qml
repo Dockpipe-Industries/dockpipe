@@ -362,7 +362,7 @@ Item {
                     if (result.render.address && result.render.address !== page.currentAddress) {
                         if (page.queuedRemoteInput.some(entry => entry.command.kind === "tap"))
                             page.message = qsTr("The browser view changed before the tap was sent. Tap again on the current page.")
-                        else if (page.queuedRemoteInput.some(entry => entry.command.kind === "key" || entry.command.kind === "text"))
+                        else if (page.queuedRemoteInput.some(entry => !["view", "resize"].includes(entry.command.kind)))
                             page.message = qsTr("The browser page changed before pending input could be sent.")
                         page.discardQueuedInput()
                         page.focusedEditor = ""
