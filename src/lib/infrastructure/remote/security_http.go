@@ -44,6 +44,8 @@ func (broker *Broker) serveOperator(w http.ResponseWriter, request *http.Request
 		payload = []byte("remote operation rejected\n")
 		if operationError == errAccessDenied {
 			payload = []byte(errAccessDenied.Error())
+		} else if terminalEpochRejected(request.URL.Path, operationError) {
+			payload = []byte(ErrTerminalEpochChanged.Error())
 		}
 		if reason := groupRejection(operationError.Error()); reason != nil {
 			payload = []byte(reason.Error())

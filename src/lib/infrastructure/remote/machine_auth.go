@@ -123,6 +123,8 @@ func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, iden
 		response = []byte("remote operation rejected\n")
 		if errors.Is(err, errAccessDenied) {
 			response = []byte(errAccessDenied.Error())
+		} else if terminalEpochRejected(r.URL.Path, err) {
+			response = []byte(ErrTerminalEpochChanged.Error())
 		} else if errors.Is(err, ErrNamedSignInRequired) {
 			response = []byte(ErrNamedSignInRequired.Error())
 		} else if errors.Is(err, ErrOIDCSignInRequired) {

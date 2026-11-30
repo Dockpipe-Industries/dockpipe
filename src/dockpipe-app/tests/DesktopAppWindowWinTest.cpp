@@ -224,14 +224,14 @@ int main(int argc, char **argv)
     CHECK(fixture.waitForStarted(3000));
     reportPhase("before fixture readiness");
     QByteArray output;
-    // First-window initialization on hosted Windows can outlast the
-    // ordinary polling budget used by the embedding assertions.
+    // Hosted Windows has taken nearly 18 seconds to show the first fixture
+    // window. Leave time for the embedding assertions within the launcher deadline.
     const bool fixtureReady = waitFor([&] {
         output += fixture.readAllStandardOutput();
         // Windows CRT text output uses CRLF; QProcess preserves the raw bytes.
         return output.startsWith("WINDOW:")
             && (output.contains("\nREADY\r\n") || output.contains("\nREADY\n"));
-    }, 15000);
+    }, 22000);
     if (!fixtureReady) {
         std::fprintf(stderr, "Fixture readiness failed: state=%d exitStatus=%d exitCode=%d exitHex=0x%08lx processError=%d error=%s stdoutBytes=%lld stdoutHex=%s\n",
             static_cast<int>(fixture.state()), static_cast<int>(fixture.exitStatus()),

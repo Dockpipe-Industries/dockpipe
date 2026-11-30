@@ -298,8 +298,8 @@ func TestTerminalWrongTargetOwnerEpochAndGrantFailClosed(t *testing.T) {
 	if restarted.terminalState().epoch == request.Epoch || len(restarted.terminalState().records) != 0 {
 		t.Fatal("broker restored terminal epoch or sessions")
 	}
-	if _, err := restarted.terminalOperator("/v1/terminal-open", marshal(t, request), operatorAdmission{}); err == nil {
-		t.Fatal("old epoch reopened shell")
+	if _, err := restarted.terminalOperator("/v1/terminal-open", marshal(t, request), operatorAdmission{}); !errors.Is(err, ErrTerminalEpochChanged) {
+		t.Fatalf("restarted broker did not reject old-epoch open: %v", err)
 	}
 }
 
@@ -349,6 +349,18 @@ func TestTerminalAuthorityLossAndRestartCloseNativeSessions(t *testing.T) {
 				broker.mutex.Lock()
 				broker.terminals = nil // simulate loss of all ephemeral broker state
 				broker.mutex.Unlock()
+
+				// A possibly admitted old open cannot recreate an old-epoch
+				// handle or reach any record in the new broker epoch.
+				if _, err := admin.OpenTerminal(t.Context(), request); !errors.Is(err, ErrTerminalEpochChanged) {
+					t.Fatalf("authenticated retry did not confirm stale-epoch rejection: %v", err)
+				}
+				if _, err := admin.CloseTerminal(t.Context(), request.Reference()); err == nil || errors.Is(err, ErrTerminalEpochChanged) {
+					t.Fatalf("old-epoch close should remain unconfirmed: %v", err)
+				}
+				if _, err := admin.ReleaseTerminal(t.Context(), request.Reference()); err == nil || errors.Is(err, ErrTerminalEpochChanged) {
+					t.Fatalf("old-epoch release should remain unconfirmed: %v", err)
+				}
 			}
 			deadline := time.Now().Add(3 * time.Second)
 			for time.Now().Before(deadline) && terminalTestAlive(process) {
