@@ -918,6 +918,15 @@ Each archived metadata record is bounded to 16 KiB; result payloads remain separ
 Queued, running and unacknowledged unknown jobs stay in the recent window. If
 all 128 jobs are unresolved, the broker refuses new submissions.
 
+Remote terminals have separate limits of eight retained sessions per worker
+and 96 per broker. A terminal whose native cleanup is unverified still
+counts toward both limits. Lease expiry stops new input and requests cleanup,
+but only verified cleanup lets the broker release the session. If the original
+worker can report cleanup, retry `dockpipe remote terminal-close --request
+<reference-file>` using the original terminal reference. If proof is still
+unavailable, inspect the worker host before relying on the terminal being
+closed. Capacity remains held while the record is unresolved.
+
 `remote jobs` lists the recent window. Archived jobs and evidence remain available with
 `remote result --id`; exact submission retries return the original outcome, different
 contents under that ID refuse, and cancel cannot requeue an archived job. Per-ID archives
