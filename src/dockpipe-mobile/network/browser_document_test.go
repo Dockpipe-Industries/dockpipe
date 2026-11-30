@@ -35,6 +35,24 @@ document.</p><p>Main
 	}
 }
 
+func TestMobileBrowserDocumentIncludesOnlyVisibleDialogs(t *testing.T) {
+	location, err := url.Parse("http://worker.example/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := []byte(`<dialog><p>Closed setup</p><a href="/closed">Continue</a></dialog>
+<dialog open="false"><p>Open setup</p><a href="/visible">Visible link</a></dialog>
+<dialog open hidden><p>Hidden setup</p><a href="/hidden">Hidden link</a></dialog>`)
+
+	page, err := parseMobileBrowserPage(location, "text/html", body)
+	if err != nil || page.Text != "Open setup\n\nVisible link" {
+		t.Fatalf("dialog preview = %q, %v", page.Text, err)
+	}
+	if len(page.Links) != 1 || page.Links[0] != (MobileBrowserLink{URL: "http://worker.example/visible", Label: "Visible link"}) {
+		t.Fatalf("unexpected dialog links: %+v", page.Links)
+	}
+}
+
 func TestMobileBrowserDocumentRejectsUnpreviewableContent(t *testing.T) {
 	location, err := url.Parse("http://worker.example/")
 	if err != nil {

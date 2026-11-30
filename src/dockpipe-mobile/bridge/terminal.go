@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -25,18 +26,22 @@ var mobileTerminal struct {
 	owner   string
 }
 
+// Published with connection.session so Qt can snapshot it without blocking on network I/O.
+var terminalDispatchGeneration atomic.Uint64
+
 type terminalIntent struct {
-	Action     string                 `json:"action"`
-	Owner      string                 `json:"owner"`
-	Target     contract.FeatureTarget `json:"target"`
-	Root       string                 `json:"root"`
-	Epoch      string                 `json:"epoch"`
-	Container  string                 `json:"container,omitempty"`
-	Restricted bool                   `json:"restricted,omitempty"`
-	Shell      string                 `json:"shell,omitempty"`
-	Input      string                 `json:"input"`
-	Columns    int                    `json:"columns"`
-	Rows       int                    `json:"rows"`
+	SessionGeneration uint64                 `json:"session_generation,string"`
+	Action            string                 `json:"action"`
+	Owner             string                 `json:"owner"`
+	Target            contract.FeatureTarget `json:"target"`
+	Root              string                 `json:"root"`
+	Epoch             string                 `json:"epoch"`
+	Container         string                 `json:"container,omitempty"`
+	Restricted        bool                   `json:"restricted,omitempty"`
+	Shell             string                 `json:"shell,omitempty"`
+	Input             string                 `json:"input"`
+	Columns           int                    `json:"columns"`
+	Rows              int                    `json:"rows"`
 }
 
 type terminalResult struct {
@@ -51,6 +56,11 @@ type terminalResult struct {
 	Message          string `json:"message"`
 	Reason           string `json:"reason"`
 	Truncated        bool   `json:"truncated"`
+}
+
+//export DockpipeMobileTerminalSession
+func DockpipeMobileTerminalSession() C.ulonglong {
+	return C.ulonglong(terminalDispatchGeneration.Load())
 }
 
 //export DockpipeMobileTerminal
@@ -78,8 +88,12 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 
 	connection.Lock()
 	session := connection.session
+	openSessionMatches := session != nil && request.SessionGeneration != 0 && request.SessionGeneration == connection.generation
 	connection.Unlock()
 
+	if request.Action == "open" && !openSessionMatches {
+		return terminalResult{Message: "the network session changed before terminal open"}
+	}
 	if request.Action != "open" &&
 		(mobileTerminal.handle == nil || mobileTerminal.session != session || mobileTerminal.owner != request.Owner) {
 		return terminalResult{State: "closed", InputNotSent: request.Action == "input"}
@@ -90,8 +104,6 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 	switch {
 	case request.Action == "close":
 		view, err = closeMobileTerminal(ctx)
-	case session == nil:
-		err = errors.New("sign in to use a remote terminal")
 	case request.Action == "open":
 		if mobileTerminal.handle != nil {
 			err = errors.New("close the current terminal before opening another")

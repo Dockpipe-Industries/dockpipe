@@ -13,6 +13,7 @@ import (
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 	"dockpipe/src/lib/infrastructure/telemetry"
 )
 
@@ -250,5 +251,98 @@ func TestMobileContainersOptionalCatalogDeadlinePreservesMonitoring(t *testing.T
 		} else if err != nil || len(list) != 1 || notice == "" {
 			t.Fatalf("optional discovery timeout discarded monitoring: %+v, %q, %v", list, notice, err)
 		}
+	}
+}
+
+func TestMobileContainerControlChallengeRejectionDoesNotSubmitOrCancel(t *testing.T) {
+	identity, err := remoteidentity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	broker, err := remoteidentity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var paths []string
+	transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+		paths = append(paths, request.URL.Path)
+		return &http.Response{StatusCode: http.StatusUnauthorized, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	session := &Session{client: &remote.Client{
+		Endpoint: "https://broker.example", Identity: &identity, BrokerKey: broker.PublicKey,
+		HTTP: &http.Client{Transport: transport},
+	}}
+	_, err = session.LoadView(t.Context(), containerRestartIntent())
+	if len(paths) != 1 || paths[0] != "/v1/machine-challenge" {
+		t.Fatalf("challenged write used unexpected routes %v", paths)
+	}
+	if err == nil || !strings.Contains(err.Error(), "Sign in again") {
+		t.Fatalf("challenge rejection returned error %v, want sign-in guidance", err)
+	}
+}
+
+func TestMobileContainerControlRoutesUnknownWriteToRecovery(t *testing.T) {
+	for _, test := range []struct {
+		name       string
+		reconciled bool
+	}{
+		{name: "unresolved"},
+		{name: "reconciled", reconciled: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var input contract.FeatureRequest
+			transport := monitoringTransport(func(request *http.Request) (*http.Response, error) {
+				if request.URL.Path != "/v1/features-write-submit" || json.NewDecoder(request.Body).Decode(&input) != nil {
+					t.Fatalf("unexpected container mutation request %s", request.URL.Path)
+				}
+
+				payload, err := json.Marshal(contract.FeatureOperation{
+					Request: input, Status: "unknown", Reconciled: test.reconciled,
+					Result: &contract.FeatureResult{Status: "unknown"},
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(payload))}, nil
+			})
+			session := &Session{client: &remote.Client{
+				Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport},
+			}}
+			_, err := session.LoadView(t.Context(), containerRestartIntent())
+			if err == nil {
+				t.Fatal("unknown write reported success")
+			}
+
+			if test.reconciled {
+				if !strings.Contains(err.Error(), "Refresh the machine") {
+					t.Fatalf("expected read-back guidance, got %v", err)
+				}
+				return
+			}
+
+			message, metadata, found := strings.Cut(err.Error(), "Operation metadata: ")
+			if !found || !strings.Contains(message, "dockpipe remote feature-reconcile") {
+				t.Fatalf("expected operator recovery guidance, got %v", err)
+			}
+			var receipt contract.FeatureRequest
+			if err := json.Unmarshal([]byte(metadata), &receipt); err != nil {
+				t.Fatal(err)
+			}
+			if receipt.Reference() != input.Reference() || receipt.Action != input.Action ||
+				!receipt.Deadline.Equal(input.Deadline) || receipt.Nonce != "" || receipt.Payload != nil {
+				t.Fatalf("unexpected operation metadata %+v", receipt)
+			}
+		})
+	}
+}
+
+func containerRestartIntent() MobileViewRequest {
+	return MobileViewRequest{
+		View: "container-control", Kind: "container", Action: "restart", Path: remote.Hash("container"),
+		Target: contract.FeatureTarget{
+			Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation"),
+		},
 	}
 }

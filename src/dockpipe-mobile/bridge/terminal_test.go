@@ -45,6 +45,39 @@ func TestTerminalRejectsOperationsFromAnotherPane(t *testing.T) {
 	}
 }
 
+func TestMobileTerminalOpenIsBoundToQueuedSession(t *testing.T) {
+	connection.Lock()
+	original := connection.session
+	setMobileSession(&network.Session{})
+	first := uint64(DockpipeMobileTerminalSession())
+	setMobileSession(nil)
+	signedOut := uint64(DockpipeMobileTerminalSession())
+	setMobileSession(&network.Session{})
+	replacement := uint64(DockpipeMobileTerminalSession())
+	connection.Unlock()
+	t.Cleanup(func() {
+		connection.Lock()
+		setMobileSession(original)
+		connection.Unlock()
+	})
+
+	if first == 0 || signedOut != 0 || replacement == 0 || replacement == first {
+		t.Fatal("terminal dispatch generation did not track session replacement")
+	}
+	for _, generation := range []uint64{first, signedOut} {
+		result := terminalOperation(t.Context(), terminalIntent{Action: "open", Owner: "test-pane", SessionGeneration: generation})
+		if result.Active || result.Message != "the network session changed before terminal open" {
+			t.Fatalf("stale terminal intent reached the replacement session: %+v", result)
+		}
+	}
+	result := terminalOperation(t.Context(), terminalIntent{
+		Action: "open", Owner: "test-pane", SessionGeneration: replacement, Container: "and-a-container", Root: "and-a-root",
+	})
+	if result.Active || result.Message != "select a workspace or an exact container for the terminal" {
+		t.Fatalf("the current terminal intent did not reach existing validation: %+v", result)
+	}
+}
+
 func TestMobileRefreshReleasesConnectionWhileRequestWaits(t *testing.T) {
 	newIdentity := func() remoteidentity.Identity {
 		t.Helper()

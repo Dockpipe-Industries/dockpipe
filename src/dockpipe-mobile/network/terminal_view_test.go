@@ -339,7 +339,8 @@ func TestMobileTerminalRejectsStaleCatalogWithoutRetainingSlot(t *testing.T) {
 
 func TestMobileTerminalRetainsUnconfirmedOpenForCleanup(t *testing.T) {
 	target := contract.FeatureTarget{Node: "worker", Fingerprint: remote.Hash("worker"), Generation: remote.Hash("generation")}
-	var original contract.TerminalReference
+	var original contract.TerminalOpen
+	brokerCanConfirmExpiry := false
 	var closeCalls, releaseCalls int
 	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
 		switch request.URL.Path {
@@ -348,18 +349,32 @@ func TestMobileTerminalRetainsUnconfirmedOpenForCleanup(t *testing.T) {
 			if err := json.NewDecoder(request.Body).Decode(&open); err != nil || original.ID != "" {
 				t.Fatalf("unexpected terminal open: %v", err)
 			}
-			original = open.Reference()
-		case "/v1/terminal-close", "/v1/terminal-release":
+			original = open
+		case "/v1/terminal-close":
 			var reference contract.TerminalReference
-			if err := json.NewDecoder(request.Body).Decode(&reference); err != nil || reference != original {
-				t.Fatalf("cleanup changed terminal identity: %+v, %v", reference, err)
+			if err := json.NewDecoder(request.Body).Decode(&reference); err != nil || reference != original.Reference() {
+				t.Fatalf("close changed terminal identity: %+v, %v", reference, err)
 			}
-			if request.URL.Path == "/v1/terminal-close" {
-				closeCalls++
-			} else {
-				releaseCalls++
-				return terminalFixtureResponse(t, contract.TerminalView{Reference: original, State: "closed"}), nil
+			closeCalls++
+		case "/v1/terminal-release":
+			payload, err := io.ReadAll(request.Body)
+			if err != nil {
+				t.Fatal(err)
 			}
+			var open contract.TerminalOpen
+			if err := remote.Decode(payload, &open); err != nil || open.ID != original.ID ||
+				open.Validate() != nil || !open.Deadline.Equal(original.Deadline) {
+				t.Fatalf("release did not prove the exact open: %+v, %v", open, err)
+			}
+			releaseCalls++
+			if !brokerCanConfirmExpiry {
+				var legacyReference contract.TerminalReference
+				if remote.Decode(payload, &legacyReference) == nil {
+					t.Fatal("a legacy broker could accept this as a reference-only release")
+				}
+				return &http.Response{StatusCode: http.StatusConflict, Body: io.NopCloser(bytes.NewReader(nil))}, nil
+			}
+			return terminalFixtureResponse(t, contract.TerminalView{Reference: original.Reference(), State: "closed"}), nil
 		default:
 			t.Fatalf("cleanup-only handle sent data to route %s", request.URL.Path)
 		}
@@ -367,7 +382,7 @@ func TestMobileTerminalRetainsUnconfirmedOpenForCleanup(t *testing.T) {
 	})
 	session := &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}}
 	terminal, _, err := session.OpenMobileTerminal(t.Context(), target, remote.Hash("epoch"), "work", 80, 24)
-	if err == nil || terminal == nil || !terminal.CleanupOnly() || closeCalls != 1 || releaseCalls != 0 {
+	if err == nil || terminal == nil || !terminal.CleanupOnly() || closeCalls != 1 || releaseCalls != 1 {
 		t.Fatalf("lost open and close replies did not preserve the pending reference: %v", err)
 	}
 	if _, err := terminal.Poll(t.Context()); err != nil {
@@ -376,12 +391,12 @@ func TestMobileTerminalRetainsUnconfirmedOpenForCleanup(t *testing.T) {
 	if _, err := terminal.Input(t.Context(), []byte("blocked\n")); err == nil {
 		t.Fatal("cleanup-only handle accepted input")
 	}
-	if _, err := terminal.Close(t.Context()); err == nil || closeCalls != 2 || releaseCalls != 0 {
+	if _, err := terminal.Close(t.Context()); err == nil || closeCalls != 2 || releaseCalls != 2 {
 		t.Fatal("an absent release could clear the handle while the open was still admissible")
 	}
 
-	terminal.openDeadline = time.Now().Add(-time.Second)
-	if view, err := terminal.Close(t.Context()); err != nil || view.State != "closed" || closeCalls != 3 || releaseCalls != 1 {
+	brokerCanConfirmExpiry = true
+	if view, err := terminal.Close(t.Context()); err != nil || view.State != "closed" || closeCalls != 3 || releaseCalls != 3 {
 		t.Fatalf("expired original open did not reconcile its release: %+v, %v", view, err)
 	}
 }

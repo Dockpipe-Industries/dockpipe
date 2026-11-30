@@ -126,12 +126,17 @@ func hiddenMobileBrowserNode(node *html.Node) bool {
 	case "script", "style", "template", "noscript", "iframe", "object", "svg":
 		return true
 	}
+	dialogOpen := false
 	for _, attribute := range node.Attr {
-		if attribute.Key == "hidden" {
+		switch attribute.Key {
+		case "hidden":
 			return true
+		case "open":
+			dialogOpen = true
 		}
 	}
-	return false
+
+	return node.Data == "dialog" && !dialogOpen
 }
 
 func mobileBrowserBlock(tag string) bool {

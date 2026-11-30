@@ -56,6 +56,8 @@ ApplicationWindow {
         }
     }
     property var machineContext: null
+    readonly property bool canSignOut: !client.busy && !client.faceIdApprovalTestBusy
+        && !workspacePage.savingFile && !workspacePage.savingGit
     readonly property bool machineSwitchAvailable: !workspacePage.terminalLocked && !containerPage.locked
         && !desktopPane.sessionActive && !workspacePage.savingFile && !workspacePage.savingGit
         && !workflowPage.submitting && !appsView.launching
@@ -436,11 +438,15 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 text: client.currentNetworkSaved ? qsTr("Lock network") : qsTr("Sign out")
                 highlighted: true
+                enabled: app.canSignOut
                 onClicked: confirmSignOut.accept()
             }
         }
 
-        onAccepted: client.signOut()
+        onAccepted: {
+            if (app.canSignOut)
+                client.signOut()
+        }
     }
 
     Dialog {
@@ -1398,7 +1404,7 @@ ApplicationWindow {
                         ActionButton {
                             objectName: "signOut"
                             Layout.fillWidth: true
-                            enabled: !client.busy && !client.faceIdApprovalTestBusy
+                            enabled: app.canSignOut
                             text: client.currentNetworkSaved ? qsTr("Lock network") : qsTr("Sign out")
                             onClicked: confirmSignOut.open()
                         }
@@ -1691,7 +1697,7 @@ ApplicationWindow {
             ActionButton {
                 objectName: "switchSavedNetwork"
                 visible: client.currentNetworkSaved
-                enabled: !client.busy && !client.faceIdApprovalTestBusy && !workspacePage.savingFile
+                enabled: app.canSignOut
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8

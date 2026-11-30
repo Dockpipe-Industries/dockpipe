@@ -73,12 +73,14 @@ void ResourceViewClient::requestTerminal(const QVariantMap &intent)
     if (m_busy)
         return;
 
+    auto ownedIntent = intent;
     if (intent.value(QStringLiteral("action")).toString() == QStringLiteral("open")) {
+        const auto sessionGeneration = DockpipeMobileTerminalSession();
+        ownedIntent.insert(QStringLiteral("session_generation"), QString::number(sessionGeneration));
         m_terminalOwner = QUuid::createUuid().toString(QUuid::WithoutBraces);
         m_terminalDecoder.resetState();
         m_escape = Escape::None;
     }
-    auto ownedIntent = intent;
     ownedIntent.insert(QStringLiteral("owner"), m_terminalOwner);
     start(ownedIntent, DockpipeMobileTerminal);
 }
@@ -154,7 +156,9 @@ QString ResourceViewClient::terminalText(const QByteArray &bytes)
                 m_escape = Escape::None;
             break;
         case Escape::Sequence:
-            if (value >= 0x40 && value <= 0x7e)
+            if (value == 0x1b)
+                m_escape = Escape::Prefix;
+            else if (value >= 0x40 && value <= 0x7e)
                 m_escape = Escape::None;
             break;
         case Escape::String:

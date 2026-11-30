@@ -2,7 +2,9 @@ package network
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"time"
@@ -227,6 +229,9 @@ func (session *Session) expired() bool {
 }
 
 func viewError(err error) error {
+	if errors.Is(err, remote.ErrMachineAdmissionRejected) {
+		return errors.New("the network rejected this session. Sign in again")
+	}
 	if remote.IsAccessDenied(err) {
 		return errors.New("the network denied access. Check your session and feature grants")
 	}
@@ -278,7 +283,11 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 	operation, err := session.client.SubmitFeature(ctx, request)
 	if err != nil {
 		var status *remote.HTTPError
+		if errors.Is(err, remote.ErrMachineAdmissionRejected) {
+			return viewError(err)
+		}
 		if writing && !remote.IsAccessDenied(err) && !errors.As(err, &status) {
+			// Cancellation is best effort. An unacknowledged submit may still be in flight.
 			cancelRequest()
 			return unknownWrite
 		}
@@ -307,6 +316,9 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 				return errors.New("the broker returned an invalid remote result")
 			}
 			if operation.Status != "success" || operation.ReceiptOnly {
+				if writing && operation.Status == "unknown" && !operation.Reconciled {
+					return unresolvedFeatureWrite(request)
+				}
 				if writing && (operation.Status == "unknown" || operation.ReceiptOnly) {
 					return unknownWrite
 				}
@@ -343,4 +355,19 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 			}
 		}
 	}
+}
+
+func unresolvedFeatureWrite(request contract.FeatureRequest) error {
+	request.Nonce = ""
+	request.Payload = nil
+	metadata, err := json.Marshal(request)
+	message := "the operation is still unresolved. Ask your network operator to reconcile it with dockpipe remote feature-reconcile before refreshing or retrying"
+	if request.Action == "files.write" {
+		message += ". Your unsaved edits are still here"
+	}
+	if err != nil {
+		return errors.New(message)
+	}
+
+	return fmt.Errorf("%s. Operation metadata: %s", message, metadata)
 }

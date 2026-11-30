@@ -23,18 +23,18 @@ const (
 
 // MobileTerminal owns one broker terminal reference and its ordered byte stream.
 type MobileTerminal struct {
-	mutex        sync.Mutex
-	session      *Session
-	reference    contract.TerminalReference
-	last         contract.TerminalView
-	cursor       uint64
-	openDeadline time.Time
-	pending      uint64
-	pendingData  []byte
-	drainUntil   time.Time
-	closing      bool
-	cleanupOnly  bool
-	released     bool
+	mutex           sync.Mutex
+	session         *Session
+	reference       contract.TerminalReference
+	last            contract.TerminalView
+	cursor          uint64
+	unconfirmedOpen contract.TerminalOpen
+	pending         uint64
+	pendingData     []byte
+	drainUntil      time.Time
+	closing         bool
+	cleanupOnly     bool
+	released        bool
 }
 
 func (session *Session) OpenMobileTerminal(ctx context.Context, target contract.FeatureTarget, epoch, root string, columns, rows int) (*MobileTerminal, contract.TerminalView, error) {
@@ -81,7 +81,7 @@ func (session *Session) openMobileTerminal(ctx context.Context, request contract
 		return nil, contract.TerminalView{}, err
 	}
 
-	terminal := &MobileTerminal{session: session, reference: request.Reference(), openDeadline: request.Deadline}
+	terminal := &MobileTerminal{session: session, reference: request.Reference()}
 	view, err := session.client.OpenTerminal(openContext, request)
 	if err == nil {
 		err = terminal.recordStatus(view)
@@ -96,6 +96,7 @@ func (session *Session) openMobileTerminal(ctx context.Context, request contract
 
 		// A replacement open could start a second shell after a lost reply.
 		terminal.cleanupOnly = true
+		terminal.unconfirmedOpen = request
 		closed, closeErr := terminal.Close(context.WithoutCancel(ctx))
 		if closeErr != nil {
 			return terminal, closed, errors.New("terminal open is unconfirmed. Disconnect to retry cleanup before opening another terminal")
@@ -255,9 +256,9 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 	if terminal.last.State != "closed" {
 		view, err := client.CloseTerminal(call, terminal.reference)
 		if err != nil {
-			if terminal.cleanupOnly && !time.Now().Before(terminal.openDeadline) && call.Err() == nil {
-				// Before this deadline, an original open could still arrive after
-				// an absent release reply. Afterwards it cannot start a shell.
+			if terminal.cleanupOnly && call.Err() == nil {
+				// The broker must verify that the exact original open cannot
+				// arrive after a release acknowledgement for a missing record.
 				if releaseErr := terminal.release(call); releaseErr == nil {
 					return terminal.last, nil
 				}
@@ -292,7 +293,13 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 }
 
 func (terminal *MobileTerminal) release(ctx context.Context) error {
-	view, err := terminal.session.client.ReleaseTerminal(ctx, terminal.reference)
+	var view contract.TerminalView
+	var err error
+	if terminal.cleanupOnly && terminal.last.State != "closed" {
+		view, err = terminal.session.client.ReleaseUnconfirmedTerminal(ctx, terminal.unconfirmedOpen)
+	} else {
+		view, err = terminal.session.client.ReleaseTerminal(ctx, terminal.reference)
+	}
 	if err != nil {
 		return err
 	}

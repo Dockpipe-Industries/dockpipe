@@ -29,7 +29,7 @@ MobileBrowserClient::MobileBrowserClient(QObject *parent) : QObject(parent)
             return;
 
         closeInteractiveRoute();
-        emit completed({{QStringLiteral("message"), tr("Browser access ended. Refresh machines to reconnect.")}});
+        emit routeNotice(tr("Browser access ended. Refresh machines to reconnect."));
     });
 }
 
@@ -113,7 +113,7 @@ void MobileBrowserClient::showInteractiveRoute(unsigned long long request, const
         client->m_route = 0;
         client->m_routeCheck.stop();
         DockpipeMobileCancelBrowser(request);
-        client->completed({{QStringLiteral("message"), std::move(message)}});
+        emit client->routeNotice(message);
     });
 #else
     Q_UNUSED(route);

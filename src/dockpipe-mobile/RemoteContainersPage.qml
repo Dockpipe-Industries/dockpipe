@@ -302,18 +302,23 @@ Item {
                 return
 
             page.inventory = result.docker || null
-            if (page.inventory && page.snapshotAfterControl) {
-                page.controlsAwaitingSnapshot = false
-                page.controlCompleted = false
-            }
+            const followsControl = page.snapshotAfterControl
             page.snapshotAfterControl = false
             page.message = result.message || result.text || ""
-            if (page.selected && page.inventory) {
-                const current = page.objectsFor(page.selected.kind, page.inventory).find(entry => entry.id === page.selected.id)
-                if (current)
-                    page.selected = current
-                else if (!page.inventory.truncated)
-                    page.clearDetail()
+            if (!page.inventory)
+                return
+
+            const current = page.selected
+                ? page.objectsFor(page.selected.kind, page.inventory).find(entry => entry.id === page.selected.id)
+                : null
+            if (current)
+                page.selected = current
+            else if (page.selected && !page.inventory.truncated)
+                page.clearDetail()
+
+            if (followsControl && (current || !page.inventory.truncated)) {
+                page.controlsAwaitingSnapshot = false
+                page.controlCompleted = false
             }
         }
     }

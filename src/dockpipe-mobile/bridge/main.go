@@ -27,6 +27,11 @@ func setMobileSession(session *network.Session) {
 	if connection.session != session {
 		connection.session = session
 		connection.generation++
+		if session == nil {
+			terminalDispatchGeneration.Store(0)
+		} else {
+			terminalDispatchGeneration.Store(connection.generation)
+		}
 	}
 }
 
