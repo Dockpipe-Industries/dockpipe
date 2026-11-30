@@ -9,6 +9,8 @@ import (
 	"github.com/go-webauthn/webauthn/webauthn"
 )
 
+const maxNetworkKeyChallenges = 32
+
 type networkKeyChallenge struct {
 	session    webauthn.SessionData
 	actor      operatorAdmission
@@ -24,12 +26,27 @@ func (b *Broker) beginNetworkKeyChallenge(challenge networkKeyChallenge) (contra
 	}
 
 	now := time.Now()
+	var replaced []string
+	var scopedCount int
 	for id, existing := range b.networkKeyChallenges {
 		if !now.Before(existing.session.Expires) {
 			delete(b.networkKeyChallenges, id)
+			continue
+		}
+		if challenge.enrollment != "" && challenge.oidcState == "" &&
+			existing.enrollment == challenge.enrollment && existing.oidcState == "" {
+			replaced = append(replaced, id)
+			continue
+		}
+		if existing.enrollment != "" || existing.actor.scopedClient != "" {
+			scopedCount++
 		}
 	}
-	if len(b.networkKeyChallenges) >= 32 {
+
+	// Reserve at least one slot for an owner membership change.
+	scoped := challenge.enrollment != "" || challenge.actor.scopedClient != ""
+	if len(b.networkKeyChallenges)-len(replaced) >= maxNetworkKeyChallenges ||
+		(scoped && scopedCount >= maxNetworkKeyChallenges-1) {
 		return contract.NetworkKeyChallenge{}, errAccessDenied
 	}
 
@@ -49,6 +66,9 @@ func (b *Broker) beginNetworkKeyChallenge(challenge networkKeyChallenge) (contra
 	challenge.session = *session
 	if b.networkKeyChallenges == nil {
 		b.networkKeyChallenges = make(map[string]networkKeyChallenge)
+	}
+	for _, oldID := range replaced {
+		delete(b.networkKeyChallenges, oldID)
 	}
 	b.networkKeyChallenges[id] = challenge
 

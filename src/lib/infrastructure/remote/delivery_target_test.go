@@ -205,9 +205,11 @@ func TestCapturedDeliveryWorkerRechecksLocalGenerationAndRoot(t *testing.T) {
 }
 
 func TestLegacyOwnerWorkDoesNotRequireFeatureCatalog(t *testing.T) {
-	broker, admin, worker, config, _, _, _ := featureFixture(t)
+	broker, admin, worker, config, _, _, catalog := featureFixture(t)
 	broker.mutex.Lock()
 	broker.state.AccessPolicy = &contract.AccessPolicy{Name: "network"}
+	pinned := contract.Submission{ID: "pending-pinned", Node: config.Node, Profile: "bench", Target: catalog.Target}
+	broker.state.Jobs[pinned.ID] = contract.Job{Submission: pinned, Status: "queued", CreatedAt: time.Now().Add(-time.Minute)}
 	delete(broker.features.catalogs, config.Node)
 	broker.mutex.Unlock()
 
@@ -218,6 +220,12 @@ func TestLegacyOwnerWorkDoesNotRequireFeatureCatalog(t *testing.T) {
 	var job contract.Job
 	if err := worker.Call(t.Context(), "/v1/next", map[string]string{"session": Hash("session")}, &job); err != nil || job.ID != request.ID {
 		t.Fatalf("legacy owner work was not assigned: %+v, %v", job, err)
+	}
+	broker.mutex.Lock()
+	status := broker.state.Jobs[pinned.ID].Status
+	broker.mutex.Unlock()
+	if status != "queued" {
+		t.Fatalf("the earlier pinned job should wait for discovery, got %s", status)
 	}
 }
 

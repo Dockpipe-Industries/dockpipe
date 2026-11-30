@@ -135,6 +135,13 @@ func NewNetworkOIDC(ctx context.Context, config NetworkOIDCConfig, transport htt
 	if err != nil || specified && (len(mode) != 1 || mode[0] != "query") {
 		return nil, errors.New("OIDC authorization endpoint must use a query callback")
 	}
+	for _, reserved := range []string{
+		"client_id", "response_type", "redirect_uri", "scope", "state", "nonce", "code_challenge", "code_challenge_method",
+	} {
+		if _, exists := parameters[reserved]; exists {
+			return nil, errors.New("OIDC authorization endpoint supplies a broker-controlled query parameter")
+		}
+	}
 	if len(metadata.PKCE) > 0 && !slices.Contains(metadata.PKCE, "S256") {
 		return nil, errors.New("OIDC provider must support S256 PKCE")
 	}

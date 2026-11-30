@@ -326,6 +326,9 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				case ScopedStatusPath:
 					return struct{}{}, nil
 				case ScopedSignOutPath:
+					if Decode(body, &struct{}{}) != nil {
+						return nil, errAccessDenied
+					}
 					delete(b.scopedSessions, session)
 					b.revokeScopedConnections()
 					return struct{}{}, nil
@@ -338,12 +341,14 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch r.URL.Path {
-	case ScopedSignInPath, ScopedSignInBeginPath, ScopedOIDCBeginPath, ScopedOIDCAuthorizePath, ScopedOIDCRedeemPath, "/v1/machine-challenge":
+	case ScopedSignInPath, ScopedSignInBeginPath, ScopedSignOutPath, ScopedOIDCBeginPath, ScopedOIDCAuthorizePath, ScopedOIDCRedeemPath, "/v1/machine-challenge":
 		if rule, ok := b.scopedClient(token); ok {
 			b.serveSignedMachine(w, r, "enrollment:"+rule.ClientKey, rule.ClientKey, body, func() (any, error) {
 				switch r.URL.Path {
 				case ScopedSignInBeginPath:
 					return b.beginNamedSignIn(rule, body)
+				case ScopedSignOutPath:
+					return b.revokeEnrollmentSession(rule, body)
 				case ScopedOIDCBeginPath:
 					return b.beginScopedOIDC(rule, body)
 				case ScopedOIDCAuthorizePath:
@@ -643,7 +648,12 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 		if err := Decode(raw, &request); err != nil {
 			return nil, errors.New("worker session identity required")
 		}
-		selected, changed, err := contract.Queue(b.state.Jobs).Next(node, request.Session)
+		selected, changed, err := contract.Queue(b.state.Jobs).NextEligible(node, request.Session, func(candidate contract.Job) bool {
+			// Keep obsolete and revoked jobs eligible for terminal rejection.
+			waiting := workflowCatalogRequired(candidate.Submission, candidate.RequestedBy) &&
+				b.awaitingWorkflowCatalog(candidate.Submission) && b.scopedJobAllowed(candidate)
+			return !waiting
+		})
 		if err != nil || selected == nil {
 			return nil, err
 		}
@@ -665,10 +675,6 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 		if !b.scopedJobAllowed(*selected) {
 			targetErr = errAccessDenied
 		} else if workflowCatalogRequired(selected.Submission, selected.RequestedBy) {
-			if b.awaitingWorkflowCatalog(selected.Submission) {
-				// Presence is ephemeral. The worker may poll before publishing after a restart.
-				return nil, nil
-			}
 			targetErr = b.validateDeliveryTarget(selected.Submission)
 			if targetErr == nil && b.workflowGrantRequired(selected.Submission, selected.RequestedBy) && !b.workerAllowsWorkflow(selected.Submission) {
 				targetErr = errAccessDenied

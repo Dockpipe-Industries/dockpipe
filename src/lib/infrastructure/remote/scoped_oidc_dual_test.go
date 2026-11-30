@@ -99,8 +99,8 @@ func TestScopedOIDCBuiltInAndExternalIssuersShareBroker(t *testing.T) {
 		{builtinClient, builtinUser},
 		{externalClient, externalUser},
 	} {
-		changeNetworkUser(t, owner, hardware, contract.NetworkUserSetPath, enrollment.user, nil)
-		changeNetworkUser(t, owner, hardware, contract.NetworkUserBindPath, contract.NetworkUserBinding{
+		changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserSetPath, enrollment.user, nil)
+		changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserBindPath, contract.NetworkUserBinding{
 			NetworkUserIdentity: enrollment.user.NetworkUserIdentity, ClientKey: enrollment.client.Identity.PublicKey,
 		}, nil)
 	}
@@ -235,7 +235,7 @@ func TestScopedOIDCBuiltInAndExternalIssuersShareBroker(t *testing.T) {
 	if err := builtinSession.Call(ctx, contract.NetworkUserChangeFinishPath, assertion, nil); !errors.Is(err, errAccessDenied) {
 		t.Fatalf("built-in sign-in assertion was accepted for a privileged change: %v", err)
 	}
-	changeNetworkUser(t, builtinSession, hardware, contract.NetworkUserRemovePath, builtinUser.NetworkUserIdentity, nil)
+	changeNetworkUser(t, ctx, builtinSession, hardware, contract.NetworkUserRemovePath, builtinUser.NetworkUserIdentity, nil)
 	if err := builtinSession.Call(ctx, ScopedStatusPath, struct{}{}, nil); err == nil {
 		t.Fatal("revoked built-in user kept an authenticated session")
 	}
@@ -245,7 +245,7 @@ func TestScopedOIDCBuiltInAndExternalIssuersShareBroker(t *testing.T) {
 	if err := externalSession.Call(ctx, ScopedStatusPath, struct{}{}, nil); err != nil {
 		t.Fatalf("revoking the built-in user affected a same-subject external user: %v", err)
 	}
-	changeNetworkUser(t, owner, hardware, contract.NetworkUserRemovePath, externalUser.NetworkUserIdentity, nil)
+	changeNetworkUser(t, ctx, owner, hardware, contract.NetworkUserRemovePath, externalUser.NetworkUserIdentity, nil)
 	if err := externalSession.Call(ctx, ScopedStatusPath, struct{}{}, nil); err == nil {
 		t.Fatal("revoked external user kept an authenticated session")
 	}
