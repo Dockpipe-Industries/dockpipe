@@ -6867,7 +6867,7 @@ Upstream: %3
 <context>
     <name>HostedReview</name>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <location filename="../resources/hosted-review/HostedReviewDocument.h" line="+16"/>
         <source>Dockpipe · Review</source>
         <translation>Dockpipe · Review</translation>
     </message>
@@ -9252,7 +9252,7 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+389"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>Ungültige PipeLang-JSON-RPC-Nachricht.</translation>
     </message>
@@ -9287,12 +9287,12 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <translation>PipeLang-Dokumentlimit überschritten (1 MiB pro Datei, insgesamt 16 MiB, 32 Dateien).</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-217"/>
         <source>PipeLang hover timed out.</source>
         <translation>Zeitüberschreitung bei PipeLang-Informationen zum Überfahren.</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+316"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>Headerlimit des PipeLang-Protokolls überschritten.</translation>
@@ -9323,7 +9323,7 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <translation>Keine weiteren PipeLang-Anfragekennungen verfügbar. Starten Sie die Editorsitzung neu.</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-153"/>
         <source>PipeLang server could not start: %1</source>
         <translation>Der PipeLang-Server konnte nicht gestartet werden: %1</translation>
     </message>
@@ -9338,12 +9338,12 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <translation>Zeitlimit für den Lebenszyklus des PipeLang-Servers überschritten.</translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+402"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>Der PipeLang-Server hat das Herunterfahren abgelehnt.</translation>
     </message>
     <message>
-        <location line="-402"/>
+        <location line="-404"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>Der PipeLang-Server musste nach dem Schließen von stdin zwangsweise beendet werden.</translation>
     </message>
@@ -9353,7 +9353,7 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <translation>Der PipeLang-Server wurde angehalten.</translation>
     </message>
     <message>
-        <location line="+344"/>
+        <location line="+346"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>Der ausgewählte PipeLang-Server unterstützt die erforderliche UTF-16-Schnittstelle für Informationen beim Überfahren nicht.</translation>
     </message>
@@ -9363,12 +9363,12 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <translation>Ausgewählter PipeLang-Server wird gestartet…</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>Halten Sie den aktuellen PipeLang-Server an, bevor Sie die Verbindung erneut herstellen.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>compiler executable: %1</source>
         <translation>Ausführbare Compilerdatei: %1</translation>
     </message>
@@ -10539,7 +10539,7 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
         <translation>Wähle einen lokalen Projektordner mit absolutem Pfad aus.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+51"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10615,7 +10615,7 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
     </message>
     <message>
         <location line="+33"/>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>

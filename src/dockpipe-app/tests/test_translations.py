@@ -95,8 +95,9 @@ class TranslationCatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="dockpipe-i18n-check-") as directory:
             extracted = Path(directory) / "extracted.ts"
             process = subprocess.run(
-                [LUPDATE, str(APP_ROOT / "src"), "-extensions", "cpp,h,mm", "-no-obsolete",
-                 "-locations", "none", "-ts", str(extracted)],
+                [LUPDATE, str(APP_ROOT / "src"),
+                 str(APP_ROOT / "resources" / "hosted-review" / "HostedReviewDocument.h"),
+                 "-extensions", "cpp,h,mm", "-no-obsolete", "-locations", "none", "-ts", str(extracted)],
                 capture_output=True, text=True, timeout=60, check=False)
             self.assertEqual(process.returncode, 0, process.stderr)
             self.assertNotIn("lacks Q_OBJECT", process.stderr)

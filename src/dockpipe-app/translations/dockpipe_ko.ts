@@ -6867,7 +6867,7 @@ Upstream: %3
 <context>
     <name>HostedReview</name>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <location filename="../resources/hosted-review/HostedReviewDocument.h" line="+16"/>
         <source>Dockpipe · Review</source>
         <translation>Dockpipe · 리뷰</translation>
     </message>
@@ -9252,7 +9252,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+389"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>PipeLang JSON-RPC 메시지가 유효하지 않습니다.</translation>
     </message>
@@ -9287,12 +9287,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 문서 한도를 초과했습니다 (파일당 1 MiB, 총 16 MiB, 최대 32개 파일).</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-217"/>
         <source>PipeLang hover timed out.</source>
         <translation>PipeLang 마우스 오버 정보 요청 시간이 초과되었습니다.</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+316"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>PipeLang 프로토콜 헤더 한도를 초과했습니다.</translation>
@@ -9323,7 +9323,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 요청 ID를 모두 사용했습니다. 편집기 세션을 다시 시작하세요.</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-153"/>
         <source>PipeLang server could not start: %1</source>
         <translation>PipeLang 서버를 시작할 수 없습니다: %1</translation>
     </message>
@@ -9338,12 +9338,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 서버 수명 주기 작업의 제한 시간이 초과되었습니다.</translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+402"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>PipeLang 서버가 종료 요청을 거부했습니다.</translation>
     </message>
     <message>
-        <location line="-402"/>
+        <location line="-404"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>stdin을 닫은 후 PipeLang 서버를 강제로 종료해야 했습니다.</translation>
     </message>
@@ -9353,7 +9353,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>PipeLang 서버가 중지되었습니다.</translation>
     </message>
     <message>
-        <location line="+344"/>
+        <location line="+346"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>선택한 PipeLang 서버가 마우스 오버 정보에 필요한 UTF-16 규약을 지원하지 않습니다.</translation>
     </message>
@@ -9363,12 +9363,12 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>선택한 PipeLang 서버를 시작하는 중…</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>다시 연결하기 전에 현재 PipeLang 서버를 중지하세요.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>compiler executable: %1</source>
         <translation>컴파일러 실행 파일: %1</translation>
     </message>
@@ -10538,7 +10538,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>절대 경로가 있는 로컬 프로젝트 폴더를 선택하세요.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+51"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10614,7 +10614,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     </message>
     <message>
         <location line="+33"/>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>

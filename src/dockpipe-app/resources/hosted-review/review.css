@@ -54,7 +54,6 @@ h2 { margin: 0 0 12px; font-size: 1.13rem; font-weight: 500; }
 .activity-card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin: 0 0 12px; overflow: hidden; }
 .activity-header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 15px; border-bottom: 1px solid var(--line); }
 .activity-header strong { font-weight: 500; }
-.activity-header img { width: 28px; height: 28px; object-fit: cover; border-radius: 50%; }
 .activity-header a { margin-left: auto; color: var(--muted); font-size: .85rem; }
 .activity-body { padding: 13px 15px; }
 .markdown { overflow-wrap: anywhere; }

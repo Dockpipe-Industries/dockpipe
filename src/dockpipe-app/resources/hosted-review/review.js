@@ -184,15 +184,6 @@ function reviewStateLabel(state) {
 function commentCard(comment, isReview = false) {
   const item = element("article", undefined, "activity-card");
   const header = element("header", undefined, "activity-header");
-  const avatar = imageUrl(comment.user?.avatar_url);
-  if (avatar) {
-    const image = element("img");
-    image.alt = "";
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    image.src = avatar;
-    header.append(image);
-  }
   header.append(element("strong", authorName(comment.user).replace(/\[bot\]$/, "")));
   if (comment.user?.type === "Bot") header.append(element("span", label("bot"), "metadata"));
   if (isReview) header.append(element("span", reviewStateLabel(comment.state), "metadata"));
@@ -422,7 +413,7 @@ function setupChanges(review, files, threads, providerName, diffPinned) {
 function showReview(review, files, comments, reviews, threads, providerName, diffPinned) {
   let state = "unknown";
   if (review.merged) state = "merged";
-  else if (review.draft) state = "draft";
+  else if (review.state === "open" && review.draft) state = "draft";
   else if (review.state === "open" || review.state === "closed") state = review.state;
   const metadata = element("p", undefined, "metadata");
   const stateLabel = label(state);

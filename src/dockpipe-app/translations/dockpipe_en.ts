@@ -6867,7 +6867,7 @@ Upstream: %3
 <context>
     <name>HostedReview</name>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <location filename="../resources/hosted-review/HostedReviewDocument.h" line="+16"/>
         <source>Dockpipe · Review</source>
         <translation>Dockpipe · Review</translation>
     </message>
@@ -9252,7 +9252,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
 <context>
     <name>PipeLangLanguageClient</name>
     <message>
-        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+387"/>
+        <location filename="../src/files/infrastructure/PipeLangLanguageClient.cpp" line="+389"/>
         <source>Invalid PipeLang JSON-RPC message.</source>
         <translation>Invalid PipeLang JSON-RPC message.</translation>
     </message>
@@ -9287,12 +9287,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>PipeLang document limit exceeded (1 MiB per file, 16 MiB total, 32 files).</translation>
     </message>
     <message>
-        <location line="-215"/>
+        <location line="-217"/>
         <source>PipeLang hover timed out.</source>
         <translation>PipeLang hover timed out.</translation>
     </message>
     <message>
-        <location line="+314"/>
+        <location line="+316"/>
         <location line="+4"/>
         <source>PipeLang protocol header limit exceeded.</source>
         <translation>PipeLang protocol header limit exceeded.</translation>
@@ -9323,7 +9323,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>PipeLang request identity space exhausted; restart the editor session.</translation>
     </message>
     <message>
-        <location line="-151"/>
+        <location line="-153"/>
         <source>PipeLang server could not start: %1</source>
         <translation>PipeLang server could not start: %1</translation>
     </message>
@@ -9338,12 +9338,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>PipeLang server lifecycle deadline exceeded.</translation>
     </message>
     <message>
-        <location line="+400"/>
+        <location line="+402"/>
         <source>PipeLang server rejected shutdown.</source>
         <translation>PipeLang server rejected shutdown.</translation>
     </message>
     <message>
-        <location line="-402"/>
+        <location line="-404"/>
         <source>PipeLang server required forced termination after stdin closure.</source>
         <translation>PipeLang server required forced termination after stdin closure.</translation>
     </message>
@@ -9353,7 +9353,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>PipeLang server stopped.</translation>
     </message>
     <message>
-        <location line="+344"/>
+        <location line="+346"/>
         <source>Selected PipeLang server does not provide the required UTF-16 hover contract.</source>
         <translation>Selected PipeLang server does not provide the required UTF-16 hover contract.</translation>
     </message>
@@ -9363,12 +9363,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Starting selected PipeLang server…</translation>
     </message>
     <message>
-        <location line="-36"/>
+        <location line="-38"/>
         <source>Stop the current PipeLang server before reconnecting.</source>
         <translation>Stop the current PipeLang server before reconnecting.</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+11"/>
         <source>compiler executable: %1</source>
         <translation>compiler executable: %1</translation>
     </message>
@@ -10539,7 +10539,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Select an absolute local project folder.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+51"/>
         <source>GitHub pull request</source>
         <translation>GitHub pull request</translation>
     </message>
@@ -10615,7 +10615,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
     </message>
     <message>
         <location line="+33"/>
-        <location line="+47"/>
+        <location line="+48"/>
         <source>Opening review…</source>
         <translation>Opening review…</translation>
     </message>
