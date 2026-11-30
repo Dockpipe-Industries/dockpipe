@@ -153,12 +153,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+268"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>Цей комп’ютер</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>Віддалені завдання</translation>
     </message>
@@ -212,7 +212,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>Стан</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>Відкрити журнали</translation>
     </message>
@@ -272,7 +272,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>Результат і workflow.log збережено в %1</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>Завершено / зупинено</translation>
     </message>
@@ -337,12 +337,12 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>Це завдання більше недоступне у списку завдань брокера.</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>Журнал робочого процесу наживо</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -1887,7 +1887,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>Список машин перевищує межу панелі в 4096 записів. Повний список доступний у розділі «Машини».</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>Очікування вимірювань…</translation>
     </message>
@@ -2118,7 +2118,7 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>Ваша панель, ваші правила
@@ -8046,20 +8046,20 @@ Ctrl / ⌘ + `     Перемкнути вивід
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>Не вдалося запустити довірений клієнт ядра термінала.</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>Не вдалося перевірити очищення сеансу термінала.</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -8067,8 +8067,8 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <translation>З’єднання з ядром термінала втрачено. Дані введення, що очікували, не надсилали повторно.</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -10293,7 +10293,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Виберіть локальну теку проєкту з абсолютним шляхом.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10323,7 +10323,17 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>This workspace has no recognized GitHub remote.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16049,7 +16059,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>Редактор</translation>
     </message>
@@ -16129,7 +16139,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <translation>Оновити вигляд</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>Перетягуйте вузли для розміщення · Середня кнопка/Shift і перетягування: обертання · Перетягування тла: переміщення · Прокручування: масштаб</translation>

@@ -153,12 +153,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+268"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>यह कंप्यूटर</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>दूरस्थ जॉब</translation>
     </message>
@@ -212,7 +212,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>स्थिति</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>लॉग खोलें</translation>
     </message>
@@ -272,7 +272,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>परिणाम और workflow.log %1 में सहेजे गए</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>पूर्ण / रोका गया</translation>
     </message>
@@ -337,12 +337,12 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>यह जॉब अब ब्रोकर की जॉब सूची में उपलब्ध नहीं है।</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>लाइव वर्कफ़्लो लॉग</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -1887,7 +1887,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>मशीन सूची डैशबोर्ड की 4096 प्रविष्टि सीमा से बड़ी है। पूरी सूची के लिए मशीनें का उपयोग करें।</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>मापों की प्रतीक्षा…</translation>
     </message>
@@ -2118,7 +2118,7 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>आपका डैशबोर्ड, आपके तरीके से
@@ -8046,20 +8046,20 @@ Ctrl / ⌘ + `     आउटपुट बदलें
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>विश्वसनीय टर्मिनल कोर क्लाइंट शुरू नहीं हो सका।</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>टर्मिनल सत्र की सफ़ाई की पुष्टि नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -8067,8 +8067,8 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <translation>टर्मिनल कोर कनेक्शन टूट गया। लंबित इनपुट दोबारा नहीं भेजा गया।</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -10292,7 +10292,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>पूर्ण पथ वाला स्थानीय प्रोजेक्ट फ़ोल्डर चुनें।</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10322,7 +10322,17 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>This workspace has no recognized GitHub remote.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -16048,7 +16058,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>संपादक</translation>
     </message>
@@ -16128,7 +16138,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <translation>दृश्य रीफ़्रेश करें</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>व्यवस्थित करने के लिए नोड खींचें · परिक्रमा के लिए मध्य बटन/Shift से खींचें · दृश्य खिसकाने के लिए पृष्ठभूमि खींचें · ज़ूम के लिए स्क्रॉल करें</translation>
