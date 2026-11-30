@@ -6865,6 +6865,234 @@ Upstream: %3
     </message>
 </context>
 <context>
+    <name>HostedReview</name>
+    <message>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <source>Dockpipe · Review</source>
+        <translation>Dockpipe · 리뷰</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Overview</source>
+        <translation>개요</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changes</source>
+        <translation>변경 사항</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review view</source>
+        <translation>리뷰 보기</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Description</source>
+        <translation>설명</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Activity</source>
+        <translation>활동</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Filter activity by author</source>
+        <translation>작성자별로 활동 필터링</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review details</source>
+        <translation>리뷰 세부 정보</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files</source>
+        <translation>파일</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changed files</source>
+        <translation>변경된 파일</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>File diff</source>
+        <translation>파일 차이</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Completed task</source>
+        <translation>완료된 작업</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Pending task</source>
+        <translation>미완료 작업</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Load embedded images</source>
+        <translation>삽입된 이미지 불러오기</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown author</source>
+        <translation>알 수 없는 작성자</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bot</source>
+        <translation>봇</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open thread ↗</source>
+        <translation>스레드 열기 ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open review ↗</source>
+        <translation>리뷰 열기 ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review thread · %1</source>
+        <translation>리뷰 스레드 · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No text diff is available. Open the review on %1 to see the file.</source>
+        <translation>텍스트 차이를 표시할 수 없습니다. 파일을 보려면 %1에서 리뷰를 여세요.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Threads outside this diff</source>
+        <translation>이 차이에 포함되지 않은 스레드</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Original line %1 · %2</source>
+        <translation>원래 줄 %1 · %2</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No changed files were returned.</source>
+        <translation>변경된 파일이 반환되지 않았습니다.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review threads on other files</source>
+        <translation>다른 파일의 리뷰 스레드</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>File unavailable</source>
+        <translation>파일을 사용할 수 없음</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Merged</source>
+        <translation>병합됨</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Draft</source>
+        <translation>초안</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open</source>
+        <translation>열림</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Closed</source>
+        <translation>닫힘</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown</source>
+        <translation>알 수 없음</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No description provided.</source>
+        <translation>설명이 제공되지 않았습니다.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All authors</source>
+        <translation>모든 작성자</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No activity to show.</source>
+        <translation>표시할 활동이 없습니다.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>See remaining comments on %1 ↗</source>
+        <translation>%1에서 나머지 댓글 보기 ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Requested reviewers</source>
+        <translation>요청받은 리뷰어</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>None reported</source>
+        <translation>지정되지 않음</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>the provider</source>
+        <translation>제공업체</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The file changes could not be verified against this review revision. Review threads appear separately from the diff.</source>
+        <translation>파일 변경 사항이 이 리뷰 버전과 일치하는지 확인할 수 없습니다. 리뷰 스레드는 차이와 별도로 표시됩니다.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing part of the review. Open it on %1 for the full changes and activity.</source>
+        <translation>리뷰의 일부만 표시됩니다. 모든 변경 사항과 활동을 보려면 %1에서 여세요.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review summaries</source>
+        <translation>리뷰 요약</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approved</source>
+        <translation>승인됨</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changes requested</source>
+        <translation>변경 요청됨</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Commented</source>
+        <translation>댓글 작성됨</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dismissed</source>
+        <translation>취소됨</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review submitted</source>
+        <translation>리뷰 제출됨</translation>
+    </message>
+</context>
+<context>
     <name>LauncherLock</name>
     <message>
         <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
@@ -10310,7 +10538,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>절대 경로가 있는 로컬 프로젝트 폴더를 선택하세요.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10385,8 +10613,8 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+49"/>
+        <location line="+33"/>
+        <location line="+47"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>

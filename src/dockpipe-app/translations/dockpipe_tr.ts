@@ -6865,6 +6865,234 @@ Upstream: %3
     </message>
 </context>
 <context>
+    <name>HostedReview</name>
+    <message>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <source>Dockpipe · Review</source>
+        <translation>Dockpipe · İnceleme</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Overview</source>
+        <translation>Genel bakış</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changes</source>
+        <translation>Değişiklikler</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review view</source>
+        <translation>İnceleme görünümü</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Description</source>
+        <translation>Açıklama</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Activity</source>
+        <translation>Etkinlik</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Filter activity by author</source>
+        <translation>Etkinliği yazara göre filtrele</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review details</source>
+        <translation>İnceleme ayrıntıları</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files</source>
+        <translation>Dosyalar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changed files</source>
+        <translation>Değiştirilen dosyalar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>File diff</source>
+        <translation>Dosya farkları</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Completed task</source>
+        <translation>Tamamlanan görev</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Pending task</source>
+        <translation>Bekleyen görev</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Load embedded images</source>
+        <translation>Gömülü görselleri yükle</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown author</source>
+        <translation>Bilinmeyen yazar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bot</source>
+        <translation>Bot</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open thread ↗</source>
+        <translation>Tartışmayı aç ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open review ↗</source>
+        <translation>İncelemeyi aç ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review thread · %1</source>
+        <translation>İnceleme tartışması · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No text diff is available. Open the review on %1 to see the file.</source>
+        <translation>Metin farkları yok. Dosyayı görmek için incelemeyi %1 üzerinde açın.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Threads outside this diff</source>
+        <translation>Bu farkların dışındaki tartışmalar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Original line %1 · %2</source>
+        <translation>Özgün satır %1 · %2</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No changed files were returned.</source>
+        <translation>Değiştirilmiş dosya döndürülmedi.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review threads on other files</source>
+        <translation>Diğer dosyalardaki inceleme tartışmaları</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>File unavailable</source>
+        <translation>Dosya kullanılamıyor</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Merged</source>
+        <translation>Birleştirildi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Draft</source>
+        <translation>Taslak</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open</source>
+        <translation>Açık</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Closed</source>
+        <translation>Kapalı</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown</source>
+        <translation>Bilinmiyor</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No description provided.</source>
+        <translation>Açıklama sağlanmadı.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All authors</source>
+        <translation>Tüm yazarlar</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No activity to show.</source>
+        <translation>Gösterilecek etkinlik yok.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>See remaining comments on %1 ↗</source>
+        <translation>Kalan yorumları %1 üzerinde görün ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Requested reviewers</source>
+        <translation>İstenen inceleyiciler</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>None reported</source>
+        <translation>Belirtilmedi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>the provider</source>
+        <translation>sağlayıcı</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The file changes could not be verified against this review revision. Review threads appear separately from the diff.</source>
+        <translation>Dosya değişikliklerinin bu inceleme sürümüyle eşleştiği doğrulanamadı. Tartışmalar farklardan ayrı gösteriliyor.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing part of the review. Open it on %1 for the full changes and activity.</source>
+        <translation>İncelemenin bir bölümü gösteriliyor. Tüm değişiklikler ve etkinlik için %1 üzerinde açın.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review summaries</source>
+        <translation>İnceleme özetleri</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approved</source>
+        <translation>Onaylandı</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changes requested</source>
+        <translation>Değişiklik istendi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Commented</source>
+        <translation>Yorum yapıldı</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dismissed</source>
+        <translation>İptal edildi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review submitted</source>
+        <translation>İnceleme gönderildi</translation>
+    </message>
+</context>
+<context>
     <name>LauncherLock</name>
     <message>
         <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
@@ -10310,7 +10538,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Mutlak yola sahip bir yerel proje klasörü seçin.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10385,8 +10613,8 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+49"/>
+        <location line="+33"/>
+        <location line="+47"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>

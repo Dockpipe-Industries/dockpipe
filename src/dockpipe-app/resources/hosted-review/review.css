@@ -85,7 +85,7 @@ h2 { margin: 0 0 12px; font-size: 1.13rem; font-weight: 500; }
 .diff h2 { margin: 0 0 8px; }
 .diff-heading { scroll-margin-top: 55px; }
 .diff-body { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.diff-scroller { overflow: auto; }
+.diff-scroller { overflow: auto; direction: ltr; }
 .diff-segment { width: max-content; min-width: 100%; }
 .diff-text { display: block; margin: 0; line-height: 1.6; font-size: 12px; white-space: pre; overflow-wrap: normal; }
 .diff-row { display: grid; grid-template-columns: 3.8em 3.8em minmax(0, 1fr); padding-inline: 6px; }

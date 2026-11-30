@@ -13,27 +13,27 @@
     <div id="load-status" class="load-status" role="status"></div>
     <div id="review" hidden>
       <header id="review-header" class="review-heading"></header>
-      <div class="tabs" role="group" aria-label="Review view">
-        <button data-view="overview" aria-pressed="true">Overview</button>
-        <button data-view="changes" aria-pressed="false">Changes <span id="change-count"></span></button>
+      <div class="tabs" role="group" aria-label="Review view" data-aria-label="reviewView">
+        <button data-view="overview" aria-pressed="true" data-label="overview">Overview</button>
+        <button data-view="changes" aria-pressed="false"><span data-label="changes">Changes</span> <span id="change-count"></span></button>
       </div>
       <section id="overview" class="overview">
         <div class="conversation">
-          <section id="description" class="markdown" aria-label="Description"></section>
+          <section id="description" class="markdown" aria-label="Description" data-aria-label="description"></section>
           <div class="activity-toolbar">
-            <h2>Activity</h2>
-            <select id="activity-author" aria-label="Filter activity by author"></select>
+            <h2 data-label="activity">Activity</h2>
+            <select id="activity-author" aria-label="Filter activity by author" data-aria-label="filterAuthors"></select>
           </div>
           <div id="activity"></div>
         </div>
-        <aside id="details" class="details" aria-label="Review details"></aside>
+        <aside id="details" class="details" aria-label="Review details" data-aria-label="details"></aside>
       </section>
-      <section id="changes" class="changes" aria-label="Changes" hidden>
-        <nav class="files" aria-label="Changed files">
-          <h2>Files</h2>
+      <section id="changes" class="changes" aria-label="Changes" data-aria-label="changes" hidden>
+        <nav class="files" aria-label="Changed files" data-aria-label="changedFiles">
+          <h2 data-label="files">Files</h2>
           <div id="file-list"></div>
         </nav>
-        <section id="diff" class="diff" aria-label="File diff"></section>
+        <section id="diff" class="diff" aria-label="File diff" data-aria-label="fileDiff"></section>
       </section>
     </div>
   </main>
