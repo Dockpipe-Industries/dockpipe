@@ -61,6 +61,15 @@ service account and startup mode.
 Exit code `3010` means Windows needs a reboot to complete the upgrade. The
 script leaves the existing automatic service stopped until that reboot.
 
+If the updater is interrupted, rerun it with the same verified MSI. It can
+restore the previous worker before installation began or finish restoring
+automatic startup after it had verified the new installation. Drain workflows
+again before retrying an upgrade of a recovered previous installation. If the
+installer outcome was unknown when the updater stopped, it leaves the service
+under Manual startup. Inspect Windows Installer and the installed worker
+before restoring service, and clear the `PendingUpgrade` registry value under
+`HKLM:\SOFTWARE\DockpipeBootWorkerSetup` only after recovery is confirmed.
+
 To remove a registered worker, wait for active workflows to finish. In elevated
 Windows PowerShell, remove this specific service before uninstalling the MSI.
 

@@ -16,6 +16,12 @@ var ErrNamedSignInRequired = errors.New("this client requires named hardware-key
 const ScopedSignOutPath = "/v1/scoped-sign-out"
 const ScopedStatusPath = "/v1/scoped-status"
 
+// ScopedSignOutRequest identifies exactly one session for revocation using its
+// signed device enrollment, without retaining the session bearer token.
+type ScopedSignOutRequest struct {
+	SessionHash string `json:"session_hash"`
+}
+
 type ScopedSession struct {
 	Token     string                      `json:"token"`
 	ExpiresAt time.Time                   `json:"expires_at"`
@@ -106,6 +112,25 @@ func (b *Broker) beginNamedSignIn(rule contract.AccessRule, raw []byte) (contrac
 		return contract.NetworkKeyChallenge{}, errAccessDenied
 	}
 	return b.beginNetworkKeyChallenge(networkKeyChallenge{enrollment: rule.ClientKey, membership: user})
+}
+
+func (b *Broker) revokeEnrollmentSession(rule contract.AccessRule, raw []byte) (any, error) {
+	var request ScopedSignOutRequest
+	if Decode(raw, &request) != nil || !validMachineNonce(request.SessionHash) {
+		return nil, errAccessDenied
+	}
+
+	record, exists := b.scopedSessions[request.SessionHash]
+	if !exists {
+		return struct{}{}, nil
+	}
+	if record.key != rule.ClientKey || record.tokenHash != rule.ClientTokenHash || record.source != rule.Source {
+		return nil, errAccessDenied
+	}
+
+	delete(b.scopedSessions, request.SessionHash)
+	b.revokeScopedConnections()
+	return struct{}{}, nil
 }
 
 func (b *Broker) scopedSessionCurrent(record scopedSessionRecord) bool {

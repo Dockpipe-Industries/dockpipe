@@ -175,7 +175,7 @@ func TestChromiumSocketFilter(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	process := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestChromiumSocketFilter$")
+	process := exec.CommandContext(ctx, os.Args[0], "-test.v", "-test.run=^TestChromiumSocketFilter$")
 	process.Env = append(os.Environ(), helper+"=1")
 	output, err := process.CombinedOutput()
 	if err != nil {

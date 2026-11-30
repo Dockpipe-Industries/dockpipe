@@ -732,14 +732,14 @@ function Test-BootWorkerRegistration {
 }
 
 function Test-BootWorkerUpgrade {
-    param([ValidateSet('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')][string]$Scenario)
+    param([ValidateSet('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy', 'shutdown timeout', 'recover previous', 'recover installed', 'recover reboot', 'unknown installer', 'changed service')][string]$Scenario)
 
     $script = Join-Path $repoRoot 'workflows/package/windows-msi/assets/scripts/Update-BootWorker.ps1'
     $tokens = $null
     $errors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors)
     Assert-Equal $errors.Count 0 'Parse the boot-worker upgrade script'
-    foreach ($name in @('Update-WorkerPackage', 'Get-MsiComparableVersion')) {
+    foreach ($name in @('Update-WorkerPackage', 'Get-MsiComparableVersion', 'Resume-WorkerUpgrade')) {
         $definition = $ast.Find({
             param($node)
             $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name
@@ -752,8 +752,9 @@ function Test-BootWorkerUpgrade {
     $serviceName = 'DockpipeWorker'
     $commands = [Collections.Generic.List[string]]::new()
     $service = [pscustomobject]@{
-        Status = $(if ($Scenario -eq 'stopped') { 'Stopped' } else { 'Running' })
+        Status = $(if ($Scenario -eq 'stopped' -or $Scenario -like 'recover*' -or $Scenario -eq 'unknown installer' -or $Scenario -eq 'changed service') { 'Stopped' } else { 'Running' })
         Commands = $commands
+        Scenario = $Scenario
     }
     $service | Add-Member -MemberType ScriptMethod -Name Stop -Value {
         $this.Commands.Add('stop')
@@ -765,12 +766,20 @@ function Test-BootWorkerUpgrade {
     }
     $service | Add-Member -MemberType ScriptMethod -Name WaitForStatus -Value {
         param($Status, $Timeout)
+        if ($this.Scenario -eq 'shutdown timeout' -and $Status -eq 'Stopped') {
+            throw 'Timed out waiting for the worker to stop'
+        }
         Assert-Equal $this.Status $Status 'Wait for the requested SCM state'
     }
     $service | Add-Member -MemberType ScriptMethod -Name Dispose -Value { }
 
     function Get-Service { param($Name) Assert-Equal $Name 'DockpipeWorker' 'Target the existing service'; return $service }
-    function Assert-ServiceRegistration { param($Expected) Assert-Equal $Expected.Account 'HOST\worker' 'Retain the registered account' }
+    function Assert-ServiceRegistration {
+        param($Expected, $StartMode)
+        Assert-Equal $Expected.StartName 'HOST\worker' 'Retain the registered account'
+    }
+    function Save-WorkerUpgrade { param($Record) $commands.Add("journal $($Record.phase)") }
+    function Clear-WorkerUpgrade { $commands.Add('clear journal') }
     function Set-Service {
         param($Name, $StartupType)
         Assert-Equal $Name 'DockpipeWorker' 'Change startup for only the boot worker'
@@ -805,33 +814,73 @@ function Test-BootWorkerUpgrade {
     $upgrade = @{ NewProduct = 'new'; NewVersion = [version]'0.6.42'; PreviousProduct = 'old'; PreviousVersion = [version]'0.6.41' }
     $known = $true
     $arguments = @{
-        Upgrade = $upgrade; Registration = @{ Account = 'HOST\worker' }
-        PackagePath = 'fixture.msi'; InstalledCli = 'dockpipe.exe'; OutcomeKnown = [ref]$known
+        Upgrade = $upgrade; Registration = @{ StartName = 'HOST\worker'; PathName = 'dockpipe.exe remote worker-service'; StartMode = 'Auto' }
+        PackagePath = 'fixture.msi'; InstalledCli = 'dockpipe.exe'; OutcomeKnown = [ref]$known; PackageHash = 'trusted-package'
+    }
+    $record = @{
+        schema = 1; phase = 'prepared'; command = $arguments.Registration.PathName; account = $arguments.Registration.StartName
+        packageHash = 'trusted-package'; wasRunning = $true; previousHash = 'old'
+        previousProduct = 'old'; previousVersion = '0.6.41'
+        newProduct = 'new'; newVersion = '0.6.42'
+    }
+    $resume = @{
+        Record = $record; Registration = $arguments.Registration; InstalledCli = 'dockpipe.exe'; PackageHash = 'trusted-package'
     }
     switch ($Scenario) {
+        'recover previous' {
+            Assert-Equal (Resume-WorkerUpgrade @resume) 0 'Recover the original installation'
+            Assert-Equal ($commands -join ',') 'verify old,start,startup Automatic,clear journal' 'Verify and restore the previously running service'
+        }
+        'recover installed' {
+            $record.phase = 'installed'
+            $record.exitCode = 0
+            Assert-Equal (Resume-WorkerUpgrade @resume) 0 'Recover the completed installer transaction'
+            Assert-Equal ($commands -join ',') 'verify new,start,startup Automatic,clear journal' 'Start the verified upgraded installation without rerunning the installer'
+        }
+        'recover reboot' {
+            $record.phase = 'installed'
+            $record.exitCode = 3010
+            Assert-Equal (Resume-WorkerUpgrade @resume) 3010 'Preserve the reboot-required result after interruption'
+            Assert-Equal ($commands -join ',') 'verify new,startup Automatic,clear journal' 'Restore boot startup and wait for reboot'
+        }
+        'unknown installer' {
+            $record.phase = 'installing'
+            Assert-FailsWith -Action { Resume-WorkerUpgrade @resume } -Message 'no verified outcome'
+            Assert-Equal $commands.Count 0 'Leave an unknown installation untouched'
+        }
+        'changed service' {
+            $record.account = 'HOST\different'
+            Assert-FailsWith -Action { Resume-WorkerUpgrade @resume } -Message 'different artifact or worker registration'
+            Assert-Equal $commands.Count 0 'Leave a different service untouched'
+        }
         'success' {
             Assert-Equal (Update-WorkerPackage @arguments) 0 'Upgrade succeeds'
-            Assert-Equal ($commands -join ',') 'startup Manual,stop,install,verify new,start,startup Automatic' 'Restart the existing running worker on the new version'
+            Assert-Equal ($commands -join ',') 'journal prepared,startup Manual,stop,journal installing,install,verify new,journal installed,start,startup Automatic,clear journal' 'Restart the existing running worker on the new version'
         }
         'stopped' {
             Assert-Equal (Update-WorkerPackage @arguments) 0 'Upgrade succeeds when the service was stopped'
-            Assert-Equal ($commands -join ',') 'startup Manual,install,verify new,startup Automatic' 'Leave a previously stopped service stopped'
+            Assert-Equal ($commands -join ',') 'journal prepared,startup Manual,journal installing,install,verify new,journal installed,startup Automatic,clear journal' 'Leave a previously stopped service stopped'
         }
         'reboot' {
             Assert-Equal (Update-WorkerPackage @arguments) 3010 'Preserve the restart-required status'
-            Assert-Equal ($commands -join ',') 'startup Manual,stop,install,verify new,startup Automatic' 'Leave the automatic service stopped until reboot'
+            Assert-Equal ($commands -join ',') 'journal prepared,startup Manual,stop,journal installing,install,verify new,journal installed,startup Automatic,clear journal' 'Leave the automatic service stopped until reboot'
         }
         'rollback' {
             Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Windows Installer returned 1603'
-            Assert-Equal ($commands -join ',') 'startup Manual,stop,install,verify old,start,startup Automatic' 'Restart only the verified previous product'
+            Assert-Equal ($commands -join ',') 'journal prepared,startup Manual,stop,journal installing,install,verify old,journal prepared,start,startup Automatic,clear journal' 'Restart only the verified previous product'
         }
         'changed binary' {
             Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Windows Installer returned 1603'
-            Assert-Equal ($commands -join ',') 'startup Manual,stop,install' 'Keep an unverified binary stopped'
+            Assert-Equal ($commands -join ',') 'journal prepared,startup Manual,stop,journal installing,install' 'Keep an unverified binary stopped'
+        }
+        'shutdown timeout' {
+            Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Timed out waiting for the worker to stop'
+            Assert-Equal ($commands -join ',') 'journal prepared,startup Manual,stop,startup Automatic' 'Restore startup before any installer attempt'
+            Assert-Equal $known $true 'The installer was not started'
         }
         'busy' {
             Assert-FailsWith -Action { Update-WorkerPackage @arguments } -Message 'Another Windows Installer transaction is in progress'
-            Assert-Equal ($commands -join ',') 'startup Manual,stop,install' 'Do not start a worker during another installer transaction'
+            Assert-Equal ($commands -join ',') 'journal prepared,startup Manual,stop,journal installing,install' 'Do not start a worker during another installer transaction'
             Assert-Equal $known $false 'Retain staged input when an installer is active'
         }
     }
@@ -855,7 +904,7 @@ try {
     foreach ($scenario in @('success', 'start failure', 'logon failure', 'readback failure', 'rollback failure', 'interrupted', 'interrupted failure', 'late task restart')) {
         Test-BootWorkerRegistration -Scenario $scenario
     }
-    foreach ($scenario in @('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy')) {
+    foreach ($scenario in @('success', 'stopped', 'reboot', 'rollback', 'changed binary', 'busy', 'shutdown timeout', 'recover previous', 'recover installed', 'recover reboot', 'unknown installer', 'changed service')) {
         Test-BootWorkerUpgrade -Scenario $scenario
     }
     Test-ReleaseEntrypoints -Fixture (Join-Path $testRoot "checkout with spaces")

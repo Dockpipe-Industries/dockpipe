@@ -631,3 +631,51 @@ func TestTerminalQuotaAndOutputBounds(t *testing.T) {
 		t.Fatal("terminal encoded output exceeded transport bound")
 	}
 }
+
+func TestTerminalNaturalExitPublishesFinalChunkBeforeClosed(t *testing.T) {
+	_, owner, _, _, _, catalog := terminalFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+
+	request := terminalIntent(t, catalog)
+	reference := request.Reference()
+	if _, err := owner.OpenTerminal(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	awaitTerminal(t, owner, reference, func(view contract.TerminalView) bool { return view.State == "running" })
+	const finalMarker = "--final-terminal-output--"
+	command := "printf '%050000d" + finalMarker + "\\n' 0; exit\n"
+	input := contract.TerminalInput{Reference: reference, Sequence: 1, Data: []byte(command)}
+	if _, err := owner.InputTerminal(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+
+	var cursor uint64
+	var output bytes.Buffer
+	for ctx.Err() == nil {
+		view, err := owner.PollTerminal(ctx, reference, cursor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.Truncated {
+			t.Fatal("a smaller-than-buffer terminal fixture lost output")
+		}
+		output.Write(view.Data)
+		cursor = view.Cursor
+		if view.State == "closed" {
+			if view.End < 50000 {
+				t.Fatalf("terminal closed before the final buffered output was published: %d bytes", view.End)
+			}
+			if cursor == view.End {
+				if !strings.Contains(output.String(), strings.Repeat("0", 50000)+finalMarker) {
+					t.Fatal("terminal reached its reported end without its final output")
+				}
+				return
+			}
+		}
+		if !pause(ctx, 20*time.Millisecond) {
+			break
+		}
+	}
+	t.Fatal("terminal did not publish its full output and close")
+}
