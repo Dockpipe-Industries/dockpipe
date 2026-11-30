@@ -375,12 +375,23 @@ dockpipe remote backup-restore --input ./dockpipe-broker.dpbak \
   --destination ./restored-broker
 ```
 
-Restore prepares the directory for review. Before activation, reconcile any
-revocations made since the backup, including revoked pairings, network
-memberships, and access grants. Reconfigure the host's service and public HTTPS
-edge before starting the broker with the restored state. Active sign-ins and
-pending pairing requests must be started again. Archives with job IDs that
-differ only in letter case require a case-sensitive restore directory.
+Restore preserves the broker identity, enrollments, grants, and durable jobs
+from the backup. A stale backup can restore revoked access and make a previously
+cancelled job eligible for dispatch. The archive has no record of changes made
+after it was taken.
+
+Keep the restored broker isolated from clients and workers while you compare it
+with trusted records of changes made after the backup. Reapply revoked
+pairings, memberships, and grants. Review queued work with
+`dockpipe remote jobs --state <restored-directory>` and cancel any job that
+was cancelled or should no longer run before reconnecting workers. If you
+cannot establish which access and jobs are still valid, keep the restored
+broker isolated. Stop the original broker before exposing the restored one,
+then reconfigure the host service and public HTTPS edge for the cutover.
+
+Active sign-ins and pending pairing requests must be started again. Archives
+with job IDs that differ only in letter case require a case-sensitive restore
+directory.
 
 If a restore process was terminated abruptly, check that no restore is active
 before removing private `.dockpipe-restore-*` staging directories beside the
