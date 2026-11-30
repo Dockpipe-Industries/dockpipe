@@ -4,7 +4,7 @@
 <context>
     <name>AccessMatrixDialog</name>
     <message>
-        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+43"/>
+        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+44"/>
         <source>Folder grant IDs</source>
         <translation type="unfinished"></translation>
     </message>
@@ -153,12 +153,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+268"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>這部電腦</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>遠端工作</translation>
     </message>
@@ -212,7 +212,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>狀態</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>開啟記錄</translation>
     </message>
@@ -272,7 +272,7 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>結果和 workflow.log 已儲存至 %1</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>已完成 / 已停止</translation>
     </message>
@@ -337,12 +337,12 @@ Refresh to check for updates, or manage connections in Machines.</source>
         <translation>代理的工作清單中已無此工作。</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>即時工作流程記錄</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -971,19 +971,19 @@ Browse packages to add the tools you use.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+900"/>
+        <location line="+912"/>
         <source>+ Add widget</source>
         <translation>+ 新增小工具</translation>
     </message>
     <message>
-        <location line="-898"/>
-        <location line="+900"/>
+        <location line="-910"/>
+        <location line="+912"/>
         <location line="+33"/>
         <source>Add dashboard widget</source>
         <translation>新增儀表板小工具</translation>
     </message>
     <message>
-        <location line="-929"/>
+        <location line="-941"/>
         <location line="+1"/>
         <source>Dashboard settings</source>
         <translation>儀表板設定</translation>
@@ -991,13 +991,13 @@ Browse packages to add the tools you use.</source>
     <message>
         <location line="+8"/>
         <location line="+21"/>
-        <location line="+860"/>
+        <location line="+872"/>
         <location line="+1"/>
         <source>Full screen</source>
         <translation>全螢幕</translation>
     </message>
     <message>
-        <location line="-880"/>
+        <location line="-892"/>
         <source>Toggle fullscreen · F11</source>
         <translation>切換全螢幕 · F11</translation>
     </message>
@@ -1052,7 +1052,7 @@ Browse packages to add the tools you use.</source>
         <translation>選擇專案</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
         <source>Choose the project used by DockPipe tools</source>
         <translation>選擇 DockPipe 工具使用的專案</translation>
     </message>
@@ -1077,13 +1077,13 @@ Browse packages to add the tools you use.</source>
         <translation>已儲存的配置無效。其小工具保留在預設配置中。</translation>
     </message>
     <message>
-        <location line="+273"/>
-        <location line="+210"/>
+        <location line="+274"/>
+        <location line="+213"/>
         <source>Diff · %1 · %2</source>
         <translation>差異 · %1 · %2</translation>
     </message>
     <message>
-        <location line="-177"/>
+        <location line="-180"/>
         <source>Files · Full view</source>
         <translation>檔案 · 完整檢視</translation>
     </message>
@@ -1109,12 +1109,12 @@ Browse packages to add the tools you use.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+678"/>
+        <location line="+691"/>
         <source>Desktop window</source>
         <translation>桌面視窗</translation>
     </message>
     <message>
-        <location line="-615"/>
+        <location line="-628"/>
         <source>This widget is unavailable: %1. Its saved identity is preserved.</source>
         <translation>此小工具無法使用：%1。已保留其儲存的識別資訊。</translation>
     </message>
@@ -1134,7 +1134,7 @@ Browse packages to add the tools you use.</source>
         <translation>此工作區每個儀表板最多支援 16 個小工具，總計 64 個。請先移除一個小工具再新增。</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+189"/>
         <source>This app already has several panels. Select the window you want from the dock.</source>
         <translation>此應用程式已有多個面板。請從停駐列選擇所需視窗。</translation>
     </message>
@@ -1149,8 +1149,8 @@ Browse packages to add the tools you use.</source>
         <translation>儀表板無法再容納顯示面板。</translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+861"/>
+        <location line="-808"/>
+        <location line="+873"/>
         <source>Exit fullscreen</source>
         <translation>結束全螢幕</translation>
     </message>
@@ -1213,7 +1213,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>桌面背景無法使用：%1 已保留先前的背景。</translation>
     </message>
     <message>
-        <location line="-898"/>
+        <location line="-911"/>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>此檢視無法啟動遠端工作流程。</translation>
     </message>
@@ -1835,7 +1835,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>畫布上的完整檢視</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+257"/>
         <source>Waiting for this project&apos;s measurements…</source>
         <translation>正在等待此專案的測量資料…</translation>
     </message>
@@ -1887,7 +1887,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>電腦清單超過儀表板的 4096 項目上限。請在「電腦」中查看完整清單。</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>正在等待測量資料…</translation>
     </message>
@@ -2009,7 +2009,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>%1 個已變更檔案 · 顯示 %2 筆審查項目</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-492"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-501"/>
         <location line="+8"/>
         <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+14"/>
         <source>Machine</source>
@@ -2118,7 +2118,7 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>您的儀表板，由您做主
@@ -4154,12 +4154,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+368"/>
         <source>Add Environment</source>
         <translation>新增環境</translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-355"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>環境</translation>
@@ -4177,13 +4177,13 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="-10"/>
-        <location line="+461"/>
+        <location line="+467"/>
         <location line="+133"/>
         <source>Name</source>
         <translation>名稱</translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-600"/>
         <source>Type</source>
         <translation>類型</translation>
     </message>
@@ -4198,35 +4198,35 @@ Select a row to get started.</source>
         <translation>狀態</translation>
     </message>
     <message>
-        <location line="+316"/>
+        <location line="+322"/>
         <source>Reading environment definitions…</source>
         <translation>閱讀環境定義</translation>
     </message>
     <message>
-        <location line="+1122"/>
+        <location line="+1123"/>
         <source>Remote machine</source>
         <translation>遠端機器</translation>
     </message>
     <message>
-        <location line="-1097"/>
-        <location line="+1093"/>
+        <location line="-1098"/>
+        <location line="+1094"/>
         <location line="+74"/>
         <source>Virtual machine</source>
         <translation>虛擬機器</translation>
     </message>
     <message>
-        <location line="-1167"/>
+        <location line="-1168"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>選擇作業系統並設定VM。</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1168"/>
+        <location line="+1169"/>
         <source>Container</source>
         <translation>容器</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1169"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>選擇影象並設定 Docker 容器。</translation>
     </message>
@@ -4257,36 +4257,36 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+962"/>
+        <location line="+963"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-962"/>
+        <location line="+962"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-961"/>
+        <location line="+961"/>
         <source>Fedora</source>
         <translation>福特</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+960"/>
+        <location line="-960"/>
+        <location line="+961"/>
         <source>Other Linux</source>
         <translation>其他Linux</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+959"/>
+        <location line="-960"/>
+        <location line="+960"/>
         <source>Windows 11</source>
         <translation>Windows 11</translation>
     </message>
     <message>
-        <location line="-954"/>
+        <location line="-955"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>吉布</translation>
@@ -4314,12 +4314,12 @@ Select a row to get started.</source>
     <message>
         <location line="+6"/>
         <location line="+132"/>
-        <location line="+929"/>
+        <location line="+930"/>
         <source>Personal</source>
         <translation>個人</translation>
     </message>
     <message>
-        <location line="-1060"/>
+        <location line="-1061"/>
         <location line="+132"/>
         <source>YAML file</source>
         <translation>YAML 檔案</translation>
@@ -4438,23 +4438,23 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+797"/>
         <source>No network</source>
         <translation>沒有網路</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Standard</source>
         <translation>標準</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+795"/>
+        <location line="+796"/>
         <source>Restricted capabilities</source>
         <translation>有限能力</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>兩個檔案都阻止特權升級. 限制也下降了所有Linux功能。</translation>
     </message>
@@ -4485,19 +4485,19 @@ Select a row to get started.</source>
         <translation>安全性</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+654"/>
+        <location line="-655"/>
+        <location line="+660"/>
         <source>Advanced</source>
         <translation>進階</translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+216"/>
+        <location line="-671"/>
+        <location line="+222"/>
         <source>Sign in to network…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-217"/>
         <source>Connect to a network…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4547,7 +4547,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+128"/>
         <source>Network status unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4730,12 +4730,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+494"/>
+        <location line="+495"/>
         <source>Apply</source>
         <translation>套用</translation>
     </message>
     <message>
-        <location line="-467"/>
+        <location line="-468"/>
         <source>Include environment definition files</source>
         <translation>包含環境定義檔案</translation>
     </message>
@@ -4888,7 +4888,9 @@ Select a row to get started.</source>
         <translation>地方</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-1175"/>
+        <location line="+1188"/>
+        <location line="+1"/>
         <location line="+124"/>
         <source>Access group</source>
         <translation type="unfinished"></translation>
@@ -5133,24 +5135,24 @@ Select a row to get started.</source>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+52"/>
-        <location line="+590"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+76"/>
+        <location line="+591"/>
         <source>Running workflows</source>
         <translation>執行中的工作流程</translation>
     </message>
     <message>
-        <location line="-565"/>
+        <location line="-566"/>
         <source>Dockpipe Managed</source>
         <translation>Dockpipe 管理</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+559"/>
+        <location line="+560"/>
         <source>System</source>
         <translation>系統</translation>
     </message>
     <message>
-        <location line="-551"/>
+        <location line="-552"/>
         <source>Machine</source>
         <translation>電腦</translation>
     </message>
@@ -5174,12 +5176,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+541"/>
+        <location line="+542"/>
         <source>Search workflows or tasks…</source>
         <translation>搜尋工作流程或任務…</translation>
     </message>
     <message>
-        <location line="-533"/>
+        <location line="-534"/>
         <location line="+19"/>
         <source>Resource metrics</source>
         <translation>資源指標</translation>
@@ -5202,12 +5204,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="-165"/>
-        <location line="+521"/>
+        <location line="+522"/>
         <source>Show more</source>
         <translation>顯示更多</translation>
     </message>
     <message>
-        <location line="-511"/>
+        <location line="-512"/>
         <source>Canvas</source>
         <translation>畫布</translation>
     </message>
@@ -5238,12 +5240,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+267"/>
+        <location line="+268"/>
         <source>All states</source>
         <translation>所有狀態</translation>
     </message>
     <message>
-        <location line="-258"/>
+        <location line="-259"/>
         <source>Workflow</source>
         <translation>工作流程</translation>
     </message>
@@ -5254,12 +5256,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+266"/>
+        <location line="+267"/>
         <source>State</source>
         <translation>狀態</translation>
     </message>
     <message>
-        <location line="-266"/>
+        <location line="-267"/>
         <source>Runtime</source>
         <translation>執行階段</translation>
     </message>
@@ -5295,12 +5297,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+109"/>
-        <location line="+239"/>
+        <location line="+240"/>
         <source>Active tasks</source>
         <translation>使用中的任務</translation>
     </message>
     <message>
-        <location line="-239"/>
+        <location line="-240"/>
         <source>Workflows</source>
         <translation>工作流程</translation>
     </message>
@@ -5326,12 +5328,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+235"/>
+        <location line="+236"/>
         <source>Recorded tasks</source>
         <translation>已記錄任務</translation>
     </message>
     <message>
-        <location line="-235"/>
+        <location line="-236"/>
         <source>Succeeded</source>
         <translation>成功</translation>
     </message>
@@ -5371,7 +5373,7 @@ Select a row to get started.</source>
         <translation>工作區執行</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Processes</source>
         <translation>處理程序</translation>
     </message>
@@ -5428,14 +5430,14 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+69"/>
-        <location line="+591"/>
+        <location line="+592"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>沒有可顯示的處理程序資料
 重新整理以載入選取的電腦的處理程序清單。</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-530"/>
         <source>Live resource usage and processes on the selected machine.</source>
         <translation>選取電腦上的即時資源使用情況和處理程序。</translation>
     </message>
@@ -5472,7 +5474,7 @@ Refresh to load the selected machine&apos;s process list.</source>
         <translation>顯示更多執行</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+92"/>
         <source>Native host unavailable. Open this application through its authenticated host session.</source>
         <translation>無法使用原生主機。請透過已驗證的主機工作階段開啟此應用程式。</translation>
     </message>
@@ -6865,7 +6867,7 @@ Upstream: %3
 <context>
     <name>LauncherLock</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+359"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
         <location line="+3"/>
         <source>Dockpipe is locked</source>
         <translation type="unfinished"></translation>
@@ -6881,12 +6883,17 @@ Upstream: %3
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+55"/>
         <source>Dockpipe is locked. Remote sign-out could not be confirmed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+24"/>
+        <source>Unlock Dockpipe to review open work before quitting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Unlock was not completed. Try authenticating with your operating system again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6907,7 +6914,7 @@ Upstream: %3
 <context>
     <name>LauncherRestart</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="+207"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="+227"/>
         <source>Could not restart Dockpipe</source>
         <translation>無法重新啟動 Dockpipe</translation>
     </message>
@@ -6977,7 +6984,7 @@ Upstream: %3
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+77"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+80"/>
         <source>Dockpipe — %1</source>
         <translation>Dockpipe — %1</translation>
     </message>
@@ -6985,7 +6992,7 @@ Upstream: %3
         <location line="+1"/>
         <location line="+277"/>
         <location line="+336"/>
-        <location line="+786"/>
+        <location line="+825"/>
         <location line="+51"/>
         <location line="+140"/>
         <location line="+6"/>
@@ -6993,24 +7000,24 @@ Upstream: %3
         <location line="+24"/>
         <location line="+297"/>
         <location line="+47"/>
-        <location line="+168"/>
-        <location line="+118"/>
+        <location line="+183"/>
+        <location line="+135"/>
         <source>Dockpipe</source>
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-2197"/>
+        <location line="-2268"/>
         <source>Review pairing request</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+110"/>
-        <location line="+563"/>
+        <location line="+558"/>
         <source>System</source>
         <translation>系統</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-499"/>
         <source>Unlock remote access to continue.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7027,19 +7034,19 @@ Upstream: %3
     <message>
         <location line="+4"/>
         <location line="+32"/>
-        <location line="+454"/>
+        <location line="+449"/>
         <source>Packages</source>
         <translation>套件</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-480"/>
         <location line="+32"/>
-        <location line="+450"/>
+        <location line="+445"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location line="-473"/>
+        <location line="-468"/>
         <source>Navigate…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7069,7 +7076,7 @@ Upstream: %3
         <translation>開啟資料夾…</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+347"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+360"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+208"/>
         <source>This computer</source>
         <translation>這部電腦</translation>
@@ -7081,12 +7088,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+23"/>
-        <location line="+1686"/>
+        <location line="+1757"/>
         <source>%1 logs</source>
         <translation>%1 記錄</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1747"/>
         <source>Remote workflow</source>
         <translation>遠端工作流程</translation>
     </message>
@@ -7106,7 +7113,7 @@ Upstream: %3
         <translation>遠端存取</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+16"/>
         <source>File</source>
         <translation>檔案</translation>
     </message>
@@ -7127,12 +7134,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+3"/>
-        <location line="+905"/>
+        <location line="+949"/>
         <source>Quit</source>
         <translation>結束</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-947"/>
         <source>View</source>
         <translation>檢視</translation>
     </message>
@@ -7270,7 +7277,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>&lt;h3&gt;Dockpipe&lt;/h3&gt;&lt;p&gt;版本：%1&lt;/p&gt;&lt;p&gt;Dockpipe 是 Dockpipe 工作流程的桌面外殼和本機優先工作區介面。&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://dockpipe.com&quot;&gt;dockpipe.com&lt;/a&gt;&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+115"/>
         <source>Restart Dockpipe</source>
         <translation>重新啟動 Dockpipe</translation>
     </message>
@@ -7290,7 +7297,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>稍後</translation>
     </message>
     <message>
-        <location line="+224"/>
+        <location line="+246"/>
         <source>Workflow studio</source>
         <translation>工作流程工作室</translation>
     </message>
@@ -7321,19 +7328,19 @@ If a workflow needs external tools, you install them yourself from official sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+665"/>
+        <location line="+676"/>
         <location filename="../src/shell/presentation/MainWindowSurfaces.cpp" line="+151"/>
         <source>Workflow unavailable</source>
         <translation>工作流程無法使用</translation>
     </message>
     <message>
-        <location line="-637"/>
-        <location line="+687"/>
+        <location line="-648"/>
+        <location line="+702"/>
         <source>Could not start dockpipe (see stderr).</source>
         <translation>無法啟動 dockpipe（請查看 stderr）。</translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-612"/>
         <source>VS Code workflow</source>
         <translation>VS Code 工作流程</translation>
     </message>
@@ -7428,19 +7435,26 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>Dockpipe 傳回不支援的提示類型：%1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+104"/>
+        <location line="+16"/>
+        <location line="+86"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+369"/>
         <source>Run target unavailable</source>
         <translation>執行目標無法使用</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-101"/>
+        <source>The selected machine is no longer available in this blue/green target. Refresh machines and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+147"/>
         <source>Choose another computer or reconnect this machine before running.</source>
         <translation>執行前請選擇其他電腦或重新連線此電腦。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Clone for remote execution</source>
         <translation>複製以遠端執行</translation>
     </message>
@@ -7475,7 +7489,12 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>已達通知上限。請在「記錄與遠端工作」中追蹤此執行。</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+51"/>
+        <source>The machine used for this run is no longer available in its blue/green target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Finding running workflows in this repository…</source>
         <translation>正在尋找此儲存庫中執行的工作流程…</translation>
     </message>
@@ -7568,7 +7587,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>儀表板</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+119"/>
         <source>This app is no longer in the project catalog. Refresh Apps and try again.</source>
         <translation>此應用程式已不在專案目錄中。請重新整理「應用程式」後再試。</translation>
     </message>
@@ -7832,7 +7851,7 @@ Ctrl / ⌘ + `     切換輸出
         <translation>此執行目標不可用 選擇另一個計算機或重新連線它在環境中。</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1425"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1457"/>
         <source>Wait for the Git action to finish, or cancel it in Git before quitting.</source>
         <translation>請等待 Git 操作完成，或在 Git 中取消後再結束。</translation>
     </message>
@@ -7897,7 +7916,7 @@ Ctrl / ⌘ + `     切換輸出
         <translation>工作流程已複製至 %1</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-281"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-292"/>
         <source>Could not load blue/green targets from the broker.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7912,7 +7931,7 @@ Ctrl / ⌘ + `     切換輸出
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>New target</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7947,7 +7966,7 @@ Ctrl / ⌘ + `     切換輸出
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>No machines online.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -8017,7 +8036,7 @@ Ctrl / ⌘ + `     切換輸出
         <translation>容器終端機 · %1 · %2</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-210"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-254"/>
         <source>Remote Desktop</source>
         <translation>遠端桌面</translation>
     </message>
@@ -8033,7 +8052,7 @@ Ctrl / ⌘ + `     切換輸出
         <translation>請使用共用電腦，或為此工作流程選擇工作節點。</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-539"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-534"/>
         <source>Opening Browser…</source>
         <translation>正在開啟瀏覽器…</translation>
     </message>
@@ -8046,20 +8065,20 @@ Ctrl / ⌘ + `     切換輸出
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>無法啟動受信任的終端核心用戶端。</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>無法確認終端工作階段已清理。</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -8067,8 +8086,8 @@ Ctrl / ⌘ + `     切換輸出
         <translation>終端核心連線已中斷。未重新傳送等候中的輸入。</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -8409,7 +8428,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
 <context>
     <name>PackageDisplayWidget</name>
     <message>
-        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+119"/>
+        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+125"/>
         <source>Display options exceed 16 KiB, depth 8, 128 values, key 64 or string 4096 limits.</source>
         <translation>顯示選項超過 16 KiB、深度 8、128 個值、鍵長 64 或字串長 4096 的限制。</translation>
     </message>
@@ -10256,7 +10275,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>自動終端機設定收到無效的主機環境。</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-817"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-829"/>
         <source>Running</source>
         <translation>執行中</translation>
     </message>
@@ -10291,7 +10310,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>請選取具有絕對路徑的本機專案資料夾。</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10321,7 +10340,17 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>This workspace has no recognized GitHub remote.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10389,7 +10418,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
 <context>
     <name>Qualification</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="-132"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="-148"/>
         <source>Dockpipe test — %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10641,12 +10670,12 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
     </message>
     <message>
         <location line="+4"/>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Automatic</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="-12"/>
         <source>Hardware only</source>
         <translation>僅硬體</translation>
     </message>
@@ -10661,7 +10690,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>視訊解碼</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Codec</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10691,17 +10720,27 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>桌面選擇、畫質與畫格率將於下次連線時生效。解析度為上限，位元率為目標值。</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+39"/>
+        <source>Install</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Install %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-3"/>
         <source>Optional codec</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Show codec tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Show tips for %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10731,7 +10770,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>所選擇的計算機的影片不包含一個切換器。</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-220"/>
         <source>Current desktop</source>
         <translation>目前桌面</translation>
     </message>
@@ -10746,7 +10785,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>桌面</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+81"/>
         <source>Virtual desktop uses the selected resolution. Changes apply on the next connection.</source>
         <translation>虛擬桌面使用所選解析度。變更將在下次連線時生效。</translation>
     </message>
@@ -10790,13 +10829,13 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
     <name>RemoteDesktopWidget</name>
     <message>
         <location filename="../src/remote/presentation/RemoteDesktopWidget.cpp" line="+190"/>
-        <location line="+355"/>
-        <location line="+446"/>
+        <location line="+359"/>
+        <location line="+444"/>
         <source>Remote Desktop</source>
         <translation>遠端桌面</translation>
     </message>
     <message>
-        <location line="-786"/>
+        <location line="-788"/>
         <source>View or control an existing desktop through its authorized native provider.</source>
         <translation>透過獲授權的原生提供者檢視或控制現有桌面。</translation>
     </message>
@@ -10827,12 +10866,12 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
     </message>
     <message>
         <location line="+2"/>
-        <location line="+646"/>
+        <location line="+650"/>
         <source>Disconnect</source>
         <translation>中斷連線</translation>
     </message>
     <message>
-        <location line="-644"/>
+        <location line="-648"/>
         <source>Refresh</source>
         <translation>重新整理</translation>
     </message>
@@ -10889,7 +10928,12 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+7"/>
+        <source>Codec settings are unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Some settings will apply on the next connection.</source>
         <translation>部分設定將於下次連線時生效。</translation>
     </message>
@@ -10974,7 +11018,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>桌面探索失敗。請檢查遠端存取並重新整理。</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+39"/>
         <source>The operator CLI does not provide a valid remote state directory. Update the CLI and refresh.</source>
         <translation>操作員 CLI 未提供有效的遠端狀態目錄。請更新 CLI 後重新整理。</translation>
     </message>
@@ -11020,12 +11064,12 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>正在開啟所選桌面…</translation>
     </message>
     <message>
-        <location line="-704"/>
+        <location line="-706"/>
         <source>Disconnected locally. The native provider reports any unconfirmed remote cleanup.</source>
         <translation>已在本機中斷連線。原生提供者會回報任何尚未確認完成的遠端清理。</translation>
     </message>
     <message>
-        <location line="+723"/>
+        <location line="+725"/>
         <source>Closing the selected desktop…</source>
         <translation>正在關閉所選桌面…</translation>
     </message>
@@ -11364,12 +11408,17 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+169"/>
+        <location line="+172"/>
         <source>Lock Dockpipe after 15 minutes of inactivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
+        <source>Lock and unlock Dockpipe once to verify operating-system authentication for this session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Also lock remote access for the CLI</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11887,12 +11936,12 @@ of inactivity</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1939"/>
+        <location line="+1940"/>
         <source>Select a machine to view its settings.</source>
         <translation>選擇電腦以查看其設定。</translation>
     </message>
     <message>
-        <location line="-1935"/>
+        <location line="-1936"/>
         <source>Configure this computer…</source>
         <translation>設定此電腦…</translation>
     </message>
@@ -12014,12 +12063,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1072"/>
+        <location line="+1073"/>
         <source>Review request</source>
         <translation>審查要求</translation>
     </message>
     <message>
-        <location line="-1068"/>
+        <location line="-1069"/>
         <source>Check again</source>
         <translation>重新檢查</translation>
     </message>
@@ -12056,12 +12105,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     <message>
         <location line="+5"/>
         <location line="+787"/>
-        <location line="+420"/>
+        <location line="+421"/>
         <source>Approve with security key</source>
         <translation>使用安全金鑰核准</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1207"/>
         <source>Deny request</source>
         <translation>拒絕要求</translation>
     </message>
@@ -12076,12 +12125,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>返回連線說明</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Finish on the other computer. Dockpipe starts its worker after approval so it can receive workflows.</source>
-        <translation>請在另一部電腦上完成。核准後 Dockpipe 會啟動其工作節點以接收工作流程。</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+13"/>
         <location line="+137"/>
         <source>Done</source>
         <translation>完成</translation>
@@ -12148,12 +12192,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>要求配對</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+19"/>
         <source>Waiting for approval. Compare the code below on the managing computer.</source>
         <translation>正在等待核准。請在管理電腦上比較下方代碼。</translation>
     </message>
@@ -12235,12 +12274,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1068"/>
+        <location line="+1069"/>
         <source>Install provider…</source>
         <translation>安裝提供者…</translation>
     </message>
     <message>
-        <location line="-1056"/>
+        <location line="-1057"/>
         <source>Check connection</source>
         <translation>檢查連線</translation>
     </message>
@@ -12415,7 +12454,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation> 和 </translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Couldn&apos;t check requests. Use Check for requests to retry.</source>
         <translation>無法檢查要求。請使用「檢查要求」再試。</translation>
     </message>
@@ -12624,7 +12663,7 @@ This machine is no longer in the available inventory.</source>
 此電腦已不在可用清單中。</translation>
     </message>
     <message>
-        <location line="-1645"/>
+        <location line="-1646"/>
         <source>Enter a valid remote address starting with https://.</source>
         <translation>請輸入以 https:// 開頭的有效遠端位址。</translation>
     </message>
@@ -12656,7 +12695,17 @@ This machine is no longer in the available inventory.</source>
         <translation>未偵測到可存取的安全金鑰。請插入已註冊的金鑰後再試一次。如果金鑰已連接，請檢查裝置權限。</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+33"/>
+        <source>Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
+        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Already paired? Manage access</source>
         <translation>已關閉? 管理訪問</translation>
     </message>
@@ -12892,7 +12941,7 @@ This machine is no longer in the available inventory.</source>
         <translation>經紀人登記是活躍的。</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+167"/>
         <source>This request is no longer pending.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13215,7 +13264,7 @@ Configured address: %2</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-1384"/>
+        <location line="-1385"/>
         <source>Advanced</source>
         <translation>進階</translation>
     </message>
@@ -13254,7 +13303,7 @@ Configured address: %2</source>
         <translation>關閉詳細資訊</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+159"/>
         <source> Graph limited to 1,024 objects and 4,096 links; the full inventory remains in Details &amp; actions.</source>
         <translation> 圖形限制為 1,024 個物件和 4,096 個連結；完整清單仍在「詳細資訊與操作」中。</translation>
     </message>
@@ -16047,7 +16096,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>編輯器</translation>
     </message>
@@ -16127,7 +16176,7 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <translation>重新整理檢視</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>拖曳節點以排列 · 中鍵/Shift 拖曳以環繞 · 拖曳背景以平移 · 捲動以縮放</translation>

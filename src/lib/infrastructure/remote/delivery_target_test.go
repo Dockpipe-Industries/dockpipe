@@ -203,3 +203,80 @@ func TestCapturedDeliveryWorkerRechecksLocalGenerationAndRoot(t *testing.T) {
 		t.Fatal("legacy delivery compatibility changed", err)
 	}
 }
+
+func TestLegacyOwnerWorkDoesNotRequireFeatureCatalog(t *testing.T) {
+	broker, admin, worker, config, _, _, _ := featureFixture(t)
+	broker.mutex.Lock()
+	broker.state.AccessPolicy = &contract.AccessPolicy{Name: "network"}
+	delete(broker.features.catalogs, config.Node)
+	broker.mutex.Unlock()
+
+	request := contract.Submission{ID: "legacy", Node: config.Node, Profile: "bench"}
+	if err := admin.Call(t.Context(), "/v1/submit", request, nil); err != nil {
+		t.Fatal(err)
+	}
+	var job contract.Job
+	if err := worker.Call(t.Context(), "/v1/next", map[string]string{"session": Hash("session")}, &job); err != nil || job.ID != request.ID {
+		t.Fatalf("legacy owner work was not assigned: %+v, %v", job, err)
+	}
+}
+
+func TestScopedWorkflowWaitsForCatalogAndRechecksRetriedAssignment(t *testing.T) {
+	broker, _, worker, config, _, _, catalog := featureFixture(t)
+	catalog.WorkflowProfiles = []string{"bench"}
+	if err := worker.Call(t.Context(), "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	source := remoteidentityMustNew(t)
+	client := remoteidentityMustNew(t)
+	policy := &contract.AccessPolicy{Name: "network", Rules: []contract.AccessRule{{
+		Source:      contract.ConnectionMember{Node: "source", Fingerprint: remoteidentity.Fingerprint(source.PublicKey)},
+		Destination: contract.ConnectionMember{Node: config.Node, Fingerprint: catalog.Target.Fingerprint},
+		ClientKey:   client.PublicKey, ClientTokenHash: Hash("client token"),
+		Grants: []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{"bench"}}},
+	}}}
+	request := contract.Submission{ID: "scoped", Node: config.Node, Profile: "bench"}
+	raw := marshal(t, request)
+	broker.mutex.Lock()
+	broker.state.Nodes["source"] = Enrollment{TokenHash: Hash("source token"), MachineKey: source.PublicKey}
+	broker.state.AccessPolicy = policy
+	_, err := broker.operatorFor("/v1/submit", raw, client.PublicKey)
+	delete(broker.features.catalogs, config.Node)
+	broker.mutex.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	session := map[string]string{"session": Hash("session")}
+	var job contract.Job
+	if err := worker.Call(t.Context(), "/v1/next", session, &job); err != nil || job.ID != "" {
+		t.Fatalf("assigned job without current discovery: %+v, %v", job, err)
+	}
+	broker.mutex.Lock()
+	status := broker.state.Jobs[request.ID].Status
+	broker.mutex.Unlock()
+	if status != "queued" {
+		t.Fatalf("temporary catalog outage changed job status to %s", status)
+	}
+
+	if err := worker.Call(t.Context(), "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Call(t.Context(), "/v1/next", session, &job); err != nil || job.ID != request.ID || job.CancelRequested {
+		t.Fatalf("rediscovered worker did not receive active assignment: %+v, %v", job, err)
+	}
+
+	broker.mutex.Lock()
+	broker.state.AccessPolicy = &contract.AccessPolicy{Name: policy.Name}
+	broker.mutex.Unlock()
+	if err := worker.Call(t.Context(), "/v1/next", session, &job); err != nil || job.ID != request.ID || !job.CancelRequested {
+		t.Fatalf("retried revoked assignment still authorized execution: %+v, %v", job, err)
+	}
+	broker.mutex.Lock()
+	broker.state.AccessPolicy = policy
+	broker.mutex.Unlock()
+	if err := worker.Call(t.Context(), "/v1/next", session, &job); err != nil || !job.CancelRequested {
+		t.Fatalf("regrant revived the cancelled assignment: %+v, %v", job, err)
+	}
+}

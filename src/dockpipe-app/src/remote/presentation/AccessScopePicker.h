@@ -101,6 +101,11 @@ public:
         refresh();
     }
 
+    void refreshDestination()
+    {
+        refresh();
+    }
+
     bool isLimited() const
     {
         return m_mode->currentData().toString() == QStringLiteral("limit");
@@ -113,7 +118,9 @@ public:
             return true;
         }
 
-        const bool hasSelection = !m_selection.isEmpty() && m_selectionDestination == m_destination();
+        const bool hasSelection = !m_selection.isEmpty();
+        if (hasSelection && m_selectionDestination != m_destination())
+            return false;
         if (!hasSelection && (selectsStartingFolders() || !otherLimit))
             return false;
         if (!selectsStartingFolders())
@@ -139,6 +146,8 @@ private:
         m_choose->setVisible(selectsStartingFolders() || isLimited());
         if (m_selection.isEmpty())
             m_choose->setText(selectsStartingFolders() ? label("Choose starting folders…") : label("Choose…"));
+        else if (m_selectionDestination != m_destination())
+            m_choose->setText(label("Choose for this computer…"));
         else
             m_choose->setText(label("%1 selected").arg(m_selection.size()));
 

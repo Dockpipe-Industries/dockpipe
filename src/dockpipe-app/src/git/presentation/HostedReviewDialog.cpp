@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -89,10 +90,23 @@ void openDesktopReview(QWidget *parent, const QJsonArray &repositories)
     view->settings()->setAttribute(QWebEngineSettings::JavascriptCanOpenWindows, false);
     view->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessFileUrls, false);
     view->settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
-    QObject::connect(page, &QWebEnginePage::newWindowRequested, view, [](QWebEngineNewWindowRequest &request) {
+    QObject::connect(page, &QWebEnginePage::newWindowRequested, view, [view](QWebEngineNewWindowRequest &request) {
         const auto url = request.requestedUrl();
-        if (request.isUserInitiated() && url.scheme() == QStringLiteral("https") && url.userInfo().isEmpty())
-            QDesktopServices::openUrl(url);
+        if (!request.isUserInitiated() || url.scheme() != QStringLiteral("https")
+            || !url.userInfo().isEmpty() || url.host().isEmpty())
+            return;
+
+        if (url.host() != QStringLiteral("github.com") || url.port(443) != 443) {
+            QMessageBox confirm(QMessageBox::Question, QObject::tr("Open external link"),
+                QObject::tr("Open %1 in your default browser?").arg(url.authority()),
+                QMessageBox::Yes | QMessageBox::Cancel, view);
+            confirm.setTextFormat(Qt::PlainText);
+            confirm.setDefaultButton(QMessageBox::Cancel);
+            if (confirm.exec() != QMessageBox::Yes)
+                return;
+        }
+
+        QDesktopServices::openUrl(url);
     });
     view->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     layout->addWidget(view, 1);

@@ -51,7 +51,8 @@ access:
 		strings.Repeat("a", 64), strings.Repeat("f", 64), key, strings.Repeat("c", 64))
 	writeAccessMatrixTestFile(t, path, policy)
 	matrix := inspectAccessMatrixForTest(t, path)
-	if matrix.Digest != fmt.Sprintf("%x", sha256.Sum256(policy)) || len(matrix.Rules) != 2 {
+	if matrix.Digest != fmt.Sprintf("%x", sha256.Sum256(policy)) || len(matrix.Rules) != 2 ||
+		matrix.Groups == nil || len(matrix.Groups) != 0 || matrix.GroupLinks == nil || len(matrix.GroupLinks) != 0 {
 		t.Fatalf("unexpected inspection: %+v", matrix)
 	}
 	first := matrix.Rules[0]
@@ -85,7 +86,11 @@ access:
 	}
 
 	matrix.Rules[0].Grants[0].Roots = []string{"new-root", "documents"}
-	writeAccessMatrixTestRules(t, editPath, matrix.Rules)
+	edited, err := json.Marshal(matrix)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeAccessMatrixTestFile(t, editPath, edited)
 	output.Reset()
 	if err := editEnvironmentAccessMatrix(args, &output); err != nil {
 		t.Fatal(err)

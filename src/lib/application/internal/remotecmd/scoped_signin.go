@@ -66,7 +66,9 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 		}
 		if client != nil {
 			defer client.HTTP.CloseIdleConnections()
-			signOutScopedSession(ctx, client)
+			if err := signOutScopedSession(ctx, client); err != nil {
+				return errors.New("this device is locked, but the broker did not confirm sign-out")
+			}
 		}
 		return json.NewEncoder(os.Stdout).Encode(scopedSecurityStatus(root, ctx))
 	}
@@ -135,7 +137,9 @@ func runScopedSecurity(ctx context.Context, root, command string) error {
 	}
 	if err := publishScopedSession(root, revision, session); err != nil {
 		client.Token = session.Token
-		signOutScopedSession(ctx, client)
+		if signOutErr := signOutScopedSession(ctx, client); signOutErr != nil {
+			return errors.Join(err, errors.New("the broker did not confirm sign-out of the unpublished session"))
+		}
 		return err
 	}
 	return json.NewEncoder(os.Stdout).Encode(scopedSecurityStatus(root, ctx))
@@ -198,10 +202,10 @@ func lockScopedSession(root string) (*remoteio.Client, error) {
 	return client, nil
 }
 
-func signOutScopedSession(ctx context.Context, client *remoteio.Client) {
+func signOutScopedSession(ctx context.Context, client *remoteio.Client) error {
 	deadline, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	_ = client.Call(deadline, remoteio.ScopedSignOutPath, struct{}{}, nil)
+	return client.Call(deadline, remoteio.ScopedSignOutPath, struct{}{}, nil)
 }
 
 func canConfigureScoped(root string) bool {

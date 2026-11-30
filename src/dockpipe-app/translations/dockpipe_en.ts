@@ -4,7 +4,7 @@
 <context>
     <name>AccessMatrixDialog</name>
     <message>
-        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+43"/>
+        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+44"/>
         <source>Folder grant IDs</source>
         <translation>Folder grant IDs</translation>
     </message>
@@ -153,12 +153,12 @@
     </message>
     <message>
         <location line="+11"/>
-        <location line="+268"/>
+        <location line="+271"/>
         <source>This computer</source>
         <translation>This computer</translation>
     </message>
     <message>
-        <location line="-268"/>
+        <location line="-271"/>
         <source>Remote jobs</source>
         <translation>Remote jobs</translation>
     </message>
@@ -212,7 +212,7 @@ Refresh to check for updates, or manage connections in Machines.</translation>
         <translation>Status</translation>
     </message>
     <message>
-        <location line="+8"/>
+        <location line="+9"/>
         <source>Open logs</source>
         <translation>Open logs</translation>
     </message>
@@ -272,7 +272,7 @@ Refresh to check for updates, or manage connections in Machines.</translation>
         <translation>Result and workflow.log saved to %1</translation>
     </message>
     <message>
-        <location line="+96"/>
+        <location line="+98"/>
         <source>Finished / stopped</source>
         <translation>Finished / stopped</translation>
     </message>
@@ -337,12 +337,12 @@ Refresh to check for updates, or manage connections in Machines.</translation>
         <translation>This job is no longer available in the broker’s job list.</translation>
     </message>
     <message>
-        <location line="-367"/>
+        <location line="-369"/>
         <source>Live workflow log</source>
         <translation>Live workflow log</translation>
     </message>
     <message>
-        <location line="+271"/>
+        <location line="+273"/>
         <source>
 Live preview limit reached. Download the results for the full retained log.</source>
         <translation>
@@ -971,19 +971,19 @@ Browse packages to add the tools you use.</translation>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+900"/>
+        <location line="+912"/>
         <source>+ Add widget</source>
         <translation>+ Add widget</translation>
     </message>
     <message>
-        <location line="-898"/>
-        <location line="+900"/>
+        <location line="-910"/>
+        <location line="+912"/>
         <location line="+33"/>
         <source>Add dashboard widget</source>
         <translation>Add dashboard widget</translation>
     </message>
     <message>
-        <location line="-929"/>
+        <location line="-941"/>
         <location line="+1"/>
         <source>Dashboard settings</source>
         <translation>Dashboard settings</translation>
@@ -991,13 +991,13 @@ Browse packages to add the tools you use.</translation>
     <message>
         <location line="+8"/>
         <location line="+21"/>
-        <location line="+860"/>
+        <location line="+872"/>
         <location line="+1"/>
         <source>Full screen</source>
         <translation>Full screen</translation>
     </message>
     <message>
-        <location line="-880"/>
+        <location line="-892"/>
         <source>Toggle fullscreen · F11</source>
         <translation>Toggle fullscreen · F11</translation>
     </message>
@@ -1052,7 +1052,7 @@ Browse packages to add the tools you use.</translation>
         <translation>Choose project</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
         <source>Choose the project used by DockPipe tools</source>
         <translation>Choose the project used by DockPipe tools</translation>
     </message>
@@ -1077,13 +1077,13 @@ Browse packages to add the tools you use.</translation>
         <translation>A saved arrangement is invalid. Its widgets are retained in the default layout.</translation>
     </message>
     <message>
-        <location line="+273"/>
-        <location line="+210"/>
+        <location line="+274"/>
+        <location line="+213"/>
         <source>Diff · %1 · %2</source>
         <translation>Diff · %1 · %2</translation>
     </message>
     <message>
-        <location line="-177"/>
+        <location line="-180"/>
         <source>Files · Full view</source>
         <translation>Files · Full view</translation>
     </message>
@@ -1109,12 +1109,12 @@ Browse packages to add the tools you use.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+678"/>
+        <location line="+691"/>
         <source>Desktop window</source>
         <translation>Desktop window</translation>
     </message>
     <message>
-        <location line="-615"/>
+        <location line="-628"/>
         <source>This widget is unavailable: %1. Its saved identity is preserved.</source>
         <translation>This widget is unavailable: %1. Its saved identity is preserved.</translation>
     </message>
@@ -1134,7 +1134,7 @@ Browse packages to add the tools you use.</translation>
         <translation>This workspace supports 16 widgets per dashboard and 64 in total. Remove a widget before adding another.</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+189"/>
         <source>This app already has several panels. Select the window you want from the dock.</source>
         <translation>This app already has several panels. Select the window you want from the dock.</translation>
     </message>
@@ -1149,8 +1149,8 @@ Browse packages to add the tools you use.</translation>
         <translation>The dashboard cannot accept another display panel.</translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+861"/>
+        <location line="-808"/>
+        <location line="+873"/>
         <source>Exit fullscreen</source>
         <translation>Exit fullscreen</translation>
     </message>
@@ -1213,7 +1213,7 @@ Independent repository · add multiple views for cross-repo work</translation>
         <translation>Desktop background unavailable: %1 Your previous background was kept.</translation>
     </message>
     <message>
-        <location line="-898"/>
+        <location line="-911"/>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Remote workflow launch is unavailable for this view.</translation>
     </message>
@@ -1835,7 +1835,7 @@ Independent repository · add multiple views for cross-repo work</translation>
         <translation>Full view on canvas</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+257"/>
         <source>Waiting for this project&apos;s measurements…</source>
         <translation>Waiting for this project&apos;s measurements…</translation>
     </message>
@@ -1887,7 +1887,7 @@ Independent repository · add multiple views for cross-repo work</translation>
         <translation>Machine inventory exceeds the dashboard limit of 4096 entries. Use Machines for the full inventory.</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>Waiting for measurements…</translation>
     </message>
@@ -2009,7 +2009,7 @@ Independent repository · add multiple views for cross-repo work</translation>
         <translation>%1 changed files · %2 review entries shown</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-492"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-501"/>
         <location line="+8"/>
         <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+14"/>
         <source>Machine</source>
@@ -2118,7 +2118,7 @@ Independent repository · add multiple views for cross-repo work</translation>
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>Your dashboard, your way
@@ -4154,12 +4154,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+368"/>
         <source>Add Environment</source>
         <translation>Add Environment</translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-355"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>Environments</translation>
@@ -4177,13 +4177,13 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="-10"/>
-        <location line="+461"/>
+        <location line="+467"/>
         <location line="+133"/>
         <source>Name</source>
         <translation>Name</translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-600"/>
         <source>Type</source>
         <translation>Type</translation>
     </message>
@@ -4198,35 +4198,35 @@ Select a row to get started.</translation>
         <translation>Status</translation>
     </message>
     <message>
-        <location line="+316"/>
+        <location line="+322"/>
         <source>Reading environment definitions…</source>
         <translation>Reading environment definitions…</translation>
     </message>
     <message>
-        <location line="+1122"/>
+        <location line="+1123"/>
         <source>Remote machine</source>
         <translation>Remote machine</translation>
     </message>
     <message>
-        <location line="-1097"/>
-        <location line="+1093"/>
+        <location line="-1098"/>
+        <location line="+1094"/>
         <location line="+74"/>
         <source>Virtual machine</source>
         <translation>Virtual machine</translation>
     </message>
     <message>
-        <location line="-1167"/>
+        <location line="-1168"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>Choose an operating system and configure a VM.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1168"/>
+        <location line="+1169"/>
         <source>Container</source>
         <translation>Container</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1169"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>Choose an image and configure a Docker container.</translation>
     </message>
@@ -4257,36 +4257,36 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+962"/>
+        <location line="+963"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-962"/>
+        <location line="+962"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-961"/>
+        <location line="+961"/>
         <source>Fedora</source>
         <translation>Fedora</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+960"/>
+        <location line="-960"/>
+        <location line="+961"/>
         <source>Other Linux</source>
         <translation>Other Linux</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+959"/>
+        <location line="-960"/>
+        <location line="+960"/>
         <source>Windows 11</source>
         <translation>Windows 11</translation>
     </message>
     <message>
-        <location line="-954"/>
+        <location line="-955"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation> GiB</translation>
@@ -4314,12 +4314,12 @@ Select a row to get started.</translation>
     <message>
         <location line="+6"/>
         <location line="+132"/>
-        <location line="+929"/>
+        <location line="+930"/>
         <source>Personal</source>
         <translation>Personal</translation>
     </message>
     <message>
-        <location line="-1060"/>
+        <location line="-1061"/>
         <location line="+132"/>
         <source>YAML file</source>
         <translation>YAML file</translation>
@@ -4438,23 +4438,23 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+797"/>
         <source>No network</source>
         <translation>No network</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Standard</source>
         <translation>Standard</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+795"/>
+        <location line="+796"/>
         <source>Restricted capabilities</source>
         <translation>Restricted capabilities</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</translation>
     </message>
@@ -4485,19 +4485,19 @@ Select a row to get started.</translation>
         <translation>Security</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+654"/>
+        <location line="-655"/>
+        <location line="+660"/>
         <source>Advanced</source>
         <translation>Advanced</translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+216"/>
+        <location line="-671"/>
+        <location line="+222"/>
         <source>Sign in to network…</source>
         <translation>Sign in to network…</translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-217"/>
         <source>Connect to a network…</source>
         <translation>Connect to a network…</translation>
     </message>
@@ -4547,7 +4547,7 @@ Select a row to get started.</translation>
         <translation>Inventory</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+128"/>
         <source>Network status unavailable</source>
         <translation>Network status unavailable</translation>
     </message>
@@ -4730,12 +4730,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+494"/>
+        <location line="+495"/>
         <source>Apply</source>
         <translation>Apply</translation>
     </message>
     <message>
-        <location line="-467"/>
+        <location line="-468"/>
         <source>Include environment definition files</source>
         <translation>Include environment definition files</translation>
     </message>
@@ -4888,7 +4888,9 @@ Select a row to get started.</translation>
         <translation>Local</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-1175"/>
+        <location line="+1188"/>
+        <location line="+1"/>
         <location line="+124"/>
         <source>Access group</source>
         <translation>Access group</translation>
@@ -5133,24 +5135,24 @@ Select a row to get started.</translation>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+52"/>
-        <location line="+590"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+76"/>
+        <location line="+591"/>
         <source>Running workflows</source>
         <translation>Running workflows</translation>
     </message>
     <message>
-        <location line="-565"/>
+        <location line="-566"/>
         <source>Dockpipe Managed</source>
         <translation>Dockpipe Managed</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+559"/>
+        <location line="+560"/>
         <source>System</source>
         <translation>System</translation>
     </message>
     <message>
-        <location line="-551"/>
+        <location line="-552"/>
         <source>Machine</source>
         <translation>Machine</translation>
     </message>
@@ -5174,12 +5176,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+541"/>
+        <location line="+542"/>
         <source>Search workflows or tasks…</source>
         <translation>Search workflows or tasks…</translation>
     </message>
     <message>
-        <location line="-533"/>
+        <location line="-534"/>
         <location line="+19"/>
         <source>Resource metrics</source>
         <translation>Resource metrics</translation>
@@ -5202,12 +5204,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="-165"/>
-        <location line="+521"/>
+        <location line="+522"/>
         <source>Show more</source>
         <translation>Show more</translation>
     </message>
     <message>
-        <location line="-511"/>
+        <location line="-512"/>
         <source>Canvas</source>
         <translation>Canvas</translation>
     </message>
@@ -5238,12 +5240,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+267"/>
+        <location line="+268"/>
         <source>All states</source>
         <translation>All states</translation>
     </message>
     <message>
-        <location line="-258"/>
+        <location line="-259"/>
         <source>Workflow</source>
         <translation>Workflow</translation>
     </message>
@@ -5254,12 +5256,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+266"/>
+        <location line="+267"/>
         <source>State</source>
         <translation>State</translation>
     </message>
     <message>
-        <location line="-266"/>
+        <location line="-267"/>
         <source>Runtime</source>
         <translation>Runtime</translation>
     </message>
@@ -5295,12 +5297,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+109"/>
-        <location line="+239"/>
+        <location line="+240"/>
         <source>Active tasks</source>
         <translation>Active tasks</translation>
     </message>
     <message>
-        <location line="-239"/>
+        <location line="-240"/>
         <source>Workflows</source>
         <translation>Workflows</translation>
     </message>
@@ -5326,12 +5328,12 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+235"/>
+        <location line="+236"/>
         <source>Recorded tasks</source>
         <translation>Recorded tasks</translation>
     </message>
     <message>
-        <location line="-235"/>
+        <location line="-236"/>
         <source>Succeeded</source>
         <translation>Succeeded</translation>
     </message>
@@ -5371,7 +5373,7 @@ Select a row to get started.</translation>
         <translation>Workspace runs</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Processes</source>
         <translation>Processes</translation>
     </message>
@@ -5428,14 +5430,14 @@ Select a row to get started.</translation>
     </message>
     <message>
         <location line="+69"/>
-        <location line="+591"/>
+        <location line="+592"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>No process data to display
 Refresh to load the selected machine&apos;s process list.</translation>
     </message>
     <message>
-        <location line="-529"/>
+        <location line="-530"/>
         <source>Live resource usage and processes on the selected machine.</source>
         <translation>Live resource usage and processes on the selected machine.</translation>
     </message>
@@ -5472,7 +5474,7 @@ Refresh to load the selected machine&apos;s process list.</translation>
         <translation>Show more runs</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+92"/>
         <source>Native host unavailable. Open this application through its authenticated host session.</source>
         <translation>Native host unavailable. Open this application through its authenticated host session.</translation>
     </message>
@@ -6865,7 +6867,7 @@ Upstream: %3
 <context>
     <name>LauncherLock</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+359"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
         <location line="+3"/>
         <source>Dockpipe is locked</source>
         <translation>Dockpipe is locked</translation>
@@ -6881,12 +6883,17 @@ Upstream: %3
         <translation>Quit Dockpipe</translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+55"/>
         <source>Dockpipe is locked. Remote sign-out could not be confirmed.</source>
         <translation>Dockpipe is locked. Remote sign-out could not be confirmed.</translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+24"/>
+        <source>Unlock Dockpipe to review open work before quitting.</source>
+        <translation>Unlock Dockpipe to review open work before quitting.</translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Unlock was not completed. Try authenticating with your operating system again.</source>
         <translation>Unlock was not completed. Try authenticating with your operating system again.</translation>
     </message>
@@ -6907,7 +6914,7 @@ Upstream: %3
 <context>
     <name>LauncherRestart</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="+207"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="+227"/>
         <source>Could not restart Dockpipe</source>
         <translation>Could not restart Dockpipe</translation>
     </message>
@@ -6977,7 +6984,7 @@ Upstream: %3
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+77"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+80"/>
         <source>Dockpipe — %1</source>
         <translation>Dockpipe — %1</translation>
     </message>
@@ -6985,7 +6992,7 @@ Upstream: %3
         <location line="+1"/>
         <location line="+277"/>
         <location line="+336"/>
-        <location line="+786"/>
+        <location line="+825"/>
         <location line="+51"/>
         <location line="+140"/>
         <location line="+6"/>
@@ -6993,24 +7000,24 @@ Upstream: %3
         <location line="+24"/>
         <location line="+297"/>
         <location line="+47"/>
-        <location line="+168"/>
-        <location line="+118"/>
+        <location line="+183"/>
+        <location line="+135"/>
         <source>Dockpipe</source>
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-2197"/>
+        <location line="-2268"/>
         <source>Review pairing request</source>
         <translation>Review pairing request</translation>
     </message>
     <message>
         <location line="+110"/>
-        <location line="+563"/>
+        <location line="+558"/>
         <source>System</source>
         <translation>System</translation>
     </message>
     <message>
-        <location line="-504"/>
+        <location line="-499"/>
         <source>Unlock remote access to continue.</source>
         <translation>Unlock remote access to continue.</translation>
     </message>
@@ -7027,19 +7034,19 @@ Upstream: %3
     <message>
         <location line="+4"/>
         <location line="+32"/>
-        <location line="+454"/>
+        <location line="+449"/>
         <source>Packages</source>
         <translation>Packages</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-480"/>
         <location line="+32"/>
-        <location line="+450"/>
+        <location line="+445"/>
         <source>Settings</source>
         <translation>Settings</translation>
     </message>
     <message>
-        <location line="-473"/>
+        <location line="-468"/>
         <source>Navigate…</source>
         <translation>Navigate…</translation>
     </message>
@@ -7069,7 +7076,7 @@ Upstream: %3
         <translation>Open folder…</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+347"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+360"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+208"/>
         <source>This computer</source>
         <translation>This computer</translation>
@@ -7081,12 +7088,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+23"/>
-        <location line="+1686"/>
+        <location line="+1757"/>
         <source>%1 logs</source>
         <translation>%1 logs</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1747"/>
         <source>Remote workflow</source>
         <translation>Remote workflow</translation>
     </message>
@@ -7106,7 +7113,7 @@ Upstream: %3
         <translation>Remote access</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+16"/>
         <source>File</source>
         <translation>File</translation>
     </message>
@@ -7127,12 +7134,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+3"/>
-        <location line="+905"/>
+        <location line="+949"/>
         <source>Quit</source>
         <translation>Quit</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-947"/>
         <source>View</source>
         <translation>View</translation>
     </message>
@@ -7270,7 +7277,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>&lt;h3&gt;Dockpipe&lt;/h3&gt;&lt;p&gt;Version: %1&lt;/p&gt;&lt;p&gt;Dockpipe is the desktop shell and local-first workspace surface for Dockpipe workflows.&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://dockpipe.com&quot;&gt;dockpipe.com&lt;/a&gt;&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+115"/>
         <source>Restart Dockpipe</source>
         <translation>Restart Dockpipe</translation>
     </message>
@@ -7290,7 +7297,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>Later</translation>
     </message>
     <message>
-        <location line="+224"/>
+        <location line="+246"/>
         <source>Workflow studio</source>
         <translation>Workflow studio</translation>
     </message>
@@ -7321,19 +7328,19 @@ If a workflow needs external tools, you install them yourself from official sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+665"/>
+        <location line="+676"/>
         <location filename="../src/shell/presentation/MainWindowSurfaces.cpp" line="+151"/>
         <source>Workflow unavailable</source>
         <translation>Workflow unavailable</translation>
     </message>
     <message>
-        <location line="-637"/>
-        <location line="+687"/>
+        <location line="-648"/>
+        <location line="+702"/>
         <source>Could not start dockpipe (see stderr).</source>
         <translation>Could not start dockpipe (see stderr).</translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-612"/>
         <source>VS Code workflow</source>
         <translation>VS Code workflow</translation>
     </message>
@@ -7428,19 +7435,26 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>Unsupported prompt type from Dockpipe: %1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+104"/>
+        <location line="+16"/>
+        <location line="+86"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+369"/>
         <source>Run target unavailable</source>
         <translation>Run target unavailable</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-101"/>
+        <source>The selected machine is no longer available in this blue/green target. Refresh machines and try again.</source>
+        <translation>The selected machine is no longer available in this blue/green target. Refresh machines and try again.</translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+147"/>
         <source>Choose another computer or reconnect this machine before running.</source>
         <translation>Choose another computer or reconnect this machine before running.</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Clone for remote execution</source>
         <translation>Clone for remote execution</translation>
     </message>
@@ -7475,7 +7489,12 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>Notification limit reached. Follow this run in Logs &amp; remote jobs.</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+51"/>
+        <source>The machine used for this run is no longer available in its blue/green target.</source>
+        <translation>The machine used for this run is no longer available in its blue/green target.</translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Finding running workflows in this repository…</source>
         <translation>Finding running workflows in this repository…</translation>
     </message>
@@ -7568,7 +7587,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>Dashboard</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+119"/>
         <source>This app is no longer in the project catalog. Refresh Apps and try again.</source>
         <translation>This app is no longer in the project catalog. Refresh Apps and try again.</translation>
     </message>
@@ -7832,7 +7851,7 @@ Select a card to edit its properties</translation>
         <translation>This run target is unavailable. Choose another computer or reconnect it in Environments.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1425"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1457"/>
         <source>Wait for the Git action to finish, or cancel it in Git before quitting.</source>
         <translation>Wait for the Git action to finish, or cancel it in Git before quitting.</translation>
     </message>
@@ -7897,7 +7916,7 @@ Select a card to edit its properties</translation>
         <translation>Cloned workflow to %1</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-281"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-292"/>
         <source>Could not load blue/green targets from the broker.</source>
         <translation>Could not load blue/green targets from the broker.</translation>
     </message>
@@ -7912,7 +7931,7 @@ Select a card to edit its properties</translation>
         <translation>Blue/green targets</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>New target</source>
         <translation>New target</translation>
     </message>
@@ -7947,7 +7966,7 @@ Select a card to edit its properties</translation>
         <translation>Use in Run on</translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>No machines online.</source>
         <translation>No machines online.</translation>
     </message>
@@ -8017,7 +8036,7 @@ Select a card to edit its properties</translation>
         <translation>Container terminal · %1 · %2</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-210"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-254"/>
         <source>Remote Desktop</source>
         <translation>Remote Desktop</translation>
     </message>
@@ -8033,7 +8052,7 @@ Select a card to edit its properties</translation>
         <translation>Use the shared machine or choose a worker for this workflow.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-539"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-534"/>
         <source>Opening Browser…</source>
         <translation>Opening Browser…</translation>
     </message>
@@ -8046,20 +8065,20 @@ Select a card to edit its properties</translation>
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>Could not start the trusted terminal core client.</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>Terminal session cleanup could not be verified.</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -8067,8 +8086,8 @@ Select a card to edit its properties</translation>
         <translation>The terminal core connection was lost. Pending input was not replayed.</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -8409,7 +8428,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
 <context>
     <name>PackageDisplayWidget</name>
     <message>
-        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+119"/>
+        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+125"/>
         <source>Display options exceed 16 KiB, depth 8, 128 values, key 64 or string 4096 limits.</source>
         <translation>Display options exceed 16 KiB, depth 8, 128 values, key 64 or string 4096 limits.</translation>
     </message>
@@ -10257,7 +10276,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Automatic terminal setup received an invalid host environment.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-817"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-829"/>
         <source>Running</source>
         <translation>Running</translation>
     </message>
@@ -10292,7 +10311,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Select an absolute local project folder.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+46"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
         <source>GitHub pull request</source>
         <translation>GitHub pull request</translation>
     </message>
@@ -10322,7 +10341,17 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Open GitHub to enter the code</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+25"/>
+        <source>Open external link</source>
+        <translation>Open external link</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open %1 in your default browser?</source>
+        <translation>Open %1 in your default browser?</translation>
+    </message>
+    <message>
+        <location line="+37"/>
         <source>This workspace has no recognized GitHub remote.</source>
         <translation>This workspace has no recognized GitHub remote.</translation>
     </message>
@@ -10390,7 +10419,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
 <context>
     <name>Qualification</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="-132"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="-148"/>
         <source>Dockpipe test — %1</source>
         <translation>Dockpipe test — %1</translation>
     </message>
@@ -10643,12 +10672,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
     </message>
     <message>
         <location line="+4"/>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Automatic</source>
         <translation>Automatic</translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="-12"/>
         <source>Hardware only</source>
         <translation>Hardware only</translation>
     </message>
@@ -10663,7 +10692,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Video decoding</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Codec</source>
         <translation>Codec</translation>
     </message>
@@ -10693,17 +10722,27 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Desktop, quality and frame rate apply on the next connection. Resolution is a maximum; bitrate is a target.</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+39"/>
+        <source>Install</source>
+        <translation>Install</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Install %1</source>
         <translation>Install %1</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-3"/>
         <source>Optional codec</source>
         <translation>Optional codec</translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Show codec tips</source>
+        <translation>Show codec tips</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Show tips for %1</source>
         <translation>Show tips for %1</translation>
     </message>
@@ -10733,7 +10772,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>The selected computer&apos;s video does not include a cursor.</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-220"/>
         <source>Current desktop</source>
         <translation>Current desktop</translation>
     </message>
@@ -10748,7 +10787,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Desktop</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+81"/>
         <source>Virtual desktop uses the selected resolution. Changes apply on the next connection.</source>
         <translation>Virtual desktop uses the selected resolution. Changes apply on the next connection.</translation>
     </message>
@@ -10792,13 +10831,13 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
     <name>RemoteDesktopWidget</name>
     <message>
         <location filename="../src/remote/presentation/RemoteDesktopWidget.cpp" line="+190"/>
-        <location line="+355"/>
-        <location line="+446"/>
+        <location line="+359"/>
+        <location line="+444"/>
         <source>Remote Desktop</source>
         <translation>Remote Desktop</translation>
     </message>
     <message>
-        <location line="-786"/>
+        <location line="-788"/>
         <source>View or control an existing desktop through its authorized native provider.</source>
         <translation>View or control an existing desktop through its authorized native provider.</translation>
     </message>
@@ -10829,12 +10868,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
     </message>
     <message>
         <location line="+2"/>
-        <location line="+646"/>
+        <location line="+650"/>
         <source>Disconnect</source>
         <translation>Disconnect</translation>
     </message>
     <message>
-        <location line="-644"/>
+        <location line="-648"/>
         <source>Refresh</source>
         <translation>Refresh</translation>
     </message>
@@ -10891,7 +10930,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Optional codecs and licenses…</translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+7"/>
+        <source>Codec settings are unavailable</source>
+        <translation>Codec settings are unavailable</translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Some settings will apply on the next connection.</source>
         <translation>Some settings will apply on the next connection.</translation>
     </message>
@@ -10976,7 +11020,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Desktop discovery failed. Check remote access and refresh.</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+39"/>
         <source>The operator CLI does not provide a valid remote state directory. Update the CLI and refresh.</source>
         <translation>The operator CLI does not provide a valid remote state directory. Update the CLI and refresh.</translation>
     </message>
@@ -11022,12 +11066,12 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Opening the selected desktop…</translation>
     </message>
     <message>
-        <location line="-704"/>
+        <location line="-706"/>
         <source>Disconnected locally. The native provider reports any unconfirmed remote cleanup.</source>
         <translation>Disconnected locally. The native provider reports any unconfirmed remote cleanup.</translation>
     </message>
     <message>
-        <location line="+723"/>
+        <location line="+725"/>
         <source>Closing the selected desktop…</source>
         <translation>Closing the selected desktop…</translation>
     </message>
@@ -11366,12 +11410,17 @@ Operation: %6</translation>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+169"/>
+        <location line="+172"/>
         <source>Lock Dockpipe after 15 minutes of inactivity</source>
         <translation>Lock Dockpipe after 15 minutes of inactivity</translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
+        <source>Lock and unlock Dockpipe once to verify operating-system authentication for this session.</source>
+        <translation>Lock and unlock Dockpipe once to verify operating-system authentication for this session.</translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Also lock remote access for the CLI</source>
         <translation>Also lock remote access for the CLI</translation>
     </message>
@@ -11890,12 +11939,12 @@ of inactivity</translation>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1939"/>
+        <location line="+1940"/>
         <source>Select a machine to view its settings.</source>
         <translation>Select a machine to view its settings.</translation>
     </message>
     <message>
-        <location line="-1935"/>
+        <location line="-1936"/>
         <source>Configure this computer…</source>
         <translation>Configure this computer…</translation>
     </message>
@@ -12017,12 +12066,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1072"/>
+        <location line="+1073"/>
         <source>Review request</source>
         <translation>Review request</translation>
     </message>
     <message>
-        <location line="-1068"/>
+        <location line="-1069"/>
         <source>Check again</source>
         <translation>Check again</translation>
     </message>
@@ -12059,12 +12108,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     <message>
         <location line="+5"/>
         <location line="+787"/>
-        <location line="+420"/>
+        <location line="+421"/>
         <source>Approve with security key</source>
         <translation>Approve with security key</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1207"/>
         <source>Deny request</source>
         <translation>Deny request</translation>
     </message>
@@ -12079,12 +12128,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Back to connection instructions</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Finish on the other computer. Dockpipe starts its worker after approval so it can receive workflows.</source>
-        <translation>Finish on the other computer. Dockpipe starts its worker after approval so it can receive workflows.</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+13"/>
         <location line="+137"/>
         <source>Done</source>
         <translation>Done</translation>
@@ -12151,12 +12195,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>Request pairing</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in.</source>
-        <translation>Connected to the network. Open Settings → Security to set up scoped access and sign in.</translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+19"/>
         <source>Waiting for approval. Compare the code below on the managing computer.</source>
         <translation>Waiting for approval. Compare the code below on the managing computer.</translation>
     </message>
@@ -12238,12 +12277,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1068"/>
+        <location line="+1069"/>
         <source>Install provider…</source>
         <translation>Install provider…</translation>
     </message>
     <message>
-        <location line="-1056"/>
+        <location line="-1057"/>
         <source>Check connection</source>
         <translation>Check connection</translation>
     </message>
@@ -12418,7 +12457,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation> and </translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Couldn&apos;t check requests. Use Check for requests to retry.</source>
         <translation>Couldn&apos;t check requests. Use Check for requests to retry.</translation>
     </message>
@@ -12627,7 +12666,7 @@ This machine is no longer in the available inventory.</source>
 This machine is no longer in the available inventory.</translation>
     </message>
     <message>
-        <location line="-1645"/>
+        <location line="-1646"/>
         <source>Enter a valid remote address starting with https://.</source>
         <translation>Enter a valid remote address starting with https://.</translation>
     </message>
@@ -12659,7 +12698,17 @@ This machine is no longer in the available inventory.</translation>
         <translation>No accessible security key was detected. Plug in your registered key and try again. If it is already connected, check your device permissions.</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+33"/>
+        <source>Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.</source>
+        <translation>Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.</translation>
+    </message>
+    <message>
+        <location line="+81"/>
+        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</source>
+        <translation>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Already paired? Manage access</source>
         <translation>Already paired? Manage access</translation>
     </message>
@@ -12895,7 +12944,7 @@ This machine is no longer in the available inventory.</translation>
         <translation>Broker enrollment is active.</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+167"/>
         <source>This request is no longer pending.</source>
         <translation>This request is no longer pending.</translation>
     </message>
@@ -13220,7 +13269,7 @@ Configured address: %2</source>
 Configured address: %2</translation>
     </message>
     <message>
-        <location line="-1384"/>
+        <location line="-1385"/>
         <source>Advanced</source>
         <translation>Advanced</translation>
     </message>
@@ -13259,7 +13308,7 @@ Configured address: %2</translation>
         <translation>Close details</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+159"/>
         <source> Graph limited to 1,024 objects and 4,096 links; the full inventory remains in Details &amp; actions.</source>
         <translation> Graph limited to 1,024 objects and 4,096 links; the full inventory remains in Details &amp; actions.</translation>
     </message>
@@ -16052,7 +16101,7 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
 <context>
     <name>WorkspaceGraphWidget</name>
     <message>
-        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+130"/>
+        <location filename="../src/workspace-graph/presentation/WorkspaceGraphWidget.cpp" line="+141"/>
         <source>Editor</source>
         <translation>Editor</translation>
     </message>
@@ -16132,7 +16181,7 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
         <translation>Refresh view</translation>
     </message>
     <message>
-        <location line="+25"/>
+        <location line="+26"/>
         <location line="+266"/>
         <source>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</source>
         <translation>Drag nodes to arrange · Middle/Shift-drag to orbit · Drag background to pan · Scroll to zoom</translation>

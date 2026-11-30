@@ -18,6 +18,7 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSet>
+#include <QSignalBlocker>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTreeWidget>
@@ -138,6 +139,7 @@ public:
             account->setVisible(!m_user.isEmpty());
             account->setText(label("Required network account: %1").arg(m_user.value("subject").toString()));
         };
+        m_accountClientKey = m_clientKey->text();
         updateAccount();
         connect(registered, &QComboBox::activated, this, [this, registered, updateAccount](int index) {
             if (index == 0)
@@ -145,8 +147,10 @@ public:
             const auto existing = QJsonObject::fromVariantMap(registered->currentData().toMap());
             const auto source = existing.value("source").toObject();
             const auto key = existing.value("client_key").toString();
-            if (m_clientKey->text() != key)
+            if (m_accountClientKey != key) {
                 m_user = existing.value("user").toObject();
+                m_accountClientKey = key;
+            }
             m_source->setText(source.value("node").toString());
             m_sourceFingerprint->setText(source.value("fingerprint").toString());
             m_clientKey->setText(key);
@@ -206,11 +210,15 @@ public:
                         return qMakePair(m_destination->text().trimmed(), m_destinationFingerprint->text().trimmed());
                     }, group);
                     scopeForm->addRow(controls.picker);
+                    for (auto *destinationField : {m_destination, m_destinationFingerprint}) {
+                        connect(destinationField, &QLineEdit::textChanged, controls.picker,
+                                &AccessScopePicker::refreshDestination);
+                    }
                     continue;
                 }
-                auto *text = field(scopeForm, label(scope.caption), scopeText(saved.value(key).value(scopeKey).toArray()), scope.key);
+                auto *text = field(scopeForm, label(scope.caption),
+                                   scopeText(saved.value(key).value(scopeKey).toArray()), scope.key, 32 * 264);
                 text->setPlaceholderText(label("Separate values with commas"));
-                text->setMaxLength(32 * 264);
                 controls.scopes.append({scopeKey, text});
             }
             if (controls.picker && !controls.scopes.isEmpty()) {
@@ -277,11 +285,13 @@ private:
         QVector<QPair<QString, QLineEdit *>> scopes;
     };
 
-    static QLineEdit *field(QFormLayout *form, const QString &caption, const QString &value, const char *name)
+    static QLineEdit *field(QFormLayout *form, const QString &caption, const QString &value,
+                            const char *name, int maximumLength = 1024)
     {
-        auto *text = new QLineEdit(value);
+        auto *text = new QLineEdit;
         text->setObjectName(QString::fromLatin1(name));
-        text->setMaxLength(1024);
+        text->setMaxLength(maximumLength);
+        text->setText(value);
         form->addRow(caption, text);
         return text;
     }
@@ -379,6 +389,18 @@ private:
         for (const auto &grant : grants)
             ordered.append(grant);
 
+        const auto clientKey = m_clientKey->text().trimmed();
+        if (!m_user.isEmpty() && m_accountClientKey != clientKey) {
+            QMessageBox confirm(QMessageBox::Question, label("Keep the required network account?"),
+                label("This rule uses a different registration. Keep the account requirement for %1?")
+                    .arg(m_user.value("subject").toString()),
+                QMessageBox::Yes | QMessageBox::Cancel, this);
+            confirm.setTextFormat(Qt::PlainText);
+            confirm.setDefaultButton(QMessageBox::Cancel);
+            if (confirm.exec() != QMessageBox::Yes)
+                return;
+        }
+
         m_rule = {{"source", QJsonObject{{"node", source}, {"fingerprint", m_sourceFingerprint->text().trimmed()}}},
                   {"destination", QJsonObject{{"node", destination}, {"fingerprint", m_destinationFingerprint->text().trimmed()}}},
                   {"client_key", m_clientKey->text().trimmed()}, {"client_token_hash", m_tokenHash->text().trimmed()}, {"grants", ordered}};
@@ -397,6 +419,7 @@ private:
     QVector<FeatureControls> m_features;
     QJsonArray m_originalGrants;
     QJsonObject m_user;
+    QString m_accountClientKey;
     QJsonObject m_rule;
 };
 
@@ -690,6 +713,18 @@ void AccessMatrixDialog::editGroup(int row)
         item->setToolTip(0, identity.value("fingerprint").toString());
         item->setCheckState(0, previousMembers.contains(identity) ? Qt::Checked : Qt::Unchecked);
     }
+
+    connect(members, &QTreeWidget::itemChanged, &dialog, [members](QTreeWidgetItem *checked, int column) {
+        if (column != 0 || checked->checkState(0) != Qt::Checked)
+            return;
+
+        const QSignalBlocker blocker(members);
+        for (int row = 0; row < members->topLevelItemCount(); ++row) {
+            auto *other = members->topLevelItem(row);
+            if (other != checked && other->text(0) == checked->text(0))
+                other->setCheckState(0, Qt::Unchecked);
+        }
+    });
 
     auto *error = new QLabel(&dialog);
     error->setWordWrap(true);

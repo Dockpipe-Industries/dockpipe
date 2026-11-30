@@ -177,7 +177,7 @@ void RemoteBrowserWidget::updateMachineMenu()
     }
     m_machine->setCatalog(choices);
     m_machine->setAccessUnlocked(m_unlocked);
-    m_machine->setCurrent(displayTarget, {}, m_group);
+    m_machine->setCurrent(displayTarget, m_root, m_group);
 }
 
 void RemoteBrowserWidget::setMachineContext(const QJsonObject &target, const QString &root)

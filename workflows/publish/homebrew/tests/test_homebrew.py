@@ -46,7 +46,7 @@ class HomebrewTests(unittest.TestCase):
             self.assertIn(f"dockpipe-desktop_0.6.0_darwin_{arch}.zip", rendered)
         self.assertIn('depends_on formula: "dockpipe-industries/dockpipe/dockpipe-staging"', rendered)
         self.assertIn('app "DockPipe.app"', rendered)
-        self.assertIn("depends_on macos: :ventura", rendered)
+        self.assertIn('depends_on macos: ">= :ventura"', rendered)
         self.checksums.pop("dockpipe-desktop_0.6.0_darwin_arm64.zip")
         with self.assertRaises(ValueError):
             formula.render_cask(self.candidate, self.checksums)

@@ -80,7 +80,11 @@ func TestHardwarePairingCommitsReviewedPhoneAccess(t *testing.T) {
 		bundles[index] = Hash(fmt.Sprint(index))
 	}
 	bulk := begin
-	bulk.Grants = []contract.PairingGrant{{Destination: destination, Grants: []contract.AccessGrant{{Feature: "workflows.run", Bundles: bundles}}}}
+	bulk.Grants = []contract.PairingGrant{
+		{Destination: destination, Grants: []contract.AccessGrant{{Feature: "workflows.run", Bundles: bundles}}},
+		{Destination: contract.ConnectionMember{Node: "other-desktop", Fingerprint: remoteidentity.Fingerprint(other.PublicKey)},
+			Grants: []contract.AccessGrant{{Feature: "monitoring.system"}}},
+	}
 	var bulkChallenge contract.PairingChallenge
 	if err := owner.Call(ctx, "/v1/approve-begin", bulk, &bulkChallenge); err != nil {
 		t.Fatal(err)
@@ -157,6 +161,42 @@ func TestHardwarePairingCommitsReviewedPhoneAccess(t *testing.T) {
 	}
 	if nodes[0].Access.DesktopView || nodes[0].Access.Browser || nodes[0].Access.MonitoringContainers {
 		t.Fatal("the phone received a feature the owner did not select")
+	}
+
+	if err := owner.Call(ctx, "/v1/revoke", map[string]string{"id": request.Node}, nil); err != nil {
+		t.Fatal(err)
+	}
+	newToken, err := Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	workerOnly := contract.PairingRequest{Node: request.Node, Token: newToken}
+	if err := SignPairingRequest(&workerOnly, phone); err != nil {
+		t.Fatal(err)
+	}
+	if err := public.Call(ctx, "/v1/pairing-request", workerOnly, &status); err != nil {
+		t.Fatal(err)
+	}
+	begin = contract.PairingChallengeRequest{Code: status.Code, Nonce: nonce}
+	if err := owner.Call(ctx, "/v1/approve-begin", begin, &challenge); err != nil {
+		t.Fatal(err)
+	}
+	approval = contract.PairingApproval{Code: status.Code, ChallengeID: challenge.ID, Response: fixture.Assertion(challenge.Options)}
+	if err := owner.Call(ctx, "/v1/approve", approval, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	_, retained := broker.scopedClient(clientToken)
+	reenrolled := broker.state.Nodes[request.Node]
+	broker.mutex.Unlock()
+	if retained || reenrolled.Revoked || reenrolled.TokenHash != Hash(newToken) {
+		t.Fatal("new worker enrollment retained the previous scoped grant")
+	}
+
+	scoped.Token = clientToken
+	if err := scoped.Call(ctx, ScopedSignInPath, struct{}{}, nil); err == nil {
+		t.Fatalf("the worker-only reapproval restored the previous scoped token: %v", err)
 	}
 }
 

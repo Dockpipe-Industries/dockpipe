@@ -50,6 +50,7 @@ public:
     void setCompactDetails(bool compact, int minimumHeight = 180);
     void setResponsiveControls(bool responsive);
     bool focusResource(const QString &id);
+    void focusAccessGroup(const QString &name);
     void setFilter(const QString &filter);
     void addKindFilter(const QString &kind, const QString &label);
     void addInactiveFilter(const QString &label = QString());

@@ -67,6 +67,7 @@ function safeComment(html, fallback, location) {
   const template = element("template");
   template.innerHTML = html;
   const fragment = document.createDocumentFragment();
+  const pendingImages = [];
 
   function appendChildren(source, target) {
     for (const child of source.childNodes) {
@@ -99,15 +100,15 @@ function safeComment(html, fallback, location) {
         }
         output.referrerPolicy = "no-referrer";
         output.loading = "lazy";
-        output.src = sourceUrl;
+        pendingImages.push(() => { output.src = sourceUrl; });
       }
       if (child.tagName === "SOURCE") {
         if (target.localName !== "picture") continue;
         const sourceUrl = imageUrl(child.getAttribute("srcset"), location);
         const media = child.getAttribute("media");
         if (!sourceUrl || !["(prefers-color-scheme: dark)", "(prefers-color-scheme: light)"].includes(media)) continue;
-        output.srcset = sourceUrl;
         output.media = media;
+        pendingImages.push(() => { output.srcset = sourceUrl; });
       }
       appendChildren(child, output);
       if (child.tagName === "TABLE") {
@@ -121,6 +122,15 @@ function safeComment(html, fallback, location) {
   }
 
   appendChildren(template.content, fragment);
+  if (pendingImages.length) {
+    const loadImages = element("button", "Load embedded images");
+    loadImages.type = "button";
+    loadImages.addEventListener("click", () => {
+      for (const load of pendingImages) load();
+      loadImages.remove();
+    }, { once: true });
+    fragment.prepend(loadImages);
+  }
   return fragment;
 }
 
@@ -396,7 +406,7 @@ function showReview(review, files, comments, threads, providerName) {
 window.showDockpipeReview = base64 => {
   const wire = new TextDecoder().decode(Uint8Array.from(atob(base64), char => char.charCodeAt(0)));
   const model = JSON.parse(wire);
-  const providerName = Object.hasOwn(providerNames, model.provider) ? providerNames[model.provider] : "the provider";
+  const providerName = Object.prototype.hasOwnProperty.call(providerNames, model.provider) ? providerNames[model.provider] : "the provider";
   showReview(model.pull_request, model.files || [], model.comments || [], model.inline || [], providerName);
   byId("load-status").textContent = model.more ? `Showing part of the review. Open it on ${providerName} for the full changes and activity.` : "";
   return true;

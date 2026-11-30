@@ -60,7 +60,7 @@ signals:
     void projectChangeRequested();
     void workflowRunRequested(const QString &repository, const QString &path);
     void workflowRunOnMachineRequested(const QString &repository, const QString &path,
-                                       const QJsonObject &target, const QString &rootId);
+                                       const QJsonObject &target, const QString &rootId, const QString &group);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
@@ -76,6 +76,7 @@ private:
     void scheduleSave();
     void refreshDock();
     void updateCompactDashboard();
+    void updateProjectCaption();
     void showCompactPanel(const QString &id);
     void chooseApp();
     void updateClock();

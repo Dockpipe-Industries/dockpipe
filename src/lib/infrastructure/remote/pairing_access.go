@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -66,8 +67,25 @@ func (b *Broker) pairingPolicyDigest() string {
 }
 
 func (b *Broker) pairingAccessPolicy(pairing PairingSession, grants []contract.PairingGrant) (*contract.AccessPolicy, error) {
+	previous := b.state.AccessPolicy
+	policy := contract.AccessPolicy{Name: "network"}
+	if previous != nil {
+		policy = *previous
+		policy.Rules = slices.Clone(policy.Rules)
+		if !pairing.ExistingEnrollment {
+			// Re-enrollment cannot revive rules reviewed for an older enrollment,
+			// even when the device presents the same machine key.
+			policy.Rules = slices.DeleteFunc(policy.Rules, func(rule contract.AccessRule) bool {
+				return rule.Source.Node == pairing.Node || rule.Destination.Node == pairing.Node
+			})
+		}
+	}
+
 	if pairing.Client == nil && len(grants) == 0 {
-		return b.state.AccessPolicy, nil
+		if previous == nil || len(policy.Rules) == len(previous.Rules) {
+			return previous, nil
+		}
+		return &policy, nil
 	}
 	if pairing.Client == nil || len(grants) == 0 || len(grants) > 64 {
 		return nil, errors.New("choose access for a verified scoped client")
@@ -83,11 +101,6 @@ func (b *Broker) pairingAccessPolicy(pairing PairingSession, grants []contract.P
 		}
 	}
 
-	policy := contract.AccessPolicy{Name: "network"}
-	if b.state.AccessPolicy != nil {
-		policy = *b.state.AccessPolicy
-		policy.Rules = append([]contract.AccessRule(nil), policy.Rules...)
-	}
 	source := contract.ConnectionMember{Node: pairing.Node, Fingerprint: remoteidentity.Fingerprint(pairing.MachineKey)}
 	for _, choice := range grants {
 		if !b.accessEnrollment(choice.Destination) {
