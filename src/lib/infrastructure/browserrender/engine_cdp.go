@@ -155,7 +155,7 @@ func (client *engineCDP) request(ctx context.Context, sessionID, method string, 
 			}
 			return nil
 		case <-client.done:
-			return errors.New("Chromium control pipe closed")
+			return errors.New("the Chromium control pipe closed")
 		case <-ctx.Done():
 			return ctx.Err()
 		}
