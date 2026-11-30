@@ -341,6 +341,7 @@ private slots:
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(completions, QList<bool>({false}));
         QVERIFY(!session.send("after-close"));
+        QVERIFY(session.cleanupVerified());
     }
 
     void completionMayDeleteOwner()
