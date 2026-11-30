@@ -2,6 +2,7 @@ package remote
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -44,8 +45,8 @@ func (broker *Broker) serveOperator(w http.ResponseWriter, request *http.Request
 		payload = []byte("remote operation rejected\n")
 		if operationError == errAccessDenied {
 			payload = []byte(errAccessDenied.Error())
-		} else if terminalEpochRejected(request.URL.Path, operationError) {
-			payload = []byte(ErrTerminalEpochChanged.Error())
+		} else if rejection := terminalEpochRejection(request.URL.Path); rejection != nil && errors.Is(operationError, rejection) {
+			payload = []byte(rejection.Error())
 		}
 		if reason := groupRejection(operationError.Error()); reason != nil {
 			payload = []byte(reason.Error())
