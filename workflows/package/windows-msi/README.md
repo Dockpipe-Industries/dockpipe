@@ -38,7 +38,8 @@ service executable under `Program Files\Dockpipe Worker`. This package has
 its own upgrade family. The desktop install and `PATH` are independent.
 
 Run `assets/scripts/smoke-test.ps1 -MsiPath <path> -ExpectBootWorker` on a clean,
-elevated Windows test lane to verify installation and removal. The MSI also
+elevated Windows test lane to verify installation, removal, and that the
+installed CLI advertises `remote worker-service --state`. The MSI also
 installs `Register-BootWorker.ps1`. After pairing the standard worker account,
 ensure the account has the Windows **Log on as a service** right and wait for
 its current workflows to finish. Run this script from elevated 64-bit Windows
