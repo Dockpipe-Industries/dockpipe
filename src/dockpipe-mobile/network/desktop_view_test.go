@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -14,7 +15,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -439,7 +439,7 @@ func mobileDesktopFixture(t *testing.T, ctx context.Context, allowControl bool) 
 	}}}
 
 	root := filepath.Join(t.TempDir(), "broker")
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := remote.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
 	state := remote.BrokerState{
@@ -709,5 +709,67 @@ func TestMobileDesktopRejectsDifferentWorkerCertificate(t *testing.T) {
 	config, err = desktopClientTLS(viewer, remote.Hash("different worker"))
 	if err != nil || config.VerifyConnection(state) == nil {
 		t.Fatal("verification accepted a worker with a different fingerprint")
+	}
+}
+
+func TestDesktopEnvelopeMaximumPayload(t *testing.T) {
+	payload := make([]byte, desktopMaximumMedia+1)
+	var wire bytes.Buffer
+	if err := writeDesktopEnvelope(&wire, 1, desktopVideo, payload); err == nil || wire.Len() != 0 {
+		t.Fatal("oversized desktop record reached the writer")
+	}
+
+	payload = payload[:desktopMaximumMedia]
+	if err := writeDesktopEnvelope(&wire, 1, desktopVideo, payload); err != nil {
+		t.Fatal(err)
+	}
+	kind, decoded, err := readDesktopEnvelope(&wire, 1, desktopMaximumMedia)
+	if err != nil || kind != desktopVideo || !bytes.Equal(payload, decoded) {
+		t.Fatalf("maximum desktop record did not round trip: kind %d, size %d, error %v", kind, len(decoded), err)
+	}
+}
+
+func TestPinnedServerTrustValidatesCertificateUsageAndHostname(t *testing.T) {
+	identity, _, err := newDesktopIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate, err := x509.ParseCertificate(identity.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate.DNSNames = []string{"worker.example"}
+
+	for _, tc := range []struct {
+		name        string
+		usage       x509.ExtKeyUsage
+		hostname    string
+		wantSuccess bool
+	}{
+		{"server identity", x509.ExtKeyUsageServerAuth, "worker.example", true},
+		{"client-only identity", x509.ExtKeyUsageClientAuth, "worker.example", false},
+		{"different host", x509.ExtKeyUsageServerAuth, "other.example", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			certificate.ExtKeyUsage = []x509.ExtKeyUsage{tc.usage}
+			der, err := x509.CreateCertificate(rand.Reader, certificate, certificate, certificate.PublicKey, identity.PrivateKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			leaf, err := x509.ParseCertificate(der)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			digest := sha256.Sum256(der)
+			config, err := pinnedServerTrust(hex.EncodeToString(digest[:]), tc.hostname, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = config.VerifyConnection(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}})
+			if (err == nil) != tc.wantSuccess {
+				t.Fatalf("pinned certificate verification: %v", err)
+			}
+		})
 	}
 }

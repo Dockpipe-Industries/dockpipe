@@ -41,7 +41,10 @@ func newPreviewBrowser() (*previewBrowser, error) {
 	})
 	mux.HandleFunc("GET /interactive", func(writer http.ResponseWriter, request *http.Request) {
 		writer.Header().Set("Content-Type", "text/html; charset=utf-8")
-		http.SetCookie(writer, &http.Cookie{Name: "preview", Value: "ready", Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		http.SetCookie(writer, &http.Cookie{
+			Name: "preview", Value: "ready", Path: "/",
+			Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode,
+		})
 		_, _ = writer.Write([]byte(`<!doctype html><html lang="en"><meta name="viewport" content="width=device-width">
 <title>Dockpipe Browser interaction</title><h1>Dockpipe Browser interaction</h1>
 <form action="/interactive" method="post"><label>Verification <input name="verification" required></label>

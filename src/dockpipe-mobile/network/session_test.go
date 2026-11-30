@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"reflect"
 	"sync/atomic"
@@ -47,7 +46,7 @@ func TestSignedSessionListsOnlyGrantedEnvironments(t *testing.T) {
 	}
 
 	root := filepath.Join(t.TempDir(), "broker")
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := remote.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
 	state := remote.BrokerState{

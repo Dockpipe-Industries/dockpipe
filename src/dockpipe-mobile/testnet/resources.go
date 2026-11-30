@@ -30,7 +30,7 @@ type previewResources struct {
 func createPreviewResources(scratch string) (*previewResources, error) {
 	state := filepath.Join(scratch, "worker")
 	workspace := filepath.Join(scratch, "workspace")
-	if err := os.Mkdir(state, 0700); err != nil {
+	if err := remote.PrivateDirectory(state); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Join(workspace, "docs"), 0700); err != nil {

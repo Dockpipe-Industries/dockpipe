@@ -14,6 +14,7 @@ import (
 
 	"dockpipe/src/dockpipe-mobile/network"
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
 )
 
 func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
@@ -28,7 +29,7 @@ func TestPreviewResourcesUseTheScopedBroker(t *testing.T) {
 	defer cancel()
 
 	scratch := filepath.Join(t.TempDir(), "state")
-	if err := os.Mkdir(scratch, 0700); err != nil {
+	if err := remote.PrivateDirectory(scratch); err != nil {
 		t.Fatal(err)
 	}
 	worker, err := createPreviewResources(scratch)

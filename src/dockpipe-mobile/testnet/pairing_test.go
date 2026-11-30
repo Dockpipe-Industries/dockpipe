@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"dockpipe/src/dockpipe-mobile/network"
+	"dockpipe/src/lib/infrastructure/remote"
 )
 
 func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
@@ -28,7 +29,7 @@ func TestPairingQRChecksTheBrokerAndCanBeRedeemedOnce(t *testing.T) {
 	defer server.Close()
 
 	scratch := filepath.Join(t.TempDir(), "network")
-	if err := os.Mkdir(scratch, 0700); err != nil {
+	if err := remote.PrivateDirectory(scratch); err != nil {
 		t.Fatal(err)
 	}
 

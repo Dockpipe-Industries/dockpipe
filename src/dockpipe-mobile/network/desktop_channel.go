@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
@@ -72,32 +71,22 @@ func newDesktopIdentity() (tls.Certificate, string, error) {
 }
 
 func desktopClientTLS(identity tls.Certificate, peerPin string) (*tls.Config, error) {
-	pin, err := hex.DecodeString(peerPin)
-	if err != nil || len(pin) != sha256.Size {
-		return nil, errors.New("invalid desktop worker fingerprint")
+	config, err := pinnedServerTrust(peerPin, "", func(state tls.ConnectionState) error {
+		if state.Version != tls.VersionTLS13 || state.DidResume ||
+			state.NegotiatedProtocol != desktopLosslessALPN || len(state.PeerCertificates) != 1 ||
+			state.PeerCertificates[0].PublicKeyAlgorithm != x509.Ed25519 {
+			return errors.New("incompatible encrypted desktop channel")
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	return &tls.Config{
-		MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
-		Certificates: []tls.Certificate{identity}, NextProtos: []string{desktopLosslessALPN},
-		// Trust is the original endpoint leaf hash from the signed broker
-		// binding and one-use ticket, with the certificate checked below.
-		InsecureSkipVerify: true,
-		VerifyConnection: func(state tls.ConnectionState) error {
-			if state.Version != tls.VersionTLS13 || state.DidResume ||
-				state.NegotiatedProtocol != desktopLosslessALPN || len(state.PeerCertificates) != 1 {
-				return errors.New("incompatible encrypted desktop channel")
-			}
-			leaf := state.PeerCertificates[0]
-			fingerprint := sha256.Sum256(leaf.Raw)
-			now := time.Now()
-			if subtle.ConstantTimeCompare(pin, fingerprint[:]) != 1 || leaf.PublicKeyAlgorithm != x509.Ed25519 ||
-				now.Before(leaf.NotBefore) || !now.Before(leaf.NotAfter) {
-				return errors.New("desktop worker identity verification failed")
-			}
-			return nil
-		},
-	}, nil
+	config.MaxVersion = tls.VersionTLS13
+	config.Certificates = []tls.Certificate{identity}
+	config.NextProtos = []string{desktopLosslessALPN}
+	return config, nil
 }
 
 type desktopBinaryRelay interface {
@@ -270,6 +259,10 @@ func negotiateDesktopViewer(connection io.ReadWriter, reference contract.Desktop
 }
 
 func writeDesktopEnvelope(writer io.Writer, sequence uint64, kind byte, payload []byte) error {
+	if len(payload) > desktopMaximumMedia {
+		return errors.New("desktop record exceeds its bounds")
+	}
+
 	record := make([]byte, 4+desktopEnvelopeBytes+len(payload))
 	binary.BigEndian.PutUint32(record[:4], uint32(len(record)-4))
 	record[4] = kind

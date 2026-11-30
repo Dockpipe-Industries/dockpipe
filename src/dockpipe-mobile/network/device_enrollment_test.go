@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -30,7 +29,7 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 	}
 
 	root := filepath.Join(t.TempDir(), "broker")
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := remote.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
 	var active atomic.Pointer[remote.Broker]
