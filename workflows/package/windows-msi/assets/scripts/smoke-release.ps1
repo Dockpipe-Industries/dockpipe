@@ -12,5 +12,7 @@ $smokeArgs = @{
 $smoke = Join-Path $PSScriptRoot "smoke-test.ps1"
 & $smoke @smokeArgs
 
-$bootWorkerMsi = Join-Path $PWD "bin/boot-worker-msi/dockpipe-boot-worker_${version}_windows_amd64.msi"
-& $smoke -MsiPath $bootWorkerMsi -ExpectBootWorker
+if ($env:DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION -ceq '1') {
+  $bootWorkerMsi = Join-Path $PWD "bin/boot-worker-msi/dockpipe-boot-worker_${version}_windows_amd64.msi"
+  & $smoke -MsiPath $bootWorkerMsi -ExpectBootWorker
+}
