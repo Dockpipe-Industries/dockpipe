@@ -303,6 +303,28 @@ func TestTerminalWrongTargetOwnerEpochAndGrantFailClosed(t *testing.T) {
 	}
 }
 
+func TestTerminalUnconfirmedReleaseRequiresOriginalExpiredOpen(t *testing.T) {
+	_, admin, _, _, _, catalog := terminalFixture(t)
+	open := terminalIntent(t, catalog)
+	if _, err := admin.ReleaseUnconfirmedTerminal(t.Context(), open); err == nil {
+		t.Fatal("the broker confirmed release while the original open was still admissible")
+	}
+
+	expired := open
+	expired.Deadline = time.Now().UTC().Add(-time.Second)
+	if err := admin.Call(t.Context(), "/v1/terminal-release", expired, nil); err == nil {
+		t.Fatal("the broker accepted an earlier deadline under the original open ID")
+	}
+	expired.ID, _ = expired.Digest()
+	if _, err := admin.OpenTerminal(t.Context(), expired); err == nil {
+		t.Fatal("the broker admitted the expired open")
+	}
+	view, err := admin.ReleaseUnconfirmedTerminal(t.Context(), expired)
+	if err != nil || view.Reference != expired.Reference() || view.State != "closed" {
+		t.Fatalf("the broker did not confirm release of the expired missing intent: %+v, %v", view, err)
+	}
+}
+
 func TestTerminalAuthorityLossAndRestartCloseNativeSessions(t *testing.T) {
 	for _, scenario := range []string{"lock", "sleep", "disconnect", "grants", "broker-restart"} {
 		t.Run(scenario, func(t *testing.T) {
