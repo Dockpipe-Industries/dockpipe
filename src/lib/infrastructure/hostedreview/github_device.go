@@ -65,7 +65,7 @@ func startGitHubDeviceSignIn(ctx context.Context, client *http.Client, clientID 
 		return nil, err
 	}
 	if challenge.Error == "device_flow_disabled" {
-		return nil, errors.New("enable Device Flow in the Dockpipe GitHub App settings")
+		return nil, errors.New("enable Device Flow in the settings for the configured GitHub App client ID")
 	}
 	if challenge.Error != "" || !gitHubDeviceCode.MatchString(challenge.DeviceCode) ||
 		!gitHubUserCode.MatchString(challenge.UserCode) || challenge.VerificationURL != gitHubVerificationURL ||

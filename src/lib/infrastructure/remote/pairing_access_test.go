@@ -2,7 +2,9 @@ package remote
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remoteidentity"
@@ -72,6 +74,20 @@ func TestHardwarePairingCommitsReviewedPhoneAccess(t *testing.T) {
 	begin.Grants = []contract.PairingGrant{{
 		Destination: destination, Grants: []contract.AccessGrant{{Feature: "monitoring.system"}},
 	}}
+	// A single selected workflow grant may contain 32 exact bundle digests.
+	bundles := make([]string, 32)
+	for index := range bundles {
+		bundles[index] = Hash(fmt.Sprint(index))
+	}
+	bulk := begin
+	bulk.Grants = []contract.PairingGrant{{Destination: destination, Grants: []contract.AccessGrant{{Feature: "workflows.run", Bundles: bundles}}}}
+	var bulkChallenge contract.PairingChallenge
+	if err := owner.Call(ctx, "/v1/approve-begin", bulk, &bulkChallenge); err != nil {
+		t.Fatal(err)
+	}
+	if err := VerifyPairingChallenge(bulkChallenge, broker.state.Identity.PublicKey, status.Code, nonce); err != nil {
+		t.Fatal(err)
+	}
 	if err := owner.Call(ctx, "/v1/approve-begin", begin, &challenge); err != nil {
 		t.Fatal(err)
 	}
@@ -141,5 +157,34 @@ func TestHardwarePairingCommitsReviewedPhoneAccess(t *testing.T) {
 	}
 	if nodes[0].Access.DesktopView || nodes[0].Access.Browser || nodes[0].Access.MonitoringContainers {
 		t.Fatal("the phone received a feature the owner did not select")
+	}
+}
+
+func TestPendingPairingUsesTheReviewedEnrollment(t *testing.T) {
+	_, broker, _, _ := testBroker(t)
+	identity := remoteidentityMustNew(t)
+	expiry := time.Now().Add(time.Minute)
+	broker.state.PairingUntil = expiry
+	session := PairingSession{ExistingEnrollment: true, TokenHash: Hash("enrolled token"), MachineKey: identity.PublicKey,
+		PairingStatus: contract.PairingStatus{Code: "pending", Node: "paired", Status: "pending", ExpiresAt: expiry, Client: &contract.PairingClient{}},
+	}
+	broker.state.Pairings[session.Code] = session
+	broker.state.Nodes[session.Node] = Enrollment{TokenHash: session.TokenHash, MachineKey: session.MachineKey}
+	if _, err := broker.pendingPairing(session.Code); err != nil {
+		t.Fatal(err)
+	}
+
+	revoked := broker.state.Nodes[session.Node]
+	revoked.Revoked = true
+	broker.state.Nodes[session.Node] = revoked
+	if _, err := broker.pendingPairing(session.Code); err == nil {
+		t.Fatal("revoked enrollment is still pending")
+	}
+
+	session.ExistingEnrollment = false
+	session.TokenHash = Hash("newly reviewed credential")
+	broker.state.Pairings[session.Code] = session
+	if _, err := broker.pendingPairing(session.Code); err != nil {
+		t.Fatalf("independently reviewed enrollment cannot proceed: %v", err)
 	}
 }

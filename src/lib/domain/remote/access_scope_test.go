@@ -30,11 +30,11 @@ func TestAccessScopeRequiresExplicitAllOrNonemptyLimit(t *testing.T) {
 }
 
 func TestBrowserScopeMatchesHostnameBoundariesAndExactPort(t *testing.T) {
-	grant := AccessGrant{Feature: "browser.connect", Scope: "limit", Addresses: []string{"*.example.test:443", "127.0.0.1:8080"}}
+	grant := AccessGrant{Feature: "browser.connect", Scope: "limit", Addresses: []string{"*.example.test:443", "127.0.0.1:8080", "Docs.Local:8443"}}
 	if !grant.valid() {
 		t.Fatal("valid browser wildcard was rejected")
 	}
-	for _, address := range []string{"app.example.test:443", "web.dev.Example.Test:443", "127.0.0.1:8080"} {
+	for _, address := range []string{"app.example.test:443", "web.dev.Example.Test:443", "127.0.0.1:8080", "docs.LOCAL:8443"} {
 		if !grant.AllowsAddress(address) {
 			t.Errorf("denied %s", address)
 		}

@@ -205,6 +205,11 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 		return nil, errors.New("invalid terminal reference")
 	}
 	record := state.records[reference.ID]
+	if record == nil && path == "/v1/terminal-release" {
+		// An acknowledged release can lose its reply and its expired record
+		// before retry. There is no terminal state or output left to release.
+		return contract.TerminalView{Reference: reference, State: "closed"}, nil
+	}
 	if record == nil || record.open.Reference() != reference || !terminalOwner(record, admission) {
 		return nil, errors.New("terminal does not belong to this target and OS session")
 	}

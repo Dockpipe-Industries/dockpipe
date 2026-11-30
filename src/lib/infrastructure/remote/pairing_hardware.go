@@ -74,7 +74,14 @@ func (b *Broker) pendingPairing(code string) (PairingSession, error) {
 		!time.Now().Before(b.state.PairingUntil) || remoteidentity.Fingerprint(session.MachineKey) == "" {
 		return session, errors.New("pairing is not pending with a verified machine identity or has expired")
 	}
-	if node, exists := b.state.Nodes[session.Node]; exists && !node.Revoked && node.TokenHash != "" &&
+	node := b.state.Nodes[session.Node]
+	if node.Revoked && node.TokenHash == session.TokenHash {
+		return session, errors.New("the requesting enrollment was revoked")
+	}
+	if session.ExistingEnrollment && (node.Revoked || node.MachineKey != session.MachineKey || node.TokenHash != session.TokenHash) {
+		return session, errors.New("the requesting enrollment changed")
+	}
+	if !node.Revoked && node.TokenHash != "" &&
 		(session.Client == nil || node.MachineKey != session.MachineKey || node.TokenHash != session.TokenHash) {
 		return session, errors.New("node name already enrolled")
 	}

@@ -11,6 +11,11 @@ import stat
 import subprocess
 import sys
 
+
+# The supervised desktop process requests a replacement after a language change.
+RESTART_EXIT_CODE = 75
+
+
 def close_previous(endpoint):
     try:
         info = endpoint.lstat()
@@ -30,11 +35,21 @@ def close_previous(endpoint):
             endpoint.unlink(missing_ok=True)
             return
 
-        previous.sendall(b"replace\n")
-        with previous.makefile("rb") as reply:
-            closed = reply.readline(16)
-        if closed != b"closed\n":
-            raise RuntimeError("the previous test launcher did not confirm closure")
+        try:
+            previous.sendall(b"replace\n")
+            with previous.makefile("rb") as reply:
+                if reply.readline(16) == b"closed\n":
+                    return
+        except (BrokenPipeError, ConnectionResetError, TimeoutError):
+            pass
+
+        # The startup mutex is held here. An absent endpoint means the
+        # previous supervisor finished cleanup while replacement began.
+        try:
+            endpoint.lstat()
+        except FileNotFoundError:
+            return
+        raise RuntimeError("the previous test launcher did not confirm closure")
 
 
 def stop_candidate(child):
@@ -67,10 +82,20 @@ def serve_candidate(start_lock, endpoint, label, command):
                 endpoint.unlink()
 
         try:
-            environment = dict(os.environ, DOCKPIPE_TEST_WINDOW_LABEL=label)
+            environment = dict(
+                os.environ,
+                DOCKPIPE_TEST_WINDOW_LABEL=label,
+                DOCKPIPE_TEST_SUPERVISED_RESTART="1",
+            )
             child = subprocess.Popen(command, env=environment, start_new_session=True)
             fcntl.flock(start_lock, fcntl.LOCK_UN)
-            while child.poll() is None:
+            while True:
+                exit_code = child.poll()
+                if exit_code is not None:
+                    if exit_code != RESTART_EXIT_CODE:
+                        return exit_code
+                    child = subprocess.Popen(command, env=environment, start_new_session=True)
+
                 try:
                     connection, _ = server.accept()
                 except (TimeoutError, socket.timeout):
@@ -91,7 +116,6 @@ def serve_candidate(start_lock, endpoint, label, command):
                     connection.sendall(b"closed\n")
                     return 0
 
-            return child.returncode
         finally:
             if child is not None and child.returncode is None:
                 stop_candidate(child)
