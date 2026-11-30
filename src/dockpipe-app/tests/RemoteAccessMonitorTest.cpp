@@ -422,6 +422,14 @@ int main(int argc, char **argv)
     CHECK(QMetaObject::invokeMethod(indicator->menu(), "aboutToShow", Qt::DirectConnection));
     indicator->menu()->findChild<QAction *>("workflowNotification")->trigger();
     CHECK(selectedRemoteJob == "job-fixture" && indicator->unreadCount() == 0);
+    indicator->setPipeLangProblem("PipeLang server exited unexpectedly.");
+    indicator->setPipeLangProblem("PipeLang server exited unexpectedly.");
+    CHECK(indicator->unreadCount() == 1);
+    CHECK(QMetaObject::invokeMethod(indicator->menu(), "aboutToShow", Qt::DirectConnection));
+    auto *pipeLangDetail = indicator->menu()->findChild<QLabel *>("pipeLangNotificationDetail");
+    CHECK(pipeLangDetail && pipeLangDetail->text() == "PipeLang server exited unexpectedly.");
+    indicator->setPipeLangProblem({});
+    CHECK(indicator->unreadCount() == 0);
     if (!images.isEmpty()) {
         indicator->menu()->popup(host.mapToGlobal(QPoint(420, 40)));
         QApplication::processEvents();

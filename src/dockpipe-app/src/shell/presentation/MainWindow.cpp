@@ -752,6 +752,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_stack->addWidget(m_executionTabs);
     m_projectFiles = new ProjectFilesWidget;
     m_projectFiles->setRoot(m_settings.projectFolder);
+    connect(m_projectFiles, &ProjectFilesWidget::pipeLangProblemChanged, m_notifications, &NotificationBell::setPipeLangProblem);
+    connect(m_notifications, &NotificationBell::configurePipeLangRequested, m_projectFiles, &ProjectFilesWidget::configurePipeLangServer);
+    connect(m_notifications, &NotificationBell::stopPipeLangRequested, m_projectFiles, &ProjectFilesWidget::stopPipeLangServer);
     connect(m_projectFiles, &ProjectFilesWidget::workflowOpenRequested, this, [this](const QString &path) {
         m_workflowEditor->openWorkflowAsync(path, [this](bool opened) {
             if (opened)
@@ -1048,9 +1051,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         if (item->data(Qt::UserRole).toInt() == 2)
             m_notifications->machinesEntered();
     });
-    connect(m_remoteWidget, &RemoteWidget::installProviderRequested, this, [this]() {
+    connect(m_remoteWidget, &RemoteWidget::installProviderRequested, this, [this](const QString &capability) {
         PackageManagerDialog dialog(m_settings.projectFolder, this);
-        dialog.showRemoteProviders();
+        dialog.showRemoteProviders(capability);
         connect(&dialog, &PackageManagerDialog::packageInstalled, &dialog, [this, &dialog](const QString &name) {
             m_remoteWidget->selectResolver(name);
             QTimer::singleShot(0, &dialog, &QDialog::accept);

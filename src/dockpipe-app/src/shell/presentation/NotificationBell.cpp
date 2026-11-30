@@ -163,10 +163,25 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
             });
         }
         notifications->addAction(tr("Workflow history…"), this, &NotificationBell::workflowHistoryRequested);
+        addHeading(*notifications, tr("PIPELANG EDITOR"));
+        if (!m_pipeLangProblem.isEmpty()) {
+            auto *detail = new QLabel(m_pipeLangProblem);
+            detail->setObjectName("pipeLangNotificationDetail");
+            detail->setTextFormat(Qt::PlainText);
+            detail->setWordWrap(true);
+            detail->setFixedWidth(300);
+            auto *problem = new QWidgetAction(notifications);
+            problem->setDefaultWidget(detail);
+            notifications->addAction(problem);
+        }
+        notifications->addAction(tr("Configure PipeLang server…"), this, &NotificationBell::configurePipeLangRequested);
+        notifications->addAction(tr("Stop PipeLang server"), this, &NotificationBell::stopPipeLangRequested);
+
         if (unreadCount() > 0) {
             notifications->addAction(tr("Mark all as read"), this, [this]() {
                 for (auto &notice : m_workflows)
                     notice.unread = false;
+                m_pipeLangUnread = false;
                 m_desktopCodecUnread = false;
                 updateState();
             });
@@ -205,7 +220,7 @@ int NotificationBell::pendingActionCount() const
 
 int NotificationBell::unreadCount() const
 {
-    int count = m_desktopCodecUnread ? 1 : 0;
+    int count = (m_pipeLangUnread ? 1 : 0) + (m_desktopCodecUnread ? 1 : 0);
     for (const auto &notice : m_workflows) {
         if (notice.unread)
             ++count;
@@ -221,6 +236,17 @@ void NotificationBell::setDesktopCodecTip(const QString &codecId, const QString 
     m_desktopCodecTitle = title;
     m_desktopCodecReason = reason;
     m_desktopCodecUnread = !codecId.isEmpty();
+    updateState();
+}
+
+void NotificationBell::setPipeLangProblem(const QString &message)
+{
+    const QString bounded = message.size() > 600 ? message.left(600) + QChar(0x2026) : message;
+    if (m_pipeLangProblem == bounded)
+        return;
+
+    m_pipeLangProblem = bounded;
+    m_pipeLangUnread = !bounded.isEmpty();
     updateState();
 }
 

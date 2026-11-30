@@ -20,6 +20,7 @@ public:
     enum class WorkflowOutcome { Completed, Failed, Stopped };
     void notifyWorkflow(const QString &title, const QString &logPath, WorkflowOutcome outcome);
     void notifyRemoteWorkflow(const QString &title, const QString &jobId, WorkflowOutcome outcome);
+    void setPipeLangProblem(const QString &message);
     void setDesktopCodecTip(const QString &codecId, const QString &title, const QString &reason);
     struct PendingAction {
         QString id;
@@ -40,6 +41,8 @@ signals:
     void workflowLogsRequested(const QString &title, const QString &logPath);
     void workflowHistoryRequested();
     void remoteJobRequested(const QString &jobId);
+    void configurePipeLangRequested();
+    void stopPipeLangRequested();
     void desktopCodecInstallRequested(const QString &codecId);
     void desktopCodecTipDismissed(const QString &codecId);
 
@@ -58,6 +61,8 @@ private:
     };
     QMap<QString, QVector<PendingAction>> m_pendingActions;
     QVector<WorkflowNotice> m_workflows;
+    QString m_pipeLangProblem;
+    bool m_pipeLangUnread = false;
     QString m_desktopCodecId;
     QString m_desktopCodecTitle;
     QString m_desktopCodecReason;
