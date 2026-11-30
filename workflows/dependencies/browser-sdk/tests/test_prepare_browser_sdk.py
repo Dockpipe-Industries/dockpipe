@@ -10,6 +10,7 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 
 HELPER = Path(__file__).resolve().parents[4] / 'workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py'
@@ -32,6 +33,23 @@ def pin(name, data):
 
 
 class BrowserSDKPreparationTest(unittest.TestCase):
+    def test_open_public_refreshes_an_expired_release_asset_redirect_once(self):
+        url = "https://github.com/Dockpipe-Industries/Spatial-Web/releases/download/pinned/asset"
+        expired_body = io.BytesIO(b"jwt:expired")
+        expired = HTTPError("https://release-assets.githubusercontent.com/asset", 618, "expired", {}, expired_body)
+        response = io.BytesIO(b"download")
+
+        with patch.object(SDK, "build_opener") as build_opener:
+            opener = build_opener.return_value
+            opener.open.side_effect = [expired, response]
+            self.assertIs(SDK.open_public(url), response)
+
+        self.assertTrue(expired_body.closed)
+        self.assertEqual(opener.open.call_count, 2)
+        self.assertEqual(opener.open.call_args_list[0].args, (url,))
+        self.assertTrue(opener.open.call_args_list[1].args[0].startswith(url + "?dockpipe_download="))
+        self.assertEqual(opener.open.call_args_list[1].kwargs, {"timeout": 60})
+
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)

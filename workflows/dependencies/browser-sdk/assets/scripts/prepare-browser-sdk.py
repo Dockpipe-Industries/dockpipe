@@ -16,8 +16,10 @@ import sys
 import tarfile
 import tempfile
 import time
-from urllib.parse import quote
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import HTTPRedirectHandler, build_opener
+from uuid import uuid4
 
 REPOSITORY = "Dockpipe-Industries/Spatial-Web"
 PRODUCT = "SpatialWebBrowserSDK"
@@ -69,7 +71,17 @@ class HTTPSRedirectHandler(HTTPRedirectHandler):
 
 
 def open_public(url):
-    return build_opener(HTTPSRedirectHandler()).open(url, timeout=60)
+    opener = build_opener(HTTPSRedirectHandler())
+    try:
+        return opener.open(url, timeout=60)
+    except HTTPError as error:
+        if error.code != 618 or urlsplit(error.geturl()).hostname != "release-assets.githubusercontent.com":
+            raise
+        error.close()
+
+    # Request a fresh GitHub redirect for the same pinned release asset.
+    query = urlencode({"dockpipe_download": uuid4().hex})
+    return opener.open(f"{url}?{query}", timeout=60)
 
 
 def unique_keys(pairs):
