@@ -85,12 +85,17 @@ func NewPendingMobileApproval(request MobileApprovalRequest) (*PendingMobileAppr
 // MobileApprovalDeviceFingerprint hashes the uncompressed SEC 1 P-256 public
 // key encoding so iOS and Android can identify the same enrolled key format.
 func MobileApprovalDeviceFingerprint(publicKey *ecdsa.PublicKey) (string, error) {
-	if publicKey == nil || publicKey.Curve != elliptic.P256() || publicKey.X == nil || publicKey.Y == nil ||
-		!publicKey.Curve.IsOnCurve(publicKey.X, publicKey.Y) {
+	//lint:ignore SA1019 PublicKey.Bytes panics when a manually constructed key is missing a coordinate.
+	if publicKey == nil || publicKey.Curve != elliptic.P256() || publicKey.X == nil || publicKey.Y == nil {
 		return "", errors.New("mobile approval requires a valid P-256 signing key")
 	}
 
-	digest := sha256.Sum256(elliptic.Marshal(publicKey.Curve, publicKey.X, publicKey.Y))
+	encodedKey, err := publicKey.Bytes()
+	if err != nil {
+		return "", errors.New("mobile approval requires a valid P-256 signing key")
+	}
+
+	digest := sha256.Sum256(encodedKey)
 	return hex.EncodeToString(digest[:]), nil
 }
 
