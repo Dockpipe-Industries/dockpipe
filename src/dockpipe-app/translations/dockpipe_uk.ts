@@ -6865,6 +6865,234 @@ Upstream: %3
     </message>
 </context>
 <context>
+    <name>HostedReview</name>
+    <message>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+37"/>
+        <source>Dockpipe · Review</source>
+        <translation>Dockpipe · Рецензування</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Overview</source>
+        <translation>Огляд</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changes</source>
+        <translation>Зміни</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review view</source>
+        <translation>Перегляд рецензії</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Description</source>
+        <translation>Опис</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Activity</source>
+        <translation>Активність</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Filter activity by author</source>
+        <translation>Фільтрувати активність за автором</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review details</source>
+        <translation>Подробиці рецензії</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Files</source>
+        <translation>Файли</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changed files</source>
+        <translation>Змінені файли</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>File diff</source>
+        <translation>Відмінності у файлі</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Completed task</source>
+        <translation>Завдання виконано</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Pending task</source>
+        <translation>Завдання очікує виконання</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Load embedded images</source>
+        <translation>Завантажити вбудовані зображення</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown author</source>
+        <translation>Невідомий автор</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Bot</source>
+        <translation>Бот</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open thread ↗</source>
+        <translation>Відкрити обговорення ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open review ↗</source>
+        <translation>Відкрити рецензію ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review thread · %1</source>
+        <translation>Обговорення рецензії · %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No text diff is available. Open the review on %1 to see the file.</source>
+        <translation>Текстові відмінності недоступні. Відкрийте рецензію на %1, щоб переглянути файл.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Threads outside this diff</source>
+        <translation>Обговорення поза цими відмінностями</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Original line %1 · %2</source>
+        <translation>Початковий рядок %1 · %2</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No changed files were returned.</source>
+        <translation>Змінених файлів не повернуто.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review threads on other files</source>
+        <translation>Обговорення рецензії в інших файлах</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>File unavailable</source>
+        <translation>Файл недоступний</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Merged</source>
+        <translation>Об’єднано</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Draft</source>
+        <translation>Чернетка</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Open</source>
+        <translation>Відкрито</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Closed</source>
+        <translation>Закрито</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unknown</source>
+        <translation>Невідомо</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No description provided.</source>
+        <translation>Опис не вказано.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>All authors</source>
+        <translation>Усі автори</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>No activity to show.</source>
+        <translation>Немає активності для показу.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>See remaining comments on %1 ↗</source>
+        <translation>Переглянути решту коментарів на %1 ↗</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Requested reviewers</source>
+        <translation>Запрошені рецензенти</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>None reported</source>
+        <translation>Не вказано</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>the provider</source>
+        <translation>сайті постачальника</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>The file changes could not be verified against this review revision. Review threads appear separately from the diff.</source>
+        <translation>Не вдалося підтвердити відповідність змін у файлах цій версії. Обговорення рецензії показано окремо.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Showing part of the review. Open it on %1 for the full changes and activity.</source>
+        <translation>Показано частину рецензії. Відкрийте її на %1, щоб переглянути всі зміни та активність.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review summaries</source>
+        <translation>Підсумки рецензій</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Approved</source>
+        <translation>Схвалено</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Changes requested</source>
+        <translation>Запропоновано зміни</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Commented</source>
+        <translation>Додано коментар</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Dismissed</source>
+        <translation>Скасовано</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Review submitted</source>
+        <translation>Рецензію надіслано</translation>
+    </message>
+</context>
+<context>
     <name>LauncherLock</name>
     <message>
         <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
@@ -10312,7 +10540,7 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Виберіть локальну теку проєкту з абсолютним шляхом.</translation>
     </message>
     <message>
-        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+47"/>
+        <location filename="../src/git/presentation/HostedReviewDialog.cpp" line="+24"/>
         <source>GitHub pull request</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10387,8 +10615,8 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+30"/>
-        <location line="+49"/>
+        <location line="+33"/>
+        <location line="+47"/>
         <source>Opening review…</source>
         <translation type="unfinished"></translation>
     </message>
