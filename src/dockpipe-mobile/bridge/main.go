@@ -107,9 +107,10 @@ func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int, recover
 	defer clear(enrollment)
 	defer clear(capsule)
 	if err != nil {
-		if recovery != nil && len(capsule) > 0 {
+		capsuleSize := len(capsule)
+		if recovery != nil && capsuleSize > 0 && capsuleSize <= network.MaxPairingRecoveryBytes {
 			*recovery = (*C.char)(C.CBytes(capsule))
-			*recoverySize = C.int(len(capsule))
+			*recoverySize = C.int(capsuleSize)
 		}
 
 		return result(nil, err)
