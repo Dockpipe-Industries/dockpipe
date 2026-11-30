@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -248,7 +249,7 @@ func TestBrokerBackupReportsPublishedDestinationWhenFinalSyncFails(t *testing.T)
 	}
 
 	err = syncBrokerBackupPublication(parent, name)
-	if err == nil || !strings.Contains(err.Error(), destination) || !strings.Contains(err.Error(), "inspect the destination before retrying") {
+	if err == nil || !strings.Contains(err.Error(), strconv.Quote(destination)) || !strings.Contains(err.Error(), "inspect the destination before retrying") {
 		t.Fatalf("final sync failure did not identify the published destination: %v", err)
 	}
 	assertBrokerBackupPermissions(t, destination, 0o700)

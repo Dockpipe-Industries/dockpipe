@@ -363,6 +363,8 @@ jobs:
       attestations: read
     needs: [meta]
     runs-on: windows-latest
+    env:
+      DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION: '1'
     steps:
       - uses: actions/checkout@v7
 
@@ -449,7 +451,7 @@ jobs:
           retention-days: 7
 
       - name: Upload Windows boot-worker qualification MSI
-        if: needs.meta.outputs.build_msi == 'true'
+        if: needs.meta.outputs.build_msi == 'true' && env.DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION == '1'
         uses: actions/upload-artifact@v7
         with:
           name: qualification-windows-boot-worker-amd64

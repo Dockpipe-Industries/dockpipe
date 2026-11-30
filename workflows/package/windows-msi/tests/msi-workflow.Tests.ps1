@@ -277,6 +277,7 @@ function Test-ReleaseEntrypoints {
     $bootWorkerOutputDir = Join-Path $Fixture "bin/boot-worker-msi"
     $env:DOCKPIPE_ADAPTER_0 = "0.6.0"
     $env:DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE = $null
+    $env:DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION = $null
     $env:RUNNER_TEMP = Join-Path $Fixture "runner temp"
     $env:TEMP = $env:RUNNER_TEMP
 
@@ -310,6 +311,23 @@ function Test-ReleaseEntrypoints {
         New-FixtureFile -Path (Join-Path $outputDir "dockpipe_0.5.0_windows_amd64.msi")
         New-FixtureFile -Path $bootWorkerMsi
         New-FixtureFile -Path (Join-Path $bootWorkerOutputDir "dockpipe-boot-worker_0.5.0_windows_amd64.msi")
+        foreach ($nonOptIn in @($null, '0')) {
+            $env:DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION = $nonOptIn
+
+            & $release
+            $builds = @(Get-Content -LiteralPath ($buildRecorder + ".jsonl") | ForEach-Object { $_ | ConvertFrom-Json })
+            Remove-Item -LiteralPath ($buildRecorder + ".jsonl")
+            Assert-Equal $builds.Count 1 "Build only the regular MSI without boot-worker qualification"
+            Assert-Equal $builds[0].OutDir $outputDir "Keep the regular MSI output path"
+
+            & $smokeRelease
+            $smokes = @(Get-Content -LiteralPath ($smokeRecorder + ".jsonl") | ForEach-Object { $_ | ConvertFrom-Json })
+            Remove-Item -LiteralPath ($smokeRecorder + ".jsonl")
+            Assert-Equal $smokes.Count 1 "Smoke only the regular MSI even if a boot-worker MSI already exists"
+            Assert-Equal $smokes[0].MsiPath $msiPath "Keep the regular release MSI smoke"
+        }
+
+        $env:DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION = '1'
         foreach ($machine in @($false, $true)) {
             if ($machine) {
                 $env:DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE = $signedStage
@@ -358,6 +376,11 @@ function Test-ReleaseEntrypoints {
             Assert-Equal $bootSmoke.ExpectBootWorker.IsPresent $true "Use the boot-worker smoke checks"
             Assert-Equal (($bootSmoke.PSObject.Properties.Name | Sort-Object) -join ',') 'ExpectBootWorker,MsiPath' "Smoke only the boot-worker installation contract"
         }
+
+        Add-Content -LiteralPath $smokeRecorder -Value @'
+if ($ExpectBootWorker) { throw 'Installed boot-worker CLI does not advertise remote worker-service --state.' }
+'@
+        Assert-FailsWith -Action { & $smokeRelease } -Message 'Installed boot-worker CLI does not advertise remote worker-service --state.'
     } finally {
         Pop-Location
     }
@@ -965,7 +988,8 @@ function Test-BootWorkerUpgrade {
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) ("dockpipe-msi-binding-" + [guid]::NewGuid().ToString("N"))
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 $originalEnvironment = @{}
-foreach ($variable in @("DOCKPIPE_ADAPTER_0", "DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE", "RUNNER_TEMP", "TEMP",
+foreach ($variable in @("DOCKPIPE_ADAPTER_0", "DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE", "DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION",
+    "RUNNER_TEMP", "TEMP",
     "LOCALAPPDATA", "APPDATA", "ProgramW6432", "ProgramData")) {
     $originalEnvironment[$variable] = [Environment]::GetEnvironmentVariable($variable)
 }
