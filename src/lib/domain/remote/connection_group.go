@@ -55,6 +55,7 @@ func (selection GroupSelection) ValidateSelection() error {
 
 type GroupPreview struct {
 	GroupSelection
-	Target FeatureTarget `json:"target,omitzero"`
-	Root   string        `json:"root,omitempty"`
+	WorkflowDelivery bool          `json:"workflow_delivery,omitempty"`
+	Target           FeatureTarget `json:"target,omitzero"`
+	Root             string        `json:"root,omitempty"`
 }

@@ -125,6 +125,19 @@ func (b *Broker) nodeAccessGroup(member contract.ConnectionMember) string {
 	return ""
 }
 
+func (b *Broker) awaitingWorkflowCatalog(submission contract.Submission) bool {
+	target := submission.Target
+	if target == (contract.FeatureTarget{}) && b.state.AccessPolicy == nil {
+		return false
+	}
+	if target != (contract.FeatureTarget{}) && remoteidentity.Fingerprint(b.state.Nodes[submission.Node].MachineKey) != target.Fingerprint {
+		// A replacement enrollment cannot republish the pinned identity.
+		return false
+	}
+	catalog, exists := b.features.catalogs[submission.Node]
+	return !exists || !b.featureCatalogCurrent(catalog)
+}
+
 func (b *Broker) workerAllowsWorkflow(submission contract.Submission) bool {
 	catalog, exists := b.features.catalogs[submission.Node]
 	if !exists || !b.featureCatalogCurrent(catalog) {
