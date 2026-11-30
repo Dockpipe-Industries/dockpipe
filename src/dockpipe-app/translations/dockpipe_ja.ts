@@ -4,7 +4,7 @@
 <context>
     <name>AccessMatrixDialog</name>
     <message>
-        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+43"/>
+        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+44"/>
         <source>Folder grant IDs</source>
         <translation type="unfinished"></translation>
     </message>
@@ -971,19 +971,19 @@ Browse packages to add the tools you use.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+900"/>
+        <location line="+912"/>
         <source>+ Add widget</source>
         <translation>+ ウィジェットを追加</translation>
     </message>
     <message>
-        <location line="-898"/>
-        <location line="+900"/>
+        <location line="-910"/>
+        <location line="+912"/>
         <location line="+33"/>
         <source>Add dashboard widget</source>
         <translation>ダッシュボードウィジェットを追加</translation>
     </message>
     <message>
-        <location line="-929"/>
+        <location line="-941"/>
         <location line="+1"/>
         <source>Dashboard settings</source>
         <translation>ダッシュボード設定</translation>
@@ -991,13 +991,13 @@ Browse packages to add the tools you use.</source>
     <message>
         <location line="+8"/>
         <location line="+21"/>
-        <location line="+860"/>
+        <location line="+872"/>
         <location line="+1"/>
         <source>Full screen</source>
         <translation>全画面</translation>
     </message>
     <message>
-        <location line="-880"/>
+        <location line="-892"/>
         <source>Toggle fullscreen · F11</source>
         <translation>全画面を切り替え · F11</translation>
     </message>
@@ -1052,7 +1052,7 @@ Browse packages to add the tools you use.</source>
         <translation>プロジェクトを選択</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
         <source>Choose the project used by DockPipe tools</source>
         <translation>DockPipe ツールで使用するプロジェクトを選択</translation>
     </message>
@@ -1077,13 +1077,13 @@ Browse packages to add the tools you use.</source>
         <translation>保存済みの配置が無効です。ウィジェットは既定のレイアウトに保持されています。</translation>
     </message>
     <message>
-        <location line="+273"/>
-        <location line="+210"/>
+        <location line="+274"/>
+        <location line="+213"/>
         <source>Diff · %1 · %2</source>
         <translation>差分 · %1 · %2</translation>
     </message>
     <message>
-        <location line="-177"/>
+        <location line="-180"/>
         <source>Files · Full view</source>
         <translation>ファイル · 全体表示</translation>
     </message>
@@ -1109,12 +1109,12 @@ Browse packages to add the tools you use.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+678"/>
+        <location line="+691"/>
         <source>Desktop window</source>
         <translation>デスクトップウィンドウ</translation>
     </message>
     <message>
-        <location line="-615"/>
+        <location line="-628"/>
         <source>This widget is unavailable: %1. Its saved identity is preserved.</source>
         <translation>このウィジェットは利用できません: %1。保存済みの識別情報は保持されています。</translation>
     </message>
@@ -1134,7 +1134,7 @@ Browse packages to add the tools you use.</source>
         <translation>このワークスペースではダッシュボードごとに 16 個、合計 64 個のウィジェットを利用できます。追加する前に既存のウィジェットを削除してください。</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+189"/>
         <source>This app already has several panels. Select the window you want from the dock.</source>
         <translation>このアプリには既に複数のパネルがあります。ドックから目的のウィンドウを選択してください。</translation>
     </message>
@@ -1149,8 +1149,8 @@ Browse packages to add the tools you use.</source>
         <translation>ダッシュボードに表示パネルを追加できません。</translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+861"/>
+        <location line="-808"/>
+        <location line="+873"/>
         <source>Exit fullscreen</source>
         <translation>全画面を終了</translation>
     </message>
@@ -1213,7 +1213,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>デスクトップ背景を利用できません: %1 以前の背景は保持されています。</translation>
     </message>
     <message>
-        <location line="-898"/>
+        <location line="-911"/>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>このビューではリモートワークフローを起動できません。</translation>
     </message>
@@ -1817,7 +1817,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>キャンバスで全体表示</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+257"/>
         <source>Waiting for this project&apos;s measurements…</source>
         <translation>このプロジェクトの測定値を待機中…</translation>
     </message>
@@ -1869,7 +1869,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>マシンの一覧がダッシュボードの上限 4096 件を超えています。全体は「マシン」で確認してください。</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>測定値を待機中…</translation>
     </message>
@@ -1991,7 +1991,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>変更ファイル %1 件 · レビュー項目 %2 件を表示</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-492"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-501"/>
         <location line="+8"/>
         <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+14"/>
         <source>Machine</source>
@@ -2100,7 +2100,7 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>自分らしいダッシュボードに
@@ -4136,12 +4136,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+368"/>
         <source>Add Environment</source>
         <translation>環境を追加</translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-355"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>環境</translation>
@@ -4159,13 +4159,13 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="-10"/>
-        <location line="+461"/>
+        <location line="+467"/>
         <location line="+133"/>
         <source>Name</source>
         <translation>名前</translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-600"/>
         <source>Type</source>
         <translation>種類</translation>
     </message>
@@ -4180,35 +4180,35 @@ Select a row to get started.</source>
         <translation>ステータス</translation>
     </message>
     <message>
-        <location line="+316"/>
+        <location line="+322"/>
         <source>Reading environment definitions…</source>
         <translation>環境の定義を読む...</translation>
     </message>
     <message>
-        <location line="+1122"/>
+        <location line="+1123"/>
         <source>Remote machine</source>
         <translation>遠隔機械</translation>
     </message>
     <message>
-        <location line="-1097"/>
-        <location line="+1093"/>
+        <location line="-1098"/>
+        <location line="+1094"/>
         <location line="+74"/>
         <source>Virtual machine</source>
         <translation>仮想機械</translation>
     </message>
     <message>
-        <location line="-1167"/>
+        <location line="-1168"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>オペレーティングシステムを選択し、VMを設定します。</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1168"/>
+        <location line="+1169"/>
         <source>Container</source>
         <translation>コンテナー</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1169"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>画像を選択して Docker コンテナを設定します。</translation>
     </message>
@@ -4239,36 +4239,36 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+962"/>
+        <location line="+963"/>
         <source>Ubuntu</source>
         <translation>Ubuntu</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-962"/>
+        <location line="+962"/>
         <source>Debian</source>
         <translation>Debian</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-961"/>
+        <location line="+961"/>
         <source>Fedora</source>
         <translation>フェデラ</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+960"/>
+        <location line="-960"/>
+        <location line="+961"/>
         <source>Other Linux</source>
         <translation>他のLinux</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+959"/>
+        <location line="-960"/>
+        <location line="+960"/>
         <source>Windows 11</source>
         <translation>ウィンドウ11</translation>
     </message>
     <message>
-        <location line="-954"/>
+        <location line="-955"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>ギブ</translation>
@@ -4296,12 +4296,12 @@ Select a row to get started.</source>
     <message>
         <location line="+6"/>
         <location line="+132"/>
-        <location line="+929"/>
+        <location line="+930"/>
         <source>Personal</source>
         <translation>個人</translation>
     </message>
     <message>
-        <location line="-1060"/>
+        <location line="-1061"/>
         <location line="+132"/>
         <source>YAML file</source>
         <translation>YAML ファイル</translation>
@@ -4420,23 +4420,23 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+797"/>
         <source>No network</source>
         <translation>ネットワークなし</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Standard</source>
         <translation>標準</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+795"/>
+        <location line="+796"/>
         <source>Restricted capabilities</source>
         <translation>限られた能力</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>両方のプロファイルは特権のエスカレーションをブロックします. 制限はまた、Linuxのすべての機能を落とします。</translation>
     </message>
@@ -4467,19 +4467,19 @@ Select a row to get started.</source>
         <translation>セキュリティ</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+654"/>
+        <location line="-655"/>
+        <location line="+660"/>
         <source>Advanced</source>
         <translation>詳細設定</translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+216"/>
+        <location line="-671"/>
+        <location line="+222"/>
         <source>Sign in to network…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-217"/>
         <source>Connect to a network…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4529,7 +4529,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+128"/>
         <source>Network status unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4712,12 +4712,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+494"/>
+        <location line="+495"/>
         <source>Apply</source>
         <translation>適用</translation>
     </message>
     <message>
-        <location line="-467"/>
+        <location line="-468"/>
         <source>Include environment definition files</source>
         <translation>環境定義ファイルを含む</translation>
     </message>
@@ -4870,7 +4870,9 @@ Select a row to get started.</source>
         <translation>地元</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-1175"/>
+        <location line="+1188"/>
+        <location line="+1"/>
         <location line="+124"/>
         <source>Access group</source>
         <translation type="unfinished"></translation>
@@ -5115,24 +5117,24 @@ Select a row to get started.</source>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+49"/>
-        <location line="+543"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+73"/>
+        <location line="+544"/>
         <source>Running workflows</source>
         <translation>実行中のワークフロー</translation>
     </message>
     <message>
-        <location line="-524"/>
+        <location line="-525"/>
         <source>Dockpipe Managed</source>
         <translation>Dockpipe 管理対象</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+518"/>
+        <location line="+519"/>
         <source>System</source>
         <translation>システム</translation>
     </message>
     <message>
-        <location line="-512"/>
+        <location line="-513"/>
         <source>Machine</source>
         <translation>マシン</translation>
     </message>
@@ -5156,12 +5158,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+503"/>
+        <location line="+504"/>
         <source>Search workflows or tasks…</source>
         <translation>ワークフローまたはタスクを検索…</translation>
     </message>
     <message>
-        <location line="-495"/>
+        <location line="-496"/>
         <location line="+18"/>
         <source>Resource metrics</source>
         <translation>リソースメトリクス</translation>
@@ -5219,12 +5221,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+262"/>
+        <location line="+263"/>
         <source>All states</source>
         <translation>すべての状態</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-254"/>
         <source>Workflow</source>
         <translation>ワークフロー</translation>
     </message>
@@ -5235,12 +5237,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+261"/>
+        <location line="+262"/>
         <source>State</source>
         <translation>状態</translation>
     </message>
     <message>
-        <location line="-261"/>
+        <location line="-262"/>
         <source>Runtime</source>
         <translation>ランタイム</translation>
     </message>
@@ -5276,12 +5278,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+105"/>
-        <location line="+210"/>
+        <location line="+211"/>
         <source>Active tasks</source>
         <translation>アクティブなタスク</translation>
     </message>
     <message>
-        <location line="-210"/>
+        <location line="-211"/>
         <source>Workflows</source>
         <translation>ワークフロー</translation>
     </message>
@@ -5307,12 +5309,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+206"/>
+        <location line="+207"/>
         <source>Recorded tasks</source>
         <translation>記録されたタスク</translation>
     </message>
     <message>
-        <location line="-206"/>
+        <location line="-207"/>
         <source>Succeeded</source>
         <translation>成功</translation>
     </message>
@@ -5352,7 +5354,7 @@ Select a row to get started.</source>
         <translation>ワークスペースの実行</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Processes</source>
         <translation>プロセス</translation>
     </message>
@@ -5409,14 +5411,14 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+68"/>
-        <location line="+563"/>
+        <location line="+564"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>表示するプロセスデータがありません
 更新して選択したマシンのプロセス一覧を読み込んでください。</translation>
     </message>
     <message>
-        <location line="-528"/>
+        <location line="-529"/>
         <source>Live resource usage and processes on the selected machine.</source>
         <translation>選択したマシンのリソース使用状況とプロセスをリアルタイムで表示します。</translation>
     </message>
@@ -5451,7 +5453,7 @@ Refresh to load the selected machine&apos;s process list.</source>
         <translation>実行をさらに表示</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+92"/>
         <source>Native host unavailable. Open this application through its authenticated host session.</source>
         <translation>ネイティブホストを利用できません。このアプリケーションを認証済みのホストセッションから開いてください。</translation>
     </message>
@@ -6746,7 +6748,7 @@ Upstream: %3
 <context>
     <name>LauncherLock</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+359"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
         <location line="+3"/>
         <source>Dockpipe is locked</source>
         <translation type="unfinished"></translation>
@@ -6762,12 +6764,17 @@ Upstream: %3
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+55"/>
         <source>Dockpipe is locked. Remote sign-out could not be confirmed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+24"/>
+        <source>Unlock Dockpipe to review open work before quitting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Unlock was not completed. Try authenticating with your operating system again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6788,7 +6795,7 @@ Upstream: %3
 <context>
     <name>LauncherRestart</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="+207"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="+227"/>
         <source>Could not restart Dockpipe</source>
         <translation>Dockpipe を再起動できませんでした</translation>
     </message>
@@ -6858,7 +6865,7 @@ Upstream: %3
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+77"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+80"/>
         <source>Dockpipe — %1</source>
         <translation>Dockpipe — %1</translation>
     </message>
@@ -6866,7 +6873,7 @@ Upstream: %3
         <location line="+1"/>
         <location line="+274"/>
         <location line="+336"/>
-        <location line="+786"/>
+        <location line="+825"/>
         <location line="+51"/>
         <location line="+140"/>
         <location line="+6"/>
@@ -6874,24 +6881,24 @@ Upstream: %3
         <location line="+24"/>
         <location line="+297"/>
         <location line="+47"/>
-        <location line="+168"/>
-        <location line="+118"/>
+        <location line="+183"/>
+        <location line="+135"/>
         <source>Dockpipe</source>
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-2194"/>
+        <location line="-2265"/>
         <source>Review pairing request</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+110"/>
-        <location line="+560"/>
+        <location line="+555"/>
         <source>System</source>
         <translation>システム</translation>
     </message>
     <message>
-        <location line="-539"/>
+        <location line="-534"/>
         <source>Opening Browser…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6913,19 +6920,19 @@ Upstream: %3
     <message>
         <location line="+4"/>
         <location line="+32"/>
-        <location line="+454"/>
+        <location line="+449"/>
         <source>Packages</source>
         <translation>パッケージ</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-480"/>
         <location line="+32"/>
-        <location line="+450"/>
+        <location line="+445"/>
         <source>Settings</source>
         <translation>設定</translation>
     </message>
     <message>
-        <location line="-473"/>
+        <location line="-468"/>
         <source>Navigate…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6960,7 +6967,7 @@ Upstream: %3
         <translation>フォルダーを開く…</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+347"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+360"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+208"/>
         <source>This computer</source>
         <translation>このコンピューター</translation>
@@ -6972,12 +6979,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+23"/>
-        <location line="+1686"/>
+        <location line="+1757"/>
         <source>%1 logs</source>
         <translation>%1 のログ</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1747"/>
         <source>Remote workflow</source>
         <translation>リモートワークフロー</translation>
     </message>
@@ -6997,7 +7004,7 @@ Upstream: %3
         <translation>リモートアクセス</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+16"/>
         <source>File</source>
         <translation>ファイル</translation>
     </message>
@@ -7018,12 +7025,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+3"/>
-        <location line="+905"/>
+        <location line="+949"/>
         <source>Quit</source>
         <translation>終了</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-947"/>
         <source>View</source>
         <translation>表示</translation>
     </message>
@@ -7161,7 +7168,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>&lt;h3&gt;Dockpipe&lt;/h3&gt;&lt;p&gt;バージョン: %1&lt;/p&gt;&lt;p&gt;Dockpipe は Dockpipe ワークフロー向けのデスクトップシェルおよびローカル優先のワークスペースです。&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://dockpipe.com&quot;&gt;dockpipe.com&lt;/a&gt;&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+115"/>
         <source>Restart Dockpipe</source>
         <translation>Dockpipe を再起動</translation>
     </message>
@@ -7181,7 +7188,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>後で</translation>
     </message>
     <message>
-        <location line="+224"/>
+        <location line="+246"/>
         <source>Workflow studio</source>
         <translation>ワークフロースタジオ</translation>
     </message>
@@ -7212,19 +7219,19 @@ If a workflow needs external tools, you install them yourself from official sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+665"/>
+        <location line="+676"/>
         <location filename="../src/shell/presentation/MainWindowSurfaces.cpp" line="+151"/>
         <source>Workflow unavailable</source>
         <translation>ワークフローを利用できません</translation>
     </message>
     <message>
-        <location line="-637"/>
-        <location line="+687"/>
+        <location line="-648"/>
+        <location line="+702"/>
         <source>Could not start dockpipe (see stderr).</source>
         <translation>dockpipe を開始できませんでした（stderr を確認してください）。</translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-612"/>
         <source>VS Code workflow</source>
         <translation>VS Code ワークフロー</translation>
     </message>
@@ -7319,19 +7326,26 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>Dockpipe から未対応のプロンプト形式を受信しました: %1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+104"/>
+        <location line="+16"/>
+        <location line="+86"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+369"/>
         <source>Run target unavailable</source>
         <translation>実行先を利用できません</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-101"/>
+        <source>The selected machine is no longer available in this blue/green target. Refresh machines and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+147"/>
         <source>Choose another computer or reconnect this machine before running.</source>
         <translation>実行前に別のコンピューターを選択するか、このマシンを再接続してください。</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Clone for remote execution</source>
         <translation>リモート実行用に複製</translation>
     </message>
@@ -7366,7 +7380,12 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>通知の上限に達しました。「ログとリモートジョブ」でこの実行を追跡してください。</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+51"/>
+        <source>The machine used for this run is no longer available in its blue/green target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Finding running workflows in this repository…</source>
         <translation>このリポジトリで実行中のワークフローを検索中…</translation>
     </message>
@@ -7459,7 +7478,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>ダッシュボード</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+119"/>
         <source>This app is no longer in the project catalog. Refresh Apps and try again.</source>
         <translation>このアプリはプロジェクトのカタログにありません。「アプリ」を更新して再試行してください。</translation>
     </message>
@@ -7723,7 +7742,7 @@ Ctrl / ⌘ + `     出力を切り替え
         <translation>この実行ターゲットは利用できません. 別のコンピュータを選択するか、環境で再接続します。</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1425"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1457"/>
         <source>Wait for the Git action to finish, or cancel it in Git before quitting.</source>
         <translation>Git 操作が完了するのを待つか、Git でキャンセルしてから終了してください。</translation>
     </message>
@@ -7788,7 +7807,7 @@ Ctrl / ⌘ + `     出力を切り替え
         <translation>ワークフローを %1 に複製しました</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-281"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-292"/>
         <source>Could not load blue/green targets from the broker.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7803,7 +7822,7 @@ Ctrl / ⌘ + `     出力を切り替え
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>New target</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7838,7 +7857,7 @@ Ctrl / ⌘ + `     出力を切り替え
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>No machines online.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7908,7 +7927,7 @@ Ctrl / ⌘ + `     出力を切り替え
         <translation>コンテナーターミナル · %1 · %2</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-210"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-254"/>
         <source>Remote Desktop</source>
         <translation>リモートデスクトップ</translation>
     </message>
@@ -7927,20 +7946,20 @@ Ctrl / ⌘ + `     出力を切り替え
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>信頼されたターミナルコアクライアントを起動できませんでした。</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>ターミナルセッションのクリーンアップを確認できませんでした。</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -7948,8 +7967,8 @@ Ctrl / ⌘ + `     出力を切り替え
         <translation>ターミナルコアへの接続が失われました。保留中の入力は再送されていません。</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -8275,7 +8294,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>PackageDisplayWidget</name>
     <message>
-        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+119"/>
+        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+125"/>
         <source>Display options exceed 16 KiB, depth 8, 128 values, key 64 or string 4096 limits.</source>
         <translation>表示オプションが 16 KiB、深さ 8、128 値、キー 64 文字、文字列 4096 文字の上限を超えています。</translation>
     </message>
@@ -10080,7 +10099,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>ターミナルの自動設定が無効なホスト環境を受信しました。</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1188"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1195"/>
         <source>Running</source>
         <translation>実行中</translation>
     </message>
@@ -10143,7 +10162,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>Qualification</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="-132"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="-148"/>
         <source>Dockpipe test — %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10395,12 +10414,12 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
     </message>
     <message>
         <location line="+4"/>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Automatic</source>
         <translation>自動</translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="-12"/>
         <source>Hardware only</source>
         <translation>ハードウェアのみ</translation>
     </message>
@@ -10415,7 +10434,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>動画のデコード</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Codec</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10445,17 +10464,27 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>デスクトップの選択、画質、フレームレートは次回の接続から適用されます。解像度は上限、ビットレートは目標値です。</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+39"/>
+        <source>Install</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Install %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-3"/>
         <source>Optional codec</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Show codec tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Show tips for %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10485,7 +10514,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>選択したコンピュータのビデオには、カルサーが含まれていません。</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-220"/>
         <source>Current desktop</source>
         <translation>現在のデスクトップ</translation>
     </message>
@@ -10500,7 +10529,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>デスクトップ</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+81"/>
         <source>Virtual desktop uses the selected resolution. Changes apply on the next connection.</source>
         <translation>仮想デスクトップは選択した解像度を使用します。変更は次回の接続時に適用されます。</translation>
     </message>
@@ -10544,13 +10573,13 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
     <name>RemoteDesktopWidget</name>
     <message>
         <location filename="../src/remote/presentation/RemoteDesktopWidget.cpp" line="+190"/>
-        <location line="+355"/>
-        <location line="+446"/>
+        <location line="+359"/>
+        <location line="+444"/>
         <source>Remote Desktop</source>
         <translation>リモートデスクトップ</translation>
     </message>
     <message>
-        <location line="-786"/>
+        <location line="-788"/>
         <source>View or control an existing desktop through its authorized native provider.</source>
         <translation>認可されたネイティブプロバイダーを通じて、既存のデスクトップを表示または操作します。</translation>
     </message>
@@ -10581,12 +10610,12 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
     </message>
     <message>
         <location line="+2"/>
-        <location line="+646"/>
+        <location line="+650"/>
         <source>Disconnect</source>
         <translation>切断</translation>
     </message>
     <message>
-        <location line="-644"/>
+        <location line="-648"/>
         <source>Refresh</source>
         <translation>更新</translation>
     </message>
@@ -10643,7 +10672,12 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+7"/>
+        <source>Codec settings are unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Some settings will apply on the next connection.</source>
         <translation>一部の設定は次回の接続から適用されます。</translation>
     </message>
@@ -10728,7 +10762,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>デスクトップの検出に失敗しました。リモートアクセスを確認して更新してください。</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+39"/>
         <source>The operator CLI does not provide a valid remote state directory. Update the CLI and refresh.</source>
         <translation>オペレーターCLIから有効なリモート状態ディレクトリを取得できません。CLIを更新してから再読み込みしてください。</translation>
     </message>
@@ -10774,12 +10808,12 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>選択したデスクトップを開いています…</translation>
     </message>
     <message>
-        <location line="-704"/>
+        <location line="-706"/>
         <source>Disconnected locally. The native provider reports any unconfirmed remote cleanup.</source>
         <translation>ローカルで切断しました。未確認のリモートクリーンアップがある場合は、ネイティブプロバイダーが報告します。</translation>
     </message>
     <message>
-        <location line="+723"/>
+        <location line="+725"/>
         <source>Closing the selected desktop…</source>
         <translation>選択したデスクトップを終了しています…</translation>
     </message>
@@ -11118,12 +11152,17 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+169"/>
+        <location line="+172"/>
         <source>Lock Dockpipe after 15 minutes of inactivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
+        <source>Lock and unlock Dockpipe once to verify operating-system authentication for this session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Also lock remote access for the CLI</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11641,12 +11680,12 @@ of inactivity</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1939"/>
+        <location line="+1940"/>
         <source>Select a machine to view its settings.</source>
         <translation>マシンを選択して設定を表示してください。</translation>
     </message>
     <message>
-        <location line="-1935"/>
+        <location line="-1936"/>
         <source>Configure this computer…</source>
         <translation>このコンピューターを設定…</translation>
     </message>
@@ -11768,12 +11807,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1072"/>
+        <location line="+1073"/>
         <source>Review request</source>
         <translation>リクエストを確認</translation>
     </message>
     <message>
-        <location line="-1068"/>
+        <location line="-1069"/>
         <source>Check again</source>
         <translation>再確認</translation>
     </message>
@@ -11810,12 +11849,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     <message>
         <location line="+5"/>
         <location line="+787"/>
-        <location line="+420"/>
+        <location line="+421"/>
         <source>Approve with security key</source>
         <translation>セキュリティキーで承認</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1207"/>
         <source>Deny request</source>
         <translation>リクエストを拒否</translation>
     </message>
@@ -11830,12 +11869,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>接続手順に戻る</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Finish on the other computer. Dockpipe starts its worker after approval so it can receive workflows.</source>
-        <translation>もう一方のコンピューターで完了してください。承認後、Dockpipe がワーカーを起動し、ワークフローを受信できるようにします。</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+13"/>
         <location line="+137"/>
         <source>Done</source>
         <translation>完了</translation>
@@ -11902,12 +11936,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>ペア設定を要求</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+19"/>
         <source>Waiting for approval. Compare the code below on the managing computer.</source>
         <translation>承認を待っています。下のコードを管理コンピューターで比較してください。</translation>
     </message>
@@ -11989,12 +12018,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1068"/>
+        <location line="+1069"/>
         <source>Install provider…</source>
         <translation>プロバイダーをインストール…</translation>
     </message>
     <message>
-        <location line="-1056"/>
+        <location line="-1057"/>
         <source>Check connection</source>
         <translation>接続を確認</translation>
     </message>
@@ -12169,7 +12198,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation> と </translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Couldn&apos;t check requests. Use Check for requests to retry.</source>
         <translation>リクエストを確認できませんでした。「リクエストを確認」で再試行してください。</translation>
     </message>
@@ -12378,7 +12407,7 @@ This machine is no longer in the available inventory.</source>
 このマシンは利用可能な一覧にありません。</translation>
     </message>
     <message>
-        <location line="-1645"/>
+        <location line="-1646"/>
         <source>Enter a valid remote address starting with https://.</source>
         <translation>https:// で始まる有効なリモートアドレスを入力してください。</translation>
     </message>
@@ -12410,7 +12439,17 @@ This machine is no longer in the available inventory.</source>
         <translation>使用可能なセキュリティキーが見つかりませんでした。登録済みのキーを接続してから再試行してください。すでに接続している場合は、デバイスのアクセス権限を確認してください。</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+33"/>
+        <source>Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
+        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Already paired? Manage access</source>
         <translation>すでにパイア? アクセス管理</translation>
     </message>
@@ -12651,7 +12690,7 @@ This machine is no longer in the available inventory.</source>
         <translation>ブローカー登録はアクティブです。</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+167"/>
         <source>This request is no longer pending.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13008,7 +13047,7 @@ Configured address: %2</source>
         <translation>詳細を閉じる</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+159"/>
         <source> Graph limited to 1,024 objects and 4,096 links; the full inventory remains in Details &amp; actions.</source>
         <translation> グラフは 1,024 オブジェクト、4,096 リンクまでです。全体の一覧は「詳細と操作」で確認できます。</translation>
     </message>

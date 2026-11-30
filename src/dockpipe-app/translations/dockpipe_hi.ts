@@ -4,7 +4,7 @@
 <context>
     <name>AccessMatrixDialog</name>
     <message>
-        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+43"/>
+        <location filename="../src/environments/presentation/AccessMatrixDialog.cpp" line="+44"/>
         <source>Folder grant IDs</source>
         <translation type="unfinished"></translation>
     </message>
@@ -971,19 +971,19 @@ Browse packages to add the tools you use.</source>
     </message>
     <message>
         <location line="+15"/>
-        <location line="+900"/>
+        <location line="+912"/>
         <source>+ Add widget</source>
         <translation>+ विजेट जोड़ें</translation>
     </message>
     <message>
-        <location line="-898"/>
-        <location line="+900"/>
+        <location line="-910"/>
+        <location line="+912"/>
         <location line="+33"/>
         <source>Add dashboard widget</source>
         <translation>डैशबोर्ड विजेट जोड़ें</translation>
     </message>
     <message>
-        <location line="-929"/>
+        <location line="-941"/>
         <location line="+1"/>
         <source>Dashboard settings</source>
         <translation>डैशबोर्ड सेटिंग्स</translation>
@@ -991,13 +991,13 @@ Browse packages to add the tools you use.</source>
     <message>
         <location line="+8"/>
         <location line="+21"/>
-        <location line="+860"/>
+        <location line="+872"/>
         <location line="+1"/>
         <source>Full screen</source>
         <translation>पूर्ण स्क्रीन</translation>
     </message>
     <message>
-        <location line="-880"/>
+        <location line="-892"/>
         <source>Toggle fullscreen · F11</source>
         <translation>पूर्ण स्क्रीन बदलें · F11</translation>
     </message>
@@ -1052,7 +1052,7 @@ Browse packages to add the tools you use.</source>
         <translation>प्रोजेक्ट चुनें</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+2"/>
         <source>Choose the project used by DockPipe tools</source>
         <translation>DockPipe उपकरणों द्वारा उपयोग किया जाने वाला प्रोजेक्ट चुनें</translation>
     </message>
@@ -1077,13 +1077,13 @@ Browse packages to add the tools you use.</source>
         <translation>सहेजी गई व्यवस्था अमान्य है। उसके विजेट डिफ़ॉल्ट लेआउट में रखे गए हैं।</translation>
     </message>
     <message>
-        <location line="+273"/>
-        <location line="+210"/>
+        <location line="+274"/>
+        <location line="+213"/>
         <source>Diff · %1 · %2</source>
         <translation>अंतर · %1 · %2</translation>
     </message>
     <message>
-        <location line="-177"/>
+        <location line="-180"/>
         <source>Files · Full view</source>
         <translation>फ़ाइलें · पूर्ण दृश्य</translation>
     </message>
@@ -1109,12 +1109,12 @@ Browse packages to add the tools you use.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+678"/>
+        <location line="+691"/>
         <source>Desktop window</source>
         <translation>डेस्कटॉप विंडो</translation>
     </message>
     <message>
-        <location line="-615"/>
+        <location line="-628"/>
         <source>This widget is unavailable: %1. Its saved identity is preserved.</source>
         <translation>यह विजेट उपलब्ध नहीं है: %1। इसकी सहेजी गई पहचान सुरक्षित है।</translation>
     </message>
@@ -1134,7 +1134,7 @@ Browse packages to add the tools you use.</source>
         <translation>यह कार्यस्थान हर डैशबोर्ड पर 16 और कुल 64 विजेट का समर्थन करता है। नया जोड़ने से पहले कोई विजेट हटाएँ।</translation>
     </message>
     <message>
-        <location line="+176"/>
+        <location line="+189"/>
         <source>This app already has several panels. Select the window you want from the dock.</source>
         <translation>इस ऐप में पहले से कई पैनल हैं। डॉक से अपनी इच्छित विंडो चुनें।</translation>
     </message>
@@ -1149,8 +1149,8 @@ Browse packages to add the tools you use.</source>
         <translation>डैशबोर्ड में और डिस्प्ले पैनल नहीं जोड़ा जा सकता।</translation>
     </message>
     <message>
-        <location line="-796"/>
-        <location line="+861"/>
+        <location line="-808"/>
+        <location line="+873"/>
         <source>Exit fullscreen</source>
         <translation>पूर्ण स्क्रीन से बाहर निकलें</translation>
     </message>
@@ -1213,7 +1213,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>डेस्कटॉप पृष्ठभूमि उपलब्ध नहीं है: %1 पिछली पृष्ठभूमि रखी गई है।</translation>
     </message>
     <message>
-        <location line="-898"/>
+        <location line="-911"/>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>इस दृश्य में दूरस्थ वर्कफ़्लो शुरू करना उपलब्ध नहीं है।</translation>
     </message>
@@ -1817,7 +1817,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>कैनवास पर पूर्ण दृश्य</translation>
     </message>
     <message>
-        <location line="+248"/>
+        <location line="+257"/>
         <source>Waiting for this project&apos;s measurements…</source>
         <translation>इस प्रोजेक्ट के मापों की प्रतीक्षा…</translation>
     </message>
@@ -1869,7 +1869,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>मशीन सूची डैशबोर्ड की 4096 प्रविष्टि सीमा से बड़ी है। पूरी सूची के लिए मशीनें का उपयोग करें।</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+144"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+159"/>
         <source>Waiting for measurements…</source>
         <translation>मापों की प्रतीक्षा…</translation>
     </message>
@@ -1991,7 +1991,7 @@ Independent repository · add multiple views for cross-repo work</source>
         <translation>%1 बदली गई फ़ाइलें · %2 समीक्षा प्रविष्टियाँ दिखाई गईं</translation>
     </message>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-492"/>
+        <location filename="../src/dashboards/presentation/DashboardWidgetFactory.cpp" line="-501"/>
         <location line="+8"/>
         <location filename="../src/dashboards/presentation/DashboardWidgetViews.cpp" line="+14"/>
         <source>Machine</source>
@@ -2100,7 +2100,7 @@ Independent repository · add multiple views for cross-repo work</source>
 <context>
     <name>DashboardWorkspace</name>
     <message>
-        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+496"/>
+        <location filename="../src/dashboards/presentation/DashboardWorkspace.cpp" line="+499"/>
         <source>Your dashboard, your way
 Add a widget to get started.</source>
         <translation>आपका डैशबोर्ड, आपके तरीके से
@@ -4136,12 +4136,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+362"/>
+        <location line="+368"/>
         <source>Add Environment</source>
         <translation>पर्यावरण जोड़ें</translation>
     </message>
     <message>
-        <location line="-349"/>
+        <location line="-355"/>
         <location line="+10"/>
         <source>Environments</source>
         <translation>पर्यावरण</translation>
@@ -4159,13 +4159,13 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="-10"/>
-        <location line="+461"/>
+        <location line="+467"/>
         <location line="+133"/>
         <source>Name</source>
         <translation>नाम</translation>
     </message>
     <message>
-        <location line="-594"/>
+        <location line="-600"/>
         <source>Type</source>
         <translation>प्रकार</translation>
     </message>
@@ -4180,35 +4180,35 @@ Select a row to get started.</source>
         <translation>स्थिति</translation>
     </message>
     <message>
-        <location line="+316"/>
+        <location line="+322"/>
         <source>Reading environment definitions…</source>
         <translation>पर्यावरण परिभाषाओं को पढ़ने के लिए ...</translation>
     </message>
     <message>
-        <location line="+1122"/>
+        <location line="+1123"/>
         <source>Remote machine</source>
         <translation>दूरस्थ मशीन</translation>
     </message>
     <message>
-        <location line="-1097"/>
-        <location line="+1093"/>
+        <location line="-1098"/>
+        <location line="+1094"/>
         <location line="+74"/>
         <source>Virtual machine</source>
         <translation>आभासी मशीन</translation>
     </message>
     <message>
-        <location line="-1167"/>
+        <location line="-1168"/>
         <source>Choose an operating system and configure a VM.</source>
         <translation>एक ऑपरेटिंग सिस्टम का चयन करें और एक VM सेट करें।</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+1168"/>
+        <location line="+1169"/>
         <source>Container</source>
         <translation>कंटेनर</translation>
     </message>
     <message>
-        <location line="-1168"/>
+        <location line="-1169"/>
         <source>Choose an image and configure a Docker container.</source>
         <translation>एक छवि चुनें और एक Docker कंटेनर सेट करें।</translation>
     </message>
@@ -4239,36 +4239,36 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+962"/>
+        <location line="+963"/>
         <source>Ubuntu</source>
         <translation>Ubuntu के बारे में</translation>
     </message>
     <message>
-        <location line="-961"/>
-        <location line="+961"/>
+        <location line="-962"/>
+        <location line="+962"/>
         <source>Debian</source>
         <translation>Debian के बारे में</translation>
     </message>
     <message>
-        <location line="-960"/>
-        <location line="+960"/>
+        <location line="-961"/>
+        <location line="+961"/>
         <source>Fedora</source>
         <translation>Fedora के लिए</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+960"/>
+        <location line="-960"/>
+        <location line="+961"/>
         <source>Other Linux</source>
         <translation>अन्य Linux</translation>
     </message>
     <message>
-        <location line="-959"/>
-        <location line="+959"/>
+        <location line="-960"/>
+        <location line="+960"/>
         <source>Windows 11</source>
         <translation>विंडोज 11</translation>
     </message>
     <message>
-        <location line="-954"/>
+        <location line="-955"/>
         <location line="+3"/>
         <source> GiB</source>
         <translation>जीबी</translation>
@@ -4296,12 +4296,12 @@ Select a row to get started.</source>
     <message>
         <location line="+6"/>
         <location line="+132"/>
-        <location line="+929"/>
+        <location line="+930"/>
         <source>Personal</source>
         <translation>व्यक्तिगत</translation>
     </message>
     <message>
-        <location line="-1060"/>
+        <location line="-1061"/>
         <location line="+132"/>
         <source>YAML file</source>
         <translation>YAML फ़ाइल</translation>
@@ -4420,23 +4420,23 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+796"/>
+        <location line="+797"/>
         <source>No network</source>
         <translation>कोई नेटवर्क</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Standard</source>
         <translation>मानक</translation>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+795"/>
+        <location line="+796"/>
         <source>Restricted capabilities</source>
         <translation>सीमित क्षमताएं</translation>
     </message>
     <message>
-        <location line="-794"/>
+        <location line="-795"/>
         <source>Both profiles block privilege escalation. Restricted also drops all Linux capabilities.</source>
         <translation>दोनों प्रोफ़ाइल प्राथमिकताओं के स्केल को अवरुद्ध करते हैं. सीमित भी सभी लिनक्स क्षमताओं को कम करता है.</translation>
     </message>
@@ -4467,19 +4467,19 @@ Select a row to get started.</source>
         <translation>सुरक्षा</translation>
     </message>
     <message>
-        <location line="-649"/>
-        <location line="+654"/>
+        <location line="-655"/>
+        <location line="+660"/>
         <source>Advanced</source>
         <translation>उन्नत</translation>
     </message>
     <message>
-        <location line="-665"/>
-        <location line="+216"/>
+        <location line="-671"/>
+        <location line="+222"/>
         <source>Sign in to network…</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-211"/>
+        <location line="-217"/>
         <source>Connect to a network…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4529,7 +4529,7 @@ Select a row to get started.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+128"/>
         <source>Network status unavailable</source>
         <translation type="unfinished"></translation>
     </message>
@@ -4712,12 +4712,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+5"/>
-        <location line="+494"/>
+        <location line="+495"/>
         <source>Apply</source>
         <translation>लागू करें</translation>
     </message>
     <message>
-        <location line="-467"/>
+        <location line="-468"/>
         <source>Include environment definition files</source>
         <translation>पर्यावरण परिभाषा फ़ाइलों को शामिल करें</translation>
     </message>
@@ -4870,7 +4870,9 @@ Select a row to get started.</source>
         <translation>स्थानीय</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="-1175"/>
+        <location line="+1188"/>
+        <location line="+1"/>
         <location line="+124"/>
         <source>Access group</source>
         <translation type="unfinished"></translation>
@@ -5115,24 +5117,24 @@ Select a row to get started.</source>
 <context>
     <name>ExecutionExplorer</name>
     <message>
-        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+49"/>
-        <location line="+543"/>
+        <location filename="../src/observability/presentation/ExecutionExplorer.cpp" line="+73"/>
+        <location line="+544"/>
         <source>Running workflows</source>
         <translation>चल रहे वर्कफ़्लो</translation>
     </message>
     <message>
-        <location line="-524"/>
+        <location line="-525"/>
         <source>Dockpipe Managed</source>
         <translation>Dockpipe प्रबंधित</translation>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+518"/>
+        <location line="+519"/>
         <source>System</source>
         <translation>सिस्टम</translation>
     </message>
     <message>
-        <location line="-512"/>
+        <location line="-513"/>
         <source>Machine</source>
         <translation>मशीन</translation>
     </message>
@@ -5156,12 +5158,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+8"/>
-        <location line="+503"/>
+        <location line="+504"/>
         <source>Search workflows or tasks…</source>
         <translation>वर्कफ़्लो या कार्य खोजें…</translation>
     </message>
     <message>
-        <location line="-495"/>
+        <location line="-496"/>
         <location line="+18"/>
         <source>Resource metrics</source>
         <translation>संसाधन मेट्रिक्स</translation>
@@ -5219,12 +5221,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+1"/>
-        <location line="+262"/>
+        <location line="+263"/>
         <source>All states</source>
         <translation>सभी अवस्थाएँ</translation>
     </message>
     <message>
-        <location line="-253"/>
+        <location line="-254"/>
         <source>Workflow</source>
         <translation>वर्कफ़्लो</translation>
     </message>
@@ -5235,12 +5237,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+0"/>
-        <location line="+261"/>
+        <location line="+262"/>
         <source>State</source>
         <translation>अवस्था</translation>
     </message>
     <message>
-        <location line="-261"/>
+        <location line="-262"/>
         <source>Runtime</source>
         <translation>रनटाइम</translation>
     </message>
@@ -5276,12 +5278,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+105"/>
-        <location line="+210"/>
+        <location line="+211"/>
         <source>Active tasks</source>
         <translation>सक्रिय कार्य</translation>
     </message>
     <message>
-        <location line="-210"/>
+        <location line="-211"/>
         <source>Workflows</source>
         <translation>वर्कफ़्लो</translation>
     </message>
@@ -5307,12 +5309,12 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+3"/>
-        <location line="+206"/>
+        <location line="+207"/>
         <source>Recorded tasks</source>
         <translation>दर्ज कार्य</translation>
     </message>
     <message>
-        <location line="-206"/>
+        <location line="-207"/>
         <source>Succeeded</source>
         <translation>सफल</translation>
     </message>
@@ -5352,7 +5354,7 @@ Select a row to get started.</source>
         <translation>कार्यस्थान के रन</translation>
     </message>
     <message>
-        <location line="+42"/>
+        <location line="+43"/>
         <source>Processes</source>
         <translation>प्रक्रियाएँ</translation>
     </message>
@@ -5409,14 +5411,14 @@ Select a row to get started.</source>
     </message>
     <message>
         <location line="+68"/>
-        <location line="+563"/>
+        <location line="+564"/>
         <source>No process data to display
 Refresh to load the selected machine&apos;s process list.</source>
         <translation>दिखाने के लिए प्रक्रिया डेटा नहीं है
 चुनी गई मशीन की प्रक्रिया सूची लोड करने के लिए रीफ़्रेश करें।</translation>
     </message>
     <message>
-        <location line="-528"/>
+        <location line="-529"/>
         <source>Live resource usage and processes on the selected machine.</source>
         <translation>चुनी गई मशीन पर लाइव संसाधन उपयोग और प्रक्रियाएँ।</translation>
     </message>
@@ -5451,7 +5453,7 @@ Refresh to load the selected machine&apos;s process list.</source>
         <translation>और रन दिखाएँ</translation>
     </message>
     <message>
-        <location line="+91"/>
+        <location line="+92"/>
         <source>Native host unavailable. Open this application through its authenticated host session.</source>
         <translation>नेटिव होस्ट उपलब्ध नहीं है। इस ऐप्लिकेशन को उसके प्रमाणीकृत होस्ट सत्र से खोलें।</translation>
     </message>
@@ -6746,7 +6748,7 @@ Upstream: %3
 <context>
     <name>LauncherLock</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+359"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+360"/>
         <location line="+3"/>
         <source>Dockpipe is locked</source>
         <translation type="unfinished"></translation>
@@ -6762,12 +6764,17 @@ Upstream: %3
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+53"/>
+        <location line="+55"/>
         <source>Dockpipe is locked. Remote sign-out could not be confirmed.</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+75"/>
+        <location line="+24"/>
+        <source>Unlock Dockpipe to review open work before quitting.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+58"/>
         <source>Unlock was not completed. Try authenticating with your operating system again.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6788,7 +6795,7 @@ Upstream: %3
 <context>
     <name>LauncherRestart</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="+207"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="+227"/>
         <source>Could not restart Dockpipe</source>
         <translation>Dockpipe फिर से शुरू नहीं हो सका</translation>
     </message>
@@ -6858,7 +6865,7 @@ Upstream: %3
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="+77"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="+80"/>
         <source>Dockpipe — %1</source>
         <translation>Dockpipe — %1</translation>
     </message>
@@ -6866,7 +6873,7 @@ Upstream: %3
         <location line="+1"/>
         <location line="+274"/>
         <location line="+336"/>
-        <location line="+786"/>
+        <location line="+825"/>
         <location line="+51"/>
         <location line="+140"/>
         <location line="+6"/>
@@ -6874,24 +6881,24 @@ Upstream: %3
         <location line="+24"/>
         <location line="+297"/>
         <location line="+47"/>
-        <location line="+168"/>
-        <location line="+118"/>
+        <location line="+183"/>
+        <location line="+135"/>
         <source>Dockpipe</source>
         <translation>Dockpipe</translation>
     </message>
     <message>
-        <location line="-2194"/>
+        <location line="-2265"/>
         <source>Review pairing request</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
         <location line="+110"/>
-        <location line="+560"/>
+        <location line="+555"/>
         <source>System</source>
         <translation>सिस्टम</translation>
     </message>
     <message>
-        <location line="-539"/>
+        <location line="-534"/>
         <source>Opening Browser…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6913,19 +6920,19 @@ Upstream: %3
     <message>
         <location line="+4"/>
         <location line="+32"/>
-        <location line="+454"/>
+        <location line="+449"/>
         <source>Packages</source>
         <translation>पैकेज</translation>
     </message>
     <message>
-        <location line="-485"/>
+        <location line="-480"/>
         <location line="+32"/>
-        <location line="+450"/>
+        <location line="+445"/>
         <source>Settings</source>
         <translation>सेटिंग्स</translation>
     </message>
     <message>
-        <location line="-473"/>
+        <location line="-468"/>
         <source>Navigate…</source>
         <translation type="unfinished"></translation>
     </message>
@@ -6960,7 +6967,7 @@ Upstream: %3
         <translation>फ़ोल्डर खोलें…</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+347"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+360"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+208"/>
         <source>This computer</source>
         <translation>यह कंप्यूटर</translation>
@@ -6972,12 +6979,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+23"/>
-        <location line="+1686"/>
+        <location line="+1757"/>
         <source>%1 logs</source>
         <translation>%1 लॉग</translation>
     </message>
     <message>
-        <location line="-1676"/>
+        <location line="-1747"/>
         <source>Remote workflow</source>
         <translation>दूरस्थ वर्कफ़्लो</translation>
     </message>
@@ -6997,7 +7004,7 @@ Upstream: %3
         <translation>दूरस्थ पहुँच</translation>
     </message>
     <message>
-        <location line="+21"/>
+        <location line="+16"/>
         <source>File</source>
         <translation>फ़ाइल</translation>
     </message>
@@ -7018,12 +7025,12 @@ Upstream: %3
     </message>
     <message>
         <location line="+3"/>
-        <location line="+905"/>
+        <location line="+949"/>
         <source>Quit</source>
         <translation>बाहर निकलें</translation>
     </message>
     <message>
-        <location line="-903"/>
+        <location line="-947"/>
         <source>View</source>
         <translation>दृश्य</translation>
     </message>
@@ -7161,7 +7168,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>&lt;h3&gt;Dockpipe&lt;/h3&gt;&lt;p&gt;संस्करण: %1&lt;/p&gt;&lt;p&gt;Dockpipe, Dockpipe वर्कफ़्लो के लिए डेस्कटॉप शेल और स्थानीय-प्रथम कार्यस्थान सतह है।&lt;/p&gt;&lt;p&gt;&lt;a href=&quot;https://dockpipe.com&quot;&gt;dockpipe.com&lt;/a&gt;&lt;/p&gt;</translation>
     </message>
     <message>
-        <location line="+93"/>
+        <location line="+115"/>
         <source>Restart Dockpipe</source>
         <translation>Dockpipe फिर से शुरू करें</translation>
     </message>
@@ -7181,7 +7188,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>बाद में</translation>
     </message>
     <message>
-        <location line="+224"/>
+        <location line="+246"/>
         <source>Workflow studio</source>
         <translation>वर्कफ़्लो स्टूडियो</translation>
     </message>
@@ -7212,19 +7219,19 @@ If a workflow needs external tools, you install them yourself from official sour
     </message>
     <message>
         <location line="+22"/>
-        <location line="+665"/>
+        <location line="+676"/>
         <location filename="../src/shell/presentation/MainWindowSurfaces.cpp" line="+151"/>
         <source>Workflow unavailable</source>
         <translation>वर्कफ़्लो उपलब्ध नहीं</translation>
     </message>
     <message>
-        <location line="-637"/>
-        <location line="+687"/>
+        <location line="-648"/>
+        <location line="+702"/>
         <source>Could not start dockpipe (see stderr).</source>
         <translation>dockpipe शुरू नहीं हुआ (stderr देखें)।</translation>
     </message>
     <message>
-        <location line="-597"/>
+        <location line="-612"/>
         <source>VS Code workflow</source>
         <translation>VS Code वर्कफ़्लो</translation>
     </message>
@@ -7319,19 +7326,26 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>Dockpipe से असमर्थित प्रॉम्प्ट प्रकार: %1</translation>
     </message>
     <message>
-        <location line="+109"/>
+        <location line="+104"/>
+        <location line="+16"/>
+        <location line="+86"/>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="+369"/>
         <source>Run target unavailable</source>
         <translation>रन लक्ष्य उपलब्ध नहीं</translation>
     </message>
     <message>
-        <location line="+1"/>
+        <location line="-101"/>
+        <source>The selected machine is no longer available in this blue/green target. Refresh machines and try again.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+16"/>
         <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="+147"/>
         <source>Choose another computer or reconnect this machine before running.</source>
         <translation>चलाने से पहले दूसरा कंप्यूटर चुनें या यह मशीन फिर कनेक्ट करें।</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+12"/>
         <source>Clone for remote execution</source>
         <translation>दूरस्थ निष्पादन के लिए क्लोन करें</translation>
     </message>
@@ -7366,7 +7380,12 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>सूचना सीमा पूरी हुई। यह रन लॉग और दूरस्थ जॉब में देखें।</translation>
     </message>
     <message>
-        <location line="+89"/>
+        <location line="+51"/>
+        <source>The machine used for this run is no longer available in its blue/green target.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+60"/>
         <source>Finding running workflows in this repository…</source>
         <translation>इस रिपॉज़िटरी में चल रहे वर्कफ़्लो खोजे जा रहे हैं…</translation>
     </message>
@@ -7459,7 +7478,7 @@ If a workflow needs external tools, you install them yourself from official sour
         <translation>डैशबोर्ड</translation>
     </message>
     <message>
-        <location line="+118"/>
+        <location line="+119"/>
         <source>This app is no longer in the project catalog. Refresh Apps and try again.</source>
         <translation>यह ऐप अब प्रोजेक्ट सूची में नहीं है। ऐप रीफ़्रेश करके फिर प्रयास करें।</translation>
     </message>
@@ -7723,7 +7742,7 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <translation>यह चलने वाला लक्ष्य उपलब्ध नहीं है. एक और कंप्यूटर चुनें या इसे पर्यावरण में फिर से कनेक्ट करें.</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1425"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1457"/>
         <source>Wait for the Git action to finish, or cancel it in Git before quitting.</source>
         <translation>बाहर निकलने से पहले Git कार्रवाई पूरी होने दें या Git में रद्द करें।</translation>
     </message>
@@ -7788,7 +7807,7 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <translation>वर्कफ़्लो %1 में क्लोन हुआ</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-281"/>
+        <location filename="../src/shell/presentation/MainWindowRemote.cpp" line="-292"/>
         <source>Could not load blue/green targets from the broker.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7803,7 +7822,7 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+12"/>
         <source>New target</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7838,7 +7857,7 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+15"/>
+        <location line="+18"/>
         <source>No machines online.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -7908,7 +7927,7 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <translation>कंटेनर टर्मिनल · %1 · %2</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-210"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-254"/>
         <source>Remote Desktop</source>
         <translation>दूरस्थ डेस्कटॉप</translation>
     </message>
@@ -7927,20 +7946,20 @@ Ctrl / ⌘ + `     आउटपुट बदलें
 <context>
     <name>ManagedTerminalSession</name>
     <message>
-        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+90"/>
+        <location filename="../src/terminal/infrastructure/ManagedTerminalSession.cpp" line="+92"/>
         <source>Could not start the trusted terminal core client.</source>
         <translation>विश्वसनीय टर्मिनल कोर क्लाइंट शुरू नहीं हो सका।</translation>
     </message>
     <message>
-        <location line="-53"/>
-        <location line="+63"/>
+        <location line="-55"/>
+        <location line="+65"/>
         <location line="+135"/>
         <source>Terminal session cleanup could not be verified.</source>
         <translation>टर्मिनल सत्र की सफ़ाई की पुष्टि नहीं हो सकी।</translation>
     </message>
     <message>
-        <location line="-201"/>
-        <location line="+49"/>
+        <location line="-203"/>
+        <location line="+51"/>
         <location line="+164"/>
         <location line="+37"/>
         <location line="+22"/>
@@ -7948,8 +7967,8 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <translation>टर्मिनल कोर कनेक्शन टूट गया। लंबित इनपुट दोबारा नहीं भेजा गया।</translation>
     </message>
     <message>
-        <location line="-241"/>
-        <location line="+62"/>
+        <location line="-243"/>
+        <location line="+64"/>
         <location line="+24"/>
         <location line="+8"/>
         <location line="+26"/>
@@ -8275,7 +8294,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
 <context>
     <name>PackageDisplayWidget</name>
     <message>
-        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+119"/>
+        <location filename="../src/packages/presentation/PackageDisplayWidget.cpp" line="+125"/>
         <source>Display options exceed 16 KiB, depth 8, 128 values, key 64 or string 4096 limits.</source>
         <translation>डिस्प्ले विकल्प 16 KiB, गहराई 8, 128 मान, कुंजी 64 या स्ट्रिंग 4096 सीमाओं से बड़े हैं।</translation>
     </message>
@@ -10081,7 +10100,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>स्वचालित टर्मिनल सेटअप को अमान्य होस्ट वातावरण मिला।</translation>
     </message>
     <message>
-        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1188"/>
+        <location filename="../src/shell/presentation/MainWindow.cpp" line="-1195"/>
         <source>Running</source>
         <translation>चल रहा है</translation>
     </message>
@@ -10144,7 +10163,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
 <context>
     <name>Qualification</name>
     <message>
-        <location filename="../src/bootstrap/composition/main.cpp" line="-132"/>
+        <location filename="../src/bootstrap/composition/main.cpp" line="-148"/>
         <source>Dockpipe test — %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10396,12 +10415,12 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
     </message>
     <message>
         <location line="+4"/>
-        <location line="+9"/>
+        <location line="+13"/>
         <source>Automatic</source>
         <translation>स्वचालित</translation>
     </message>
     <message>
-        <location line="-8"/>
+        <location line="-12"/>
         <source>Hardware only</source>
         <translation>केवल हार्डवेयर</translation>
     </message>
@@ -10416,7 +10435,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>वीडियो डिकोडिंग</translation>
     </message>
     <message>
-        <location line="+5"/>
+        <location line="+9"/>
         <source>Codec</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10446,17 +10465,27 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>डेस्कटॉप का चयन, गुणवत्ता और फ़्रेम दर अगले कनेक्शन से लागू होंगे। रिज़ॉल्यूशन की अधिकतम सीमा है और बिट दर एक लक्ष्य है।</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="+39"/>
+        <source>Install</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Install %1</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-3"/>
         <source>Optional codec</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
+        <location line="+8"/>
+        <source>Show codec tips</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Show tips for %1</source>
         <translation type="unfinished"></translation>
     </message>
@@ -10486,7 +10515,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>चुने हुए कंप्यूटर के वीडियो में एक क्यूसर शामिल नहीं है।</translation>
     </message>
     <message>
-        <location line="-199"/>
+        <location line="-220"/>
         <source>Current desktop</source>
         <translation>वर्तमान डेस्कटॉप</translation>
     </message>
@@ -10501,7 +10530,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>डेस्कटॉप</translation>
     </message>
     <message>
-        <location line="+77"/>
+        <location line="+81"/>
         <source>Virtual desktop uses the selected resolution. Changes apply on the next connection.</source>
         <translation>वर्चुअल डेस्कटॉप चयनित रिज़ॉल्यूशन का उपयोग करता है। बदलाव अगले कनेक्शन पर लागू होंगे।</translation>
     </message>
@@ -10545,13 +10574,13 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
     <name>RemoteDesktopWidget</name>
     <message>
         <location filename="../src/remote/presentation/RemoteDesktopWidget.cpp" line="+190"/>
-        <location line="+355"/>
-        <location line="+446"/>
+        <location line="+359"/>
+        <location line="+444"/>
         <source>Remote Desktop</source>
         <translation>दूरस्थ डेस्कटॉप</translation>
     </message>
     <message>
-        <location line="-786"/>
+        <location line="-788"/>
         <source>View or control an existing desktop through its authorized native provider.</source>
         <translation>अधिकृत नेटिव प्रदाता से मौजूदा डेस्कटॉप देखें या नियंत्रित करें।</translation>
     </message>
@@ -10582,12 +10611,12 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
     </message>
     <message>
         <location line="+2"/>
-        <location line="+646"/>
+        <location line="+650"/>
         <source>Disconnect</source>
         <translation>डिस्कनेक्ट करें</translation>
     </message>
     <message>
-        <location line="-644"/>
+        <location line="-648"/>
         <source>Refresh</source>
         <translation>रीफ़्रेश करें</translation>
     </message>
@@ -10644,7 +10673,12 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+62"/>
+        <location line="+7"/>
+        <source>Codec settings are unavailable</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+59"/>
         <source>Some settings will apply on the next connection.</source>
         <translation>कुछ सेटिंग अगले कनेक्शन पर लागू होंगी।</translation>
     </message>
@@ -10729,7 +10763,7 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>डेस्कटॉप खोज विफल हुई। दूरस्थ पहुँच जाँचें और रीफ़्रेश करें।</translation>
     </message>
     <message>
-        <location line="+41"/>
+        <location line="+39"/>
         <source>The operator CLI does not provide a valid remote state directory. Update the CLI and refresh.</source>
         <translation>ऑपरेटर CLI मान्य दूरस्थ स्थिति डायरेक्टरी नहीं दे रहा है। CLI अपडेट करके रीफ़्रेश करें।</translation>
     </message>
@@ -10775,12 +10809,12 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>चुना हुआ डेस्कटॉप खोला जा रहा है…</translation>
     </message>
     <message>
-        <location line="-704"/>
+        <location line="-706"/>
         <source>Disconnected locally. The native provider reports any unconfirmed remote cleanup.</source>
         <translation>स्थानीय रूप से डिस्कनेक्ट किया गया। नेटिव प्रदाता दूरस्थ सफ़ाई के किसी अपुष्ट परिणाम की जानकारी देता है।</translation>
     </message>
     <message>
-        <location line="+723"/>
+        <location line="+725"/>
         <source>Closing the selected desktop…</source>
         <translation>चयनित डेस्कटॉप बंद किया जा रहा है…</translation>
     </message>
@@ -11119,12 +11153,17 @@ Operation: %6</source>
     </message>
     <message>
         <location line="+2"/>
-        <location line="+169"/>
+        <location line="+172"/>
         <source>Lock Dockpipe after 15 minutes of inactivity</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-162"/>
+        <location line="-169"/>
+        <source>Lock and unlock Dockpipe once to verify operating-system authentication for this session.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+7"/>
         <source>Also lock remote access for the CLI</source>
         <translation type="unfinished"></translation>
     </message>
@@ -11642,12 +11681,12 @@ of inactivity</source>
     </message>
     <message>
         <location line="+9"/>
-        <location line="+1939"/>
+        <location line="+1940"/>
         <source>Select a machine to view its settings.</source>
         <translation>सेटिंग्स देखने के लिए मशीन चुनें।</translation>
     </message>
     <message>
-        <location line="-1935"/>
+        <location line="-1936"/>
         <source>Configure this computer…</source>
         <translation>यह कंप्यूटर कॉन्फ़िगर करें…</translation>
     </message>
@@ -11769,12 +11808,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+3"/>
-        <location line="+1072"/>
+        <location line="+1073"/>
         <source>Review request</source>
         <translation>अनुरोध जाँचें</translation>
     </message>
     <message>
-        <location line="-1068"/>
+        <location line="-1069"/>
         <source>Check again</source>
         <translation>फिर जाँचें</translation>
     </message>
@@ -11811,12 +11850,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     <message>
         <location line="+5"/>
         <location line="+787"/>
-        <location line="+420"/>
+        <location line="+421"/>
         <source>Approve with security key</source>
         <translation>सुरक्षा कुंजी से स्वीकृत करें</translation>
     </message>
     <message>
-        <location line="-1206"/>
+        <location line="-1207"/>
         <source>Deny request</source>
         <translation>अनुरोध अस्वीकार करें</translation>
     </message>
@@ -11831,12 +11870,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>कनेक्शन निर्देशों पर वापस जाएँ</translation>
     </message>
     <message>
-        <location line="+12"/>
-        <source>Finish on the other computer. Dockpipe starts its worker after approval so it can receive workflows.</source>
-        <translation>दूसरे कंप्यूटर पर पूरा करें। स्वीकृति के बाद Dockpipe उसका वर्कर शुरू करता है ताकि वह वर्कफ़्लो प्राप्त कर सके।</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+13"/>
         <location line="+137"/>
         <source>Done</source>
         <translation>पूर्ण</translation>
@@ -11903,12 +11937,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation>युग्मन का अनुरोध करें</translation>
     </message>
     <message>
-        <location line="+15"/>
-        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location line="+4"/>
+        <location line="+19"/>
         <source>Waiting for approval. Compare the code below on the managing computer.</source>
         <translation>स्वीकृति की प्रतीक्षा है। प्रबंधन कंप्यूटर पर नीचे का कोड मिलाएँ।</translation>
     </message>
@@ -11990,12 +12019,12 @@ The broker service must be updated first. Continuing replaces its configuration 
     </message>
     <message>
         <location line="+6"/>
-        <location line="+1068"/>
+        <location line="+1069"/>
         <source>Install provider…</source>
         <translation>प्रदाता इंस्टॉल करें…</translation>
     </message>
     <message>
-        <location line="-1056"/>
+        <location line="-1057"/>
         <source>Check connection</source>
         <translation>कनेक्शन जाँचें</translation>
     </message>
@@ -12170,7 +12199,7 @@ The broker service must be updated first. Continuing replaces its configuration 
         <translation> और </translation>
     </message>
     <message>
-        <location line="+17"/>
+        <location line="+18"/>
         <source>Couldn&apos;t check requests. Use Check for requests to retry.</source>
         <translation>अनुरोध नहीं जाँचे जा सके। फिर प्रयास करने के लिए अनुरोध जाँचें चुनें।</translation>
     </message>
@@ -12379,7 +12408,7 @@ This machine is no longer in the available inventory.</source>
 यह मशीन अब उपलब्ध सूची में नहीं है।</translation>
     </message>
     <message>
-        <location line="-1645"/>
+        <location line="-1646"/>
         <source>Enter a valid remote address starting with https://.</source>
         <translation>https:// से शुरू होने वाला मान्य दूरस्थ पता दर्ज करें।</translation>
     </message>
@@ -12411,7 +12440,17 @@ This machine is no longer in the available inventory.</source>
         <translation>कोई सुलभ सुरक्षा कुंजी नहीं मिली। अपनी पंजीकृत कुंजी लगाकर फिर से कोशिश करें। अगर कुंजी पहले से लगी है, तो डिवाइस की अनुमतियाँ जाँचें।</translation>
     </message>
     <message>
-        <location line="+125"/>
+        <location line="+33"/>
+        <source>Finish joining the network on the other computer. To receive workflows, open Already paired? Manage access there and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+81"/>
+        <source>Connected to the network. Open Settings → Security to set up scoped access and sign in. To receive workflows, open Already paired? Manage access and choose Start receiving work.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+11"/>
         <source>Already paired? Manage access</source>
         <translation>पहले से ही भुगतान किया गया है? एक्सेस प्रबंधन</translation>
     </message>
@@ -12652,7 +12691,7 @@ This machine is no longer in the available inventory.</source>
         <translation>रजिस्ट्रेशन का कार्य सक्रिय है।</translation>
     </message>
     <message>
-        <location line="+166"/>
+        <location line="+167"/>
         <source>This request is no longer pending.</source>
         <translation type="unfinished"></translation>
     </message>
@@ -13009,7 +13048,7 @@ Configured address: %2</source>
         <translation>विवरण बंद करें</translation>
     </message>
     <message>
-        <location line="+156"/>
+        <location line="+159"/>
         <source> Graph limited to 1,024 objects and 4,096 links; the full inventory remains in Details &amp; actions.</source>
         <translation> ग्राफ़ 1,024 ऑब्जेक्ट और 4,096 लिंक तक सीमित है; पूरी सूची विवरण और कार्रवाइयाँ में उपलब्ध है।</translation>
     </message>
