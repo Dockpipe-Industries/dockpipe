@@ -23,6 +23,7 @@ type featureReceipt struct {
 	Status            string                                    `json:"status"`
 	CancelRequested   bool                                      `json:"cancel_requested,omitempty"`
 	CancelFenceOwner  string                                    `json:"cancel_fence_owner,omitempty"`
+	ScopedOwner       string                                    `json:"scoped_owner,omitempty"`
 	ResultDigest      string                                    `json:"result_digest,omitempty"`
 	RecoveryRequested bool                                      `json:"recovery_requested,omitempty"`
 	Reconciled        bool                                      `json:"reconciled,omitempty"`
@@ -37,8 +38,9 @@ type featureReceipt struct {
 }
 
 type featureLedger struct {
-	Schema  string                    `json:"schema"`
-	Records map[string]featureReceipt `json:"records"`
+	Schema                    string                    `json:"schema"`
+	Records                   map[string]featureReceipt `json:"records"`
+	CancellationReplayThrough *time.Time                `json:"cancellation_replay_through,omitempty"`
 }
 
 func readFeatureLedger(path string) (featureLedger, error) {
@@ -85,6 +87,9 @@ func (receipt featureReceipt) validate() error {
 		}
 	} else if receipt.Root != "" {
 		return errors.New("container receipt cannot select a file root")
+	}
+	if receipt.ScopedOwner != "" && !validMachineNonce(receipt.ScopedOwner) {
+		return errors.New("invalid scoped feature receipt owner")
 	}
 	if receipt.CancelFenceOwner != "" && (!validMachineNonce(receipt.CancelFenceOwner) || receipt.Status != "cancelled" ||
 		!receipt.CancelRequested || receipt.RecoveryRequested || receipt.Reconciled || receipt.RecoveryChoice != "" ||
