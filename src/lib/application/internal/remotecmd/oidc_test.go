@@ -142,7 +142,13 @@ func TestBrokerOIDCRecoversProviderWithoutBlockingOtherRequests(t *testing.T) {
 		}
 		issuer := "https://" + r.Host
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token", "jwks_uri": issuer + "/keys"})
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"issuer":                                issuer,
+			"authorization_endpoint":                issuer + "/authorize",
+			"token_endpoint":                        issuer + "/token",
+			"jwks_uri":                              issuer + "/keys",
+			"token_endpoint_auth_methods_supported": []string{"none"},
+		})
 	}))
 	defer provider.Close()
 	root := filepath.Join(t.TempDir(), "broker")
