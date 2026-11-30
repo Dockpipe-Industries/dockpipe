@@ -147,8 +147,7 @@ func copyNetwork(ctx context.Context, left, right io.ReadWriteCloser) error {
 }
 
 type NetworkProxy struct {
-	client   *Client
-	target   contract.FeatureTarget
+	dial     func(context.Context, string) (net.Conn, error)
 	password string
 	slots    chan struct{}
 	context  context.Context
@@ -181,14 +180,24 @@ func StartNetworkProxy(ctx context.Context, client *Client, target contract.Feat
 	if err != nil {
 		return nil, nil, "", err
 	}
-	proxy := &NetworkProxy{client: client, target: target, password: password, slots: make(chan struct{}, contract.MaxNetworkNodeStreams), context: ctx}
+	proxy := NewPrivateStreamProxy(ctx, func(dialCtx context.Context, address string) (net.Conn, error) {
+		return client.networkDial(dialCtx, target, address)
+	})
+	proxy.password = password
 	server := &http.Server{Handler: proxy, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: contract.NetworkIdle, WriteTimeout: contract.NetworkIdle, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32 << 10, BaseContext: func(net.Listener) context.Context { return ctx }}
 	return newNetworkListener(listener), server, password, nil
 }
 
+// NewPrivateStreamProxy forwards HTTP and CONNECT on a private in-process
+// stream. The caller supplies the only possible dial route and must keep its
+// listener private. Use StartNetworkProxy for a TCP listener with authentication.
+func NewPrivateStreamProxy(ctx context.Context, dial func(context.Context, string) (net.Conn, error)) *NetworkProxy {
+	return &NetworkProxy{context: ctx, dial: dial, slots: make(chan struct{}, contract.MaxNetworkNodeStreams)}
+}
+
 func (proxy *NetworkProxy) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	expected := "Basic " + base64.StdEncoding.EncodeToString([]byte("dockpipe:"+proxy.password))
-	if len(request.Header.Values("Proxy-Authorization")) != 1 || subtle.ConstantTimeCompare([]byte(request.Header.Get("Proxy-Authorization")), []byte(expected)) != 1 {
+	if proxy.password != "" && (len(request.Header.Values("Proxy-Authorization")) != 1 || subtle.ConstantTimeCompare([]byte(request.Header.Get("Proxy-Authorization")), []byte(expected)) != 1) {
 		writer.Header().Set("Proxy-Authenticate", `Basic realm="Dockpipe"`)
 		http.Error(writer, "proxy authentication required", http.StatusProxyAuthRequired)
 		return
@@ -210,7 +219,7 @@ func (proxy *NetworkProxy) ServeHTTP(writer http.ResponseWriter, request *http.R
 			http.Error(writer, "invalid TCP destination", 400)
 			return
 		}
-		connection, err := proxy.client.networkDial(ctx, proxy.target, address)
+		connection, err := proxy.dial(ctx, address)
 		if err != nil {
 			http.Error(writer, "remote TCP destination unavailable", http.StatusBadGateway)
 			return
@@ -252,7 +261,7 @@ func (proxy *NetworkProxy) ServeHTTP(writer http.ResponseWriter, request *http.R
 		if destination != address {
 			return nil, errors.New("HTTP destination changed")
 		}
-		return proxy.client.networkDial(dialCtx, proxy.target, destination)
+		return proxy.dial(dialCtx, destination)
 	}}
 	defer transport.CloseIdleConnections()
 	forwarded := request.Clone(ctx)
