@@ -248,49 +248,64 @@ steps:
         int prompts = 0;
         int cancellations = 0;
         QObject::connect(&window, &MainWindow::restartRequested, &window, [&]() { ++restarts; });
-        const auto saveLanguage = [&](const QString &language, bool restartNow) {
+        const auto saveLanguage = [&](const QString &language, bool restartNow, int expectedPrompts,
+                                      int expectedCancellations) {
+            bool settingsSubmitted = false;
             QTimer automate;
             automate.setInterval(10);
             QObject::connect(&automate, &QTimer::timeout, &window, [&]() {
                 auto *modal = QApplication::activeModalWidget();
                 if (auto *settingsDialog = qobject_cast<SettingsDialog *>(modal)) {
+                    if (settingsSubmitted)
+                        return;
+
                     auto *languages = settingsDialog->findChild<QComboBox *>("settingsLanguage");
+                    auto *buttons = settingsDialog->findChild<QDialogButtonBox *>();
+                    if (!languages || !buttons || !buttons->button(QDialogButtonBox::Ok))
+                        return;
+
                     languages->setCurrentIndex(languages->findData(language));
-                    settingsDialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Ok)->click();
+                    settingsSubmitted = true;
+                    // Saving settings can open another modal dialog. Let this timer keep running inside it.
+                    QTimer::singleShot(0, buttons->button(QDialogButtonBox::Ok), &QPushButton::click);
                 } else if (auto *message = qobject_cast<QMessageBox *>(modal)) {
                     if (message->objectName() == "languageRestartPrompt") {
+                        auto *choice = message->findChild<QPushButton *>(restartNow
+                            ? "languageRestartNow" : "languageRestartLater");
+                        if (!choice)
+                            return;
+
                         ++prompts;
-                        message->findChild<QPushButton *>(restartNow
-                            ? "languageRestartNow" : "languageRestartLater")->click();
+                        QTimer::singleShot(0, choice, &QPushButton::click);
                     } else if (message->button(QMessageBox::Discard) && message->button(QMessageBox::Cancel)) {
                         ++cancellations;
-                        message->button(QMessageBox::Cancel)->click();
+                        QTimer::singleShot(0, message->button(QMessageBox::Cancel), &QPushButton::click);
                     }
                 }
             });
             automate.start();
-            QMetaObject::invokeMethod(&window, "onOpenSettings", Qt::DirectConnection);
-            automate.stop();
+            const bool opened = QMetaObject::invokeMethod(&window, "onOpenSettings", Qt::DirectConnection);
+            return opened && waitUntil([&]() {
+                return settingsSubmitted && LauncherTranslations::savedLanguage() == language
+                    && prompts >= expectedPrompts && cancellations >= expectedCancellations
+                    && !QApplication::activeModalWidget();
+            });
         };
-        saveLanguage("en", true);
-        if (prompts != 0 || restarts != 0)
+        if (!saveLanguage("en", true, 0, 0) || prompts != 0 || restarts != 0)
             return 70;
-        saveLanguage("fr", false);
-        if (prompts != 1 || restarts != 0 || LauncherTranslations::savedLanguage() != "fr")
+        if (!saveLanguage("fr", false, 1, 0) || prompts != 1 || restarts != 0)
             return 71;
         auto *source = workflow->findChild<QPlainTextEdit *>("workflowYaml");
         if (!source)
             return 72;
         const QString originalSource = source->toPlainText();
         source->appendPlainText("# unsaved restart fixture");
-        saveLanguage("fr", true);
-        if (prompts != 2 || cancellations != 1 || restarts != 0
+        if (!saveLanguage("fr", true, 2, 1) || prompts != 2 || cancellations != 1 || restarts != 0
             || !source->toPlainText().contains("# unsaved restart fixture"))
             return 73;
         source->setPlainText(originalSource);
-        saveLanguage("fr", true);
         // Quit completion includes asynchronous surface shutdown.
-        if (prompts != 3 || !waitUntil([&]() { return restarts == 1; })) {
+        if (!saveLanguage("fr", true, 3, 1) || prompts != 3 || !waitUntil([&]() { return restarts == 1; })) {
             std::fprintf(stderr, "Restart completion failed: prompts=%d restarts=%d cancellations=%d pending=%d sourceRestored=%d\n",
                 prompts, restarts, cancellations, window.property("leaveConfirmationPending").toBool(),
                 source->toPlainText() == originalSource);
