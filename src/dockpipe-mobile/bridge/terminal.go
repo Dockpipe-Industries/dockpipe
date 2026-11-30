@@ -48,6 +48,7 @@ type terminalResult struct {
 	Active           bool   `json:"active"`
 	Waiting          bool   `json:"waiting"`
 	Draining         bool   `json:"draining"`
+	MoreOutput       bool   `json:"moreOutput"`
 	IncompleteOutput bool   `json:"incompleteOutput"`
 	InputNotSent     bool   `json:"inputNotSent"`
 	CleanupOnly      bool   `json:"cleanupOnly"`
@@ -145,6 +146,7 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 	if mobileTerminal.handle != nil {
 		result.Waiting = mobileTerminal.handle.AwaitingInput()
 		result.Draining = mobileTerminal.handle.Draining()
+		result.MoreOutput = mobileTerminal.handle.MoreOutput()
 		if !result.Draining {
 			result.IncompleteOutput = mobileTerminal.handle.IncompleteOutput()
 		}

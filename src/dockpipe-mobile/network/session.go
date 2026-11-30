@@ -84,6 +84,21 @@ type Session struct {
 	github                mobileGitHubConnection
 }
 
+// RevocationIdentity identifies a session without retaining its bearer credential.
+type RevocationIdentity struct {
+	Origin                string
+	EnrollmentFingerprint string
+	SessionHash           string
+}
+
+func (session *Session) RevocationIdentity() RevocationIdentity {
+	return RevocationIdentity{
+		Origin:                session.origin,
+		EnrollmentFingerprint: session.enrollmentFingerprint,
+		SessionHash:           remote.Hash(session.client.Token),
+	}
+}
+
 func (session *Session) Origin() string {
 	return session.origin
 }
@@ -126,13 +141,18 @@ func PairWithRecovery(ctx context.Context, pairingLink []byte) (*Session, []Envi
 
 	defer clear(enrollment)
 	err = fmt.Errorf("%w. %s", err, errFreshPairingCode)
+	recovery, err := pairingRecoveryFromError(enrollment, err)
+	return nil, nil, nil, recovery, err
+}
+
+func pairingRecoveryFromError(enrollment []byte, err error) ([]byte, error) {
 	var pending *UnconfirmedRevocationError
 	if !errors.As(err, &pending) {
-		return nil, nil, nil, nil, err
+		return nil, err
 	}
 
 	recovery, encodeErr := encodePairingRevocation(enrollment, pending)
-	return nil, nil, nil, recovery, errors.Join(err, encodeErr)
+	return recovery, errors.Join(err, encodeErr)
 }
 
 func encodePairingRevocation(enrollment []byte, pending *UnconfirmedRevocationError) ([]byte, error) {
@@ -440,10 +460,11 @@ func (session *Session) SignOut(ctx context.Context) error {
 	session.ClearHostedReviewConnection()
 	defer session.client.HTTP.CloseIdleConnections()
 	if err := session.client.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
+		identity := session.RevocationIdentity()
 		return &UnconfirmedRevocationError{
-			Origin:                session.origin,
-			EnrollmentFingerprint: session.enrollmentFingerprint,
-			SessionHash:           remote.Hash(session.client.Token),
+			Origin:                identity.Origin,
+			EnrollmentFingerprint: identity.EnrollmentFingerprint,
+			SessionHash:           identity.SessionHash,
 			cause:                 errors.New("signed out on this device. The network could not confirm session revocation"),
 		}
 	}

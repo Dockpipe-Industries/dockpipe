@@ -154,6 +154,7 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
         const auto unreadableId = view.value(QStringLiteral("unreadableRevocationId")).toString();
         if (m_pendingRevocations.contains(unreadableId))
             m_unreadablePendingRevocations.insert(unreadableId);
+        m_unreadablePendingRevocations.remove(view.value(QStringLiteral("readableRevocationId")).toString());
         m_unreadablePendingRevocations.remove(view.value(QStringLiteral("removedUnreadableRevocationId")).toString());
 
         if (!unconfirmedOrigin.isEmpty() || !confirmedId.isEmpty()) {
@@ -271,7 +272,6 @@ void NetworkClient::retryRevocation(const QString &warningId)
 
     const auto pending = m_pendingRevocations.constFind(warningId);
     if (pending != m_pendingRevocations.cend()) {
-        m_unreadablePendingRevocations.remove(warningId);
         start([identity = pending.value(), warningId] {
             auto read = SavedNetworkStore::readPendingRevocation(identity);
             if (read.recovery.isEmpty()) {
@@ -288,6 +288,7 @@ void NetworkClient::retryRevocation(const QString &warningId)
             auto result = readResult(DockpipeMobileRetryPairingRevocation(address.data(), read.recovery.data(),
                 int(read.recovery.size()), enrollmentFingerprint.data(), sessionDigest.data()));
             read.recovery.fill('\0');
+            result.insert(QStringLiteral("readableRevocationId"), warningId);
 
             const auto reply = result.value(QStringLiteral("message"));
             if (!reply.isString() || !reply.toString().isEmpty())
@@ -617,8 +618,13 @@ void NetworkClient::usePendingDevice(const QString &origin, bool activate)
 
         char *credential = nullptr;
         int size = 0;
-        auto result = readResult(DockpipeMobileActivateDevice(endpoint.data(), pending.data(), int(pending.size()), &credential, &size));
+        char *recovery = nullptr;
+        int recoverySize = 0;
+        auto result = readResult(DockpipeMobileActivateDevice(endpoint.data(), pending.data(), int(pending.size()),
+            &credential, &size, &recovery, &recoverySize));
         pending.fill('\0');
+
+        protectPairingRecovery(result, recovery, recoverySize);
         if (!credential)
             return result;
 
@@ -696,9 +702,38 @@ void NetworkClient::signOut()
     m_hostApprovalPlatform.clear();
     m_approvalSession = 0;
     start([origin] {
-        auto view = readResult(DockpipeMobileSignOut());
-        if (!view.value(QStringLiteral("message")).toString().isEmpty())
-            view.insert(QStringLiteral("unconfirmedRevocationOrigin"), origin);
+        const auto preparation = readResult(DockpipeMobilePrepareSignOut());
+        const auto generation = preparation.value(QStringLiteral("signOutGeneration")).toString().toULongLong();
+        const auto identity = pendingRevocationIdentity(preparation);
+        bool warningSaved = false;
+        if (identity.isValid()) {
+            QSettings settings;
+            settings.sync();
+            auto records = readRevocationRecords(settings);
+            rememberRevocation(records, identity.origin, identity.enrollmentFingerprint, identity.sessionDigest);
+            warningSaved = settings.status() == QSettings::NoError && saveRevocationRecords(settings, records);
+        }
+
+        auto view = readResult(DockpipeMobileSignOut(generation));
+        QString message = view.value(QStringLiteral("message")).toString();
+        if (message.isEmpty()) {
+            if (identity.isValid())
+                view.insert(QStringLiteral("confirmedRevocationId"), identity.key());
+            return view;
+        }
+
+        if (pendingRevocationIdentity(view).origin.isEmpty()) {
+            if (identity.isValid()) {
+                view.insert(QStringLiteral("unconfirmedRevocationOrigin"), identity.origin);
+                view.insert(QStringLiteral("unconfirmedEnrollmentFingerprint"), identity.enrollmentFingerprint);
+                view.insert(QStringLiteral("unconfirmedRevocationHash"), identity.sessionDigest);
+            } else {
+                view.insert(QStringLiteral("unconfirmedRevocationOrigin"), origin);
+            }
+        }
+        if (identity.isValid() && !warningSaved)
+            message += QLatin1Char(' ') + tr("Could not record the revocation warning before signing out.");
+        view.insert(QStringLiteral("message"), message);
         return view;
     });
 }

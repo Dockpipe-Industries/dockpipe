@@ -530,7 +530,9 @@ func TestMobileTerminalRetriesCleanupAfterUnknownReport(t *testing.T) {
 func TestMobileTerminalWaitsForSameEpochRetirementAfterGrantRevoked(t *testing.T) {
 	reference := mobileTerminalTestReference()
 	retired := false
+	var paths []string
 	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		paths = append(paths, request.URL.Path)
 		switch request.URL.Path {
 		case "/v1/terminal-read":
 			return &http.Response{StatusCode: http.StatusForbidden, Body: io.NopCloser(bytes.NewBufferString("access denied"))}, nil
@@ -543,7 +545,7 @@ func TestMobileTerminalWaitsForSameEpochRetirementAfterGrantRevoked(t *testing.T
 				return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed"}), nil
 			}
 			if request.URL.Path == "/v1/terminal-close" {
-				return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closing"}), nil
+				return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "running"}), nil
 			}
 		}
 
@@ -558,6 +560,9 @@ func TestMobileTerminalWaitsForSameEpochRetirementAfterGrantRevoked(t *testing.T
 
 	if _, err := terminal.Close(t.Context()); err == nil || terminal.released {
 		t.Fatalf("read denial confirmed retirement: released=%t, err=%v", terminal.released, err)
+	}
+	if len(paths) != 2 || paths[0] != "/v1/terminal-close" || paths[1] != "/v1/terminal-read" {
+		t.Fatalf("expected close followed by the denied read, got %v", paths)
 	}
 
 	retired = true

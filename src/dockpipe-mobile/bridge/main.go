@@ -44,6 +44,7 @@ type state struct {
 	HostApprovalTest            bool                  `json:"hostApprovalTest"`
 	ApprovalSession             string                `json:"approvalSession,omitempty"`
 	PairingGeneration           string                `json:"pairingGeneration,omitempty"`
+	SignOutGeneration           string                `json:"signOutGeneration,omitempty"`
 	UnconfirmedRevocationOrigin string                `json:"unconfirmedRevocationOrigin,omitempty"`
 	UnconfirmedRevocationHash   string                `json:"unconfirmedRevocationHash,omitempty"`
 	UnconfirmedEnrollment       string                `json:"unconfirmedEnrollmentFingerprint,omitempty"`
@@ -237,26 +238,58 @@ func refreshMobileState() (state, error) {
 	return view, err
 }
 
+func queuedMobileSession(generation uint64) (*network.Session, bool) {
+	connection.Lock()
+	defer connection.Unlock()
+
+	return connection.session, generation != 0 && generation == connection.generation
+}
+
 func abandonMobileSession(session *network.Session) {
 	abandonMobileBrowser(session)
 	abandonMobileDesktop(session)
 	abandonMobileTerminal(session)
 }
 
+//export DockpipeMobilePrepareSignOut
+func DockpipeMobilePrepareSignOut() *C.char {
+	connection.Lock()
+	defer connection.Unlock()
+
+	session := connection.session
+	if session == nil {
+		return encodeState(state{}, nil)
+	}
+
+	identity := session.RevocationIdentity()
+	return encodeState(state{
+		SignOutGeneration:           strconv.FormatUint(connection.generation, 10),
+		UnconfirmedRevocationOrigin: identity.Origin,
+		UnconfirmedEnrollment:       identity.EnrollmentFingerprint,
+		UnconfirmedRevocationHash:   identity.SessionHash,
+	}, nil)
+}
+
 //export DockpipeMobileSignOut
-func DockpipeMobileSignOut() *C.char {
+func DockpipeMobileSignOut(expectedGeneration C.ulonglong) *C.char {
 	connection.Lock()
 	session := connection.session
+	if session == nil && expectedGeneration == 0 {
+		connection.Unlock()
+		return encodeState(state{}, nil)
+	}
+	if session == nil || expectedGeneration == 0 || connection.generation != uint64(expectedGeneration) {
+		response := result(nil, errors.New("the network changed before sign-out started"))
+		connection.Unlock()
+		return response
+	}
 	setMobileSession(nil)
 	connection.Unlock()
 
-	var err error
-	if session != nil {
-		abandonMobileSession(session)
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		err = session.SignOut(ctx)
-	}
+	abandonMobileSession(session)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	err := session.SignOut(ctx)
 
 	connection.Lock()
 	defer connection.Unlock()

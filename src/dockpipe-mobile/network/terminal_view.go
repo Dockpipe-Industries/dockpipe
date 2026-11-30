@@ -333,6 +333,14 @@ func (terminal *MobileTerminal) release(ctx context.Context) error {
 	return nil
 }
 
+// MoreOutput reports retained output past the caller's current cursor.
+func (terminal *MobileTerminal) MoreOutput() bool {
+	terminal.mutex.Lock()
+	defer terminal.mutex.Unlock()
+
+	return !terminal.closing && !terminal.released && terminal.cursor < terminal.last.End
+}
+
 func (terminal *MobileTerminal) Draining() bool {
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()

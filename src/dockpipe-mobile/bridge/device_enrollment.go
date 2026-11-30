@@ -99,12 +99,14 @@ func DockpipeMobileRequestDevicePairing(origin, data *C.char, size C.int) *C.cha
 }
 
 //export DockpipeMobileActivateDevice
-func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char {
+func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.char, savedSize *C.int, recovery **C.char, recoverySize *C.int) *C.char {
 	connection.Lock()
 	defer connection.Unlock()
 
 	*saved = nil
 	*savedSize = 0
+	*recovery = nil
+	*recoverySize = 0
 	if connection.session != nil {
 		return result(nil, errors.New("lock the current network before connecting another"))
 	}
@@ -117,9 +119,11 @@ func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.ch
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	session, environments, enrollment, err := device.Activate(ctx)
+	session, environments, enrollment, capsule, err := device.ActivateWithRecovery(ctx)
 	defer clear(enrollment)
+	defer clear(capsule)
 	if err != nil {
+		copyPairingRecoveryToBridge(capsule, recovery, recoverySize)
 		return result(nil, err)
 	}
 

@@ -37,11 +37,12 @@ func DockpipeMobileWorkflow(data *C.char, size C.int) *C.char {
 }
 
 func workflowOperation(request profileIntent) workflowResult {
-	connection.Lock()
-	session := connection.session
-	connection.Unlock()
+	session, current := queuedMobileSession(request.SessionGeneration)
 	if session == nil {
 		return workflowResult{Message: "sign in to use remote workflows"}
+	}
+	if !current {
+		return workflowResult{Message: "the network changed before the workflow request started"}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

@@ -47,15 +47,11 @@ func DockpipeMobileApp(data *C.char, size C.int) *C.char {
 }
 
 func appOperation(request profileIntent) appResult {
-	connection.Lock()
-	session := connection.session
-	generation := connection.generation
-	connection.Unlock()
-
+	session, current := queuedMobileSession(request.SessionGeneration)
 	if session == nil {
 		return appResult{Message: "sign in to use remote apps"}
 	}
-	if request.SessionGeneration == 0 || request.SessionGeneration != generation {
+	if !current {
 		return appResult{Message: "the network changed before the app request started"}
 	}
 

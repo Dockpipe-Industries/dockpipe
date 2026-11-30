@@ -20,6 +20,8 @@ Item {
     property int geometryRevision: 0
     property bool renderSessionLost: false
     property bool renderFrameStale: false
+    property bool completeCaptureAttempted: false
+    property bool completeCaptureUnavailable: false
     property bool viewportAwaitingFrame: false
     property var requestedResize: null
     property var resizeRetry: null
@@ -52,8 +54,8 @@ Item {
     readonly property bool foreground: active && signedIn && Qt.application.state === Qt.ApplicationActive
     readonly property bool focusChangePending: loadingPage || ["tap", "key"].includes(commandInFlight)
         || queuedRemoteInput.some(entry => ["tap", "key"].includes(entry.command.kind))
-    readonly property bool editorBlocked: focusChangePending || viewportAwaitingFrame
-        || commandInFlight === "resize" || commandInFlight === "text"
+    readonly property bool editorBlocked: focusChangePending || viewportAwaitingFrame || renderFrameStale
+        || ["resize", "text", "view", "capture"].includes(commandInFlight)
     readonly property var selectedTarget: machineIndex >= 0 && machineIndex < machines.length
         ? machines[machineIndex] : null
     readonly property string machineName: selectedTarget ? selectedTarget.node : ""
@@ -88,6 +90,8 @@ Item {
         render = null
         renderSessionLost = false
         renderFrameStale = false
+        completeCaptureAttempted = false
+        completeCaptureUnavailable = false
         viewportAwaitingFrame = false
         requestedResize = null
         resizeRetry = null
@@ -137,7 +141,7 @@ Item {
                     continue
                 }
 
-                dispatchCommand(next.command)
+                dispatchCommand(next.command, next.draft)
                 return
             }
         }
@@ -232,6 +236,15 @@ Item {
         return enqueueCommands([command])
     }
 
+    function refreshFrame() {
+        if (transport.busy)
+            return
+
+        const complete = renderFrameStale && !viewportAwaitingFrame
+            && !completeCaptureAttempted && !completeCaptureUnavailable
+        remoteInput({ kind: complete ? "capture" : "view" })
+    }
+
     function discardQueuedInput() {
         const discardedDraft = queuedRemoteInput.some(entry => entry.command.kind === "text")
         queuedRemoteInput = []
@@ -250,7 +263,7 @@ Item {
             return false
         if (editorBlocked && commands.some(command => command.kind === "text"))
             return false
-        if (commands.length === 1 && commands[0].kind === "view" && transport.busy)
+        if (commands.length === 1 && ["view", "capture"].includes(commands[0].kind) && transport.busy)
             return false
         if (queuedRemoteInput.length + commands.length > 16) {
             message = qsTr("Browser input is busy. Try again.")
@@ -260,14 +273,15 @@ Item {
         const entries = commands.map(command => ({
             command: command,
             frame: command.kind === "tap" ? frameRevision : null,
-            geometry: command.kind === "scroll" ? geometryRevision : null
+            geometry: command.kind === "scroll" ? geometryRevision : null,
+            draft: command.kind === "text" ? draftForRecovery(command.text) : null
         }))
         queuedRemoteInput = queuedRemoteInput.concat(entries)
         advance()
         return true
     }
 
-    function dispatchCommand(command) {
+    function dispatchCommand(command, draft) {
         if (["navigate", "back", "forward", "reload"].includes(command.kind)) {
             browserPane.hideEditor()
             queuedRemoteInput = []
@@ -280,7 +294,15 @@ Item {
                 ? { width: command.width, height: command.height, attempted: true } : null
             ++geometryRevision
         } else if (command.kind === "text") {
-            submittedDraft = draftForRecovery(command.text)
+            submittedDraft = draft
+        } else if (["view", "capture"].includes(command.kind)) {
+            if (browserPane.editing) {
+                if (browserPane.draftText.length > 0)
+                    keepDraftForRecovery()
+                browserPane.hideEditor()
+            }
+            if (command.kind === "capture")
+                completeCaptureAttempted = true
         }
 
         commandInFlight = command.kind
@@ -429,6 +451,9 @@ Item {
             } else if (action === "renderer-open" || action === "renderer-command") {
                 const frameConfirmed = result.render && result.render.ready && result.render.image
                     && result.render.width > 0 && result.render.height > 0
+                const retainedFrameConfirmed = command === "view" && result.render && result.render.ready
+                    && !result.render.image && page.render && result.render.width === page.render.width
+                    && result.render.height === page.render.height
                 if (command === "resize" && !frameConfirmed) {
                     if (page.discardQueuedInput())
                         page.keepDraftForRecovery()
@@ -438,11 +463,8 @@ Item {
                 }
                 if (command === "view" && page.viewportAwaitingFrame) {
                     const completedResize = page.requestedResize
-                    const confirmedRender = result.render
-                    const unchanged = confirmedRender && confirmedRender.ready && !confirmedRender.image
-                        && page.render && confirmedRender.address && confirmedRender.address === page.render.address
-                        && confirmedRender.address === page.currentAddress
-                        && confirmedRender.width === page.render.width && confirmedRender.height === page.render.height
+                    const unchanged = retainedFrameConfirmed && result.render.address
+                        && result.render.address === page.render.address && result.render.address === page.currentAddress
                     page.viewportAwaitingFrame = false
                     page.requestedResize = null
                     if (!frameConfirmed && !unchanged) {
@@ -470,6 +492,7 @@ Item {
                         browserPane.finishDraft(true)
                     if (action === "renderer-open") {
                         page.adaptive = result.render.adaptive === true
+                        page.completeCaptureUnavailable = false
                         resizeTimer.restart()
                     }
                     if (result.render.address && result.render.address !== page.currentAddress) {
@@ -490,8 +513,15 @@ Item {
                         page.document = null
                         page.render = result.render
                         page.renderFrameStale = false
+                        page.completeCaptureAttempted = false
                         ++page.frameRevision
+                    } else if (retainedFrameConfirmed && result.render.address
+                               && result.render.address !== page.render.address) {
+                        page.render = Object.assign({}, page.render, { address: result.render.address })
                     }
+                    if (page.renderFrameStale && page.completeCaptureAttempted)
+                        page.message = qsTr("The browser view is out of date. Reload the page to use it again.")
+
                     if (command === "tap" || command === "key") {
                         const mode = result.render.editor || ""
                         if (mode === "none")
@@ -521,6 +551,9 @@ Item {
                     page.recoveryDraft = Object.assign({}, dispatchedDraft, { notice: notice })
                     page.message = ""
                 } else if (result.render && result.render.message) {
+                    if (command === "capture" && result.render.message === "Unsupported browser action.")
+                        page.completeCaptureUnavailable = true
+
                     if (command === "scroll" || command === "tap" || command === "key")
                         page.renderFrameStale = true
 
@@ -532,7 +565,9 @@ Item {
                         page.render = null
                         page.restoreCommittedAddress()
                     }
-                    page.message = result.render.message
+                    page.message = page.completeCaptureUnavailable && command === "capture"
+                        ? qsTr("The browser view is out of date. Reload the page to use it again.")
+                        : result.render.message
                 } else {
                     transport.closeRendered()
                     page.restoreCommittedAddress()
@@ -560,7 +595,8 @@ Item {
         interval: 900
         repeat: true
         running: page.foreground && page.render !== null && !page.renderSessionLost
-        onTriggered: page.remoteInput({ kind: "view" })
+            && (!browserPane.editing || page.renderFrameStale || page.viewportAwaitingFrame)
+        onTriggered: page.refreshFrame()
     }
 
     ColumnLayout {

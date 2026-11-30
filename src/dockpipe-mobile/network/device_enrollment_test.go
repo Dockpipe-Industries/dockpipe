@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -46,7 +47,20 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 	}
 	loadState()
 
+	var failActivation atomic.Bool
+	var failedRevocations atomic.Int32
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if failActivation.Load() {
+			switch request.URL.Path {
+			case remote.ScopedSignOutPath:
+				failedRevocations.Add(1)
+				http.Error(writer, "fixture rejected revocation", http.StatusServiceUnavailable)
+				return
+			case "/v1/nodes":
+				http.Error(writer, "fixture rejected environment discovery", http.StatusServiceUnavailable)
+				return
+			}
+		}
 		active.Load().ServeHTTP(writer, request)
 	}))
 	server.TLS = &tls.Config{MinVersion: tls.VersionTLS13}
@@ -95,7 +109,7 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 	if err != nil || approved.Status != "pending" {
 		t.Fatalf("paired device without grants did not enter access review: %s, %v", approved.Status, err)
 	}
-	if session, _, _, err := enrollment.activate(ctx, newScopedClient); session != nil || err == nil {
+	if session, _, _, recovery, err := enrollment.activate(ctx, newScopedClient); session != nil || len(recovery) != 0 || err == nil {
 		t.Fatal("pairing alone granted a scoped session")
 	}
 
@@ -112,9 +126,38 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 		t.Fatalf("device with grants could not confirm pairing: %s, %v", confirmed.Status, err)
 	}
 
-	session, visible, saved, err := enrollment.activate(ctx, newScopedClient)
+	failActivation.Store(true)
+	session, visible, saved, capsule, err := enrollment.activate(ctx, newScopedClient)
+	failActivation.Store(false)
+	defer clear(capsule)
+
+	var pendingRevocation *UnconfirmedRevocationError
+	if session != nil || len(visible) != 0 || len(saved) != 0 || !errors.As(err, &pendingRevocation) || failedRevocations.Load() != 2 {
+		t.Fatalf("activation did not preserve an unconfirmed rollback: %v", err)
+	}
+	var recovery pairingRevocation
+	if err := remote.Decode(capsule, &recovery); err != nil {
+		t.Fatal(err)
+	}
+	defer clear(recovery.Enrollment)
+	if recovery.Origin != pendingRevocation.Origin || recovery.SessionHash != pendingRevocation.SessionHash ||
+		recovery.EnrollmentFingerprint != pendingRevocation.EnrollmentFingerprint ||
+		fingerprintEnrollment(recovery.Enrollment) != pendingRevocation.EnrollmentFingerprint {
+		t.Fatal("activation recovery did not bind the exact issued session and enrollment")
+	}
+
+	retryClient, _, err := enrollmentClient(recovery.Origin, recovery.Enrollment, newScopedClient)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if err := revokeEnrollmentSession(ctx, retryClient, recovery.SessionHash); err != nil {
+		t.Fatalf("the preserved enrollment could not revoke the exact session: %v", err)
+	}
+
+	session, visible, saved, capsule, err = enrollment.activate(ctx, newScopedClient)
+	if err != nil || len(capsule) != 0 {
+		clear(capsule)
+		t.Fatalf("successful activation returned an error or recovery data: %v", err)
 	}
 	defer clear(saved)
 	if len(visible) != 1 || visible[0].Name != "linux" || session.CanTestHostApproval() {

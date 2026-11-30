@@ -22,6 +22,7 @@ ColumnLayout {
     property bool pendingInput: false
     property bool closePending: false
     property bool draining: false
+    property bool moreOutput: false
     property bool cleanupOnly: false
     property bool incompleteOutput: false
     property int closeAttempts: 0
@@ -81,6 +82,7 @@ ColumnLayout {
         message = ""
         state = ""
         draining = false
+        moreOutput = false
         cleanupOnly = false
         incompleteOutput = false
         output = ""
@@ -262,6 +264,7 @@ ColumnLayout {
                 pane.unsentInput = pane.submittedInput
             pane.submittedInput = ""
             pane.draining = pane.live && Boolean(result.draining)
+            pane.moreOutput = pane.live && Boolean(result.moreOutput)
             pane.cleanupOnly = pane.live && Boolean(result.cleanupOnly)
             if (result.incompleteOutput)
                 pane.incompleteOutput = true
@@ -306,7 +309,7 @@ ColumnLayout {
         interval: 400
         repeat: true
         running: pane.live && pane.foreground && !pane.closePending && !pane.cleanupOnly
-            && (pane.state !== "closed" || pane.draining)
+            && (pane.state === "unknown" ? pane.moreOutput : pane.state !== "closed" || pane.draining)
         onTriggered: {
             if (transport.busy)
                 return

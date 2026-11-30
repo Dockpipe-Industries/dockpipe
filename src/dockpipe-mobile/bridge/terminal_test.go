@@ -204,7 +204,7 @@ func TestMobileRefreshReleasesConnectionWhileRequestWaits(t *testing.T) {
 	}
 }
 
-func TestQueuedAppRequestsRejectReplacementSession(t *testing.T) {
+func TestQueuedRequestsRejectReplacementSession(t *testing.T) {
 	connection.Lock()
 	original := connection.session
 	setMobileSession(&network.Session{})
@@ -224,6 +224,18 @@ func TestQueuedAppRequestsRejectReplacementSession(t *testing.T) {
 			if reply.Message != "the network changed before the app request started" {
 				t.Fatalf("%s accepted stale session generation %d: %+v", action, generation, reply)
 			}
+		}
+	}
+	for _, action := range []string{"catalog", "history", "run", "retry", "status", "cancel"} {
+		reply := workflowOperation(profileIntent{Action: action, SessionGeneration: staleGeneration})
+		if reply.Message != "the network changed before the workflow request started" {
+			t.Fatalf("workflow %s accepted a stale session: %+v", action, reply)
+		}
+	}
+	for _, catalog := range []bool{false, true} {
+		reply := resourceOperation(resourceRequest{Catalog: catalog, SessionGeneration: staleGeneration})
+		if reply.Message != "the network changed before the resource request started" {
+			t.Fatalf("resource catalog=%t accepted a stale session: %+v", catalog, reply)
 		}
 	}
 }
@@ -262,5 +274,29 @@ func TestPairingRollbackCannotDetachReplacementSession(t *testing.T) {
 	session, err := detachPairingSession(currentGeneration)
 	if err != nil || session != replacement {
 		t.Fatalf("matching generation returned %p, %v, want %p", session, err, replacement)
+	}
+}
+
+func TestPreparedSignOutCannotDetachReplacementSession(t *testing.T) {
+	connection.Lock()
+	original := connection.session
+	setMobileSession(&network.Session{})
+	prepared := DockpipeMobileTerminalSession()
+	replacement := &network.Session{}
+	setMobileSession(replacement)
+	connection.Unlock()
+	t.Cleanup(func() {
+		connection.Lock()
+		setMobileSession(original)
+		connection.Unlock()
+	})
+
+	reply := DockpipeMobileSignOut(prepared)
+	DockpipeMobileFree(reply)
+
+	connection.Lock()
+	defer connection.Unlock()
+	if connection.session != replacement {
+		t.Fatal("stale sign-out detached the replacement session")
 	}
 }

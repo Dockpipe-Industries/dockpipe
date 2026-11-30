@@ -737,10 +737,7 @@ Item {
             epoch: page.canExec ? page.machine.epoch : ""
             pageActive: page.active && page.detailTab === "terminal" && page.canExec
             signedIn: page.signedIn
-            onDetachedWithUnconfirmedCleanup: notice => {
-                if (page.leaveAfterShell)
-                    page.terminalCleanupWarning = notice
-            }
+            onDetachedWithUnconfirmedCleanup: notice => page.terminalCleanupWarning = notice
         }
     }
 

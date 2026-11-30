@@ -15,6 +15,17 @@ bool presentMobileHostedReviewVerification();
 void dismissMobileHostedReviewPresentation();
 #endif
 
+namespace {
+
+QVariantMap sessionBoundIntent(QVariantMap intent)
+{
+    const auto sessionGeneration = DockpipeMobileTerminalSession();
+    intent.insert(QStringLiteral("session_generation"), QString::number(sessionGeneration));
+    return intent;
+}
+
+}
+
 bool ResourceViewClient::presentHostedReview()
 {
 #ifdef Q_OS_IOS
@@ -66,7 +77,8 @@ ResourceViewClient::ResourceViewClient(QObject *parent) : QObject(parent)
 
 void ResourceViewClient::request(const QVariantMap &intent)
 {
-    start(intent, DockpipeMobileResource);
+    if (!m_busy)
+        start(sessionBoundIntent(intent), DockpipeMobileResource);
 }
 
 void ResourceViewClient::requestTerminal(const QVariantMap &intent)
@@ -88,17 +100,14 @@ void ResourceViewClient::requestTerminal(const QVariantMap &intent)
 
 void ResourceViewClient::requestApp(const QVariantMap &intent)
 {
-    if (m_busy)
-        return;
-
-    auto ownedIntent = intent;
-    ownedIntent.insert(QStringLiteral("session_generation"), QString::number(DockpipeMobileTerminalSession()));
-    start(ownedIntent, DockpipeMobileApp);
+    if (!m_busy)
+        start(sessionBoundIntent(intent), DockpipeMobileApp);
 }
 
 void ResourceViewClient::requestWorkflow(const QVariantMap &intent)
 {
-    start(intent, DockpipeMobileWorkflow);
+    if (!m_busy)
+        start(sessionBoundIntent(intent), DockpipeMobileWorkflow);
 }
 
 void ResourceViewClient::start(const QVariantMap &intent, RequestFunction invoke)
