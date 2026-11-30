@@ -30,8 +30,9 @@ button { cursor: pointer; }
 .section, .preview, .metadata, .load-status { color: var(--muted); font-size: .86rem; }
 .section span { margin-inline: 4px; opacity: .75; }
 main { max-width: 1180px; margin: auto; padding: 28px 30px 60px; }
-input, button, select { border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; color: var(--text); background: var(--surface); min-height: 40px; }
-input { width: 100%; min-width: 0; }
+input:not([type="checkbox"]), button, select { border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; color: var(--text); background: var(--surface); min-height: 40px; }
+input:not([type="checkbox"]) { width: 100%; min-width: 0; }
+.markdown input[type="checkbox"] { width: auto; min-height: 0; padding: 0; margin-inline: 0 .4em; vertical-align: middle; }
 button:hover { background: var(--raised); }
 button:disabled { opacity: .6; cursor: wait; }
 .load-status:not(:empty) { margin-top: 10px; }
@@ -106,7 +107,7 @@ h2 { margin: 0 0 12px; font-size: 1.13rem; font-weight: 500; }
   .changes.file-open .files, .changes:not(.file-open) .diff { display: none; }
   .back { display: inline-block; }
   .diff-heading { position: sticky; top: 45px; z-index: 1; padding-bottom: 2px; background: var(--background); }
-  button, input, select { min-height: 44px; }
+  button, input:not([type="checkbox"]), select { min-height: 44px; }
   .diff-row { grid-template-columns: 3em 3em minmax(0, 1fr); }
 }
 .activity-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }

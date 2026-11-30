@@ -281,6 +281,16 @@ function setupChanges(review, files, threads, providerName, diffPinned) {
   const fileList = byId("file-list");
   const diff = byId("diff");
   const { roots, replies } = groupReviewThreads(threads);
+  const currentPaths = new Set(files.map(file => file.filename));
+  const hasAllFiles = files.length === review.changed_files;
+  const previousPaths = new Set();
+  if (hasAllFiles) {
+    for (const file of files) {
+      if (file.previous_filename && !currentPaths.has(file.previous_filename))
+        previousPaths.add(file.previous_filename);
+    }
+  }
+
   fileList.replaceChildren();
   diff.replaceChildren();
   changes.classList.remove("file-open");
@@ -309,7 +319,8 @@ function setupChanges(review, files, threads, providerName, diffPinned) {
 
     const patch = element("div", undefined, "diff-body");
     const threadsInFile = roots.filter(comment =>
-      comment.path === file.filename || (file.previous_filename && comment.path === file.previous_filename));
+      comment.path === file.filename ||
+      (comment.path === file.previous_filename && previousPaths.has(comment.path)));
     const placed = new Set();
     let left = 0;
     let right = 0;
@@ -392,12 +403,7 @@ function setupChanges(review, files, threads, providerName, diffPinned) {
     fileList.append(element("p", label("noChangedFiles"), "metadata"));
   }
 
-  const changedPaths = new Set();
-  for (const file of files) {
-    changedPaths.add(file.filename);
-    if (file.previous_filename) changedPaths.add(file.previous_filename);
-  }
-  const otherThreads = roots.filter(comment => !changedPaths.has(comment.path));
+  const otherThreads = roots.filter(comment => !currentPaths.has(comment.path) && !previousPaths.has(comment.path));
   if (otherThreads.length) {
     const other = element("section", undefined, "activity-links");
     other.append(element("h2", label("otherThreads")));
