@@ -31,6 +31,7 @@ QJsonObject readResult(char *result)
 }
 
 const QString revocationWarningsKey = QStringLiteral("pairing/unconfirmedRevocations");
+const QString revocationHashesKey = QStringLiteral("pairing/unconfirmedRevocationHashes");
 
 QJsonObject finishEnrollment(QJsonObject result, const QString &origin, const QString &saveError)
 {
@@ -72,12 +73,25 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
         m_hostApprovalPlatform = view.value("hostApprovalPlatform").toString();
         m_message = view.value("message").toString();
         const auto unconfirmedOrigin = view.value(QStringLiteral("unconfirmedRevocationOrigin")).toString();
-        if (!unconfirmedOrigin.isEmpty()) {
+        const auto confirmedOrigin = view.value(QStringLiteral("confirmedRevocationOrigin")).toString();
+        if (!unconfirmedOrigin.isEmpty() || !confirmedOrigin.isEmpty()) {
             QSettings settings;
             auto origins = settings.value(revocationWarningsKey).toStringList();
-            if (!origins.contains(unconfirmedOrigin))
-                origins.append(unconfirmedOrigin);
+            auto hashes = settings.value(revocationHashesKey).toMap();
+            if (!unconfirmedOrigin.isEmpty()) {
+                if (!origins.contains(unconfirmedOrigin))
+                    origins.append(unconfirmedOrigin);
+                const auto hash = view.value(QStringLiteral("unconfirmedRevocationHash")).toString();
+                if (!hash.isEmpty())
+                    hashes.insert(unconfirmedOrigin, hash);
+            } else if (hashes.value(confirmedOrigin).toString()
+                       == view.value(QStringLiteral("confirmedRevocationHash")).toString()) {
+                origins.removeAll(confirmedOrigin);
+                hashes.remove(confirmedOrigin);
+            }
+
             settings.setValue(revocationWarningsKey, origins);
+            settings.setValue(revocationHashesKey, hashes);
             settings.sync();
             if (settings.status() != QSettings::NoError)
                 m_message += QLatin1Char(' ') + tr("Could not save the revocation warning on this device.");
@@ -121,20 +135,64 @@ NetworkClient::NetworkClient(QObject *parent) : QObject(parent)
 
 void NetworkClient::acknowledgeRevocationWarning(const QString &origin)
 {
+    if (m_busy)
+        return;
+
     QSettings settings;
     auto origins = settings.value(revocationWarningsKey).toStringList();
     if (!origins.removeAll(origin))
         return;
 
     settings.setValue(revocationWarningsKey, origins);
+    auto hashes = settings.value(revocationHashesKey).toMap();
+    hashes.remove(origin);
+    settings.setValue(revocationHashesKey, hashes);
     settings.sync();
     loadNetworkLists();
     emit changed();
 }
 
+QStringList NetworkClient::revocationRetryOrigins() const
+{
+    QStringList origins;
+    for (const auto &origin : m_revocationWarnings) {
+        if (m_savedNetworks.contains(origin) && m_revocationHashes.contains(origin))
+            origins.append(origin);
+    }
+    return origins;
+}
+
+void NetworkClient::retryRevocation(const QString &origin)
+{
+    if (m_busy || m_signedIn || m_scanningPairingCode || !revocationRetryOrigins().contains(origin))
+        return;
+
+    const QString hash = m_revocationHashes.value(origin).toString();
+    start([origin, hash]() {
+        QString error;
+        QByteArray enrollment = SavedNetworkStore::unlock(origin, error);
+        if (enrollment.isEmpty())
+            return QJsonObject{{QStringLiteral("message"), error}};
+
+        QByteArray address = origin.toUtf8();
+        QByteArray digest = hash.toLatin1();
+        auto result = readResult(DockpipeMobileRetryRevocation(
+            address.data(), enrollment.data(), int(enrollment.size()), digest.data()));
+        enrollment.fill('\0');
+        const auto message = result.value(QStringLiteral("message"));
+        if (message.isString() && message.toString().isEmpty()) {
+            result.insert(QStringLiteral("confirmedRevocationOrigin"), origin);
+            result.insert(QStringLiteral("confirmedRevocationHash"), hash);
+        }
+        return result;
+    });
+}
+
 void NetworkClient::loadNetworkLists()
 {
-    m_revocationWarnings = QSettings().value(revocationWarningsKey).toStringList();
+    const QSettings settings;
+    m_revocationWarnings = settings.value(revocationWarningsKey).toStringList();
+    m_revocationHashes = settings.value(revocationHashesKey).toMap();
     QString error;
     const auto saved = SavedNetworkStore::networks(error);
     if (error.isEmpty())

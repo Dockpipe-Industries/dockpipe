@@ -24,6 +24,7 @@ class NetworkClient : public QObject {
     Q_PROPERTY(QStringList pendingNetworks READ pendingNetworks NOTIFY changed)
     Q_PROPERTY(QVariantMap devicePairing READ devicePairing NOTIFY changed)
     Q_PROPERTY(QStringList revocationWarnings READ revocationWarnings NOTIFY changed)
+    Q_PROPERTY(QStringList revocationRetryOrigins READ revocationRetryOrigins NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QVariantList environments READ environments NOTIFY changed)
     Q_PROPERTY(bool faceIdApprovalTestAvailable READ faceIdApprovalTestAvailable CONSTANT)
@@ -46,6 +47,7 @@ public:
     QStringList pendingNetworks() const { return m_pendingNetworks; }
     QVariantMap devicePairing() const { return m_devicePairing; }
     QStringList revocationWarnings() const { return m_revocationWarnings; }
+    QStringList revocationRetryOrigins() const;
     QString message() const { return m_message; }
     QVariantList environments() const { return m_environments; }
     bool faceIdApprovalTestAvailable() const;
@@ -63,6 +65,7 @@ public:
     Q_INVOKABLE void connectPendingDevice(const QString &origin);
     Q_INVOKABLE void removePendingDevice(const QString &origin);
     Q_INVOKABLE void acknowledgeRevocationWarning(const QString &origin);
+    Q_INVOKABLE void retryRevocation(const QString &origin);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void testFaceIdApproval();
@@ -85,6 +88,7 @@ private:
     bool m_signedIn = false;
     QString m_networkOrigin;
     QStringList m_revocationWarnings;
+    QVariantMap m_revocationHashes;
     QStringList m_savedNetworks;
     QStringList m_pendingNetworks;
     QVariantMap m_devicePairing;

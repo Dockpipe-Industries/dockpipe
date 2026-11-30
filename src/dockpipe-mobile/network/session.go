@@ -52,8 +52,9 @@ type EnvironmentMember struct {
 }
 
 type UnconfirmedRevocationError struct {
-	Origin string
-	cause  error
+	Origin      string
+	SessionHash string
+	cause       error
 }
 
 func (err *UnconfirmedRevocationError) Error() string { return err.cause.Error() }
@@ -113,29 +114,29 @@ func Unlock(ctx context.Context, origin string, enrollment []byte) (*Session, []
 	return signIn(ctx, origin, enrollment, remote.NewWorkerClient)
 }
 
-func signIn(ctx context.Context, origin string, data []byte,
+func enrollmentClient(origin string, data []byte,
 	newClient func(contract.WorkerConfig) (*remote.Client, error),
-) (*Session, []Environment, error) {
+) (*remote.Client, Invitation, error) {
 	var invitation Invitation
 	if len(data) > MaxInvitationBytes || remote.Decode(data, &invitation) != nil ||
 		!secret(invitation.Token) {
-		return nil, nil, errors.New("this is not a valid Dockpipe network enrollment")
+		return nil, Invitation{}, errors.New("this is not a valid Dockpipe network enrollment")
 	}
 	switch invitation.Schema {
 	case InvitationSchema:
 	case deviceEnrollmentSchema:
 		if len(invitation.TestCertificate) != 0 || invitation.HostApprovalTest || invitation.HostApprovalPlatform != "" {
-			return nil, nil, errors.New("a paired network enrollment cannot enable test authorization")
+			return nil, Invitation{}, errors.New("a paired network enrollment cannot enable test authorization")
 		}
 	default:
-		return nil, nil, errors.New("this is not a valid Dockpipe network enrollment")
+		return nil, Invitation{}, errors.New("this is not a valid Dockpipe network enrollment")
 	}
 	if contract.Endpoint(invitation.Endpoint) != nil || !strings.HasPrefix(invitation.Endpoint, "https://") {
-		return nil, nil, errors.New("the network must use an HTTPS origin")
+		return nil, Invitation{}, errors.New("the network must use an HTTPS origin")
 	}
 	if origin = strings.TrimSpace(origin); origin != "" &&
 		strings.TrimSuffix(origin, "/") != strings.TrimSuffix(invitation.Endpoint, "/") {
-		return nil, nil, errors.New("the network address does not match the invitation")
+		return nil, Invitation{}, errors.New("the network address does not match the invitation")
 	}
 	var certificate *x509.Certificate
 	if len(invitation.TestCertificate) > 0 {
@@ -143,7 +144,7 @@ func signIn(ctx context.Context, origin string, data []byte,
 		var err error
 		certificate, err = x509.ParseCertificate(invitation.TestCertificate)
 		if err != nil || certificate.VerifyHostname(endpoint.Hostname()) != nil {
-			return nil, nil, errors.New("the test certificate does not match the invitation address")
+			return nil, Invitation{}, errors.New("the test certificate does not match the invitation address")
 		}
 	}
 
@@ -155,7 +156,7 @@ func signIn(ctx context.Context, origin string, data []byte,
 		MachinePrivateKey: invitation.Identity.PrivateKey,
 	})
 	if err != nil {
-		return nil, nil, errors.New("the invitation does not contain valid client and broker identities")
+		return nil, Invitation{}, errors.New("the invitation does not contain valid client and broker identities")
 	}
 	if certificate != nil {
 		config := client.HTTP.Transport.(*http.Transport).TLSClientConfig
@@ -167,6 +168,39 @@ func signIn(ctx context.Context, origin string, data []byte,
 			}
 			return nil
 		}
+	}
+
+	return client, invitation, nil
+}
+
+func RetryRevocation(ctx context.Context, origin string, enrollment []byte, sessionHash string) error {
+	if strings.TrimSpace(origin) == "" || !secret(sessionHash) {
+		return errors.New("the pending revocation is invalid")
+	}
+
+	client, _, err := enrollmentClient(origin, enrollment, remote.NewWorkerClient)
+	if err != nil {
+		return err
+	}
+
+	defer client.HTTP.CloseIdleConnections()
+	return revokeEnrollmentSession(ctx, client, sessionHash)
+}
+
+func revokeEnrollmentSession(ctx context.Context, client *remote.Client, sessionHash string) error {
+	request := remote.ScopedSignOutRequest{SessionHash: sessionHash}
+	if err := client.Call(ctx, remote.ScopedSignOutPath, request, nil); err != nil {
+		return errors.New("the network could not confirm session revocation")
+	}
+	return nil
+}
+
+func signIn(ctx context.Context, origin string, data []byte,
+	newClient func(contract.WorkerConfig) (*remote.Client, error),
+) (*Session, []Environment, error) {
+	client, invitation, err := enrollmentClient(origin, data, newClient)
+	if err != nil {
+		return nil, nil, err
 	}
 
 	var issued remote.ScopedSession
@@ -205,14 +239,15 @@ func signIn(ctx context.Context, origin string, data []byte,
 		client.Token = invitation.Token
 		retry, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		request := remote.ScopedSignOutRequest{SessionHash: remote.Hash(issued.Token)}
-		if client.Call(retry, remote.ScopedSignOutPath, request, nil) == nil {
+		sessionHash := remote.Hash(issued.Token)
+		if revokeEnrollmentSession(retry, client, sessionHash) == nil {
 			return nil, nil, err
 		}
 
 		return nil, nil, &UnconfirmedRevocationError{
-			Origin: session.origin,
-			cause:  fmt.Errorf("%w. The network could not confirm session revocation", err),
+			Origin:      session.origin,
+			SessionHash: sessionHash,
+			cause:       fmt.Errorf("%w. The network could not confirm session revocation", err),
 		}
 	}
 
@@ -326,8 +361,9 @@ func (session *Session) SignOut(ctx context.Context) error {
 	defer session.client.HTTP.CloseIdleConnections()
 	if err := session.client.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
 		return &UnconfirmedRevocationError{
-			Origin: session.origin,
-			cause:  errors.New("signed out on this device. The network could not confirm session revocation"),
+			Origin:      session.origin,
+			SessionHash: remote.Hash(session.client.Token),
+			cause:       errors.New("signed out on this device. The network could not confirm session revocation"),
 		}
 	}
 	return nil

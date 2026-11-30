@@ -1164,6 +1164,14 @@ ApplicationWindow {
                                     }
 
                                     ActionButton {
+                                        visible: client.revocationRetryOrigins.includes(modelData)
+                                        enabled: !client.busy && !client.scanningPairingCode
+                                        text: qsTr("Retry session revocation")
+                                        onClicked: client.retryRevocation(modelData)
+                                    }
+
+                                    ActionButton {
+                                        enabled: !client.busy
                                         text: qsTr("Dismiss warning")
                                         onClicked: client.acknowledgeRevocationWarning(modelData)
                                     }

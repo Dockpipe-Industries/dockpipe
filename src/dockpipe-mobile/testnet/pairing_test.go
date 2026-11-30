@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -295,6 +296,75 @@ func TestPairingRetriesRevocationAfterDiscoveryFailure(t *testing.T) {
 				t.Fatalf("unexpected rollback result: %v", err)
 			}
 		})
+	}
+}
+
+func TestSavedEnrollmentRetriesOnlyTheOriginalSignOut(t *testing.T) {
+	var revocations atomic.Int64
+	mux := http.NewServeMux()
+	server := httptest.NewTLSServer(mux)
+	defer server.Close()
+
+	scratch := filepath.Join(t.TempDir(), "network")
+	if err := remote.PrivateDirectory(scratch); err != nil {
+		t.Fatal(err)
+	}
+
+	broker, invitation, err := createFixture(scratch, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	invitation.TestCertificate = server.Certificate().Raw
+	pairing, err := qrPairing(scratch, invitation, inventoryOnly(broker))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == remote.ScopedSignOutPath && revocations.Add(1) == 1 {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		pairing.ServeHTTP(w, r)
+	})
+
+	qr, err := os.ReadFile(filepath.Join(scratch, pairingName))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	session, _, enrollment, err := network.Pair(t.Context(), qr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clear(enrollment)
+
+	var pending *network.UnconfirmedRevocationError
+	if err := session.SignOut(t.Context()); !errors.As(err, &pending) || pending.Origin != server.URL {
+		t.Fatalf("expected the original session's pending revocation, got %v", err)
+	}
+
+	if _, err := session.Environments(t.Context()); err != nil {
+		t.Fatalf("expected the interrupted sign-out to leave the old session active: %v", err)
+	}
+	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, pending.SessionHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Environments(t.Context()); err == nil {
+		t.Fatal("the original session still had access after confirmed revocation")
+	}
+
+	newSession, _, err := network.Unlock(t.Context(), pending.Origin, enrollment)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer newSession.SignOut(t.Context())
+
+	if err := network.RetryRevocation(t.Context(), pending.Origin, enrollment, pending.SessionHash); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newSession.Environments(t.Context()); err != nil {
+		t.Fatalf("retry disturbed the newer session: %v", err)
 	}
 }
 

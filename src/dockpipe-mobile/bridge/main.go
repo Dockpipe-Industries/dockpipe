@@ -29,6 +29,7 @@ type state struct {
 	HostApprovalPlatform        string                `json:"hostApprovalPlatform"`
 	HostApprovalTest            bool                  `json:"hostApprovalTest"`
 	UnconfirmedRevocationOrigin string                `json:"unconfirmedRevocationOrigin,omitempty"`
+	UnconfirmedRevocationHash   string                `json:"unconfirmedRevocationHash,omitempty"`
 }
 
 func result(environments []network.Environment, err error) *C.char {
@@ -43,6 +44,7 @@ func result(environments []network.Environment, err error) *C.char {
 		var revocation *network.UnconfirmedRevocationError
 		if errors.As(err, &revocation) {
 			view.UnconfirmedRevocationOrigin = revocation.Origin
+			view.UnconfirmedRevocationHash = revocation.SessionHash
 		}
 	}
 	data, _ := json.Marshal(view) // The view contains only primitive values.
@@ -192,6 +194,25 @@ func DockpipeMobileSignOut() *C.char {
 
 	connection.Lock()
 	defer connection.Unlock()
+	return result(nil, err)
+}
+
+//export DockpipeMobileRetryRevocation
+func DockpipeMobileRetryRevocation(origin *C.char, enrollment *C.char, size C.int, sessionHash *C.char) *C.char {
+	connection.Lock()
+	defer connection.Unlock()
+
+	if connection.session != nil || size <= 0 || size > network.MaxInvitationBytes {
+		return result(nil, errors.New("retry requires a saved enrollment and a locked app"))
+	}
+
+	data := C.GoBytes(unsafe.Pointer(enrollment), size)
+	defer clear(data)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	err := network.RetryRevocation(ctx, C.GoString(origin), data, C.GoString(sessionHash))
 	return result(nil, err)
 }
 
