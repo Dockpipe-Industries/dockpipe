@@ -48,7 +48,7 @@ cgo_flags="-target $clang_target -isysroot \"$sdk_path\""
     cd "$source_directory"
     GOWORK=off GOOS=ios GOARCH=arm64 CGO_ENABLED=1 \
         CC="$compiler" CGO_CFLAGS="$cgo_flags" CGO_LDFLAGS="$cgo_flags" \
-        go build -trimpath -buildmode=c-archive -o "$archive" ./src/dockpipe-mobile/bridge
+        go build -trimpath -ldflags "-X main.previewPairingMode=enabled" -buildmode=c-archive -o "$archive" ./src/dockpipe-mobile/bridge
 )
 
 signing_options=(-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO)
@@ -63,7 +63,7 @@ fi
 "$qt_cmake" -S "$mobile_directory" -B "$build_directory/app" -G Xcode \
     "-DCMAKE_OSX_SYSROOT=$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 \
     "-DCMAKE_OSX_DEPLOYMENT_TARGET=$deployment_target" \
-    "-DQT_HOST_PATH=$qt_host_path" \
+    "-DQT_HOST_PATH=$qt_host_path" -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
     "-DDOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER=${DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER:-OFF}" \
     "-DDOCKPIPE_MOBILE_GO_ARCHIVE=$archive" "${signing_options[@]}"
 cmake --build "$build_directory/app" --config Debug --target dockpipe-mobile

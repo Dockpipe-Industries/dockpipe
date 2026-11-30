@@ -172,12 +172,21 @@ func encodePairingRevocation(enrollment []byte, pending *UnconfirmedRevocationEr
 // Unlock requests a new scoped session using an enrollment read from the
 // platform credential store. It validates the broker and the current grants.
 func Unlock(ctx context.Context, origin string, enrollment []byte) (*Session, []Environment, error) {
+	return unlock(ctx, origin, enrollment, true)
+}
+
+// UnlockProduction accepts an owner-enrolled device credential only.
+func UnlockProduction(ctx context.Context, origin string, enrollment []byte) (*Session, []Environment, error) {
+	return unlock(ctx, origin, enrollment, false)
+}
+
+func unlock(ctx context.Context, origin string, enrollment []byte, allowPreview bool) (*Session, []Environment, error) {
 	origin = strings.TrimSpace(origin)
 	if origin == "" {
 		return nil, nil, errors.New("the saved network has no broker address")
 	}
 
-	session, environments, err := signIn(ctx, origin, enrollment, remote.NewWorkerClient)
+	session, environments, err := signInWithPolicy(ctx, origin, enrollment, remote.NewWorkerClient, allowPreview)
 	if errors.Is(err, errSignInUnconfirmed) {
 		err = fmt.Errorf("%w. Sign in again to replace any earlier session", err)
 	}
@@ -185,7 +194,7 @@ func Unlock(ctx context.Context, origin string, enrollment []byte) (*Session, []
 }
 
 func enrollmentClient(origin string, data []byte,
-	newClient func(contract.WorkerConfig) (*remote.Client, error),
+	newClient func(contract.WorkerConfig) (*remote.Client, error), allowPreview bool,
 ) (*remote.Client, Invitation, error) {
 	var invitation Invitation
 	if len(data) > MaxInvitationBytes || remote.Decode(data, &invitation) != nil ||
@@ -194,6 +203,9 @@ func enrollmentClient(origin string, data []byte,
 	}
 	switch invitation.Schema {
 	case InvitationSchema:
+		if !allowPreview {
+			return nil, Invitation{}, errors.New("test-network enrollment requires a mobile preview build")
+		}
 	case deviceEnrollmentSchema:
 		if len(invitation.TestCertificate) != 0 || invitation.HostApprovalTest || invitation.HostApprovalPlatform != "" {
 			return nil, Invitation{}, errors.New("a paired network enrollment cannot enable test authorization")
@@ -257,7 +269,7 @@ func RetryRevocation(ctx context.Context, origin string, enrollment []byte, enro
 		return errors.New("the saved enrollment does not match this revocation")
 	}
 
-	client, _, err := enrollmentClient(origin, enrollment, remote.NewWorkerClient)
+	client, _, err := enrollmentClient(origin, enrollment, remote.NewWorkerClient, true)
 	if err != nil {
 		return err
 	}
@@ -293,7 +305,13 @@ var errSignInUnconfirmed = errors.New("could not confirm sign-in")
 func signIn(ctx context.Context, origin string, data []byte,
 	newClient func(contract.WorkerConfig) (*remote.Client, error),
 ) (*Session, []Environment, error) {
-	client, invitation, err := enrollmentClient(origin, data, newClient)
+	return signInWithPolicy(ctx, origin, data, newClient, true)
+}
+
+func signInWithPolicy(ctx context.Context, origin string, data []byte,
+	newClient func(contract.WorkerConfig) (*remote.Client, error), allowPreview bool,
+) (*Session, []Environment, error) {
+	client, invitation, err := enrollmentClient(origin, data, newClient, allowPreview)
 	if err != nil {
 		return nil, nil, err
 	}

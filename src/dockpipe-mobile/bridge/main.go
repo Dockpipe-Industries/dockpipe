@@ -96,9 +96,16 @@ func DockpipeMobilePair(link *C.char, size C.int, saved **C.char, savedSize *C.i
 	return connect(link, size, saved, savedSize, recovery, recoverySize)
 }
 
+// Only the explicitly opted-in mobile qualification build sets this linker value.
+var previewPairingMode = "disabled"
+
 func connect(link *C.char, size C.int, saved **C.char, savedSize *C.int, recovery **C.char, recoverySize *C.int) *C.char {
 	connection.Lock()
 	defer connection.Unlock()
+
+	if previewPairingMode != "enabled" {
+		return result(nil, errors.New("test-network pairing requires a mobile preview build"))
+	}
 
 	if connection.session != nil {
 		return result(nil, errors.New("lock or sign out of the current network before adding another"))
@@ -167,6 +174,15 @@ func revokeUnsavedEnrollment(ctx context.Context, session *network.Session, save
 
 //export DockpipeMobileUnlock
 func DockpipeMobileUnlock(origin *C.char, enrollment *C.char, size C.int) *C.char {
+	return unlockSavedNetwork(origin, enrollment, size, previewPairingMode == "enabled")
+}
+
+//export DockpipeMobileUnlockProduction
+func DockpipeMobileUnlockProduction(origin *C.char, enrollment *C.char, size C.int) *C.char {
+	return unlockSavedNetwork(origin, enrollment, size, false)
+}
+
+func unlockSavedNetwork(origin *C.char, enrollment *C.char, size C.int, allowPreview bool) *C.char {
 	connection.Lock()
 	defer connection.Unlock()
 
@@ -183,7 +199,11 @@ func DockpipeMobileUnlock(origin *C.char, enrollment *C.char, size C.int) *C.cha
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
-	session, environments, err := network.Unlock(ctx, C.GoString(origin), data)
+	unlock := network.UnlockProduction
+	if allowPreview {
+		unlock = network.Unlock
+	}
+	session, environments, err := unlock(ctx, C.GoString(origin), data)
 	setMobileSession(session)
 	return result(environments, err)
 }

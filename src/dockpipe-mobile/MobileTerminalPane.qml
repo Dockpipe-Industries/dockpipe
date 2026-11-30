@@ -37,7 +37,7 @@ ColumnLayout {
     property string output
     property string queuedLine
     property string submittedInput
-    property string unsentInput
+    property var unsentInputs: []
     property int columns: 80
     property int rows: 24
     property var commandHistory: []
@@ -53,6 +53,7 @@ ColumnLayout {
     readonly property bool showingSession: foreground && openedContext.length > 0
         && openedContext === context && !closePending && !cleanupOnly
     readonly property bool showingCleanup: closePending || cleanupOnly
+    readonly property var unsentCommands: unsentInputs.filter(text => text.endsWith("\n"))
     readonly property bool canOpen: !locked && foreground && target !== null && epoch.length > 0
         && (workspace.length > 0 || containerId.length > 0)
     readonly property rect keyboardArea: Qt.inputMethod.keyboardRectangle
@@ -88,7 +89,7 @@ ColumnLayout {
         output = ""
         queuedLine = ""
         submittedInput = ""
-        unsentInput = ""
+        unsentInputs = []
         followOutput = true
         commandHistory = []
         historyIndex = 0
@@ -168,6 +169,17 @@ ColumnLayout {
         input.cursorPosition = input.length
     }
 
+    function copyUnsentCommand(index) {
+        const command = unsentCommands[index]
+        if (command === undefined)
+            return
+
+        unsentCommand.text = command.slice(0, -1)
+        unsentCommand.selectAll()
+        unsentCommand.copy()
+        unsentCommand.clear()
+    }
+
     function sendQueuedLine() {
         if (!ready || transport.busy || queuedLine.length === 0)
             return
@@ -240,6 +252,7 @@ ColumnLayout {
                         pane.message = qsTr("Terminal closure is unconfirmed. Retry disconnect.")
                 } else {
                     closeRetry.stop()
+                    pane.incompleteOutput = result.state === "closed" && Boolean(result.incompleteOutput)
                     if (epochReleaseNotice)
                         pane.message = epochReleaseNotice
                     else if (result.reason === "cleanup-unverified")
@@ -260,8 +273,9 @@ ColumnLayout {
                 pane.pollAfterResize = true
             }
             pane.pendingInput = pane.live && Boolean(result.waiting)
+            const notSent = []
             if (result.inputNotSent && pane.submittedInput.length > 0)
-                pane.unsentInput = pane.submittedInput
+                notSent.push(pane.submittedInput)
             pane.submittedInput = ""
             pane.draining = pane.live && Boolean(result.draining)
             pane.moreOutput = pane.live && Boolean(result.moreOutput)
@@ -287,9 +301,12 @@ ColumnLayout {
 
             if (pane.queuedLine.length > 0
                     && (!pane.live || pane.state === "closed" || pane.state === "unknown" || pane.cleanupOnly)) {
-                pane.unsentInput = pane.queuedLine
+                notSent.push(pane.queuedLine)
                 pane.queuedLine = ""
             }
+            if (notSent.length > 0)
+                pane.unsentInputs = notSent
+
             if (pane.live) {
                 pane.sendQueuedLine()
             } else {
@@ -309,7 +326,7 @@ ColumnLayout {
         interval: 400
         repeat: true
         running: pane.live && pane.foreground && !pane.closePending && !pane.cleanupOnly
-            && (pane.state === "unknown" ? pane.moreOutput : pane.state !== "closed" || pane.draining)
+            && (pane.draining || (pane.state === "unknown" ? pane.moreOutput : pane.state !== "closed"))
         onTriggered: {
             if (transport.busy)
                 return
@@ -353,14 +370,14 @@ ColumnLayout {
             }
 
             Label {
-                visible: pane.showingSession && pane.live
+                visible: pane.showingSession && (pane.opening || (pane.live && pane.state === "running"))
                 Layout.fillWidth: true
                 color: pane.theme.mutedColor
                 elide: Text.ElideRight
                 text: {
                     if (pane.pendingInput)
                         return qsTr("Sending…")
-                    return pane.state === "running" ? qsTr("Connected") : qsTr("Connecting…")
+                    return pane.opening ? qsTr("Connecting…") : qsTr("Connected")
                 }
             }
         }
@@ -399,7 +416,7 @@ ColumnLayout {
             id: sessionActions
 
             objectName: "terminalActions"
-            visible: pane.showingSession && (pane.live || pane.output.length > 0 || pane.unsentInput.endsWith("\n"))
+            visible: pane.showingSession && (pane.live || pane.output.length > 0 || pane.unsentCommands.length > 0)
             Layout.minimumHeight: pane.theme.touchTarget
             Layout.minimumWidth: pane.theme.touchTarget
             focusPolicy: Qt.NoFocus
@@ -435,12 +452,16 @@ ColumnLayout {
 
         MenuItem {
             implicitHeight: pane.theme.touchTarget
-            text: qsTr("Copy unsent command")
-            visible: pane.unsentInput.endsWith("\n")
-            onTriggered: {
-                unsentCommand.selectAll()
-                unsentCommand.copy()
-            }
+            text: pane.unsentCommands.length > 1 ? qsTr("Copy first unsent command") : qsTr("Copy unsent command")
+            visible: pane.unsentCommands.length > 0
+            onTriggered: pane.copyUnsentCommand(0)
+        }
+
+        MenuItem {
+            implicitHeight: pane.theme.touchTarget
+            text: qsTr("Copy second unsent command")
+            visible: pane.unsentCommands.length > 1
+            onTriggered: pane.copyUnsentCommand(1)
         }
 
         MenuItem {
@@ -476,11 +497,22 @@ ColumnLayout {
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
-        text: pane.message || (pane.closePending ? qsTr("Disconnecting…") : "")
-            || (pane.incompleteOutput ? qsTr("Some final terminal output may be missing.")
-            : pane.live && pane.state === "closed"
-                ? (pane.draining ? qsTr("Reading final terminal output…") : qsTr("The terminal exited."))
-                : "")
+        text: {
+            let status = pane.message
+            if (!status && pane.closePending)
+                status = qsTr("Disconnecting…")
+            if (!status && pane.showingSession) {
+                if (pane.draining)
+                    status = qsTr("Reading final terminal output…")
+                else if (pane.state === "closed")
+                    status = qsTr("The terminal exited.")
+            }
+            if (!pane.incompleteOutput)
+                return status
+
+            const notice = qsTr("Some final terminal output may be missing.")
+            return status.length > 0 ? status + "\n" + notice : notice
+        }
         textFormat: Text.PlainText
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
@@ -488,8 +520,8 @@ ColumnLayout {
 
     Label {
         Layout.fillWidth: true
-        visible: pane.showingSession && pane.unsentInput.length > 0
-        text: qsTr("The queued terminal input was not sent.")
+        visible: pane.showingSession && pane.unsentInputs.length > 0
+        text: qsTr("Some terminal input was not sent.")
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
     }
@@ -499,7 +531,6 @@ ColumnLayout {
         visible: false
         readOnly: true
         textFormat: TextEdit.PlainText
-        text: pane.unsentInput.endsWith("\n") ? pane.unsentInput.slice(0, -1) : ""
     }
 
     Item {

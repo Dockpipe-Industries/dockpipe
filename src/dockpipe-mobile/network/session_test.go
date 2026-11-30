@@ -255,3 +255,20 @@ func testSecret(t *testing.T) string {
 	}
 	return token
 }
+
+func TestProductionSignInRejectsPreviewEnrollmentBeforeConnecting(t *testing.T) {
+	origin := "https://preview.invalid"
+	data, err := json.Marshal(Invitation{Schema: InvitationSchema, Endpoint: origin, Token: testSecret(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newClient := func(contract.WorkerConfig) (*remote.Client, error) {
+		t.Fatal("production sign-in attempted to connect using a preview enrollment")
+		return nil, nil
+	}
+	session, _, err := signInWithPolicy(t.Context(), origin, data, newClient, false)
+	if session != nil || err == nil || !strings.Contains(err.Error(), "requires a mobile preview build") {
+		t.Fatalf("production sign-in did not reject the preview enrollment: %v", err)
+	}
+}

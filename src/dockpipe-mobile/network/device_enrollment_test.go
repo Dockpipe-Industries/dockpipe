@@ -146,7 +146,7 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 		t.Fatal("activation recovery did not bind the exact issued session and enrollment")
 	}
 
-	retryClient, _, err := enrollmentClient(recovery.Origin, recovery.Enrollment, newScopedClient)
+	retryClient, _, err := enrollmentClient(recovery.Origin, recovery.Enrollment, newScopedClient, false)
 	if err != nil {
 		t.Fatal(err)
 	}

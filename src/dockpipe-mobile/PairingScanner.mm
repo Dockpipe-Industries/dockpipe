@@ -167,7 +167,11 @@ UIViewController *presenter()
 {
     for (AVMetadataMachineReadableCodeObject *code in objects) {
         NSString *value = code.stringValue;
-        if (value.length <= 4096 && ([value hasPrefix:@"dockpipe://pair?"] || [value hasPrefix:@"dockpipe://pair-test?"])) {
+        bool pairingLink = [value hasPrefix:@"dockpipe://pair?"];
+#ifdef DOCKPIPE_MOBILE_PREVIEW_PAIRING
+        pairingLink = pairingLink || [value hasPrefix:@"dockpipe://pair-test?"];
+#endif
+        if (value.length <= 4096 && pairingLink) {
             [self finish:QString::fromNSString(value) error:QString()];
             return;
         }

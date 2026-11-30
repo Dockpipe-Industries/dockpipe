@@ -154,7 +154,7 @@ func (enrollment *DeviceEnrollment) activate(ctx context.Context,
 		return nil, nil, nil, nil, err
 	}
 
-	session, environments, err := signIn(ctx, enrollment.Origin, data, newClient)
+	session, environments, err := signInWithPolicy(ctx, enrollment.Origin, data, newClient, false)
 	if err != nil {
 		defer clear(data)
 		recovery, err := pairingRecoveryFromError(data, err)

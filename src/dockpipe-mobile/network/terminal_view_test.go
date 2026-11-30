@@ -260,6 +260,98 @@ func TestMobileTerminalRetriesOriginalUnconfirmedInput(t *testing.T) {
 	}
 }
 
+func TestMobileTerminalInputDistinguishesFirstChallengeFailureFromAmbiguousRetry(t *testing.T) {
+	session, _, _ := mobileDesktopFixture(t, t.Context(), false)
+	reference := mobileTerminalTestReference()
+	transport := session.client.HTTP.Transport
+	challenges, inputs := 0, 0
+	session.client.HTTP.Transport = terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		switch request.URL.Path {
+		case "/v1/machine-challenge":
+			challenges++
+			if challenges == 1 || challenges == 3 {
+				return nil, context.DeadlineExceeded
+			}
+		case "/v1/terminal-input":
+			inputs++
+			var input contract.TerminalInput
+			if err := json.NewDecoder(request.Body).Decode(&input); err != nil ||
+				input.Reference != reference || input.Sequence != 1 || string(input.Data) != "second\n" {
+				t.Fatalf("first real transmission did not reuse the unspent sequence: %+v, %v", input, err)
+			}
+			return nil, io.ErrUnexpectedEOF
+		}
+		return transport.RoundTrip(request)
+	})
+	terminal := &MobileTerminal{
+		session: session, reference: reference,
+		last: contract.TerminalView{Reference: reference, State: "running"},
+	}
+
+	if _, err := terminal.Input(t.Context(), []byte("first\n")); !IsTerminalInputNotSent(err) ||
+		!errors.Is(err, context.DeadlineExceeded) || terminal.AwaitingInput() || len(terminal.pendingData) != 0 || inputs != 0 {
+		t.Fatalf("failed initial challenge left input pending or attempted dispatch: %v", err)
+	}
+	if _, err := terminal.Input(t.Context(), []byte("second\n")); err == nil ||
+		IsTerminalInputNotSent(err) || !terminal.AwaitingInput() || inputs != 1 {
+		t.Fatalf("lost acknowledgement did not preserve ambiguous input: %v", err)
+	}
+	if _, err := terminal.RetryInput(t.Context()); err == nil || IsTerminalInputNotSent(err) ||
+		!terminal.AwaitingInput() || terminal.pending != 1 || string(terminal.pendingData) != "second\n" || inputs != 1 {
+		t.Fatalf("failed retry challenge changed the original pending bytes or sequence: %v", err)
+	}
+}
+
+func TestMobileTerminalDrainsUnknownOutputUntilBound(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	calls := 0
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		calls++
+		if calls > 3 {
+			t.Fatal("unknown drain sent another request after its deadline")
+		}
+		var requestView contract.TerminalRead
+		if err := json.NewDecoder(request.Body).Decode(&requestView); err != nil || requestView.Reference != reference ||
+			requestView.Cursor != uint64(calls-1) {
+			t.Fatalf("drain changed the reference or cursor: %+v, %v", requestView, err)
+		}
+		if calls == 1 && request.URL.Path != "/v1/terminal-pulse" || calls > 1 && request.URL.Path != "/v1/terminal-read" {
+			t.Fatalf("unknown drain used a lease-renewing or cleanup route: %s", request.URL.Path)
+		}
+		end := uint64(calls)
+		if calls == 3 {
+			end++
+		}
+		data := []byte("abc")
+		return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "unknown", Reason: "cleanup-unverified",
+			Cursor: uint64(calls), End: end, Data: data[calls-1 : calls]}), nil
+	})
+	terminal := &MobileTerminal{
+		session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+		reference: reference, last: contract.TerminalView{Reference: reference, State: "running"},
+	}
+	view, err := terminal.Poll(t.Context())
+	if err != nil || string(view.Data) != "a" || !terminal.Draining() || terminal.MoreOutput() || terminal.IncompleteOutput() {
+		t.Fatalf("unknown status stopped at the cached end instead of entering drain: %+v, %v", view, err)
+	}
+	firstDeadline := terminal.drainUntil
+	for _, expected := range []string{"b", "c"} {
+		if view, err := terminal.Poll(t.Context()); err != nil || string(view.Data) != expected || !terminal.drainUntil.Equal(firstDeadline) {
+			t.Fatalf("late output was lost or its deadline renewed: %+v, %v", view, err)
+		}
+	}
+	if !terminal.MoreOutput() {
+		t.Fatal("known unread output was not indicated while draining")
+	}
+
+	terminal.drainUntil = time.Now().Add(-time.Second)
+	view, err = terminal.Poll(t.Context())
+	if err != nil || calls != 3 || view.State != "unknown" || terminal.released ||
+		terminal.Draining() || terminal.MoreOutput() || !terminal.IncompleteOutput() {
+		t.Fatalf("expired drain released the terminal or failed to report incomplete output: %+v, %v", view, err)
+	}
+}
+
 func TestMobileTerminalReadsLateOutputAfterLegacyClosedReport(t *testing.T) {
 	reference := mobileTerminalTestReference()
 	calls := 0
@@ -568,5 +660,25 @@ func TestMobileTerminalWaitsForSameEpochRetirementAfterGrantRevoked(t *testing.T
 	retired = true
 	if view, err := terminal.Close(t.Context()); err != nil || view.State != "closed" || !terminal.released {
 		t.Fatalf("verified retirement did not release the local terminal: %+v, %v", view, err)
+	}
+}
+
+func TestMobileTerminalVerifiedCleanupDoesNotCertifyFinalOutput(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed", End: 1}), nil
+	})
+	terminal := &MobileTerminal{
+		session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+		reference: reference,
+		last:      contract.TerminalView{Reference: reference, State: "running"},
+	}
+	if err := terminal.recordStatus(contract.TerminalView{Reference: reference, State: "unknown", End: 2}); err != nil {
+		t.Fatal(err)
+	}
+	terminal.cursor = 2
+	view, err := terminal.Close(t.Context())
+	if err != nil || view.State != "closed" || !terminal.released || !terminal.IncompleteOutput() {
+		t.Fatalf("verified cleanup was lost or also certified the final output: %+v, %v", view, err)
 	}
 }

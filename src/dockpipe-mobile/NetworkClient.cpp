@@ -445,6 +445,10 @@ void NetworkClient::connectPairingLink(const QString &link)
         return;
     }
 
+#ifndef DOCKPIPE_MOBILE_PREVIEW_PAIRING
+    m_message = tr("Copy a Dockpipe pairing link or ask your network admin for a new one.");
+    emit changed();
+#else
     if (!link.startsWith(QStringLiteral("dockpipe://pair-test?")) || link.size() > 4096) {
         m_message = tr("Copy a Dockpipe pairing link or ask your network admin for a new one.");
         emit changed();
@@ -497,6 +501,7 @@ void NetworkClient::connectPairingLink(const QString &link)
         const auto origin = result.value("networkOrigin").toString();
         return finishEnrollment(std::move(result), origin, enrollment, enrollmentSize);
     });
+#endif
 }
 
 bool NetworkClient::savedNetworksSupported() const
@@ -516,7 +521,11 @@ void NetworkClient::unlockSavedNetwork(const QString &origin)
             return QJsonObject{{QStringLiteral("message"), error}};
 
         QByteArray address = origin.toUtf8();
+#ifdef DOCKPIPE_MOBILE_PREVIEW_PAIRING
         const auto result = readResult(DockpipeMobileUnlock(address.data(), enrollment.data(), int(enrollment.size())));
+#else
+        const auto result = readResult(DockpipeMobileUnlockProduction(address.data(), enrollment.data(), int(enrollment.size())));
+#endif
         enrollment.fill('\0');
         return result;
     });

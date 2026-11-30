@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.22)
 project(DockpipeMobile VERSION 0.1.0 LANGUAGES CXX)
 set(DOCKPIPE_MOBILE_BUILD_NUMBER 5 CACHE STRING "Dockpipe mobile bundle build number")
+option(DOCKPIPE_MOBILE_PREVIEW_BUILD "Enable test-network pairing in Debug mobile qualification builds" OFF)
 
 set(dockpipe_qt_minimum 6.5)
 if(ANDROID)
@@ -28,7 +29,8 @@ endif()
 
 qt_add_executable(dockpipe-mobile MANUAL_FINALIZATION main.cpp)
 target_compile_definitions(dockpipe-mobile PRIVATE
-    "DOCKPIPE_MOBILE_BUILD_LABEL=\"${PROJECT_VERSION} (${DOCKPIPE_MOBILE_BUILD_NUMBER})\"")
+    "DOCKPIPE_MOBILE_BUILD_LABEL=\"${PROJECT_VERSION} (${DOCKPIPE_MOBILE_BUILD_NUMBER})\""
+    $<$<AND:$<BOOL:${DOCKPIPE_MOBILE_PREVIEW_BUILD}>,$<CONFIG:Debug>>:DOCKPIPE_MOBILE_PREVIEW_PAIRING>)
 qt_add_qml_module(dockpipe-mobile
     URI Dockpipe.Mobile
     VERSION 1.0
@@ -104,7 +106,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_sources(dockpipe-mobile PRIVATE FaceIdApprovalTest.mm PairingScanner.mm)
     set_source_files_properties(FaceIdApprovalTest.mm PairingScanner.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(dockpipe-mobile PRIVATE "-framework LocalAuthentication" "-framework Security" "-framework AVFoundation" "-framework UIKit")
-    target_compile_definitions(dockpipe-mobile PRIVATE $<$<CONFIG:Debug>:DOCKPIPE_MOBILE_APPROVAL_TEST>)
+    target_compile_definitions(dockpipe-mobile PRIVATE $<$<AND:$<BOOL:${DOCKPIPE_MOBILE_PREVIEW_BUILD}>,$<CONFIG:Debug>>:DOCKPIPE_MOBILE_APPROVAL_TEST>)
     option(DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER "Enable the interactive WebKit qualification build" OFF)
     if(DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER)
         target_sources(dockpipe-mobile PRIVATE MobileWebPlatformIOS.mm MobileWebPlatform.h)

@@ -102,9 +102,14 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 
 	var view contract.TerminalView
 	var err error
+	var incompleteOutput bool
 	switch {
 	case request.Action == "close":
+		closingHandle := mobileTerminal.handle
 		view, err = closeMobileTerminal(ctx)
+		if err == nil && closingHandle != nil {
+			incompleteOutput = closingHandle.IncompleteOutput()
+		}
 	case request.Action == "open":
 		if mobileTerminal.handle != nil {
 			err = errors.New("close the current terminal before opening another")
@@ -141,7 +146,7 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 
 	result := terminalResult{
 		Active: mobileTerminal.handle != nil, State: view.State,
-		Data: view.Data, Truncated: view.Truncated, Reason: view.Reason,
+		Data: view.Data, Truncated: view.Truncated, Reason: view.Reason, IncompleteOutput: incompleteOutput,
 	}
 	if mobileTerminal.handle != nil {
 		result.Waiting = mobileTerminal.handle.AwaitingInput()

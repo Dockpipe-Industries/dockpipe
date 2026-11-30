@@ -1058,7 +1058,7 @@ ApplicationWindow {
                                         && phoneNodeName.text.trim().length > 0 && phoneBrokerKey.text.trim().length > 0
                                     text: qsTr("Request pairing")
                                     onClicked: {
-                                        signInScroll.setupOrigin = phoneBrokerAddress.text.trim()
+                                        signInScroll.setupOrigin = phoneBrokerAddress.text.trim().replace(/\/$/, "")
                                         Qt.inputMethod.hide()
                                         client.startDevicePairing(signInScroll.setupOrigin, phoneNodeName.text, phoneBrokerKey.text)
                                     }

@@ -16,25 +16,26 @@ import (
 
 const (
 	mobileTerminalCallTimeout = 2 * time.Second
-	// Legacy workers can report closed before their final chunks reach the
-	// broker. Probe only during this drain window and never auto-release them.
+	// Unknown cleanup and legacy closed reports may precede final output.
+	// Bound speculative reads without releasing the terminal.
 	mobileTerminalLegacyDrain = 15 * time.Second
 )
 
 // MobileTerminal owns one broker terminal reference and its ordered byte stream.
 type MobileTerminal struct {
-	mutex           sync.Mutex
-	session         *Session
-	reference       contract.TerminalReference
-	last            contract.TerminalView
-	cursor          uint64
-	unconfirmedOpen contract.TerminalOpen
-	pending         uint64
-	pendingData     []byte
-	drainUntil      time.Time
-	closing         bool
-	cleanupOnly     bool
-	released        bool
+	mutex            sync.Mutex
+	session          *Session
+	reference        contract.TerminalReference
+	last             contract.TerminalView
+	cursor           uint64
+	unconfirmedOpen  contract.TerminalOpen
+	pending          uint64
+	pendingData      []byte
+	drainUntil       time.Time
+	outputUnverified bool
+	closing          bool
+	cleanupOnly      bool
+	released         bool
 }
 
 func (session *Session) OpenMobileTerminal(ctx context.Context, target contract.FeatureTarget, epoch, root string, columns, rows int) (*MobileTerminal, contract.TerminalView, error) {
@@ -112,8 +113,9 @@ func (terminal *MobileTerminal) Poll(ctx context.Context) (contract.TerminalView
 	defer terminal.mutex.Unlock()
 
 	outputCaughtUp := terminal.cursor >= terminal.last.End
-	if terminal.released || terminal.cleanupOnly || (outputCaughtUp && (terminal.last.State == "unknown" ||
-		terminal.last.State == "closed" && !terminal.draining())) {
+	if terminal.released || terminal.cleanupOnly ||
+		terminal.last.State == "unknown" && !terminal.draining() ||
+		outputCaughtUp && terminal.last.State == "closed" && !terminal.draining() {
 		return terminal.last, nil
 	}
 	if err := terminal.checkSession(ctx); err != nil {
@@ -177,7 +179,7 @@ func (terminal *MobileTerminal) Input(ctx context.Context, data []byte) (contrac
 
 	terminal.pending = terminal.last.AckSequence + 1
 	terminal.pendingData = bytes.Clone(data)
-	return terminal.sendPendingInput(ctx)
+	return terminal.sendPendingInput(ctx, true)
 }
 
 // RetryInput only sends the exact original bytes and sequence, or does nothing
@@ -195,15 +197,21 @@ func (terminal *MobileTerminal) RetryInput(ctx context.Context) (contract.Termin
 	if terminal.last.State != "running" || terminal.closing {
 		return contract.TerminalView{}, errors.New("the terminal is not ready for input")
 	}
-	return terminal.sendPendingInput(ctx)
+	return terminal.sendPendingInput(ctx, false)
 }
 
-func (terminal *MobileTerminal) sendPendingInput(ctx context.Context) (contract.TerminalView, error) {
+func (terminal *MobileTerminal) sendPendingInput(ctx context.Context, firstAttempt bool) (contract.TerminalView, error) {
 	call, cancel := context.WithTimeout(ctx, mobileTerminalCallTimeout)
 	defer cancel()
 	view, err := terminal.session.client.InputTerminal(call, contract.TerminalInput{
 		Reference: terminal.reference, Sequence: terminal.pending, Data: terminal.pendingData,
 	})
+	if firstAttempt && remote.IsTerminalInputNotDispatched(err) {
+		terminal.pending = 0
+		clear(terminal.pendingData)
+		terminal.pendingData = nil
+		return terminal.last, terminalInputNotSent{err}
+	}
 	if err == nil {
 		err = terminal.recordStatus(view)
 	}
@@ -268,7 +276,7 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 			}
 			return terminal.last, err
 		}
-		if err := terminal.recordStatus(view); err != nil {
+		if err := terminal.recordCloseStatus(view); err != nil {
 			return terminal.last, err
 		}
 	}
@@ -284,7 +292,7 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 			if err != nil {
 				return terminal.last, err
 			}
-			if err := terminal.recordStatus(view); err != nil {
+			if err := terminal.recordCloseStatus(view); err != nil {
 				return terminal.last, err
 			}
 		}
@@ -294,6 +302,21 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 		return terminal.last, err
 	}
 	return terminal.last, errors.New("the broker could not verify cleanup of the original terminal")
+}
+
+func (terminal *MobileTerminal) recordCloseStatus(view contract.TerminalView) error {
+	err := terminal.recordStatus(view)
+	if err == nil || view.State != "closed" {
+		return err
+	}
+
+	// A verified closed reply settles cleanup even when the earlier output or
+	// input counters cannot be reconciled. The signed release still follows.
+	terminal.outputUnverified = true
+	terminal.last.State, terminal.last.Reason = view.State, view.Reason
+	terminal.last.End = max(terminal.last.End, view.End)
+	terminal.pending = 0
+	return nil
 }
 
 func (terminal *MobileTerminal) detachObsoleteReference(err error) bool {
@@ -329,6 +352,7 @@ func (terminal *MobileTerminal) release(ctx context.Context) error {
 	}
 
 	terminal.last.State = "closed"
+	terminal.last.End = max(terminal.last.End, view.End)
 	terminal.released = true
 	return nil
 }
@@ -338,7 +362,8 @@ func (terminal *MobileTerminal) MoreOutput() bool {
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()
 
-	return !terminal.closing && !terminal.released && terminal.cursor < terminal.last.End
+	return !terminal.closing && !terminal.released && terminal.cursor < terminal.last.End &&
+		(terminal.last.State != "unknown" || terminal.draining())
 }
 
 func (terminal *MobileTerminal) Draining() bool {
@@ -348,16 +373,32 @@ func (terminal *MobileTerminal) Draining() bool {
 }
 
 func (terminal *MobileTerminal) draining() bool {
-	return terminal.last.State == "closed" && !terminal.closing && !terminal.released &&
-		(terminal.cursor < terminal.last.End || time.Now().Before(terminal.drainUntil))
+	if terminal.closing || terminal.released || terminal.cleanupOnly {
+		return false
+	}
+
+	switch terminal.last.State {
+	case "unknown":
+		return time.Now().Before(terminal.drainUntil)
+	case "closed":
+		return terminal.cursor < terminal.last.End || time.Now().Before(terminal.drainUntil)
+	default:
+		return false
+	}
 }
 
-// IncompleteOutput reports a closed legacy terminal whose final output cursor
-// is unknown once the bounded drain ends.
+// IncompleteOutput reports unverified final output independently of cleanup.
 func (terminal *MobileTerminal) IncompleteOutput() bool {
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()
-	return terminal.last.State == "closed" && !terminal.closing && !terminal.released && !terminal.draining()
+
+	if terminal.cleanupOnly || !terminal.finished() {
+		return false
+	}
+	if terminal.released {
+		return terminal.last.State == "closed" && (terminal.outputUnverified || terminal.cursor < terminal.last.End)
+	}
+	return !terminal.closing && !terminal.draining()
 }
 
 func (terminal *MobileTerminal) CleanupOnly() bool {
@@ -386,8 +427,11 @@ func (terminal *MobileTerminal) recordStatus(view contract.TerminalView) error {
 	if view.End < terminal.last.End || (terminal.finished() && view.State != "closed" && view.State != "unknown") {
 		return errors.New("terminal state changed unexpectedly")
 	}
-	if view.State == "closed" && !terminal.finished() {
+	if (view.State == "closed" || view.State == "unknown") && !terminal.finished() {
 		terminal.drainUntil = time.Now().Add(mobileTerminalLegacyDrain)
+	}
+	if view.State == "unknown" {
+		terminal.outputUnverified = true
 	}
 	if view.AckSequence > acknowledged || view.State == "closed" || view.State == "unknown" {
 		terminal.pending = 0

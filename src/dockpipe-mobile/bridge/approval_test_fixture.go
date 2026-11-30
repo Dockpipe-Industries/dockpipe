@@ -36,6 +36,10 @@ func fixtureFingerprint(value string) string {
 
 //export DockpipeMobileApprovalTestChallenge
 func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.int, expectedSession C.ulonglong) *C.char {
+	if previewPairingMode != "enabled" {
+		return nil
+	}
+
 	approvalFixture.Lock()
 	defer approvalFixture.Unlock()
 
@@ -113,6 +117,10 @@ func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.i
 
 //export DockpipeMobileApprovalTestVerify
 func DockpipeMobileApprovalTestVerify(signature *C.char, size C.int) C.int {
+	if previewPairingMode != "enabled" {
+		return 0
+	}
+
 	approvalFixture.Lock()
 	defer approvalFixture.Unlock()
 

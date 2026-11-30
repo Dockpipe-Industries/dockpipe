@@ -100,15 +100,21 @@ From the repository root with Go, a C compiler and Qt Quick installed:
 ```sh
 mobile_build="$(mktemp -d)"
 GOWORK=off go test ./src/dockpipe-mobile/...
-GOWORK=off go build -buildmode=c-archive \
+GOWORK=off go build -buildmode=c-archive -ldflags='-X main.previewPairingMode=enabled' \
   -o "$mobile_build/dockpipe_mobile_transport.a" ./src/dockpipe-mobile/bridge
 qt-cmake -S src/dockpipe-mobile -B "$mobile_build/app" \
+  -DCMAKE_BUILD_TYPE=Debug -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
   -DDOCKPIPE_MOBILE_GO_ARCHIVE="$mobile_build/dockpipe_mobile_transport.a"
 cmake --build "$mobile_build/app"
 ```
 
+The preview options above are for qualification builds, including the iOS
+and Android preview scripts. Release builds use the default transport and
+owner-enrolled device credentials. The Go transport rejects saved test-network
+enrollments in release builds.
+
 The tests use a loopback HTTPS broker with disposable identities. For an
-interactive test, start the isolated broker with a certificate trusted by
+interactive preview test, start the isolated broker with a certificate trusted by
 the client and a new scratch directory:
 
 ```sh

@@ -61,12 +61,12 @@ transport="$build_directory/libdockpipe_mobile_transport.so"
 (
     cd "$source_directory"
     GOWORK=off GOOS=android GOARCH="$go_arch" CGO_ENABLED=1 CC="${compilers[0]}" \
-        go build -trimpath -buildmode=c-shared -o "$transport" ./src/dockpipe-mobile/bridge
+        go build -trimpath -ldflags "-X main.previewPairingMode=enabled" -buildmode=c-shared -o "$transport" ./src/dockpipe-mobile/bridge
 )
 cp "$build_directory/libdockpipe_mobile_transport.h" "$build_directory/dockpipe_mobile_transport.h"
 
 "$qt_cmake" -S "$mobile_directory" -B "$build_directory/app" \
-    -DCMAKE_BUILD_TYPE=Debug "-DANDROID_ABI=$abi" "-DANDROID_PLATFORM=android-$minimum_api" \
+    -DCMAKE_BUILD_TYPE=Debug -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON "-DANDROID_ABI=$abi" "-DANDROID_PLATFORM=android-$minimum_api" \
     "-DANDROID_SDK_ROOT=$sdk" "-DANDROID_NDK_ROOT=$ndk" "-DQT_HOST_PATH=$qt_host_path" \
     -DQT_ANDROID_BUILD_ALL_ABIS=OFF "-DDOCKPIPE_MOBILE_GO_SHARED_LIBRARY=$transport"
 cmake --build "$build_directory/app" --target apk
