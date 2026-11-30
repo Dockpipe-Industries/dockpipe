@@ -131,7 +131,7 @@ func resolveChromiumLaunch(config EngineConfig) (chromiumLaunch, error) {
 		return chromiumLaunch{}, err
 	}
 	if !isSystemRendererPath(browser) && !rendererUnderInstallation(browser) {
-		return chromiumLaunch{}, errors.New("Chromium must be installed under /usr/bin, /usr/lib, /usr/lib64, /usr/libexec or a dedicated /opt or /usr/local/lib directory")
+		return chromiumLaunch{}, errors.New("install Chromium under /usr/bin, /usr/lib, /usr/lib64, /usr/libexec or a dedicated /opt or /usr/local/lib directory")
 	}
 
 	bwrap, err := requireRendererExecutable("bubblewrap", config.BubblewrapPath)

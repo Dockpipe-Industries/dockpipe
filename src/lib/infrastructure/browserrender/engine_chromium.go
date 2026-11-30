@@ -42,7 +42,7 @@ func (engine *chromiumEngine) initialize(ctx context.Context) error {
 		return err
 	}
 	if target.ID == "" {
-		return errors.New("Chromium did not create a renderer target")
+		return errors.New("no renderer target was created by Chromium")
 	}
 
 	var attachment struct {
@@ -55,7 +55,7 @@ func (engine *chromiumEngine) initialize(ctx context.Context) error {
 		return err
 	}
 	if attachment.SessionID == "" {
-		return errors.New("Chromium did not attach a renderer session")
+		return errors.New("no renderer session was attached by Chromium")
 	}
 	engine.sessionID = attachment.SessionID
 
@@ -141,7 +141,7 @@ func (engine *chromiumEngine) operate(ctx context.Context, operation func(contex
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-engine.control.done:
-		return errors.New("Chromium renderer is closed")
+		return errors.New("the Chromium renderer is closed")
 	}
 
 	return operation(ctx)
@@ -161,10 +161,10 @@ func (engine *chromiumEngine) Navigate(ctx context.Context, value string) error 
 			return err
 		}
 		if navigation.IsDownload {
-			return errors.New("Chromium renderer downloads are disabled")
+			return errors.New("downloads are disabled in the Chromium renderer")
 		}
 		if navigation.ErrorText != "" {
-			return errors.New("Chromium could not load the requested page")
+			return errors.New("could not load the requested page in Chromium")
 		}
 
 		return nil
@@ -181,17 +181,17 @@ func (engine *chromiumEngine) Capture(ctx context.Context) ([]byte, error) {
 			return err
 		}
 		if len(screenshot.Data) > base64.StdEncoding.EncodedLen(MaxCaptureBytes) {
-			return errors.New("Chromium screenshot exceeds the renderer frame limit")
+			return errors.New("the Chromium screenshot exceeds the renderer frame limit")
 		}
 
 		var err error
 		pngBytes, err = base64.StdEncoding.DecodeString(screenshot.Data)
 		if err != nil || len(pngBytes) == 0 || len(pngBytes) > MaxCaptureBytes {
-			return errors.New("Chromium did not return a bounded screenshot")
+			return errors.New("the screenshot returned by Chromium is empty, invalid or too large")
 		}
 		size, err := png.DecodeConfig(bytes.NewReader(pngBytes))
 		if err != nil || size.Width != engine.width || size.Height != engine.height {
-			return errors.New("Chromium screenshot does not match the renderer viewport")
+			return errors.New("the Chromium screenshot does not match the renderer viewport")
 		}
 
 		return nil
