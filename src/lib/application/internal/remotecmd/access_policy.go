@@ -6,7 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 
@@ -121,11 +120,11 @@ func configureScopedOperator(root string) error {
 }
 
 func replaceScopedOperator(root, path string, pairing scopedPairing, previous, next scopedOperatorConfig) error {
-	pending, err := lockScopedSession(root)
-	if err != nil {
-		return err
+	pending, lockErr := lockScopedSession(root)
+	if lockErr != nil && !errors.Is(lockErr, errMissingScopedRecovery) {
+		return lockErr
 	}
-	signOutErr := finishScopedSignOuts(context.Background(), root, pending)
+	signOutErr := errors.Join(lockErr, finishScopedSignOuts(context.Background(), root, pending))
 
 	unlock, err := remoteio.LockScopedSessionPublication(root)
 	if err != nil {
@@ -262,9 +261,11 @@ func EnvironmentAccessPolicy(ctx context.Context, policy contract.AccessPolicy, 
 
 func scopedClientSetup(args []string) error {
 	flags := flag.NewFlagSet("remote client-init", flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
+	flags.SetOutput(os.Stderr)
 	state := flags.String("state", "", "private state directory")
-	if err := flags.Parse(args); err != nil {
+	if err := flags.Parse(args); errors.Is(err, flag.ErrHelp) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	if flags.NArg() != 0 {
