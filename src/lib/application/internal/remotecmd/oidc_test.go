@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -43,7 +42,7 @@ func TestOIDCBrowserPromptUsesThePrivateGUIFrame(t *testing.T) {
 func TestBrokerOIDCSettingsAreOptionalAndFailClosed(t *testing.T) {
 	ctx := context.Background()
 	root := filepath.Join(t.TempDir(), "remote")
-	if err := os.Mkdir(root, 0o700); err != nil {
+	if err := remoteio.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := configureBrokerOIDC(ctx, root, nil); err != nil {
@@ -76,7 +75,7 @@ func TestBrokerOIDCSettingsAreOptionalAndFailClosed(t *testing.T) {
 
 func TestBuiltinOIDCSettingsLoadBeforeThePublicEdgeStarts(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "remote")
-	if err := os.Mkdir(root, 0o700); err != nil {
+	if err := remoteio.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
 
