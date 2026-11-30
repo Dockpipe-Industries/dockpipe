@@ -317,7 +317,11 @@ func TestPolicySaveFailureRevokesActiveScopedConnection(t *testing.T) {
 		ClientTokenHash: Hash("client token"),
 		Grants:          []contract.AccessGrant{{Feature: "browser.connect", Scope: "all"}},
 	}
-	policy := contract.AccessPolicy{Name: "network", Rules: []contract.AccessRule{rule}}
+	unrelated := rule
+	unrelated.ClientKey = remoteidentityMustNew(t).PublicKey
+	unrelated.ClientTokenHash = Hash("unrelated client token")
+	unrelated.Grants = []contract.AccessGrant{{Feature: "monitoring.system"}}
+	policy := contract.AccessPolicy{Name: "network", Rules: []contract.AccessRule{rule, unrelated}}
 	broker.mutex.Lock()
 	defer broker.mutex.Unlock()
 	broker.state.Nodes[rule.Source.Node] = Enrollment{MachineKey: sourceKey.PublicKey, TokenHash: Hash("source token")}
@@ -342,7 +346,8 @@ func TestPolicySaveFailureRevokesActiveScopedConnection(t *testing.T) {
 		t.Fatal("fixture did not establish an active scoped connection")
 	}
 
-	replacement := contract.AccessPolicy{Name: policy.Name}
+	unrelated.Grants = []contract.AccessGrant{{Feature: "monitoring.containers"}}
+	replacement := contract.AccessPolicy{Name: policy.Name, Rules: []contract.AccessRule{rule, unrelated}}
 	review, err := json.Marshal([]any{policy, replacement})
 	if err != nil {
 		t.Fatal(err)
@@ -351,6 +356,9 @@ func TestPolicySaveFailureRevokesActiveScopedConnection(t *testing.T) {
 	broker.path = filepath.Join(broker.path, "blocked")
 	if _, err := broker.manageAccessPolicy(change, true); err == nil || !broker.poisoned {
 		t.Fatalf("expected durable policy save failure, got %v", err)
+	}
+	if !broker.scopedNetworkAllowed(stream.admission, stream.request.Target, stream.request.Address) {
+		t.Fatal("the replacement should retain the stream's grant")
 	}
 	if streamContext.Err() == nil || len(broker.scopedSessions) != 0 {
 		t.Fatal("storage failure left live scoped authority")

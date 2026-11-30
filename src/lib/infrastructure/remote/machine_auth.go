@@ -16,6 +16,10 @@ import (
 const machineNonceHeader = "X-Dockpipe-Machine-Nonce"
 const machineSignatureHeader = "X-Dockpipe-Machine-Signature"
 
+// ErrMachineAdmissionRejected is returned when the authenticated connection's
+// broker rejects the token before issuing a machine challenge.
+var ErrMachineAdmissionRejected = errors.New("broker rejected machine admission")
+
 type machineChallenge struct {
 	Node      string
 	ExpiresAt time.Time
@@ -150,6 +154,10 @@ func (c *Client) machineNonce(ctxRequest *http.Request) (string, error) {
 		return "", err
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusUnauthorized {
+		return "", ErrMachineAdmissionRejected
+	}
+
 	var challenge machineChallengeResponse
 	if response.StatusCode != http.StatusOK || json.NewDecoder(http.MaxBytesReader(nil, response.Body, 2048)).Decode(&challenge) != nil || !validMachineNonce(challenge.Nonce) || challenge.RequestNonce != requestNonce ||
 		!remoteidentity.Verify(c.BrokerKey, machineMessage("challenge", challenge.Nonce, "", 0, []byte(requestNonce)), challenge.Signature) {

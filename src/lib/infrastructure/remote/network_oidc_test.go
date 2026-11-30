@@ -16,6 +16,7 @@ import (
 
 	contract "dockpipe/src/lib/domain/remote"
 	jose "github.com/go-jose/go-jose/v4"
+	"golang.org/x/oauth2"
 )
 
 const oidcTestClientID = "dockpipe-test"
@@ -255,6 +256,53 @@ func TestNetworkOIDCAuthorizationEndpointRequiresQueryCallback(t *testing.T) {
 			_, err := NewNetworkOIDC(t.Context(), config, provider.Client().Transport)
 			if (err == nil) != check.accepted {
 				t.Fatalf("authorization endpoint query %q produced %v", check.query, err)
+			}
+		})
+	}
+}
+
+func TestNetworkOIDCDiscoveryRequiresCompatibleTokenAuthAndResponseMode(t *testing.T) {
+	for _, fixture := range []struct {
+		name      string
+		secret    string
+		methods   []string
+		modes     []string
+		wantStyle oauth2.AuthStyle
+	}{
+		{name: "default rejects public client"},
+		{name: "default accepts client secret basic", secret: "test-secret", wantStyle: oauth2.AuthStyleInHeader},
+		{name: "explicit none and omitted response modes", methods: []string{"none"}, wantStyle: oauth2.AuthStyleInParams},
+		{name: "explicit none and query", methods: []string{"none"}, modes: []string{"query"}, wantStyle: oauth2.AuthStyleInParams},
+		{name: "form POST only", methods: []string{"none"}, modes: []string{"form_post"}},
+		{name: "empty response modes", methods: []string{"none"}, modes: []string{}},
+		{name: "unsupported token auth", secret: "test-secret", methods: []string{"private_key_jwt"}},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				issuer := "https://" + r.Host
+				metadata := map[string]any{
+					"issuer": issuer, "authorization_endpoint": issuer + "/authorize", "token_endpoint": issuer + "/token",
+					"jwks_uri": issuer + "/keys", "response_types_supported": []string{"code"},
+				}
+				if fixture.methods != nil {
+					metadata["token_endpoint_auth_methods_supported"] = fixture.methods
+				}
+				if fixture.modes != nil {
+					metadata["response_modes_supported"] = fixture.modes
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(metadata)
+			}))
+			defer server.Close()
+
+			config := NetworkOIDCConfig{Issuer: server.URL, ClientID: oidcTestClientID, ClientSecret: fixture.secret, RedirectURI: server.URL + "/callback"}
+			connector, err := NewNetworkOIDC(t.Context(), config, server.Client().Transport)
+			if fixture.wantStyle == oauth2.AuthStyleAutoDetect {
+				if err == nil || connector != nil {
+					t.Fatal("invalid provider capabilities were accepted")
+				}
+			} else if err != nil || connector.oauth.Endpoint.AuthStyle != fixture.wantStyle {
+				t.Fatalf("expected token auth style %d, setup returned %v", fixture.wantStyle, err)
 			}
 		})
 	}
