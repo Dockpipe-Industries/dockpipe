@@ -54,11 +54,13 @@ $buildArgs.WixRoot = $destFull
 $build = Join-Path $PSScriptRoot "build.ps1"
 & $build @buildArgs
 
-$bootWorkerArgs = @{
-  BootWorker = $true
-  Version = $buildArgs.Version
-  SourceExe = Join-Path $PWD "src/bin/dockpipe.exe"
-  OutDir = Join-Path $PWD "bin/boot-worker-msi"
-  WixRoot = $destFull
+if ($env:DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION -ceq '1') {
+  $bootWorkerArgs = @{
+    BootWorker = $true
+    Version = $buildArgs.Version
+    SourceExe = Join-Path $PWD "src/bin/dockpipe.exe"
+    OutDir = Join-Path $PWD "bin/boot-worker-msi"
+    WixRoot = $destFull
+  }
+  & $build @bootWorkerArgs
 }
-& $build @bootWorkerArgs

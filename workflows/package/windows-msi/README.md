@@ -135,8 +135,9 @@ Portable ZIPs include the CLI and background worker host. These native checks
 must pass on Windows.
 
 The MSI job verifies WiX 3.14.1 against its pinned SHA-256 before extracting
-it. It also builds and smoke-tests the amd64 boot-worker MSI from the release
-CLI. The candidate is available in the workflow run as
+it. For the release CLI that provides the boot-worker command, the integrated
+release job sets `DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION=1` to build and
+smoke-test the amd64 boot-worker MSI. The candidate is available in the workflow run as
 `qualification-windows-boot-worker-amd64`. This separate artifact supports
 enrolled-worker migration and boot testing. The public release assembles the
 desktop MSI from the signed release artifact.
