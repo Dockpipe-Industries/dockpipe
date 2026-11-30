@@ -55,7 +55,7 @@ func (b *Broker) containerFeatureReply(value any, client string) (any, error) {
 		}
 
 		var snapshot telemetry.DockerSnapshot
-		if decodeFeature(operation.Result.Payload, &snapshot) != nil {
+		if operation.Result.Validate() != nil || Decode(operation.Result.Payload, &snapshot) != nil {
 			return nil, errAccessDenied
 		}
 		filtered := telemetry.DockerSnapshot{Available: snapshot.Available, Truncated: snapshot.Truncated}
