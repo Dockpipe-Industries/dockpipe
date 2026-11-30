@@ -41,7 +41,7 @@ const usage = `dockpipe remote <command> [options]
   approve --code <code>                          Verify hardware key and approve the worker code
   deny    --code <code>                          Reject a pairing request
   pairing-close                                  Close pairing and deny pending requests
-  client-init [--state <directory>]                Create a separate scoped client identity on a paired machine
+  client-init [--state <directory>]                Register a scoped client or replace its identity after re-pairing
   group-list                                     List blue/green targets and their online members
   group-save --request <json|->                   Save two exact paired identities under a group name
   group-resolve --group <name> [--group-member <node>]
