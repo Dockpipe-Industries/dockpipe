@@ -264,11 +264,11 @@ func writeDesktopEnvelope(writer io.Writer, sequence uint64, kind byte, payload 
 		return errors.New("desktop record exceeds its bounds")
 	}
 
-	record := make([]byte, 4+desktopEnvelopeBytes+payloadBytes)
-	binary.BigEndian.PutUint32(record[:4], uint32(payloadBytes)+desktopEnvelopeBytes)
-	record[4] = kind
-	binary.BigEndian.PutUint64(record[5:13], sequence)
-	copy(record[13:], payload)
+	var header [4 + desktopEnvelopeBytes]byte
+	binary.BigEndian.PutUint32(header[:4], uint32(payloadBytes)+desktopEnvelopeBytes)
+	header[4] = kind
+	binary.BigEndian.PutUint64(header[5:], sequence)
+	record := append(header[:], payload...)
 
 	written, err := writer.Write(record)
 	if written != len(record) && err == nil {
