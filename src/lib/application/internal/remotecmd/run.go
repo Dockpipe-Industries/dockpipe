@@ -96,9 +96,12 @@ const usage = `dockpipe remote <command> [options]
   submit  --node <name> --profile <name> --id <id> Submit once; same ID is idempotent
   submit  --node <name> --workflow-file <path> --id <id>  Deliver local sources
   submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
-          [--include <path>] [--dependency <package-dir>] [--artifact <path>]
-          [--workdir <directory>] [--dry-run]     Preview files and digest without sending
-          [--expected-digest <sha256>]            Require the reviewed snapshot
+          [--include <path>] [--dependency <package-dir>] [--artifact <path>] [--workdir <directory>]
+                                                 Resolve the worker at submission; add --dry-run to preview without sending
+  submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
+          --node <preview-node> --expected-fingerprint <preview-sha256> --expected-generation <preview-sha256>
+          --expected-digest <preview-sha256>      Submit the reviewed snapshot to the exact worker from the preview
+                                                 Repeat the preview's file and workdir options
   jobs                                           List job states
   result  --id <id> [--out <new-private-directory>] Inspect/download a result
   job-interruption-inspect --id <id> --node <name>  Review one retained unknown result
