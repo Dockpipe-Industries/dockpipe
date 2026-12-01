@@ -707,10 +707,13 @@ void DashboardWorkspace::setMode(const QString &mode)
     {
         // Reparenting and resizing live panels expose intermediate geometries.
         // Paint the completed presentation after all panels reach their destinations.
-        const bool updatesWereEnabled = updatesEnabled();
-        setUpdatesEnabled(false);
-        const auto restoreUpdates = qScopeGuard([this, updatesWereEnabled] {
-            setUpdatesEnabled(updatesWereEnabled);
+        const bool suspendUpdates = updatesEnabled();
+        if (suspendUpdates)
+            setUpdatesEnabled(false);
+
+        const auto restoreUpdates = qScopeGuard([this, suspendUpdates] {
+            if (suspendUpdates)
+                setUpdatesEnabled(true);
         });
         rebuild();
     }
