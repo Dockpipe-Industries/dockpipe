@@ -47,7 +47,9 @@ class PlannerTests(unittest.TestCase):
         self.assertFalse(unknown)
 
     def test_full_fallback_paths(self):
-        for path in ('src/lib/domain/remote/job.go', 'go.work.sum', '.github/workflows/ci.yml'):
+        for path in ('src/lib/domain/remote/job.go', 'src/lib/sdkassets/pipelang/sdk_test.go',
+                     'src/lib/infrastructure/remote/connection_test.go', 'go.work.sum',
+                     '.github/workflows/ci.yml'):
             with self.subTest(path=path):
                 _, affected, _, unknown = plan.plan('dev', [path])
                 self.assertEqual(plan.ALL_LANES, affected)

@@ -58,10 +58,24 @@ jobs:
 
       - name: Determine CI execution scope
         id: scope
-        if: ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' }}
+        if: >-
+          ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev')) }}
         continue-on-error: true
         timeout-minutes: 1
-        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py emit
+        shell: bash
+        env:
+          CI_SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          planner=workflows/ci/efficiency/assets/scripts/plan.py
+          if [[ ! "$CI_SCOPE_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git cat-file -e "$CI_SCOPE_BASE:$planner" 2>/dev/null; then
+            echo 'Full CI: the base commit has no available planner.'
+            exit 0
+          fi
+          git show "$CI_SCOPE_BASE:$planner" | python3 -B - emit
 
       - uses: actions/setup-go@v7
         if: ${{ steps.scope.outputs.mode != 'docs' }}
@@ -294,10 +308,24 @@ jobs:
 
       - name: Determine CI execution scope
         id: scope
-        if: ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' }}
+        if: >-
+          ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev')) }}
         continue-on-error: true
         timeout-minutes: 1
-        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py emit
+        shell: bash
+        env:
+          CI_SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          planner=workflows/ci/efficiency/assets/scripts/plan.py
+          if [[ ! "$CI_SCOPE_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git cat-file -e "$CI_SCOPE_BASE:$planner" 2>/dev/null; then
+            echo 'Full CI: the base commit has no available planner.'
+            exit 0
+          fi
+          git show "$CI_SCOPE_BASE:$planner" | python3 -B - emit
 
       - uses: actions/setup-go@v7
         if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}

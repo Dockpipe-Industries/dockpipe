@@ -153,12 +153,13 @@ for operator settings and examples.
 
 The required `Native desktop host qualification` check runs for pull requests to
 `dev`, `staging` and `master`, and for explicit workflow dispatch. It succeeds
-only after the existing Windows native host tests, both macOS architecture jobs,
-and the standalone runtime Flatpak desktop workflow actually succeed. Failed, skipped,
-cancelled or missing qualification results fail the final always-reported gateway.
+after the existing Windows native host tests, both macOS architecture jobs, and
+the runtime Flatpak desktop workflow succeed. For a verified docs-only PR targeting
+`dev`, the required gateway accepts a successful scope check and three skipped
+platform jobs. Failed, skipped, cancelled or missing platform results fail the
+gateway on every full-coverage run.
 The generic extension, Browser, terminal, embedding and platform assertions remain
 inside those owning jobs; SDK consumer compilation alone does not replace them.
-This deliberately runs all host platforms even for documentation-only PRs.
 
 Cockpit SDK/rendering and optional Flatpak catalog integration retain independent
 strict package checks and dispatch entrypoints. They are not global prerequisites

@@ -25,6 +25,40 @@ def expanded(command):
 
 
 class RuntimeCITests(unittest.TestCase):
+    def test_dev_scope_executes_the_planner_from_the_comparison_base(self):
+        ci = yaml.load((REPOSITORY / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
+        native = yaml.load((REPOSITORY / '.github/workflows/native-macos-symbols.yml').read_text(),
+                           Loader=yaml.BaseLoader)
+        scopes = [next(step for step in document['jobs'][job]['steps'] if step.get('id') == 'scope')
+                  for document, job in ((ci, 'test'), (ci, 'test-windows'), (native, 'host-version'))]
+        for scope in scopes[:2]:
+            self.assertIn("github.base_ref == 'dev'", scope['if'])
+            self.assertIn("github.ref == 'refs/heads/dev'", scope['if'])
+        self.assertEqual(scopes[2]['if'], "${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}")
+
+        with tempfile.TemporaryDirectory() as directory:
+            def git(*arguments):
+                return subprocess.check_output(['git', *arguments], cwd=directory, text=True).strip()
+
+            git('init')
+            planner = Path(directory) / 'workflows/ci/efficiency/assets/scripts/plan.py'
+            planner.parent.mkdir(parents=True)
+            planner.write_text('print("from comparison base")\n')
+            git('add', str(planner))
+            git('-c', 'user.name=CI test', '-c', 'user.email=ci@example.invalid',
+                'commit', '-m', 'trusted planner fixture')
+            base = git('rev-parse', 'HEAD')
+            planner.write_text('raise SystemExit("PR-controlled planner was executed")\n')
+
+            for scope in scopes:
+                with self.subTest(scope=scope['name']):
+                    for revision, expected in ((base, 'from comparison base'),
+                                               ('0' * 40, 'Full CI: the base commit has no available planner.')):
+                        environment = dict(os.environ, CI_SCOPE_BASE=revision)
+                        result = subprocess.run(['bash', '-c', scope['run']], env=environment,
+                                                cwd=directory, check=True, text=True, capture_output=True)
+                        self.assertEqual(expected, result.stdout.strip())
+
     def test_selector_qualifies_every_owned_runtime_package(self):
         workflow = yaml.safe_load((REPOSITORY / 'workflows/ci/runtime/config.yml').read_text())
         command = shlex.split(workflow['steps'][0]['cmd'])

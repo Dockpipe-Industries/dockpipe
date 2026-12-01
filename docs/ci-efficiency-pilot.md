@@ -1,14 +1,15 @@
 # Dockpipe CI change scope
 
 CI selects work for PRs targeting `dev` and pushes to `dev` using the verified Git
-comparison. The full suite runs for shared inputs, unknown paths, an unavailable
-comparison, `staging`, `master`, and manual full runs.
+comparison and the planner stored at the comparison base. The full suite runs for
+shared inputs, unknown paths, an unavailable planner or comparison, `staging`,
+`master`, and manual full runs.
 
 | Verified change | Validation |
 | --- | --- |
 | Documentation only | Public configuration and repository layout checks. |
 | Individual Docker integration test files | Repository checks, a fresh Linux CLI, ShellCheck on the selected files, and those Docker cases. |
-| Go test source under `src/lib` | Repository checks and the owning Go test packages on Linux and Windows. |
+| Go test source in domain packages under `src/lib/domain` | Repository checks and the owning Go test packages on Linux and Windows. Go files in SDK and other package trees keep full CI. |
 | Shared integration helpers, workflow policy, source, toolchain, or unclassified files | Full CI and the applicable platform qualification. |
 
 Mixed Go and Docker test changes run full CI. The native host check skips platform

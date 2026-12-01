@@ -82,7 +82,18 @@ jobs:
         if: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
         continue-on-error: true
         timeout-minutes: 1
-        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py emit
+        shell: bash
+        env:
+          CI_SCOPE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          planner=workflows/ci/efficiency/assets/scripts/plan.py
+          if [[ ! "$CI_SCOPE_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git cat-file -e "$CI_SCOPE_BASE:$planner" 2>/dev/null; then
+            echo 'Full CI: the base commit has no available planner.'
+            exit 0
+          fi
+          git show "$CI_SCOPE_BASE:$planner" | python3 -B - emit
 
   flatpak-host:
     needs: host-version

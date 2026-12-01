@@ -37,7 +37,7 @@ TOOLCHAIN_FILES = frozenset(('go.mod', 'go.sum', 'go.work', 'go.work.sum', 'VERS
 DOC_FILES = frozenset(('README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'SECURITY.md'))
 COMMIT = re.compile(r'[a-f0-9]{40}')
 INTEGRATION_TEST = re.compile(r'tests/integration-tests/(test_[A-Za-z0-9_-]+\.sh)')
-GO_TEST = re.compile(r'(src/lib(?:/[A-Za-z0-9_-]+)+)/[A-Za-z0-9_]+_test\.go')
+GO_TEST = re.compile(r'(src/lib/domain(?:/[A-Za-z0-9_-]+)+)/[A-Za-z0-9_]+_test\.go')
 TEST_FIXTURE_DIRS = frozenset(('assets', 'examples', 'fixtures', 'samples', 'testdata'))
 SELECTIVE_MODES = frozenset(('docs', 'integration', 'go'))
 
