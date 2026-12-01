@@ -12,7 +12,9 @@
 #include "RemoteFeatureClient.h"
 
 class QLabel;
+class QBoxLayout;
 class QComboBox;
+class QGridLayout;
 class QResizeEvent;
 class QStackedWidget;
 class DockerResourceInspector;
@@ -64,7 +66,7 @@ private:
     bool isRemoteTarget() const;
     bool isNativeHostTarget() const;
     QString targetNode() const;
-    bool canControlTarget() const;
+    bool canControlTarget(const QString &container = {}) const;
     void cancelFeatureRead();
     void refreshFeatureSnapshot();
     void refreshFeatureDetails(const QString &kind, const QString &object);
@@ -163,6 +165,7 @@ private:
     void buildUi();
     QWidget *buildListDashboard();
     void updateDashboardLayout();
+    void updateCompactLayout(bool compact);
     void updateListResults();
     void setDashboardView(bool dashboard);
     void selectResource(const QString &key);
@@ -178,6 +181,13 @@ private:
     QWidget *m_canvasInspectorHost = nullptr;
     QWidget *m_listMonitoringHost = nullptr;
     QWidget *m_listInventoryHost = nullptr;
+    QGridLayout *m_machineBar = nullptr;
+    QWidget *m_viewSwitcher = nullptr;
+    QBoxLayout *m_dashboardHeader = nullptr;
+    QGridLayout *m_summary = nullptr;
+    QVector<QWidget *> m_summaryCards;
+    QBoxLayout *m_inventoryToolbar = nullptr;
+    bool m_compact = false;
     bool m_dashboardView = false;
     QString m_selectedResource;
     DockerSnapshot m_snapshot;

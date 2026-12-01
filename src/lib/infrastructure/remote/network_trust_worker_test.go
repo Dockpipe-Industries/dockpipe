@@ -165,7 +165,7 @@ func TestNetworkTrustWorkerRemovalRetiresSocketsAndRefreshesGeneration(t *testin
 		defer connection.Close()
 		_, _ = io.Copy(connection, connection)
 	}()
-	connection, err := operator.networkDial(ctx, original.Target, listener.Addr().String())
+	connection, err := operator.DialNetworkTCP(ctx, original.Target, listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}

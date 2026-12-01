@@ -42,6 +42,21 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 	if _, err := os.Stat(filepath.Join(root, config)); err != nil {
 		return err
 	}
+	unlock, err := lockService(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	if role == "worker" {
+		boot, err := describeBootWorkerService(root)
+		if err != nil {
+			return fmt.Errorf("check the Windows boot worker before changing worker startup: %w", err)
+		}
+		if boot != nil {
+			return errors.New("this pairing is managed by the Windows boot service; use Windows Services or Update-BootWorker.ps1")
+		}
+	}
+
 	definition, err := prepareService(ctx, root, role)
 	if err != nil {
 		return err
@@ -52,18 +67,14 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 		}
 	}
 
-	unlock, err := lockService(root)
-	if err != nil {
-		return err
-	}
-	defer unlock()
 	if definition.manager == "task-scheduler" {
-		exists, matches, err := readWindowsWorkerTask(ctx, definition.name, definition.content)
+		exists, matches, err := readWindowsServiceTask(ctx, definition.name, definition.content)
 		if err != nil {
 			return err
 		}
 		if exists && !matches && !replace {
-			return fmt.Errorf("worker task %s differs from this Dockpipe installation; review it, then use remote service --role worker --replace", definition.name)
+			return fmt.Errorf("%s task %s differs from this Dockpipe installation; review it, then use remote service --role %s --replace",
+				role, definition.name, role)
 		}
 	} else {
 		if _, _, err := readServiceForReplacement(definition, replace); err != nil {
@@ -100,7 +111,7 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 func activateService(ctx context.Context, definition serviceDefinition, replace bool) error {
 	switch definition.manager {
 	case "task-scheduler":
-		return activateWindowsWorkerTask(ctx, definition.name, definition.content, replace)
+		return activateWindowsServiceTask(ctx, definition.name, definition.content, replace)
 	case "openrc":
 		return activateOpenRCWorker(ctx, definition, replace)
 	case "xdg-autostart":

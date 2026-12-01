@@ -1,5 +1,13 @@
 # TASK-046 — Native remote desktop and codec benchmarking
 
+The mobile viewer defaults to View and can explicitly request Control through
+the signed relay when the broker and paired sender both grant input. The mobile
+Qt UI sent 34 ordered click, drag, physical key and Enter events to a disposable
+signed desktop fixture at phone width and confirmed session cleanup. Focused
+race tests cover view-only denial, forged permissions, expiry, queue saturation
+and input release. The signed iPhone build installed, and physical touch and
+keyboard input against a native sender remain to be verified.
+
 The 2026-11-12 contained-client follow-up passed one live Flatpak Platform
 view-only session with strict GNU 15.2 / Qt 6.10.3 admission, three software-decoded
 1920×1080 frames and exact package/Core/native closure. No pixels were saved and
@@ -368,7 +376,7 @@ epic, not new global tasks.
 | RD-02 | Desktop authorization and broker signaling | RD-01; TASK-036 identity audit | Extend existing broker for authenticated session negotiation/termination and audit; separate view/input/clipboard grants from execution delivery; test expiry, revocation, replay, endpoint substitution and reconnect. Assess enrollment hardening without rebuilding existing protections |
 | RD-03 | ICE/STUN, managed and self-hosted TURN | RD-01, RD-02; TASK-043 | Prove direct connectivity and explicit relay fallback under controlled NAT/failure scenarios; interchangeable Cloudflare and self-hosted providers, short-lived credential handling, bounded recovery and truthful route diagnostics; verify pricing/terms/quotas before rollout |
 | RD-04 | Windows, macOS, Wayland and X11 capture/input | RD-01, RD-02; platform qualification | The private Win11 x64 sender and Linux X11 preview passed physical display switching, mixed-DPI fullscreen, clicks and typing in standard Control. Release artifacts, approved administrator input on both displays, other roles and architectures remain open. |
-| RD-05 | Codec abstraction, H.264/AV1 and NLV-1 benchmarking | RD-01, RD-03, RD-04 | Capability negotiation and explicit compatibility fallback; qualified H.264/AV1 paths where practical; versioned Nucleon integration; repeatable codec-only and end-to-end comparisons at comparable visual quality, without assuming NLV-1 wins |
+| RD-05 | Codec abstraction, H.264/AV1 and NLV-1 benchmarking | RD-01, RD-03, RD-04 | Capability negotiation and compatibility fallback; [optional codec installation tip](../../../architecture/native-remote-desktop.md#optional-codec-installation) with an OS-specific install action and persistent dismissal; qualified H.264/AV1 paths where practical; versioned Nucleon integration; repeatable codec-only and end-to-end comparisons at comparable visual quality |
 | RD-06 | RDP/VNC compatibility providers | RD-01, RD-02; existing adapter inventory | Resolver capabilities for Windows RDP, macOS Screen Sharing/VNC and Linux RDP/VNC; disclose existing-desktop versus separate-login semantics; test each provider's authentication, permissions and lifecycle without forcing its media through WebRTC |
 | RD-07 | Dedicated Qt view, Canvas, Tiling and CLI/API | RD-02, RD-04; RD-03 for later ICE/TURN routes; TASK-045 generic seams | Select machine/session independently in each workspace surface; show status, route/codec and recovery; shared lifecycle/authorization through CLI/API; disconnect releases the view/session as intended without stopping unrelated workloads |
 | RD-08 | Observability, integration/performance qualification and deployment | RD-02–RD-07, incrementally | Publish sanitized diagnostics and repeatable native acceptance evidence across the supported matrix; test network degradation, resource bounds and cleanup; document self-managed BYOC, optional Cloud administration and Cloud-independent on-prem signaling/TURN |
@@ -377,6 +385,52 @@ RD-08 instrumentation starts with the first vertical slice; its final acceptance
 depends on the selected release scope. RD-05 starts with a baseline codec and adds
 AV1/NLV-1 comparisons later. RDP/VNC compatibility can progress independently once
 shared authorization and provider contracts exist; it does not block a native MVP.
+
+RD-05 now has a viewer contract for available codecs, a saved codec preference,
+and provider-backed install tips in Notifications and Remote Desktop settings.
+The app fixture covers multiple choices, retry with the chosen preference, and
+persistent dismissal. The optional Linux viewer build adds lossless fallback
+and a checksum-pinned Cisco OpenH264 download. Its isolated viewer fixture
+connects without a decoder installed, downloads the official binary during the
+fallback session, and decodes H.264 on reconnect. The encrypted channel tests
+cover both codecs. Live paired verification with the updated platform senders
+and release qualification remain open.
+
+### Staging Marketplace delivery
+
+The Linux amd64 viewer preview has passed a real view-only session against a
+macOS arm64 sender. Dockpipe 0.6.41 installed the preview from a loopback
+Marketplace in a fresh app profile, and its installed archive matched the
+catalog checksum. The viewer is still absent from the public staging Marketplace.
+
+The [viewer source PR](https://github.com/Dockpipe-Industries/dockpipe-packages/pull/24)
+pins the FFmpeg 7.1.3 and Qt Multimedia 6.10.3 sources for the Linux viewer media
+libraries and stubs. The relocated module loaded all eight private media
+libraries. The package includes the verified source archives and Qt recipes and
+records the actual FFmpeg version and build configuration.
+
+The independent [Linux amd64 dev viewer build](https://github.com/Dockpipe-Industries/dockpipe-packages/actions/runs/45761226137)
+passed the native X11 and channel tests and exported the resolver with the
+standalone Dockpipe CLI. Dockpipe 0.6.41 installed that exact archive in a fresh
+Linux app profile using a loopback HTTPS catalog. The installed checksum matches
+the admitted dev artifact. The [staging promotion integration](https://github.com/Dockpipe-Industries/dockpipe-packages/pull/25)
+checks the successful owning dev build, artifact, manifest and archive digests,
+source-bound distribution review, and installation through the Linux consumer
+before changing the staging pointer.
+The read-only plan passed against all six staging catalogs while preserving
+unrelated packages and each package's declared platform support.
+Verify installation through the public staging Marketplace once those gates pass.
+
+The distribution evidence for this exact viewer verifies the bundled source
+inventory, LGPL notices, direct and transitive shared-library linkage, the
+FFmpeg build configuration, and the installed archive checksum. In a private
+copy, the original viewer module also loaded a modified, ABI-compatible
+`libavutil.so.59` rebuilt from the bundled source and reported its distinctive
+version string. The exact installed Linux viewer also opened an encrypted H.264
+control session to an existing paired macOS sender. The viewer decoded a
+temporary test dialog, sent the expected marker, disconnected, and reported
+native cleanup for the session. Public release review still needs a recorded
+license and relinking decision and H.264/AVC distribution clearance.
 
 ## Milestones and recommended MVP
 

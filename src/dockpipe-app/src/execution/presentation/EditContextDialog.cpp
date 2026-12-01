@@ -10,6 +10,8 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScroller>
 #include <QVBoxLayout>
 
 namespace {
@@ -26,11 +28,10 @@ void fillCombo(QComboBox *cb, const QStringList &items, const QString &current)
 } // namespace
 
 EditContextDialog::EditContextDialog(const Context &ctx, QWidget *parent)
-    : QDialog(parent)
+    : ResponsiveDialog(parent)
     , m_original(ctx)
 {
     setWindowTitle(tr("Edit context"));
-    setMinimumWidth(520);
 
     m_label = new QLineEdit(ctx.label);
     m_workdir = new QLineEdit(ctx.workdir);
@@ -110,10 +111,30 @@ EditContextDialog::EditContextDialog(const Context &ctx, QWidget *parent)
 
     auto *root = new QVBoxLayout(this);
     root->setSpacing(14);
-    root->addWidget(general);
-    root->addWidget(workflow);
-    root->addWidget(exec);
+    auto *content = new QWidget;
+    auto *sections = new QVBoxLayout(content);
+    sections->setContentsMargins(0, 0, 4, 0);
+    sections->addWidget(general);
+    sections->addWidget(workflow);
+    sections->addWidget(exec);
+    auto *scroll = new QScrollArea;
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(content);
+    QScroller::grabGesture(scroll->viewport(), QScroller::TouchGesture);
+    root->addWidget(scroll, 1);
     root->addWidget(buttons);
+    setResponsiveLayout(QSize(640, 640), [gForm, wForm, eForm, wfLay, envLay, buttons, wfBrowse, envBrowse](bool compact) {
+        for (auto *form : {gForm, wForm, eForm})
+            form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
+        for (auto *row : {wfLay, envLay})
+            row->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        const QString touch = compact ? QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget) : QString();
+        for (auto *button : buttons->buttons())
+            button->setStyleSheet(touch);
+        wfBrowse->setStyleSheet(touch);
+        envBrowse->setStyleSheet(touch);
+    });
 
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);

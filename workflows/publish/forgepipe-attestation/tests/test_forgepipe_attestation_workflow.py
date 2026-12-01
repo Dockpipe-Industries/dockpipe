@@ -66,7 +66,7 @@ class ForgePipeAttestationWorkflowTests(unittest.TestCase):
         self.assertIn('--exports workflows/publish/forgepipe-attestation/assets/forgepipe-public-exports.txt', audit['run'])
         self.assertIn('--tag "$FORGEPIPE_SDK_TAG"', audit['run'])
         self.assertEqual(attest['uses'],
-                         'actions/attest-build-provenance@977bb373ede98d70efdf65b84cb5f73e068dcc2a')
+                         'actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8')
         self.assertEqual(set(attest['with']), {'subject-path'})
         self.assertNotIn('environment', job)
         self.assertNotIn('gh release', yaml.dump(job))
@@ -75,7 +75,7 @@ class ForgePipeAttestationWorkflowTests(unittest.TestCase):
         caller = workflow('ci.yml')['jobs']['staging-release']
         self.assertEqual(caller['uses'], './.github/workflows/release.yml')
         self.assertEqual(caller['permissions'], {
-            'contents': 'write', 'attestations': 'read', 'packages': 'write',
+            'contents': 'write', 'attestations': 'read', 'packages': 'write', 'id-token': 'write',
         })
         release = workflow('release.yml')
         self.assertNotIn('forgepipe_sdk_tag', release['on']['workflow_dispatch']['inputs'])
@@ -90,7 +90,10 @@ class ForgePipeAttestationWorkflowTests(unittest.TestCase):
             if requested.get('packages') == 'write':
                 self.assertIn(name, {'publish', 'publish-staging'})
             self.assertNotEqual(requested.get('attestations'), 'write', name)
-            self.assertNotEqual(requested.get('id-token'), 'write', name)
+            if name == 'sign-windows-msi':
+                self.assertEqual(requested.get('id-token'), 'write', name)
+            else:
+                self.assertNotEqual(requested.get('id-token'), 'write', name)
 
 
 if __name__ == '__main__':

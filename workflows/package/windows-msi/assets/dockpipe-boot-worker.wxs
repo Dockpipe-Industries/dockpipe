@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*"
+           Name="Dockpipe Boot Worker"
+           Language="1033"
+           Version="$(var.ProductVersion)"
+           Manufacturer="Dockpipe Industries"
+           UpgradeCode="85E34E68-9981-43F9-BC06-8037278357C4">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" />
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Dockpipe Boot Worker is already installed."
+                  Schedule="afterInstallInitialize" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Property Id="DOCKPIPEBOOTWORKERSERVICESTART" Secure="yes">
+      <RegistrySearch Id="FindBootWorkerService"
+                      Root="HKLM"
+                      Key="SYSTEM\CurrentControlSet\Services\DockpipeWorker"
+                      Name="Start"
+                      Type="raw"
+                      Win64="yes" />
+    </Property>
+    <CustomAction Id="BlockUninstallWithBootWorkerService"
+                  Error="Retire the DockpipeWorker service before uninstalling Dockpipe Boot Worker." />
+    <InstallExecuteSequence>
+      <!-- REMOVE is available after InstallValidate. Major upgrades replace the executable in the same transaction. -->
+      <Custom Action="BlockUninstallWithBootWorkerService" After="InstallValidate">
+        Installed AND REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE AND DOCKPIPEBOOTWORKERSERVICESTART
+      </Custom>
+    </InstallExecuteSequence>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="BootWorkerFolder" Name="Dockpipe Worker">
+          <Component Id="BootWorkerCli" Guid="58D26660-4003-4014-8125-DF042FA6112F" Win64="yes">
+            <File Id="BootWorkerExecutable" Name="dockpipe.exe" Source="$(var.DockpipeSource)" KeyPath="yes" />
+          </Component>
+          <Component Id="BootWorkerSetup" Guid="514ACA3E-EAE6-4D62-B621-BEF8BD90831D" Win64="yes">
+            <File Id="BootWorkerSetupScript" Name="Register-BootWorker.ps1" Source="$(var.DockpipeBootWorkerSetup)" KeyPath="yes" />
+          </Component>
+          <Component Id="BootWorkerUpgrade" Guid="BC9E2DE8-B3BD-4BB3-A1EB-6FB9C0D46C88" Win64="yes">
+            <File Id="BootWorkerUpgradeScript" Name="Update-BootWorker.ps1" Source="$(var.DockpipeBootWorkerUpgrade)" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <Feature Id="BootWorkerFeature" Title="Dockpipe Boot Worker" Level="1" Absent="disallow">
+      <ComponentRef Id="BootWorkerCli" />
+      <ComponentRef Id="BootWorkerSetup" />
+      <ComponentRef Id="BootWorkerUpgrade" />
+    </Feature>
+  </Product>
+</Wix>

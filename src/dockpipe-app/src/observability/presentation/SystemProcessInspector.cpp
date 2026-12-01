@@ -29,6 +29,7 @@ SystemProcessInspector::SystemProcessInspector(QWidget *parent) : QWidget(parent
     m_subtitle = new QLabel;
     m_subtitle->setObjectName("systemProcessSubtitle");
     m_subtitle->setTextFormat(Qt::PlainText);
+    m_subtitle->setWordWrap(true);
     layout->addWidget(m_subtitle);
     m_state = new QLabel;
     m_state->setObjectName("systemProcessState");

@@ -1,6 +1,7 @@
 #include "BasicModeWidget.h"
 #include <algorithm>
 #include "AppCardWidget.h"
+#include "ResponsiveWidth.h"
 
 #include <QAbstractItemView>
 #include <QFrame>
@@ -14,6 +15,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QStackedWidget>
 #include <QStyle>
@@ -104,6 +106,7 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     setObjectName(QStringLiteral("basicMode"));
 
     m_stack = new QStackedWidget(this);
+    m_stack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(0, 0, 0, 0);
     outer->addWidget(m_stack);
@@ -123,6 +126,7 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
 
     auto *homeTitle = new QLabel(tr("Choose your workspace"));
     homeTitle->setObjectName(QStringLiteral("appTitle"));
+    homeTitle->setWordWrap(true);
     auto *homeSub = new QLabel(
         tr("Open a project to bring its apps and workflows together."));
     homeSub->setObjectName(QStringLiteral("appSubtitle"));
@@ -162,8 +166,8 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     recentLay->addWidget(m_homeEmptyHint);
     recentLay->addWidget(m_recentList, 0);
 
-    auto *homeBtns = new QHBoxLayout;
-    homeBtns->setSpacing(8);
+    m_homeButtons = new QHBoxLayout;
+    m_homeButtons->setSpacing(8);
     m_openProjectHome = new QPushButton(tr("Open project…"));
     m_openProjectHome->setObjectName(QStringLiteral("primaryButton"));
     m_continueLast = new QPushButton(tr("Continue last project"));
@@ -171,14 +175,20 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     m_continueLast->setVisible(false);
     connect(m_openProjectHome, &QPushButton::clicked, this, &BasicModeWidget::openProjectRequested);
     connect(m_continueLast, &QPushButton::clicked, this, &BasicModeWidget::continueLastRequested);
-    homeBtns->addWidget(m_openProjectHome);
-    homeBtns->addWidget(m_continueLast);
-    homeBtns->addStretch(1);
+    m_homeButtons->addWidget(m_openProjectHome);
+    m_homeButtons->addWidget(m_continueLast);
+    m_homeButtons->addStretch(1);
 
     homeLay->addWidget(homeHero);
     homeLay->addWidget(recentPanel, 0);
     homeLay->addStretch(1);
-    homeLay->addLayout(homeBtns);
+    homeLay->addLayout(m_homeButtons);
+    m_homeScroll = new QScrollArea;
+    m_homeScroll->setObjectName(QStringLiteral("basicHomeScroll"));
+    m_homeScroll->setFrameShape(QFrame::NoFrame);
+    m_homeScroll->setWidgetResizable(true);
+    m_homeScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_homeScroll->setWidget(m_homePage);
 
     // --- Workspace ---
     m_workspacePage = new QWidget;
@@ -188,9 +198,9 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     root->setContentsMargins(28, 24, 28, 24);
 
     auto *workspaceHero = new QWidget(m_workspacePage);
-    auto *workspaceHeroLay = new QHBoxLayout(workspaceHero);
-    workspaceHeroLay->setContentsMargins(0, 0, 0, 0);
-    workspaceHeroLay->setSpacing(16);
+    m_workspaceHeader = new QHBoxLayout(workspaceHero);
+    m_workspaceHeader->setContentsMargins(0, 0, 0, 0);
+    m_workspaceHeader->setSpacing(16);
     auto *heading = new QVBoxLayout;
     heading->setSpacing(6);
     auto *title = new QLabel(tr("Apps"));
@@ -200,15 +210,17 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     sub->setWordWrap(true);
     heading->addWidget(title);
     heading->addWidget(sub);
-    workspaceHeroLay->addLayout(heading, 1);
+    m_workspaceHeader->addLayout(heading, 1);
+    auto *headerActions = new QHBoxLayout;
     m_refresh = new QPushButton(tr("Refresh"));
     m_refresh->setObjectName(QStringLiteral("quietButton"));
     connect(m_refresh, &QPushButton::clicked, this, &BasicModeWidget::onRefresh);
-    workspaceHeroLay->addWidget(m_refresh);
-    auto *getApps = new QPushButton(tr("Browse packages"));
-    getApps->setObjectName(QStringLiteral("secondaryButton"));
-    connect(getApps, &QPushButton::clicked, this, &BasicModeWidget::packagesRequested);
-    workspaceHeroLay->addWidget(getApps);
+    headerActions->addWidget(m_refresh);
+    m_browsePackages = new QPushButton(tr("Browse packages"));
+    m_browsePackages->setObjectName(QStringLiteral("secondaryButton"));
+    connect(m_browsePackages, &QPushButton::clicked, this, &BasicModeWidget::packagesRequested);
+    headerActions->addWidget(m_browsePackages);
+    m_workspaceHeader->addLayout(headerActions);
 
     m_loadingBanner = new QLabel;
     m_loadingBanner->setObjectName(QStringLiteral("hintText"));
@@ -233,6 +245,7 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     m_list->setContextMenuPolicy(Qt::CustomContextMenu);
     m_list->setMouseTracking(true);
     m_list->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto launchItem = [this](QListWidgetItem *it) {
         if (!it)
             return;
@@ -273,6 +286,7 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     m_emptyAppsTitle = new QLabel;
     m_emptyAppsTitle->setObjectName(QStringLiteral("emptyTitle"));
     m_emptyAppsTitle->setAlignment(Qt::AlignCenter);
+    m_emptyAppsTitle->setWordWrap(true);
     m_emptyAppsBody = new QLabel;
     m_emptyAppsBody->setObjectName(QStringLiteral("appSubtitle"));
     m_emptyAppsBody->setAlignment(Qt::AlignCenter);
@@ -309,12 +323,12 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     m_launchOverlayTitle = new QLabel(tr("Launching"));
     m_launchOverlayTitle->setObjectName(QStringLiteral("launchOverlayTitle"));
     m_launchOverlayTitle->setAlignment(Qt::AlignCenter);
+    m_launchOverlayTitle->setWordWrap(true);
 
     m_launchOverlayBody = new QLabel;
     m_launchOverlayBody->setObjectName(QStringLiteral("launchOverlayBody"));
     m_launchOverlayBody->setWordWrap(true);
     m_launchOverlayBody->setAlignment(Qt::AlignCenter);
-    m_launchOverlayBody->setMinimumWidth(320);
     m_launchOverlayBody->setMaximumWidth(420);
     m_launchOverlayBody->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Minimum);
 
@@ -329,7 +343,7 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     root->addWidget(m_loadingBanner);
     root->addWidget(m_appsPage, 1);
 
-    m_stack->addWidget(m_homePage);
+    m_stack->addWidget(m_homeScroll);
     m_stack->addWidget(m_workspacePage);
 
     applyViewMode();
@@ -337,7 +351,7 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
 
 void BasicModeWidget::showHomePage()
 {
-    m_stack->setCurrentWidget(m_homePage);
+    m_stack->setCurrentWidget(m_homeScroll);
 }
 
 void BasicModeWidget::showWorkspacePage()
@@ -374,12 +388,21 @@ void BasicModeWidget::rebuildRecentList()
     const bool empty = m_recentList->count() == 0;
     m_homeEmptyHint->setVisible(empty);
     m_recentList->setVisible(!empty);
-    if (!empty) {
-        const int n = m_recentList->count();
-        const int rowH = 36;
+
+    updateRecentListGeometry();
+}
+
+void BasicModeWidget::updateRecentListGeometry()
+{
+    const int count = m_recentList->count();
+    if (count > 0) {
+        const int rowHeight = width() < dockpipe::ui::compactWidth ? dockpipe::ui::touchTarget : 36;
+        for (int row = 0; row < count; ++row)
+            m_recentList->item(row)->setSizeHint(QSize(0, rowHeight));
+
         const int chrome = 8;
         const int maxVisible = 6;
-        const int h = qMin(n, maxVisible) * rowH + chrome;
+        const int h = qMin(count, maxVisible) * rowHeight + chrome;
         m_recentList->setMinimumHeight(h);
         m_recentList->setMaximumHeight(h);
     } else {
@@ -459,6 +482,7 @@ void BasicModeWidget::rebuildItemTexts()
         it->setText(QString());
         it->setIcon(QIcon());
         auto *card = new AppCardWidget(m, appIconForWorkflow(m), !m_iconMode, run, launching, m_list);
+        card->setTouchLayout(width() < dockpipe::ui::compactWidth);
         connect(card, &AppCardWidget::launchRequested, this, [this, id = m.workflowId]() { emit launchRequested(id); });
         connect(card, &AppCardWidget::cloneRequested, this, [this, id = m.workflowId]() { emit cloneRequested(id); });
         connect(card, &AppCardWidget::configureRequested, this, [this, id = m.workflowId]() { emit configureRequested(id); });
@@ -472,12 +496,18 @@ void BasicModeWidget::updateResponsiveMetrics()
 {
     if (!m_list)
         return;
-    const int availableWidth = qMax(220, m_list->viewport()->width() - 24);
-    const int columns = qMax(1, availableWidth / 270);
+    const bool compact = width() < dockpipe::ui::compactWidth;
+    const int availableWidth = qMax(1, m_list->viewport()->width() - 24);
+    const int columns = compact ? 1 : qMax(1, availableWidth / 270);
     const int cellWidth = qMin(340, (availableWidth - (columns - 1) * 12) / columns);
-    m_list->setGridSize(m_iconMode ? QSize(cellWidth, 206) : QSize());
-    for (int i = 0; i < m_list->count(); ++i)
-        m_list->item(i)->setSizeHint(m_iconMode ? QSize(cellWidth - 12, 194) : QSize(0, 86));
+    const int cardHeight = compact ? 258 : 194;
+    m_list->setGridSize(m_iconMode ? QSize(cellWidth, cardHeight + 12) : QSize());
+    for (int index = 0; index < m_list->count(); ++index) {
+        auto *item = m_list->item(index);
+        item->setSizeHint(m_iconMode ? QSize(qMax(1, cellWidth - 12), cardHeight) : QSize(0, compact ? 192 : 86));
+        if (auto *card = qobject_cast<AppCardWidget *>(m_list->itemWidget(item)))
+            card->setTouchLayout(compact);
+    }
 }
 
 void BasicModeWidget::setRunningByWorkflow(const QHash<QString, bool> &running)
@@ -577,6 +607,21 @@ void BasicModeWidget::updateLaunchOverlayGeometry()
 void BasicModeWidget::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
+    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    if (!event->oldSize().isValid() || compact != (event->oldSize().width() < dockpipe::ui::compactWidth)) {
+        const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+        m_homeButtons->setDirection(direction);
+        m_workspaceHeader->setDirection(direction);
+        m_homePage->layout()->setContentsMargins(compact ? 8 : 28, compact ? 8 : 24, compact ? 8 : 28, compact ? 8 : 24);
+        m_workspacePage->layout()->setContentsMargins(compact ? 8 : 28, compact ? 8 : 24, compact ? 8 : 28, compact ? 8 : 24);
+        m_workspacePage->layout()->setSpacing(compact ? 12 : 24);
+        m_launchOverlay->layout()->setContentsMargins(compact ? 8 : 24, compact ? 8 : 24, compact ? 8 : 24, compact ? 8 : 24);
+        m_launchOverlayCard->layout()->setContentsMargins(compact ? 12 : 28, compact ? 12 : 28, compact ? 12 : 28, compact ? 12 : 28);
+        for (auto *button : {m_refresh, m_browsePackages, m_openProjectHome, m_continueLast, m_emptyPackages})
+            button->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+        updateRecentListGeometry();
+        QTimer::singleShot(0, this, &BasicModeWidget::updateResponsiveMetrics);
+    }
     updateResponsiveMetrics();
     updateLaunchOverlayGeometry();
 }

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 
+	"dockpipe/src/lib/application/internal/remotecmd"
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/model/managedenvironment"
 )
@@ -26,8 +28,11 @@ const environmentUsage = `Usage:
   dockpipe environment create   --name NAME --kind vm --preset PRESET --installer-iso PATH [VM_OPTIONS] [--file PATH]
   dockpipe environment presets [--kind vm|container]
   dockpipe environment apply    (--file PATH | --name NAME) [--workdir DIR] [-- WORKFLOW_ARGS...]
+  dockpipe environment apply    (--file PATH | --name NAME) [--approve PREVIEW_DIGEST]
   dockpipe environment show     (--file PATH | --name NAME)
   dockpipe environment status   (--file PATH | --name NAME)
+  dockpipe environment administrator-input --file PATH [--rule INDEX --expected-sha256 HASH --setting allow|deny]
+` + environmentAccessMatrixUsage + `
   dockpipe environment definitions [--observe] [--file PATH]...
 
 Container options:
@@ -58,6 +63,12 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	if command == "presets" {
 		return printEnvironmentPresets(args[1:])
 	}
+	if command == "administrator-input" {
+		return editEnvironmentAdministratorInput(args[1:], os.Stdout)
+	}
+	if command == "access-matrix" {
+		return editEnvironmentAccessMatrix(args[1:], os.Stdout)
+	}
 
 	options, workflowArgs := args[1:], []string(nil)
 	if separator := slices.Index(options, "--"); separator >= 0 {
@@ -73,6 +84,7 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	var personal bool
 	var printPath bool
 	var workdir string
+	var approval string
 	var storageProfile string
 	var workflow managedenvironment.Workflow
 	var container managedenvironment.Container
@@ -110,6 +122,9 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	if command == "generate" {
 		flags.BoolVar(&personal, "personal", false, "Save in the Dockpipe user scope")
 		flags.BoolVar(&printPath, "print-path", false, "Print the absolute saved definition path")
+	}
+	if command == "apply" {
+		flags.StringVar(&approval, "approve", "", "Apply the exact reviewed broker access policy")
 	}
 	if command == "create" || command == "apply" {
 		flags.StringVar(&workdir, "workdir", "", "Provisioning workflow working directory")
@@ -243,6 +258,30 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		}
 	}
 
+	if definition.Kind == managedenvironment.AccessPolicy {
+		if len(workflowArgs) != 0 {
+			return errors.New("access policies do not take workflow arguments")
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return remotecmd.EnvironmentAccessPolicy(ctx, definition.BrokerAccessPolicy(), approval, false)
+	}
+	if approval != "" {
+		return errors.New("--approve requires an access-policy environment")
+	}
+	if definition.Kind == managedenvironment.BlueGreen {
+		if len(workflowArgs) != 0 {
+			return errors.New("blue/green environments do not take workflow arguments")
+		}
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+
+		saved, err := remotecmd.ApplyConnectionGroup(ctx, definition.ConnectionGroup())
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(saved)
+	}
 	if definition.Container != nil {
 		if len(workflowArgs) != 0 {
 			return errors.New("container settings do not take workflow arguments")

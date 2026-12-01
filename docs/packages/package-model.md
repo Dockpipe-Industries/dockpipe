@@ -771,6 +771,29 @@ omitted for view-only sessions. Providers own native capture, input, negotiation
 transport and platform integration. This launch envelope does not change the
 published DisplayPackage/1.0 virtual interface.
 
+A desktop display can expose a `codecOptions` `QJsonObject` property after
+negotiation. It has schema `dockpipe.desktop.codecs/v1`, an `available` array of
+qualified `{id, title}` choices for those endpoints, and an optional
+`recommended_install` object with `{id, title, reason}`. IDs use lowercase ASCII
+letters, digits, and hyphens. Auto is supplied by the host and is represented
+as `auto` in the optional `codec` preference on the next display launch. The
+host sends this preference only after a report from the same endpoint and
+provider. The provider revalidates it against current capabilities at launch.
+
+A recommendation is actionable only when its installed resolver declares a
+surface action named `install-codec-<id>` with a workflow. The provider checks
+local readiness and operating system support before recommending that action.
+The displayed tip never supplies a URL, executable, or workflow identifier.
+Installation uses the existing package-surface workflow flow and leaves the
+active media session running on its negotiated codec.
+
+An already loaded native display can also report `native_codec_settings: true`
+and mark a recommendation with `native_install: true`. These flags enable the
+display's optional Qt methods `showOptionalCodecSettings()` and
+`installOptionalCodec(QString)`. The methods belong to the same verified
+local display module. The module owns source and checksum verification,
+progress, and any vendor licensing controls for that install route.
+
 The installed host SDK exports `LauncherDisplayPackage.h`, interface
 `com.dockpipe.launcher.DisplayPackage/1.0`. A Qt plugin implements
 `initialize(packageRoot)` and `createDisplay(options, parent)`. Its

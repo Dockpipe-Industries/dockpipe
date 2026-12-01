@@ -1,6 +1,7 @@
 #include "SettingsDialog.h"
 #include "WorkspacePackageManager.h"
 #include "RemoteSecurityWidget.h"
+#include "ResponsiveWidth.h"
 #include "Theme.h"
 #include "LauncherTranslations.h"
 #include <QApplication>
@@ -20,10 +21,13 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QResizeEvent>
+#include <QScreen>
 #include <QVBoxLayout>
 #include <QCheckBox>
 #include <QFrame>
 #include <QScrollArea>
+#include <QTabBar>
 #include <QTabWidget>
 
 namespace {
@@ -86,9 +90,6 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
 {
     setWindowTitle(tr("Settings"));
     setObjectName("settingsDialog");
-    resize(800, 700);
-    setMinimumSize(640, 520);
-
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(20, 20, 20, 16);
     outer->setSpacing(16);
@@ -97,24 +98,24 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
         tr("Choose how your workspace looks and what appears in the sidebar."));
     QVBoxLayout *appearanceLayout = nullptr;
     auto *appearance = settingsCard(appearanceLayout, tr("Appearance"));
-    auto *themeRow = new QFormLayout;
-    themeRow->setContentsMargins(0, 0, 0, 0);
-    themeRow->setHorizontalSpacing(24);
+    m_themeForm = new QFormLayout;
+    m_themeForm->setContentsMargins(0, 0, 0, 0);
+    m_themeForm->setHorizontalSpacing(24);
     m_themeMode = new QComboBox;
     m_themeMode->setObjectName("settingsThemeMode");
     m_themeMode->addItem(tr("System"), int(LauncherThemeMode::System));
     m_themeMode->addItem(tr("Light"), int(LauncherThemeMode::Light));
     m_themeMode->addItem(tr("Dark"), int(LauncherThemeMode::Dark));
     m_themeMode->setCurrentIndex(m_themeMode->findData(int(dockpipeLauncherThemeMode())));
-    themeRow->addRow(tr("Theme"), m_themeMode);
+    m_themeForm->addRow(tr("Theme"), m_themeMode);
     m_language = new QComboBox;
     m_language->setObjectName("settingsLanguage");
     m_language->addItem(tr("System language"), "system");
     for (const auto &language : LauncherTranslations::languages())
         m_language->addItem(language.nativeName, language.code);
     m_language->setCurrentIndex(m_language->findData(LauncherTranslations::savedLanguage()));
-    themeRow->addRow(tr("Language"), m_language);
-    appearanceLayout->addLayout(themeRow);
+    m_themeForm->addRow(tr("Language"), m_language);
+    appearanceLayout->addLayout(m_themeForm);
     appearanceLayout->addWidget(settingsLabel(
         tr("Changes preview immediately. Save keeps your choice; Cancel restores it. System follows your device."), "description"));
     auto *languageNotice = settingsLabel(tr("Restart Dockpipe to apply a language change."), "description");
@@ -137,7 +138,10 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     generalLayout->addWidget(sidebar);
 
 #ifdef Q_OS_MAC
-    generalLayout->addWidget(new DesktopPermissionsWidget);
+    QVBoxLayout *permissionsLayout = nullptr;
+    auto *permissions = settingsCard(permissionsLayout, tr("macOS permissions"));
+    permissionsLayout->addWidget(new DesktopPermissionsWidget);
+    generalLayout->addWidget(permissions);
 #endif
 
     generalLayout->addStretch();
@@ -147,27 +151,27 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
         tr("Manage package catalogs and discovery defaults for this device."));
     QVBoxLayout *pathsLayout = nullptr;
     auto *paths = settingsCard(pathsLayout, tr("Discovery paths"));
-    auto *form = new QFormLayout;
-    form->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
-    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    form->setHorizontalSpacing(20);
-    form->setVerticalSpacing(14);
+    m_pathsForm = new QFormLayout;
+    m_pathsForm->setFieldGrowthPolicy(QFormLayout::ExpandingFieldsGrow);
+    m_pathsForm->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    m_pathsForm->setHorizontalSpacing(20);
+    m_pathsForm->setVerticalSpacing(14);
 
     m_repoRootOverride = new QLineEdit(m_settings.repoRootOverride);
     m_repoRootOverride->setPlaceholderText(tr("Optional fallback repo root"));
-    form->addRow(tr("Repository fallback"), pathRow(m_repoRootOverride, tr("Browse…"), this, SLOT(browseRepoRoot())));
+    m_pathsForm->addRow(tr("Repository fallback"), pathRow(m_repoRootOverride, tr("Browse…"), this, SLOT(browseRepoRoot())));
 
     m_globalRootOverride = new QLineEdit(m_settings.globalRootOverride);
     m_globalRootOverride->setPlaceholderText(tr("Optional global Dockpipe data root"));
-    form->addRow(tr("Global data root"), pathRow(m_globalRootOverride, tr("Browse…"), this, SLOT(browseGlobalRoot())));
+    m_pathsForm->addRow(tr("Global data root"), pathRow(m_globalRootOverride, tr("Browse…"), this, SLOT(browseGlobalRoot())));
 
     m_extraWorkflowRoots = new QPlainTextEdit(joinLines(m_settings.extraWorkflowRoots));
     m_extraWorkflowRoots->setPlaceholderText(tr("One workflow root per line"));
     m_extraWorkflowRoots->setTabChangesFocus(true);
     m_extraWorkflowRoots->setMaximumHeight(80);
-    form->addRow(tr("Extra workflow roots"), m_extraWorkflowRoots);
+    m_pathsForm->addRow(tr("Extra workflow roots"), m_extraWorkflowRoots);
 
-    pathsLayout->addLayout(form);
+    pathsLayout->addLayout(m_pathsForm);
     pathsLayout->addWidget(settingsLabel(
         tr("Environment variables take priority, followed by the opened repository, then these defaults."), "description"));
     sourcesLayout->addWidget(paths);
@@ -180,19 +184,19 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     m_packageRemotes->setMaximumHeight(80);
     catalogLayout->addWidget(m_packageRemotes);
     catalogLayout->addWidget(settingsLabel(tr("One HTTPS catalog URL per line. Leave empty to disable Marketplace."), "description"));
-    auto *remotePresets = new QHBoxLayout;
+    m_remotePresets = new QHBoxLayout;
     auto *production = new QPushButton(tr("Use production"));
     auto *staging = new QPushButton(tr("Use staging"));
-    remotePresets->addWidget(production);
-    remotePresets->addWidget(staging);
-    remotePresets->addStretch();
+    m_remotePresets->addWidget(production);
+    m_remotePresets->addWidget(staging);
+    m_remotePresets->addStretch();
     connect(production, &QPushButton::clicked, this, [this]() {
         m_packageRemotes->setPlainText(QStringLiteral("https://packages.dockpipe.com"));
     });
     connect(staging, &QPushButton::clicked, this, [this]() {
         m_packageRemotes->setPlainText(QStringLiteral("https://packages.staging.dockpipe.com"));
     });
-    catalogLayout->addLayout(remotePresets);
+    catalogLayout->addLayout(m_remotePresets);
     sourcesLayout->addWidget(catalog);
     sourcesLayout->addStretch();
 
@@ -274,15 +278,25 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
 
     m_tabs = new QTabWidget;
     m_tabs->setObjectName(QStringLiteral("settingsTabs"));
+    m_tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_tabs->addTab(generalPage, tr("General"));
     m_tabs->addTab(sourcesPage, tr("Packages && paths"));
     m_remoteSecurity = new RemoteSecurityWidget;
     m_tabs->addTab(m_remoteSecurity, tr("Security"));
     m_tabs->addTab(advancedPage, tr("Advanced"));
+    m_sectionPicker = new QComboBox;
+    m_sectionPicker->setObjectName(QStringLiteral("settingsSectionPicker"));
+    m_sectionPicker->setAccessibleName(tr("Settings section"));
+    m_sectionPicker->addItems({tr("General"), tr("Packages & paths"), tr("Security"), tr("Advanced")});
+    m_sectionPicker->setStyleSheet(QStringLiteral("QComboBox { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    m_sectionPicker->hide();
+    connect(m_sectionPicker, &QComboBox::currentIndexChanged, m_tabs, &QTabWidget::setCurrentIndex);
     connect(m_tabs, &QTabWidget::currentChanged, this, [this](int index) {
+        m_sectionPicker->setCurrentIndex(index);
         if (m_tabs->widget(index) == m_remoteSecurity)
             m_remoteSecurity->refresh();
     });
+    outer->addWidget(m_sectionPicker);
     outer->addWidget(m_tabs, 1);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
@@ -290,6 +304,8 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     outer->addWidget(buttons);
+    const auto available = parent ? parent->size() : screen()->availableGeometry().size();
+    resize(QSize(800, 700).boundedTo(available));
     auto &packages = WorkspacePackageManager::instance();
     const auto finishInstall = [this, options, buttons, packageProgress](bool enabled) {
         m_installPending = false;
@@ -340,6 +356,46 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
             WorkspacePackageManager::instance().cancel();
         }
     });
+}
+
+void SettingsDialog::resizeEvent(QResizeEvent *event)
+{
+    QDialog::resizeEvent(event);
+    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    if (event->oldSize().isValid() && compact == (event->oldSize().width() < dockpipe::ui::compactWidth))
+        return;
+
+    const int margin = compact ? 8 : 20;
+    const int top = property("launcherChrome").toBool() ? layout()->contentsMargins().top() : margin;
+    layout()->setContentsMargins(margin, top, margin, compact ? 8 : 16);
+    layout()->setSpacing(compact ? 8 : 16);
+    m_sectionPicker->setVisible(compact);
+    m_tabs->tabBar()->setVisible(!compact);
+    m_themeForm->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
+    m_pathsForm->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
+    m_remotePresets->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+
+    for (auto *page : findChildren<QWidget *>(QStringLiteral("settingsPage")))
+        page->layout()->setContentsMargins(compact ? 8 : 22, compact ? 8 : 22, compact ? 8 : 22, compact ? 8 : 22);
+    for (auto *card : findChildren<QFrame *>()) {
+        if (card->property("settingsCard").toBool())
+            card->layout()->setContentsMargins(compact ? 12 : 18, compact ? 10 : 16, compact ? 12 : 18, compact ? 10 : 16);
+    }
+
+    const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+    for (auto *button : findChildren<QPushButton *>()) {
+        if (!m_remoteSecurity->isAncestorOf(button))
+            button->setMinimumHeight(minimum);
+    }
+    for (auto *check : findChildren<QCheckBox *>()) {
+        if (!m_remoteSecurity->isAncestorOf(check))
+            check->setMinimumHeight(minimum);
+    }
+    const auto fieldStyle = compact
+        ? QStringLiteral("QComboBox, QLineEdit { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
+        : QString();
+    for (auto *field : QList<QWidget *>{m_themeMode, m_language, m_repoRootOverride, m_globalRootOverride})
+        field->setStyleSheet(fieldStyle);
 }
 
 void SettingsDialog::showSecurityPage()

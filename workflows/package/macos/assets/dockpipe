@@ -10,4 +10,8 @@ while [ -L "$command_path" ]; do
 done
 contents="$(cd "$(dirname "$command_path")/.." && pwd)"
 export DOCKPIPE_SYSTEM_ROOT="${DOCKPIPE_SYSTEM_ROOT:-$contents/Resources/share/dockpipe}"
+
+# Resolve the bundled native terminal provider alongside Core.
+export DOCKPIPE_TERMINAL_PROVIDER="${DOCKPIPE_TERMINAL_PROVIDER:-$contents/Helpers/dockpipe-terminal-host}"
+
 exec "$contents/Helpers/dockpipe" "$@"

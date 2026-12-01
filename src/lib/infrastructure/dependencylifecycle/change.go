@@ -16,6 +16,8 @@ import (
 	"dockpipe/src/lib/infrastructure/process"
 )
 
+const workflowShutdownGrace = 5 * time.Second
+
 func ReadChangeRequest(path string) (dependency.ChangeRequest, error) {
 	var request dependency.ChangeRequest
 	if err := readReceipt(path, &request); err != nil {
@@ -95,14 +97,14 @@ func (provider WorkflowProvider) Change(ctx context.Context, workdir string, req
 	command := exec.CommandContext(ctx, provider.Executable, arguments...)
 	command.Dir = workdir
 	command.Env = inventoryEnvironment(os.Environ(), runRoot, provider.Executable)
-	command.WaitDelay = time.Second
+	command.WaitDelay = workflowShutdownGrace
 	diagnostics := provider.Diagnostics
 	if diagnostics == nil {
 		diagnostics = io.Discard
 	}
 	output := &boundedDiagnostics{writer: diagnostics, remaining: 64 << 10}
 	command.Stdout, command.Stderr = output, output
-	if err := process.RunNested(command); err != nil {
+	if err := process.RunNestedGracefully(command); err != nil {
 		return result, fmt.Errorf("dependency workflow did not complete; inspect the provider journal before recovery (never retry automatically): %w", err)
 	}
 	if err := infrastructure.ValidatePrivatePath(outputPath, false); err != nil {

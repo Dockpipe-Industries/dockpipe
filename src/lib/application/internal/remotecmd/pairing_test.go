@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || windows
 
 package remotecmd
 
@@ -7,23 +7,30 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/hardwarekey"
 	remoteio "dockpipe/src/lib/infrastructure/remote"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 	"dockpipe/src/lib/internal/testsupport/ossecurity"
 	"dockpipe/src/lib/internal/testsupport/securitykey"
 )
 
 func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	brokerRoot := filepath.Join(t.TempDir(), "broker")
-	operator, err := initialize(brokerRoot, "127.0.0.1:47831")
+	if err := remoteio.PrivateDirectory(brokerRoot); err != nil {
+		t.Fatal(err)
+	}
+	operatorToken, err := remoteio.Secret()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,11 +50,13 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	if err := registry.FinishRegistration(*session, key.Registration(encoded)); err != nil {
 		t.Fatal(err)
 	}
-	var brokerState remoteio.BrokerState
-	if err := remoteio.ReadPrivate(filepath.Join(brokerRoot, "broker.json"), &brokerState); err != nil {
-		t.Fatal(err)
+	brokerState := remoteio.BrokerState{
+		Schema:      contract.Version,
+		AdminHash:   remoteio.Hash(operatorToken),
+		Nodes:       map[string]remoteio.Enrollment{},
+		Jobs:        map[string]contract.Job{},
+		PairingKeys: registry,
 	}
-	brokerState.PairingKeys = registry
 	if err := remoteio.WritePrivate(filepath.Join(brokerRoot, "broker.json"), brokerState); err != nil {
 		t.Fatal(err)
 	}
@@ -64,6 +73,10 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	securityDirectory = filepath.Join(securityDirectory, "private")
+	if err := remoteio.PrivateDirectory(securityDirectory); err != nil {
+		t.Fatal(err)
+	}
 	stopSecurity, err := broker.StartOperatorSecurity(context.Background(), ossecurity.Platform{Directory: securityDirectory})
 	if err != nil {
 		t.Fatal(err)
@@ -78,9 +91,28 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	if err := authority.Unlock(context.Background(), os.Getpid()); err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(broker)
+
+	root := filepath.Join(t.TempDir(), "worker")
+	var receivedPairingRequest atomic.Bool
+	initialRequest := make(chan struct{})
+	resumeInitialRequest := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/pairing-request" && receivedPairingRequest.CompareAndSwap(false, true) {
+			close(initialRequest)
+			select {
+			case <-resumeInitialRequest:
+			case <-r.Context().Done():
+				return
+			}
+		}
+
+		broker.ServeHTTP(w, r)
+	}))
 	defer server.Close()
-	admin, _ := remoteio.NewClient(server.URL, operator.Token)
+	admin, err := remoteio.NewClient(server.URL, operatorToken)
+	if err != nil {
+		t.Fatal(err)
+	}
 	admin.OperatorProof = func(ctx context.Context, path string, body []byte) (remoteio.SecurityProof, error) {
 		digest := sha256.Sum256(body)
 		return authority.Sign(ctx, brokerIdentity, path, hex.EncodeToString(digest[:]))
@@ -91,9 +123,24 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	if err := admin.Call(ctx, "/v1/pairing-open", nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	root := filepath.Join(t.TempDir(), "worker")
 	done := make(chan error, 1)
 	go func() { done <- pairOnline(ctx, root, server.URL, "worker", true, 60) }()
+
+	select {
+	case <-initialRequest:
+	case err := <-done:
+		t.Fatalf("pairing ended before sending the first request: %v", err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+
+	// The identity must already be on disk before the broker responds and pairing records its key.
+	var saved contract.WorkerConfig
+	if err := remoteio.ReadPrivate(filepath.Join(root, "worker.json"), &saved); err != nil {
+		t.Fatal(err)
+	}
+	close(resumeInitialRequest)
+
 	var pending []contract.PairingStatus
 	for len(pending) == 0 && ctx.Err() == nil {
 		if err := admin.Call(ctx, "/v1/pairings", nil, &pending); err != nil {
@@ -103,10 +150,6 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	}
 	if len(pending) != 1 {
 		t.Fatal("request was not created")
-	}
-	var saved contract.WorkerConfig
-	if err := remoteio.ReadPrivate(filepath.Join(root, "worker.json"), &saved); err != nil {
-		t.Fatal(err)
 	}
 	approveTestPairing(t, ctx, admin, key, pending[0].Code)
 	if err := <-done; err != nil {
@@ -152,6 +195,150 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	approveTestPairing(t, ctx, admin, key, pending[0].Code)
 	if err := <-done; err != nil {
 		t.Fatal(err)
+	}
+
+	clientRoot := filepath.Join(t.TempDir(), "client")
+	go func() { done <- pairOnline(ctx, clientRoot, server.URL, "client", false, 60) }()
+	pending = nil
+	for len(pending) == 0 && ctx.Err() == nil {
+		if err := admin.Call(ctx, "/v1/pairings", nil, &pending); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if len(pending) != 1 || pending[0].Node != "client" {
+		t.Fatalf("client-only pairing did not reach the broker: %+v", pending)
+	}
+	approveTestPairing(t, ctx, admin, key, pending[0].Code)
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	var clientPairing contract.WorkerConfig
+	if err := remoteio.ReadPrivate(filepath.Join(clientRoot, "worker.json"), &clientPairing); err != nil {
+		t.Fatal(err)
+	}
+	if clientPairing.Delivery != nil || clientPairing.Features || remoteio.ValidateWorkerAuthority(clientPairing) == nil {
+		t.Fatal("client-only pairing enabled inbound execution")
+	}
+	if err := configureScopedOperator(clientRoot); err != nil {
+		t.Fatal(err)
+	}
+	var scoped scopedOperatorConfig
+	if err := remoteio.ReadPrivate(filepath.Join(clientRoot, "scoped-operator.json"), &scoped); err != nil {
+		t.Fatal(err)
+	}
+	if scoped.Source.Node != clientPairing.Node || scoped.Identity.PublicKey == clientPairing.MachineKey || scoped.Token == clientPairing.Token {
+		t.Fatal("scoped registration did not preserve independent roles")
+	}
+	if err := remoteio.ReadPrivate(filepath.Join(root, "worker.json"), &replacement); err != nil {
+		t.Fatal(err)
+	}
+	t.Run("scoped CLI delivery", func(t *testing.T) {
+		verifyScopedCLIDelivery(t, ctx, admin, replacement, clientRoot, scoped)
+	})
+}
+
+func verifyScopedCLIDelivery(t *testing.T, ctx context.Context, admin *remoteio.Client, worker contract.WorkerConfig, clientRoot string, scoped scopedOperatorConfig) {
+	t.Helper()
+
+	workerClient, err := remoteio.NewWorkerClient(worker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer workerClient.HTTP.CloseIdleConnections()
+	target := contract.FeatureTarget{Node: worker.Node, Fingerprint: remoteidentity.Fingerprint(worker.MachineKey), Generation: strings.Repeat("a", 64)}
+	catalog := contract.FeatureCatalog{
+		Schema:           contract.FeatureVersion,
+		Target:           target,
+		WorkflowDelivery: true,
+		Roots: []contract.FeatureRoot{
+			{ID: "project", Name: "Project", FilesRead: true},
+			{ID: "sibling", Name: "Sibling", FilesRead: true},
+		},
+	}
+	if err := workerClient.Call(ctx, "/v1/features-next", catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+	workdir := t.TempDir()
+	const workflow = "config.yml"
+	if err := os.WriteFile(filepath.Join(workdir, workflow), []byte("name: example\nsteps: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := remoteio.BuildBundle(workdir, workflow, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest, err := bundle.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply := func(policy contract.AccessPolicy) {
+		t.Helper()
+		var preview struct {
+			Digest   string                 `json:"digest"`
+			Policy   contract.AccessPolicy  `json:"policy"`
+			Previous *contract.AccessPolicy `json:"previous"`
+		}
+		request := map[string]any{"policy": policy}
+		if err := admin.Call(ctx, "/v1/access-policy-preview", request, &preview); err != nil {
+			t.Fatal(err)
+		}
+		request["expected_digest"] = preview.Digest
+		if err := admin.Call(ctx, "/v1/access-policy-apply", request, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apply(contract.AccessPolicy{Name: "fleet", Rules: []contract.AccessRule{{
+		Source:          scoped.Source,
+		ClientKey:       scoped.Identity.PublicKey,
+		ClientTokenHash: remoteio.Hash(scoped.Token),
+		Destination:     contract.ConnectionMember{Node: target.Node, Fingerprint: target.Fingerprint},
+		Grants:          []contract.AccessGrant{{Feature: "workflows.run", Roots: []string{"project"}, Bundles: []string{digest}}},
+	}}})
+	submit := func(id, root string) error {
+		return Run([]string{"submit", "--state", clientRoot, "--node", target.Node, "--id", id, "--auth", "never",
+			"--workdir", workdir, "--workflow-file", workflow, "--expected-digest", digest,
+			"--expected-fingerprint", target.Fingerprint, "--expected-generation", target.Generation, "--expected-root", root}, nil)
+	}
+	if err := submit("unsigned", "project"); !errors.Is(err, remoteio.ErrOperatorLocked) {
+		t.Fatalf("CLI was usable without a scoped sign-in: %v", err)
+	}
+	signInClient, err := scoped.client(scoped.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer signInClient.HTTP.CloseIdleConnections()
+	var session remoteio.ScopedSession
+	if err := signInClient.Call(ctx, remoteio.ScopedSignInPath, struct{}{}, &session); err != nil {
+		t.Fatal(err)
+	}
+	if err := remoteio.WritePrivate(filepath.Join(clientRoot, scopedSessionFilename), session); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := submit("sibling", "sibling"); err == nil {
+		t.Fatal("CLI reached an advertised folder outside its grant")
+	}
+	var jobs []contract.Job
+	if err := admin.Call(ctx, "/v1/jobs", struct{}{}, &jobs); err != nil || len(jobs) != 0 {
+		t.Fatalf("denied CLI work reached the queue: %d jobs, %v", len(jobs), err)
+	}
+	if err := submit("allowed", "project"); err != nil {
+		t.Fatal(err)
+	}
+	var accepted contract.Job
+	if err := admin.Call(ctx, "/v1/job", map[string]string{"id": "allowed"}, &accepted); err != nil ||
+		accepted.Status != "queued" || accepted.Submission.Root != "project" || accepted.Node != target.Node {
+		t.Fatalf("CLI submission lost its reviewed worker or folder: %+v, %v", accepted.Submission, err)
+	}
+
+	apply(contract.AccessPolicy{Name: "fleet", Rules: []contract.AccessRule{}})
+	if err := submit("revoked", "project"); err == nil {
+		t.Fatal("CLI submitted work after the grant was removed")
+	}
+	var next *contract.Job
+	if err := workerClient.Call(ctx, "/v1/next", map[string]string{"session": remoteio.Hash("test-worker-session")}, &next); err != nil || next != nil {
+		t.Fatalf("worker received the job after revocation: %v, %v", next, err)
 	}
 }
 

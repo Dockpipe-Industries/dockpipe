@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -126,37 +127,54 @@ func TestHTTPReportServiceLifecycle(t *testing.T) {
 	if os.Getuid() == 0 || os.Geteuid() == 0 {
 		t.Skip("service intentionally refuses root")
 	}
+
 	directory := t.TempDir()
 	_ = os.Chmod(directory, 0700)
 	socket := filepath.Join(directory, "probe.sock")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	ready := make(chan *net.TCPListener, 1)
 	completed := make(chan error, 1)
-	go func() { completed <- serveWithAuthentication(ctx, socket, authenticationListenAddress) }()
-	deadline := time.Now().Add(2 * time.Second)
+	listen := func(network, address string) (net.Listener, error) {
+		if network != "tcp4" || address != authenticationListenAddress {
+			return nil, errors.New("unexpected authentication listener configuration")
+		}
+
+		listener, err := net.ListenTCP(network, &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
+		if err != nil {
+			return nil, err
+		}
+
+		ready <- listener
+		return listener, nil
+	}
+	go func() {
+		completed <- serveWithAuthenticationListener(ctx, socket, authenticationListenAddress, listen)
+	}()
+
+	var listener *net.TCPListener
+	select {
+	case listener = <-ready:
+	case err := <-completed:
+		t.Fatalf("report service exited before readiness: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("report listener was not ready")
+	}
+
 	client := &http.Client{Timeout: time.Second}
-	for {
-		select {
-		case err := <-completed:
-			t.Fatalf("report service exited before readiness: %v", err)
-		default:
-		}
-		response, err := client.Get("http://" + authenticationListenAddress + "/report")
-		if err == nil {
-			response.Body.Close()
-			if response.StatusCode != 403 {
-				t.Fatalf("unforwarded local request returned %d", response.StatusCode)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("report listener was not ready")
-		}
-		time.Sleep(5 * time.Millisecond)
+	defer client.CloseIdleConnections()
+	response, err := client.Get("http://" + listener.Addr().String() + "/report")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != 403 {
+		t.Fatalf("unforwarded local request returned %d", response.StatusCode)
 	}
 	if !querySocket(ctx, socket).Available {
 		t.Fatal("private status listener unavailable alongside report listener")
 	}
+
 	cancel()
 	select {
 	case err := <-completed:
@@ -169,10 +187,8 @@ func TestHTTPReportServiceLifecycle(t *testing.T) {
 	if _, err := os.Lstat(socket); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("report service left private socket behind")
 	}
-	connection, err := net.DialTimeout("tcp4", authenticationListenAddress, 100*time.Millisecond)
-	if err == nil {
-		connection.Close()
-		t.Fatal("report listener survived shutdown")
+	if err := listener.SetDeadline(time.Now()); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("report listener was not closed after shutdown: %v", err)
 	}
 }
 
@@ -180,16 +196,32 @@ func TestReportListenerFailureReleasesPrivateSocket(t *testing.T) {
 	if os.Getuid() == 0 || os.Geteuid() == 0 {
 		t.Skip("service intentionally refuses root")
 	}
-	occupied, err := net.Listen("tcp4", authenticationListenAddress)
+
+	occupied, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer occupied.Close()
+
 	directory := t.TempDir()
 	_ = os.Chmod(directory, 0700)
 	socket := filepath.Join(directory, "probe.sock")
-	if err := serveWithAuthentication(context.Background(), socket, authenticationListenAddress); err == nil {
-		t.Fatal("occupied report port was accepted")
+	var collision error
+	listen := func(network, address string) (net.Listener, error) {
+		if network != "tcp4" || address != authenticationListenAddress {
+			t.Fatalf("unexpected report listener configuration %s %s", network, address)
+		}
+		if info, err := os.Lstat(socket); err != nil || info.Mode()&os.ModeSocket == 0 {
+			t.Fatalf("private socket was not created before report listener: %v", err)
+		}
+
+		listener, err := net.Listen(network, occupied.Addr().String())
+		collision = err
+		return listener, err
+	}
+	err = serveWithAuthenticationListener(context.Background(), socket, authenticationListenAddress, listen)
+	if err == nil || !errors.Is(collision, syscall.EADDRINUSE) {
+		t.Fatalf("expected report bind failure on the reserved port, got %v with collision %v", err, collision)
 	}
 	if _, err := os.Lstat(socket); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("partial startup failure left private socket behind")

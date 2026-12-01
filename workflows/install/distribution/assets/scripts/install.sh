@@ -14,8 +14,69 @@ if [ -n "${DOCKPIPE_DOWNLOAD_BASE:-}" ] && [ -z "$VERSION" ]; then
   echo "DOCKPIPE_DOWNLOAD_BASE requires DOCKPIPE_VERSION" >&2
   exit 1
 fi
-TMP="$(mktemp -d "${TMPDIR:-/tmp}/dockpipe-install.XXXXXX")"
-trap 'rm -rf "$TMP"' EXIT INT TERM
+linux_process_started() {
+  awk '{ sub(/^.*[)] /, ""); print $20 }' "/proc/$1/stat" 2>/dev/null
+}
+
+valid_boot_identity() {
+  case "$1" in
+    *[!0-9a-f-]*) return 1 ;;
+    ????????-????-????-????-????????????) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+prepare_linux_portable_download() {
+  boot="$(cat /proc/sys/kernel/random/boot_id)"
+  started="$(linux_process_started "$$")"
+  if ! valid_boot_identity "$boot"; then
+    echo "Could not identify the kernel for the portable installer" >&2
+    exit 1
+  fi
+  case "$started" in
+    "" | *[!0-9]*) echo "Could not identify the portable installer process" >&2; exit 1 ;;
+  esac
+
+  owner="$(id -u)"
+  pid_namespace="$(stat -Lc %i /proc/self/ns/pid)"
+  staging_root="${TMPDIR:-/tmp}/dockpipe-portable-install.$owner.$pid_namespace"
+  if ! mkdir -m 700 -- "$staging_root" 2>/dev/null && [ ! -d "$staging_root" ]; then
+    echo "Could not create the portable installer staging directory: $staging_root" >&2
+    exit 1
+  fi
+  if [ -L "$staging_root" ] || [ "$(stat -c '%u:%a' -- "$staging_root")" != "$owner:700" ]; then
+    echo "Portable installer staging must be private and owned by the current user: $staging_root" >&2
+    exit 1
+  fi
+
+  # Each download directory names the kernel boot and process start identity
+  # that own it. A reused PID cannot claim a previous installer's workspace.
+  for directory in "$staging_root"/download.*; do
+    [ -d "$directory" ] && [ ! -L "$directory" ] || continue
+    IFS=. read -r prefix prior_boot prior_pid prior_start suffix remainder <<EOF
+${directory##*/}
+EOF
+    [ "$prefix" = download ] && [ -z "$remainder" ] && valid_boot_identity "$prior_boot" || continue
+    case "$prior_pid" in "" | 0 | *[!0-9]*) continue ;; esac
+    case "$prior_start" in "" | *[!0-9]*) continue ;; esac
+    case "$suffix" in *[!a-zA-Z0-9]*) continue ;; ??????) ;; *) continue ;; esac
+    if [ "$prior_boot" = "$boot" ] && [ -d "/proc/$prior_pid" ]; then
+      observed="$(linux_process_started "$prior_pid")" || continue
+      [ -n "$observed" ] && [ "$observed" != "$prior_start" ] || continue
+    fi
+    rm -rf -- "$directory"
+  done
+
+  TMP="$(mktemp -d "$staging_root/download.$boot.$$.$started.XXXXXX")"
+}
+
+if [ "${DOCKPIPE_INSTALL_MODE:-}" = portable ] && [ "$(uname -s)" = Linux ] \
+    && [ -r /proc/sys/kernel/random/boot_id ]; then
+  prepare_linux_portable_download
+else
+  TMP="$(mktemp -d "${TMPDIR:-/tmp}/dockpipe-install.XXXXXX")"
+fi
+trap 'rm -rf -- "$TMP"' EXIT INT TERM
 
 if command -v curl >/dev/null 2>&1; then
   fetch() { curl -fsSL "$1"; }

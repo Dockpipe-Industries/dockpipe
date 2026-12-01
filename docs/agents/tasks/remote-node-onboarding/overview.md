@@ -1,5 +1,22 @@
 # TASK-036 Remote Node Onboarding
 
+The [0.6.41 staging desktop issue list](staging-desktop-triage.md) records the
+remote workspace picker, connection setup, Files editor, macOS permissions,
+Homebrew, and Windows responsiveness and security reports. Each issue has
+an acceptance check.
+
+The [pairing and managed broker plan](pairing-and-managed-broker.md) defines
+the default connection flow, Advanced broker hosting, the Windows boot worker
+and the Cloud identity and backup boundaries.
+
+The [blue and green connection group plan](connection-groups.md) covers
+the stable `prod` target, authoritative slot resolution, pinned jobs and
+sessions, and isolated cutover and rollback qualification.
+
+The [bidirectional remote testing plan](bidirectional-remote-testing.md)
+covers delivery into Windows and tests originating from Windows against a
+second machine on the same broker.
+
 ## Background worker parity
 
 The current source adds per-user Windows Task Scheduler registration and Linux

@@ -6,10 +6,15 @@
 #include <QWidget>
 #include <functional>
 
+class QBoxLayout;
 class QLabel;
 class QListWidget;
 class ProjectFilesWidget;
 class QPushButton;
+
+namespace dockpipe::ui {
+class ResponsivePanes;
+}
 
 class DOCKPIPE_LAUNCHER_UI_EXPORT GitConflictWidget final : public QWidget {
     Q_OBJECT
@@ -24,6 +29,9 @@ public:
 signals:
     void refreshRequested();
     void actionRequested(const QJsonObject &request);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     void openSelected();
@@ -41,7 +49,10 @@ private:
     QLabel *m_status;
     QListWidget *m_conflicts;
     ProjectFilesWidget *m_editor;
+    dockpipe::ui::ResponsivePanes *m_workspace;
     QWidget *m_resolutionActions;
+    QBoxLayout *m_operationActions;
+    QBoxLayout *m_operationButtons;
     QPushButton *m_open;
     QPushButton *m_continue;
     QPushButton *m_skip;

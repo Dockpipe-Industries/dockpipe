@@ -71,6 +71,58 @@ func terminalIntent(t *testing.T, catalog contract.FeatureCatalog) contract.Term
 	return request
 }
 
+func TestTerminalHeartbeatPreservesFreshWorkflowDiscovery(t *testing.T) {
+	broker, admin, worker, config, _, _, terminalCatalog := featureFixture(t)
+	ctx := context.Background()
+	terminalCatalog.Roots[0].Terminal = true
+
+	featureCatalog := terminalCatalog
+	featureCatalog.WorkflowProfiles = []string{"report"}
+	featureCatalog.Apps = []contract.RemoteApp{{
+		Profile: "report", AppPresentation: contract.AppPresentation{Title: "Report", Kind: contract.AppKindBackground},
+	}}
+	if err := worker.Call(ctx, "/v1/features-next", featureCatalog, nil); err != nil {
+		t.Fatal(err)
+	}
+	broker.mutex.Lock()
+	publishedAt := broker.features.catalogs[config.Node].ReceivedAt
+	broker.mutex.Unlock()
+
+	exchange := contract.TerminalExchange{Schema: contract.TerminalVersion, Catalog: terminalCatalog}
+	var reply contract.TerminalExchangeResult
+	if err := worker.Call(ctx, "/v1/terminal-worker", exchange, &reply); err != nil {
+		t.Fatal(err)
+	}
+	exchange.Epoch = reply.Epoch
+	if err := worker.Call(ctx, "/v1/terminal-worker", exchange, &reply); err != nil {
+		t.Fatal(err)
+	}
+
+	workflows, err := admin.InstalledWorkflowCatalog(ctx)
+	if err != nil || len(workflows) != 1 || len(workflows[0].WorkflowProfiles) != 1 ||
+		workflows[0].WorkflowProfiles[0] != "report" || !workflows[0].ReceivedAt.Equal(publishedAt) {
+		t.Fatalf("terminal heartbeat changed the workflow catalog: %+v, %v", workflows, err)
+	}
+	apps, err := admin.FeatureCatalog(ctx)
+	if err != nil || len(apps) != 1 || len(apps[0].Apps) != 1 || apps[0].Apps[0].Profile != "report" {
+		t.Fatalf("terminal heartbeat erased the published app: %+v, %v", apps, err)
+	}
+
+	broker.mutex.Lock()
+	expired := broker.features.catalogs[config.Node]
+	expired.ReceivedAt = time.Now().Add(-2 * contract.FeatureCatalogFreshness)
+	broker.features.catalogs[config.Node] = expired
+	broker.mutex.Unlock()
+	if err := worker.Call(ctx, "/v1/terminal-worker", exchange, &reply); err != nil {
+		t.Fatal(err)
+	}
+	workflows, err = admin.InstalledWorkflowCatalog(ctx)
+	if err != nil || len(workflows) != 1 || !terminalRoot(workflows[0], "project") ||
+		len(workflows[0].WorkflowProfiles) != 0 {
+		t.Fatalf("terminal heartbeat revived expired workflows or interrupted terminal: %+v, %v", workflows, err)
+	}
+}
+
 func awaitTerminal(t *testing.T, client *Client, reference contract.TerminalReference, condition func(contract.TerminalView) bool) contract.TerminalView {
 	t.Helper()
 	deadline := time.Now().Add(4 * time.Second)
@@ -131,6 +183,14 @@ func TestTerminalRealPTYTypedInputResizeAndNoJournal(t *testing.T) {
 	awaitTerminal(t, admin, reference, func(view contract.TerminalView) bool { return view.State == "closed" })
 	if _, err := admin.ReleaseTerminal(context.Background(), reference); err != nil {
 		t.Fatal(err)
+	}
+	broker.mutex.Lock()
+	broker.terminals.records[reference.ID].open.Deadline = time.Now().Add(-time.Second)
+	broker.mutex.Unlock()
+
+	retried, err := admin.ReleaseTerminal(context.Background(), reference)
+	if err != nil || retried.Reference != reference || retried.State != "closed" || len(retried.Data) != 0 {
+		t.Fatalf("release retry after record expiration returned %+v, %v", retried, err)
 	}
 	for _, directory := range []string{root, filepath.Dir(broker.path)} {
 		entries, err := os.ReadDir(directory)
@@ -238,8 +298,158 @@ func TestTerminalWrongTargetOwnerEpochAndGrantFailClosed(t *testing.T) {
 	if restarted.terminalState().epoch == request.Epoch || len(restarted.terminalState().records) != 0 {
 		t.Fatal("broker restored terminal epoch or sessions")
 	}
-	if _, err := restarted.terminalOperator("/v1/terminal-open", marshal(t, request), operatorAdmission{}); err == nil {
-		t.Fatal("old epoch reopened shell")
+	if _, err := restarted.terminalOperator("/v1/terminal-open", marshal(t, request), operatorAdmission{}); !errors.Is(err, ErrTerminalEpochChanged) {
+		t.Fatalf("restarted broker did not reject old-epoch open: %v", err)
+	}
+}
+
+func TestTerminalUnconfirmedReleaseRequiresOriginalExpiredOpen(t *testing.T) {
+	_, admin, _, _, _, catalog := terminalFixture(t)
+	open := terminalIntent(t, catalog)
+	if _, err := admin.ReleaseTerminal(t.Context(), open.Reference()); err == nil {
+		t.Fatal("reference-only release confirmed a terminal whose open had not arrived")
+	}
+	if _, err := admin.ReleaseUnconfirmedTerminal(t.Context(), open); err == nil {
+		t.Fatal("the broker confirmed release while the original open was still admissible")
+	}
+
+	expired := open
+	expired.Deadline = time.Now().UTC().Add(-time.Second)
+	if err := admin.Call(t.Context(), "/v1/terminal-release", expired, nil); err == nil {
+		t.Fatal("the broker accepted an earlier deadline under the original open ID")
+	}
+	expired.ID, _ = expired.Digest()
+	if _, err := admin.OpenTerminal(t.Context(), expired); err == nil {
+		t.Fatal("the broker admitted the expired open")
+	}
+	view, err := admin.ReleaseUnconfirmedTerminal(t.Context(), expired)
+	if err != nil || view.Reference != expired.Reference() || view.State != "closed" {
+		t.Fatalf("the broker did not confirm release of the expired missing intent: %+v, %v", view, err)
+	}
+}
+
+func TestTerminalRetiredReferenceRecoversAfterScopedGrantRevocation(t *testing.T) {
+	broker, client, worker, catalog, identity, rule := scopedFeatureCancellationFixture(t)
+	catalog.Roots = []contract.FeatureRoot{
+		{ID: "project", Name: "Project", Terminal: true},
+		{ID: "other", Name: "Other", Terminal: true},
+	}
+	rule.Grants = []contract.AccessGrant{{Feature: "terminal.host", Roots: []string{"project", "other"}}}
+	broker.mutex.Lock()
+	broker.state.AccessPolicy.Rules[0] = rule
+	epoch := broker.terminalState().epoch
+	broker.mutex.Unlock()
+
+	exchange := contract.TerminalExchange{Schema: contract.TerminalVersion, Epoch: epoch, Catalog: catalog}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+	catalog.TerminalEpoch = epoch
+	open := terminalIntent(t, catalog)
+	reference := open.Reference()
+	if view, err := client.OpenTerminal(t.Context(), open); err != nil || view.State != "queued" {
+		t.Fatalf("terminal was not queued: %+v, %v", view, err)
+	}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+	exchange.Reports = []contract.TerminalReport{{Reference: reference, State: "running"}}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	broker.state.AccessPolicy.Rules[0].Grants[0].Roots = []string{"other"}
+	broker.revokeScopedConnections()
+	broker.mutex.Unlock()
+	if _, err := client.ReadTerminal(t.Context(), reference, 0); !IsAccessDenied(err) {
+		t.Fatalf("revocation did not deny terminal output: %v", err)
+	}
+	if view, err := client.CloseTerminal(t.Context(), reference); err != nil || view.State != "running" || len(view.Data) != 0 {
+		t.Fatalf("the original session could not request output-free cleanup: %+v, %v", view, err)
+	}
+	if _, err := client.ReleaseTerminal(t.Context(), reference); err == nil {
+		t.Fatal("a live terminal was released before worker closure")
+	}
+	exchange.Reports = []contract.TerminalReport{{Reference: reference, State: "closed", Reason: "authority-lost"}}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	broker.terminalState().retireExpiredTerminals(open.Deadline)
+	_, stillLive := broker.terminalState().records[reference.ID]
+	broker.mutex.Unlock()
+	if stillLive {
+		t.Fatal("worker-confirmed terminal stayed in the live records")
+	}
+	for _, operation := range []func(context.Context, contract.TerminalReference) (contract.TerminalView, error){
+		client.CloseTerminal, client.ReleaseTerminal,
+	} {
+		view, err := operation(t.Context(), reference)
+		if err != nil || view.Reference != reference || view.State != "closed" || len(view.Data) != 0 {
+			t.Fatalf("the original session lost its settled retirement receipt: %+v, %v", view, err)
+		}
+	}
+	other := terminalIntent(t, catalog)
+	other.Root = "other"
+	other.ID, _ = other.Digest()
+	if view, err := client.OpenTerminal(t.Context(), other); err != nil || view.State != "queued" {
+		t.Fatalf("the session could not use its remaining grant: %+v, %v", view, err)
+	}
+	refreshed := scopedFeatureCancellationClient(t, broker, client.Endpoint, identity, Hash(scopedFeatureCancellationEnrollment))
+	if _, err := refreshed.CloseTerminal(t.Context(), reference); !IsAccessDenied(err) {
+		t.Fatalf("a replacement session could obtain the original session's retirement proof: %v", err)
+	}
+}
+
+func TestTerminalWorkerCanVerifyCleanupAfterUnknownReport(t *testing.T) {
+	broker, admin, worker, _, _, _, catalog := featureFixture(t)
+	catalog.Roots[0].Terminal = true
+	broker.mutex.Lock()
+	epoch := broker.terminalState().epoch
+	broker.mutex.Unlock()
+	exchange := contract.TerminalExchange{Schema: contract.TerminalVersion, Epoch: epoch, Catalog: catalog}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+	catalog.TerminalEpoch = epoch
+	request := terminalIntent(t, catalog)
+	reference := request.Reference()
+	if _, err := admin.OpenTerminal(t.Context(), request); err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	exchange.Reports = []contract.TerminalReport{{Reference: reference, State: "unknown", Reason: "cleanup-unverified", Data: []byte("first")}}
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, nil); err != nil {
+		t.Fatal(err)
+	}
+	view, err := admin.ReadTerminal(t.Context(), reference, 0)
+	if err != nil || view.State != "unknown" || string(view.Data) != "first" {
+		t.Fatalf("unverified cleanup did not retain its initial output: %+v, %v", view, err)
+	}
+	if _, err := admin.ReleaseTerminal(t.Context(), reference); err == nil {
+		t.Fatal("unverified cleanup was accepted as closure")
+	}
+
+	exchange.Reports = []contract.TerminalReport{{Reference: reference, State: "closed", Reason: "closed",
+		OutputStart: view.End, Data: []byte(" tail")}}
+	var result contract.TerminalExchangeResult
+	if err := worker.Call(t.Context(), "/v1/terminal-worker", exchange, &result); err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Directives) != 1 || !result.Directives[0].Close || result.Directives[0].LeaseMillis != 0 {
+		t.Fatalf("worker cleanup proof restored an execution lease: %+v", result.Directives)
+	}
+	view, err = admin.CloseTerminal(t.Context(), reference)
+	if err != nil || view.State != "closed" || view.End != uint64(len("first tail")) {
+		t.Fatalf("signed cleanup did not settle the exact reference: %+v, %v", view, err)
+	}
+	if view, err = admin.ReleaseTerminal(t.Context(), reference); err != nil || view.State != "closed" {
+		t.Fatalf("the verified closed reference could not be released: %+v, %v", view, err)
 	}
 }
 
@@ -289,6 +499,31 @@ func TestTerminalAuthorityLossAndRestartCloseNativeSessions(t *testing.T) {
 				broker.mutex.Lock()
 				broker.terminals = nil // simulate loss of all ephemeral broker state
 				broker.mutex.Unlock()
+
+				// A possibly admitted old open cannot recreate an old-epoch
+				// handle or reach any record in the new broker epoch.
+				if _, err := admin.OpenTerminal(t.Context(), request); !errors.Is(err, ErrTerminalEpochChanged) {
+					t.Fatalf("authenticated retry did not confirm stale-epoch rejection: %v", err)
+				}
+				if _, err := admin.CloseTerminal(t.Context(), request.Reference()); !errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("authenticated close did not identify the old broker reference: %v", err)
+				}
+				if _, err := admin.ReleaseTerminal(t.Context(), request.Reference()); !errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("authenticated release did not identify the old broker reference: %v", err)
+				}
+				if _, err := admin.ReleaseUnconfirmedTerminal(t.Context(), request); !errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("authenticated release of the exact old intent did not confirm obsolescence: %v", err)
+				}
+				if _, err := admin.PollTerminal(t.Context(), request.Reference(), 0); err == nil ||
+					errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("a poll incorrectly received the close/release epoch proof: %v", err)
+				}
+				invalid := request.Reference()
+				invalid.ID = ""
+				if err := admin.Call(t.Context(), "/v1/terminal-close", invalid, nil); err == nil ||
+					errors.Is(err, ErrTerminalReferenceObsolete) {
+					t.Fatalf("an invalid close incorrectly received the epoch proof: %v", err)
+				}
 			}
 			deadline := time.Now().Add(3 * time.Second)
 			for time.Now().Before(deadline) && terminalTestAlive(process) {
@@ -493,7 +728,7 @@ func TestTerminalWorkerUsesRemainingLeaseNotBrokerWallClock(t *testing.T) {
 	identity := remoteidentityMustNew(t)
 	service := &terminalWorkerService{root: root, instance: strings.Repeat("e", 64), epoch: strings.Repeat("f", 64),
 		config: contract.WorkerConfig{Node: "clock-fixture", MachineKey: identity.PublicKey}, records: map[string]*terminalWorkerRecord{}}
-	if err := service.configure(permissions, permissionFingerprint(permissions)); err != nil {
+	if err := service.configure(context.Background(), permissions, permissionFingerprint(permissions)); err != nil {
 		t.Fatal(err)
 	}
 	defer service.shutdown()
@@ -570,4 +805,52 @@ func TestTerminalQuotaAndOutputBounds(t *testing.T) {
 	if len(encoded) > contract.MaxTerminalBody {
 		t.Fatal("terminal encoded output exceeded transport bound")
 	}
+}
+
+func TestTerminalNaturalExitPublishesFinalChunkBeforeClosed(t *testing.T) {
+	_, owner, _, _, _, catalog := terminalFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+
+	request := terminalIntent(t, catalog)
+	reference := request.Reference()
+	if _, err := owner.OpenTerminal(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	awaitTerminal(t, owner, reference, func(view contract.TerminalView) bool { return view.State == "running" })
+	const finalMarker = "--final-terminal-output--"
+	command := "printf '%050000d" + finalMarker + "\\n' 0; exit\n"
+	input := contract.TerminalInput{Reference: reference, Sequence: 1, Data: []byte(command)}
+	if _, err := owner.InputTerminal(ctx, input); err != nil {
+		t.Fatal(err)
+	}
+
+	var cursor uint64
+	var output bytes.Buffer
+	for ctx.Err() == nil {
+		view, err := owner.PollTerminal(ctx, reference, cursor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if view.Truncated {
+			t.Fatal("a smaller-than-buffer terminal fixture lost output")
+		}
+		output.Write(view.Data)
+		cursor = view.Cursor
+		if view.State == "closed" {
+			if view.End < 50000 {
+				t.Fatalf("terminal closed before the final buffered output was published: %d bytes", view.End)
+			}
+			if cursor == view.End {
+				if !strings.Contains(output.String(), strings.Repeat("0", 50000)+finalMarker) {
+					t.Fatal("terminal reached its reported end without its final output")
+				}
+				return
+			}
+		}
+		if !pause(ctx, 20*time.Millisecond) {
+			break
+		}
+	}
+	t.Fatal("terminal did not publish its full output and close")
 }

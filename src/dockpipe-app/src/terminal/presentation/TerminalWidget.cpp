@@ -1,11 +1,13 @@
 #include "TerminalWidget.h"
 #include "TerminalHub.h"
+#include "RemoteFeatureClient.h"
 #include "TerminalShellCatalog.h"
 #include "NativeHostConnection.h"
 #include "TerminalBridge.h"
 #include "TerminalPreferences.h"
 #include "TerminalSettingsDialog.h"
 #include "CanvasIcons.h"
+#include "ResponsiveWidth.h"
 
 #include <QComboBox>
 #include <QTabBar>
@@ -20,10 +22,12 @@
 #include <QPainter>
 #include <QShortcut>
 #include <QHideEvent>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QShowEvent>
 #include <QSignalBlocker>
 #include <QStandardItemModel>
@@ -43,6 +47,11 @@ static void initializeTerminalResources()
 }
 
 namespace {
+bool allowsRemoteTerminal(const QJsonObject &root)
+{
+    return root.value("terminal").toBool() || root.value("restricted_terminal").toBool();
+}
+
 QString remoteContainerTarget(const QJsonObject &catalog, const QString &container)
 {
     const auto target = catalog.value("target").toObject();
@@ -82,24 +91,25 @@ TerminalWidget::TerminalWidget(TerminalHub &hub, const QString &workdir, QWidget
     setMinimumSize(260, 180);
     auto *layout = new QVBoxLayout(this);
     const bool dashboard = mode == Mode::Dashboard;
+    layout->setSizeConstraint(QLayout::SetNoConstraint);
     const int margin = dashboard ? 0 : 16;
     layout->setContentsMargins(margin, margin, margin, margin);
     layout->setSpacing(dashboard ? 0 : 8);
     auto *toolbarWidget = new QWidget;
     toolbarWidget->setObjectName("terminalToolbar");
-    auto *toolbar = new QHBoxLayout(toolbarWidget);
+    auto *toolbar = new QGridLayout(toolbarWidget);
     toolbar->setContentsMargins(0, 0, 0, 0);
     toolbar->setSpacing(8);
     auto *title = new QLabel(tr("Terminal"));
     title->setObjectName("terminalHeading");
-    toolbar->addWidget(title);
+    toolbar->addWidget(title, 0, 0);
     if (!dashboard) {
         m_targets = new QComboBox;
         m_targets->setObjectName("terminalTargets");
         m_targets->setAccessibleName(tr("Terminal target"));
         m_targets->setMinimumContentsLength(16);
         m_targets->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-        toolbar->addWidget(m_targets);
+        toolbar->addWidget(m_targets, 0, 1);
         refreshTargets();
         connect(m_targets, &QComboBox::activated, this, [this](int index) {
             selectTarget(m_targets->itemData(index).toString());
@@ -111,7 +121,8 @@ TerminalWidget::TerminalWidget(TerminalHub &hub, const QString &workdir, QWidget
     m_tabs->setUsesScrollButtons(true);
     m_tabs->setElideMode(Qt::ElideMiddle);
     m_tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    toolbar->addWidget(m_tabs, 1);
+    toolbar->addWidget(m_tabs, 0, 2);
+    toolbar->setColumnStretch(2, 1);
     // Keep the shared session-selection route for existing embedded consumers.
     m_sessions = new QComboBox(this);
     m_sessions->setObjectName("terminalSessions");
@@ -124,7 +135,8 @@ TerminalWidget::TerminalWidget(TerminalHub &hub, const QString &workdir, QWidget
     auto *create = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Add), tr("New terminal"));
     create->setObjectName("terminalNew");
     create->setToolTip(tr("Open a new terminal (Ctrl+Shift+T)"));
-    toolbar->addWidget(create);
+    create->setAccessibleName(create->text());
+    toolbar->addWidget(create, 0, 3);
     auto *shellChoices = new QToolButton;
     shellChoices->setObjectName("terminalShellChoices");
     shellChoices->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::ChevronDown));
@@ -132,7 +144,7 @@ TerminalWidget::TerminalWidget(TerminalHub &hub, const QString &workdir, QWidget
     shellChoices->setAccessibleName(tr("Choose terminal shell"));
     shellChoices->setPopupMode(QToolButton::InstantPopup);
     shellChoices->setMenu(m_shellMenu);
-    toolbar->addWidget(shellChoices);
+    toolbar->addWidget(shellChoices, 0, 4);
     auto *refreshShellsButton = new QPushButton(this);
     refreshShellsButton->setObjectName("terminalRefreshShells");
     refreshShellsButton->hide();
@@ -146,7 +158,7 @@ TerminalWidget::TerminalWidget(TerminalHub &hub, const QString &workdir, QWidget
     settingsButton->setAccessibleName(tr("Terminal settings"));
     settingsButton->setToolTip(tr("Terminal settings"));
     settingsButton->setFixedSize(32, 32);
-    toolbar->addWidget(settingsButton);
+    toolbar->addWidget(settingsButton, 0, 5);
     connect(settingsButton, &QPushButton::clicked, this, &TerminalWidget::showSettings);
     connect(TerminalPreferences::instance(), &TerminalPreferences::changed, this, &TerminalWidget::applyAppearance);
     layout->addWidget(toolbarWidget);
@@ -238,6 +250,76 @@ TerminalWidget::TerminalWidget(TerminalHub &hub, const QString &workdir, QWidget
     refreshShells();
     refreshSessions();
     applyAppearance();
+}
+
+void TerminalWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateResponsiveToolbar();
+}
+
+void TerminalWidget::updateResponsiveToolbar()
+{
+    if (m_mode != Mode::Managed)
+        return;
+
+    const bool compact = dockpipe::ui::widthClass(width()) == dockpipe::ui::WidthClass::Compact;
+    if (compact == m_compactToolbar)
+        return;
+
+    m_compactToolbar = compact;
+    const int margin = compact ? 12 : 16;
+    layout()->setContentsMargins(margin, margin, margin, margin);
+    auto *toolbar = static_cast<QGridLayout *>(findChild<QWidget *>("terminalToolbar")->layout());
+    auto *heading = findChild<QLabel *>("terminalHeading");
+    auto *create = findChild<QPushButton *>("terminalNew");
+    auto *shell = findChild<QToolButton *>("terminalShellChoices");
+    auto *settings = findChild<QPushButton *>("terminalSettings");
+    for (auto *control : {static_cast<QWidget *>(m_targets), static_cast<QWidget *>(m_tabs),
+             static_cast<QWidget *>(create), static_cast<QWidget *>(shell), static_cast<QWidget *>(settings)})
+        toolbar->removeWidget(control);
+
+    heading->setVisible(!compact);
+    const int target = dockpipe::ui::touchTarget;
+    const QString touchStyle = QStringLiteral("min-height: %1px; padding-top: 0; padding-bottom: 0;").arg(target);
+    m_targets->setStyleSheet(compact ? touchStyle : QString());
+    m_targets->setMinimumContentsLength(compact ? 4 : 16);
+    create->setText(compact ? QString() : tr("New terminal"));
+    create->setStyleSheet(compact ? touchStyle : QString());
+    create->setMinimumWidth(compact ? target : 0);
+    shell->setMinimumSize(compact ? QSize(target, target) : QSize(0, 0));
+    settings->setFixedSize(compact ? target : 32, compact ? target : 32);
+    toolbar->setColumnStretch(1, compact ? 1 : 0);
+    toolbar->setColumnStretch(2, compact ? 0 : 1);
+    if (compact) {
+        toolbar->addWidget(m_targets, 0, 1);
+        toolbar->addWidget(create, 0, 2);
+        toolbar->addWidget(shell, 0, 3);
+        toolbar->addWidget(settings, 0, 4);
+        toolbar->addWidget(m_tabs, 1, 1, 1, 4);
+    } else {
+        toolbar->addWidget(m_targets, 0, 1);
+        toolbar->addWidget(m_tabs, 0, 2);
+        toolbar->addWidget(create, 0, 3);
+        toolbar->addWidget(shell, 0, 4);
+        toolbar->addWidget(settings, 0, 5);
+    }
+
+    for (int index = 0; index < m_tabs->count(); ++index) {
+        auto *slot = m_tabs->tabButton(index, QTabBar::RightSide);
+        m_tabs->setTabButton(index, QTabBar::RightSide, nullptr);
+        sizeTabCloseButton(slot);
+        m_tabs->setTabButton(index, QTabBar::RightSide, slot);
+    }
+}
+
+void TerminalWidget::sizeTabCloseButton(QWidget *slot)
+{
+    const int size = m_compactToolbar ? dockpipe::ui::touchTarget : 20;
+    const int inset = m_compactToolbar ? 0 : 8;
+    slot->layout()->setContentsMargins(0, 0, inset, 0);
+    slot->findChild<QToolButton *>("terminalTabClose")->setFixedSize(size, size);
+    slot->setFixedSize(size + inset, m_compactToolbar ? size : 24);
 }
 
 TerminalWidget::~TerminalWidget()
@@ -400,7 +482,7 @@ void TerminalWidget::setWorkspaceTarget(const QJsonObject &catalog, const QStrin
     if (terminalRoot.isEmpty()) {
         for (const auto &entry : catalog.value("roots").toArray()) {
             const auto permission = entry.toObject();
-            if (permission.value("id").toString() == "home" && permission.value("terminal").toBool()) {
+            if (permission.value("id").toString() == "home" && allowsRemoteTerminal(permission)) {
                 terminalRoot = QStringLiteral("home");
                 break;
             }
@@ -424,11 +506,13 @@ void TerminalWidget::setWorkspaceTarget(const QJsonObject &catalog, const QStrin
         updateNewTargetTerminal();
 }
 
-void TerminalWidget::setMachineTargets(const QStringList &paired, const QJsonArray &catalog, bool unlocked)
+void TerminalWidget::setMachineTargets(const QStringList &paired, const QJsonArray &catalog, bool unlocked,
+    const QJsonArray &groups)
 {
     m_pairedMachines = paired;
     m_machineTargetsCatalog = catalog;
     m_machineTargetsUnlocked = unlocked;
+    m_connectionGroups = groups;
     refreshTargets();
     if (m_hostTargets.contains(m_target))
         updateMachineCatalog(m_hostTargets.value(m_target).first);
@@ -451,7 +535,11 @@ void TerminalWidget::setRemoteContainers(const QJsonObject &catalog, const QMap<
         return;
 
     m_remoteContainerCatalog = catalog;
-    m_remoteContainers = containers;
+    m_remoteContainers.clear();
+    for (auto entry = containers.cbegin(); entry != containers.cend(); ++entry) {
+        if (RemoteFeatureClient::canOpenContainerTerminal(catalog, entry.key()))
+            m_remoteContainers.insert(entry.key(), entry.value());
+    }
     if (m_target.startsWith("remote:"))
         updateMachineCatalog(catalog);
     refreshTargets();
@@ -507,7 +595,7 @@ void TerminalWidget::refreshTargets()
             for (const auto &entry : machine.value().value("roots").toArray()) {
                 const auto root = entry.toObject();
                 const auto id = root.value("id").toString();
-                if (!root.value("terminal").toBool() || id.isEmpty())
+                if (!allowsRemoteTerminal(root) || id.isEmpty())
                     continue;
                 if (id == "home")
                     roots.prepend(root);
@@ -530,7 +618,36 @@ void TerminalWidget::refreshTargets()
             const auto label = roots.size() == 1 || id == "home" ? machine.key()
                 : tr("%1 · %2").arg(machine.key(), root.value("name").toString());
             m_hostTargets.insert(key, {machine.value(), id});
-            m_targets->addItem(label, key);
+            m_targets->addItem(root.value("restricted_terminal").toBool()
+                ? tr("%1 · Restricted terminal").arg(label) : label, key);
+        }
+    }
+    if (m_machineTargetsUnlocked) {
+        for (const auto &entry : m_connectionGroups) {
+            const auto group = entry.toObject();
+            const auto name = group.value("name").toString();
+            const auto online = group.value("online").toArray();
+            for (const auto &value : online) {
+                const auto member = value.toObject();
+                const auto machine = machines.value(member.value("node").toString());
+                if (machine.value("target").toObject() != member || machine.value("terminal_epoch").toString().isEmpty())
+                    continue;
+
+                for (const auto &entry : machine.value("roots").toArray()) {
+                    const auto root = entry.toObject();
+                    const auto id = root.value("id").toString();
+                    if (id.isEmpty() || !allowsRemoteTerminal(root))
+                        continue;
+
+                    const auto key = QStringLiteral("group:%1:%2:%3:%4").arg(name,
+                        member.value("fingerprint").toString(), member.value("generation").toString(), id);
+                    const auto title = online.size() == 1 ? name : tr("%1 · %2").arg(name, member.value("node").toString());
+                    const auto label = id == "home" ? title : tr("%1 · %2").arg(title, root.value("name").toString());
+                    m_hostTargets.insert(key, {machine, id});
+                    m_targets->addItem(root.value("restricted_terminal").toBool()
+                        ? tr("%1 · Restricted terminal").arg(label) : label, key);
+                }
+            }
         }
     }
     for (auto it = m_environmentContainers.cbegin(); it != m_environmentContainers.cend(); ++it)
@@ -572,12 +689,12 @@ bool TerminalWidget::explicitTargetAvailable() const
 {
     if (m_target.isEmpty())
         return true;
-    if (m_target.startsWith("host:"))
+    if (m_target.startsWith("host:") || m_target.startsWith("group:"))
         return m_hostTargets.contains(m_target);
     if (m_target.startsWith("local:"))
         return m_environmentContainers.contains(m_containerId);
     return m_target == remoteContainerTarget(m_remoteContainerCatalog, m_containerId)
-        && m_remoteContainers.contains(m_containerId) && m_remoteContainerCatalog.value("docker_exec").toBool()
+        && m_remoteContainers.contains(m_containerId) && RemoteFeatureClient::canOpenContainerTerminal(m_remoteContainerCatalog, m_containerId)
         && !m_remoteContainerCatalog.value("terminal_epoch").toString().isEmpty();
 }
 
@@ -604,10 +721,10 @@ bool TerminalWidget::setTerminalContext(const QJsonObject &catalog, const QStrin
     selectSession({});
     bool allowed = catalog.isEmpty();
     if (!catalog.isEmpty() && !container.isEmpty())
-        allowed = catalog.value("docker_exec").toBool() && catalog.value("docker_read").toBool();
+        allowed = RemoteFeatureClient::canOpenContainerTerminal(catalog, m_containerId);
     for (const auto &value : catalog.value("roots").toArray()) {
         const auto permission = value.toObject();
-        if (container.isEmpty() && permission.value("id").toString() == root && permission.value("terminal").toBool())
+        if (container.isEmpty() && permission.value("id").toString() == root && allowsRemoteTerminal(permission))
             allowed = true;
     }
     auto *newTerminal = findChild<QPushButton *>("terminalNew");
@@ -640,10 +757,10 @@ void TerminalWidget::updateMachineCatalog(const QJsonObject &catalog)
     // Only new explicit launches use a refreshed broker epoch. Existing session
     // IDs keep their original backend/reference and are never resumed or replayed.
     m_machineCatalog = catalog;
-    bool allowed = !m_containerId.isEmpty() && catalog.value("docker_exec").toBool() && catalog.value("docker_read").toBool();
+    bool allowed = !m_containerId.isEmpty() && RemoteFeatureClient::canOpenContainerTerminal(catalog, m_containerId);
     for (const auto &value : catalog.value("roots").toArray()) {
         const auto root = value.toObject();
-        if (m_containerId.isEmpty() && root.value("id").toString() == m_machineRoot && root.value("terminal").toBool())
+        if (m_containerId.isEmpty() && root.value("id").toString() == m_machineRoot && allowsRemoteTerminal(root))
             allowed = true;
     }
     if (auto *create = findChild<QPushButton *>("terminalNew"))
@@ -691,15 +808,16 @@ void TerminalWidget::refreshSessions()
         m_tabs->setTabToolTip(index, title);
         auto *closeSlot = new QWidget(m_tabs);
         auto *closeLayout = new QHBoxLayout(closeSlot);
-        closeLayout->setContentsMargins(0, 0, 8, 0);
         closeLayout->setSpacing(0);
         auto *close = new QToolButton(closeSlot);
         close->setObjectName("terminalTabClose");
-        close->setFixedSize(20, 20);
+        close->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Close));
+        close->setIconSize(QSize(16, 16));
+        close->setStyleSheet(QStringLiteral("image: none;"));
         close->setToolTip(tr("Stop and close %1 for all views").arg(label));
         close->setAccessibleName(close->toolTip());
         closeLayout->addWidget(close);
-        closeSlot->setFixedSize(28, 24);
+        sizeTabCloseButton(closeSlot);
         m_tabs->setTabButton(index, QTabBar::RightSide, closeSlot);
         connect(close, &QToolButton::clicked, this, [this, id] {
             if (m_hubGuard)
@@ -880,6 +998,7 @@ void TerminalWidget::flushOutput()
 void TerminalWidget::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    updateResponsiveToolbar();
     if (m_mode == Mode::Dashboard && !m_dashboardStarted)
         startDashboardSession();
     else if (m_mode == Mode::Managed)

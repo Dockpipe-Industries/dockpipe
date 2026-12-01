@@ -1,6 +1,7 @@
 #include "GitConflictWidget.h"
 #include "ProjectFilesWidget.h"
 #include "RemoteGitContext.h"
+#include "ResponsivePanes.h"
 #include "WorkspaceFilesController.h"
 
 #include <QDir>
@@ -12,8 +13,12 @@
 #include <QPushButton>
 #include <QPointer>
 #include <QScrollArea>
-#include <QSplitter>
+#include <QTextDocument>
 #include <QVBoxLayout>
+
+namespace {
+constexpr int editorPane = 1;
+}
 
 GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
 {
@@ -33,10 +38,10 @@ GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
     guide->setWordWrap(true);
     layout->addWidget(guide);
 
-    auto *splitter = new QSplitter;
-    splitter->setObjectName("gitConflictWorkspace");
-    splitter->setChildrenCollapsible(false);
-    splitter->setHandleWidth(12);
+    m_workspace = new dockpipe::ui::ResponsivePanes;
+    m_workspace->splitter()->setObjectName("gitConflictWorkspace");
+    m_workspace->tabBar()->setObjectName("gitConflictPaneTabs");
+    m_workspace->tabBar()->setAccessibleName(tr("Conflict panes"));
     auto *sidebar = new QWidget;
     sidebar->setProperty("gitCard", true);
     sidebar->setAttribute(Qt::WA_StyledBackground);
@@ -48,6 +53,9 @@ GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
     sidebarLayout->addWidget(filesHeading);
     m_conflicts = new QListWidget;
     m_conflicts->setObjectName("gitConflictFiles");
+    m_conflicts->setAccessibleName(tr("Unresolved files"));
+    m_conflicts->setTextElideMode(Qt::ElideMiddle);
+    m_conflicts->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     sidebarLayout->addWidget(m_conflicts, 1);
     m_open = new QPushButton(tr("Open selected file"));
     m_open->setObjectName("gitConflictOpen");
@@ -79,44 +87,47 @@ GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
     sidebarScroll->setWidgetResizable(true);
     sidebarScroll->setFrameShape(QFrame::NoFrame);
     sidebarScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    sidebarScroll->setMinimumWidth(270);
     sidebarScroll->setWidget(sidebar);
-    splitter->addWidget(sidebarScroll);
+    m_workspace->addPane(sidebarScroll, tr("Files"));
     m_editor = new ProjectFilesWidget;
     m_editor->setObjectName("gitConflictEditor");
     // This editor shares its width with the conflict list. Its preferred file
     // explorer width must not impose a minimum on every launcher page.
     m_editor->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    splitter->addWidget(m_editor);
-    splitter->setStretchFactor(1, 1);
-    splitter->setSizes({280, 800});
-    layout->addWidget(splitter, 1);
+    m_workspace->addPane(m_editor, tr("Editor"));
+    m_workspace->splitter()->setStretchFactor(editorPane, 1);
+    m_workspace->setExpandedSizes({280, 800});
+    layout->addWidget(m_workspace, 1);
 
     auto *operationBar = new QWidget;
     operationBar->setObjectName("gitConflictOperationBar");
-    auto *operationActions = new QHBoxLayout(operationBar);
-    operationActions->setContentsMargins(0, 0, 0, 0);
+    m_operationActions = new QHBoxLayout(operationBar);
+    m_operationActions->setContentsMargins(0, 0, 0, 0);
     m_status = new QLabel;
     m_status->setObjectName("gitConflictStatus");
     m_status->setTextFormat(Qt::PlainText);
     m_status->setWordWrap(true);
-    operationActions->addWidget(m_status, 1);
+    m_operationActions->addWidget(m_status, 1);
+    m_operationButtons = new QHBoxLayout;
+    m_operationActions->addLayout(m_operationButtons);
     m_continue = new QPushButton(tr("Continue"));
     m_continue->setObjectName("gitConflictContinue");
-    operationActions->addWidget(m_continue);
+    m_operationButtons->addWidget(m_continue);
     connect(m_continue, &QPushButton::clicked, this, [this] {
         requestOperation(QStringLiteral("operation-continue"));
     });
     m_skip = new QPushButton(tr("Skip current commit"));
     m_skip->setObjectName("gitConflictSkip");
-    operationActions->addWidget(m_skip);
+    auto *skipOrAbort = new QHBoxLayout;
+    m_operationButtons->addLayout(skipOrAbort);
+    skipOrAbort->addWidget(m_skip);
     connect(m_skip, &QPushButton::clicked, this, [this] {
         requestOperation(QStringLiteral("operation-skip"), tr("Skip commit"),
             tr("Discard the current commit's conflict resolution and skip this commit?"));
     });
     m_abort = new QPushButton(tr("Abort operation"));
     m_abort->setObjectName("gitConflictAbort");
-    operationActions->addWidget(m_abort);
+    skipOrAbort->addWidget(m_abort);
     connect(m_abort, &QPushButton::clicked, this, [this] {
         requestOperation(QStringLiteral("operation-abort"), tr("Abort operation"),
             tr("Abort the active Git operation and restore its starting state? Saved conflict-resolution edits may be discarded."));
@@ -141,8 +152,36 @@ GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
     emptyLayout->addStretch();
     layout->addWidget(empty, 1);
     connect(m_conflicts, &QListWidget::currentItemChanged, this, [this] { updateControls(); });
+    connect(m_workspace->tabBar(), &QTabBar::currentChanged, this, [this] { updateControls(); });
     connect(m_editor, &ProjectFilesWidget::dirtyChanged, this, [this] { updateControls(); });
     connect(m_editor, &ProjectFilesWidget::fileSaved, this, [this] { emit refreshRequested(); });
+    updateControls();
+}
+
+void GitConflictWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const auto widthClass = dockpipe::ui::widthClass(event->size().width());
+    if (event->oldSize().isValid() && widthClass == dockpipe::ui::widthClass(event->oldSize().width()))
+        return;
+
+    m_workspace->splitter()->widget(0)->setMinimumWidth(widthClass == dockpipe::ui::WidthClass::Expanded ? 270 : 0);
+    const bool compact = widthClass == dockpipe::ui::WidthClass::Compact;
+    const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    m_operationActions->setDirection(direction);
+    m_operationActions->setStretch(0, compact ? 0 : 1);
+    m_operationButtons->setDirection(direction);
+    m_skip->setText(compact ? tr("Skip commit") : tr("Skip current commit"));
+
+    const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+    for (auto *button : {m_open, m_continue, m_skip, m_abort})
+        button->setMinimumSize(minimum, minimum);
+    for (auto *button : m_resolutionActions->findChildren<QPushButton *>())
+        button->setMinimumSize(minimum, minimum);
+
+    m_conflicts->setStyleSheet(compact
+        ? QStringLiteral("QListWidget::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
+        : QString());
     updateControls();
 }
 
@@ -189,6 +228,7 @@ void GitConflictWidget::setSnapshot(const QString &workdir, const QJsonObject &s
         const QString path = value.toString();
         auto *item = new QListWidgetItem(path, m_conflicts);
         item->setData(Qt::UserRole, path);
+        item->setToolTip(Qt::convertFromPlainText(path));
         if (path == selected)
             m_conflicts->setCurrentItem(item);
     }
@@ -268,10 +308,12 @@ void GitConflictWidget::openSelected()
     m_editor->openFileAsync(QDir(m_workdir).filePath(path), [guard, path](bool opened) {
         if (!guard)
             return;
-        if (!opened)
+        if (!opened) {
             guard->m_status->setText(tr("Could not open %1. Check the editor message; binary or missing files can be resolved by choosing a version or deleting.").arg(path));
-        else
+        } else {
+            guard->m_workspace->showPane(editorPane);
             guard->m_status->setText(tr("Edit and save %1, then stage its resolution.").arg(path));
+        }
     });
 }
 
@@ -311,9 +353,10 @@ void GitConflictWidget::updateControls()
 {
     const bool active = !m_operation.value("kind").toString().isEmpty();
     const bool showWorkspace = active || m_editor->hasUnsavedChanges();
+    const bool compactEditor = width() < dockpipe::ui::compactWidth && m_workspace->tabBar()->currentIndex() == editorPane;
     m_heading->setVisible(showWorkspace);
-    findChild<QLabel *>("gitConflictSteps")->setVisible(showWorkspace);
-    findChild<QSplitter *>("gitConflictWorkspace")->setVisible(showWorkspace);
+    findChild<QLabel *>("gitConflictSteps")->setVisible(showWorkspace && !compactEditor);
+    m_workspace->setVisible(showWorkspace);
     findChild<QWidget *>("gitConflictOperationBar")->setVisible(showWorkspace);
     findChild<QWidget *>("gitConflictEmpty")->setVisible(!showWorkspace);
     const bool selected = m_conflicts->currentItem() != nullptr;

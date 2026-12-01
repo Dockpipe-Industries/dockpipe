@@ -9,8 +9,10 @@ import (
 	"io"
 	"math"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"dockpipe/src/lib/infrastructure/nativekey"
@@ -46,24 +48,30 @@ func (t *terminalHardwareInteraction) Choose(ctx context.Context, options hardwa
 	defer term.Restore(int(t.file.Fd()), state)
 	input := term.NewTerminal(&contextTerminalIO{ctx: ctx, file: t.file}, "")
 	fmt.Fprintf(input, "%s\n%s\n", safeTerminalHardwareText(options.Title), safeTerminalHardwareText(options.Details))
-	for index, device := range devices {
-		fmt.Fprintf(input, "%d. %s\n", index+1, safeTerminalHardwareText(device.Name))
-	}
-	input.SetPrompt("Choose key number (or Ctrl+C to cancel): ")
-	selection, err := input.ReadLine()
-	if err != nil {
-		return 0, nil, err
-	}
-	index, err := strconv.Atoi(strings.TrimSpace(selection))
-	if err != nil || index < 1 || index > len(devices) {
-		return 0, nil, errors.New("invalid hardware-key selection; no key operation attempted")
+	index := 0
+	if len(devices) == 1 {
+		fmt.Fprintf(input, "Key: %s\n", safeTerminalHardwareText(devices[0].Name))
+	} else {
+		for position, device := range devices {
+			fmt.Fprintf(input, "%d. %s\n", position+1, safeTerminalHardwareText(device.Name))
+		}
+		input.SetPrompt("Choose key number (or Ctrl+C to cancel): ")
+		selection, err := input.ReadLine()
+		if err != nil {
+			return 0, nil, err
+		}
+		number, err := strconv.Atoi(strings.TrimSpace(selection))
+		if err != nil || number < 1 || number > len(devices) {
+			return 0, nil, errors.New("invalid hardware-key selection; no key operation attempted")
+		}
+		index = number - 1
 	}
 	// ReadPassword suppresses echo and does not add the PIN to input history.
 	pin, err := input.ReadPassword("Existing FIDO2 security-key PIN (hidden; unchanged): ")
 	if err != nil {
 		return 0, nil, err
 	}
-	return index - 1, []byte(pin), nil
+	return index, []byte(pin), nil
 }
 
 func (t *terminalHardwareInteraction) Touch() error {
@@ -85,22 +93,54 @@ func (c *contextTerminalIO) Read(buffer []byte) (int, error) {
 		if err := c.ctx.Err(); err != nil {
 			return 0, err
 		}
-		poll := []unix.PollFd{{Fd: int32(descriptor), Events: unix.POLLIN}}
-		n, err := unix.Poll(poll, 100)
+		ready, err := waitForTerminalInput(int(descriptor))
 		if errors.Is(err, unix.EINTR) {
 			continue
 		}
 		if err != nil {
 			return 0, err
 		}
-		if n == 0 {
+		if !ready {
 			continue
 		}
-		if poll[0].Revents&unix.POLLIN == 0 {
+
+		n, err := unix.Read(int(descriptor), buffer)
+		if n == 0 && err == nil && len(buffer) != 0 {
 			return 0, io.EOF
 		}
-		return unix.Read(int(descriptor), buffer)
+		return n, err
 	}
+}
+
+func waitForTerminalInput(descriptor int) (bool, error) {
+	const interval = 100 * time.Millisecond
+
+	if descriptor < 0 || descriptor > math.MaxInt32 {
+		return false, errors.New("terminal file descriptor exceeds the native range")
+	}
+
+	if runtime.GOOS == "darwin" {
+		// Darwin poll reports POLLNVAL for an open /dev/tty descriptor.
+		if descriptor >= unix.FD_SETSIZE {
+			return false, errors.New("terminal file descriptor exceeds the native select range")
+		}
+
+		var readable unix.FdSet
+		readable.Set(descriptor)
+		timeout := unix.NsecToTimeval(interval.Nanoseconds())
+		n, err := unix.Select(descriptor+1, &readable, nil, nil, &timeout)
+		return n > 0, err
+	}
+
+	poll := []unix.PollFd{{Fd: int32(descriptor), Events: unix.POLLIN}}
+	n, err := unix.Poll(poll, int(interval.Milliseconds()))
+	if err != nil || n == 0 {
+		return false, err
+	}
+	if poll[0].Revents&unix.POLLIN == 0 {
+		return false, io.EOF
+	}
+	return true, nil
 }
 
 func (c *contextTerminalIO) Write(buffer []byte) (int, error) {

@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"dockpipe/src/lib/application/internal/remotecmd"
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/process"
 	"dockpipe/src/lib/model/managedenvironment"
@@ -127,6 +128,17 @@ func readEnvironmentRuntime(instanceID string) (environmentRuntimeRecord, error)
 func writeEnvironmentStatus(path string, definition managedenvironment.Definition) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	if definition.Kind == managedenvironment.AccessPolicy {
+		return remotecmd.EnvironmentAccessPolicy(ctx, definition.BrokerAccessPolicy(), "", true)
+	}
+	if definition.Kind == managedenvironment.BlueGreen {
+		status, err := remotecmd.ConnectionGroupStatus(ctx, definition.ConnectionGroup())
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(status)
+	}
 
 	status := observeEnvironmentRuntime(ctx, definition.Kind, observedEnvironmentInstanceID(path))
 	if ctx.Err() != nil {

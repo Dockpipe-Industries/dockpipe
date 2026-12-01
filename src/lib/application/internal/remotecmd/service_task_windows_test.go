@@ -10,14 +10,15 @@ import (
 	"testing"
 )
 
-func TestWindowsWorkerTaskRoundTripsQuotedArgumentsAndOwner(t *testing.T) {
+func TestWindowsServiceTaskRoundTripsQuotedArgumentsAndOwner(t *testing.T) {
 	const owner = "S-1-5-21-1-2-3-1001"
 	arguments := []string{
 		`C:\Program Files\Dockpipe & Tools\dockpipe-worker.exe`,
 		"--cli", `C:\Program Files\Dockpipe & Tools\dockpipe.exe`,
 		"--state", `C:\Private State\Bjørn\`,
+		"--role", "broker",
 	}
-	definition, err := buildWindowsWorkerTask(owner, "com.dockpipe.remote.worker.test", arguments, strings.Repeat("a", 64))
+	definition, err := buildWindowsServiceTask(owner, "com.dockpipe.remote.broker.test", arguments, strings.Repeat("a", 64))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +39,12 @@ func TestWindowsWorkerTaskRoundTripsQuotedArgumentsAndOwner(t *testing.T) {
 	if got := task["/Task/Principals/Principal/LogonType"]; got != "InteractiveToken" {
 		t.Fatalf("logon type = %q, want InteractiveToken", got)
 	}
+	if !strings.Contains(definition, "<RunLevel>LeastPrivilege</RunLevel>") {
+		t.Fatal("the authored task must explicitly request least privilege")
+	}
+	if _, present := task["/Task/Principals/Principal/RunLevel"]; present {
+		t.Fatal("semantic readback must accept Task Scheduler omitting the default least privilege setting")
+	}
 	if got := task["/Task/Settings/ExecutionTimeLimit"]; got != "0s" {
 		t.Fatalf("execution time limit = %q, want 0s", got)
 	}
@@ -56,9 +63,9 @@ func TestWindowsWorkerTaskRoundTripsQuotedArgumentsAndOwner(t *testing.T) {
 	}
 }
 
-func TestWindowsWorkerTaskSemanticReadback(t *testing.T) {
+func TestWindowsServiceTaskSemanticReadback(t *testing.T) {
 	const owner = "S-1-5-21-1-2-3-1001"
-	definition, err := buildWindowsWorkerTask(owner, "com.dockpipe.remote.worker.test",
+	definition, err := buildWindowsServiceTask(owner, "com.dockpipe.remote.worker.test",
 		[]string{`C:\Dockpipe\dockpipe.exe`, "remote", "worker", "--state", `C:\Private State`},
 		strings.Repeat("b", 64))
 	if err != nil {
@@ -106,10 +113,10 @@ func TestWindowsWorkerTaskSemanticReadback(t *testing.T) {
 	}
 }
 
-func TestWindowsWorkerTaskMatchesNativeLogonTriggerAccount(t *testing.T) {
+func TestWindowsServiceTaskMatchesNativeLogonTriggerAccount(t *testing.T) {
 	const owner = "S-1-5-21-1-2-3-1001"
 	const qualifiedAccount = `TESTPC\ScheduleOwner`
-	definition, err := buildWindowsWorkerTask(owner, "com.dockpipe.remote.worker.test",
+	definition, err := buildWindowsServiceTask(owner, "com.dockpipe.remote.worker.test",
 		[]string{`C:\Dockpipe\dockpipe.exe`, "remote", "worker", "--state", `C:\Private State`},
 		strings.Repeat("b", 64))
 	if err != nil {
@@ -155,9 +162,9 @@ func TestWindowsWorkerTaskMatchesNativeLogonTriggerAccount(t *testing.T) {
 	}
 }
 
-func TestWindowsWorkerTaskRejectsSchedulerSubstitutions(t *testing.T) {
+func TestWindowsServiceTaskRejectsSchedulerSubstitutions(t *testing.T) {
 	for _, path := range []string{`C:\%TEMP%\state`, `C:\$(Arg0)\state`, "C:\\some\nstate"} {
-		_, err := buildWindowsWorkerTask("S-1-5-21-1-2-3-1001", "test-worker",
+		_, err := buildWindowsServiceTask("S-1-5-21-1-2-3-1001", "test-worker",
 			[]string{`C:\Dockpipe\dockpipe.exe`, "remote", "worker", "--state", path}, strings.Repeat("a", 64))
 		if err == nil {
 			t.Fatalf("scheduler interpolation was accepted in %q", path)

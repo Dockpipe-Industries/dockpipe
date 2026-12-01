@@ -4,8 +4,11 @@
 #include "RemoteCommand.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QTimer>
+
+class HardwareKeyDialog;
 
 // MainWindow owns the monitor. Background checks never request authentication;
 // only an explicit unlock starts the CLI's native operating-system ceremony.
@@ -21,6 +24,8 @@ public:
     State state() const;
     QString detail() const;
     bool busy() const;
+    bool scopedClient() const { return m_scopedClient; }
+    QString networkAccount() const { return m_networkAccount; }
 
 public slots:
     void refresh();
@@ -39,11 +44,14 @@ private:
 
     State m_state = State::Checking;
     QString m_detail;
+    QString m_networkAccount;
     QString m_unlockError;
     QByteArray m_diagnostics;
     bool m_busy = false;
+    bool m_scopedClient = false;
     bool m_unlocking = false;
     QTimer m_pollTimer;
+    QPointer<HardwareKeyDialog> m_hardwareKeyDialog;
     // Destroy the command before other members: its destructor clears callbacks
     // and performs bounded child-process cleanup without touching monitor state.
     RemoteCommand m_command;

@@ -585,3 +585,21 @@ func TestWorkspaceGitHistoryPreservesMergeTopology(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkspaceGitHistoryListsFromSnapshotHeadAfterBranchMoves(t *testing.T) {
+	root := initGitSessionTestRepo(t)
+	previous := gitWorkspaceCommit(t, root, "original.txt", "original\n", "Original commit")
+	snapshot := gitWorkspaceStatus(t, root)
+	if snapshot.Head != previous {
+		t.Fatal("fixture did not capture the original branch head")
+	}
+	gitWorkspaceCommit(t, root, "later.txt", "later\n", "Later branch update")
+
+	page, err := readWorkspaceGitHistory(workspaceGitTestContext(t), snapshot, WorkspaceGitRequest{Action: "history", Limit: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.Head != previous || page.History == nil || len(page.History.Commits) != 1 || page.History.Commits[0].ID != previous {
+		t.Fatalf("history moved away from the captured head: %+v", page.History)
+	}
+}

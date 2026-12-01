@@ -1,5 +1,6 @@
 #include "FileExplorerView.h"
 #include "CanvasIcons.h"
+#include "ResponsiveWidth.h"
 
 #include <QAbstractItemModel>
 #include <QButtonGroup>
@@ -9,6 +10,7 @@
 #include <QListView>
 #include <QKeyEvent>
 #include <QPainter>
+#include <QScroller>
 #include <QStyledItemDelegate>
 #include <QTextLayout>
 #include <QToolButton>
@@ -30,6 +32,19 @@ protected:
         const auto symbol = isExpanded(index) ? CanvasIcons::Symbol::ChevronDown
                                               : CanvasIcons::Symbol::ChevronRight;
         CanvasIcons::icon(symbol).paint(painter, QRect(rect.right() - 18, rect.center().y() - 7, 14, 14));
+    }
+};
+
+class ExplorerRowDelegate final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        QSize hint = QStyledItemDelegate::sizeHint(option, index);
+        if (option.widget && option.widget->property("compactFileTree").toBool())
+            hint.setHeight(qMax(hint.height(), dockpipe::ui::touchTarget));
+        return hint;
     }
 };
 
@@ -157,6 +172,7 @@ FileExplorerView::FileExplorerView(QWidget *parent) : QWidget(parent)
     m_tree->setSelectionMode(QAbstractItemView::SingleSelection);
     m_tree->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_tree->setMouseTracking(true);
+    m_tree->setItemDelegate(new ExplorerRowDelegate(m_tree));
     m_tree->installEventFilter(this);
     layout->addWidget(m_tree, 1);
 
@@ -179,7 +195,11 @@ FileExplorerView::FileExplorerView(QWidget *parent) : QWidget(parent)
     layout->addWidget(m_icons, 1);
 
     connect(m_tree, &QTreeView::doubleClicked, this, &FileExplorerView::activated);
-    connect(m_tree, &QTreeView::clicked, this, &FileExplorerView::clicked);
+    connect(m_tree, &QTreeView::clicked, this, [this](const QModelIndex &index) {
+        if (m_tree->property("compactFileTree").toBool() && m_tree->model()->hasChildren(index))
+            m_tree->setExpanded(index, !m_tree->isExpanded(index));
+        emit clicked(index);
+    });
     connect(m_icons, &QListView::activated, this, &FileExplorerView::activated);
     connect(m_icons, &QListView::clicked, this, &FileExplorerView::clicked);
     updateVisibility();
@@ -235,6 +255,23 @@ void FileExplorerView::setAvailable(bool available)
 {
     m_available = available;
     updateVisibility();
+}
+
+void FileExplorerView::setCompact(bool compact)
+{
+    const int target = compact ? dockpipe::ui::touchTarget : 32;
+    m_treeMode->setFixedSize(target, target);
+    m_foldersMode->setFixedSize(target, target);
+    m_tree->setProperty("compactFileTree", compact);
+    m_tree->setExpandsOnDoubleClick(!compact);
+    m_tree->doItemsLayout();
+
+    for (auto *view : {static_cast<QAbstractItemView *>(m_tree), static_cast<QAbstractItemView *>(m_icons)}) {
+        if (compact)
+            QScroller::grabGesture(view->viewport(), QScroller::TouchGesture);
+        else
+            QScroller::ungrabGesture(view->viewport());
+    }
 }
 
 QModelIndex FileExplorerView::currentIndex() const

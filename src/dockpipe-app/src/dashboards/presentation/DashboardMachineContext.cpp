@@ -185,7 +185,7 @@ void DashboardWidgetFactory::updateMachineMenus()
         for (auto *menu : widget->findChildren<WorkspaceMachineMenu *>()) {
             menu->setCatalog(m_machineCatalog);
             menu->setAccessUnlocked(true);
-            menu->setCurrent(machineTarget(), m_sharedRoot);
+            menu->setCurrent(machineTarget(), m_sharedRoot, m_selectedGroup);
             menu->setWidgetMode(true, m_followMain);
         }
     }
@@ -194,10 +194,16 @@ void DashboardWidgetFactory::updateMachineMenus()
 QJsonObject DashboardWidgetFactory::widgetMachineContext(QWidget *widget) const
 {
     if (auto *browser = widget->findChild<RemoteBrowserWidget *>()) {
-        const auto target = browser->machineTarget();
+        const auto machine = browser->machineContext();
+        const auto target = machine.value("target").toObject();
         QJsonObject context{{"mode", target.isEmpty() ? "local" : "remote"}};
-        if (!target.isEmpty())
+        if (!target.isEmpty()) {
             context.insert("target", target);
+            if (!machine.value("root").toString().isEmpty())
+                context.insert("rootId", machine.value("root"));
+            if (!machine.value("group").toString().isEmpty())
+                context.insert("group", machine.value("group"));
+        }
         return context;
     }
     if (auto *factory = owningFactory(widget)) {
@@ -205,6 +211,8 @@ QJsonObject DashboardWidgetFactory::widgetMachineContext(QWidget *widget) const
         if (!factory->m_sharedMachine.isEmpty()) {
             context.insert("target", factory->machineTarget());
             context.insert("rootId", factory->m_sharedRoot);
+            if (!factory->m_selectedGroup.isEmpty())
+                context.insert("group", factory->m_selectedGroup);
         }
         return context;
     }
@@ -217,7 +225,12 @@ bool DashboardWidgetFactory::setWidgetMachineContext(QWidget *widget, const QJso
         const auto mode = context.value("mode").toString("local");
         if (mode != "local" && mode != "remote")
             return false;
-        browser->setMachineContext(mode == "remote" ? context.value("target").toObject() : QJsonObject{});
+        if (mode == "remote") {
+            browser->selectMachineContext(context.value("target").toObject(),
+                context.value("rootId").toString(), context.value("group").toString());
+        } else {
+            browser->setMachineContext({});
+        }
         emit widgetMachineContextChanged(widget);
         return true;
     }
@@ -254,6 +267,7 @@ bool DashboardWidgetFactory::setWidgetMachineContext(QWidget *widget, const QJso
     if (!factory->setSharedMachineContext(selected, root, error))
         return false;
     factory->m_followMain = mode == "follow";
+    factory->m_selectedGroup = mode == "remote" ? context.value("group").toString() : QString();
     if (factory->m_upstream) {
         auto *upstream = factory->m_upstream.data();
         if (!upstream->hasVisibleKind({"git"}))

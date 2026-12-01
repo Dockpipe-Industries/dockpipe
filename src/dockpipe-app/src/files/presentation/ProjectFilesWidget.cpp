@@ -5,6 +5,7 @@
 #include "MarkdownPreview.h"
 #include "FileExplorerView.h"
 #include "FileEditorWorkspace.h"
+#include "ResponsiveWidth.h"
 #include "WorkspaceFileModel.h"
 #include "WorkspaceFilesController.h"
 #include <QHideEvent>
@@ -21,10 +22,12 @@
 #include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QPushButton>
+#include <QResizeEvent>
 #include <QSortFilterProxyModel>
 #include <QCryptographicHash>
 #include <QSignalBlocker>
@@ -42,6 +45,12 @@
 
 namespace {
 constexpr qint64 maxFileBytes = 1024 * 1024; // Same editable-document bound as workflow YAML.
+
+QString touchButtonStyle()
+{
+    return QStringLiteral("min-height: %1px; padding-top: 0; padding-bottom: 0;")
+        .arg(dockpipe::ui::touchTarget);
+}
 }
 
 ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
@@ -49,7 +58,9 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     auto *files = new WorkspaceFilesController(this);
     setObjectName("projectFiles");
     setAttribute(Qt::WA_StyledBackground);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto *layout = new QVBoxLayout(this);
+    layout->setSizeConstraint(QLayout::SetNoConstraint);
     layout->setContentsMargins(20, 16, 20, 12);
     layout->setSpacing(12);
     auto *header = new QWidget;
@@ -69,6 +80,15 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     pageTitles->addWidget(rootLabel);
     pageHeader->addLayout(pageTitles, 1);
     layout->addWidget(header);
+    files->paneButton = new QPushButton(tr("Editor"), header);
+    files->paneButton->setObjectName("filesPaneButton");
+    files->paneButton->setMinimumWidth(dockpipe::ui::touchTarget);
+    files->paneButton->setStyleSheet(touchButtonStyle());
+    files->paneButton->hide();
+    pageHeader->addWidget(files->paneButton);
+    connect(files->paneButton, &QPushButton::clicked, this, [this, files]() {
+        selectEditorPane(!files->editorSelected);
+    });
     auto *splitter = new QSplitter;
     m_splitter = splitter;
     splitter->setChildrenCollapsible(false);
@@ -96,7 +116,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
         if (!relative.isEmpty())
             createFile(relative);
     };
-    auto addTool = [this](QHBoxLayout *row, const QString &label, CanvasIcons::Symbol symbol, const auto &action) {
+    auto addTool = [this, files](QHBoxLayout *row, const QString &label, CanvasIcons::Symbol symbol, const auto &action) {
         auto *button = new QToolButton;
         button->setIcon(CanvasIcons::icon(symbol));
         button->setToolTip(label);
@@ -104,6 +124,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
         button->setObjectName("editorIconButton");
         button->setFixedSize(32, 32);
         row->addWidget(button);
+        files->tools.append(button);
         connect(button, &QToolButton::clicked, this, action);
         return button;
     };
@@ -168,6 +189,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     m_explorerUp->setToolTip(tr("Up one folder"));
     m_explorerUp->setAccessibleName(tr("Up one folder"));
     m_explorerUp->setFixedSize(32, 32);
+    files->tools.append(m_explorerUp);
     auto *rootButton = new QToolButton;
     rootButton->setProperty("fileNavigation", true);
     rootButton->setObjectName("fileExplorerRoot");
@@ -175,6 +197,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     rootButton->setToolTip(tr("Project root"));
     rootButton->setAccessibleName(tr("Project root"));
     rootButton->setFixedSize(32, 32);
+    files->tools.append(rootButton);
     m_explorerLocation = new QLabel;
     m_explorerLocation->setObjectName("editorSectionLabel");
     m_explorerLocation->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
@@ -229,6 +252,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     fileIcon->setPixmap(CanvasIcons::icon(CanvasIcons::Symbol::Code).pixmap(20, 20));
     auto *documentIdentity = new QWidget;
     auto *identityLayout = new QHBoxLayout(documentIdentity);
+    identityLayout->setObjectName("filesDocumentIdentity");
     identityLayout->setContentsMargins(0, 0, 0, 0);
     identityLayout->setSpacing(10);
     identityLayout->addWidget(fileIcon);
@@ -254,6 +278,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     auto *save = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Save), tr("Save"));
     save->setObjectName("editorSave");
     save->setToolTip(tr("Save file (Ctrl+S)"));
+    save->setAccessibleName(tr("Save"));
     actions->addWidget(save);
     connect(save, &QPushButton::clicked, this, [this]() { saveFileAsync(); });
     m_openWorkflow = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Play), tr("Open as workflow"));
@@ -283,6 +308,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     auto showFind = [this, find]() {
         if (m_path.isEmpty())
             return;
+        selectEditorPane(true);
         m_findBar->show();
         find->setFocus();
         find->selectAll();
@@ -298,7 +324,9 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     });
     addTool(actions, tr("Find in file (Ctrl+F)"), CanvasIcons::Symbol::Search, showFind);
     auto *split = addTool(actions, tr("Split editor"), CanvasIcons::Symbol::Sidebar, []() {});
+    files->splitButton = split;
     split->setObjectName("fileSplitEditor");
+    split->setAutoRaise(true);
     auto *splitMenu = new QMenu(split);
     const auto splitCurrent = [this](Qt::Orientation orientation) {
         const QString path = m_path;
@@ -306,7 +334,9 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
         if (!path.isEmpty())
             editorWorkspace()->openInOtherPane(path);
     };
-    splitMenu->addAction(tr("Split right"), this, [splitCurrent]() { splitCurrent(Qt::Horizontal); });
+    files->splitRightAction = splitMenu->addAction(tr("Split right"), this, [splitCurrent]() {
+        splitCurrent(Qt::Horizontal);
+    });
     splitMenu->addAction(tr("Split below"), this, [splitCurrent]() { splitCurrent(Qt::Vertical); });
     splitMenu->addSeparator();
     splitMenu->addAction(tr("Single pane"), this, [this]() { editorWorkspace()->singlePane(); });
@@ -333,7 +363,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     });
     more->setMenu(menu);
     more->setPopupMode(QToolButton::InstantPopup);
-    addTool(actions, tr("Close file"), CanvasIcons::Symbol::Close, [this]() {
+    files->closeFileButton = addTool(actions, tr("Close file"), CanvasIcons::Symbol::Close, [this]() {
         editorWorkspace()->closeActiveTab();
     });
     auto *headerActions = new QWidget;
@@ -346,7 +376,6 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     headerActionsLayout->addWidget(split);
     fileBar->addWidget(headerActions, 0, Qt::AlignRight);
     workspaceLayout->addLayout(fileBar);
-    workspace->installEventFilter(this);
     workspaceLayout->addWidget(m_findBar);
     m_documents = new QStackedWidget;
     m_editor = new SourceEditor;
@@ -378,9 +407,11 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     m_documents->addWidget(m_empty);
     m_documents->setCurrentWidget(m_empty);
     auto *editorSplit = new QSplitter(Qt::Horizontal);
+    files->previewSplitter = editorSplit;
     editorSplit->setChildrenCollapsible(false);
     auto *tabWorkspace = new FileEditorWorkspace(m_documents, static_cast<SourceEditor *>(m_editor),
         static_cast<SourceEditor *>(m_workflowEditor), m_empty);
+    connect(tabWorkspace, &FileEditorWorkspace::pipeLangProblemChanged, this, &ProjectFilesWidget::pipeLangProblemChanged);
     editorSplit->addWidget(tabWorkspace);
     m_markdownPreview = new MarkdownPreview;
     m_markdownPreview->hide();
@@ -404,10 +435,16 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     m_editorStatus = new QLabel;
     m_editorStatus->setObjectName("editorStatus");
     m_editorStatus->setMargin(10);
+    m_editorStatus->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     workspaceLayout->addWidget(m_editorStatus);
     splitter->addWidget(workspace);
     splitter->setStretchFactor(1, 1);
-    splitter->setSizes({300, 800});
+    files->desktopPaneSizes = {300, 800};
+    splitter->setSizes(files->desktopPaneSizes);
+    connect(splitter, &QSplitter::splitterMoved, this, [splitter, files]() {
+        if (!files->compact && !files->focusedPreview)
+            files->desktopPaneSizes = splitter->sizes();
+    });
     layout->addWidget(splitter, 1);
     m_status = new QLabel;
     m_status->setObjectName("editorMuted");
@@ -435,9 +472,12 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
     auto *closeTab = new QShortcut(QKeySequence::Close, this);
     closeTab->setContext(Qt::WidgetWithChildrenShortcut);
     connect(closeTab, &QShortcut::activated, this, [this]() { editorWorkspace()->closeActiveTab(); });
-    connect(m_explorer, &FileExplorerView::clicked, this, [this](const QModelIndex &index) {
-        if (!index.data(WorkspaceFileModel::DirectoryRole).toBool())
+    connect(m_explorer, &FileExplorerView::clicked, this, [this, files](const QModelIndex &index) {
+        if (!index.data(WorkspaceFileModel::DirectoryRole).toBool()) {
             openFileAsync(explorerPath(index));
+        } else if (files->compact && m_explorer->mode() == FileExplorerView::Mode::Folders) {
+            navigateExplorer(explorerPath(index));
+        }
     });
     connect(m_explorer, &FileExplorerView::activated, this, [this](const QModelIndex &index) {
         if (index.data(WorkspaceFileModel::DirectoryRole).toBool()) {
@@ -481,6 +521,7 @@ ProjectFilesWidget::ProjectFilesWidget(QWidget *parent) : QWidget(parent)
         if (m_previewButton->isChecked())
             m_previewTimer->start();
     });
+    workspace->installEventFilter(this);
     syncActiveDocument();
 }
 
@@ -488,10 +529,102 @@ ProjectFilesWidget::~ProjectFilesWidget() = default;
 
 void ProjectFilesWidget::setFocusedPreview(bool focused)
 {
-    findChild<QWidget *>("filesPageHeader")->setVisible(!focused);
-    m_splitter->widget(0)->setVisible(!focused);
-    layout()->setContentsMargins(focused ? 0 : 20, focused ? 0 : 16,
-        focused ? 0 : 20, focused ? 0 : 12);
+    WorkspaceFilesController::get(this)->focusedPreview = focused;
+    updateResponsiveLayout();
+}
+
+void ProjectFilesWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateResponsiveLayout();
+}
+
+void ProjectFilesWidget::selectEditorPane(bool selected)
+{
+    auto *files = WorkspaceFilesController::get(this);
+    if (files->editorSelected == selected)
+        return;
+
+    files->editorSelected = selected;
+    if (!files->compact || files->focusedPreview || m_graph)
+        return;
+
+    auto *editor = selected ? editorWorkspace()->activeEditor() : nullptr;
+    updateResponsiveLayout();
+    if (selected) {
+        if (editor)
+            editor->setFocus();
+    } else {
+        auto *view = m_explorer->mode() == FileExplorerView::Mode::Tree
+            ? static_cast<QAbstractItemView *>(m_tree) : m_explorer->iconView();
+        if (view->isVisible())
+            view->setFocus();
+    }
+}
+
+void ProjectFilesWidget::updateResponsiveLayout()
+{
+    auto *files = WorkspaceFilesController::get(this);
+    const bool compact = dockpipe::ui::widthClass(width()) == dockpipe::ui::WidthClass::Compact;
+    const bool changed = files->compact != compact;
+    files->compact = compact;
+    const bool showExplorer = !files->focusedPreview && (!compact || !files->editorSelected);
+    findChild<QWidget *>("filesPageHeader")->setVisible(!files->focusedPreview);
+    files->paneButton->setVisible(compact && !files->focusedPreview && !m_graph);
+    files->paneButton->setText(files->editorSelected ? tr("Explorer") : tr("Editor"));
+    m_graphButton->setVisible(!compact || showExplorer);
+    m_splitter->widget(0)->setVisible(showExplorer);
+    m_workspace->setVisible(!compact || files->editorSelected || files->focusedPreview);
+    if (files->focusedPreview)
+        layout()->setContentsMargins(0, 0, 0, 0);
+    else if (compact)
+        layout()->setContentsMargins(12, 8, 12, 8);
+    else
+        layout()->setContentsMargins(20, 16, 20, 12);
+
+    if (!changed)
+        return;
+
+    if (!compact && !files->focusedPreview && files->desktopPaneSizes.value(0) > 0)
+        m_splitter->setSizes(files->desktopPaneSizes);
+
+    const int target = compact ? dockpipe::ui::touchTarget : 32;
+    for (auto *tool : files->tools)
+        tool->setFixedSize(target, target);
+    m_explorer->setCompact(compact);
+    m_graphButton->setMinimumHeight(compact ? target : m_graphButton->sizeHint().height());
+    files->closeFileButton->setVisible(!compact);
+    auto *save = findChild<QPushButton *>("editorSave");
+    save->setText(compact ? QString() : tr("Save"));
+    save->setMinimumSize(compact ? QSize(target, target) : QSize(0, 0));
+    save->setMaximumSize(compact ? QSize(target, target) : QSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX));
+    m_openWorkflow->setStyleSheet(compact ? touchButtonStyle() : QString());
+    files->createFileButton->setStyleSheet(compact ? touchButtonStyle() : QString());
+    findChild<QLineEdit *>("filesFilter")->setMinimumHeight(compact ? target : 0);
+    findChild<QLineEdit *>("fileFind")->setMinimumHeight(compact ? target : 0);
+    m_editorStatus->setWordWrap(compact);
+
+    // Place the long workflow action on its own row when file tools use touch sizes.
+    auto *documentHeader = m_workspace->findChild<QHBoxLayout *>("filesDocumentHeader");
+    auto *identity = m_workspace->findChild<QHBoxLayout *>("filesDocumentIdentity");
+    auto *headerActions = m_workspace->findChild<QWidget *>("filesToolbarActions")->layout();
+    auto *actions = static_cast<QHBoxLayout *>(m_fileActions->layout());
+    const bool workflowVisible = !m_openWorkflow->isHidden();
+    if (compact) {
+        documentHeader->setDirection(QBoxLayout::TopToBottom);
+        documentHeader->setStretch(0, 0);
+        actions->removeWidget(m_openWorkflow);
+        documentHeader->insertWidget(1, m_openWorkflow, 0, Qt::AlignLeft);
+        headerActions->removeWidget(files->splitButton);
+        identity->addWidget(files->splitButton);
+    } else {
+        documentHeader->removeWidget(m_openWorkflow);
+        actions->insertWidget(1, m_openWorkflow);
+        identity->removeWidget(files->splitButton);
+        headerActions->addWidget(files->splitButton);
+    }
+    m_openWorkflow->setVisible(workflowVisible);
+    files->splitButton->show();
 }
 
 bool ProjectFilesWidget::eventFilter(QObject *object, QEvent *event)
@@ -499,23 +632,42 @@ bool ProjectFilesWidget::eventFilter(QObject *object, QEvent *event)
     if ((event->type() == QEvent::Resize || event->type() == QEvent::LayoutRequest)
         && object->objectName() == "editorWorkspace") {
         auto *documentHeader = object->findChild<QHBoxLayout *>("filesDocumentHeader");
+        const auto *files = WorkspaceFilesController::get(this);
         const auto *actions = m_workspace->findChild<QWidget *>("filesToolbarActions");
-        const bool compact = m_workspace->width() < actions->sizeHint().width() + 220;
+        const bool compact = files->compact || m_workspace->width() < actions->sizeHint().width() + 220;
         const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
         if (documentHeader->direction() != direction) {
             documentHeader->setDirection(direction);
             documentHeader->setStretch(0, compact ? 0 : 1);
         }
+        const bool narrowEditor = m_workspace->width() < dockpipe::ui::compactWidth;
+        if (files->previewSplitter)
+            files->previewSplitter->setOrientation(narrowEditor ? Qt::Vertical : Qt::Horizontal);
+        if (files->splitRightAction)
+            files->splitRightAction->setVisible(!narrowEditor);
     }
     if (object == m_graphButton && (event->type() == QEvent::FontChange
         || event->type() == QEvent::StyleChange || event->type() == QEvent::Polish)) {
         // Stylesheet font changes can leave a nested toolbar's cached height
         // unchanged. Use the polished button hint as its content minimum.
-        QTimer::singleShot(0, m_graphButton, [button = m_graphButton] {
-            button->setMinimumSize(button->sizeHint());
+        QTimer::singleShot(0, m_graphButton, [this, button = m_graphButton] {
+            QSize minimum = button->sizeHint();
+            if (WorkspaceFilesController::get(this)->compact)
+                minimum.setHeight(qMax(minimum.height(), dockpipe::ui::touchTarget));
+            button->setMinimumSize(minimum);
         });
     }
     return QWidget::eventFilter(object, event);
+}
+
+void ProjectFilesWidget::configurePipeLangServer()
+{
+    editorWorkspace()->configurePipeLangServer();
+}
+
+void ProjectFilesWidget::stopPipeLangServer()
+{
+    editorWorkspace()->stopPipeLangServer();
 }
 
 bool ProjectFilesWidget::isRemoteWorkspace() const
@@ -767,6 +919,7 @@ bool ProjectFilesWidget::setRoot(const QString &root)
                                          : QDir::toNativeSeparators(directory));
     rootLabel->setToolTip(QDir::toNativeSeparators(directory));
     m_graphButton->setEnabled(!directory.isEmpty());
+    selectEditorPane(false);
     showMessage({});
     return true;
 }
@@ -816,11 +969,17 @@ bool ProjectFilesWidget::openFile(const QString &path)
         auto *files = WorkspaceFilesController::get(this);
         ++files->openGeneration;
         files->reader->cancel();
-        return editorWorkspace()->activate(key);
+        const bool activated = editorWorkspace()->activate(key);
+        if (activated)
+            selectEditorPane(true);
+        return activated;
     }
     if (contained(path) && !m_workflowPath.isEmpty() && key == m_workflowPath) {
         ++WorkspaceFilesController::get(this)->openGeneration;
-        return editorWorkspace()->openWorkflow(key);
+        const bool opened = editorWorkspace()->openWorkflow(key);
+        if (opened)
+            selectEditorPane(true);
+        return opened;
     }
     openFileAsync(path);
     return false;
@@ -828,10 +987,15 @@ bool ProjectFilesWidget::openFile(const QString &path)
 
 void ProjectFilesWidget::openFileAsync(const QString &path, Completion completion)
 {
+    auto finish = [this, completion = std::move(completion)](bool opened) {
+        if (opened)
+            selectEditorPane(true);
+        if (completion)
+            completion(opened);
+    };
     if (!contained(path)) {
         showMessage(tr("Choose a regular file inside this folder. Linked files and Git metadata are not edited here."));
-        if (completion)
-            completion(false);
+        finish(false);
         return;
     }
     const QString key = QDir::cleanPath(path);
@@ -839,9 +1003,7 @@ void ProjectFilesWidget::openFileAsync(const QString &path, Completion completio
         auto *files = WorkspaceFilesController::get(this);
         ++files->openGeneration;
         files->reader->cancel();
-        const bool activated = editorWorkspace()->activate(key);
-        if (completion)
-            completion(activated);
+        finish(editorWorkspace()->activate(key));
         return;
     }
     if (!m_workflowPath.isEmpty() && key == m_workflowPath) {
@@ -851,11 +1013,10 @@ void ProjectFilesWidget::openFileAsync(const QString &path, Completion completio
             showMessage(editorWorkspace()->error());
         else
             showMessage(tr("Workflow YAML · shared with the canvas and YAML view"));
-        if (completion)
-            completion(opened);
+        finish(opened);
         return;
     }
-    loadFileAsync(key, false, std::move(completion));
+    loadFileAsync(key, false, std::move(finish));
 }
 
 bool ProjectFilesWidget::loadFile(const QString &path, bool reload)
@@ -1289,6 +1450,7 @@ void ProjectFilesWidget::openGraph()
         directory = selected.data(WorkspaceFileModel::DirectoryRole).toBool() ? path : QFileInfo(path).absolutePath();
     }
     m_graph = new WorkspaceGraphWidget(m_root, directory, this);
+    updateResponsiveLayout();
     m_splitter->hide();
     m_status->hide();
     static_cast<QVBoxLayout *>(layout())->insertWidget(1, m_graph, 1);
@@ -1311,6 +1473,7 @@ void ProjectFilesWidget::openGraph()
             if (index.data(WorkspaceFileModel::DirectoryRole).toBool())
                 m_tree->expand(index);
         }
+        selectEditorPane(false);
         closeGraph();
     });
     m_graph->show();
@@ -1329,6 +1492,7 @@ void ProjectFilesWidget::closeGraph()
     // Deferred destruction is needed when the request originates in a graph item.
     graph->deleteLater();
     m_splitter->show();
+    updateResponsiveLayout();
     m_status->setVisible(!m_status->text().isEmpty());
 }
 
@@ -1350,6 +1514,7 @@ void ProjectFilesWidget::hideEvent(QHideEvent *event)
 void ProjectFilesWidget::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
+    updateResponsiveLayout();
     m_model->setActive(isEnabled());
     findChild<QTimer *>("filesAutomaticRefresh")->start();
 }

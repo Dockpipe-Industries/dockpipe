@@ -176,7 +176,9 @@ func inspectEnvironmentDefinition(scope, path, expectedName string) environmentD
 		entry.Error = "name-mismatch"
 	default:
 		entry.Definition = &definition
-		entry.InstanceID = observedEnvironmentInstanceID(path)
+		if definition.Kind != managedenvironment.BlueGreen && definition.Kind != managedenvironment.AccessPolicy {
+			entry.InstanceID = observedEnvironmentInstanceID(path)
+		}
 	}
 
 	return entry

@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 )
 
@@ -42,14 +43,25 @@ func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGi
 	if err != nil && !workspaceGitMissingRef(err) {
 		return nil, err
 	}
-	status, err := workspaceGitCommand(ctx, root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--renames")
-	if err != nil {
-		return nil, err
+
+	// Both read-only queries can share the admitted repository.
+	var status, index []byte
+	var statusErr, indexErr error
+	var reads sync.WaitGroup
+	reads.Go(func() {
+		status, statusErr = workspaceGitCommand(ctx, root, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--renames")
+	})
+	reads.Go(func() {
+		index, indexErr = workspaceGitCommand(ctx, root, "ls-files", "--stage", "-z")
+	})
+	reads.Wait()
+	if statusErr != nil {
+		return nil, statusErr
 	}
-	index, err := workspaceGitCommand(ctx, root, "ls-files", "--stage", "-z")
-	if err != nil {
-		return nil, err
+	if indexErr != nil {
+		return nil, indexErr
 	}
+
 	entries := map[string]string{}
 	for _, row := range bytes.Split(index, []byte{0}) {
 		parts := bytes.SplitN(row, []byte{'\t'}, 2)
@@ -102,15 +114,23 @@ func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGi
 	// Bind actions to the branches, remote tracking refs, tags and stash they
 	// can use. Tool-private refs do not affect these actions; a malformed ref
 	// in an unrelated namespace must not disable project Git status entirely.
-	refs, err := workspaceGitCommand(ctx, root, "for-each-ref", "--format=%(objectname) %(refname)",
-		"refs/heads/", "refs/remotes/", "refs/tags/", "refs/stash")
-	if err != nil {
-		return nil, err
+	var refs, stashes []byte
+	var refsErr, stashesErr error
+	reads.Go(func() {
+		refs, refsErr = workspaceGitCommand(ctx, root, "for-each-ref", "--format=%(objectname) %(refname)",
+			"refs/heads/", "refs/remotes/", "refs/tags/", "refs/stash")
+	})
+	reads.Go(func() {
+		stashes, stashesErr = workspaceGitCommand(ctx, root, "stash", "list", "--format=%H%x00%gd")
+	})
+	reads.Wait()
+	if refsErr != nil {
+		return nil, refsErr
 	}
-	stashes, err := workspaceGitCommand(ctx, root, "stash", "list", "--format=%H%x00%gd")
-	if err != nil {
-		return nil, err
+	if stashesErr != nil {
+		return nil, stashesErr
 	}
+
 	fmt.Fprintf(digest, "\x00%s\x00%s\x00%s", operationIdentity, refs, stashes)
 	result.Snapshot = hex.EncodeToString(digest.Sum(nil))
 	return result, nil

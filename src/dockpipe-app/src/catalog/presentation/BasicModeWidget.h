@@ -11,6 +11,8 @@ class QPushButton;
 class QStackedWidget;
 class QTimer;
 class QFrame;
+class QBoxLayout;
+class QScrollArea;
 
 /// IDE-style flow: home (recent projects) → workspace (apps for the selected folder).
 class BasicModeWidget : public QWidget {
@@ -49,6 +51,7 @@ private:
     void applyViewMode();
     void rebuildItemTexts();
     void rebuildRecentList();
+    void updateRecentListGeometry();
     void updateResponsiveMetrics();
     void updateEmptyState();
     void updateLoadingBanner();
@@ -60,6 +63,9 @@ protected:
     QStackedWidget *m_stack = nullptr;
     QWidget *m_homePage = nullptr;
     QWidget *m_workspacePage = nullptr;
+    QScrollArea *m_homeScroll = nullptr;
+    QBoxLayout *m_homeButtons = nullptr;
+    QBoxLayout *m_workspaceHeader = nullptr;
 
     QListWidget *m_recentList = nullptr;
     QLabel *m_homeEmptyHint = nullptr;
@@ -78,6 +84,7 @@ protected:
     QLabel *m_launchOverlayTitle = nullptr;
     QLabel *m_launchOverlayBody = nullptr;
     QPushButton *m_refresh = nullptr;
+    QPushButton *m_browsePackages = nullptr;
     QListWidget *m_list = nullptr;
     QTimer *m_loadingTimer = nullptr;
 

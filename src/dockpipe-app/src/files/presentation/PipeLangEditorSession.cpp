@@ -16,7 +16,6 @@
 #include <QPushButton>
 #include <QTextBlock>
 #include <QTextDocument>
-#include <QToolButton>
 #include <QToolTip>
 #include <QVBoxLayout>
 
@@ -69,12 +68,7 @@ PipeLangEditorSession::PipeLangEditorSession(FileEditorWorkspace *workspace)
         QToolTip::hideText();
         refreshEditors();
     });
-    connect(&m_client, &PipeLangLanguageClient::statusChanged, this, [this](const QString &status) {
-        if (m_status) {
-            m_status->setText(status);
-            m_status->setToolTip(status);
-        }
-    });
+    connect(&m_client, &PipeLangLanguageClient::problemChanged, this, &PipeLangEditorSession::problemChanged);
     connect(&m_client, &PipeLangLanguageClient::documentVersionChanged, this,
         [this](const QString &path, int version) {
             const auto binding = m_bindings.value(path);
@@ -93,28 +87,10 @@ PipeLangEditorSession::~PipeLangEditorSession()
     disconnect(&m_client, nullptr, this, nullptr);
 }
 
-QWidget *PipeLangEditorSession::createControls(QWidget *parent)
+void PipeLangEditorSession::stop()
 {
-    auto *controls = new QWidget(parent);
-    auto *layout = new QHBoxLayout(controls);
-    layout->setContentsMargins(6, 2, 6, 2);
-    auto *configureButton = new QToolButton(controls);
-    configureButton->setObjectName("configurePipeLangServer");
-    configureButton->setText(tr("PipeLang server…"));
-    configureButton->setToolTip(tr("Connect an explicitly selected installed language server for .pipe diagnostics and hover"));
-    connect(configureButton, &QToolButton::clicked, this, &PipeLangEditorSession::configure);
-    auto *stopButton = new QToolButton(controls);
-    stopButton->setText(tr("Stop"));
-    stopButton->setObjectName("stopPipeLangServer");
-    connect(stopButton, &QToolButton::clicked, &m_client, &PipeLangLanguageClient::stop);
-    m_status = new QLabel(tr("PipeLang language server disconnected."), controls);
-    m_status->setObjectName("pipeLangServerStatus");
-    m_status->setTextFormat(Qt::PlainText);
-    m_status->setWordWrap(true);
-    layout->addWidget(configureButton);
-    layout->addWidget(stopButton);
-    layout->addWidget(m_status, 1);
-    return controls;
+    m_client.stop();
+    emit problemChanged({});
 }
 
 void PipeLangEditorSession::configure()

@@ -62,12 +62,13 @@ displays, mixed DPI, and manual Windows Server VM setup appear with the
 platform where they apply.
 
 Native Windows operator lanes require a local broker that can authenticate the
-Windows user and issue its scoped operator proofs. The Windows adapter reads
-console lock and sleep state for workers. Its authentication entry point returns
-an unavailable error on both amd64 and arm64. A physical Win11 worker can still
-publish its granted capabilities to a supported broker. Installed local Browser
-checks use the Windows desktop without remote operator authentication. Windows
-Server VM setup is a separate prerequisite.
+Windows user and issue scoped operator proofs. The Windows 11 source now
+includes Windows Hello authentication, a private authority transport, and
+per-user broker registration. A native installed run must qualify the complete
+path. A physical Win11 worker can still publish its granted capabilities to a
+supported broker. Installed local Browser checks use the Windows desktop
+without remote operator authentication. Windows Server VM setup is a separate
+prerequisite.
 
 The physical Windows 11 Enterprise x64 build 26100 returned this distinction
 through an exact diagnostic workflow. After the Linux broker was unlocked,

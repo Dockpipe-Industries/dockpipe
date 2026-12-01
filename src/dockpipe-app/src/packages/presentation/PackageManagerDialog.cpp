@@ -3,6 +3,7 @@
 #include "DockpipeChoices.h"
 #include "LauncherSettings.h"
 #include "PackageCommand.h"
+#include "ResponsivePanes.h"
 
 #include <QComboBox>
 #include <QDir>
@@ -12,7 +13,7 @@
 #include <QLocale>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QSplitter>
+#include <QScreen>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBrowser>
@@ -79,7 +80,8 @@ QString catalogTypeLabel(const QString &type)
     return type;
 }
 
-void populate(QTableWidget *table, const QJsonArray &packages, const QString &filter, const QString &status, bool remoteProvidersOnly, const QString &typeFilter)
+void populate(QTableWidget *table, const QJsonArray &packages, const QString &filter, const QString &status,
+              bool remoteProvidersOnly, const QString &remoteProviderCapability, const QString &typeFilter)
 {
     const QSignalBlocker blocker(table);
     table->setRowCount(0);
@@ -88,6 +90,8 @@ void populate(QTableWidget *table, const QJsonArray &packages, const QString &fi
         const QString capability = record.value(QStringLiteral("capability")).toString();
         if (remoteProvidersOnly && (record.value(QStringLiteral("kind")).toString() != QStringLiteral("resolver")
             || (capability != QStringLiteral("remote.edge") && capability != QStringLiteral("remote.broker"))))
+            continue;
+        if (!remoteProviderCapability.isEmpty() && capability != remoteProviderCapability)
             continue;
         if (!typeFilter.isEmpty() && catalogType(record) != typeFilter)
             continue;
@@ -125,7 +129,6 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
 {
     setWindowTitle(tr("Packages"));
     setObjectName(QStringLiteral("packageManagerDialog"));
-    resize(1060, 680);
     if (m_hintWorkdir.isEmpty())
         m_hintWorkdir = QDir::homePath();
     m_localCommand = new PackageCommand(this);
@@ -137,6 +140,9 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     auto *remoteRow = new QHBoxLayout;
     remoteRow->addWidget(new QLabel(tr("Remote")));
     m_remote = new QComboBox;
+    m_remote->setAccessibleName(tr("Package remote"));
+    m_remote->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_remote->setMinimumContentsLength(9);
     m_remote->addItems(LauncherSettings::current().packageRemotes);
     remoteRow->addWidget(m_remote, 1);
     m_refresh = new QPushButton(tr("Refresh"));
@@ -144,6 +150,7 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     remoteRow->addWidget(m_refresh);
     layout->addLayout(remoteRow);
     m_search = new QLineEdit;
+    m_search->setAccessibleName(tr("Search packages"));
     m_search->setPlaceholderText(tr("Search packages…"));
     auto *filterRow = new QHBoxLayout;
     filterRow->addWidget(m_search, 1);
@@ -157,19 +164,25 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     m_catalogType->addItem(tr("Core"), QStringLiteral("core"));
     filterRow->addWidget(m_catalogType);
     layout->addLayout(filterRow);
-    auto *splitter = new QSplitter;
+    auto *panes = new dockpipe::ui::ResponsivePanes;
+    panes->tabBar()->setObjectName(QStringLiteral("packagePaneTabs"));
+    panes->tabBar()->setAccessibleName(tr("Package panes"));
     m_tabs = new QTabWidget;
+    m_tabs->setObjectName(QStringLiteral("packageCatalogTabs"));
     m_installedTable = packageTable();
     m_installedTable->setObjectName(QStringLiteral("installedPackages"));
     m_marketplaceTable = packageTable();
     m_marketplaceTable->setObjectName(QStringLiteral("marketplacePackages"));
     m_tabs->addTab(m_installedTable, tr("Installed"));
     m_tabs->addTab(m_marketplaceTable, tr("Marketplace"));
-    splitter->addWidget(m_tabs);
+    m_tableRowHeight = m_installedTable->verticalHeader()->defaultSectionSize();
+    panes->addPane(m_tabs, tr("Packages"));
     m_details = new QTextBrowser;
-    splitter->addWidget(m_details);
-    splitter->setSizes({680, 340});
-    layout->addWidget(splitter, 1);
+    m_details->setObjectName(QStringLiteral("packageDetails"));
+    m_details->setAccessibleName(tr("Selected package details"));
+    panes->addPane(m_details, tr("Details"));
+    panes->setExpandedSizes({680, 340});
+    layout->addWidget(panes, 1);
     m_localStatus = new QLabel;
     m_localStatus->setWordWrap(true);
     m_localStatus->setTextFormat(Qt::PlainText);
@@ -254,8 +267,40 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
             loadInstalled();
         updateButtons();
     });
+    const auto available = parent ? parent->size() : screen()->availableGeometry().size();
+    resize(QSize(1060, 680).boundedTo(available));
     loadInstalled();
     loadRemote();
+}
+
+void PackageManagerDialog::resizeEvent(QResizeEvent *event)
+{
+    QDialog::resizeEvent(event);
+    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    if (event->oldSize().isValid() && compact == (event->oldSize().width() < dockpipe::ui::compactWidth))
+        return;
+
+    const int margin = compact ? 8 : 12;
+    const int top = property("launcherChrome").toBool() ? layout()->contentsMargins().top() : margin;
+    layout()->setContentsMargins(margin, top, margin, margin);
+    const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+    for (auto *control : QList<QWidget *>{m_refresh, m_cancel, m_install, m_uninstall, m_remote, m_search, m_catalogType})
+        control->setMinimumHeight(minimum);
+    m_tabs->tabBar()->setStyleSheet(compact
+        ? QStringLiteral("QTabBar::tab { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
+        : QString());
+
+    for (auto *table : {m_installedTable, m_marketplaceTable}) {
+        for (int column = 2; column < table->columnCount(); ++column)
+            table->setColumnHidden(column, compact);
+
+        auto *header = table->horizontalHeader();
+        header->setStretchLastSection(!compact);
+        header->setSectionResizeMode(1, compact ? QHeaderView::Fixed : QHeaderView::Interactive);
+        table->setHorizontalScrollBarPolicy(compact ? Qt::ScrollBarAlwaysOff : Qt::ScrollBarAsNeeded);
+        table->verticalHeader()->setMinimumSectionSize(compact ? dockpipe::ui::touchTarget : -1);
+        table->verticalHeader()->setDefaultSectionSize(compact ? dockpipe::ui::touchTarget : m_tableRowHeight);
+    }
 }
 
 PackageManagerDialog::~PackageManagerDialog()
@@ -267,9 +312,10 @@ PackageManagerDialog::~PackageManagerDialog()
     delete m_remoteCommand;
 }
 
-void PackageManagerDialog::showRemoteProviders()
+void PackageManagerDialog::showRemoteProviders(const QString &capability)
 {
     m_remoteProvidersOnly = true;
+    m_remoteProviderCapability = capability;
     setWindowTitle(tr("Install remote-access provider"));
     m_search->setPlaceholderText(tr("Search remote-access providers…"));
     m_tabs->setCurrentIndex(1);
@@ -353,7 +399,8 @@ bool PackageManagerDialog::versionInstalled(const QJsonObject &record) const
 
 void PackageManagerDialog::applyFilter()
 {
-    populate(m_installedTable, m_installed, m_search->text(), tr("Installed"), m_remoteProvidersOnly, m_catalogType->currentData().toString());
+    populate(m_installedTable, m_installed, m_search->text(), tr("Installed"), m_remoteProvidersOnly,
+             m_remoteProviderCapability, m_catalogType->currentData().toString());
     QJsonArray available = m_available;
     for (int index = 0; index < available.size(); ++index) {
         auto remote = available[index].toObject();
@@ -361,7 +408,8 @@ void PackageManagerDialog::applyFilter()
             remote.insert(QStringLiteral("status"), tr("Installed"));
         available[index] = remote;
     }
-    populate(m_marketplaceTable, available, m_search->text(), tr("Available"), m_remoteProvidersOnly, m_catalogType->currentData().toString());
+    populate(m_marketplaceTable, available, m_search->text(), tr("Available"), m_remoteProvidersOnly,
+             m_remoteProviderCapability, m_catalogType->currentData().toString());
     m_tabs->setTabText(0, tr("Installed (%1)").arg(m_installedTable->rowCount()));
     m_tabs->setTabText(1, tr("Marketplace (%1)").arg(m_marketplaceTable->rowCount()));
     refreshDetails();
@@ -372,8 +420,11 @@ void PackageManagerDialog::refreshDetails()
     const auto record = selection();
     QStringList lines;
     if (!record.isEmpty()) {
-        const QString label = m_tabs->currentIndex() == 1 ? tr("Download size") : tr("Stored archive size");
+        const bool marketplace = m_tabs->currentIndex() == 1;
+        const QString label = marketplace ? tr("Download size") : tr("Stored archive size");
         lines.append(tr("%1: %2").arg(label, archiveSize(record)));
+        const QString status = record.value(QStringLiteral("status")).toString(marketplace ? tr("Available") : tr("Installed"));
+        lines.append(tr("Status: %1").arg(status));
     }
     const QList<QPair<QString, QString>> fields{
         {QStringLiteral("name"), tr("Name")},

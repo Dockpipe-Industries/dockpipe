@@ -1,6 +1,7 @@
 package remotecmd
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -138,6 +139,10 @@ func readAttestationRoots(path string) ([]byte, error) {
 }
 
 func approveWithHardwareKey(ctx context.Context, root, code string) error {
+	return approveWithHardwareKeyAndGrants(ctx, root, code, nil)
+}
+
+func approveWithHardwareKeyAndGrants(ctx context.Context, root, code string, grants []contract.PairingGrant) error {
 	client, brokerKey, err := localPairingApprovalClient(root)
 	if err != nil {
 		return err
@@ -147,14 +152,30 @@ func approveWithHardwareKey(ctx context.Context, root, code string) error {
 	var challenge *contract.PairingChallenge
 	begin := func() (hardwareCeremonyOptions, error) {
 		if challenge == nil {
-			prepared, err := preparePairingApproval(ctx, client, brokerKey, code)
+			prepared, err := preparePairingApprovalWithGrants(ctx, client, brokerKey, code, grants)
 			if err != nil {
 				return hardwareCeremonyOptions{}, err
 			}
 			challenge = &prepared
 		}
-		return hardwareCeremonyOptions{Title: "Approve machine pairing", Kind: "get", Options: challenge.Options,
-			Details: fmt.Sprintf("Machine: %s\nCode: %s\nWorker fingerprint: %s\nBroker fingerprint: %s\nCompare these with the requesting machine before verifying.", challenge.Node, challenge.Code, challenge.WorkerFingerprint, challenge.BrokerFingerprint)}, nil
+		details := fmt.Sprintf("Machine: %s\nCode: %s\nWorker fingerprint: %s\nBroker fingerprint: %s\nCompare these with the requesting machine before verifying.",
+			challenge.Node, challenge.Code, challenge.WorkerFingerprint, challenge.BrokerFingerprint)
+		for _, machine := range challenge.Grants {
+			for _, grant := range machine.Grants {
+				scope := append([]string(nil), grant.Roots...)
+				scope = append(scope, grant.Addresses...)
+				scope = append(scope, grant.Profiles...)
+				scope = append(scope, grant.Bundles...)
+				scope = append(scope, grant.Containers...)
+				details += fmt.Sprintf("\n%s · %s", machine.Destination.Node, grant.Feature)
+				if grant.Scope == "all" {
+					details += " (all approved by the destination)"
+				} else if len(scope) > 0 {
+					details += " (" + strings.Join(scope, ", ") + ")"
+				}
+			}
+		}
+		return hardwareCeremonyOptions{Title: "Approve machine pairing", Kind: "get", Options: challenge.Options, Details: details}, nil
 	}
 	finish := func(response []byte) (bool, error) {
 		if challenge == nil {
@@ -197,17 +218,34 @@ func localPairingApprovalClient(root string) (*remoteio.Client, string, error) {
 }
 
 func preparePairingApproval(ctx context.Context, client *remoteio.Client, brokerKey, code string) (contract.PairingChallenge, error) {
+	return preparePairingApprovalWithGrants(ctx, client, brokerKey, code, nil)
+}
+
+func preparePairingApprovalWithGrants(ctx context.Context, client *remoteio.Client, brokerKey, code string,
+	grants []contract.PairingGrant,
+) (contract.PairingChallenge, error) {
 	var challenge contract.PairingChallenge
 	nonce, err := remoteio.Secret()
 	if err != nil {
 		return challenge, err
 	}
-	request := contract.PairingChallengeRequest{Code: code, Nonce: nonce}
+	request := contract.PairingChallengeRequest{Code: code, Nonce: nonce, Grants: grants}
 	if err := client.Call(ctx, "/v1/approve-begin", request, &challenge); err != nil {
 		return challenge, err
 	}
 	if err := remoteio.VerifyPairingChallenge(challenge, brokerKey, code, nonce); err != nil {
 		return contract.PairingChallenge{}, err
+	}
+	reviewed, err := json.Marshal(grants)
+	if err != nil {
+		return contract.PairingChallenge{}, err
+	}
+	returned, err := json.Marshal(challenge.Grants)
+	if err != nil {
+		return contract.PairingChallenge{}, err
+	}
+	if (len(grants) > 0 || len(challenge.Grants) > 0) && !bytes.Equal(reviewed, returned) {
+		return contract.PairingChallenge{}, errors.New("the broker returned different pairing permissions")
 	}
 	return challenge, nil
 }

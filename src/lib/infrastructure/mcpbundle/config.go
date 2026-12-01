@@ -43,10 +43,16 @@ func bindArguments(fields map[string]json.RawMessage, arguments []string, bindin
 	if len(bindings.Values) != len(fields) || bindings.WorkspaceRoot == "" {
 		return nil, "", "", fmt.Errorf("MCPB requires explicit directory values and workspace root")
 	}
-	root, err := canonicalDirectory(bindings.WorkspaceRoot)
+	root, err := canonicalDirectoryPath(bindings.WorkspaceRoot)
 	if err != nil {
 		return nil, "", "", err
 	}
+	workspace, err := os.OpenRoot(root)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("MCPB workspace root is not an accessible directory")
+	}
+	defer workspace.Close()
+
 	values := map[string]string{}
 	for name, raw := range fields {
 		if name == "" || strings.ContainsAny(name, "${}.\\/\x00") {
@@ -65,13 +71,17 @@ func bindArguments(fields map[string]json.RawMessage, arguments []string, bindin
 		if !ok {
 			return nil, "", "", fmt.Errorf("missing explicit MCPB directory binding")
 		}
-		directory, err := canonicalDirectory(value)
+		directory, err := canonicalDirectoryPath(value)
 		if err != nil {
 			return nil, "", "", err
 		}
 		relative, err := filepath.Rel(root, directory)
-		if err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) || filepath.IsAbs(relative) {
+		if err != nil || !filepath.IsLocal(relative) {
 			return nil, "", "", fmt.Errorf("MCPB directory binding escapes authorized workspace root")
+		}
+		info, err := workspace.Stat(relative)
+		if err != nil || !info.IsDir() {
+			return nil, "", "", fmt.Errorf("MCPB directory binding is not a directory")
 		}
 		values[name] = directory
 	}
@@ -103,17 +113,13 @@ func bindArguments(fields map[string]json.RawMessage, arguments []string, bindin
 	return resolved, root, hex.EncodeToString(digest[:]), nil
 }
 
-func canonicalDirectory(value string) (string, error) {
+func canonicalDirectoryPath(value string) (string, error) {
 	if !filepath.IsAbs(value) || strings.ContainsRune(value, 0) {
 		return "", fmt.Errorf("MCPB directory binding must be absolute")
 	}
 	canonical, err := filepath.EvalSymlinks(value)
 	if err != nil {
 		return "", fmt.Errorf("MCPB directory binding cannot be resolved")
-	}
-	info, err := os.Stat(canonical)
-	if err != nil || !info.IsDir() {
-		return "", fmt.Errorf("MCPB directory binding is not a directory")
 	}
 	return filepath.Clean(canonical), nil
 }

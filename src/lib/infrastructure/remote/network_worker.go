@@ -61,7 +61,9 @@ func runNetworkWorkerWithPlatform(parent context.Context, root string, config co
 	}
 	permissionBytes, _ := json.Marshal(frozen)
 	target.Generation = Hash(instance + string(permissionBytes) + material.summary.State + material.summary.Digest)
-	catalog := contract.NetworkCatalog{Schema: contract.NetworkVersion, Enabled: true, Target: target}
+	catalog := contract.NetworkCatalog{
+		Schema: contract.NetworkVersion, Enabled: true, Target: target, BrowserRenderer: frozen.BrowserRenderer,
+	}
 	if frozen.ShareTLSTrust {
 		catalog.TLSTrust = &material.summary
 		if material.snapshot != nil {
@@ -137,6 +139,12 @@ func runNetworkWorkerWithPlatform(parent context.Context, root string, config co
 		exchange, stop := context.WithTimeout(ctx, 3*time.Second)
 		err = client.Call(exchange, "/v1/network-worker", catalog, &tickets)
 		stop()
+		if catalog.BrowserRenderer != "" && brokerRejectedCatalog(err) {
+			catalog.BrowserRenderer = ""
+			exchange, stop = context.WithTimeout(ctx, 3*time.Second)
+			err = client.Call(exchange, "/v1/network-worker", catalog, &tickets)
+			stop()
+		}
 		if err != nil {
 			if ctx.Err() != nil {
 				return context.Cause(ctx)

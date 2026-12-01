@@ -5,22 +5,30 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+
+	"dockpipe/src/lib/domain/remote"
 )
 
 const Schema = "dockpipe.environment/v1"
+const BlueGreen = "blue-green"
+const AccessPolicy = "access-policy"
 
 var ErrKubernetesPodUnsupported = errors.New("environments backed by Kubernetes pods are unsupported")
 
 var identifier = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 type Definition struct {
-	Schema    string     `yaml:"schema" json:"schema"`
-	Name      string     `yaml:"name" json:"name"`
-	Kind      string     `yaml:"kind" json:"kind"`
-	Provision *Workflow  `yaml:"provision,omitempty" json:"provision,omitempty"`
-	Storage   *Storage   `yaml:"storage,omitempty" json:"storage,omitempty"`
-	Container *Container `yaml:"container,omitempty" json:"container,omitempty"`
-	VM        *VM        `yaml:"vm,omitempty" json:"vm,omitempty"`
+	Schema           string                    `yaml:"schema" json:"schema"`
+	Name             string                    `yaml:"name" json:"name"`
+	Kind             string                    `yaml:"kind" json:"kind"`
+	Provision        *Workflow                 `yaml:"provision,omitempty" json:"provision,omitempty"`
+	Storage          *Storage                  `yaml:"storage,omitempty" json:"storage,omitempty"`
+	Container        *Container                `yaml:"container,omitempty" json:"container,omitempty"`
+	VM               *VM                       `yaml:"vm,omitempty" json:"vm,omitempty"`
+	Access           *[]remote.AccessRule      `yaml:"access,omitempty" json:"access,omitempty"`
+	AccessGroups     []remote.AccessGroup      `yaml:"access_groups,omitempty" json:"access_groups,omitempty"`
+	AccessGroupLinks []remote.AccessGroupLink  `yaml:"access_group_links,omitempty" json:"access_group_links,omitempty"`
+	Members          []remote.ConnectionMember `yaml:"members,omitempty" json:"members,omitempty"`
 }
 
 type Workflow struct {
@@ -43,12 +51,30 @@ func (definition Definition) Validate() error {
 	if !ValidName(definition.Name) {
 		return fmt.Errorf("invalid environment name %q", definition.Name)
 	}
+	if definition.Kind != AccessPolicy && (definition.Access != nil || definition.AccessGroups != nil || definition.AccessGroupLinks != nil) {
+		return errors.New("access rules and groups require an access-policy environment")
+	}
+
 	switch definition.Kind {
+	case AccessPolicy:
+		if definition.Access == nil || definition.Provision != nil || definition.Storage != nil || definition.Container != nil || definition.VM != nil || definition.Members != nil {
+			return errors.New("access-policy definitions require an explicit access list and no provisioning settings")
+		}
+		return definition.BrokerAccessPolicy().Validate()
 	case "vm", "container":
+	case BlueGreen:
+		if definition.Provision != nil || definition.Storage != nil || definition.Container != nil || definition.VM != nil {
+			return errors.New("blue/green definitions only describe existing paired members")
+		}
+
+		return definition.ConnectionGroup().Validate()
 	case "kubepod", "kube-pod", "kubernetes-pod":
 		return ErrKubernetesPodUnsupported
 	default:
-		return fmt.Errorf("environment kind must be vm or container")
+		return fmt.Errorf("environment kind must be vm, container, blue-green, or access-policy")
+	}
+	if definition.Members != nil {
+		return errors.New("members require a blue/green environment")
 	}
 	if definition.Container != nil {
 		if definition.Kind != "container" || definition.Provision != nil || definition.Storage != nil || definition.VM != nil {
@@ -81,4 +107,13 @@ func (definition Definition) Validate() error {
 		}
 	}
 	return nil
+}
+
+func (definition Definition) ConnectionGroup() remote.ConnectionGroup {
+	return remote.ConnectionGroup{Name: definition.Name, Members: definition.Members}
+}
+
+func (definition Definition) BrokerAccessPolicy() remote.AccessPolicy {
+	return remote.AccessPolicy{Name: definition.Name, Rules: *definition.Access,
+		Groups: definition.AccessGroups, GroupLinks: definition.AccessGroupLinks}
 }

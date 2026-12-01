@@ -129,12 +129,21 @@ func WithScopeMode(ctx context.Context, id, mode string, persist func(ScopeRefer
 }
 
 func RunWithScope(ctx context.Context, command *exec.Cmd) error {
+	return runScopedCommand(ctx, command, Run)
+}
+
+// RunOwnerBoundWithScope stops cooperative descendants when their CLI owner exits.
+func RunOwnerBoundWithScope(ctx context.Context, command *exec.Cmd) error {
+	return runScopedCommand(ctx, command, RunOwnerBound)
+}
+
+func runScopedCommand(ctx context.Context, command *exec.Cmd, run func(*exec.Cmd) error) error {
 	closeScope, err := AttachScope(ctx, command)
 	if err != nil {
 		return err
 	}
 	defer closeScope()
-	return Run(command)
+	return run(command)
 }
 
 // AttachScope must complete before Start. The caller retains ordinary command

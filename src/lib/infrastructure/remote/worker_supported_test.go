@@ -15,11 +15,67 @@ import (
 )
 
 func TestWorkerRunsOnceAndReturnsArtifacts(t *testing.T) {
+	t.Run("interactive", func(t *testing.T) {
+		testWorkerReturnsArtifacts(t, RunWorker, false)
+	})
+	t.Run("workflow service without interactive identity", func(t *testing.T) {
+		testWorkerReturnsArtifacts(t, RunWorkflowWorker, true)
+	})
+}
+
+func TestWorkflowWorkerReadinessRequiresExclusiveState(t *testing.T) {
+	root := privateTestDirectory(t)
+	config := contract.WorkerConfig{
+		Schema:   contract.Version,
+		Endpoint: "http://127.0.0.1:1",
+		Node:     "service-worker",
+		Token:    strings.Repeat("a", 64),
+		Profiles: map[string]contract.Profile{
+			"smoke": {Workdir: root, Workflow: "smoke", TimeoutSeconds: 30},
+		},
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	release, err := LockWorker(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = RunWorkflowWorkerWithReadiness(ctx, root, os.Args[0], config, func() {
+		t.Error("a second worker reported readiness")
+		cancel()
+	})
+	release()
+	if err == nil || !strings.Contains(err.Error(), "another remote process owns this state directory") {
+		t.Fatalf("expected immediate state lock contention, got %v", err)
+	}
+
+	ready := false
+	err = RunWorkflowWorkerWithReadiness(ctx, root, os.Args[0], config, func() {
+		defer cancel()
+		ready = true
+		other, lockErr := LockWorker(root)
+		if other != nil {
+			other()
+		}
+		if lockErr == nil || !strings.Contains(lockErr.Error(), "another remote process owns this state directory") {
+			t.Errorf("worker did not own the state lock when reporting readiness: %v", lockErr)
+		}
+	})
+	if !ready || !errors.Is(err, context.Canceled) {
+		t.Fatalf("worker readiness or shutdown failed: ready %v, error %v", ready, err)
+	}
+}
+
+func testWorkerReturnsArtifacts(t *testing.T, run func(context.Context, string, string, contract.WorkerConfig) error, features bool) {
+	t.Helper()
+
 	_, _, admin, server := testBroker(t)
 	token, _ := enroll(t, admin, "mac")
 	checkout := t.TempDir()
 	executable := remoteTestExecutable(t, checkout, "success")
 	config := contract.WorkerConfig{Schema: contract.Version, Endpoint: server.URL, Node: "mac", Token: token, Profiles: map[string]contract.Profile{"bench": {Workdir: checkout, Workflow: "bench", TimeoutSeconds: 30, Artifacts: []string{"results/result.json"}}}}
+	config.Features = features
 	request := contract.Submission{ID: "benchmark-2", Node: "mac", Profile: "bench"}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -28,7 +84,7 @@ func TestWorkerRunsOnceAndReturnsArtifacts(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	workerState := filepath.Join(t.TempDir(), "worker")
-	go func() { done <- RunWorker(ctx, workerState, executable, config) }()
+	go func() { done <- run(ctx, workerState, executable, config) }()
 	var job contract.Job
 	for ctx.Err() == nil {
 		if err := admin.Call(ctx, "/v1/job", map[string]string{"id": request.ID}, &job); err != nil {

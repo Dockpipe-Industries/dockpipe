@@ -71,11 +71,11 @@ void MainWindow::setupDashboards()
     m_dashboardFactory->setWorkflows(m_workspaceWorkflows);
     connect(m_dashboardFactory, &DashboardWidgetFactory::cloneWorkflow, this, &MainWindow::cloneWorkflow);
     connect(m_dashboardFactory, &DashboardWidgetFactory::launchWorkflowOnMachine, this,
-        [this](const QString &workflowId, const QJsonObject &target, const QString &root) {
+        [this](const QString &workflowId, const QJsonObject &target, const QString &root, const QString &group) {
         for (const auto &context : m_advancedSourceContexts) {
             if (context.workflow == workflowId) {
                 const Context selected = context;
-                launchWorkflow(selected, target, root);
+                launchWorkflow(selected, target, root, group);
                 return;
             }
         }
@@ -217,13 +217,14 @@ void MainWindow::ensureDashboard(int page)
             menu->popup(anchor->mapToGlobal(QPoint(0, anchor->height())));
         });
         connect(dashboard, &DashboardPage::workflowRunOnMachineRequested, this,
-            [this](const QString &repository, const QString &path, const QJsonObject &target, const QString &root) {
+            [this](const QString &repository, const QString &path, const QJsonObject &target,
+                   const QString &root, const QString &group) {
                 Context context = Context::createNew();
                 context.workdir = repository;
                 context.workflowFile = path;
                 context.label = QFileInfo(path).completeBaseName();
                 context.dockpipeBinary = DockpipeChoices::preferredDockpipeBinary(repository);
-                launchWorkflow(context, target, root);
+                launchWorkflow(context, target, root, group);
             });
         connect(dashboard, &DashboardPage::cloneWorkflowRequested, this, &MainWindow::cloneWorkflow);
         connect(dashboard, &DashboardPage::appWorkflowRequested, this, [this, dashboard](const QString &workflowId) {
@@ -251,6 +252,9 @@ void MainWindow::ensureDashboard(int page)
 
 void MainWindow::toggleDashboardFullscreen()
 {
+    if (showLockScreenIfLocked())
+        return;
+
     if (isFullScreen()) {
         if (m_fullscreenWasMaximized)
             showMaximized();
@@ -283,7 +287,7 @@ void MainWindow::updateDashboardFullscreen()
     const bool dashboardFullscreen = isFullScreen() && qobject_cast<DashboardPage *>(m_stack->currentWidget());
     updateStatusBarVisibility();
     menuBar()->setVisible(!dashboardFullscreen);
-    m_navigationRail->setVisible(!dashboardFullscreen && m_settings.sidebarVisible);
+    updateWorkspaceLayout(dashboardFullscreen);
     for (const auto &dashboard : m_dashboardPages) {
         if (dashboard)
             dashboard->setFullscreen(isFullScreen());

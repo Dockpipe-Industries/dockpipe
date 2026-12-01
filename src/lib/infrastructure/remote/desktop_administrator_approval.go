@@ -23,7 +23,7 @@ func (broker *Broker) desktopAdministratorApproval(raw []byte, admission operato
 	state := broker.desktopState()
 	record := state.records[request.Reference.ID]
 	if !broker.desktopAdministratorEligible(record, request.Reference) || !desktopOwner(record, admission) ||
-		broker.security.CheckAdmission(admission) != nil {
+		broker.checkOperatorAdmission(admission) != nil {
 		return nil, errors.New("desktop administrator approval requires the original operator")
 	}
 
@@ -51,7 +51,8 @@ func desktopAdministratorOperator(admission operatorAdmission) string {
 
 func (broker *Broker) desktopAdministratorEligible(record *desktopRecord, reference contract.DesktopReference) bool {
 	if record == nil || record.open.Reference() != reference || record.open.Mode != "control" ||
-		record.state != "running" || record.viewer.fingerprint == "" || broker.desktopLease(record) <= 0 {
+		record.state != "running" || record.viewer.fingerprint == "" || broker.desktopLease(record) <= 0 ||
+		!broker.desktopAdministratorAllowed(record.admission, reference.Target) {
 		return false
 	}
 
