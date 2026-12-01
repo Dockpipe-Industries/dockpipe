@@ -140,7 +140,8 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
 #ifdef Q_OS_MAC
     QVBoxLayout *permissionsLayout = nullptr;
     auto *permissions = settingsCard(permissionsLayout, tr("macOS permissions"));
-    permissionsLayout->addWidget(new DesktopPermissionsWidget);
+    m_desktopPermissions = new DesktopPermissionsWidget;
+    permissionsLayout->addWidget(m_desktopPermissions);
     generalLayout->addWidget(permissions);
 #endif
 
@@ -374,6 +375,9 @@ void SettingsDialog::resizeEvent(QResizeEvent *event)
     m_themeForm->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
     m_pathsForm->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
     m_remotePresets->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+#ifdef Q_OS_MAC
+    m_desktopPermissions->setCompactLayout(compact);
+#endif
 
     for (auto *page : findChildren<QWidget *>(QStringLiteral("settingsPage")))
         page->layout()->setContentsMargins(compact ? 8 : 22, compact ? 8 : 22, compact ? 8 : 22, compact ? 8 : 22);

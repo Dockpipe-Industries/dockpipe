@@ -131,7 +131,22 @@ int main(int argc, char **argv)
         QApplication::processEvents();
         CHECK(settingsTabs->currentIndex() == index);
         auto *page = index == 2 ? securityScroll : qobject_cast<QScrollArea *>(settingsTabs->currentWidget());
-        CHECK(page && page->widget()->width() <= page->viewport()->width());
+
+        CHECK(page);
+        if (page->widget()->width() > page->viewport()->width()) {
+            qWarning("Settings page %d content width %d exceeds viewport width %d",
+                index, page->widget()->width(), page->viewport()->width());
+        }
+        CHECK(page->widget()->width() <= page->viewport()->width());
+#ifdef Q_OS_MAC
+        if (index == 0) {
+            auto *request = permissions->findChild<QPushButton *>("screenCaptureRequest");
+            auto *systemSettings = permissions->findChild<QPushButton *>("screenCaptureSettings");
+            CHECK(request && request->isVisible() && request->height() >= 48);
+            CHECK(systemSettings && systemSettings->isVisible() && systemSettings->height() >= 48);
+            CHECK(request->geometry().bottom() < systemSettings->geometry().top());
+        }
+#endif
         if (index == 2)
             CHECK(securityUnlock && securityUnlock->height() >= 48);
     }

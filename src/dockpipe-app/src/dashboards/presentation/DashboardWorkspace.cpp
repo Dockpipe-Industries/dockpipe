@@ -704,7 +704,16 @@ void DashboardWorkspace::setMode(const QString &mode)
             m_tileViewport->verticalScrollBar()->value());
     }
     m_mode = mode;
-    rebuild();
+    {
+        // Reparenting and resizing live panels expose intermediate geometries.
+        // Paint the completed presentation after all panels reach their destinations.
+        const bool updatesWereEnabled = updatesEnabled();
+        setUpdatesEnabled(false);
+        const auto restoreUpdates = qScopeGuard([this, updatesWereEnabled] {
+            setUpdatesEnabled(updatesWereEnabled);
+        });
+        rebuild();
+    }
     update();
     emit layoutChanged();
 }
@@ -1103,14 +1112,24 @@ void DashboardWorkspace::rebuild()
         if (m_mode != "canvas" && !m_floating.contains(iterator.key()))
             continue;
         CanvasPanel *frame = iterator.value().frame;
-        frame->setParent(this);
+        auto *frameLayout = frame->layout();
+        frameLayout->setEnabled(false);
+        if (frame->parentWidget() != this)
+            frame->setParent(this);
         frame->setInteractionEnabled(true);
         applyPanelChrome(iterator.key(), false);
         iterator.value().header->setToolTip(tr("Drag to move · Resize from the edges or lower-right corner"));
         const auto &geometries = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
         frame->setGeometry(constrainedGeometry(iterator.key(), geometries.value(iterator.key(), QRect(24, 24, 440, 300))));
-        frame->setVisible(!m_minimized.contains(iterator.key()));
-        frame->raise();
+        frameLayout->setEnabled(true);
+        if (frameLayout->geometry() != frame->contentsRect())
+            frameLayout->invalidate();
+        if (!m_minimized.contains(iterator.key())) {
+            frameLayout->activate();
+            frame->show();
+        }
+        if (m_mode != "canvas")
+            frame->raise();
     }
     PROFILE_LAYOUT_PHASE(rebuildPhase, TransferCanvasPanels);
     if (m_mode == "canvas") {
@@ -1862,13 +1881,19 @@ void DashboardWorkspace::materializePanel(const QString &id)
     // Its native ancestor chain must follow the tab stack's position and clip.
     if (panel.frame->property("dashboardExternalApp").toBool())
         page->setAttribute(Qt::WA_NativeWindow);
+    auto *frameLayout = panel.frame->layout();
+    frameLayout->setEnabled(false);
     if (panel.frame->parentWidget() != page)
         page->layout()->addWidget(panel.frame);
-    // Hidden widgets are excluded from QLayout until show(). Give the frame
-    // its destination geometry before show maps native descendants, rather
-    // than waiting for the subsequent layout request.
+
+    // Lay out native children once at the destination size before show maps
+    // them. Qt's parent and geometry changes can otherwise activate the layout
+    // while the frame still has its source size.
     panel.frame->setGeometry(page->contentsRect());
-    panel.frame->layout()->activate();
+    frameLayout->setEnabled(true);
+    if (frameLayout->geometry() != panel.frame->contentsRect())
+        frameLayout->invalidate();
+    frameLayout->activate();
     panel.frame->show();
 }
 
