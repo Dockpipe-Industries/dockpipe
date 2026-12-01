@@ -37,6 +37,8 @@ than a green full-product result.
 For a manual Linux or macOS desktop check, launch a built candidate with a
 private, reusable test slot. Use the same slot when launching its replacement.
 The test launcher closes the earlier app it owns and labels the new window.
+If the supervisor was forcibly stopped and its app still owns the slot, close
+that app before reusing the slot.
 Set the candidate's CLI and isolated application profile in the environment
 before launching it.
 

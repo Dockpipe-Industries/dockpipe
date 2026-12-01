@@ -20,13 +20,17 @@ import (
 )
 
 const githubPageSize = 30
-const githubResponseBytes = 4 * 1024 * 1024 // One page of provider-generated diffs or rich comments.
+const githubComparisonFiles = 300
+const githubResponseBytes = 4 * 1024 * 1024 // One response of provider-generated diffs or rich comments.
+const githubRichJSON = "application/vnd.github.full+json"
+const githubStandardJSON = "application/vnd.github+json"
 
 var githubRepositoryPath = regexp.MustCompile(`^/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 var githubCommitID = regexp.MustCompile(`^[0-9a-f]{40}$`)
 
-// ReadGitHub loads the first page of a review, its files and both sorts of
-// comments. BodyHTML is untrusted content and must be sanitized by the renderer.
+var ErrGitHubAuthentication = errors.New("GitHub rejected the sign-in")
+
+// ReadGitHub loads the first page of a review, its files, comments and submitted review summaries. BodyHTML is untrusted content and must be sanitized by the renderer.
 func ReadGitHub(ctx context.Context, repository workspacegit.HostedRepository, number int) (Review, error) {
 	return readGitHub(ctx, http.DefaultTransport, repository, number)
 }
@@ -78,7 +82,7 @@ func readGitHub(ctx context.Context, transport http.RoundTripper, repository wor
 	reviewNumber := strconv.Itoa(number)
 	pull := base + "/pulls/" + reviewNumber
 
-	if err := githubJSON(ctx, client, pull, &result.PullRequest); err != nil {
+	if _, err := githubJSON(ctx, client, pull, githubRichJSON, &result.PullRequest); err != nil {
 		return Review{}, err
 	}
 	if result.PullRequest.Number != number || !strings.EqualFold(result.PullRequest.Base.Repo.FullName, repositoryName) ||
@@ -87,22 +91,72 @@ func readGitHub(ctx context.Context, transport http.RoundTripper, repository wor
 	}
 
 	page := "?per_page=" + strconv.Itoa(githubPageSize)
-	if err := githubJSON(ctx, client, pull+"/files"+page, &result.Files); err != nil {
+	baseCommit := result.PullRequest.Base.SHA
+	headCommit := result.PullRequest.Head.SHA
+	headRepository := result.PullRequest.Head.Repo.FullName
+	if githubRepositoryPath.MatchString("/"+headRepository) && !strings.EqualFold(headRepository, repositoryName) {
+		baseOwner, _, _ := strings.Cut(repositoryName, "/")
+		headOwner, _, _ := strings.Cut(headRepository, "/")
+		baseCommit = baseOwner + ":" + baseCommit
+		headCommit = headOwner + ":" + headCommit
+	}
+
+	// The pull request files endpoint follows mutable refs. A comparison of
+	// captured commit IDs gives each inline anchor an immutable patch.
+	var comparison struct {
+		BaseCommit struct {
+			SHA string `json:"sha"`
+		} `json:"base_commit"`
+		Files []ChangedFile `json:"files"`
+	}
+	comparisonURL := base + "/compare/" + baseCommit + "..." + headCommit + "?per_page=1"
+	_, comparisonError := githubJSON(ctx, client, comparisonURL, githubStandardJSON, &comparison)
+	var status githubStatusError
+	switch {
+	case comparisonError == nil:
+		if comparison.BaseCommit.SHA != result.PullRequest.Base.SHA || len(comparison.Files) > githubComparisonFiles {
+			return Review{}, errors.New("GitHub returned an invalid commit comparison")
+		}
+		result.Files = comparison.Files[:min(len(comparison.Files), githubPageSize)]
+		result.DiffPinned = true
+	case errors.As(comparisonError, &status) && (status == http.StatusForbidden || status == http.StatusNotFound):
+		// A private review can be visible to a token with Pull requests
+		// permission even when the Contents comparison is unavailable.
+		if _, err := githubJSON(ctx, client, pull+"/files"+page, githubRichJSON, &result.Files); err != nil {
+			return Review{}, err
+		}
+		if len(result.Files) > githubPageSize {
+			return Review{}, errors.New("GitHub returned more files than the requested page size")
+		}
+	default:
+		return Review{}, comparisonError
+	}
+
+	if _, err := githubJSON(ctx, client, base+"/issues/"+reviewNumber+"/comments"+page, githubRichJSON, &result.Comments); err != nil {
 		return Review{}, err
 	}
-	if err := githubJSON(ctx, client, base+"/issues/"+reviewNumber+"/comments"+page, &result.Comments); err != nil {
+	if _, err := githubJSON(ctx, client, pull+"/comments"+page, githubRichJSON, &result.Inline); err != nil {
 		return Review{}, err
 	}
-	if err := githubJSON(ctx, client, pull+"/comments"+page, &result.Inline); err != nil {
+	var reviews []ReviewSummary
+	moreReviews, err := githubJSON(ctx, client, pull+"/reviews"+page, githubRichJSON, &reviews)
+	if err != nil {
 		return Review{}, err
 	}
-	if len(result.Files) > githubPageSize || len(result.Comments) > githubPageSize || len(result.Inline) > githubPageSize {
+	if len(result.Comments) > githubPageSize || len(result.Inline) > githubPageSize || len(reviews) > githubPageSize {
 		return Review{}, errors.New("GitHub returned more items than the requested page size")
+	}
+
+	for _, review := range reviews {
+		if review.State != "PENDING" && review.SubmittedAt != "" &&
+			(strings.TrimSpace(review.Body) != "" || strings.TrimSpace(review.BodyHTML) != "") {
+			result.Reviews = append(result.Reviews, review)
+		}
 	}
 
 	// A push or base change during the fetch can invalidate diff anchors.
 	var final PullRequest
-	if err := githubJSON(ctx, client, pull, &final); err != nil {
+	if _, err := githubJSON(ctx, client, pull, githubRichJSON, &final); err != nil {
 		return Review{}, err
 	}
 	if final.Number != result.PullRequest.Number || final.Base.Repo.FullName != result.PullRequest.Base.Repo.FullName ||
@@ -112,35 +166,44 @@ func readGitHub(ctx context.Context, transport http.RoundTripper, repository wor
 
 	result.PullRequest = final
 	result.More = len(result.Files) < final.ChangedFiles || len(result.Comments) < final.Comments ||
-		len(result.Inline) < final.ReviewComments
+		len(result.Inline) < final.ReviewComments || moreReviews
 	return result, nil
 }
 
-func githubJSON(ctx context.Context, client *http.Client, address string, output any) error {
+type githubStatusError int
+
+func (status githubStatusError) Error() string {
+	return fmt.Sprintf("GitHub returned HTTP %d", status)
+}
+
+func githubJSON(ctx context.Context, client *http.Client, address, mediaType string, output any) (bool, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return err
+		return false, err
 	}
-	request.Header.Set("Accept", "application/vnd.github.full+json")
+	request.Header.Set("Accept", mediaType)
 
 	response, err := client.Do(request)
 	if err != nil {
-		return fmt.Errorf("cannot reach GitHub: %w", err)
+		return false, fmt.Errorf("cannot reach GitHub: %w", err)
 	}
 	defer response.Body.Close()
 
+	if response.StatusCode == http.StatusUnauthorized {
+		return false, ErrGitHubAuthentication
+	}
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("GitHub returned HTTP %d", response.StatusCode)
+		return false, githubStatusError(response.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, githubResponseBytes+1))
 	if err != nil {
-		return fmt.Errorf("cannot read GitHub response: %w", err)
+		return false, fmt.Errorf("cannot read GitHub response: %w", err)
 	}
 	if len(body) > githubResponseBytes {
-		return errors.New("GitHub review page exceeds the 4 MiB response limit")
+		return false, errors.New("GitHub review page exceeds the 4 MiB response limit")
 	}
 	if err := json.Unmarshal(body, output); err != nil {
-		return errors.New("GitHub returned invalid review data")
+		return false, errors.New("GitHub returned invalid review data")
 	}
-	return nil
+	return strings.Contains(strings.Join(response.Header.Values("Link"), ","), `rel="next"`), nil
 }

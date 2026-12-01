@@ -42,6 +42,7 @@ UIViewController *presenter()
     UILabel *_instructions;
 }
 - (instancetype)initWithCompletion:(PairingScanResult)completion;
+- (void)cancelUnpresentedScan;
 @end
 
 @implementation DockpipePairingScanner
@@ -118,13 +119,42 @@ UIViewController *presenter()
     _preview.videoGravity = AVLayerVideoGravityResizeAspectFill;
     _preview.frame = self.view.bounds;
     [self.view.layer insertSublayer:_preview atIndex:0];
-    dispatch_async(_captureQueue, ^{ [session startRunning]; });
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(captureFailed:)
+                                                 name:AVCaptureSessionRuntimeErrorNotification object:session];
+    dispatch_async(_captureQueue, ^{
+        [session startRunning];
+        if (!session.running) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (self->_capture == session) {
+                    [self finish:QString()
+                           error:QString::fromNSString(localized("The camera could not start. Try scanning again or paste the pairing link."))];
+                }
+            });
+        }
+    });
+}
+
+- (void)captureFailed:(NSNotification *)notification
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (notification.object == self->_capture)
+            [self finish:QString() error:QString::fromNSString(localized("The camera stopped. Try scanning again or paste the pairing link."))];
+    });
 }
 
 - (void)viewDidLayoutSubviews
 {
     [super viewDidLayoutSubviews];
     _preview.frame = self.view.bounds;
+}
+
+- (void)cancelUnpresentedScan
+{
+    if (!_completion)
+        return;
+
+    PairingScanResult completion = std::exchange(_completion, {});
+    completion({}, QString::fromNSString(localized("The pairing scanner could not open. Try again or paste the pairing link.")));
 }
 
 - (void)cancelScan
@@ -137,7 +167,11 @@ UIViewController *presenter()
 {
     for (AVMetadataMachineReadableCodeObject *code in objects) {
         NSString *value = code.stringValue;
-        if (value.length <= 4096 && ([value hasPrefix:@"dockpipe://pair?"] || [value hasPrefix:@"dockpipe://pair-test?"])) {
+        bool pairingLink = [value hasPrefix:@"dockpipe://pair?"];
+#ifdef DOCKPIPE_MOBILE_PREVIEW_PAIRING
+        pairingLink = pairingLink || [value hasPrefix:@"dockpipe://pair-test?"];
+#endif
+        if (value.length <= 4096 && pairingLink) {
             [self finish:QString::fromNSString(value) error:QString()];
             return;
         }
@@ -153,8 +187,11 @@ UIViewController *presenter()
 
     PairingScanResult completion = std::exchange(_completion, {});
     AVCaptureSession *session = _capture;
-    if (session)
+    _capture = nil;
+    if (session) {
+        [[NSNotificationCenter defaultCenter] removeObserver:self name:AVCaptureSessionRuntimeErrorNotification object:session];
         dispatch_async(_captureQueue, ^{ [session stopRunning]; });
+    }
 
     [self dismissViewControllerAnimated:YES completion:^{
         completion(payload, error);
@@ -171,13 +208,17 @@ void scanDockpipePairingCode(PairingScanResult completion)
         }
 
         UIViewController *controller = presenter();
-        if (!controller) {
+        if (!controller.viewIfLoaded.window || controller.isBeingPresented || controller.isBeingDismissed) {
             completion({}, QString::fromNSString(localized("Open Dockpipe in the foreground and try again.")));
             return;
         }
 
         DockpipePairingScanner *scanner = [[DockpipePairingScanner alloc] initWithCompletion:completion];
         [controller presentViewController:scanner animated:YES completion:nil];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!scanner.presentingViewController)
+                [scanner cancelUnpresentedScan];
+        });
     };
 
     AVAuthorizationStatus status = [AVCaptureDevice authorizationStatusForMediaType:AVMediaTypeVideo];

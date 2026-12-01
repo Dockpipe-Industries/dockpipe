@@ -4,18 +4,70 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
+
+type sessionTestTransport func(*http.Request) (*http.Response, error)
+
+func (transport sessionTestTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	return transport(request)
+}
+
+func TestEnvironmentsDiscardsReplyIfSessionExpiresInFlight(t *testing.T) {
+	var session Session
+	client, err := remote.NewClient("https://fixture.invalid", testSecret(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	session.client = client
+	session.expiresAt = time.Now().Add(time.Hour)
+	client.HTTP.Transport = sessionTestTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path == "/v1/group-list" {
+			session.expiresAt = time.Now().Add(-time.Second)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("[]"))}, nil
+	})
+
+	environments, err := session.Environments(t.Context())
+	if environments != nil || !errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("expected session expiry, got %+v and %v", environments, err)
+	}
+}
+
+func TestEnvironmentRefreshPreservesSessionOnUnavailableChallenge(t *testing.T) {
+	identity := testIdentity(t)
+	broker := testIdentity(t)
+	client, err := remote.NewWorkerClient(contract.WorkerConfig{
+		Endpoint: "https://fixture.invalid", Token: testSecret(t), MachineKey: identity.PublicKey,
+		MachinePrivateKey: identity.PrivateKey, BrokerKey: broker.PublicKey,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.HTTP.Transport = sessionTestTransport(func(request *http.Request) (*http.Response, error) {
+		if request.URL.Path != "/v1/machine-challenge" {
+			t.Fatalf("unexpected request without a challenge: %s", request.URL.Path)
+		}
+		return &http.Response{StatusCode: http.StatusServiceUnavailable, Body: io.NopCloser(strings.NewReader(""))}, nil
+	})
+	session := &Session{client: client}
+	if _, err := session.Environments(t.Context()); err == nil || errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("a temporarily unavailable broker changed session admission: %v", err)
+	}
+}
 
 func TestSignedSessionListsOnlyGrantedEnvironments(t *testing.T) {
 	brokerIdentity := testIdentity(t)
@@ -47,7 +99,7 @@ func TestSignedSessionListsOnlyGrantedEnvironments(t *testing.T) {
 	}
 
 	root := filepath.Join(t.TempDir(), "broker")
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := remote.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
 	state := remote.BrokerState{
@@ -131,6 +183,20 @@ func TestSignedSessionListsOnlyGrantedEnvironments(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Restart the broker with the same enrollment and grants but no sessions.
+	restarted, err := remote.NewBroker(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	activeBroker.Store(restarted)
+	if _, err := resumed.Environments(ctx); !errors.Is(err, ErrSessionExpired) {
+		t.Fatalf("restart did not return the saved network to unlock: %v", err)
+	}
+	resumed, _, err = Unlock(ctx, server.URL, saved)
+	if err != nil {
+		t.Fatalf("the saved enrollment did not recover after restart: %v", err)
+	}
+
 	// Reload the isolated broker with the device grants removed.
 	state.AccessPolicy = &contract.AccessPolicy{Name: "removed-device"}
 	if err := remote.WritePrivate(filepath.Join(root, "broker.json"), state); err != nil {
@@ -188,4 +254,53 @@ func testSecret(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return token
+}
+
+func TestProductionSignInRejectsPreviewEnrollmentBeforeConnecting(t *testing.T) {
+	origin := "https://preview.invalid"
+	data, err := json.Marshal(Invitation{Schema: InvitationSchema, Endpoint: origin, Token: testSecret(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	newClient := func(contract.WorkerConfig) (*remote.Client, error) {
+		t.Fatal("production sign-in attempted to connect using a preview enrollment")
+		return nil, nil
+	}
+	session, _, err := signInWithPolicy(t.Context(), origin, data, newClient, false)
+	if session != nil || err == nil || !strings.Contains(err.Error(), "requires a mobile preview build") {
+		t.Fatalf("production sign-in did not reject the preview enrollment: %v", err)
+	}
+}
+
+func TestProductionRevocationRejectsPreviewEnrollment(t *testing.T) {
+	origin := "https://preview.invalid"
+	enrollment, err := json.Marshal(Invitation{Schema: InvitationSchema, Endpoint: origin, Token: testSecret(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	identity := &UnconfirmedRevocationError{
+		Origin: origin, EnrollmentFingerprint: fingerprintEnrollment(enrollment), SessionHash: testSecret(t),
+	}
+	capsule, err := encodePairingRevocation(enrollment, identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name  string
+		data  []byte
+		retry func(context.Context, string, []byte, string, string, bool) error
+	}{
+		{"saved enrollment", enrollment, RetryRevocationWithPolicy},
+		{"protected capsule", capsule, RetryPairingRevocationWithPolicy},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := test.retry(t.Context(), origin, test.data, identity.EnrollmentFingerprint, identity.SessionHash, false)
+			if err == nil || !strings.Contains(err.Error(), "test-network enrollment requires a mobile preview build") {
+				t.Fatalf("production revocation did not reject preview enrollment before connecting: %v", err)
+			}
+		})
+	}
 }

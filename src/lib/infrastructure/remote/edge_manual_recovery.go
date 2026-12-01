@@ -33,7 +33,7 @@ func (supervisor *EdgeSupervisor) validateManualRecovery(request contract.EdgeAc
 	if !maps.Equal(request.Inputs, failed.Request.Inputs) || request.ReadinessURL != failed.Request.ReadinessURL {
 		return errors.New("manual recovery changed approved provider inputs or readiness")
 	}
-	approved := false
+	var approvedExecutable, approvedDigest string
 	for _, role := range []string{"candidate", "recovery"} {
 		config := failed.Request.Candidate
 		digest := failed.Request.CandidateSHA256
@@ -47,17 +47,19 @@ func (supervisor *EdgeSupervisor) validateManualRecovery(request contract.EdgeAc
 		if failed.Request.ManualRecovery == nil {
 			config.Executable = supervisor.imagePath(failed.Result.ID, role)
 		}
-		if contract.EdgeConfigDigest(request.Candidate) == contract.EdgeConfigDigest(config) && request.CandidateSHA256 == digest {
-			approved = true
+		if request.Candidate.Executable == config.Executable &&
+			contract.EdgeConfigDigest(request.Candidate) == contract.EdgeConfigDigest(config) && request.CandidateSHA256 == digest {
+			approvedExecutable, approvedDigest = config.Executable, digest
+			break
 		}
 	}
-	if !approved {
+	if approvedExecutable == "" {
 		return errors.New("manual recovery must select one exact prior approved candidate or recovery snapshot")
 	}
 	if err := verifyEdgeInputs(request.Inputs); err != nil {
 		return err
 	}
-	return verifyEdgeSnapshot(request.Candidate.Executable, request.CandidateSHA256)
+	return verifyEdgeSnapshot(approvedExecutable, approvedDigest)
 }
 
 // archiveFailedJournal preserves the original byte representation, not a

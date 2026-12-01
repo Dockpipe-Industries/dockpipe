@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/zlib"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
@@ -14,7 +15,6 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -37,7 +37,7 @@ func TestMobileDesktopScopedEncryptedViewAndCleanup(t *testing.T) {
 	}
 
 	workerResult := make(chan error, 1)
-	go func() { workerResult <- serveDesktopFixture(ctx, worker, catalog, "view", nil) }()
+	go func() { workerResult <- serveDesktopFixture(ctx, worker, catalog, "view", nil, nil) }()
 	desktop, err := session.StartMobileDesktop(ctx, targets[0])
 	if err != nil {
 		t.Fatal(err)
@@ -85,10 +85,11 @@ func TestMobileDesktopScopedEncryptedControlAndRelease(t *testing.T) {
 
 	workerResult := make(chan error, 1)
 	workerChannel := make(chan net.Conn, 1)
+	viewerDisconnected := make(chan struct{})
 	go func() {
 		workerResult <- serveDesktopFixture(ctx, worker, catalog, "control", func(connection net.Conn) {
 			workerChannel <- connection
-		})
+		}, viewerDisconnected)
 	}()
 	desktop, err := session.StartMobileDesktopControl(ctx, targets[0])
 	if err != nil {
@@ -164,7 +165,9 @@ func TestMobileDesktopScopedEncryptedControlAndRelease(t *testing.T) {
 		kind, payload, err := readDesktopEnvelope(connection, sequence, 4096)
 		sequence++
 		if err != nil {
-			if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil {
+			var networkError net.Error
+			if errors.Is(err, context.DeadlineExceeded) || ctx.Err() != nil ||
+				(errors.As(err, &networkError) && networkError.Timeout()) {
 				t.Fatal("viewer left the control relay open while the worker held a key")
 			}
 			break
@@ -173,6 +176,7 @@ func TestMobileDesktopScopedEncryptedControlAndRelease(t *testing.T) {
 			t.Fatal("viewer sent input after disconnect")
 		}
 	}
+	close(viewerDisconnected)
 	select {
 	case <-ctx.Done():
 		t.Fatal("worker did not receive a close directive")
@@ -201,8 +205,9 @@ func TestMobileDesktopKeepsControlAfterOneSlowRenewal(t *testing.T) {
 	t.Cleanup(transport.CloseIdleConnections)
 
 	var delayPulse atomic.Bool
-	failedPulse := make(chan struct{}, 1)
-	recovered := make(chan struct{}, 1)
+	failedPulse := make(chan time.Time, 1)
+	recovered := make(chan time.Time, 1)
+	var desktop *MobileDesktop
 	session.client.HTTP.Transport = desktopTestTransport(func(request *http.Request) (*http.Response, error) {
 		if request.URL.Path != "/v1/desktop-pulse" {
 			return transport.RoundTrip(request)
@@ -210,15 +215,18 @@ func TestMobileDesktopKeepsControlAfterOneSlowRenewal(t *testing.T) {
 
 		if delayPulse.Swap(false) {
 			<-request.Context().Done()
-			failedPulse <- struct{}{}
+			desktop.mutex.Lock()
+			previousLease := desktop.lease
+			desktop.mutex.Unlock()
+			failedPulse <- previousLease
 			return nil, request.Context().Err()
 		}
 
 		response, err := transport.RoundTrip(request)
 		if err == nil && response.StatusCode == http.StatusOK {
 			select {
-			case <-failedPulse:
-				recovered <- struct{}{}
+			case previousLease := <-failedPulse:
+				recovered <- previousLease
 			default:
 			}
 		}
@@ -231,8 +239,8 @@ func TestMobileDesktopKeepsControlAfterOneSlowRenewal(t *testing.T) {
 	}
 
 	workerResult := make(chan error, 1)
-	go func() { workerResult <- serveDesktopFixture(ctx, worker, catalog, "control", nil) }()
-	desktop, err := session.StartMobileDesktopControl(ctx, targets[0])
+	go func() { workerResult <- serveDesktopFixture(ctx, worker, catalog, "control", nil, nil) }()
+	desktop, err = session.StartMobileDesktopControl(ctx, targets[0])
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -240,12 +248,28 @@ func TestMobileDesktopKeepsControlAfterOneSlowRenewal(t *testing.T) {
 	awaitDesktopFixtureFrame(t, ctx, desktop, workerResult)
 	delayPulse.Store(true)
 
+	var previousLease time.Time
 	select {
-	case <-recovered:
+	case previousLease = <-recovered:
 	case err := <-workerResult:
 		t.Fatalf("the session ended after one renewal timeout: %v, %+v", err, desktop.Status())
 	case <-ctx.Done():
 		t.Fatalf("the desktop never retried its renewal: %+v", desktop.Status())
+	}
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		desktop.mutex.Lock()
+		applied := desktop.lease.After(previousLease)
+		desktop.mutex.Unlock()
+		if applied {
+			break
+		}
+		select {
+		case <-ticker.C:
+		case <-ctx.Done():
+			t.Fatal("the recovered lease was never applied")
+		}
 	}
 	if status := desktop.Status(); status.State != "running" || !status.Control {
 		t.Fatalf("the existing control session did not survive: %+v", status)
@@ -415,7 +439,7 @@ func mobileDesktopFixture(t *testing.T, ctx context.Context, allowControl bool) 
 	}}}
 
 	root := filepath.Join(t.TempDir(), "broker")
-	if err := os.Mkdir(root, 0700); err != nil {
+	if err := remote.PrivateDirectory(root); err != nil {
 		t.Fatal(err)
 	}
 	state := remote.BrokerState{
@@ -486,7 +510,7 @@ func mobileDesktopFixture(t *testing.T, ctx context.Context, allowControl bool) 
 	return session, worker, catalog
 }
 
-func serveDesktopFixture(ctx context.Context, worker *remote.Client, catalog contract.DesktopCatalog, mode string, onChannel func(net.Conn)) error {
+func serveDesktopFixture(ctx context.Context, worker *remote.Client, catalog contract.DesktopCatalog, mode string, onChannel func(net.Conn), allowClose <-chan struct{}) error {
 	identity, pin, err := newDesktopIdentity()
 	if err != nil {
 		return err
@@ -518,6 +542,13 @@ func serveDesktopFixture(ctx context.Context, worker *remote.Client, catalog con
 			if directive.Close {
 				if relay == nil || directive.Open.Reference() != reference {
 					return errors.New("desktop close changed the original streaming reference")
+				}
+				if allowClose != nil {
+					select {
+					case <-allowClose:
+					case <-ctx.Done():
+						return ctx.Err()
+					}
 				}
 				exchange.Reports = []contract.DesktopReport{{Reference: reference, State: "closed", Ack: 1}}
 				_, err := worker.ExchangeDesktop(ctx, exchange)
@@ -678,5 +709,67 @@ func TestMobileDesktopRejectsDifferentWorkerCertificate(t *testing.T) {
 	config, err = desktopClientTLS(viewer, remote.Hash("different worker"))
 	if err != nil || config.VerifyConnection(state) == nil {
 		t.Fatal("verification accepted a worker with a different fingerprint")
+	}
+}
+
+func TestDesktopEnvelopeMaximumPayload(t *testing.T) {
+	payload := make([]byte, desktopMaximumMedia+1)
+	var wire bytes.Buffer
+	if err := writeDesktopEnvelope(&wire, 1, desktopVideo, payload); err == nil || wire.Len() != 0 {
+		t.Fatal("oversized desktop record reached the writer")
+	}
+
+	payload = payload[:desktopMaximumMedia]
+	if err := writeDesktopEnvelope(&wire, 1, desktopVideo, payload); err != nil {
+		t.Fatal(err)
+	}
+	kind, decoded, err := readDesktopEnvelope(&wire, 1, desktopMaximumMedia)
+	if err != nil || kind != desktopVideo || !bytes.Equal(payload, decoded) {
+		t.Fatalf("maximum desktop record did not round trip: kind %d, size %d, error %v", kind, len(decoded), err)
+	}
+}
+
+func TestPinnedServerTrustValidatesCertificateUsageAndHostname(t *testing.T) {
+	identity, _, err := newDesktopIdentity()
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate, err := x509.ParseCertificate(identity.Certificate[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate.DNSNames = []string{"worker.example"}
+
+	for _, tc := range []struct {
+		name        string
+		usage       x509.ExtKeyUsage
+		hostname    string
+		wantSuccess bool
+	}{
+		{"server identity", x509.ExtKeyUsageServerAuth, "worker.example", true},
+		{"client-only identity", x509.ExtKeyUsageClientAuth, "worker.example", false},
+		{"different host", x509.ExtKeyUsageServerAuth, "other.example", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			certificate.ExtKeyUsage = []x509.ExtKeyUsage{tc.usage}
+			der, err := x509.CreateCertificate(rand.Reader, certificate, certificate, certificate.PublicKey, identity.PrivateKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			leaf, err := x509.ParseCertificate(der)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			digest := sha256.Sum256(der)
+			config, err := pinnedServerTrust(hex.EncodeToString(digest[:]), tc.hostname, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = config.VerifyConnection(tls.ConnectionState{PeerCertificates: []*x509.Certificate{leaf}})
+			if (err == nil) != tc.wantSuccess {
+				t.Fatalf("pinned certificate verification: %v", err)
+			}
+		})
 	}
 }

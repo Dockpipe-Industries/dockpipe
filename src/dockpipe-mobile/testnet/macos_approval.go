@@ -51,8 +51,13 @@ func configureMacOSApproval(scratch, probe string, invitation network.Invitation
 		return nil, err
 	}
 
+	brokerKey, err := signer.PublicKey.Bytes()
+	if err != nil {
+		return nil, err
+	}
+
 	policy := macOSApprovalPolicy{
-		BrokerKey: elliptic.Marshal(signer.Curve, signer.X, signer.Y),
+		BrokerKey: brokerKey,
 		Spool:     spool,
 		OwnerUID:  os.Getuid(),
 	}

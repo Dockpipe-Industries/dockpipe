@@ -30,6 +30,8 @@ if [[ -z "$sdk" || ! -d "$sdk/platforms/android-36" || ! -d "$ndk/toolchains/llv
     echo "Set ANDROID_SDK_ROOT and install Android SDK 36, the supported NDK, and the matching Qt Android kit." >&2
     exit 1
 fi
+sdk=$(cd -- "$sdk" >/dev/null && pwd)
+ndk=$(cd -- "$ndk" >/dev/null && pwd)
 
 qt_bin_directory=$(cd -- "$(dirname -- "$qt_cmake")" && pwd)
 case "$(uname -s)" in
@@ -57,16 +59,19 @@ mkdir -p "$build_directory"
 build_directory=$(cd -- "$build_directory" && pwd)/"$abi"
 mkdir -p "$build_directory"
 
-transport="$build_directory/libdockpipe_mobile_transport.so"
+transport_directory="$build_directory/preview-transport"
+mkdir -p "$transport_directory"
+transport="$transport_directory/libdockpipe_mobile_transport.so"
 (
     cd "$source_directory"
-    GOWORK=off GOOS=android GOARCH="$go_arch" CGO_ENABLED=1 CC="${compilers[0]}" \
-        go build -trimpath -buildmode=c-shared -o "$transport" ./src/dockpipe-mobile/bridge
+    GOWORK=off GOOS=android GOARCH="$go_arch" CGO_ENABLED=1 CC="\"${compilers[0]}\"" \
+        go build -trimpath -ldflags "-X main.previewPairingMode=enabled" -buildmode=c-shared -o "$transport" ./src/dockpipe-mobile/bridge
 )
-cp "$build_directory/libdockpipe_mobile_transport.h" "$build_directory/dockpipe_mobile_transport.h"
+cp "$transport_directory/libdockpipe_mobile_transport.h" "$transport_directory/dockpipe_mobile_transport.h"
 
-"$qt_cmake" -S "$mobile_directory" -B "$build_directory/app" \
-    -DCMAKE_BUILD_TYPE=Debug "-DANDROID_ABI=$abi" "-DANDROID_PLATFORM=android-$minimum_api" \
+"$qt_cmake" -S "$mobile_directory" -B "$build_directory/preview-app" \
+    -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CONFIGURATION_TYPES=Debug -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
+    "-DANDROID_ABI=$abi" "-DANDROID_PLATFORM=android-$minimum_api" \
     "-DANDROID_SDK_ROOT=$sdk" "-DANDROID_NDK_ROOT=$ndk" "-DQT_HOST_PATH=$qt_host_path" \
-    -DQT_ANDROID_BUILD_ALL_ABIS=OFF "-DDOCKPIPE_MOBILE_GO_SHARED_LIBRARY=$transport"
-cmake --build "$build_directory/app" --target apk
+    -DQT_ANDROID_BUILD_ALL_ABIS=OFF "-DDOCKPIPE_MOBILE_PREVIEW_TRANSPORT_LIBRARY=$transport"
+cmake --build "$build_directory/preview-app" --config Debug --target apk

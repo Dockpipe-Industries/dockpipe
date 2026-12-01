@@ -158,13 +158,19 @@ void MobileCodeDocument::setEditorDocument(QQuickTextDocument *editorDocument)
     if (m_editorDocument == editorDocument)
         return;
 
-    if (document())
+    if (document()) {
         disconnect(document(), &QTextDocument::blockCountChanged, this, &MobileCodeDocument::blockCountChanged);
+        disconnect(document(), &QTextDocument::contentsChanged, this, &MobileCodeDocument::sourceTextChanged);
+    }
 
     m_editorDocument = editorDocument;
     setDocument(editorDocument ? editorDocument->textDocument() : nullptr);
-    if (document())
+    if (document()) {
         connect(document(), &QTextDocument::blockCountChanged, this, &MobileCodeDocument::blockCountChanged);
+        connect(document(), &QTextDocument::contentsChanged, this, &MobileCodeDocument::sourceTextChanged);
+    }
+
+    emit sourceTextChanged();
 
     emit editorDocumentChanged();
     emit blockCountChanged();
@@ -196,6 +202,15 @@ void MobileCodeDocument::setFileName(const QString &fileName)
 int MobileCodeDocument::blockCount() const
 {
     return document() ? document()->blockCount() : 0;
+}
+
+QString MobileCodeDocument::sourceText() const
+{
+    if (!document())
+        return {};
+
+    QString text = document()->toRawText();
+    return text.replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
 }
 
 QFont MobileCodeDocument::editorFont() const

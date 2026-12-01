@@ -2,7 +2,9 @@ package network
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"sort"
 	"time"
@@ -43,15 +45,19 @@ type MobileView struct {
 	Branch             string                            `json:"branch,omitempty"`
 	HasHead            bool                              `json:"has_head,omitempty"`
 	Notice             string                            `json:"notice,omitempty"`
+	FolderChanged      bool                              `json:"folder_changed,omitempty"`
+	RevisionConflict   bool                              `json:"file_revision_conflict,omitempty"`
 	Docker             *telemetry.DockerSnapshot         `json:"docker,omitempty"`
 	System             *MobileSystemSample               `json:"system,omitempty"`
 	GitReview          *MobileGitReview                  `json:"git_review,omitempty"`
 	GitHistory         *workspacegit.WorkspaceGitHistory `json:"git_history,omitempty"`
+	HistoryChanged     bool                              `json:"history_changed,omitempty"`
 	CommitBody         string                            `json:"commit_body,omitempty"`
 	HostedRepositories []workspacegit.HostedRepository   `json:"hosted_repositories,omitempty"`
 	HostedReview       *hostedreview.Review              `json:"hosted_review,omitempty"`
 	ProviderCode       string                            `json:"provider_code,omitempty"`
 	ProviderConnected  bool                              `json:"provider_connected,omitempty"`
+	ProviderReconnect  bool                              `json:"provider_reconnect,omitempty"`
 }
 
 type MobileViewRow struct {
@@ -73,16 +79,41 @@ type MobileViewTarget struct {
 	ScopedContainerControls  []string               `json:"scoped_container_controls,omitempty"`
 }
 
+const (
+	mobileContainerMonitoringTimeout = 4 * time.Second
+	mobileContainerCatalogTimeout    = 4 * time.Second
+)
+
 func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileViewTarget, error) {
+	targets, _, err := session.ViewTargetsWithNotice(ctx, view)
+	return targets, err
+}
+
+// ViewTargetsWithNotice reports when monitoring-only targets are available but
+// optional feature discovery could not load detailed inventory and controls.
+func (session *Session) ViewTargetsWithNotice(ctx context.Context, view string) ([]MobileViewTarget, string, error) {
 	if session.expired() {
-		return nil, ErrSessionExpired
+		return nil, "", ErrSessionExpired
 	}
 
 	targets := make(map[string]MobileViewTarget)
+	var notice string
+	var monitoringErr error
 	if view == "system" || view == "containers" {
 		var nodes []contract.NodeStatus
-		if err := session.client.Call(ctx, "/v1/nodes", struct{}{}, &nodes); err != nil {
-			return nil, viewError(err)
+		monitoringContext := ctx
+		cancel := func() {}
+		if view == "containers" {
+			monitoringContext, cancel = context.WithTimeout(ctx, mobileContainerMonitoringTimeout)
+		}
+		monitoringErr = session.client.Call(monitoringContext, "/v1/nodes", struct{}{}, &nodes)
+		cancel()
+
+		if monitoringErr != nil {
+			if view != "containers" {
+				return nil, "", viewError(monitoringErr)
+			}
+			nodes = nil
 		}
 		for _, node := range nodes {
 			if node.Status != "paired" || node.Access == nil || !contract.ValidID(node.Node) || !secret(node.Fingerprint) {
@@ -98,9 +129,36 @@ func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileV
 
 	switch view {
 	case "files", "git", "containers", "terminal":
-		catalogs, err := session.client.FeatureCatalog(ctx)
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
+		if session.expired() {
+			return nil, "", ErrSessionExpired
+		}
+		catalogContext := ctx
+		cancel := func() {}
+		if view == "containers" {
+			// Leave the outer bridge deadline for returning usable monitoring data.
+			catalogContext, cancel = context.WithTimeout(ctx, mobileContainerCatalogTimeout)
+		}
+		catalogs, err := session.client.FeatureCatalog(catalogContext)
+		cancel()
+
+		if err := ctx.Err(); err != nil {
+			return nil, "", err
+		}
+		if session.expired() {
+			return nil, "", ErrSessionExpired
+		}
 		if err != nil {
-			return nil, viewError(err)
+			if monitoringErr != nil {
+				return nil, "", viewError(monitoringErr)
+			}
+			if view != "containers" || len(targets) == 0 {
+				return nil, "", viewError(err)
+			}
+			notice = "Showing published container monitoring. Detailed inventory and controls are unavailable."
+			break
 		}
 		for _, catalog := range catalogs {
 			entry := MobileViewTarget{
@@ -119,7 +177,14 @@ func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileV
 		}
 	case "system":
 	default:
-		return nil, errors.New("unsupported mobile view")
+		return nil, "", errors.New("unsupported mobile view")
+	}
+
+	if monitoringErr != nil {
+		if len(targets) == 0 {
+			return nil, "", viewError(monitoringErr)
+		}
+		notice = "Showing detailed container inventory. Published-only monitoring targets are unavailable."
 	}
 
 	result := make([]MobileViewTarget, 0, len(targets))
@@ -128,10 +193,14 @@ func (session *Session) ViewTargets(ctx context.Context, view string) ([]MobileV
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].Target.Node < result[j].Target.Node })
 
-	return result, nil
+	return result, notice, nil
 }
 
 func (session *Session) LoadView(ctx context.Context, request MobileViewRequest) (MobileView, error) {
+	if request.View == "git-github-cancel" {
+		session.clearGitHubReviewConnection(false)
+		return MobileView{}, nil
+	}
 	if session.expired() {
 		return MobileView{}, ErrSessionExpired
 	}
@@ -144,9 +213,6 @@ func (session *Session) LoadView(ctx context.Context, request MobileViewRequest)
 		return session.startGitHubReviewSignIn(ctx, request.ProviderClientID)
 	case "git-github-complete":
 		return session.finishGitHubReviewSignIn(ctx)
-	case "git-github-cancel":
-		session.clearGitHubReviewConnection(false)
-		return MobileView{}, nil
 	case "system", "containers":
 		return session.loadMonitoringView(ctx, request)
 	case "container-detail":
@@ -163,6 +229,12 @@ func (session *Session) expired() bool {
 }
 
 func viewError(err error) error {
+	if errors.Is(err, remote.ErrMachineAdmissionRejected) {
+		return errors.New("the network rejected this session. Sign in again")
+	}
+	if remote.IsAccessDenied(err) {
+		return errors.New("the network denied access. Check your session and feature grants")
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return errors.New("the machine took too long to respond")
 	}
@@ -201,21 +273,34 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 	if err != nil {
 		return err
 	}
+	cancelRequest := func() {
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		defer stop()
+
+		_ = session.client.CancelFeature(cleanup, request.Reference())
+	}
+
 	operation, err := session.client.SubmitFeature(ctx, request)
-	if err != nil {
+	recoveringSubmit := err != nil
+	if recoveringSubmit {
 		var status *remote.HTTPError
-		if writing && !errors.As(err, &status) {
+		if !writing || errors.Is(err, remote.ErrMachineAdmissionRejected) || remote.IsAccessDenied(err) || errors.As(err, &status) {
+			return viewError(err)
+		}
+
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+		operation, err = session.client.CancelFeatureIntent(cleanup, request)
+		stop()
+		if err != nil || operation.Status == "queued" || operation.Status == "running" ||
+			operation.Status == "cancelled" && !operation.CancelledBeforeDispatch {
 			return unknownWrite
 		}
-		return viewError(err)
 	}
 
 	finished := false
 	defer func() {
-		if !finished {
-			cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-			defer stop()
-			_ = session.client.CancelFeature(cleanup, request.Reference())
+		if !finished && !recoveringSubmit {
+			cancelRequest()
 		}
 	}()
 
@@ -233,7 +318,14 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 			if operation.Result == nil || operation.Result.Status != operation.Status || operation.Result.Validate() != nil {
 				return errors.New("the broker returned an invalid remote result")
 			}
+			if writing && operation.CancelledBeforeDispatch && operation.Status == "cancelled" &&
+				operation.CancelRequested && operation.ReceiptOnly {
+				return errors.New("the broker cancelled the operation before it could run")
+			}
 			if operation.Status != "success" || operation.ReceiptOnly {
+				if writing && operation.Status == "unknown" && !operation.Reconciled {
+					return unresolvedFeatureWrite(request)
+				}
 				if writing && (operation.Status == "unknown" || operation.ReceiptOnly) {
 					return unknownWrite
 				}
@@ -270,4 +362,19 @@ func (session *Session) executeFeature(ctx context.Context, target contract.Feat
 			}
 		}
 	}
+}
+
+func unresolvedFeatureWrite(request contract.FeatureRequest) error {
+	request.Nonce = ""
+	request.Payload = nil
+	metadata, err := json.Marshal(request)
+	message := "the operation is still unresolved. Ask your network operator to reconcile it with dockpipe remote feature-reconcile before refreshing or retrying"
+	if request.Action == "files.write" {
+		message += ". Your unsaved edits are still here"
+	}
+	if err != nil {
+		return errors.New(message)
+	}
+
+	return fmt.Errorf("%s. Operation metadata: %s", message, metadata)
 }

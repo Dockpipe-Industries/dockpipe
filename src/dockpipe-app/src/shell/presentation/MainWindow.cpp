@@ -10,6 +10,7 @@
 #include "WorkspacePackageManager.h"
 #include "PackageSurfacePage.h"
 #include "ProjectGitWidget.h"
+#include "GitConflictWidget.h"
 
 #include "BasicModeWidget.h"
 #include "BrowserWidget.h"
@@ -96,8 +97,9 @@
 #include <QRegularExpression>
 #include <QtConcurrent>
 
-#include <functional>
 #include <algorithm>
+#include <functional>
+#include <utility>
 
 namespace {
 
@@ -345,12 +347,14 @@ public:
     void reject() override {}
 };
 
+} // namespace
+
 class LauncherLock final : public QObject {
     Q_DECLARE_TR_FUNCTIONS(LauncherLock)
 
 public:
-    explicit LauncherLock(QMainWindow *owner)
-        : QObject(owner), m_command(this)
+    LauncherLock(MainWindow *owner, std::function<bool()> canQuit)
+        : QObject(owner), m_command(this), m_canQuit(std::move(canQuit))
     {
         m_dialog.setObjectName(QStringLiteral("launcherLockScreen"));
         m_dialog.setWindowTitle(tr("Dockpipe is locked"));
@@ -365,12 +369,13 @@ public:
         auto *unlock = new QPushButton(tr("Unlock Dockpipe"), &m_dialog);
         unlock->setObjectName(QStringLiteral("unlockLauncher"));
         auto *quit = new QPushButton(tr("Quit Dockpipe"), &m_dialog);
+        quit->setObjectName(QStringLiteral("quitLockedLauncher"));
         const QString touchStyle = QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget);
         unlock->setStyleSheet(touchStyle);
         quit->setStyleSheet(touchStyle);
         layout->addWidget(unlock);
         layout->addWidget(quit);
-        connect(quit, &QPushButton::clicked, qApp, &QApplication::quit);
+        connect(quit, &QPushButton::clicked, this, &LauncherLock::quit);
         connect(unlock, &QPushButton::clicked, this, [this] { unlockLauncher(); });
         connect(&m_command, &RemoteCommand::busyChanged, unlock, [unlock](bool busy) {
             unlock->setEnabled(!busy);
@@ -379,12 +384,14 @@ public:
         m_idle.setSingleShot(true);
         m_idle.setInterval(15 * 60 * 1000);
         connect(&m_idle, &QTimer::timeout, this, [this] {
-            if (QSettings().value("security/lockLauncherWhenIdle", true).toBool())
+            // Admit idle locking only after OS authentication has succeeded in this launcher session.
+            if (m_authenticatedThisSession && QSettings().value("security/lockLauncherWhenIdle", true).toBool())
                 lock();
         });
         qApp->installEventFilter(this);
-        if (QSettings().value("security/launcherLocked", false).toBool())
-            QTimer::singleShot(0, this, [this] { lock(); });
+        m_locked = QSettings().value("security/launcherLocked", false).toBool();
+        if (m_locked)
+            QTimer::singleShot(0, this, &LauncherLock::lock);
         else
             m_idle.start();
     }
@@ -394,6 +401,7 @@ public:
         if (m_dialog.isVisible())
             return;
 
+        m_locked = true;
         m_idle.stop();
         QSettings().setValue("security/launcherLocked", true);
         m_feedback->clear();
@@ -402,10 +410,12 @@ public:
             m_dialog.resize(QSize(420, 210).boundedTo(owner->size()));
 
         for (auto *window : QApplication::topLevelWidgets()) {
-            if (window != &m_dialog && window->isVisible() && window->windowType() != Qt::ToolTip) {
-                m_hidden.append(window);
-                window->hide();
-            }
+            if (window == &m_dialog || !window->isVisible())
+                continue;
+
+            if (window->windowType() != Qt::Popup && window->windowType() != Qt::ToolTip)
+                rememberWindow(window);
+            window->hide();
         }
         m_dialog.show();
         m_dialog.raise();
@@ -418,10 +428,54 @@ public:
         }
     }
 
+    bool isLocked() const { return m_locked; }
+
+    void showFor(QWidget *window)
+    {
+        rememberWindow(window);
+        if (!m_dialog.isVisible())
+            lock();
+        m_dialog.raise();
+        m_dialog.activateWindow();
+    }
+
+    void setTrayMenu(QMenu *menu) { m_trayMenu = menu; }
+
+    void quit()
+    {
+        const bool openDialog = std::any_of(m_hidden.cbegin(), m_hidden.cend(), [](const QPointer<QWidget> &window) {
+            return window && qobject_cast<QDialog *>(window.data());
+        });
+        if (openDialog || !m_canQuit()) {
+            m_feedback->setText(tr("Unlock Dockpipe to review open work before quitting."));
+            return;
+        }
+        m_dialog.hide();
+        QCoreApplication::exit(0);
+    }
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override
     {
-        if (!m_dialog.isVisible() && (event->type() == QEvent::KeyPress ||
+        if (m_locked && event->type() == QEvent::Show) {
+            auto *window = qobject_cast<QWidget *>(watched);
+            if (window && window->isWindow() && window != &m_dialog && window != m_trayMenu.data()) {
+                // QWidget maps its native surface after the Show event. Suppress
+                // that mapping, then hide once any modal exec loop has started.
+                const bool wasOffscreen = window->testAttribute(Qt::WA_DontShowOnScreen);
+                window->setAttribute(Qt::WA_DontShowOnScreen);
+                const QPointer<QWidget> guard(window);
+                QTimer::singleShot(0, this, [guard, wasOffscreen] {
+                    if (guard) {
+                        guard->hide();
+                        if (guard)
+                            guard->setAttribute(Qt::WA_DontShowOnScreen, wasOffscreen);
+                    }
+                });
+                return true;
+            }
+        }
+        if (!m_locked && (event->type() == QEvent::KeyPress ||
             event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Wheel ||
             event->type() == QEvent::TouchBegin)) {
             m_idle.start();
@@ -430,6 +484,12 @@ protected:
     }
 
 private:
+    void rememberWindow(QWidget *window)
+    {
+        if (!m_hidden.contains(window))
+            m_hidden.append(window);
+    }
+
     void run(const QString &command, RemoteCommand::Completion done)
     {
         QString error;
@@ -449,12 +509,14 @@ private:
                 return;
             }
             QSettings().setValue("security/launcherLocked", false);
+            m_authenticatedThisSession = true;
+            m_locked = false;
             m_dialog.hide();
-            for (const auto &window : std::as_const(m_hidden)) {
+            const auto windows = std::exchange(m_hidden, {});
+            for (const auto &window : windows) {
                 if (window)
                     window->show();
             }
-            m_hidden.clear();
             m_idle.start();
         });
     }
@@ -462,11 +524,54 @@ private:
     LauncherLockDialog m_dialog;
     QLabel *m_feedback = nullptr;
     QList<QPointer<QWidget>> m_hidden;
+    QPointer<QMenu> m_trayMenu;
     QTimer m_idle;
     RemoteCommand m_command;
+    std::function<bool()> m_canQuit;
+    bool m_locked = false;
+    bool m_authenticatedThisSession = false;
 };
 
-} // namespace
+bool MainWindow::showLockScreenIfLocked()
+{
+    if (!m_launcherLock || !m_launcherLock->isLocked())
+        return false;
+
+    m_launcherLock->showFor(this);
+    return true;
+}
+
+void MainWindow::setVisible(bool visible)
+{
+    if (!visible || !showLockScreenIfLocked())
+        QMainWindow::setVisible(visible);
+}
+
+void MainWindow::restoreLauncherWindow()
+{
+    if (showLockScreenIfLocked())
+        return;
+
+    if (isMinimized())
+        showNormal();
+    else
+        show();
+    raise();
+    activateWindow();
+}
+
+void MainWindow::quitLauncher()
+{
+    if (m_launcherLock && m_launcherLock->isLocked()) {
+        m_launcherLock->quit();
+        return;
+    }
+
+    confirmQuitAsync([](bool accepted) {
+        if (accepted)
+            qApp->quit();
+    });
+}
 
 MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
 {
@@ -1015,9 +1120,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         selectPage(browserPageIndex);
         m_stack->setCurrentWidget(m_browserWidget);
         m_browserWidget->navigate(url);
-        show();
-        raise();
-        activateWindow();
+        restoreLauncherWindow();
     });
     connect(m_browserLinks, &BrowserLinkRouter::failed, this, [this](const QString &message) {
         statusBar()->showMessage(message, 10000);
@@ -1193,21 +1296,16 @@ void MainWindow::setupMenuBar()
     menuBar()->setCornerWidget(m_notifications, Qt::TopRightCorner);
 #endif
     connect(m_notifications, &NotificationBell::securitySettingsRequested, this, [this]() {
-        SettingsDialog dialog(m_settings, this);
-        dialog.showSecurityPage();
-        if (dialog.exec() == QDialog::Accepted && saveSettings(dialog.updatedSettings()))
-            offerLanguageRestart();
-        m_remoteAccess->refresh();
-        m_remoteWidget->refresh();
+        openSettings(true);
     });
     QMenu *file = menuBar()->addMenu(tr("File"));
     file->addAction(tr("Open project folder…"), this, &MainWindow::onFileOpenProject, QKeySequence::Open);
     file->addAction(tr("Refresh app list"), this, &MainWindow::onRefreshAppList, QKeySequence::Refresh);
     file->addSeparator();
-    auto *launcherLock = new LauncherLock(this);
+    m_launcherLock = new LauncherLock(this, [this] { return canQuitWhileLocked(); });
     auto *lockAction = file->addAction(tr("Lock Dockpipe"));
     lockAction->setObjectName(QStringLiteral("lockLauncher"));
-    connect(lockAction, &QAction::triggered, launcherLock, &LauncherLock::lock);
+    connect(lockAction, &QAction::triggered, m_launcherLock, &LauncherLock::lock);
     file->addAction(tr("Quit"), this, &MainWindow::quitLauncher, QKeySequence::Quit);
 
     QMenu *view = menuBar()->addMenu(tr("View"));
@@ -1380,14 +1478,36 @@ void MainWindow::onViewCompactList()
 
 void MainWindow::onOpenSettings()
 {
-    SettingsDialog dialog(m_settings, this);
-    const int result = dialog.exec();
-    m_remoteAccess->refresh();
-    m_remoteWidget->refresh();
-    if (result != QDialog::Accepted)
+    openSettings(false);
+}
+
+void MainWindow::openSettings(bool showSecurity)
+{
+    if (showLockScreenIfLocked())
         return;
-    if (saveSettings(dialog.updatedSettings()))
-        offerLanguageRestart();
+
+    auto *dialog = findChild<SettingsDialog *>(QString(), Qt::FindDirectChildrenOnly);
+    if (dialog && dialog->isVisible()) {
+        if (showSecurity)
+            dialog->showSecurityPage();
+        dialog->raise();
+        dialog->activateWindow();
+        return;
+    }
+
+    dialog = new SettingsDialog(m_settings, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setWindowModality(Qt::ApplicationModal);
+    if (showSecurity)
+        dialog->showSecurityPage();
+
+    connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
+        m_remoteAccess->refresh();
+        m_remoteWidget->refresh();
+        if (result == QDialog::Accepted && saveSettings(dialog->updatedSettings()))
+            offerLanguageRestart();
+    });
+    dialog->show();
 }
 
 void MainWindow::offerLanguageRestart()
@@ -1415,6 +1535,28 @@ void MainWindow::offerLanguageRestart()
                 emit restartRequested();
         });
     }
+}
+
+bool MainWindow::canQuitWhileLocked() const
+{
+    if (property("leaveConfirmationPending").toBool() || property("workspaceChangePending").toBool()
+        || (m_projectGit && m_projectGit->busy()) || m_cockpit)
+        return false;
+
+    for (const auto *editor : findChildren<ProjectFilesWidget *>()) {
+        if (editor->hasUnsavedChanges() || editor->filesOperationPending())
+            return false;
+    }
+    for (const auto *editor : findChildren<WorkflowEditorWidget *>()) {
+        // The workflow document includes inspector edits as well as its source.
+        if (editor->operationPending() || !editor->workflowPath().isEmpty())
+            return false;
+    }
+    for (const auto *git : findChildren<GitConflictWidget *>()) {
+        if (git->hasUnsavedChanges())
+            return false;
+    }
+    return true;
 }
 
 void MainWindow::confirmQuitAsync(std::function<void(bool)> completion)
@@ -1794,11 +1936,7 @@ void MainWindow::activateHome()
         m_basicWidget->showHomePage();
         startWorkflowCatalogDiscovery();
         applyUiMode();
-        show();
-        if (isMinimized())
-            showNormal();
-        raise();
-        activateWindow();
+        restoreLauncherWindow();
     });
 }
 
@@ -2102,7 +2240,7 @@ void MainWindow::setupTray()
             m_tray->hide();
             // A desktop-shell restart must not strand a hidden launcher.
             if (!isVisible())
-                show();
+                restoreLauncherWindow();
         }
         return;
     }
@@ -2114,7 +2252,8 @@ void MainWindow::setupTray()
     m_tray = new QSystemTrayIcon(QGuiApplication::windowIcon(), this);
     m_tray->setToolTip(tr("Dockpipe"));
     auto *menu = new QMenu(this);
-    menu->addAction(tr("Show"), this, [this]() { show(); raise(); activateWindow(); });
+    m_launcherLock->setTrayMenu(menu);
+    menu->addAction(tr("Show"), this, &MainWindow::restoreLauncherWindow);
     menu->addSeparator();
     menu->addAction(tr("Quit"), this, &MainWindow::quitLauncher);
     m_tray->setContextMenu(menu);
@@ -2127,11 +2266,8 @@ void MainWindow::onTrayActivate(QSystemTrayIcon::ActivationReason reason)
     if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
         if (isVisible())
             hide();
-        else {
-            show();
-            raise();
-            activateWindow();
-        }
+        else
+            restoreLauncherWindow();
     }
 }
 
@@ -2557,6 +2693,17 @@ bool MainWindow::launchWorkflow(const Context &display)
 bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &target, const QString &root,
                                 const QString &group, const QString &groupMember)
 {
+    const auto node = target.value("node").toString();
+    const auto member = groupMember.isEmpty() ? node : groupMember;
+    if (!group.isEmpty()) {
+        const auto online = connectionGroup(group).value("online").toArray();
+        if (node.isEmpty() || member != node || !online.contains(target)
+            || m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked) {
+            QMessageBox::information(this, tr("Run target unavailable"),
+                tr("The selected machine is no longer available in this blue/green target. Refresh machines and try again."));
+            return false;
+        }
+    }
     if (!target.isEmpty() && group.isEmpty()) {
         bool available = false;
         for (const auto &value : m_workspaceMachineMenu->catalog()) {
@@ -2579,7 +2726,6 @@ bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &targe
         QMessageBox::information(this, tr("Workflow unavailable"), meta.catalogDescription());
         return false;
     }
-    const QString node = target.value("node").toString();
     if (!target.isEmpty()) {
         if (meta.source == "vscode") {
             QMessageBox::information(this, tr("Clone for remote execution"),
@@ -2601,7 +2747,7 @@ bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &targe
         }
         RemoteRunDialog dialog(remoteContext, node, this);
         dialog.setCapturedTarget(target, root);
-        dialog.setConnectionGroup(group, groupMember);
+        dialog.setConnectionGroup(group, member);
         connect(&dialog, &RemoteRunDialog::remoteJobSubmitted, this,
             [this](const QString &job, const QString &title) {
                 if (!m_remoteWorkflows->track(job, title))
@@ -2609,6 +2755,10 @@ bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &targe
                 m_remoteAccess->refresh();
             });
         if (dialog.exec() == QDialog::Accepted) {
+            if (group.isEmpty())
+                m_groupWorkflowRuns.remove(remoteContext.id);
+            else
+                m_groupWorkflowRuns.insert(remoteContext.id, {target, root, group, member});
             selectPage(1);
             m_workflowSections->setCurrentIndex(1);
             openWorkflowRunLogs(true);
@@ -2620,6 +2770,7 @@ bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &targe
     if (!meta.workflowId.isEmpty() && !configureContextForWorkflow(*c, meta, false))
         return false;
     if (launchPackageAwareContext(*c, workflowLaunchOptions(meta))) {
+        m_groupWorkflowRuns.remove(c->id);
         m_outputContext = *c;
         rememberWorkflowRun(display);
         setWorkflowConsoleVisible(true);
@@ -2638,6 +2789,23 @@ void MainWindow::onRelaunch()
         return;
     Context *c = ensureStoredContextForDisplay(*display);
     const Context restart = *c;
+    const auto previousGroupRun = m_groupWorkflowRuns.constFind(restart.id);
+    if (previousGroupRun != m_groupWorkflowRuns.cend()) {
+        const auto run = *previousGroupRun;
+        const auto online = connectionGroup(run.group).value("online").toArray();
+        for (const auto &entry : online) {
+            const auto candidate = entry.toObject();
+            if (candidate.value("node").toString() == run.member
+                && candidate.value("fingerprint") == run.target.value("fingerprint")) {
+                launchWorkflow(restart, candidate, run.root, run.group, run.member);
+                return;
+            }
+        }
+        QMessageBox::information(this, tr("Run target unavailable"),
+            tr("The machine used for this run is no longer available in its blue/green target."));
+        return;
+    }
+
     const auto target = m_workspaceMachineMenu->currentTarget();
     const QString root = m_workspaceMachineMenu->currentRoot();
     if (!m_sessions.isRunning(restart.id)) {

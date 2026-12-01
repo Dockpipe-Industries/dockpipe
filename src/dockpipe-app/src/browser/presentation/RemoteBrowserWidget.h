@@ -19,6 +19,7 @@ public:
     void setScopedAccess(bool scoped);
     void setMachineCatalog(const QJsonArray &catalog, bool unlocked);
     void setMachineContext(const QJsonObject &target, const QString &root = {});
+    void selectMachineContext(const QJsonObject &target, const QString &root, const QString &group);
     void navigate(const QUrl &url);
     void setChromeVisible(bool visible);
     QString contextId() const { return m_contextId; }
@@ -46,7 +47,6 @@ private:
     void activateContext();
     void refreshNetworkCatalog();
     void updateMachineMenu();
-    void selectMachineContext(const QJsonObject &target, const QString &root, const QString &group);
     QString m_contextId;
     QJsonObject m_target;
     QString m_root;

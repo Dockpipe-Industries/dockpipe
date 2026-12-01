@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"dockpipe/src/lib/domain/remote"
-	"golang.org/x/net/http2"
 )
 
 const (
@@ -37,6 +36,12 @@ func reverseHTTP2Config() *http.HTTP2Config {
 	}
 }
 
+func reverseProtocols() *http.Protocols {
+	protocols := &http.Protocols{}
+	protocols.SetUnencryptedHTTP2(true)
+	return protocols
+}
+
 // ServeReverseDials takes ownership of a dedicated authenticated relay connection.
 // dial is the only destination authority. Its context is canceled when the
 // individual stream ends, including when the relay disconnects.
@@ -56,19 +61,48 @@ func ServeReverseDials(ctx context.Context, conn net.Conn, dial func(context.Con
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 
-	server := &http2.Server{}
-	server.ServeConn(conn, &http2.ServeConnOpts{
-		Context: ctx,
-		BaseConfig: &http.Server{
-			HTTP2:          reverseHTTP2Config(),
-			MaxHeaderBytes: reverseHeaderLimit,
+	listener := &reverseRelayListener{Conn: conn, done: make(chan struct{})}
+	server := &http.Server{
+		Protocols:         reverseProtocols(),
+		HTTP2:             reverseHTTP2Config(),
+		MaxHeaderBytes:    reverseHeaderLimit,
+		ReadHeaderTimeout: exchangeTimeout,
+		BaseContext:       func(net.Listener) context.Context { return ctx },
+		ConnState: func(_ net.Conn, state http.ConnState) {
+			if state == http.StateClosed {
+				close(listener.done)
+			}
 		},
 		Handler: http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 			serveReverseStream(writer, request, dial)
 		}),
-	})
-
+	}
+	if err := server.Serve(listener); !errors.Is(err, net.ErrClosed) {
+		return err
+	}
 	return ctx.Err()
+}
+
+// Serve stays attached to the relay until net/http finishes the sole connection.
+type reverseRelayListener struct {
+	net.Conn
+	accepted bool
+	done     chan struct{}
+}
+
+func (listener *reverseRelayListener) Accept() (net.Conn, error) {
+	if listener.accepted {
+		<-listener.done
+		return nil, net.ErrClosed
+	}
+	listener.accepted = true
+
+	// The relay already owns any outer TLS session. HTTP/2 begins at its preface.
+	return struct{ net.Conn }{listener.Conn}, nil
+}
+
+func (listener *reverseRelayListener) Addr() net.Addr {
+	return listener.LocalAddr()
 }
 
 func serveReverseStream(writer http.ResponseWriter, request *http.Request, dial func(context.Context, string) (net.Conn, error)) {
@@ -100,6 +134,7 @@ func serveReverseStream(writer http.ResponseWriter, request *http.Request, dial 
 
 	controller := http.NewResponseController(writer)
 	writer.Header().Set("Content-Type", "application/octet-stream")
+	writer.Header().Set("X-Content-Type-Options", "nosniff")
 	writer.WriteHeader(http.StatusOK)
 	if controller.Flush() != nil {
 		return
@@ -113,29 +148,32 @@ func serveReverseStream(writer http.ResponseWriter, request *http.Request, dial 
 		}
 	}()
 
-	_, _ = io.Copy(reverseResponseWriter{writer: writer, controller: controller}, upstream)
+	// Keep the binary response type and streaming writes on the same writer.
+	download := reverseResponseWriter(func(payload []byte) (int, error) {
+		written, err := writer.Write(payload)
+		if err != nil {
+			return written, err
+		}
+		return written, controller.Flush()
+	})
+	_, downloadErr := io.Copy(download, upstream)
 	_ = request.Body.Close()
 	_ = upstream.Close()
 	<-uploadDone
-}
-
-type reverseResponseWriter struct {
-	writer     http.ResponseWriter
-	controller *http.ResponseController
-}
-
-func (writer reverseResponseWriter) Write(payload []byte) (int, error) {
-	written, err := writer.writer.Write(payload)
-	if err != nil {
-		return written, err
+	if downloadErr != nil && ctx.Err() == nil {
+		panic(http.ErrAbortHandler)
 	}
+}
 
-	return written, writer.controller.Flush()
+type reverseResponseWriter func([]byte) (int, error)
+
+func (write reverseResponseWriter) Write(payload []byte) (int, error) {
+	return write(payload)
 }
 
 // ReverseDialer multiplexes TCP streams over one authenticated relay connection.
 type ReverseDialer struct {
-	session *http2.ClientConn
+	session *http.ClientConn
 	ctx     context.Context
 	cancel  context.CancelFunc
 	active  chan struct{}
@@ -148,17 +186,18 @@ func NewReverseDialer(conn net.Conn) (*ReverseDialer, error) {
 		return nil, errors.New("reverse TCP relay connection is required")
 	}
 
-	transport, err := http2.ConfigureTransports(&http.Transport{
+	transport := &http.Transport{
+		Protocols:              reverseProtocols(),
 		HTTP2:                  reverseHTTP2Config(),
 		DisableCompression:     true,
 		MaxResponseHeaderBytes: reverseHeaderLimit,
-	})
-	if err != nil {
-		_ = conn.Close()
-		return nil, err
+		DialContext: func(context.Context, string, string) (net.Conn, error) {
+			return conn, nil
+		},
 	}
 
-	session, err := transport.NewClientConn(conn)
+	// NewClientConn dials once through the supplied relay and bypasses the pool.
+	session, err := transport.NewClientConn(context.Background(), "http", "relay:0")
 	if err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -210,6 +249,7 @@ func (dialer *ReverseDialer) Dial(ctx context.Context, address string) (net.Conn
 		Method: http.MethodConnect,
 		URL:    &url.URL{Scheme: "https", Host: address},
 		Host:   address,
+		Header: make(http.Header),
 		Body:   requestBody,
 	}).WithContext(streamCtx)
 

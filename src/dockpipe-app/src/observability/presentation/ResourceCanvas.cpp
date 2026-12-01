@@ -396,7 +396,10 @@ void ResourceCanvas::setGraph(const QVector<ResourceNode> &nodes, const QVector<
             snapshotNode.insert("access_group", node.accessGroup);
             if (!m_accessGroups.contains(node.accessGroup)) {
                 auto *outline = new AccessGroupOutline(node.accessGroup);
-                outline->selected = [this, name = node.accessGroup] { emit accessGroupSelected(name); };
+                outline->selected = [this, name = node.accessGroup] {
+                    focusAccessGroup(name);
+                    emit accessGroupSelected(name);
+                };
                 m_view->scene()->addItem(outline);
                 m_accessGroups.insert(node.accessGroup, outline);
             }
@@ -612,6 +615,15 @@ bool ResourceCanvas::focusResource(const QString &id)
     keepSelectionVisible(node);
     m_userAdjusted = true;
     return true;
+}
+
+void ResourceCanvas::focusAccessGroup(const QString &name)
+{
+    m_view->scene()->clearSelection();
+    showDetails();
+    auto *outline = m_accessGroups.value(name, nullptr);
+    if (outline && outline->isVisible())
+        keepSelectionVisible(outline);
 }
 
 void ResourceCanvas::keepSelectionVisible(QGraphicsItem *node)

@@ -54,7 +54,7 @@ func (*windowsPlatform) Authenticate(ctx context.Context, peerPID int) error {
 		return err
 	}
 
-	if err := requestWindowsHello(ctx); err != nil {
+	if err := requestWindowsHello(ctx, peerPID); err != nil {
 		return err
 	}
 

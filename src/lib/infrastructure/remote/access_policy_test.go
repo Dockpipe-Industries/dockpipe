@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remoteidentity"
@@ -97,20 +99,24 @@ access:
 		t.Fatal(err)
 	}
 	policy := definition.BrokerAccessPolicy()
-	apply := func(policy contract.AccessPolicy) {
+	preview := func(policy contract.AccessPolicy) string {
 		t.Helper()
-		var preview struct {
+		var result struct {
 			Digest   string                 `json:"digest"`
 			Policy   contract.AccessPolicy  `json:"policy"`
 			Previous *contract.AccessPolicy `json:"previous"`
 		}
-		if err := owner.Call(ctx, "/v1/access-policy-preview", accessPolicyChange{Policy: policy}, &preview); err != nil {
+		if err := owner.Call(ctx, "/v1/access-policy-preview", accessPolicyChange{Policy: policy}, &result); err != nil {
 			t.Fatal(err)
 		}
-		if err := owner.Call(ctx, "/v1/access-policy-apply", accessPolicyChange{Policy: policy, ExpectedDigest: Hash("stale")}, nil); err == nil {
-			t.Fatal("stale policy approval accepted")
-		}
-		if err := owner.Call(ctx, "/v1/access-policy-apply", accessPolicyChange{Policy: policy, ExpectedDigest: preview.Digest}, nil); err != nil {
+		return result.Digest
+	}
+	applyWithDigest := func(policy contract.AccessPolicy, digest string) error {
+		return owner.Call(ctx, "/v1/access-policy-apply", accessPolicyChange{Policy: policy, ExpectedDigest: digest}, nil)
+	}
+	apply := func(policy contract.AccessPolicy) {
+		t.Helper()
+		if err := applyWithDigest(policy, preview(policy)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -130,7 +136,19 @@ access:
 		{Name: "engineering", Members: []contract.ConnectionMember{source}},
 		{Name: "production", Members: []contract.ConnectionMember{policy.Rules[0].Destination}},
 	}
+	stale := preview(isolated)
+	intermediate := policy
+	intermediate.Name = "intermediate"
+	var rejection *HTTPError
+	if err := applyWithDigest(intermediate, stale); !errors.As(err, &rejection) || rejection.StatusCode != http.StatusConflict {
+		t.Fatalf("expected a conflict for a different replacement policy: %v", err)
+	}
+	apply(intermediate)
+	if err := applyWithDigest(isolated, stale); !errors.As(err, &rejection) || rejection.StatusCode != http.StatusConflict {
+		t.Fatalf("expected a conflict after the installed policy changed: %v", err)
+	}
 	apply(isolated)
+
 	broker.mutex.Lock()
 	for _, record := range broker.desktopState().records {
 		if broker.desktopLease(record) != 0 {
@@ -173,16 +191,27 @@ access:
 	partial.Rules[0].Grants = slices.DeleteFunc(slices.Clone(policy.Rules[0].Grants), func(grant contract.AccessGrant) bool {
 		return grant.Feature == "browser.connect"
 	})
-	apply(partial)
-	apply(policy)
+	var ticket contract.NetworkTicket
+	web := contract.NetworkConnect{Schema: contract.NetworkVersion, Target: catalog.Target, Address: "example.test:443"}
+	if err := client.Call(ctx, "/v1/network-connect", web, &ticket); err != nil {
+		t.Fatal(err)
+	}
 	broker.mutex.Lock()
-	for _, stream := range broker.networkState().streams {
-		if broker.networkValid(stream) {
-			broker.mutex.Unlock()
-			t.Fatal("regrant revived a revoked browser lease")
+	stream := broker.networkState().streams[ticket.ID]
+	broker.mutex.Unlock()
+	checkLease := func(want bool) {
+		t.Helper()
+		broker.mutex.Lock()
+		defer broker.mutex.Unlock()
+		if stream == nil || broker.networkValid(stream) != want {
+			t.Fatalf("browser lease %s: expected valid=%t", ticket.ID, want)
 		}
 	}
-	broker.mutex.Unlock()
+	checkLease(true)
+	apply(partial)
+	checkLease(false)
+	apply(policy)
+	checkLease(false)
 	if err := client.Call(ctx, ScopedStatusPath, struct{}{}, nil); err != nil {
 		t.Fatalf("one grant change signed out the entire client: %v", err)
 	}
@@ -192,7 +221,8 @@ access:
 
 	var visible []contract.FeatureCatalog
 	if err := client.Call(ctx, "/v1/features-catalog", map[string]string{"schema": contract.FeatureVersion}, &visible); err != nil ||
-		len(visible) != 1 || len(visible[0].Roots) != 1 || !visible[0].Roots[0].FilesRead || visible[0].Roots[0].FilesWrite || visible[0].Roots[0].GitRead {
+		len(visible) != 1 || len(visible[0].Roots) != 1 || visible[0].Roots[0].ID != "project" ||
+		!visible[0].Roots[0].FilesRead || visible[0].Roots[0].FilesWrite || visible[0].Roots[0].GitRead {
 		t.Fatalf("scoped catalog exposed ungranted access: %+v, %v", visible, err)
 	}
 	write := fileFeatureRequest(t, catalog, "create")
@@ -318,32 +348,7 @@ access:
 	if err := client.Call(ctx, "/v1/submit", allowed, &job); err != nil || job.Status != "queued" {
 		t.Fatalf("permitted work did not queue: %+v, %v", job, err)
 	}
-	if err := client.Call(ctx, ScopedSignOutPath, struct{}{}, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := client.Call(ctx, "/v1/features-catalog", map[string]string{"schema": contract.FeatureVersion}, nil); err == nil {
-		t.Fatal("signed-out session remained usable")
-	}
-	broker.mutex.Lock()
-	for _, stream := range broker.networkState().streams {
-		if broker.networkValid(stream) {
-			broker.mutex.Unlock()
-			t.Fatal("sign-out left an active browser lease")
-		}
-	}
-	for _, record := range broker.desktopState().records {
-		if broker.desktopLease(record) != 0 {
-			broker.mutex.Unlock()
-			t.Fatal("sign-out left an active desktop lease")
-		}
-	}
-	for _, record := range broker.terminalState().records {
-		if broker.terminalLease(record) != 0 {
-			broker.mutex.Unlock()
-			t.Fatal("sign-out left an active terminal lease")
-		}
-	}
-	broker.mutex.Unlock()
+	assertScopedSignOutClosesLeases(t, broker, client, catalog.Target)
 	apply(contract.AccessPolicy{Name: policy.Name, Rules: []contract.AccessRule{}})
 	var assignment *contract.Job
 	for range 3 {
@@ -353,5 +358,98 @@ access:
 	}
 	if err := owner.Call(ctx, "/v1/job", map[string]string{"id": allowed.ID}, &job); err != nil || job.Status != "failure" {
 		t.Fatalf("revoked job did not record refusal: %+v, %v", job, err)
+	}
+}
+
+func assertScopedSignOutClosesLeases(t *testing.T, broker *Broker, client *Client, target contract.FeatureTarget) {
+	t.Helper()
+	ctx := t.Context()
+	web := contract.NetworkConnect{Schema: contract.NetworkVersion, Target: target, Address: "example.test:443"}
+	var ticket contract.NetworkTicket
+	if err := client.Call(ctx, "/v1/network-connect", web, &ticket); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	desktopCatalog := broker.desktopState().catalogs[target.Node]
+	desktopCatalog.Epoch = broker.desktopState().epoch
+	terminalEpoch := broker.terminalState().epoch
+	broker.mutex.Unlock()
+
+	desktop := desktopIntent(t, desktopCatalog)
+	desktop.Mode = "view"
+	desktop.ID, _ = desktop.Digest()
+	if _, err := client.OpenDesktop(ctx, desktop); err != nil {
+		t.Fatal(err)
+	}
+	terminal := contract.TerminalOpen{
+		Schema: contract.TerminalVersion, Target: target, Epoch: terminalEpoch,
+		Container: Hash("approved-container"), Shell: "/bin/sh", Nonce: Hash("fresh-sign-out-terminal"),
+		Deadline: time.Now().Add(time.Minute), Columns: 80, Rows: 24,
+	}
+	terminal.ID, _ = terminal.Digest()
+	if _, err := client.OpenTerminal(ctx, terminal); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	browserStream := broker.networkState().streams[ticket.ID]
+	desktopRecord := broker.desktopState().records[desktop.ID]
+	terminalRecord := broker.terminalState().records[terminal.ID]
+	browserLive := browserStream != nil && broker.networkValid(browserStream)
+	desktopLive := desktopRecord != nil && broker.desktopLease(desktopRecord) > 0
+	terminalLive := terminalRecord != nil && broker.terminalLease(terminalRecord) > 0
+	broker.mutex.Unlock()
+	if !browserLive || !desktopLive || !terminalLive {
+		t.Fatalf("leases were not live before sign-out: browser=%v desktop=%v terminal=%v", browserLive, desktopLive, terminalLive)
+	}
+
+	if err := client.Call(ctx, ScopedSignOutPath, struct{}{}, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	browserCancelled, desktopClosed, terminalClosed := browserStream.context.Err() != nil, desktopRecord.close, terminalRecord.close
+	broker.mutex.Unlock()
+	if !browserCancelled || !desktopClosed || !terminalClosed {
+		t.Fatalf("sign-out left active connections: browser cancelled=%v desktop closed=%v terminal closed=%v",
+			browserCancelled, desktopClosed, terminalClosed)
+	}
+	if err := client.Call(ctx, "/v1/features-catalog", map[string]string{"schema": contract.FeatureVersion}, nil); err == nil {
+		t.Fatal("signed-out session remained usable")
+	}
+}
+
+func TestAccessPolicyPreviewAcceptsFullRuleCount(t *testing.T) {
+	_, broker, owner, _ := testBroker(t)
+	enroll := func(name string) contract.ConnectionMember {
+		identity := remoteidentityMustNew(t)
+		broker.state.Nodes[name] = Enrollment{TokenHash: Hash(name), MachineKey: identity.PublicKey}
+		return contract.ConnectionMember{Node: name, Fingerprint: remoteidentity.Fingerprint(identity.PublicKey)}
+	}
+	source, destination := enroll("source"), enroll("destination")
+	bundles := make([]string, 32)
+	for index := range bundles {
+		bundles[index] = Hash(fmt.Sprint(index))
+	}
+	policy := contract.AccessPolicy{Name: "network"}
+	for index := range contract.MaxAccessRules {
+		client := remoteidentityMustNew(t)
+		policy.Rules = append(policy.Rules, contract.AccessRule{
+			Source: source, Destination: destination, ClientKey: client.PublicKey, ClientTokenHash: Hash(fmt.Sprintf("client-%d", index)),
+			Grants: []contract.AccessGrant{{Feature: "workflows.run", Bundles: bundles}},
+		})
+	}
+	broker.state.AccessPolicy = &policy
+	var preview struct {
+		Previous *contract.AccessPolicy `json:"previous"`
+		Policy   contract.AccessPolicy  `json:"policy"`
+		Digest   string                 `json:"digest"`
+	}
+	if err := owner.Call(t.Context(), "/v1/access-policy-preview", accessPolicyChange{Policy: policy}, &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Previous == nil || len(preview.Previous.Rules) != len(policy.Rules) || len(preview.Policy.Rules) != len(policy.Rules) {
+		t.Fatal("incomplete policy preview")
 	}
 }

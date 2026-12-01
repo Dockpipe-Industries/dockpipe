@@ -151,9 +151,7 @@ DashboardPage::DashboardPage(const DashboardDefinition &definition, DashboardWid
         const QString name = path.isEmpty() ? tr("Choose project…") : tr("Project: %1 · Change…").arg(QFileInfo(path).fileName());
         m_projectButton->setProperty("projectCaption", name);
         m_projectButton->setProperty("projectShortCaption", path.isEmpty() ? tr("Choose project") : QFileInfo(path).fileName());
-        const QString caption = m_fullscreen ? m_projectButton->property("projectShortCaption").toString() : name;
-        const int maxWidth = m_compactWidth ? qMax(60, width() - 64) : (m_fullscreen ? 170 : 420);
-        m_projectButton->setText(m_projectButton->fontMetrics().elidedText(caption, Qt::ElideMiddle, maxWidth));
+        updateProjectCaption();
         m_projectButton->setToolTip(path.isEmpty() ? tr("Choose the project used by DockPipe tools") : QDir::toNativeSeparators(path));
     };
     updateProject(m_factory->workdir());
@@ -511,7 +509,8 @@ void DashboardPage::bindRepositoryPanel(const QString &id, QWidget *content)
             const auto target = view->property("dashboardMachineTarget").toJsonObject();
             const auto root = view->property("dashboardMachineRootId").toString();
             if (isSignalConnected(QMetaMethod::fromSignal(&DashboardPage::workflowRunOnMachineRequested))) {
-                emit workflowRunOnMachineRequested(repository, path, target, root);
+                const auto group = m_factory->widgetMachineContext(view).value("group").toString();
+                emit workflowRunOnMachineRequested(repository, path, target, root, group);
             } else if (target.isEmpty()) {
                 emit workflowRunRequested(repository, path);
             } else {
@@ -740,7 +739,10 @@ bool DashboardPage::addPanel(const QString &kind, bool chooseWindow, const QJson
     bindWindow(id, content);
     bindRepositoryPanel(id, content);
     refreshDock();
-    m_workspace->activatePanel(id);
+    if (m_compactWidth)
+        m_compactPanels->setCurrentIndex(m_compactPanels->findData(id));
+    else
+        m_workspace->activatePanel(id);
     m_dock->setActivePanel(id);
     scheduleSave();
     if (chooseWindow && kind == "desktop-window") {
@@ -823,10 +825,15 @@ void DashboardPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     const bool compact = dockpipe::ui::widthClass(width()) == dockpipe::ui::WidthClass::Compact;
-    if (m_compactWidth == compact || !m_compactPanels)
+    if (!m_compactPanels || !m_projectButton)
         return;
 
+    const bool changedWidthClass = m_compactWidth != compact;
     m_compactWidth = compact;
+    updateProjectCaption();
+    if (!changedWidthClass)
+        return;
+
     if (!compact && !m_compactExpandedPanel.isEmpty()) {
         if (m_workspace->expandedPanel() == m_compactExpandedPanel)
             m_workspace->togglePanelExpanded(m_compactExpandedPanel);
@@ -849,6 +856,11 @@ void DashboardPage::updateCompactDashboard()
     m_hint->setVisible(!m_compactWidth && !m_fullscreen && environment() == "canvas");
     if (m_compactWidth)
         m_dock->hide();
+    updateProjectCaption();
+}
+
+void DashboardPage::updateProjectCaption()
+{
     const QString caption = m_projectButton->property(m_fullscreen ? "projectShortCaption" : "projectCaption").toString();
     const int maxWidth = m_compactWidth ? qMax(60, width() - 64) : (m_fullscreen ? 170 : 420);
     m_projectButton->setText(m_projectButton->fontMetrics().elidedText(caption, Qt::ElideMiddle, maxWidth));

@@ -61,6 +61,9 @@ func (b *Broker) manageNetworkUsers(path string, raw []byte) (any, error) {
 
 		memberships := append([]contract.NetworkMembership(nil), b.state.NetworkUsers...)
 		if index := b.networkUserIndex(membership.NetworkUserIdentity); index >= 0 {
+			if memberships[index] == membership {
+				return membership, nil
+			}
 			memberships[index] = membership
 		} else {
 			memberships = append(memberships, membership)
@@ -70,6 +73,7 @@ func (b *Broker) manageNetworkUsers(path string, raw []byte) (any, error) {
 		}
 
 		b.state.NetworkUsers = memberships
+		b.invalidateNetworkKeyChallenges(membership.NetworkUserIdentity, "")
 		return membership, nil
 	case contract.NetworkUserBindPath:
 		var binding contract.NetworkUserBinding
@@ -86,7 +90,10 @@ func (b *Broker) manageNetworkUsers(path string, raw []byte) (any, error) {
 		if b.state.NetworkUserClients == nil {
 			b.state.NetworkUserClients = make(map[string]contract.NetworkUserIdentity)
 		}
-		b.state.NetworkUserClients[binding.ClientKey] = binding.NetworkUserIdentity
+		if b.state.NetworkUserClients[binding.ClientKey] != binding.NetworkUserIdentity {
+			b.state.NetworkUserClients[binding.ClientKey] = binding.NetworkUserIdentity
+			b.invalidateNetworkKeyChallenges(contract.NetworkUserIdentity{}, binding.ClientKey)
+		}
 		return binding, nil
 	case contract.NetworkUserRemovePath:
 		var identity contract.NetworkUserIdentity
@@ -102,6 +109,7 @@ func (b *Broker) manageNetworkUsers(path string, raw []byte) (any, error) {
 			return struct{}{}, nil
 		}
 		b.state.NetworkUsers = slices.Delete(b.state.NetworkUsers, index, index+1)
+		b.invalidateNetworkKeyChallenges(identity, "")
 
 		return struct{}{}, nil
 	default:

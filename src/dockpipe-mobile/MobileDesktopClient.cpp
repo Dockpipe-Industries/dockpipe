@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QPainter>
 #include <QtConcurrentRun>
+#include <utility>
 
 namespace {
 QVariantMap requestDesktop(const QVariantMap &intent)
@@ -180,9 +181,9 @@ void MobileDesktopClient::setPageActive(bool active)
 
 void MobileDesktopClient::loadTargets()
 {
-    if (!m_pageActive || m_handle != 0)
+    if (!m_pageActive)
         return;
-    if (m_loadingTargets) {
+    if (m_loadingTargets || m_handle != 0) {
         m_refreshPending = true;
         return;
     }
@@ -333,6 +334,8 @@ void MobileDesktopClient::poll()
         if (m_state != QStringLiteral("closing")) {
             m_poll.stop();
             m_handle = 0;
+            if (std::exchange(m_refreshPending, false) && m_pageActive)
+                loadTargets();
         }
         return;
     }
@@ -357,7 +360,10 @@ void MobileDesktopClient::poll()
     {
         const QMutexLocker lock(&m_frameLock);
         wasEmpty = m_frame.isNull();
+        const bool sizeChanged = m_frame.size() != image.size();
         m_frame = image;
+        if (sizeChanged)
+            clampPan(image.size());
     }
     m_sequence = sequence;
     update();

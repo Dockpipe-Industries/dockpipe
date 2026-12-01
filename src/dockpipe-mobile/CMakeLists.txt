@@ -1,30 +1,68 @@
 cmake_minimum_required(VERSION 3.22)
 project(DockpipeMobile VERSION 0.1.0 LANGUAGES CXX)
 set(DOCKPIPE_MOBILE_BUILD_NUMBER 5 CACHE STRING "Dockpipe mobile bundle build number")
+option(DOCKPIPE_MOBILE_PREVIEW_BUILD "Enable test-network pairing in Debug mobile qualification builds" OFF)
 
-find_package(Qt6 6.5 REQUIRED COMPONENTS Quick QuickControls2 Concurrent)
-qt_standard_project_setup(REQUIRES 6.5)
+set(mobile_build_mode "normal")
+if(DOCKPIPE_MOBILE_PREVIEW_BUILD)
+    set(mobile_build_mode "preview")
+endif()
+if(DEFINED DOCKPIPE_MOBILE_CONFIGURED_BUILD_MODE)
+    if(NOT DOCKPIPE_MOBILE_CONFIGURED_BUILD_MODE STREQUAL mobile_build_mode)
+        message(FATAL_ERROR "Use a clean mobile build directory when changing preview mode")
+    endif()
+elseif(EXISTS "${CMAKE_BINARY_DIR}/CMakeCache.txt" AND
+       (DOCKPIPE_MOBILE_GO_ARCHIVE OR DOCKPIPE_MOBILE_GO_SHARED_LIBRARY))
+    message(FATAL_ERROR "Use a clean mobile build directory; the existing cache has an unclassified Go transport")
+endif()
+set(DOCKPIPE_MOBILE_CONFIGURED_BUILD_MODE "${mobile_build_mode}" CACHE INTERNAL
+    "Mobile Go transport build mode for this directory")
+
+if(DOCKPIPE_MOBILE_PREVIEW_BUILD)
+    get_property(mobile_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+    if(mobile_multi_config AND NOT CMAKE_CONFIGURATION_TYPES STREQUAL "Debug")
+        message(FATAL_ERROR "Mobile preview projects require CMAKE_CONFIGURATION_TYPES=Debug")
+    elseif(NOT mobile_multi_config AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
+        message(FATAL_ERROR "Mobile preview projects require CMAKE_BUILD_TYPE=Debug")
+    endif()
+endif()
+
+set(dockpipe_qt_minimum 6.5)
+if(ANDROID)
+    set(dockpipe_qt_minimum 6.9)
+endif()
+find_package(Qt6 ${dockpipe_qt_minimum} REQUIRED COMPONENTS Quick QuickControls2 Concurrent)
+qt_standard_project_setup(REQUIRES ${dockpipe_qt_minimum})
 
 set(CMAKE_AUTORCC ON)
 add_subdirectory(../dockpipe-app/third_party/ksyntaxhighlighting dockpipe-syntax)
 set_target_properties(dockpipe-syntax PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-set(DOCKPIPE_MOBILE_GO_ARCHIVE "" CACHE FILEPATH "Go transport c-archive for the target platform")
+set(DOCKPIPE_MOBILE_PREVIEW_TRANSPORT_LIBRARY "" CACHE FILEPATH "Preview-enabled Go transport for a Debug-only project")
+set(DOCKPIPE_MOBILE_GO_ARCHIVE "" CACHE FILEPATH "Preview-disabled Go transport c-archive for the target platform")
 if(ANDROID)
-    set(DOCKPIPE_MOBILE_GO_SHARED_LIBRARY "" CACHE FILEPATH "Go transport shared library for the Android ABI")
-    set(transport_library "${DOCKPIPE_MOBILE_GO_SHARED_LIBRARY}")
+    set(DOCKPIPE_MOBILE_GO_SHARED_LIBRARY "" CACHE FILEPATH "Preview-disabled Go transport shared library for the Android ABI")
+    set(transport_option DOCKPIPE_MOBILE_GO_SHARED_LIBRARY)
 else()
-    set(transport_library "${DOCKPIPE_MOBILE_GO_ARCHIVE}")
+    set(transport_option DOCKPIPE_MOBILE_GO_ARCHIVE)
 endif()
+
+# A Go transport's preview mode is fixed when it is built. Keep its path
+# separate so configuring the project without preview cannot reuse that input.
+if(DOCKPIPE_MOBILE_PREVIEW_BUILD)
+    set(transport_option DOCKPIPE_MOBILE_PREVIEW_TRANSPORT_LIBRARY)
+endif()
+set(transport_library "${${transport_option}}")
 get_filename_component(transport_directory "${transport_library}" DIRECTORY)
 if(NOT EXISTS "${transport_library}" OR
    NOT EXISTS "${transport_directory}/dockpipe_mobile_transport.h")
-    message(FATAL_ERROR "Build the target Go transport and pass its path with the platform's transport library option")
+    message(FATAL_ERROR "Build the target Go transport and pass its path with ${transport_option}")
 endif()
 
 qt_add_executable(dockpipe-mobile MANUAL_FINALIZATION main.cpp)
 target_compile_definitions(dockpipe-mobile PRIVATE
-    "DOCKPIPE_MOBILE_BUILD_LABEL=\"${PROJECT_VERSION} (${DOCKPIPE_MOBILE_BUILD_NUMBER})\"")
+    "DOCKPIPE_MOBILE_BUILD_LABEL=\"${PROJECT_VERSION} (${DOCKPIPE_MOBILE_BUILD_NUMBER})\""
+    $<$<AND:$<BOOL:${DOCKPIPE_MOBILE_PREVIEW_BUILD}>,$<CONFIG:Debug>>:DOCKPIPE_MOBILE_PREVIEW_PAIRING>)
 qt_add_qml_module(dockpipe-mobile
     URI Dockpipe.Mobile
     VERSION 1.0
@@ -95,12 +133,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_sources(dockpipe-mobile PRIVATE SavedNetworkStoreIOS.mm HostedReviewIOS.mm
         ../dockpipe-app/resources/hosted-review/hosted-review.qrc)
     set_source_files_properties(HostedReviewIOS.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(dockpipe-mobile PRIVATE "-framework WebKit")
+    target_link_libraries(dockpipe-mobile PRIVATE "-framework WebKit" "-framework SafariServices")
     set_source_files_properties(SavedNetworkStoreIOS.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_sources(dockpipe-mobile PRIVATE FaceIdApprovalTest.mm PairingScanner.mm)
     set_source_files_properties(FaceIdApprovalTest.mm PairingScanner.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(dockpipe-mobile PRIVATE "-framework LocalAuthentication" "-framework Security" "-framework AVFoundation" "-framework UIKit")
-    target_compile_definitions(dockpipe-mobile PRIVATE $<$<CONFIG:Debug>:DOCKPIPE_MOBILE_APPROVAL_TEST>)
+    target_compile_definitions(dockpipe-mobile PRIVATE $<$<AND:$<BOOL:${DOCKPIPE_MOBILE_PREVIEW_BUILD}>,$<CONFIG:Debug>>:DOCKPIPE_MOBILE_APPROVAL_TEST>)
     option(DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER "Enable the interactive WebKit qualification build" OFF)
     if(DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER)
         target_sources(dockpipe-mobile PRIVATE MobileWebPlatformIOS.mm MobileWebPlatform.h)

@@ -58,6 +58,7 @@ namespace {
 constexpr qsizetype maxExplicitFiles = 2048;
 const QString localHostId = QStringLiteral("@local");
 const QString virtualMachinePrefix = QStringLiteral("vm:");
+const QString accessGroupPrefix = QStringLiteral("@access-group:");
 // Retain observations for at most three intervals of the VM page's existing
 // five-second poll, measured from the start of the provider's observation.
 constexpr qint64 maxVmObservationAgeMs = 15000;
@@ -211,7 +212,10 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
         m_views->setCurrentIndex(index);
         if (m_views->currentWidget() == m_canvas && !m_selectedPath.isEmpty()) {
             const QSignalBlocker block(m_canvas);
-            m_canvas->focusResource(m_selectedPath);
+            if (m_selectedPath.startsWith(accessGroupPrefix))
+                m_canvas->focusAccessGroup(m_selectedPath.sliced(accessGroupPrefix.size()));
+            else
+                m_canvas->focusResource(m_selectedPath);
         }
     });
     connect(m_list, &QTreeWidget::currentItemChanged, this, [this](QTreeWidgetItem *item) {
@@ -223,8 +227,7 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     });
     connect(m_canvas, &ResourceCanvas::resourceSelected, this, &EnvironmentsPage::selectDefinition);
     connect(m_canvas, &ResourceCanvas::accessGroupSelected, this, [this](const QString &name) {
-        selectDefinition(QStringLiteral("@access-group:") + name);
-        m_canvas->showDetails();
+        selectDefinition(accessGroupPrefix + name);
     });
     connect(m_addButton, &QPushButton::clicked, this, &EnvironmentsPage::addEnvironment);
     connect(m_refreshButton, &QPushButton::clicked, this, &EnvironmentsPage::refresh);
@@ -300,8 +303,12 @@ void EnvironmentsPage::updateInventoryLayout(bool compact)
     m_list->setColumnHidden(1, compact);
     m_list->setColumnHidden(2, compact);
     m_list->header()->setSectionResizeMode(3, compact ? QHeaderView::Stretch : QHeaderView::ResizeToContents);
-    for (int index = 0; index < m_list->topLevelItemCount(); ++index)
-        m_list->topLevelItem(index)->setSizeHint(0, QSize(0, compact ? touchTarget : 46));
+    for (int index = 0; index < m_list->topLevelItemCount(); ++index) {
+        auto *item = m_list->topLevelItem(index);
+        item->setSizeHint(0, QSize(0, compact ? touchTarget : 46));
+        if (item->data(0, Qt::UserRole).toString().startsWith(accessGroupPrefix))
+            item->setText(3, compact ? tr("Access group") : QString());
+    }
     m_canvasActions->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     for (const auto &buttons : {m_edit, m_editAccessMatrix, m_apply, m_resourceControls}) {
         for (auto *button : buttons)
@@ -1300,7 +1307,7 @@ void EnvironmentsPage::openAccessMatrix(const QString &path, const QString &dige
         runAccessPolicyCommand(arguments,
             [this, dialog = QPointer<AccessMatrixDialog>(dialog), pending, path, digest, personal, newFile, workdir]
             (const QByteArray &result, const QString &error) {
-            if (!dialog || !dialog->isVisible())
+            if (!dialog)
                 return;
             if (!error.isEmpty() || result.isEmpty() || result.size() > 65536) {
                 dialog->setSaving(false, error.isEmpty() ? tr("The validated access matrix could not be saved.") : error);
@@ -1481,6 +1488,19 @@ void EnvironmentsPage::renderDefinitions()
         item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
         nodes.append(node);
     }
+    QSet<QString> listedGroups;
+    for (const auto &node : m_machineNodes) {
+        const auto &group = node.accessGroup;
+        if (group.isEmpty() || listedGroups.contains(group))
+            continue;
+
+        listedGroups.insert(group);
+        auto *item = new QTreeWidgetItem(m_list, {group, tr("Access group"), tr("Remote"),
+            m_compact ? tr("Access group") : QString()});
+        item->setData(0, Qt::UserRole, accessGroupPrefix + group);
+        item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
+    }
+
     const QString empty = tr("No environments yet. Choose Add Environment to get started.");
     m_canvas->setGraph(nodes, edges, nodes.isEmpty() ? empty : QString());
     selectDefinition(m_selectedPath);
@@ -1493,8 +1513,7 @@ void EnvironmentsPage::selectDefinition(const QString &path)
     const auto resource = std::find_if(m_externalNodes.cbegin(), m_externalNodes.cend(),
         [&path](const auto &node) { return node.id == path; });
     QStringList groupMembers;
-    const QString groupPrefix = QStringLiteral("@access-group:");
-    const auto groupName = path.startsWith(groupPrefix) ? path.sliced(groupPrefix.size()) : QString();
+    const auto groupName = path.startsWith(accessGroupPrefix) ? path.sliced(accessGroupPrefix.size()) : QString();
     if (!groupName.isEmpty()) {
         for (const auto &node : m_machineNodes) {
             if (node.accessGroup == groupName)
@@ -1538,12 +1557,15 @@ void EnvironmentsPage::selectDefinition(const QString &path)
     }
 
     const QSignalBlocker block(m_list);
-    if (found != m_definitions.cend())
-        m_list->setCurrentItem(m_list->topLevelItem(int(found - m_definitions.cbegin())));
-    else if (resource != m_externalNodes.cend())
-        m_list->setCurrentItem(m_list->topLevelItem(int(m_definitions.size() + (resource - m_externalNodes.cbegin()))));
-    else
-        m_list->setCurrentItem(nullptr);
+    QTreeWidgetItem *selected = nullptr;
+    for (int row = 0; row < m_list->topLevelItemCount() && !m_selectedPath.isEmpty(); ++row) {
+        auto *item = m_list->topLevelItem(row);
+        if (item->data(0, Qt::UserRole).toString() == m_selectedPath) {
+            selected = item;
+            break;
+        }
+    }
+    m_list->setCurrentItem(selected);
 
     QString detail = m_definitions.isEmpty() && m_externalNodes.isEmpty()
         ? tr("Choose Add Environment to get started.")

@@ -717,6 +717,38 @@ private slots:
         QVERIFY(!dialog.captureOptions().contains("clipboard_files"));
     }
 
+    void codecSettingsPreserveUnavailablePreferenceAndFitCompactWidths()
+    {
+        RemoteDesktopSettingsDialog unavailable({}, {}, "auto");
+        unavailable.setCodecOptions({}, "vp9", {}, false);
+        unavailable.show();
+        QVERIFY(!unavailable.findChild<QComboBox *>("desktopCodec")->isVisible());
+        QCOMPARE(unavailable.codecSelection(), QString("vp9"));
+
+        RemoteDesktopSettingsDialog dialog({}, {}, "auto");
+        const QString longTitle(64, QLatin1Char('W'));
+        dialog.setCodecOptions({QJsonObject{{"id", "h264"}, {"title", longTitle}}}, "vp9", longTitle, true);
+        dialog.show();
+
+        auto *install = dialog.findChild<QPushButton *>("desktopInstallCodec");
+        auto *options = dialog.findChild<QComboBox *>("desktopCodec");
+        QVERIFY(install && options);
+        QVERIFY(install->accessibleName().contains(longTitle));
+        QCOMPARE(dialog.codecSelection(), QString("vp9"));
+        for (const int width : {320, 390}) {
+            dialog.resize(width, dialog.height());
+            QApplication::processEvents();
+            QCOMPARE(dialog.width(), width);
+            QVERIFY(dialog.rect().contains(QRect(install->mapTo(&dialog, QPoint()), install->size())));
+        }
+
+        // Automatic is initially displayed as a fallback. An explicit
+        // activation is distinct from saving another setting.
+        QCOMPARE(options->currentData().toString(), QString("auto"));
+        QVERIFY(QMetaObject::invokeMethod(options, "activated", Qt::DirectConnection, Q_ARG(int, 0)));
+        QCOMPARE(dialog.codecSelection(), QString("auto"));
+    }
+
     void codecTipUsesInstalledProviderActionAndRespectsDismissal()
     {
         if (qEnvironmentVariableIsEmpty("DOCKPIPE_DISPLAY_FIXTURE_ROOT"))
@@ -894,9 +926,19 @@ private slots:
         QCOMPARE(surface->property("presentationOptions").toJsonObject().value("swap_control_command"), QJsonValue(true));
         QCOMPARE(surface->property("decoderMode").toString(), QStringLiteral("hardware"));
         surface->setProperty("decoderFailure", QJsonObject{{"code", "hardware-unavailable"}});
+        if (virtualDesktop)
+            surface->setProperty("codecManagement", QJsonObject{{"available", true}});
         display->displayFailed(QStringLiteral("Opaque fixed package failure"));
         QVERIFY(page.findChild<QLabel *>("desktopStatus")->text().contains("Choose Automatic or Software"));
+        if (virtualDesktop) {
+            auto *close = page.findChild<QPushButton *>("desktopDisconnect");
+            QVERIFY(display->hasPackageSurface());
+            QVERIFY(close->isVisible() && close->isEnabled());
+            QVERIFY(!page.findChild<QPushButton *>("desktopConnect")->isVisible());
+            QTest::mouseClick(close, Qt::LeftButton);
+        }
         QTRY_VERIFY(!display->hasPackageSurface());
+        QTRY_VERIFY(page.findChild<QPushButton *>("desktopConnect")->isVisible());
         qunsetenv("DOCKPIPE_DISPLAY_CLOSE_FIXTURE");
     }
     void fullscreenKeepsSessionUntilExplicitDisconnect()

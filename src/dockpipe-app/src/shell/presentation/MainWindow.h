@@ -60,6 +60,7 @@ class LauncherWorkspaceSurface;
 class PackageSurfacePage;
 class EnvironmentsPage;
 class NativeHostConnection;
+class LauncherLock;
 
 struct AsyncWorkflowCatalogResult {
     QString workdir;
@@ -75,6 +76,7 @@ class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget *parent = nullptr);
     ~MainWindow() override;
+    void setVisible(bool visible) override;
 
 signals:
     void restartRequested();
@@ -93,6 +95,7 @@ private slots:
     void onOpenLogs();
     void onOpenFolder();
     void onTrayActivate(QSystemTrayIcon::ActivationReason reason);
+    void restoreLauncherWindow();
     void onSessionChanged();
     void rebuildUi();
 
@@ -164,6 +167,8 @@ private:
     bool saveSettings(const LauncherSettings &settings);
     void offerLanguageRestart();
     void confirmQuitAsync(std::function<void(bool)> completion);
+    bool canQuitWhileLocked() const;
+    void openSettings(bool showSecurity);
     void setupAdvancedPage(QWidget *page);
     void updateWorkflowLayout(bool compact);
     void openWorkflowRunLogs(bool remote = false);
@@ -180,6 +185,7 @@ private:
     void setWorkflowConsoleVisible(bool visible);
     void setWorkflowWorkspaceAsync(const QString &workdir, std::function<void(bool)> completion);
     void quitLauncher();
+    bool showLockScreenIfLocked();
     Context *activeWorkflowContext();
     void applyUiMode();
     void clearContextList();
@@ -270,6 +276,13 @@ private:
     QPushButton *m_consoleToggle = nullptr;
     QWidget *m_workspaceBar = nullptr;
     Context m_canvasContext;
+    struct GroupWorkflowRun {
+        QJsonObject target;
+        QString root;
+        QString group;
+        QString member;
+    };
+    QHash<QString, GroupWorkflowRun> m_groupWorkflowRuns;
     Context m_outputContext;
     QTabBar *m_workflowSections = nullptr;
     QComboBox *m_workflowSectionPicker = nullptr;
@@ -297,6 +310,7 @@ private:
     QLabel *m_emptyTitle = nullptr;
     QLabel *m_emptyBody = nullptr;
     QSystemTrayIcon *m_tray = nullptr;
+    LauncherLock *m_launcherLock = nullptr;
 
     QVector<QAction *> m_pageActions;
     QAction *m_actSidebar = nullptr;

@@ -209,7 +209,7 @@ func startInteractiveBrowser(operation *browserOperation, session *network.Sessi
 	defer connection.Unlock()
 	mobileBrowser.Lock()
 	defer mobileBrowser.Unlock()
-	if connection.session != session || mobileBrowser.current != operation || operation.context.Err() != nil {
+	if connection.session != session || mobileBrowser.current != operation || operation.context.Err() != nil || !proxy.Active() {
 		proxy.Close()
 		return browserResult{}, errors.New("browser session changed while connecting")
 	}

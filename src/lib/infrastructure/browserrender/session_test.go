@@ -31,6 +31,39 @@ func TestBrowserViewFitsSignedRelayFrames(t *testing.T) {
 	}
 }
 
+func TestOpenConnectionCancelsWhileWaitingForGreeting(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	client, renderer := net.Pipe()
+	defer client.Close()
+	defer renderer.Close()
+	_ = renderer.SetReadDeadline(time.Now().Add(2 * time.Second))
+
+	result := make(chan error, 1)
+	go func() {
+		_, err := openConnection(ctx, func(context.Context, string) (net.Conn, error) {
+			return client, nil
+		}, "renderer.test", hello{}, "control")
+		result <- err
+	}()
+
+	var greeting hello
+	if err := readMessage(renderer, maxCommand, &greeting); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("greeting returned %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("greeting did not stop after cancellation")
+	}
+}
+
 type relaySizedWriter struct {
 	bytes.Buffer
 }
@@ -52,6 +85,12 @@ func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 		_, _ = io.WriteString(writer, "authorized renderer content")
 	}))
 	defer origin.Close()
+	var deniedVisits atomic.Int32
+	deniedOrigin := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		deniedVisits.Add(1)
+		_, _ = io.WriteString(writer, "unapproved renderer content")
+	}))
+	defer deniedOrigin.Close()
 	site, err := url.Parse(origin.URL)
 	if err != nil {
 		t.Fatal(err)
@@ -85,9 +124,19 @@ func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 	if err != nil || !result.Ready || len(result.Image) == 0 || visits.Load() != 1 {
 		t.Fatalf("authorized view was not delivered: ready=%v visits=%d err=%v", result.Ready, visits.Load(), err)
 	}
+	originalImage := result.Image
 	result, err = session.Run(ctx, Command{Kind: "view"})
 	if err != nil || !result.Ready || len(result.Image) != 0 {
 		t.Fatalf("identical image was sent again: ready=%v err=%v", result.Ready, err)
+	}
+	result, err = session.Run(ctx, Command{Kind: "capture"})
+	if err != nil || !result.Ready || !bytes.Equal(result.Image, originalImage) || visits.Load() != 1 {
+		t.Fatalf("full capture did not return the existing frame: ready=%v visits=%d err=%v",
+			result.Ready, visits.Load(), err)
+	}
+	result, err = session.Run(ctx, Command{Kind: "view"})
+	if err != nil || !result.Ready || len(result.Image) != 0 {
+		t.Fatalf("ordinary view no longer suppresses duplicate frames: ready=%v err=%v", result.Ready, err)
 	}
 	result, err = session.Run(ctx, Command{Kind: "tap", X: 2, Y: 3})
 	if err != nil || !result.Ready || result.Editor != "" {
@@ -109,9 +158,9 @@ func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 	if err != nil || !result.Ready || result.Editor != "text" {
 		t.Fatalf("tap within the resized viewport did not report focus: editor=%q err=%v", result.Editor, err)
 	}
-	result, err = session.Run(ctx, Command{Kind: "navigate", Address: "http://127.0.0.1:1/"})
-	if err != nil || result.Ready || visits.Load() != 1 {
-		t.Fatalf("denied navigation was not isolated: ready=%v visits=%d err=%v", result.Ready, visits.Load(), err)
+	result, err = session.Run(ctx, Command{Kind: "navigate", Address: deniedOrigin.URL})
+	if err != nil || result.Ready || visits.Load() != 1 || deniedVisits.Load() != 0 {
+		t.Fatalf("denied navigation was not isolated: ready=%v allowed=%d denied=%d err=%v", result.Ready, visits.Load(), deniedVisits.Load(), err)
 	}
 	session.Close()
 	select {

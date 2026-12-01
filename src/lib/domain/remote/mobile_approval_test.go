@@ -5,12 +5,54 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"math/big"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 )
+
+func TestMobileApprovalDeviceFingerprint(t *testing.T) {
+	// The scalar one produces the P-256 generator point.
+	scalar := make([]byte, 32)
+	scalar[31] = 1
+	key, err := ecdsa.ParseRawPrivateKey(elliptic.P256(), scalar)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fingerprint, err := MobileApprovalDeviceFingerprint(&key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "698bea63dc44a344663ff1429aea10842df27b6b991ef25866b2c6c02cdcc5be"
+	if fingerprint != want {
+		t.Fatalf("P-256 SEC 1 fingerprint = %s, want %s", fingerprint, want)
+	}
+
+	otherKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name string
+		key  *ecdsa.PublicKey
+	}{
+		{name: "nil key"},
+		{name: "missing X", key: &ecdsa.PublicKey{Curve: elliptic.P256(), Y: big.NewInt(1)}},
+		{name: "missing Y", key: &ecdsa.PublicKey{Curve: elliptic.P256(), X: big.NewInt(1)}},
+		{name: "off curve", key: &ecdsa.PublicKey{Curve: elliptic.P256(), X: big.NewInt(1), Y: big.NewInt(1)}},
+		{name: "wrong curve", key: &otherKey.PublicKey},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if fingerprint, err := MobileApprovalDeviceFingerprint(test.key); fingerprint != "" || err == nil {
+				t.Fatalf("malformed key returned fingerprint %q and error %v", fingerprint, err)
+			}
+		})
+	}
+}
 
 func TestMobileApprovalBindsAndConsumesOneDecisionAcrossPlatforms(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

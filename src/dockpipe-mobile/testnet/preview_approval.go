@@ -107,7 +107,10 @@ func parseApprovalKey(encoded []byte) *ecdsa.PublicKey {
 	if len(encoded) != 65 {
 		return nil
 	}
-	curve := elliptic.P256()
-	x, y := elliptic.Unmarshal(curve, encoded)
-	return &ecdsa.PublicKey{Curve: curve, X: x, Y: y}
+	key, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), encoded)
+	if err != nil {
+		return nil
+	}
+
+	return key
 }

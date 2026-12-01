@@ -126,14 +126,23 @@ func (enrollment *DeviceEnrollment) request(ctx context.Context, client *remote.
 // checks that the phone was paired and that its owner installed a grant. The
 // caller must clear the returned enrollment bytes after storing them.
 func (enrollment *DeviceEnrollment) Activate(ctx context.Context) (*Session, []Environment, []byte, error) {
+	session, environments, saved, recovery, err := enrollment.ActivateWithRecovery(ctx)
+	clear(recovery)
+	return session, environments, saved, err
+}
+
+// ActivateWithRecovery returns a revocation capsule when activation issued an
+// exact session whose rollback could not be confirmed. The caller clears both
+// returned buffers after use.
+func (enrollment *DeviceEnrollment) ActivateWithRecovery(ctx context.Context) (*Session, []Environment, []byte, []byte, error) {
 	return enrollment.activate(ctx, remote.NewWorkerClient)
 }
 
 func (enrollment *DeviceEnrollment) activate(ctx context.Context,
 	newClient func(contract.WorkerConfig) (*remote.Client, error),
-) (*Session, []Environment, []byte, error) {
+) (*Session, []Environment, []byte, []byte, error) {
 	if err := enrollment.validate(); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
 	credential := Invitation{
@@ -142,14 +151,15 @@ func (enrollment *DeviceEnrollment) activate(ctx context.Context,
 	}
 	data, err := json.Marshal(credential)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, nil, nil, err
 	}
 
-	session, environments, err := signIn(ctx, enrollment.Origin, data, newClient)
+	session, environments, err := signInWithPolicy(ctx, enrollment.Origin, data, newClient, false)
 	if err != nil {
-		clear(data)
-		return nil, nil, nil, err
+		defer clear(data)
+		recovery, err := pairingRecoveryFromError(data, err)
+		return nil, nil, nil, recovery, err
 	}
 
-	return session, environments, data, nil
+	return session, environments, data, nil, nil
 }

@@ -46,10 +46,9 @@ Select a saved definition in Canvas or List and use **Apply** to run
 the same action through the GUI. Personal definitions use the current project
 while explicit files use their containing directory.
 
-To create a VM on a paired computer with desktop control, choose **Add
-Environment → Virtual machine → Open a remote host’s desktop**. Connect to
-that computer in **Control** mode, then use **Add Environment → Virtual machine**
-in its Dockpipe app. The VM provider, installer media, and resulting disk
+To create a VM on a paired computer, connect to it in **Remote Desktop**
+using **Control** mode. In the host's Dockpipe app, choose
+**Add Environment → Virtual machine**. The VM provider, installer media, and resulting disk
 belong to that host. On a headless host, run `dockpipe environment create` in
 an authorized remote Terminal with the host’s installed VM resolver and
 installer ISO. Direct remote placement from the local VM form is not yet supported.
@@ -57,46 +56,41 @@ installer ISO. Direct remote placement from the local VM form is not yet support
 ## Broker access policies
 
 One broker can delegate access between independently paired machines.
-On the source machine, open **Settings → Security → Set up scoped access**,
-or run `dockpipe remote client-init`. Dockpipe creates an outbound client
-credential in private local state and shows the source identity, client public
-key, and token hash. Use those three registration references in the policy.
+On the source machine, run `dockpipe remote client-init`. Dockpipe creates an
+outbound client credential in private local state and shows the source identity,
+client public key, and token hash. Use those three registration references in
+the policy.
 Keep the private credential on that machine. Its worker credential continues
-to receive jobs independently.
+to receive jobs independently. After pairing with a different broker or as a
+different machine identity, run `dockpipe remote client-init` again and give
+the new registration to the broker owner. If the previous broker cannot
+confirm sign-out, ask its owner to revoke the old client's access.
 
-After the broker owner applies the policy, choose **Sign in** in Security
-or run `dockpipe remote unlock`. Dockpipe prompts through the local OS and
-opens a scoped broker session. Use **Sign out** or `dockpipe remote lock`
-to end the session. Broker restart, enrollment revocation, and policy changes
-can also end access. The broker checks the current grant throughout active
-connections.
-
-Dockpipe locks the whole launcher after 15 minutes of inactivity by default.
-Unlocking the launcher uses local OS authentication. The launcher lock leaves
-standalone CLI workflow submissions and remote sessions available under their
-broker grants. Turn on **Also lock remote access for the CLI** in Security
-to sign out of remote access when the launcher locks.
+After the broker owner applies the policy, run `dockpipe remote unlock`.
+Dockpipe prompts through the local OS and opens a scoped broker session.
+Use `dockpipe remote lock` to end the session. Signing out locks this device
+immediately and asks the broker to end its session. If the broker is unreachable, repeat
+`dockpipe remote lock` when it reconnects to finish signing out that session.
+If Lock reports an unreadable local session, keep the file for recovery. A
+broker owner can revoke the device's enrollment or remove its grants if
+local recovery is unavailable. The broker checks the current grant
+throughout active connections.
 
 On the broker owner computer, save a definition such as the one below.
 Use the destination's enrolled fingerprint from `dockpipe remote nodes`.
 Each grant applies in one direction. Grant the reverse direction separately.
 
-In Environments, choose **Network → New access policy** to open the editor,
-or select an existing policy and choose **Edit access matrix**. The editor has
-tabs for **Access rules**, **Access groups**, and **Group links**. Add a rule,
-paste the source computer’s scoped access registration, and choose a paired
-destination. When the destination is unavailable in the picker, enter its
-enrolled name and fingerprint. The feature tabs let you set permissions and
-their scopes, including folder IDs, workflow profiles and bundle hashes,
-container IDs, and browser addresses. Remove a rule to revoke that direction
-when the policy is applied.
+Use the YAML draft to define rules, access groups, and group links. Each rule
+binds a scoped client registration to a paired destination and lists the
+allowed features and resource identifiers. Remove a rule to revoke that
+direction when the policy is applied.
 
-**Save** stores a new policy in your Dockpipe user profile and updates an
-existing policy in place. Use **Save As…** to save a separate YAML file at a
-location you choose. Use **Preview access policy** to compare the proposed and
-installed policies, then choose **Apply policy** to save the reviewed change
-as the broker's active policy. The broker stores and enforces the active
-policy for its network. The YAML file is your editable draft.
+To edit an existing draft with the CLI, run
+`dockpipe environment access-matrix --file ./fleet.environment.yaml`.
+Save the JSON output, edit its rules, groups, or links, and pass it back with
+`--edit-file` and the inspection's `sha256` value in `--expected-sha256`.
+The CLI renders the updated YAML for review. With `--copy-name`, it renders a
+copy under a different policy name.
 
 ```yaml
 schema: dockpipe.environment/v1
@@ -120,6 +114,8 @@ access:
         profiles: [lint]
       - feature: desktop.view
       - feature: containers.read
+        scope: limit
+        containers: ["<exact container ID>"]
       - feature: terminal.container
         containers: ["<exact container ID>"]
       - feature: browser.connect
@@ -127,25 +123,30 @@ access:
       - feature: monitoring.system
 ```
 
+Preview the installed and proposed policy.
+
 ```bash
 dockpipe environment apply --file ./fleet.environment.yaml
-dockpipe environment apply --file ./fleet.environment.yaml --approve <preview-digest>
+```
+
+After reviewing the preview, copy its JSON `digest` value into the prompt below.
+The approval digest binds the exact preview and current broker policy.
+
+```bash
+read -r -p 'Reviewed policy digest: ' preview_digest
+dockpipe environment apply --file ./fleet.environment.yaml --approve "$preview_digest"
 dockpipe environment status --file ./fleet.environment.yaml
 ```
 
-The first command previews the installed and proposed policy. Environments also
-offers **Preview access policy**. The approval digest binds the exact preview
-and current broker policy. Applying replaces the broker's complete delegation
-matrix. Use `access: []` to revoke all scoped clients. Retain existing rules
-in the same file when adding a new machine. The broker owner keeps the existing
-OS-authenticated administration path.
+Applying replaces the broker's complete delegation matrix. Use `access: []`
+to revoke all scoped clients. Retain existing rules in the same file when adding
+a new machine. The broker owner keeps the existing OS-authenticated
+administration path.
 
-Scoped grants apply to the features already enabled on the destination
-worker. The broker filters discovery and applies the same checks to direct
-requests. In Environments, choose **Edit active access policy** from the
-Network menu to use the broker’s current rules as the starting point for a
-YAML draft. Preview the draft before applying it. Existing device registrations
-can be selected when adding another destination rule.
+Scoped grants apply to the features already enabled on the destination worker.
+The broker filters discovery and applies the same checks to direct requests.
+Run `dockpipe remote access-policy` to inspect the current policy before
+updating your YAML draft.
 
 A rule can require a named account by setting `user: {issuer: ..., subject: ...}`.
 Bind the device to that account through the hardware-key-approved network
@@ -156,8 +157,7 @@ Clients still authenticate as the named account before making requests.
 For features with resource scope, `scope: all` explicitly delegates the
 resources the worker enables for that feature, including resources published
 later. `scope: limit` requires a nonempty selection. Omitting `scope` preserves
-existing policy behavior. Use the pairing picker or access matrix to select by
-name. YAML stores the stable resource identifiers.
+existing policy behavior. Use the stable resource identifiers in the YAML draft.
 
 | Feature | Scope |
 | --- | --- |
@@ -172,18 +172,15 @@ name. YAML stores the stable resource identifiers.
 | `monitoring.system`, `monitoring.containers` | System telemetry and container inventory respectively, if the worker shares those samples. |
 | `workflows.run` | All published profiles, or selected `profiles`. `bundles` require exact reviewed digests even when the worker accepts delivered workflows. |
 
-On a Windows computer with the Desktop Input component, use **Set up
-administrator input…** under Connection setup. In Remote Desktop, select
-**Request administrator control** and confirm the request. The Windows computer
-must approve it locally. Removing the YAML grant ends administrator input while
-ordinary desktop access follows its existing grants. Workflows run with the
-worker account's permissions.
+Grant `desktop.administrator-input` on the same rule as `desktop.view` and
+`desktop.control` to allow administrator control requests. The Windows
+computer needs the Desktop Input component and must approve each request
+locally. Removing the grant ends administrator input while ordinary desktop
+access follows its existing grants. Workflows run with the worker account's
+permissions.
 
-In the access matrix, use the **Desktop** tab to allow administrator control
-requests on a rule that also grants desktop view and control.
-
-A workflow must match an allowed worker profile or an exact bundle digest from
-the CLI workflow preview. Bundle grants can specify existing root
+A scoped workflow must match an allowed worker profile or an exact bundle
+digest from the CLI workflow preview. Bundle grants can specify existing root
 IDs through `roots`. With no roots, the grant only permits a rootless bundle.
 A root grant identifies the reviewed destination context. Worker profiles and
 delivery policy still govern where code runs and what the worker account can
@@ -193,19 +190,18 @@ access.
 dockpipe remote submit --node build-worker --profile lint --id lint-001
 ```
 
-With a policy installed, the broker requires a current worker advertisement
-for the selected profile or bundle delivery before it queues work. Scoped
-clients also need an exact policy grant. The broker checks again before
-assigning queued work. Upgrade workers before installing the policy so they can
-advertise these grants. A policy change never redirects an already assigned
-workflow to another machine.
+The example is an unpinned owner submission. It can use an installed profile
+without a current advertisement from the worker. With a policy installed, the
+broker requires a current profile or bundle-delivery advertisement for scoped
+and target-pinned submissions. Scoped clients also need an exact policy grant.
+The broker checks those requirements again before assigning queued work. A
+policy change never redirects an already assigned workflow to another machine.
 
 ## Network access groups
 
-Use the **Access groups** and **Group links** tabs in the policy editor, or add
-`access_groups` and optional `access_group_links` to the same YAML used for
-your broker access policy. Each member uses the enrolled machine name and its
-exact fingerprint from `dockpipe remote nodes`. The same machine can belong to
+Add `access_groups` and optional `access_group_links` to the same YAML used
+for your broker access policy. Each member uses the enrolled machine name and
+its exact fingerprint from `dockpipe remote nodes`. The same machine can belong to
 one access group. `ungrouped` is reserved for machines outside explicit groups.
 
 ```yaml
@@ -231,10 +227,8 @@ filters scoped discovery and checks the same boundary before scoped operations
 and workflow delivery. It closes affected feature sessions when the policy
 changes. The broker owner retains administrative access.
 
-Canvas displays the groups around the paired machines visible to the viewer.
-Select a group label to see its visible members. This boundary applies to
-Dockpipe operations governed by the broker. The host network's firewall still
-controls ordinary IP traffic.
+Group boundaries apply to Dockpipe operations governed by the broker. The host
+network's firewall still controls ordinary IP traffic.
 
 ## Blue/green targets
 
@@ -252,8 +246,7 @@ members:
     fingerprint: "<green worker's 64-character fingerprint>"
 ```
 
-Apply the file in **Environments** using **Import existing YAML** and **Apply**,
-or run these commands with the operator for that broker.
+Use the CLI with the operator for that broker to apply the definition.
 
 ```bash
 dockpipe environment apply --file ./prod.environment.yaml
@@ -263,12 +256,12 @@ dockpipe remote group-resolve --group prod
 
 Applying registers or updates `prod` on the broker. Registration requires two
 distinct, already paired workers and preserves their individual grants. Status
-shows the registered definition and its online members. Apply the same file
-again after an intentional membership change.
+compares the file to the broker's registered definition and shows its online
+members when they match. Applying replaces the saved membership with the file's
+members. Review the current registration before reapplying an older file.
 
-Use `prod` in **Run on** and the workspace machine picker. CLI callers and
-workflow steps can use `dockpipe remote submit --group prod` with the usual
-workflow bundle options. Use `--group-member blue` or `--group-member green`
+Use `dockpipe remote submit --group prod` with the usual workflow bundle
+options from the CLI or a workflow step. Use `--group-member blue` or `--group-member green`
 when both are online. If both are offline, selection fails. An admitted job or
 an open session stays on its captured worker. For other remote CLI operations,
 `group-resolve` returns a concrete identity that the operation can use with
@@ -278,9 +271,9 @@ Online status here is Dockpipe worker presence. It does not read or change
 production traffic routing.
 
 **Environments** is the entry point for paired hosts, supported VM inventory,
-and saved definitions. Use the **Network** menu to join a network. In **Add
-Environment**, choose **Container** to configure a Docker container, choose
-**Virtual machine** to configure a guest and its hardware, or import existing YAML.
+and saved definitions. Choose **Add Environment → Remote machine** to pair
+another computer. The same menu opens **Container** and **Virtual machine**
+configuration or imports an existing YAML definition.
 Selecting an environment in Canvas or List
 shows its details and available actions. **Open VM console** opens the provider's native display
 for a selected running local VM. This includes the guest boot or installer

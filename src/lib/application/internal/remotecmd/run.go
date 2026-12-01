@@ -41,7 +41,10 @@ const usage = `dockpipe remote <command> [options]
   approve --code <code>                          Verify hardware key and approve the worker code
   deny    --code <code>                          Reject a pairing request
   pairing-close                                  Close pairing and deny pending requests
-  client-init [--state <directory>]                Create a separate scoped client identity on a paired machine
+  client-init [--state <directory>]              Prepare a local scoped identity and print its registration details.
+                                                 The broker owner grants access separately. An address-only move preserves
+                                                 the identity for the same source and broker key. Re-pairing with a different
+                                                 source or broker key generates a new registration.
   group-list                                     List blue/green targets and their online members
   group-save --request <json|->                   Save two exact paired identities under a group name
   group-resolve --group <name> [--group-member <node>]
@@ -93,9 +96,12 @@ const usage = `dockpipe remote <command> [options]
   submit  --node <name> --profile <name> --id <id> Submit once; same ID is idempotent
   submit  --node <name> --workflow-file <path> --id <id>  Deliver local sources
   submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
-          [--include <path>] [--dependency <package-dir>] [--artifact <path>]
-          [--workdir <directory>] [--dry-run]     Preview files and digest without sending
-          [--expected-digest <sha256>]            Require the reviewed snapshot
+          [--include <path>] [--dependency <package-dir>] [--artifact <path>] [--workdir <directory>]
+                                                 Resolve the worker at submission; add --dry-run to preview without sending
+  submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
+          --node <preview-node> --expected-fingerprint <preview-sha256> --expected-generation <preview-sha256>
+          --expected-digest <preview-sha256>      Submit the reviewed snapshot to the exact worker from the preview
+                                                 Repeat the preview's file and workdir options
   jobs                                           List job states
   result  --id <id> [--out <new-private-directory>] Inspect/download a result
   job-interruption-inspect --id <id> --node <name>  Review one retained unknown result
@@ -401,7 +407,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 					return errors.New("pairing grants can only be supplied when approving a pairing")
 				}
 				var grants []contract.PairingGrant
-				if len(*pairingGrants) > 32<<10 || remoteio.Decode([]byte(*pairingGrants), &grants) != nil {
+				if len(*pairingGrants) > contract.MaxPairingGrantsBody || remoteio.Decode([]byte(*pairingGrants), &grants) != nil {
 					return errors.New("invalid pairing permission selection")
 				}
 				return approveWithHardwareKeyAndGrants(ctx, root, *code, grants)

@@ -12,17 +12,34 @@ ColumnLayout {
     required property string workspaceLabel
     required property string epoch
     required property bool pageActive
+    required property bool signedIn
     property bool restricted: false
     property string containerId
     property string shell: "/bin/sh"
 
     property bool live: false
+    property bool opening: false
     property bool pendingInput: false
+    property bool inputUnconfirmed: false
     property bool closePending: false
+    property bool draining: false
+    property bool moreOutput: false
+    property bool cleanupOnly: false
+    property bool incompleteOutput: false
+    property int closeAttempts: 0
+    property string openedContext
+    property var requestedSize: null
+    property bool pollAfterResize: false
+    readonly property string context: foreground && target ? JSON.stringify([
+        target.node, target.fingerprint, target.generation, workspace, epoch, containerId, shell, restricted
+    ]) : ""
     property string state
     property string message
     property string output
     property string queuedLine
+    property string submittedInput
+    property var unsentCommands: []
+    property bool unsentInterrupt: false
     property int columns: 80
     property int rows: 24
     property var commandHistory: []
@@ -32,14 +49,22 @@ ColumnLayout {
 
     readonly property bool keyboardShown: input.activeFocus && Qt.inputMethod.visible
 
-    readonly property bool foreground: pageActive && Qt.application.state === Qt.ApplicationActive
-    readonly property bool ready: live && state === "running" && !pendingInput && foreground && !closePending
-    readonly property bool locked: live || transport.busy
+    readonly property bool foreground: signedIn && pageActive && Qt.application.state === Qt.ApplicationActive
+    readonly property bool ready: live && state === "running" && !pendingInput && foreground && !closePending && !cleanupOnly
+    readonly property bool locked: live || opening || closePending || transport.busy
+    readonly property bool showingSession: foreground && openedContext.length > 0
+        && openedContext === context && !closePending && !cleanupOnly
+    readonly property bool showingCleanup: closePending || cleanupOnly
+    readonly property int unsentCommandLimit: 20
+    readonly property bool canQueueCommand: unsentCommands.length
+        + (submittedInput.endsWith("\n") ? 1 : 0) < unsentCommandLimit
     readonly property bool canOpen: !locked && foreground && target !== null && epoch.length > 0
         && (workspace.length > 0 || containerId.length > 0)
     readonly property rect keyboardArea: Qt.inputMethod.keyboardRectangle
     readonly property real keyboardOverlap: parent && keyboardShown && keyboardArea.y > 0
         ? Math.max(0, parent.mapToItem(null, 0, parent.height).y - keyboardArea.y) : 0
+
+    signal detachedWithUnconfirmedCleanup(string notice)
 
     spacing: 6
 
@@ -58,22 +83,42 @@ ColumnLayout {
         }
     }
 
-    function openTerminal() {
-        if (!canOpen)
-            return
-
-        closePending = false
-        const size = dimensions()
-        columns = size.columns
-        rows = size.rows
-        state = ""
+    function clearContents() {
         message = ""
+        state = ""
+        draining = false
+        moreOutput = false
+        cleanupOnly = false
+        incompleteOutput = false
+        inputUnconfirmed = false
         output = ""
+        queuedLine = ""
+        submittedInput = ""
+        unsentCommands = []
+        unsentInterrupt = false
         followOutput = true
         commandHistory = []
         historyIndex = 0
         commandDraft = ""
         input.clear()
+        input.focus = false
+        terminalMenu.close()
+        unsentCommandsDialog.close()
+    }
+
+    function openTerminal() {
+        if (!canOpen)
+            return
+
+        clearContents()
+        openedContext = context
+        closePending = false
+        closeAttempts = 0
+        requestedSize = null
+        pollAfterResize = false
+        const size = dimensions()
+        columns = size.columns
+        rows = size.rows
         const intent = {
             action: "open", target: target, root: workspace, epoch: epoch,
             columns: columns, rows: rows
@@ -84,35 +129,46 @@ ColumnLayout {
         } else if (restricted) {
             intent.restricted = true
         }
+        opening = true
         transport.requestTerminal(intent)
     }
 
     function closeTerminal() {
-        if (!locked)
+        closePending = locked
+        closeAttempts = 0
+        closeRetry.stop()
+        openedContext = ""
+        requestedSize = null
+        pendingInput = false
+        clearContents()
+        requestClose()
+    }
+
+    function requestClose() {
+        if (transport.busy || !live || !closePending)
             return
 
-        input.focus = false
-        queuedLine = ""
-        closePending = true
-        if (!transport.busy && live) {
-            closePending = false
-            transport.requestTerminal({ action: "close" })
-        }
+        ++closeAttempts
+        transport.requestTerminal({ action: "close" })
     }
 
     function sendInput(text) {
-        if (ready && queuedLine.length === 0 && text.length > 0) {
-            if (text.endsWith("\n")) {
-                const command = text.slice(0, -1)
-                if (command.length > 0 && commandHistory[commandHistory.length - 1] !== command)
-                    commandHistory = commandHistory.slice(-19).concat([command])
-                historyIndex = commandHistory.length
-                commandDraft = ""
-                input.clear()
-            }
-            queuedLine = text
-            sendQueuedLine()
+        const isCommand = text.endsWith("\n")
+        if (!ready || queuedLine.length > 0 || text.length === 0 || (isCommand && !canQueueCommand))
+            return
+
+        if (isCommand) {
+            const command = text.slice(0, -1)
+            if (command.length > 0 && commandHistory[commandHistory.length - 1] !== command)
+                commandHistory = commandHistory.slice(-19).concat([command])
+            historyIndex = commandHistory.length
+            commandDraft = ""
+            input.clear()
+        } else {
+            unsentInterrupt = false
         }
+        queuedLine = text
+        sendQueuedLine()
     }
 
     function browseHistory(offset) {
@@ -124,12 +180,32 @@ ColumnLayout {
         input.cursorPosition = input.length
     }
 
+    function copyUnsentCommand(command) {
+        if (!showingSession || !unsentCommands.includes(command))
+            return
+
+        unsentCommand.text = command.slice(0, -1)
+        unsentCommand.selectAll()
+        unsentCommand.copy()
+        unsentCommand.clear()
+    }
+
+    function removeUnsentCommand(index) {
+        if (!showingSession || index < 0 || index >= unsentCommands.length)
+            return
+
+        unsentCommands = unsentCommands.slice(0, index).concat(unsentCommands.slice(index + 1))
+        if (unsentCommands.length === 0)
+            unsentCommandsDialog.close()
+    }
+
     function sendQueuedLine() {
         if (!ready || transport.busy || queuedLine.length === 0)
             return
 
         const text = queuedLine
         queuedLine = ""
+        submittedInput = text
         transport.requestTerminal({ action: "input", input: text })
     }
 
@@ -142,9 +218,25 @@ ColumnLayout {
         sendInput("\u0003")
     }
 
-    onForegroundChanged: {
-        if (!foreground)
+    onContextChanged: {
+        if (openedContext.length > 0 && openedContext !== context)
             closeTerminal()
+    }
+
+    onSignedInChanged: {
+        if (signedIn)
+            return
+
+        transport.reset()
+        openedContext = ""
+        live = false
+        opening = false
+        closePending = false
+        pendingInput = false
+        requestedSize = null
+        closeAttempts = 0
+        closeRetry.stop()
+        clearContents()
     }
 
     FontMetrics {
@@ -161,46 +253,118 @@ ColumnLayout {
 
         onCompleted: {
             const result = transport.result
+            const epochReleaseNotice = !result.active && result.reason === "broker-epoch-changed"
+                ? qsTr("Terminal disconnected on this device after the broker changed. Remote shell cleanup is unconfirmed.")
+                : ""
             pane.live = Boolean(result.active)
-            pane.pendingInput = Boolean(result.waiting)
-            if (result.state)
+            pane.opening = false
+            if (pane.closePending || pane.openedContext !== pane.context) {
+                pane.clearContents()
+                pane.openedContext = ""
+                if (pane.live) {
+                    pane.closePending = true
+                    if (pane.closeAttempts === 0)
+                        pane.requestClose()
+                    else if (pane.closeAttempts < 3)
+                        closeRetry.restart()
+                    else
+                        pane.message = qsTr("Terminal closure is unconfirmed. Retry disconnect.")
+                } else {
+                    closeRetry.stop()
+                    pane.incompleteOutput = result.state === "closed" && Boolean(result.incompleteOutput)
+                    pane.inputUnconfirmed = result.reason === "input-uncertain"
+                    if (epochReleaseNotice)
+                        pane.message = epochReleaseNotice
+                    else if (result.reason === "cleanup-unverified")
+                        pane.message = qsTr("The worker could not confirm the remote shell stopped.")
+                    if (pane.message)
+                        pane.detachedWithUnconfirmedCleanup(pane.message)
+                    pane.closePending = false
+                }
+                return
+            }
+
+            if (pane.requestedSize !== null) {
+                if (!result.message) {
+                    pane.columns = pane.requestedSize.columns
+                    pane.rows = pane.requestedSize.rows
+                }
+                pane.requestedSize = null
+                pane.pollAfterResize = true
+            }
+            pane.pendingInput = pane.live && Boolean(result.waiting)
+
+            const notSent = []
+            if (result.inputNotSent && pane.submittedInput.length > 0)
+                notSent.push(pane.submittedInput)
+            pane.submittedInput = ""
+            pane.draining = pane.live && Boolean(result.draining)
+            pane.moreOutput = pane.live && Boolean(result.moreOutput)
+            pane.cleanupOnly = pane.live && Boolean(result.cleanupOnly)
+            if (result.incompleteOutput)
+                pane.incompleteOutput = true
+            if (result.state) {
                 pane.state = result.state
+                pane.inputUnconfirmed = result.reason === "input-uncertain"
+            }
             if (result.truncated)
                 pane.output += "\n" + qsTr("Some earlier terminal output is unavailable.") + "\n"
             if (result.terminalText)
                 pane.output = (pane.output + result.terminalText).slice(-65536)
-            if (result.message)
+            if (epochReleaseNotice)
+                pane.message = epochReleaseNotice
+            else if (result.message)
                 pane.message = result.message
             else if (result.reason === "authority-lost")
                 pane.message = qsTr("The broker ended terminal access.")
-            else if (!pane.pendingInput)
+            else if (result.reason === "cleanup-unverified")
+                pane.message = qsTr("The worker could not confirm the remote shell stopped.")
+            else if (!pane.pendingInput || pane.inputUnconfirmed)
                 pane.message = ""
 
-            if (pane.closePending) {
-                pane.closePending = false
-                if (pane.live)
-                    pane.closeTerminal()
-            } else {
+            if (pane.queuedLine.length > 0
+                    && (!pane.live || pane.state === "closed" || pane.state === "unknown" || pane.cleanupOnly)) {
+                notSent.push(pane.queuedLine)
+                pane.queuedLine = ""
+            }
+            if (notSent.length > 0) {
+                const commands = notSent.filter(text => text.endsWith("\n"))
+                pane.unsentCommands = pane.unsentCommands.concat(commands)
+                if (commands.length < notSent.length)
+                    pane.unsentInterrupt = true
+            }
+
+            if (pane.live) {
                 pane.sendQueuedLine()
+            } else {
+                pane.queuedLine = ""
+                input.focus = false
             }
         }
     }
 
     Timer {
+        id: closeRetry
+        interval: pane.closeAttempts * 1000
+        onTriggered: pane.requestClose()
+    }
+
+    Timer {
         interval: 400
         repeat: true
-        running: pane.live && pane.foreground && !pane.closePending
+        running: pane.live && pane.foreground && !pane.closePending && !pane.cleanupOnly
+            && (pane.draining || (pane.state === "unknown" ? pane.moreOutput : pane.state !== "closed"))
         onTriggered: {
             if (transport.busy)
                 return
 
             const size = pane.dimensions()
-            if (pane.state === "running" && !pane.pendingInput
+            if (!pane.pollAfterResize && pane.state === "running" && !pane.pendingInput
                     && (size.columns !== pane.columns || size.rows !== pane.rows)) {
-                pane.columns = size.columns
-                pane.rows = size.rows
-                transport.requestTerminal({ action: "resize", columns: pane.columns, rows: pane.rows })
+                pane.requestedSize = size
+                transport.requestTerminal({ action: "resize", columns: size.columns, rows: size.rows })
             } else {
+                pane.pollAfterResize = false
                 transport.requestTerminal({ action: "poll" })
             }
         }
@@ -210,7 +374,7 @@ ColumnLayout {
         Layout.fillWidth: true
 
         Rectangle {
-            visible: pane.live
+            visible: pane.showingSession && pane.live
             width: 7
             height: 7
             radius: 4
@@ -233,14 +397,14 @@ ColumnLayout {
             }
 
             Label {
-                visible: pane.live
+                visible: pane.showingSession && (pane.opening || (pane.live && pane.state === "running"))
                 Layout.fillWidth: true
                 color: pane.theme.mutedColor
                 elide: Text.ElideRight
                 text: {
                     if (pane.pendingInput)
                         return qsTr("Sending…")
-                    return pane.state === "running" ? qsTr("Connected") : qsTr("Connecting…")
+                    return pane.opening ? qsTr("Connecting…") : qsTr("Connected")
                 }
             }
         }
@@ -249,7 +413,7 @@ ColumnLayout {
             Layout.minimumHeight: pane.theme.touchTarget
             text: transport.busy && !pane.live ? qsTr("Opening…") : (pane.restricted ? qsTr("Open restricted terminal") : qsTr("Open terminal"))
             enabled: pane.canOpen
-            visible: !pane.live
+            visible: pane.foreground && !pane.live && !pane.closePending
             highlighted: true
             onClicked: pane.openTerminal()
         }
@@ -257,7 +421,7 @@ ColumnLayout {
         TerminalButton {
             Layout.minimumHeight: pane.theme.touchTarget
             objectName: "openTerminalKeyboard"
-            visible: pane.live
+            visible: pane.showingSession && pane.live
             enabled: input.enabled
             focusPolicy: Qt.NoFocus
             selected: pane.keyboardShown
@@ -279,8 +443,7 @@ ColumnLayout {
             id: sessionActions
 
             objectName: "terminalActions"
-            visible: pane.live || pane.output.length > 0
-            enabled: !pane.closePending
+            visible: pane.showingSession && (pane.live || pane.output.length > 0 || pane.unsentCommands.length > 0)
             Layout.minimumHeight: pane.theme.touchTarget
             Layout.minimumWidth: pane.theme.touchTarget
             focusPolicy: Qt.NoFocus
@@ -316,6 +479,13 @@ ColumnLayout {
 
         MenuItem {
             implicitHeight: pane.theme.touchTarget
+            text: qsTr("Unsent commands…")
+            visible: pane.unsentCommands.length > 0
+            onTriggered: unsentCommandsDialog.open()
+        }
+
+        MenuItem {
+            implicitHeight: pane.theme.touchTarget
             text: qsTr("Interrupt command")
             enabled: pane.ready && pane.queuedLine.length === 0
             onTriggered: pane.interrupt()
@@ -323,25 +493,138 @@ ColumnLayout {
 
         MenuItem {
             implicitHeight: pane.theme.touchTarget
+            text: qsTr("Retry unconfirmed input")
+            enabled: pane.live && pane.state === "running" && pane.pendingInput
+                && !pane.closePending && !pane.cleanupOnly && !transport.busy
+            onTriggered: transport.requestTerminal({ action: "retry-input" })
+        }
+
+        MenuItem {
+            implicitHeight: pane.theme.touchTarget
             text: qsTr("Disconnect")
-            enabled: pane.live && !pane.closePending
+            enabled: pane.live
             onTriggered: pane.closeTerminal()
         }
+    }
+
+    Dialog {
+        id: unsentCommandsDialog
+
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * pane.theme.gutter, 480)
+        title: qsTr("Unsent commands")
+        modal: true
+        standardButtons: Dialog.Close
+
+        contentItem: ListView {
+            implicitHeight: Math.min(contentHeight, unsentCommandsDialog.parent.height / 2)
+            clip: true
+            spacing: 8
+            model: pane.unsentCommands
+
+            ScrollBar.vertical: ScrollBar {}
+
+            delegate: ColumnLayout {
+                required property int index
+                required property string modelData
+
+                width: ListView.view.width
+                spacing: 4
+
+                Label {
+                    Layout.fillWidth: true
+                    text: modelData.slice(0, -1)
+                    textFormat: Text.PlainText
+                    font: terminalTypography.editorFont
+                    wrapMode: Text.WrapAnywhere
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+
+                    TerminalButton {
+                        Layout.minimumHeight: pane.theme.touchTarget
+                        text: qsTr("Copy")
+                        onClicked: pane.copyUnsentCommand(modelData)
+                    }
+
+                    TerminalButton {
+                        Layout.minimumHeight: pane.theme.touchTarget
+                        text: qsTr("Remove")
+                        onClicked: pane.removeUnsentCommand(index)
+                    }
+                }
+            }
+        }
+    }
+
+    TerminalButton {
+        Layout.minimumHeight: pane.theme.touchTarget
+        visible: pane.showingCleanup && pane.live
+        enabled: !transport.busy && (!pane.closePending || pane.closeAttempts >= 3)
+        text: pane.closeAttempts >= 3 ? qsTr("Retry disconnect") : qsTr("Disconnect")
+        onClicked: pane.closeTerminal()
     }
 
     Label {
         Layout.fillWidth: true
         visible: text.length > 0
-        text: pane.message
+        text: {
+            let status = pane.message
+            if (!status && pane.closePending)
+                status = qsTr("Disconnecting…")
+            if (!status && pane.showingSession) {
+                if (pane.draining)
+                    status = qsTr("Reading final terminal output…")
+                else if (pane.state === "closed")
+                    status = qsTr("The terminal exited.")
+            }
+            const notices = []
+            if (status)
+                notices.push(status)
+            if (pane.inputUnconfirmed)
+                notices.push(qsTr("The last terminal input was not acknowledged. It may not have run."))
+            if (pane.incompleteOutput)
+                notices.push(qsTr("Some final terminal output may be missing."))
+            return notices.join("\n")
+        }
         textFormat: Text.PlainText
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
     }
 
+    Label {
+        Layout.fillWidth: true
+        visible: pane.showingSession && pane.unsentCommands.length > 0
+        text: pane.unsentCommands.length >= pane.unsentCommandLimit
+            ? qsTr("Remove an unsent command before sending another.")
+            : qsTr("Some terminal commands were not sent.")
+        color: pane.theme.mutedColor
+        wrapMode: Text.Wrap
+    }
+
+    Label {
+        Layout.fillWidth: true
+        visible: pane.showingSession && pane.unsentInterrupt
+        text: qsTr("The terminal interrupt was not sent.")
+        color: pane.theme.mutedColor
+        wrapMode: Text.Wrap
+    }
+
+    TextEdit {
+        id: unsentCommand
+        visible: false
+        readOnly: true
+        textFormat: TextEdit.PlainText
+    }
+
     Item {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        visible: pane.live || pane.output.length > 0
+        visible: pane.showingSession && (pane.live || pane.output.length > 0)
 
         Rectangle {
             anchors.fill: parent
@@ -414,7 +697,7 @@ ColumnLayout {
         Layout.fillHeight: true
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
-        visible: !consoleView.visible && pane.message.length === 0
+        visible: pane.foreground && !pane.showingCleanup && !consoleView.visible && pane.message.length === 0
         text: pane.containerId.length > 0 ? qsTr("Open a shell inside this container.")
               : pane.target && pane.workspace.length > 0 ? qsTr("Open a terminal to run commands in this workspace.")
               : qsTr("Choose a machine and workspace to open a terminal.")
@@ -422,7 +705,7 @@ ColumnLayout {
 
     Pane {
         Layout.fillWidth: true
-        visible: pane.live
+        visible: pane.showingSession && pane.live
         padding: 4
 
         background: Rectangle {
@@ -447,7 +730,7 @@ ColumnLayout {
                 Accessible.name: placeholderText
                 inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText | Qt.ImhSensitiveData
                 maximumLength: 1024
-                enabled: pane.live && pane.state === "running" && pane.foreground && !pane.closePending
+                enabled: pane.live && pane.state === "running" && pane.foreground && !pane.closePending && !pane.cleanupOnly
                 font: terminalTypography.editorFont
                 onAccepted: pane.sendInput(text + "\n")
                 Keys.onUpPressed: pane.browseHistory(-1)
@@ -470,7 +753,7 @@ ColumnLayout {
 
                 Layout.minimumWidth: pane.theme.touchTarget
                 Layout.minimumHeight: pane.theme.touchTarget
-                enabled: pane.ready && pane.queuedLine.length === 0 && input.length > 0
+                enabled: pane.ready && pane.canQueueCommand && pane.queuedLine.length === 0 && input.length > 0
                 focusPolicy: Qt.NoFocus
                 Accessible.name: qsTr("Send command")
                 onClicked: pane.sendInput(input.text + "\n")
@@ -507,7 +790,7 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth: true
-        visible: pane.live && pane.keyboardShown
+        visible: pane.showingSession && pane.live && pane.keyboardShown
         spacing: 4
 
         Repeater {

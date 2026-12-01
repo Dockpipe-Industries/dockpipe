@@ -30,8 +30,9 @@ button { cursor: pointer; }
 .section, .preview, .metadata, .load-status { color: var(--muted); font-size: .86rem; }
 .section span { margin-inline: 4px; opacity: .75; }
 main { max-width: 1180px; margin: auto; padding: 28px 30px 60px; }
-input, button, select { border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; color: var(--text); background: var(--surface); min-height: 40px; }
-input { width: 100%; min-width: 0; }
+input:not([type="checkbox"]), button, select { border: 1px solid var(--line); border-radius: 8px; padding: 9px 13px; color: var(--text); background: var(--surface); min-height: 40px; }
+input:not([type="checkbox"]) { width: 100%; min-width: 0; }
+.markdown input[type="checkbox"] { width: auto; min-height: 0; padding: 0; margin-inline: 0 .4em; vertical-align: middle; }
 button:hover { background: var(--raised); }
 button:disabled { opacity: .6; cursor: wait; }
 .load-status:not(:empty) { margin-top: 10px; }
@@ -53,7 +54,6 @@ h2 { margin: 0 0 12px; font-size: 1.13rem; font-weight: 500; }
 .activity-card { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); margin: 0 0 12px; overflow: hidden; }
 .activity-header { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 10px 15px; border-bottom: 1px solid var(--line); }
 .activity-header strong { font-weight: 500; }
-.activity-header img { width: 28px; height: 28px; object-fit: cover; border-radius: 50%; }
 .activity-header a { margin-left: auto; color: var(--muted); font-size: .85rem; }
 .activity-body { padding: 13px 15px; }
 .markdown { overflow-wrap: anywhere; }
@@ -85,7 +85,7 @@ h2 { margin: 0 0 12px; font-size: 1.13rem; font-weight: 500; }
 .diff h2 { margin: 0 0 8px; }
 .diff-heading { scroll-margin-top: 55px; }
 .diff-body { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.diff-scroller { overflow: auto; }
+.diff-scroller { overflow: auto; direction: ltr; }
 .diff-segment { width: max-content; min-width: 100%; }
 .diff-text { display: block; margin: 0; line-height: 1.6; font-size: 12px; white-space: pre; overflow-wrap: normal; }
 .diff-row { display: grid; grid-template-columns: 3.8em 3.8em minmax(0, 1fr); padding-inline: 6px; }
@@ -106,7 +106,7 @@ h2 { margin: 0 0 12px; font-size: 1.13rem; font-weight: 500; }
   .changes.file-open .files, .changes:not(.file-open) .diff { display: none; }
   .back { display: inline-block; }
   .diff-heading { position: sticky; top: 45px; z-index: 1; padding-bottom: 2px; background: var(--background); }
-  button, input, select { min-height: 44px; }
+  button, input:not([type="checkbox"]), select { min-height: 44px; }
   .diff-row { grid-template-columns: 3em 3em minmax(0, 1fr); }
 }
 .activity-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; }

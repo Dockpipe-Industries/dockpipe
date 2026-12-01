@@ -14,6 +14,7 @@
 #include "RemoteDesktopWidget.h"
 #include "RemoteFeatureClient.h"
 #include "RemoteWidget.h"
+#include "ResponsiveDialog.h"
 #include "RemoteFeatureRecoveryDialog.h"
 #include "RemoteGitContext.h"
 #include "RemoteWorkspaceFilesDispatch.h"
@@ -35,6 +36,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QSet>
 #include <QStatusBar>
 #include <QStackedWidget>
@@ -232,10 +234,18 @@ void MainWindow::openConnectionGroups()
 
 void MainWindow::showConnectionGroups()
 {
-    auto *dialog = new QDialog(this);
+    auto *dialog = new dockpipe::ui::ResponsiveDialog(this);
     dialog->setWindowTitle(tr("Blue/green targets"));
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    auto *layout = new QFormLayout(dialog);
+    auto *dialogLayout = new QVBoxLayout(dialog);
+    auto *scroll = new QScrollArea(dialog);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    auto *content = new QWidget;
+    auto *layout = new QFormLayout(content);
+    layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
+    scroll->setWidget(content);
+    dialogLayout->addWidget(scroll, 1);
     auto *groups = new QComboBox(dialog);
     groups->addItem(tr("New target"));
     for (const auto &item : m_connectionGroups) {
@@ -243,7 +253,7 @@ void MainWindow::showConnectionGroups()
         groups->addItem(group.value("name").toString(), group);
     }
     auto *name = new QLineEdit(dialog);
-    name->setPlaceholderText(QStringLiteral("prod"));
+    name->setPlaceholderText(tr("Target name"));
     auto *blue = new QComboBox(dialog);
     auto *green = new QComboBox(dialog);
     for (const auto &value : m_pairedMachineRecords) {
@@ -269,7 +279,10 @@ void MainWindow::showConnectionGroups()
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
     auto *use = buttons->addButton(tr("Use in Run on"), QDialogButtonBox::ActionRole);
     use->setEnabled(false);
-    layout->addRow(buttons);
+    dialogLayout->addWidget(buttons);
+    dialog->setResponsiveLayout(QSize(480, 340), [buttons](bool compact) {
+        buttons->setOrientation(compact ? Qt::Vertical : Qt::Horizontal);
+    });
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     connect(groups, &QComboBox::currentIndexChanged, dialog, [groups, name, blue, green, detail, use]() {
         const auto group = groups->currentData().toJsonObject();

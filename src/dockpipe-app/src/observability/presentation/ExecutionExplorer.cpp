@@ -40,12 +40,36 @@
 #include <QVBoxLayout>
 #include <QSet>
 
+namespace {
+
+void arrangeRunChrome(QWidget *explorer, QWidget *runListPage, bool listMode)
+{
+    auto *chrome = explorer->findChild<QWidget *>(QStringLiteral("executionPageChrome"));
+    auto *listContent = static_cast<QScrollArea *>(runListPage)->widget();
+    const bool needsScroll = listMode && explorer->height() < chrome->sizeHint().height() + 240;
+    auto *destination = needsScroll ? listContent : explorer;
+    if (chrome->parentWidget() == destination)
+        return;
+
+    auto *layout = static_cast<QVBoxLayout *>(destination->layout());
+    layout->insertWidget(needsScroll ? 0 : 1, chrome);
+    chrome->show();
+}
+
+}
+
 ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget(parent), m_command(this)
 {
     setObjectName("executionExplorerPage");
     setAttribute(Qt::WA_StyledBackground, true);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    auto *chrome = new QWidget(this);
+    chrome->setObjectName(QStringLiteral("executionPageChrome"));
+    auto *chromeLayout = new QVBoxLayout(chrome);
+    chromeLayout->setContentsMargins(0, 0, 0, 0);
+    layout->addWidget(chrome);
+
     auto *heading = new QVBoxLayout;
     heading->setContentsMargins(0, 0, 0, 0);
     heading->setSpacing(4);
@@ -61,12 +85,13 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     header->setContentsMargins(24, 16, 24, 8);
     header->addLayout(heading, 1);
     auto *monitoringActions = new QHBoxLayout;
+    m_monitoringActionsLayout = monitoringActions;
     monitoringActions->setSpacing(8);
     header->addLayout(monitoringActions);
     auto *headerHost = new QWidget;
     headerHost->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     headerHost->setLayout(header);
-    layout->addWidget(headerHost);
+    chromeLayout->addWidget(headerHost);
     m_workflowControls = new QWidget;
     m_workflowControls->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     auto *toolbar = new QHBoxLayout(m_workflowControls);
@@ -163,7 +188,7 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     toolbar->addWidget(viewSwitcher);
     connect(m_canvasViewButton, &QPushButton::clicked, this, [this]() { setListView(false); });
     connect(m_listViewButton, &QPushButton::clicked, this, [this]() { setListView(true); });
-    layout->addWidget(m_workflowControls);
+    chromeLayout->addWidget(m_workflowControls);
     m_overview = new SystemResourceOverview;
     m_overview->hide();
     connect(m_machine, qOverload<int>(&QComboBox::currentIndexChanged), this, &ExecutionExplorer::changeMachine);
@@ -440,6 +465,7 @@ void ExecutionExplorer::updateRunSummary()
 
 void ExecutionExplorer::updateRunLayout()
 {
+    arrangeRunChrome(this, m_runListPage, true);
     const Qt::Orientation orientation = width() < 1180 ? Qt::Vertical : Qt::Horizontal;
     const bool changed = m_runListSplitter->orientation() != orientation;
     if (changed)
@@ -609,7 +635,7 @@ void ExecutionExplorer::updateCompactLayout(bool compact)
 {
     m_compact = compact;
     const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
-    for (auto *layout : {m_headerLayout, m_workflowToolbar, m_runToolbar, m_systemToolbar})
+    for (auto *layout : {m_headerLayout, m_monitoringActionsLayout, m_workflowToolbar, m_runToolbar, m_systemToolbar})
         layout->setDirection(direction);
     m_machineLayout->addWidget(m_monitoringCadence, compact ? 1 : 0, compact ? 0 : 3, 1, compact ? 4 : 1);
     const int target = compact ? dockpipe::ui::touchTarget : 0;
@@ -669,6 +695,7 @@ void ExecutionExplorer::updatePresentation()
         m_inspector->show();
         m_views->setCurrentWidget(m_runListPage);
     } else {
+        arrangeRunChrome(this, m_runListPage, false);
         m_canvasInspectorHost->layout()->addWidget(m_inspector);
         m_inspector->setMinimumWidth(0);
         m_inspector->setMinimumHeight(0);

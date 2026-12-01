@@ -14,16 +14,25 @@ Item {
     property var runs: []
     property var selected: null
     property var run: null
+    property var unconfirmedRuns: ({})
     property string action: ""
+    property var requestedRunTarget: null
+    property string requestedRunProfile
+    property var cancelIntent: null
     property string message: ""
     property int missedUpdates: 0
+    property bool refreshPending: false
 
     readonly property bool refreshAvailable: !transport.busy
-    readonly property bool submitting: transport.busy && action === "run"
+    readonly property bool submitting: transport.busy && (action === "run" || action === "retry")
     readonly property string detailTitle: selected ? selected.profile || selected.id : ""
     readonly property bool viewingDetails: selected !== null || run !== null
     readonly property bool runPending: run !== null
         && (run.status === "" || run.status === "queued" || run.status === "running")
+    readonly property bool originalRunTargetCurrent: run !== null && Boolean(run.retryTarget) && selected !== null
+        && Boolean(selected.target) && selected.target.node === run.retryTarget.node
+        && selected.target.fingerprint === run.retryTarget.fingerprint
+        && selected.target.generation === run.retryTarget.generation
 
     Connections {
         target: page.theme
@@ -38,19 +47,40 @@ Item {
             return
 
         action = intent.action
+        if (action === "run" || action === "retry") {
+            requestedRunTarget = intent.target
+            requestedRunProfile = intent.profile
+        }
         transport.requestWorkflow(intent)
     }
 
     function refresh() {
         if (run !== null)
             request({ action: "status", id: run.id, machine: run.machine })
-        else if (selected === null)
+        else
             request({ action: history ? "history" : "catalog" })
     }
 
     function refreshManually() {
         missedUpdates = 0
         refresh()
+    }
+
+    function sendConfirmedCancel() {
+        if (!signedIn || !cancelIntent || transport.busy)
+            return
+
+        const intent = cancelIntent
+        cancelIntent = null
+        if (run && run.id === intent.id && run.machine === intent.machine && (!runPending || run.cancelRequested))
+            return
+
+        request(intent)
+    }
+
+    function workflowKey(choice) {
+        const target = choice.target
+        return JSON.stringify([target.node, target.fingerprint, choice.profile])
     }
 
     function showList(showHistory) {
@@ -62,27 +92,45 @@ Item {
         refresh()
     }
 
+    function refreshWhenReady() {
+        if (!refreshPending || !active || !signedIn || transport.busy)
+            return
+
+        refreshPending = false
+        refresh()
+    }
+
     onActiveChanged: {
-        if (active)
-            refresh()
+        refreshPending = active
+        refreshWhenReady()
     }
 
     onSignedInChanged: {
         if (!signedIn) {
+            cancelIntent = null
             confirmCancel.close()
             choices = []
             runs = []
+            unconfirmedRuns = ({})
             selected = null
             run = null
             history = false
             message = ""
             missedUpdates = 0
             transport.reset()
+        } else if (active) {
+            refreshPending = true
+            refreshWhenReady()
         }
     }
 
     ResourceViewClient {
         id: transport
+
+        onChanged: {
+            if (!transport.busy && page.refreshPending)
+                Qt.callLater(page.refreshWhenReady)
+        }
 
         onCompleted: {
             if (!page.signedIn)
@@ -93,24 +141,56 @@ Item {
             switch (page.action) {
             case "catalog":
                 page.choices = reply.choices || []
+                if (page.selected && !page.run && !reply.message) {
+                    const previous = page.selected
+                    page.selected = page.choices.find(choice => choice.profile === previous.profile
+                        && choice.target.node === previous.target.node
+                        && choice.target.fingerprint === previous.target.fingerprint) || null
+                    if (!page.selected)
+                        page.message = qsTr("This workflow is no longer available.")
+                }
                 break
             case "history":
                 page.runs = reply.history || []
                 break
             case "run":
-                if (reply.run && reply.run.id)
+            case "retry":
+                if (reply.run && reply.run.id) {
                     page.run = reply.run
+                    if (page.selected && page.selected.target) {
+                        const key = page.workflowKey(page.selected)
+                        if (!reply.run.status) {
+                            reply.run.retryTarget = page.requestedRunTarget
+                            reply.run.retryProfile = page.requestedRunProfile
+                            page.unconfirmedRuns[key] = reply.run
+                        } else {
+                            delete page.unconfirmedRuns[key]
+                            page.missedUpdates = 0
+                        }
+                    }
+                }
                 break
             case "status":
             case "cancel":
-                if (page.run && reply.run && reply.run.id === page.run.id) {
-                    page.run = reply.run
+                if (page.run && reply.run && reply.run.id === page.run.id && reply.run.machine === page.run.machine) {
+                    const update = reply.run.logObserved ? reply.run : Object.assign({}, reply.run, {
+                        log: page.run.log || "",
+                        truncated: Boolean(page.run.truncated)
+                    })
+                    page.run = update
+                    if (update.status && page.selected && page.selected.target) {
+                        const key = page.workflowKey(page.selected)
+                        const pending = page.unconfirmedRuns[key]
+                        if (pending && pending.id === update.id)
+                            delete page.unconfirmedRuns[key]
+                    }
                     page.missedUpdates = 0
                 } else {
                     page.missedUpdates += 1
                 }
                 break
             }
+            page.sendConfirmedCancel()
         }
     }
 
@@ -202,10 +282,9 @@ Item {
                     page.selected = modelData
                     page.message = ""
                     page.missedUpdates = 0
-                    if (page.history) {
-                        page.run = modelData
+                    page.run = page.history ? modelData : page.unconfirmedRuns[page.workflowKey(modelData)] || null
+                    if (page.run)
                         page.refresh()
-                    }
                 }
 
                 background: Rectangle {
@@ -304,13 +383,13 @@ Item {
                 }
 
                 WorkflowText {
-                    visible: page.run !== null && (!page.run.status || (page.runPending && page.run.cancelRequested))
+                    visible: page.run !== null && (!page.run.status || (page.runPending && Boolean(page.run.cancelRequested)))
                     text: page.run && page.run.cancelRequested ? qsTr("Cancellation requested")
                         : page.run ? qsTr("Run ID %1").arg(page.run.id) : ""
                 }
 
                 WorkflowText {
-                    visible: page.run !== null && page.run.truncated
+                    visible: page.run !== null && Boolean(page.run.truncated)
                     text: qsTr("Only part of the run log is shown.")
                 }
 
@@ -345,10 +424,22 @@ Item {
 
         WorkflowButton {
             Layout.fillWidth: true
-            visible: page.runPending && page.run.status !== "" && !page.run.cancelRequested
+            visible: page.run !== null && !page.run.status && Boolean(page.run.retryTarget)
             enabled: page.refreshAvailable
+            text: page.originalRunTargetCurrent ? qsTr("Retry original workflow") : qsTr("Check original workflow")
+            onClicked: page.request({ action: "retry", id: page.run.id, target: page.run.retryTarget,
+                                     profile: page.run.retryProfile })
+        }
+
+        WorkflowButton {
+            Layout.fillWidth: true
+            visible: page.runPending && page.run.status !== "" && !page.run.cancelRequested
+            enabled: !page.cancelIntent && (!transport.busy || page.action === "status")
             text: qsTr("Cancel run…")
-            onClicked: confirmCancel.open()
+            onClicked: {
+                confirmCancel.intent = { action: "cancel", id: page.run.id, machine: page.run.machine }
+                confirmCancel.open()
+            }
         }
     }
 
@@ -360,10 +451,15 @@ Item {
         width: Math.min(360, parent.width - 2 * page.theme.gutter)
         title: qsTr("Cancel this workflow run?")
         standardButtons: Dialog.Yes | Dialog.No
+        property var intent: null
         onAccepted: {
-            if (page.runPending)
-                page.request({ action: "cancel", id: page.run.id, machine: page.run.machine })
+            if (page.signedIn && page.runPending && intent
+                    && intent.id === page.run.id && intent.machine === page.run.machine) {
+                page.cancelIntent = intent
+                page.sendConfirmedCancel()
+            }
         }
+        onClosed: intent = null
     }
 
     component WorkflowTab: DockpipeSectionTab {

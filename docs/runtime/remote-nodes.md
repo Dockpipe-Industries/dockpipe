@@ -294,11 +294,11 @@ dockpipe remote network-users bind --issuer https://identity.example.com \
   --subject <provider-subject> --client-key <client-public-key>
 ```
 
-On a bound computer, open **Environments → Network → Sign in to network**,
-then choose
-**Continue in browser**. Return to Dockpipe after the browser confirms
-sign-in. From Terminal, run `dockpipe remote unlock` and open the HTTPS link
-it prints. The enrolled computer receives a session with the existing network
+On a bound computer, run `dockpipe remote unlock` and open the HTTPS link
+it prints. If your desktop build includes **Sign in to network**, you can
+instead open **Environments → Network → Sign in to network**, choose
+**Continue in browser**, and return to Dockpipe after the browser confirms
+sign-in. The enrolled computer receives a session with the existing network
 policy grants. The account's provider claims cannot change its broker role.
 
 Assign an already registered hardware key with `--credential` when an
@@ -334,12 +334,14 @@ dockpipe remote network-users bind --issuer https://broker.example.com/oidc \
   --subject network-member --client-key <client-public-key>
 ```
 
-Open **Environments → Network → Sign in to network** or run
-`dockpipe remote unlock`.
-Complete the native security-key prompt. The app opens the broker's HTTPS
-confirmation page in a separate Dockpipe browser modal. If the embedded
-browser cannot load it, the app offers a system browser. The CLI prints the
-link for the user to open.
+Run `dockpipe remote unlock` and complete the native security-key prompt.
+The CLI prints the broker's HTTPS confirmation link for you to open.
+
+When your desktop build includes **Sign in to network**, you can also open
+**Environments → Network → Sign in to network**. Complete the same security-key
+prompt. The app opens the confirmation page in its browser modal and offers
+the system browser if the embedded browser cannot load the page.
+
 The broker uses separate memberships and callbacks for the two issuers.
 The same subject at different issuers identifies two accounts. Accounts
 receive only the broker grants assigned to their enrolled clients.
@@ -360,14 +362,15 @@ at the provider. The broker still stores local memberships, policy, and its
 `oidc.json` connector settings. Supply the referenced external client secret
 separately through the broker service environment after recovering a backup.
 
-On Linux or macOS, stop the local broker, then use **Environments → Network →
-Advanced → Back up this broker** or run:
+On Linux or macOS, stop the local broker, then run:
 
 ```bash
 dockpipe remote backup --output ./dockpipe-broker.dpbak
 ```
 
-The export is encrypted with your passphrase. Save the file and passphrase
+If your desktop build includes **Back up this broker**, you can also find it
+under **Environments → Network → Advanced**. The export is encrypted with your
+passphrase. Save the file and passphrase
 separately. To recover later, choose a new, private directory:
 
 ```bash
@@ -375,10 +378,49 @@ dockpipe remote backup-restore --input ./dockpipe-broker.dpbak \
   --destination ./restored-broker
 ```
 
-Restore prepares the directory for review. Start the broker with that state
-only after reconfiguring the host's service and public HTTPS edge. Active
-sign-ins and pending pairing requests must be started again.
+Restore preserves the broker identity, enrollments, grants, and durable jobs
+from the backup. A stale backup can restore revoked access and make a previously
+cancelled job eligible for dispatch. The archive has no record of changes made
+after it was taken.
 
+Stop the original broker and keep its service stopped during reconciliation.
+Before starting the restored broker, stop or disconnect every worker whose
+credentials are present in the backup, including workers on the restore host.
+Prevent their automatic restart or reconnection. Keep them disconnected until
+you have reviewed the restored jobs and cancelled or confirmed each one. A
+worker that can reach the listener can claim a queued job before you review it.
+
+The review account can run only one local broker. Confirm that no other broker
+owns that account's security authority and that the restore's configured
+loopback address is unused. Keep the restored state private and leave it without
+`edge.json`. The backup excludes that file, and `serve` starts the configured
+edge if it is present. Start the restored broker in the foreground on loopback
+only after verifying that no worker can reach it:
+
+```bash
+dockpipe remote serve --state ./restored-broker
+```
+
+From a terminal in the same OS login session, authenticate locally when
+prompted. Compare the restored state with trusted records of changes made
+after the backup. Reapply revoked pairings, memberships, and grants. List
+restored jobs with `dockpipe remote jobs --state ./restored-broker`.
+Use `dockpipe remote cancel --state ./restored-broker --id <job-id>` for work
+that was cancelled or should no longer run. Keep the restored broker isolated
+if you cannot establish which access and jobs are still valid. After
+reconciliation, stop the foreground process before configuring the host
+service and public HTTPS edge for the cutover.
+
+Active sign-ins and pending pairing requests must be started again. Archives
+with job IDs that differ only in letter case require a case-sensitive restore
+directory.
+
+An interrupted restore can leave a private `.dockpipe-restore-*` staging
+directory beside the destination with decrypted credentials and signing
+material. Keep that directory private. Confirm that no restore is active
+before removing it. If the command reports a directory sync failure after
+publishing, inspect the visible destination and confirm it is durable before
+retrying.
 
 ### Host authorization and user permissions
 
@@ -529,7 +571,9 @@ The setup script verifies and disables the scheduled task associated with the
 specified state before starting the service. The service reads its private
 pairing under the selected account and must acquire the state lock before
 reporting Running. If setup fails, it removes the candidate registration
-before restoring a previously enabled task.
+before restoring a previously enabled task. If setup is interrupted, rerun it
+with the same state directory and account. The installer checks its local
+setup record against the service and scheduled task before resuming.
 
 For a paired computer using the boot service, `dockpipe remote info` reports
 `worker.service.manager` as `windows-service` and shows the local service
@@ -873,6 +917,15 @@ include success, failure, cancellation and operator-acknowledged interruptions.
 Each archived metadata record is bounded to 16 KiB; result payloads remain separate.
 Queued, running and unacknowledged unknown jobs stay in the recent window. If
 all 128 jobs are unresolved, the broker refuses new submissions.
+
+Remote terminals have separate limits of eight retained sessions per worker
+and 96 per broker. A terminal whose native cleanup is unverified still
+counts toward both limits. Lease expiry stops new input and requests cleanup,
+but only verified cleanup lets the broker release the session. If the original
+worker can report cleanup, retry `dockpipe remote terminal-close --request
+<reference-file>` using the original terminal reference. If proof is still
+unavailable, inspect the worker host before relying on the terminal being
+closed. Capacity remains held while the record is unresolved.
 
 `remote jobs` lists the recent window. Archived jobs and evidence remain available with
 `remote result --id`; exact submission retries return the original outcome, different

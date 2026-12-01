@@ -39,6 +39,7 @@
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSplitter>
 #include <QResizeEvent>
 #include <QMenu>
@@ -121,9 +122,21 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
 {
     setObjectName("projectGit");
     setAttribute(Qt::WA_StyledBackground);
-    auto *layout = new QVBoxLayout(this);
-    // The desktop controls must yield to the compact layout before imposing their size hints.
+    auto *outer = new QVBoxLayout(this);
+    outer->setContentsMargins(0, 0, 0, 0);
+    outer->setSizeConstraint(QLayout::SetNoConstraint);
+    m_pageScroller = new QScrollArea(this);
+    m_pageScroller->setObjectName(QStringLiteral("gitPageScroller"));
+    m_pageScroller->setFrameShape(QFrame::NoFrame);
+    m_pageScroller->setWidgetResizable(true);
+    m_pageScroller->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    outer->addWidget(m_pageScroller);
+
+    auto *content = new QWidget;
+    content->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    auto *layout = new QVBoxLayout(content);
     layout->setSizeConstraint(QLayout::SetNoConstraint);
+    m_pageScroller->setWidget(content);
     layout->setContentsMargins(24, 20, 24, 16);
     layout->setSpacing(18);
     auto *header = new QHBoxLayout;
@@ -533,8 +546,12 @@ void ProjectGitWidget::updateResponsiveLayout(int logicalWidth)
     m_widthClass = width;
     const bool compact = width == dockpipe::ui::WidthClass::Compact;
     const bool expanded = width == dockpipe::ui::WidthClass::Expanded;
-    layout()->setContentsMargins(compact ? 8 : 24, compact ? 8 : 20, compact ? 8 : 24, compact ? 8 : 16);
-    layout()->setSpacing(compact ? 8 : 18);
+    m_pageScroller->setVerticalScrollBarPolicy(compact ? Qt::ScrollBarAsNeeded : Qt::ScrollBarAlwaysOff);
+    auto *content = m_pageScroller->widget();
+    content->setSizePolicy(QSizePolicy::Ignored, compact ? QSizePolicy::Preferred : QSizePolicy::Ignored);
+    content->layout()->setContentsMargins(compact ? 8 : 24, compact ? 8 : 20, compact ? 8 : 24, compact ? 8 : 16);
+    content->layout()->setSpacing(compact ? 8 : 18);
+    m_changesPanes->splitter()->setSizePolicy(QSizePolicy::Ignored, compact ? QSizePolicy::Minimum : QSizePolicy::Ignored);
     m_headerLayout->setDirection(expanded ? QBoxLayout::LeftToRight : QBoxLayout::TopToBottom);
     m_subtitle->setVisible(!compact);
     m_controls->setVisible(!compact);

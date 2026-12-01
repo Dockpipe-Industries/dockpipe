@@ -95,20 +95,33 @@ remote package management also remain pending.
 
 ## Local verification
 
-From the repository root with Go, a C compiler and Qt Quick installed:
+Run from the repository root with Go, a C compiler, a C++17-capable compiler,
+CMake 3.22 or later, and Qt Quick installed.
 
 ```sh
 mobile_build="$(mktemp -d)"
 GOWORK=off go test ./src/dockpipe-mobile/...
-GOWORK=off go build -buildmode=c-archive \
+GOWORK=off go build -buildmode=c-archive -ldflags='-X main.previewPairingMode=enabled' \
   -o "$mobile_build/dockpipe_mobile_transport.a" ./src/dockpipe-mobile/bridge
-qt-cmake -S src/dockpipe-mobile -B "$mobile_build/app" \
-  -DDOCKPIPE_MOBILE_GO_ARCHIVE="$mobile_build/dockpipe_mobile_transport.a"
-cmake --build "$mobile_build/app"
+qt-cmake -S src/dockpipe-mobile -B "$mobile_build/preview-app" \
+  -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CONFIGURATION_TYPES=Debug \
+  -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
+  -DDOCKPIPE_MOBILE_PREVIEW_TRANSPORT_LIBRARY="$mobile_build/dockpipe_mobile_transport.a"
+cmake --build "$mobile_build/preview-app" --config Debug
 ```
 
+The iOS and Android preview scripts generate Debug-only qualification projects.
+Use a clean, separate build directory when switching between preview and
+Release, or when replacing an older project that cached its transport without
+a build mode. Build the Release Go transport without the preview linker flag
+and configure with `DOCKPIPE_MOBILE_PREVIEW_BUILD=OFF`.
+Pass the resulting archive through `DOCKPIPE_MOBILE_GO_ARCHIVE` or the Android
+shared library through `DOCKPIPE_MOBILE_GO_SHARED_LIBRARY`. Release builds
+use owner-enrolled device credentials. Their Go transport rejects saved
+test-network enrollments.
+
 The tests use a loopback HTTPS broker with disposable identities. For an
-interactive test, start the isolated broker with a certificate trusted by
+interactive preview test, start the isolated broker with a certificate trusted by
 the client and a new scratch directory:
 
 ```sh
@@ -125,9 +138,15 @@ link and choose **Paste pairing link**. The code expires after 15 minutes and
 can be redeemed once. The test link pins the server certificate for its HTTPS
 origin. iOS remembers the validated enrollment in Keychain after a successful
 pairing. Android and desktop preview builds keep sign-in in memory.
+If pairing fails and session revocation remains unconfirmed, use the retry
+action in the iOS revocation warning when it is available. This action uses
+protected recovery and needs neither a saved network nor a new pairing code.
+On Android and desktop, or when iOS could not retain recovery, ask the network
+owner to revoke the device's access.
 For Files, Git, System, Containers, Apps, Workflows, and Browser qualification,
-add `--remote-views`. This starts a worker in the disposable directory with
-sample resources, an installed workflow, and a background app. Open the
+install Git 2.28 or later and add `--remote-views`. This starts a worker in
+the disposable directory with sample resources, an installed workflow, and a
+background app. Open the
 printed Browser address through `preview-workstation` to read its loopback
 document. A Remote Desktop session requires a separately authorized sender.
 The fixture also serves an `/interactive` page with an external script and a
@@ -169,7 +188,9 @@ bash src/dockpipe-mobile/build-ios.sh iphonesimulator /path/to/qt-cmake /path/to
 For a development-signed phone build, use the `iphoneos` target and set
 `DOCKPIPE_IOS_TEAM` to an already configured Xcode development team. A
 simulator build can validate the app and test-network sign-in. Test the
-Secure Enclave approval flow on a physical device once it is wired.
+Secure Enclave diagnostic on a development-signed iPhone using the
+[device approval instructions](#device-approval-design). Production approval
+is still pending.
 
 Set `DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER=ON` for an isolated iOS debug
 qualification build with iOS 17 or later. The interactive viewer uses the
@@ -235,8 +256,8 @@ request record. The broker must own that record, generate a fresh nonce for
 each request, and invalidate pending requests on restart so an old decision
 cannot be consumed again.
 
-On a physical iPhone, the iOS debug build exposes **Face ID test** in the
-toolbar. Open it, review the test operation, then tap **Approve with Face ID**.
+On a physical iPhone running the iOS debug build, open **Settings → Approval diagnostics**
+and select **Face ID test**. Review the operation, then tap **Approve with Face ID**.
 The default test creates a fresh Secure Enclave key and verifies a one-time
 signed decision on the phone. Try canceling the prompt before accepting a
 fresh request to verify both outcomes.
@@ -244,8 +265,9 @@ fresh request to verify both outcomes.
 For a broker-backed preview, compile `testnet/pamprobe/main.c` on Linux with
 the Linux-PAM development headers and link with `-lpam`. Start the disposable
 test network with `--pam-probe` pointing to the compiled executable and sign
-in on the iPhone with the generated invitation. **Face ID test** then reviews
-one action, writing a verification receipt on the Linux test host. The broker
+in on the iPhone with the generated invitation. Open **Settings → Approval diagnostics**,
+select **Linux PAM test**, and tap **Approve with Face ID** to review one action
+and write a verification receipt on the Linux test host. The broker
 binds the signed decision to the session and action and consumes it once.
 The host uses `pam_authenticate` with a private `dockpipe-mobile-preview`
 service configuration. The PAM verifier checks the signature and exact action
@@ -280,8 +302,14 @@ The test plug-in uses `ReceiptPolicy.plist` for the dedicated right.
 Start the disposable broker as an unprivileged user with `--macos-probe`
 pointing to the compiled receipt probe. It creates a temporary P-256 signing
 key and publishes the corresponding public key and private spool location
-in `macos-policy.json`. The administrator enrolls that policy for the
-dedicated right alongside the plug-in.
+in `macos-policy.json`. The administrator installs it as
+`/var/db/com.dockpipe.preview.mobile-approval/policy.json` for the dedicated
+right alongside the plug-in. Set the directory owner to root and mode to
+`0700`. Set the policy owner to root and mode to `0600`. For a fresh
+enrollment, stop the old preview broker and retire its policy before removing the root-owned
+`/var/db/com.dockpipe.preview.mobile-approval/consumed` marker. Activate the
+new policy only after this reset. Keep the marker while its policy is active
+to prevent reusing an approval.
 
 The broker checks the phone's signed decision, then signs the same action
 and phone proof for the native plug-in. The plug-in reads the root-owned
@@ -321,6 +349,14 @@ the disposable mobile preview.
 3. Return to Dockpipe on the phone and choose **Check pairing**, then **Connect**.
    The app automatically saves the network for biometric unlock. A pending
    request can be resumed from **Pending networks** with the same device identity.
+
+If the app stops during activation, resume the same pending entry. A new
+successful activation replaces any earlier session for that client key.
+Discarding the pending entry removes the device's enrollment for resuming
+setup and can leave an issued broker session active. If the pending entry is
+unavailable or activation cannot be resumed, ask the network owner to revoke
+the device. A preview pairing interrupted before local storage can also
+require owner revocation.
 
 Pairing stores the device and scoped client credentials in iOS Keychain. The
 broker continues to enforce the scoped grant and can revoke it independently of

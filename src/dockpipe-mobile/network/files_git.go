@@ -47,7 +47,7 @@ func (session *Session) loadGitHistory(ctx context.Context, request MobileViewRe
 		return MobileView{}, err
 	}
 	if request.Offset > 0 && snapshot.Head != request.Revision {
-		return MobileView{}, errors.New("the branch changed; refresh history to continue")
+		return MobileView{HistoryChanged: true}, errors.New("the branch changed; refresh history to continue")
 	}
 	history := snapshot.History
 	if history == nil || history.Offset != request.Offset || history.Limit != pageSize || len(history.Commits) > pageSize {
@@ -99,6 +99,9 @@ func (session *Session) loadFileDirectory(ctx context.Context, request MobileVie
 	}
 	var result workspacefiles.Result
 	if err := session.readFeature(ctx, request.Target, request.Root, "files.list", payload, &result); err != nil {
+		if err.Error() == workspacefiles.ErrChanged.Error() {
+			return MobileView{FolderChanged: true}, err
+		}
 		return MobileView{}, err
 	}
 	if result.Schema != workspacefiles.Schema || result.Path != directory || len(result.Entries) > payload.Limit ||
@@ -167,7 +170,7 @@ func mobileFileText(expectedPath string, result workspacefiles.Result) (MobileVi
 	}
 	if len(result.Content) > workspacefiles.MaxFileBytes || !utf8.Valid(result.Content) ||
 		bytes.IndexByte(result.Content, 0) >= 0 {
-		return MobileView{}, errors.New("Files supports UTF-8 text up to 1 MiB")
+		return MobileView{}, errors.New("file preview supports UTF-8 text up to 1 MiB")
 	}
 
 	digest := sha256.Sum256(result.Content)
@@ -213,7 +216,7 @@ func (session *Session) saveFile(ctx context.Context, request MobileViewRequest)
 	var result workspacefiles.Result
 	if err := session.executeFeature(ctx, request.Target, request.Root, "files.write", payload, &result); err != nil {
 		if err.Error() == workspacefiles.ErrChanged.Error() {
-			return MobileView{}, errors.New("the file changed on the machine. Your unsaved edits are still here")
+			return MobileView{RevisionConflict: true}, errors.New("the file changed on the machine. Your unsaved edits are still here")
 		}
 		return MobileView{}, err
 	}

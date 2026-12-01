@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -22,29 +23,45 @@ var mobileTerminal struct {
 	sync.Mutex
 	session *network.Session
 	handle  *network.MobileTerminal
+	owner   string
 }
 
+// Published with connection.session so Qt can snapshot it without blocking on network I/O.
+var terminalDispatchGeneration atomic.Uint64
+
 type terminalIntent struct {
-	Action     string                 `json:"action"`
-	Target     contract.FeatureTarget `json:"target"`
-	Root       string                 `json:"root"`
-	Epoch      string                 `json:"epoch"`
-	Container  string                 `json:"container,omitempty"`
-	Restricted bool                   `json:"restricted,omitempty"`
-	Shell      string                 `json:"shell,omitempty"`
-	Input      string                 `json:"input"`
-	Columns    int                    `json:"columns"`
-	Rows       int                    `json:"rows"`
+	SessionGeneration uint64                 `json:"session_generation,string"`
+	Action            string                 `json:"action"`
+	Owner             string                 `json:"owner"`
+	Target            contract.FeatureTarget `json:"target"`
+	Root              string                 `json:"root"`
+	Epoch             string                 `json:"epoch"`
+	Container         string                 `json:"container,omitempty"`
+	Restricted        bool                   `json:"restricted,omitempty"`
+	Shell             string                 `json:"shell,omitempty"`
+	Input             string                 `json:"input"`
+	Columns           int                    `json:"columns"`
+	Rows              int                    `json:"rows"`
 }
 
 type terminalResult struct {
-	Active    bool   `json:"active"`
-	Waiting   bool   `json:"waiting"`
-	State     string `json:"state"`
-	Data      []byte `json:"data"`
-	Message   string `json:"message"`
-	Reason    string `json:"reason"`
-	Truncated bool   `json:"truncated"`
+	Active           bool   `json:"active"`
+	Waiting          bool   `json:"waiting"`
+	Draining         bool   `json:"draining"`
+	MoreOutput       bool   `json:"moreOutput"`
+	IncompleteOutput bool   `json:"incompleteOutput"`
+	InputNotSent     bool   `json:"inputNotSent"`
+	CleanupOnly      bool   `json:"cleanupOnly"`
+	State            string `json:"state"`
+	Data             []byte `json:"data"`
+	Message          string `json:"message"`
+	Reason           string `json:"reason"`
+	Truncated        bool   `json:"truncated"`
+}
+
+//export DockpipeMobileTerminalSession
+func DockpipeMobileTerminalSession() C.ulonglong {
+	return C.ulonglong(terminalDispatchGeneration.Load())
 }
 
 //export DockpipeMobileTerminal
@@ -63,20 +80,36 @@ func DockpipeMobileTerminal(data *C.char, size C.int) *C.char {
 }
 
 func terminalOperation(ctx context.Context, request terminalIntent) terminalResult {
+	if !contract.ValidID(request.Owner) {
+		return terminalResult{Message: "invalid terminal owner", InputNotSent: request.Action == "input"}
+	}
+
 	mobileTerminal.Lock()
 	defer mobileTerminal.Unlock()
 
 	connection.Lock()
 	session := connection.session
+	openSessionMatches := session != nil && request.SessionGeneration != 0 && request.SessionGeneration == connection.generation
 	connection.Unlock()
+
+	if request.Action == "open" && !openSessionMatches {
+		return terminalResult{Message: "the network session changed before terminal open"}
+	}
+	if request.Action != "open" &&
+		(mobileTerminal.handle == nil || mobileTerminal.session != session || mobileTerminal.owner != request.Owner) {
+		return terminalResult{State: "closed", InputNotSent: request.Action == "input"}
+	}
 
 	var view contract.TerminalView
 	var err error
+	var incompleteOutput bool
 	switch {
 	case request.Action == "close":
+		closingHandle := mobileTerminal.handle
 		view, err = closeMobileTerminal(ctx)
-	case session == nil:
-		err = errors.New("sign in to use a remote terminal")
+		if err == nil && closingHandle != nil {
+			incompleteOutput = closingHandle.IncompleteOutput()
+		}
 	case request.Action == "open":
 		if mobileTerminal.handle != nil {
 			err = errors.New("close the current terminal before opening another")
@@ -92,21 +125,18 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 			} else {
 				err = errors.New("select a workspace or an exact container for the terminal")
 			}
-			if err == nil {
-				mobileTerminal.handle, mobileTerminal.session = handle, session
+			if handle != nil {
+				mobileTerminal.handle, mobileTerminal.session, mobileTerminal.owner = handle, session, request.Owner
 			}
 		}
-	case mobileTerminal.handle == nil || mobileTerminal.session != session:
-		err = errors.New("open a terminal before using it")
 	default:
 		switch request.Action {
 		case "poll":
 			view, err = mobileTerminal.handle.Poll(ctx)
-			if err == nil && (view.State == "closed" || view.State == "unknown") && view.Cursor >= view.End {
-				_, err = closeMobileTerminal(ctx)
-			}
 		case "input":
 			view, err = mobileTerminal.handle.Input(ctx, []byte(request.Input))
+		case "retry-input":
+			view, err = mobileTerminal.handle.RetryInput(ctx)
 		case "resize":
 			view, err = mobileTerminal.handle.Resize(ctx, request.Columns, request.Rows)
 		default:
@@ -116,14 +146,21 @@ func terminalOperation(ctx context.Context, request terminalIntent) terminalResu
 
 	result := terminalResult{
 		Active: mobileTerminal.handle != nil, State: view.State,
-		Data: view.Data, Truncated: view.Truncated, Reason: view.Reason,
+		Data: view.Data, Truncated: view.Truncated, Reason: view.Reason, IncompleteOutput: incompleteOutput,
 	}
 	if mobileTerminal.handle != nil {
 		result.Waiting = mobileTerminal.handle.AwaitingInput()
+		result.Draining = mobileTerminal.handle.Draining()
+		result.MoreOutput = mobileTerminal.handle.MoreOutput()
+		if !result.Draining {
+			result.IncompleteOutput = mobileTerminal.handle.IncompleteOutput()
+		}
+		result.CleanupOnly = mobileTerminal.handle.CleanupOnly()
 	}
 	if err != nil {
 		result.Message = err.Error()
-		if request.Action == "open" {
+		result.InputNotSent = request.Action == "input" && network.IsTerminalInputNotSent(err)
+		if request.Action == "open" && !(mobileTerminal.owner == request.Owner && result.CleanupOnly) {
 			result.Active = false
 			result.Waiting = false
 		}
@@ -138,7 +175,7 @@ func closeMobileTerminal(ctx context.Context) (contract.TerminalView, error) {
 	}
 	view, err := mobileTerminal.handle.Close(ctx)
 	if err == nil {
-		mobileTerminal.handle, mobileTerminal.session = nil, nil
+		mobileTerminal.handle, mobileTerminal.session, mobileTerminal.owner = nil, nil, ""
 	}
 	return view, err
 }
@@ -152,6 +189,6 @@ func abandonMobileTerminal(session *network.Session) {
 		_, _ = closeMobileTerminal(ctx)
 		// Sign-out also revokes the broker's admission even if the final close
 		// acknowledgement was lost. No heartbeats survive this transition.
-		mobileTerminal.handle, mobileTerminal.session = nil, nil
+		mobileTerminal.handle, mobileTerminal.session, mobileTerminal.owner = nil, nil, ""
 	}
 }

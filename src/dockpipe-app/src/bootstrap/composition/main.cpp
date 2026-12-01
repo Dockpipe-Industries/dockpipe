@@ -29,6 +29,10 @@
 #include <QTextStream>
 #include <cstring>
 
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#endif
+
 static bool allowSecondInstance(int argc, char *argv[])
 {
     for (int i = 1; i < argc; ++i) {
@@ -102,6 +106,19 @@ static int runDesktop(QApplication &app, bool startHome, bool allowSecond, bool 
 
 int main(int argc, char *argv[])
 {
+    const bool supervisedRestart = qgetenv("DOCKPIPE_TEST_SUPERVISED_RESTART") == "1";
+#ifdef Q_OS_UNIX
+    if (supervisedRestart) {
+        bool validDescriptor = false;
+        const int slot = qEnvironmentVariableIntValue("DOCKPIPE_TEST_SLOT_FD", &validDescriptor);
+        if (validDescriptor && slot > 2) {
+            const int flags = fcntl(slot, F_GETFD);
+            if (flags >= 0)
+                fcntl(slot, F_SETFD, flags | FD_CLOEXEC);
+        }
+        qunsetenv("DOCKPIPE_TEST_SLOT_FD");
+    }
+#endif
     if (const auto browserHost = dispatchBrowserNetworkHost(argc, argv))
         return *browserHost;
 
@@ -189,6 +206,13 @@ int main(int argc, char *argv[])
     const int exitCode = runDesktop(app, startHome, allowSecond, restart);
     if (!restart)
         return exitCode;
+
+    if (supervisedRestart)
+        return 75;
+
+    // The qualification supervisor owns the next process in the same slot.
+    if (allowSecond && qEnvironmentVariableIntValue("DOCKPIPE_TEST_SUPERVISED_RESTART") == 1)
+        return 75;
 
     // The main window, child sessions and single-instance guard are gone before
     // the replacement starts, so it cannot activate the instance being shut down.

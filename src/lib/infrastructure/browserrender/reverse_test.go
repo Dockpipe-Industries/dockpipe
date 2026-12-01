@@ -29,20 +29,28 @@ func TestReverseDialRejectsDeniedDestination(t *testing.T) {
 	if conn, err := dialer.Dial(t.Context(), "127.0.0.1:443"); err == nil || conn != nil || err.Error() != "reverse TCP dial rejected with HTTP status 502" {
 		t.Fatalf("denied authority returned (%v, %v)", conn, err)
 	}
-	if attempt := <-attempts; attempt != "127.0.0.1:443" {
-		t.Fatalf("authorization received %q", attempt)
-	}
+	assertReverseAttempt(t, attempts, "127.0.0.1:443")
 
 	conn, err := dialer.Dial(t.Context(), allowed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Close()
-	if attempt := <-attempts; attempt != allowed {
-		t.Fatalf("authorization received %q", attempt)
-	}
+	assertReverseAttempt(t, attempts, allowed)
 	if err := echoReversePayload(conn, []byte("authorized")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func assertReverseAttempt(t *testing.T, attempts <-chan string, expected string) {
+	t.Helper()
+	select {
+	case attempt := <-attempts:
+		if attempt != expected {
+			t.Fatalf("authorization received %q, want %q", attempt, expected)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatalf("authorization did not receive %q", expected)
 	}
 }
 
@@ -127,6 +135,57 @@ func TestReverseStreamPreservesResponseAtUpstreamEOF(t *testing.T) {
 	if !bytes.Equal(received, payload) {
 		t.Fatalf("received %d response bytes, want %d", len(received), len(payload))
 	}
+}
+
+func TestReverseStreamReportsInterruptedUpstream(t *testing.T) {
+	dialer, _ := testReverseDialer(t, func(_ context.Context, address string) (net.Conn, error) {
+		if address == "echo.internal:443" {
+			return testEchoConnection(), nil
+		}
+
+		owner, peer := net.Pipe()
+		go func() {
+			defer peer.Close()
+			_, _ = io.WriteString(peer, "partial response")
+		}()
+		return interruptedReverseUpstream{Conn: owner}, nil
+	})
+
+	stream, err := dialer.Dial(t.Context(), "app.internal:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream.Close()
+	if err := stream.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+
+	received, err := io.ReadAll(stream)
+	if string(received) != "partial response" || err == nil || errors.Is(err, os.ErrDeadlineExceeded) {
+		t.Fatalf("interrupted upstream returned %q, %v", received, err)
+	}
+
+	// A stream reset must leave the authenticated session usable.
+	echo, err := dialer.Dial(t.Context(), "echo.internal:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer echo.Close()
+	if err := echoReversePayload(echo, []byte("after reset")); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type interruptedReverseUpstream struct {
+	net.Conn
+}
+
+func (upstream interruptedReverseUpstream) Read(payload []byte) (int, error) {
+	read, err := upstream.Conn.Read(payload)
+	if err == io.EOF {
+		err = io.ErrUnexpectedEOF
+	}
+	return read, err
 }
 
 func TestReverseDialCancelsPendingAuthorization(t *testing.T) {

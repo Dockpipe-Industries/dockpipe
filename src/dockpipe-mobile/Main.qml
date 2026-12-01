@@ -56,6 +56,8 @@ ApplicationWindow {
         }
     }
     property var machineContext: null
+    readonly property bool canSignOut: !client.busy && !client.faceIdApprovalTestBusy
+        && !workspacePage.savingFile && !workspacePage.savingGit && !workflowPage.submitting && !appsView.launching
     readonly property bool machineSwitchAvailable: !workspacePage.terminalLocked && !containerPage.locked
         && !desktopPane.sessionActive && !workspacePage.savingFile && !workspacePage.savingGit
         && !workflowPage.submitting && !appsView.launching
@@ -135,6 +137,8 @@ ApplicationWindow {
 
         onChanged: {
             if (!signedIn) {
+                confirmSignOut.close()
+                environmentSearch.clear()
                 app.remotePage = app.environmentsPage
                 app.selectedName = ""
                 app.selectedKind = ""
@@ -172,7 +176,11 @@ ApplicationWindow {
                                                                      : machineContext === preferred))
             return
 
+        const origin = client.networkOrigin
         const apply = () => {
+            if (!client.signedIn || client.networkOrigin !== origin)
+                return
+
             app.desktopHandoffNode = ""
             app.desktopHandoffFingerprint = ""
             app.machineContext = preferred
@@ -389,7 +397,7 @@ ApplicationWindow {
                 ActionButton {
                     Layout.fillWidth: true
                     highlighted: true
-                    enabled: !client.faceIdApprovalTestBusy
+                    enabled: !client.faceIdApprovalTestBusy && !client.busy
                     text: client.faceIdApprovalTestBusy ? qsTr("Waiting for Face ID…") : qsTr("Approve with Face ID")
                     onClicked: client.testFaceIdApproval()
                 }
@@ -422,15 +430,24 @@ ApplicationWindow {
                                                  : qsTr("You’ll need a pairing link or code to connect again.")
             }
 
+            BodyText {
+                visible: app.showingFile && workspacePage.fileDirty
+                text: qsTr("Unsaved edits to this file will be discarded.")
+            }
+
             ActionButton {
                 Layout.fillWidth: true
                 text: client.currentNetworkSaved ? qsTr("Lock network") : qsTr("Sign out")
                 highlighted: true
+                enabled: app.canSignOut
                 onClicked: confirmSignOut.accept()
             }
         }
 
-        onAccepted: client.signOut()
+        onAccepted: {
+            if (app.canSignOut)
+                client.signOut()
+        }
     }
 
     Dialog {
@@ -458,7 +475,7 @@ ApplicationWindow {
             BodyText {
                 Layout.fillWidth: true
                 text: confirmRemoveNetwork.pending
-                    ? qsTr("This removes the pending enrollment from this iPhone. A network owner can remove the request from the broker.")
+                    ? qsTr("If activation was interrupted, use this pending network to resume setup and replace any session from that attempt. Discarding removes the enrollment from this iPhone. Broker access may remain until a network owner revokes it.")
                     : qsTr("This removes the saved enrollment from this iPhone. You’ll need to pair again to reconnect.")
             }
 
@@ -546,6 +563,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: app.pageTitle
+                    textFormat: Text.PlainText
                     color: app.textColor
                     font.pixelSize: 17
                     font.weight: Font.DemiBold
@@ -647,7 +665,7 @@ ApplicationWindow {
 
                     visible: app.showingFile && workspacePage.canEditFile
                     objectName: "saveRemoteFile"
-                    enabled: workspacePage.fileDirty && !workspacePage.savingFile
+                    enabled: workspacePage.canSaveFile
                     highlighted: enabled
                     Layout.rightMargin: 8
                     text: {
@@ -801,6 +819,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             text: browserMachine.text
+                            textFormat: Text.PlainText
                             color: app.mutedColor
                             elide: Text.ElideRight
                         }
@@ -1040,7 +1059,7 @@ ApplicationWindow {
                                         && phoneNodeName.text.trim().length > 0 && phoneBrokerKey.text.trim().length > 0
                                     text: qsTr("Request pairing")
                                     onClicked: {
-                                        signInScroll.setupOrigin = phoneBrokerAddress.text.trim()
+                                        signInScroll.setupOrigin = client.canonicalDeviceOrigin(phoneBrokerAddress.text)
                                         Qt.inputMethod.hide()
                                         client.startDevicePairing(signInScroll.setupOrigin, phoneNodeName.text, phoneBrokerKey.text)
                                     }
@@ -1147,6 +1166,39 @@ ApplicationWindow {
                                 visible: text.length > 0
                                 text: client.message
                             }
+                            Repeater {
+                                model: client.revocationWarnings
+                                delegate: ColumnLayout {
+                                    required property var modelData
+                                    Layout.fillWidth: true
+
+                                    BodyText {
+                                        text: qsTr("Session revocation on %1 is unconfirmed. Ask the network owner to revoke the device’s access.").arg(modelData.origin)
+                                    }
+
+                                    ActionButton {
+                                        visible: modelData.retryable
+                                        enabled: !client.busy && !client.scanningPairingCode
+                                        text: qsTr("Retry session revocation")
+                                        onClicked: client.retryRevocation(modelData.id)
+                                    }
+
+                                    ActionButton {
+                                        visible: modelData.removable
+                                        enabled: !client.busy && !client.scanningPairingCode
+                                        text: qsTr("Remove unreadable recovery from this device")
+                                        onClicked: client.removeUnreadableRevocation(modelData.id)
+                                    }
+
+                                    ActionButton {
+                                        visible: modelData.dismissible
+                                        enabled: !client.busy
+                                        text: qsTr("Dismiss warning")
+                                        onClicked: client.acknowledgeRevocationWarning(modelData.id)
+                                    }
+                                }
+                            }
+
                             BodyText {
                                 visible: Qt.application.version.length > 0
                                 text: qsTr("Dockpipe %1").arg(Qt.application.version)
@@ -1361,7 +1413,7 @@ ApplicationWindow {
                         ActionButton {
                             objectName: "signOut"
                             Layout.fillWidth: true
-                            enabled: !client.busy && !client.faceIdApprovalTestBusy
+                            enabled: app.canSignOut
                             text: client.currentNetworkSaved ? qsTr("Lock network") : qsTr("Sign out")
                             onClicked: confirmSignOut.open()
                         }
@@ -1514,6 +1566,7 @@ ApplicationWindow {
                     RemoteContainersPage {
                         id: containerPage
                         theme: app
+                        signedIn: client.signedIn
                         active: app.showingContainers
                         machineContext: app.machineContext
                     }
@@ -1653,7 +1706,7 @@ ApplicationWindow {
             ActionButton {
                 objectName: "switchSavedNetwork"
                 visible: client.currentNetworkSaved
-                enabled: !client.busy && !client.faceIdApprovalTestBusy
+                enabled: app.canSignOut
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8

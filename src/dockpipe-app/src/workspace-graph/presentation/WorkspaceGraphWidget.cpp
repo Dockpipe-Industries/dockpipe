@@ -21,6 +21,7 @@
 #include <QMenu>
 #include <QPushButton>
 #include <QResizeEvent>
+#include <QScrollArea>
 #include <QPointer>
 #include <QSignalBlocker>
 #include <QSet>
@@ -123,9 +124,19 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
     m_limits.pageNodes = qBound(1, m_limits.pageNodes, WorkspaceGraphPage::maximumPageNodes);
     m_limits.visibleNodes = qBound(2, m_limits.visibleNodes, WorkspaceGraphPage::maximumVisibleNodes);
     setObjectName("workspaceGraph");
-    auto *layout = new QVBoxLayout(this);
+    auto *rootLayout = new QVBoxLayout(this);
+    rootLayout->setContentsMargins(0, 0, 0, 0);
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    rootLayout->addWidget(scroll);
+
+    auto *content = new QWidget;
+    auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(10);
+    scroll->setWidget(content);
     auto *header = new GraphControlBar;
     auto *back = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Code), tr("Editor"));
     back->setObjectName("closeWorkspaceGraph");
@@ -220,6 +231,7 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
         paintSelectionLabel(painter);
     };
     m_view->setObjectName("workspaceGraphCanvas");
+    m_view->setMinimumHeight(144);
     m_view->scene()->setItemIndexMethod(QGraphicsScene::BspTreeIndex);
     layout->addWidget(m_view, 1);
     auto *camera = new GraphControlBar;

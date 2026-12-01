@@ -32,7 +32,7 @@ func TestConnectionGroupAdmissionAndPinnedAssignment(t *testing.T) {
 	broker.state.Nodes["green"] = Enrollment{TokenHash: Hash(token), MachineKey: identity.PublicKey}
 	broker.mutex.Unlock()
 
-	green := contract.FeatureCatalog{Schema: contract.FeatureVersion, WorkflowOnly: true,
+	green := contract.FeatureCatalog{Schema: contract.FeatureVersion, WorkflowOnly: true, WorkflowDelivery: true,
 		Target: contract.FeatureTarget{Node: "green", Fingerprint: remoteidentity.Fingerprint(identity.PublicKey), Generation: Hash("green-generation")}}
 	group := contract.ConnectionGroup{Name: "prod", Members: []contract.ConnectionMember{
 		{Node: blue.Target.Node, Fingerprint: blue.Target.Fingerprint},
@@ -56,6 +56,17 @@ func TestConnectionGroupAdmissionAndPinnedAssignment(t *testing.T) {
 	if err := admin.Call(ctx, "/v1/group-preview", preview, &selected); err != nil || selected != blue.Target {
 		t.Fatalf("only online worker: %+v %v", selected, err)
 	}
+	preview.WorkflowDelivery = true
+	if err := admin.Call(ctx, "/v1/group-preview", preview, nil); !errors.Is(err, errGroupOffline) {
+		t.Fatalf("feature-only member was eligible for bundle delivery: %v", err)
+	}
+	blue.WorkflowDelivery = true
+	if err := blueWorker.Call(ctx, "/v1/features-next", blue, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.Call(ctx, "/v1/group-preview", preview, &selected); err != nil || selected != blue.Target {
+		t.Fatalf("delivery-enabled member was not selected: %+v, %v", selected, err)
+	}
 	bundle := &contract.Bundle{WorkflowFile: "config.yml", Files: []contract.BundleFile{{Path: "config.yml", Data: []byte("name: test\nsteps: []\n")}}}
 	digest, err := bundle.Digest()
 	if err != nil {
@@ -70,6 +81,15 @@ func TestConnectionGroupAdmissionAndPinnedAssignment(t *testing.T) {
 	var assigned contract.Job
 	if err := blueWorker.Call(ctx, "/v1/next", map[string]string{"session": session}, &assigned); err != nil || assigned.Target != blue.Target {
 		t.Fatalf("blue assignment: %+v %v", assigned, err)
+	}
+
+	greenWithoutDelivery := green
+	greenWithoutDelivery.WorkflowDelivery = false
+	if err := greenWorker.Call(ctx, "/v1/features-next", greenWithoutDelivery, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := admin.Call(ctx, "/v1/group-preview", preview, &selected); err != nil || selected != blue.Target {
+		t.Fatalf("a feature-only member affected delivery selection: %+v, %v", selected, err)
 	}
 
 	if err := greenWorker.Call(ctx, "/v1/features-next", green, nil); err != nil {
@@ -161,7 +181,15 @@ func TestConnectionGroupRejectsChangedPairingAndInvalidMembers(t *testing.T) {
 	if _, err := broker.saveGroup(marshal(t, group)); !errors.Is(err, errGroupPairing) {
 		t.Fatal("unpaired identity accepted", err)
 	}
-	broker.state.Groups = map[string]contract.ConnectionGroup{"pair": group}
+	otherIdentity := remoteidentityMustNew(t)
+	group.Members[1].Fingerprint = remoteidentity.Fingerprint(otherIdentity.PublicKey)
+	broker.state.Nodes[other.Node] = Enrollment{TokenHash: Hash("other-token"), MachineKey: otherIdentity.PublicKey}
+	if _, err := broker.saveGroup(marshal(t, group)); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(broker.groupView(group).Online, []contract.FeatureTarget{catalog.Target}) {
+		t.Fatal("saved group did not include the published member")
+	}
 	broker.state.Nodes[member.Node] = Enrollment{TokenHash: Hash("new-token"), MachineKey: remoteidentityMustNew(t).PublicKey}
 	if len(broker.groupView(group).Online) != 0 {
 		t.Fatal("repaired worker inherited previous membership")

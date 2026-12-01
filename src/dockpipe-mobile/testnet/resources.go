@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -30,7 +33,7 @@ type previewResources struct {
 func createPreviewResources(scratch string) (*previewResources, error) {
 	state := filepath.Join(scratch, "worker")
 	workspace := filepath.Join(scratch, "workspace")
-	if err := os.Mkdir(state, 0700); err != nil {
+	if err := remote.PrivateDirectory(state); err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(filepath.Join(workspace, "docs"), 0700); err != nil {
@@ -44,6 +47,10 @@ func createPreviewResources(scratch string) (*previewResources, error) {
 	// Initialize an empty repository confined to the disposable preview root.
 	command := exec.Command("git", "init", "--quiet", "--initial-branch=main", "--template=")
 	command.Dir = workspace
+	command.Env = slices.DeleteFunc(command.Environ(), func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		return strings.HasPrefix(strings.ToUpper(name), "GIT_")
+	})
 	if err := command.Run(); err != nil {
 		return nil, err
 	}
@@ -135,7 +142,7 @@ func (worker *previewResources) runPreviewProfiles(ctx context.Context, client *
 		if err != nil || job == nil || job.Session != workerSession {
 			continue
 		}
-		if job.Status != "running" || job.CancelRequested {
+		if job.Status != "running" {
 			continue
 		}
 
@@ -149,16 +156,44 @@ func (worker *previewResources) runPreviewProfiles(ctx context.Context, client *
 			continue
 		}
 		update, stop := context.WithTimeout(ctx, 2*time.Second)
-		content, err := os.ReadFile(filepath.Join(filepath.Dir(worker.state), "workspace", "docs", "welcome.txt"))
-		result := contract.Result{Status: "success", Log: heading + "\n" + string(content)}
-		if err != nil {
-			result = contract.Result{Status: "failure", ExitCode: 1, Log: "Could not read the fixture report."}
+		result := contract.Result{Status: "cancelled", ExitCode: -1}
+		if !job.CancelRequested {
+			reportPath := filepath.Join(filepath.Dir(worker.state), "workspace", "docs", "welcome.txt")
+			log, truncated, err := readPreviewReport(reportPath, heading)
+			if err == nil {
+				result = contract.Result{Status: "success", Log: log, LogTruncated: truncated}
+			} else {
+				result = contract.Result{Status: "failure", ExitCode: 1, Log: "Could not read the fixture report."}
+			}
 		}
+
 		_ = client.Call(update, "/v1/result", map[string]any{
 			"id": job.ID, "session": job.Session, "result": result,
 		}, nil)
 		stop()
 	}
+}
+
+func readPreviewReport(path, heading string) (string, bool, error) {
+	report, err := os.Open(path)
+	if err != nil {
+		return "", false, err
+	}
+	defer report.Close()
+
+	prefix := heading + "\n"
+	limit := contract.MaxLog - len(prefix)
+	content, err := io.ReadAll(io.LimitReader(report, int64(limit)+1))
+	if err != nil {
+		return "", false, err
+	}
+
+	truncated := len(content) > limit
+	if truncated {
+		content = content[:limit]
+	}
+
+	return prefix + strings.ToValidUTF8(string(content), ""), truncated, nil
 }
 
 func publishPreviewMonitoring(ctx context.Context, client *remote.Client) {

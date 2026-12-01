@@ -35,7 +35,11 @@ func fixtureFingerprint(value string) string {
 }
 
 //export DockpipeMobileApprovalTestChallenge
-func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.int) *C.char {
+func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.int, expectedSession C.ulonglong) *C.char {
+	if previewPairingMode != "enabled" {
+		return nil
+	}
+
 	approvalFixture.Lock()
 	defer approvalFixture.Unlock()
 
@@ -46,10 +50,12 @@ func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.i
 	if publicKey == nil || size != 65 {
 		return nil
 	}
-	curve := elliptic.P256()
 	publicBytes := C.GoBytes(unsafe.Pointer(publicKey), size)
-	x, y := elliptic.Unmarshal(curve, publicBytes)
-	key := &ecdsa.PublicKey{Curve: curve, X: x, Y: y}
+	key, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), publicBytes)
+	if err != nil {
+		return nil
+	}
+
 	device, err := contract.MobileApprovalDeviceFingerprint(key)
 	if err != nil {
 		return nil
@@ -58,7 +64,7 @@ func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.i
 		connection.Lock()
 		defer connection.Unlock()
 		session := connection.session
-		if session == nil || !session.CanTestHostApproval() {
+		if session == nil || !session.CanTestHostApproval() || connection.generation != uint64(expectedSession) {
 			return nil
 		}
 
@@ -111,6 +117,10 @@ func DockpipeMobileApprovalTestChallenge(publicKey *C.char, size C.int, host C.i
 
 //export DockpipeMobileApprovalTestVerify
 func DockpipeMobileApprovalTestVerify(signature *C.char, size C.int) C.int {
+	if previewPairingMode != "enabled" {
+		return 0
+	}
+
 	approvalFixture.Lock()
 	defer approvalFixture.Unlock()
 

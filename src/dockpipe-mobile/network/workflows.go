@@ -72,6 +72,21 @@ func (session *Session) InstalledWorkflows(ctx context.Context) ([]WorkflowChoic
 }
 
 func (session *Session) RunInstalledWorkflow(ctx context.Context, target contract.FeatureTarget, profile string) (RunDetails, error) {
+	return session.runInstalledWorkflow(ctx, target, profile, "")
+}
+
+// RetryInstalledWorkflow reconciles or retransmits the exact reviewed submission.
+func (session *Session) RetryInstalledWorkflow(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, error) {
+	if !secret(id) {
+		return RunDetails{}, errors.New("retry requires the original run ID")
+	}
+	if run, found, err := session.findReviewedProfileRun(ctx, target, profile, id); found || err != nil {
+		return run, err
+	}
+	return session.runInstalledWorkflow(ctx, target, profile, id)
+}
+
+func (session *Session) runInstalledWorkflow(ctx context.Context, target contract.FeatureTarget, profile, id string) (RunDetails, error) {
 	if target.Validate() != nil || !contract.ValidID(profile) {
 		return RunDetails{}, errors.New("choose a workflow and an available machine")
 	}
@@ -84,16 +99,19 @@ func (session *Session) RunInstalledWorkflow(ctx context.Context, target contrac
 		return RunDetails{}, errors.New("this workflow or machine changed. Refresh Workflows and try again")
 	}
 
+	if id != "" {
+		return session.submitProfileWithID(ctx, target, profile, id)
+	}
 	return session.submitProfile(ctx, target, profile)
 }
 
 func (session *Session) CancelWorkflowRun(ctx context.Context, id, machine string) (RunDetails, error) {
-	status, err := session.RunStatus(ctx, id, machine)
+	current, err := session.lookupRun(ctx, id, machine)
 	if err != nil {
 		return RunDetails{}, err
 	}
-	if status.Status != "queued" && status.Status != "running" || status.CancelRequested {
-		return status, nil
+	if current.Status != "queued" && current.Status != "running" || current.CancelRequested {
+		return runDetails(current), nil
 	}
 
 	var job contract.Job

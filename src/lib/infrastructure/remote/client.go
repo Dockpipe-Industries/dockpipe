@@ -49,6 +49,19 @@ func NewClient(endpoint, token string) (*Client, error) {
 }
 
 func (c *Client) Call(ctx context.Context, path string, input, output any) error {
+	if path != terminalInputPath {
+		return c.call(ctx, path, input, output, nil)
+	}
+
+	var dispatched bool
+	err := c.call(ctx, path, input, output, &dispatched)
+	if err != nil && !dispatched {
+		return terminalInputNotDispatched{err}
+	}
+	return err
+}
+
+func (c *Client) call(ctx context.Context, path string, input, output any, dispatched *bool) error {
 	if c.CheckScopedSession != nil {
 		if err := c.CheckScopedSession(); err != nil {
 			return err
@@ -92,6 +105,9 @@ func (c *Client) Call(ctx context.Context, path string, input, output any) error
 		request.Header.Set(machineNonceHeader, nonce)
 		request.Header.Set(machineSignatureHeader, signature)
 	}
+	if dispatched != nil {
+		*dispatched = true
+	}
 	response, err := c.HTTP.Do(request)
 	if err != nil {
 		return fmt.Errorf("remote connection failed: %w", err)
@@ -115,6 +131,9 @@ func (c *Client) Call(ctx context.Context, path string, input, output any) error
 		if response.StatusCode == http.StatusConflict && (operatorProof.Header != "" || c.Identity != nil) {
 			if string(body) == errAccessDenied.Error() {
 				return errAccessDenied
+			}
+			if rejection := terminalEpochRejection(path); rejection != nil && string(body) == rejection.Error() {
+				return rejection
 			}
 			if c.Identity != nil && string(body) == ErrNamedSignInRequired.Error() {
 				return ErrNamedSignInRequired

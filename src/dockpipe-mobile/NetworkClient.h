@@ -1,8 +1,12 @@
 #pragma once
 
+#include "SavedNetworkStore.h"
+
 #include <QFutureWatcher>
 #include <QJsonObject>
+#include <QMap>
 #include <QObject>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVariantList>
@@ -23,6 +27,7 @@ class NetworkClient : public QObject {
     Q_PROPERTY(QStringList savedNetworks READ savedNetworks NOTIFY changed)
     Q_PROPERTY(QStringList pendingNetworks READ pendingNetworks NOTIFY changed)
     Q_PROPERTY(QVariantMap devicePairing READ devicePairing NOTIFY changed)
+    Q_PROPERTY(QVariantList revocationWarnings READ revocationWarnings NOTIFY changed)
     Q_PROPERTY(QString message READ message NOTIFY changed)
     Q_PROPERTY(QVariantList environments READ environments NOTIFY changed)
     Q_PROPERTY(bool faceIdApprovalTestAvailable READ faceIdApprovalTestAvailable CONSTANT)
@@ -44,6 +49,7 @@ public:
     QStringList savedNetworks() const { return m_savedNetworks; }
     QStringList pendingNetworks() const { return m_pendingNetworks; }
     QVariantMap devicePairing() const { return m_devicePairing; }
+    QVariantList revocationWarnings() const;
     QString message() const { return m_message; }
     QVariantList environments() const { return m_environments; }
     bool faceIdApprovalTestAvailable() const;
@@ -56,10 +62,14 @@ public:
     Q_INVOKABLE void scanPairingCode();
     Q_INVOKABLE void unlockSavedNetwork(const QString &origin);
     Q_INVOKABLE void removeSavedNetwork(const QString &origin);
+    Q_INVOKABLE QString canonicalDeviceOrigin(const QString &origin) const;
     Q_INVOKABLE void startDevicePairing(const QString &origin, const QString &node, const QString &brokerKey);
     Q_INVOKABLE void checkDevicePairing(const QString &origin);
     Q_INVOKABLE void connectPendingDevice(const QString &origin);
     Q_INVOKABLE void removePendingDevice(const QString &origin);
+    Q_INVOKABLE void acknowledgeRevocationWarning(const QString &warningId);
+    Q_INVOKABLE void retryRevocation(const QString &warningId);
+    Q_INVOKABLE void removeUnreadableRevocation(const QString &warningId);
     Q_INVOKABLE void refresh();
     Q_INVOKABLE void signOut();
     Q_INVOKABLE void testFaceIdApproval();
@@ -70,22 +80,33 @@ signals:
     void deviceSetupReceived(const QString &origin, const QString &node, const QString &brokerKey);
 
 private:
+    void clearApprovalTest();
     void loadNetworkLists();
+    bool canRetryRevocation(const QString &warningId, const QVariantMap &warning) const;
     void usePendingDevice(const QString &origin, bool activate);
     void connectPairingLink(const QString &link);
     void start(std::function<QJsonObject()> operation);
 
     bool m_busy = false;
     bool m_lockAfterOperation = false;
+    bool m_savedNetworksKnown = false;
+    bool m_pendingRevocationsKnown = false;
     bool m_scanningPairingCode = false;
     bool m_signedIn = false;
     QString m_networkOrigin;
+    QVariantMap m_revocationWarnings;
+    QMap<QString, SavedNetworkStore::PendingRevocation> m_pendingRevocations;
+    QSet<QString> m_unreadablePendingRevocations;
+    QMap<QString, QString> m_savedEnrollmentFingerprints;
     QStringList m_savedNetworks;
     QStringList m_pendingNetworks;
     QVariantMap m_devicePairing;
     QString m_message;
     QVariantList m_environments;
     QFutureWatcher<QJsonObject> m_operation;
+    quint64 m_sessionGeneration = 0;
+    quint64 m_approvalSession = 0;
+    quint64 m_testGeneration = 0;
     bool m_faceIdApprovalTestBusy = false;
     bool m_hostApprovalTestAvailable = false;
     QString m_hostApprovalPlatform;

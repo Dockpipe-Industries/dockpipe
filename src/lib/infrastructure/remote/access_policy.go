@@ -14,6 +14,11 @@ import (
 
 var errAccessDenied = errors.New("broker access policy denied this operation")
 
+// IsAccessDenied reports whether the broker explicitly denied the operation.
+func IsAccessDenied(err error) bool {
+	return errors.Is(err, errAccessDenied)
+}
+
 type accessPolicyChange struct {
 	Policy         contract.AccessPolicy `json:"policy"`
 	ExpectedDigest string                `json:"expected_digest,omitempty"`
@@ -57,17 +62,39 @@ func (b *Broker) manageAccessPolicy(raw []byte, apply bool) (any, error) {
 		if request.ExpectedDigest != digest {
 			return nil, errors.New("access policy preview changed; preview again")
 		}
-		b.state.AccessPolicy = &request.Policy
-		if err := b.save(); err != nil {
-			return nil, err
-		}
+		b.installAccessPolicy(&request.Policy)
+		saveErr := b.save()
 		b.revokeScopedConnections()
+		if saveErr != nil {
+			return nil, saveErr
+		}
 	}
 	return struct {
 		Previous *contract.AccessPolicy `json:"previous"`
 		Policy   contract.AccessPolicy  `json:"policy"`
 		Digest   string                 `json:"digest"`
 	}{previous, request.Policy, digest}, nil
+}
+
+// installAccessPolicy retires named bindings when the replacement removes the
+// enrollment's last rule. Revoking a user alone must leave its binding in place.
+func (b *Broker) installAccessPolicy(policy *contract.AccessPolicy) {
+	b.state.AccessPolicy = policy
+	if len(b.state.NetworkUserClients) == 0 {
+		return
+	}
+
+	retained := make(map[string]struct{})
+	if policy != nil {
+		for _, rule := range policy.Rules {
+			retained[rule.ClientKey] = struct{}{}
+		}
+	}
+	for key := range b.state.NetworkUserClients {
+		if _, exists := retained[key]; !exists {
+			delete(b.state.NetworkUserClients, key)
+		}
+	}
 }
 
 func (b *Broker) accessEnrollment(member contract.ConnectionMember) bool {
@@ -123,6 +150,27 @@ func (b *Broker) nodeAccessGroup(member contract.ConnectionMember) string {
 		}
 	}
 	return ""
+}
+
+func workflowCatalogRequired(submission contract.Submission, client string) bool {
+	return client != "" || submission.Target != (contract.FeatureTarget{})
+}
+
+func (b *Broker) workflowGrantRequired(submission contract.Submission, client string) bool {
+	return client != "" || b.state.AccessPolicy != nil && submission.Target != (contract.FeatureTarget{})
+}
+
+func (b *Broker) awaitingWorkflowCatalog(submission contract.Submission) bool {
+	target := submission.Target
+	if target != (contract.FeatureTarget{}) && remoteidentity.Fingerprint(b.state.Nodes[submission.Node].MachineKey) != target.Fingerprint {
+		// A replacement enrollment cannot republish the pinned identity.
+		return false
+	}
+	catalog, exists := b.features.catalogs[submission.Node]
+	if exists && target != (contract.FeatureTarget{}) && catalog.Target != target {
+		return false
+	}
+	return !exists || !b.featureCatalogCurrent(catalog)
 }
 
 func (b *Broker) workerAllowsWorkflow(submission contract.Submission) bool {
@@ -276,6 +324,7 @@ func scopedCatalog(catalog contract.FeatureCatalog, grants []contract.AccessGran
 		}
 	}
 	catalog.Roots = roots
+	workerDockerRead := catalog.DockerRead
 	catalog.DockerRead = catalog.DockerRead && hasAccess(grants, "containers.read", "")
 	catalog.DockerControl = catalog.DockerControl && hasAccess(grants, "containers.control", "")
 	if catalog.DockerControl {
@@ -287,7 +336,7 @@ func scopedCatalog(catalog contract.FeatureCatalog, grants []contract.AccessGran
 	}
 	catalog.ScopedTerminalContainers = nil
 	allTerminalContainers := false
-	if catalog.DockerExec && catalog.DockerRead {
+	if catalog.DockerExec && workerDockerRead {
 		for _, grant := range grants {
 			if grant.Feature == "terminal.container" {
 				allTerminalContainers = grant.Scope == "all"

@@ -11,7 +11,7 @@ done
 contents="$(cd "$(dirname "$command_path")/.." && pwd)"
 export DOCKPIPE_SYSTEM_ROOT="${DOCKPIPE_SYSTEM_ROOT:-$contents/Resources/share/dockpipe}"
 
-# The bundled Core and its native terminal provider live in separate directories.
-export DOCKPIPE_TERMINAL_PROVIDER="${DOCKPIPE_TERMINAL_PROVIDER:-$contents/MacOS/dockpipe-terminal-host}"
+# Resolve the bundled native terminal provider alongside Core.
+export DOCKPIPE_TERMINAL_PROVIDER="${DOCKPIPE_TERMINAL_PROVIDER:-$contents/Helpers/dockpipe-terminal-host}"
 
 exec "$contents/Helpers/dockpipe" "$@"

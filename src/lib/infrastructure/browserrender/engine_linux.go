@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -131,7 +132,7 @@ func resolveChromiumLaunch(config EngineConfig) (chromiumLaunch, error) {
 		return chromiumLaunch{}, err
 	}
 	if !isSystemRendererPath(browser) && !rendererUnderInstallation(browser) {
-		return chromiumLaunch{}, errors.New("Chromium must be installed under /usr/bin, /usr/lib, /usr/lib64, /usr/libexec or a dedicated /opt or /usr/local/lib directory")
+		return chromiumLaunch{}, errors.New("install Chromium under /usr/bin, /usr/lib, /usr/lib64, /usr/libexec or a dedicated /opt or /usr/local/lib directory")
 	}
 
 	bwrap, err := requireRendererExecutable("bubblewrap", config.BubblewrapPath)
@@ -265,19 +266,25 @@ func (launch chromiumLaunch) arguments(socketPath string) []string {
 	return args
 }
 
+const (
+	rendererDiagnosticsLimit  = 2048
+	rendererDiagnosticsMarker = " [diagnostics truncated]"
+)
+
 // Startup diagnostics are bounded and kept local to engine startup.
 type rendererDiagnostics struct {
-	mu   sync.Mutex
-	data []byte
+	mu        sync.Mutex
+	data      []byte
+	truncated bool
 }
 
 func (diagnostics *rendererDiagnostics) Write(data []byte) (int, error) {
 	diagnostics.mu.Lock()
 	defer diagnostics.mu.Unlock()
 
-	const limit = 2048
-	remaining := min(len(data), limit-len(diagnostics.data))
+	remaining := min(len(data), rendererDiagnosticsLimit-len(diagnostics.data))
 	diagnostics.data = append(diagnostics.data, data[:remaining]...)
+	diagnostics.truncated = diagnostics.truncated || remaining < len(data)
 
 	return len(data), nil
 }
@@ -286,5 +293,16 @@ func (diagnostics *rendererDiagnostics) string() string {
 	diagnostics.mu.Lock()
 	defer diagnostics.mu.Unlock()
 
-	return strings.Join(strings.Fields(string(diagnostics.data)), " ")
+	detail := strings.Join(strings.Fields(string(diagnostics.data)), " ")
+	if !diagnostics.truncated {
+		return detail
+	}
+
+	limit := rendererDiagnosticsLimit - len(rendererDiagnosticsMarker)
+	for len(detail) > limit {
+		_, runeSize := utf8.DecodeLastRuneInString(detail)
+		detail = detail[:len(detail)-runeSize]
+	}
+
+	return strings.TrimSpace(detail + rendererDiagnosticsMarker)
 }

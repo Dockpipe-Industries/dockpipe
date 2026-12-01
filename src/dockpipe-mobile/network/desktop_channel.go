@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/binary"
@@ -15,6 +14,7 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"sync"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -72,32 +72,22 @@ func newDesktopIdentity() (tls.Certificate, string, error) {
 }
 
 func desktopClientTLS(identity tls.Certificate, peerPin string) (*tls.Config, error) {
-	pin, err := hex.DecodeString(peerPin)
-	if err != nil || len(pin) != sha256.Size {
-		return nil, errors.New("invalid desktop worker fingerprint")
+	config, err := pinnedServerTrust(peerPin, "", func(state tls.ConnectionState) error {
+		if state.Version != tls.VersionTLS13 || state.DidResume ||
+			state.NegotiatedProtocol != desktopLosslessALPN || len(state.PeerCertificates) != 1 ||
+			state.PeerCertificates[0].PublicKeyAlgorithm != x509.Ed25519 {
+			return errors.New("incompatible encrypted desktop channel")
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
-	return &tls.Config{
-		MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
-		Certificates: []tls.Certificate{identity}, NextProtos: []string{desktopLosslessALPN},
-		// Trust is the original endpoint leaf hash from the signed broker
-		// binding and one-use ticket, with the certificate checked below.
-		InsecureSkipVerify: true,
-		VerifyConnection: func(state tls.ConnectionState) error {
-			if state.Version != tls.VersionTLS13 || state.DidResume ||
-				state.NegotiatedProtocol != desktopLosslessALPN || len(state.PeerCertificates) != 1 {
-				return errors.New("incompatible encrypted desktop channel")
-			}
-			leaf := state.PeerCertificates[0]
-			fingerprint := sha256.Sum256(leaf.Raw)
-			now := time.Now()
-			if subtle.ConstantTimeCompare(pin, fingerprint[:]) != 1 || leaf.PublicKeyAlgorithm != x509.Ed25519 ||
-				now.Before(leaf.NotBefore) || !now.Before(leaf.NotAfter) {
-				return errors.New("desktop worker identity verification failed")
-			}
-			return nil
-		},
-	}, nil
+	config.MaxVersion = tls.VersionTLS13
+	config.Certificates = []tls.Certificate{identity}
+	config.NextProtos = []string{desktopLosslessALPN}
+	return config, nil
 }
 
 type desktopBinaryRelay interface {
@@ -112,6 +102,7 @@ type desktopRelayStream struct {
 	ctx           context.Context
 	relay         desktopBinaryRelay
 	readBuffer    []byte
+	deadlineMutex sync.Mutex
 	readDeadline  time.Time
 	writeDeadline time.Time
 }
@@ -121,7 +112,11 @@ func (stream *desktopRelayStream) Read(output []byte) (int, error) {
 		return 0, nil
 	}
 	if len(stream.readBuffer) == 0 {
-		ctx, stop := context.WithDeadline(stream.ctx, stream.readDeadline)
+		stream.deadlineMutex.Lock()
+		deadline := stream.readDeadline
+		stream.deadlineMutex.Unlock()
+
+		ctx, stop := context.WithDeadline(stream.ctx, deadline)
 		chunk, err := stream.relay.Read(ctx)
 		stop()
 		if err != nil {
@@ -138,7 +133,11 @@ func (stream *desktopRelayStream) Read(output []byte) (int, error) {
 }
 
 func (stream *desktopRelayStream) Write(payload []byte) (int, error) {
-	ctx, stop := context.WithDeadline(stream.ctx, stream.writeDeadline)
+	stream.deadlineMutex.Lock()
+	deadline := stream.writeDeadline
+	stream.deadlineMutex.Unlock()
+
+	ctx, stop := context.WithDeadline(stream.ctx, deadline)
 	defer stop()
 
 	written := 0
@@ -158,17 +157,26 @@ func (stream *desktopRelayStream) LocalAddr() net.Addr  { return desktopRelayAdd
 func (stream *desktopRelayStream) RemoteAddr() net.Addr { return desktopRelayAddress("worker") }
 
 func (stream *desktopRelayStream) SetDeadline(until time.Time) error {
+	stream.deadlineMutex.Lock()
+	defer stream.deadlineMutex.Unlock()
+
 	stream.readDeadline = until
 	stream.writeDeadline = until
 	return nil
 }
 
 func (stream *desktopRelayStream) SetReadDeadline(until time.Time) error {
+	stream.deadlineMutex.Lock()
+	defer stream.deadlineMutex.Unlock()
+
 	stream.readDeadline = until
 	return nil
 }
 
 func (stream *desktopRelayStream) SetWriteDeadline(until time.Time) error {
+	stream.deadlineMutex.Lock()
+	defer stream.deadlineMutex.Unlock()
+
 	stream.writeDeadline = until
 	return nil
 }
@@ -270,11 +278,16 @@ func negotiateDesktopViewer(connection io.ReadWriter, reference contract.Desktop
 }
 
 func writeDesktopEnvelope(writer io.Writer, sequence uint64, kind byte, payload []byte) error {
-	record := make([]byte, 4+desktopEnvelopeBytes+len(payload))
-	binary.BigEndian.PutUint32(record[:4], uint32(len(record)-4))
-	record[4] = kind
-	binary.BigEndian.PutUint64(record[5:13], sequence)
-	copy(record[13:], payload)
+	payloadBytes := len(payload)
+	if payloadBytes > desktopMaximumMedia {
+		return errors.New("desktop record exceeds its bounds")
+	}
+
+	var header [4 + desktopEnvelopeBytes]byte
+	binary.BigEndian.PutUint32(header[:4], uint32(payloadBytes)+desktopEnvelopeBytes)
+	header[4] = kind
+	binary.BigEndian.PutUint64(header[5:], sequence)
+	record := append(header[:], payload...)
 
 	written, err := writer.Write(record)
 	if written != len(record) && err == nil {
@@ -284,12 +297,16 @@ func writeDesktopEnvelope(writer io.Writer, sequence uint64, kind byte, payload 
 }
 
 func readDesktopEnvelope(reader io.Reader, sequence uint64, maximum int) (byte, []byte, error) {
+	if maximum < 0 || maximum > desktopMaximumMedia {
+		return 0, nil, errors.New("desktop record limit is invalid")
+	}
+
 	var header [4 + desktopEnvelopeBytes]byte
 	if _, err := io.ReadFull(reader, header[:4]); err != nil {
 		return 0, nil, err
 	}
 	size := binary.BigEndian.Uint32(header[:4])
-	if size < desktopEnvelopeBytes || size > uint32(maximum+desktopEnvelopeBytes) {
+	if size < desktopEnvelopeBytes || size > uint32(maximum)+desktopEnvelopeBytes {
 		return 0, nil, errors.New("desktop record exceeds its bounds")
 	}
 	if _, err := io.ReadFull(reader, header[4:]); err != nil {

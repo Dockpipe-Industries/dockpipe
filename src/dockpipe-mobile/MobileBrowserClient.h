@@ -27,6 +27,7 @@ public:
 signals:
     void busyChanged();
     void completed(const QVariantMap &result);
+    void routeNotice(const QString &message);
 
 private:
     void showInteractiveRoute(unsigned long long request, const QVariantMap &route);

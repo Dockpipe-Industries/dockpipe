@@ -18,11 +18,13 @@ import (
 )
 
 type profileIntent struct {
-	Action  string                 `json:"action"`
-	Target  contract.FeatureTarget `json:"target"`
-	Profile string                 `json:"profile"`
-	ID      string                 `json:"id"`
-	Machine string                 `json:"machine"`
+	SessionGeneration uint64                 `json:"session_generation,string"`
+	Action            string                 `json:"action"`
+	Target            contract.FeatureTarget `json:"target"`
+	OriginalTarget    contract.FeatureTarget `json:"originalTarget"`
+	Profile           string                 `json:"profile"`
+	ID                string                 `json:"id"`
+	Machine           string                 `json:"machine"`
 }
 
 type appResult struct {
@@ -45,12 +47,12 @@ func DockpipeMobileApp(data *C.char, size C.int) *C.char {
 }
 
 func appOperation(request profileIntent) appResult {
-	connection.Lock()
-	session := connection.session
-	connection.Unlock()
-
+	session, current := queuedMobileSession(request.SessionGeneration)
 	if session == nil {
 		return appResult{Message: "sign in to use remote apps"}
+	}
+	if !current {
+		return appResult{Message: "the network changed before the app request started"}
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -62,6 +64,10 @@ func appOperation(request profileIntent) appResult {
 		result.Apps, err = session.Apps(ctx)
 	case "launch":
 		result.Run, err = session.LaunchApp(ctx, request.Target, request.Profile)
+	case "retry":
+		result.Run, err = session.RetryAppLaunch(ctx, request.Target, request.Profile, request.ID)
+	case "retry-current":
+		result.Run, err = session.RetryAppLaunchOnCurrentGeneration(ctx, request.OriginalTarget, request.Target, request.Profile, request.ID)
 	case "status":
 		result.Run, err = session.RunStatus(ctx, request.ID, request.Machine)
 	default:

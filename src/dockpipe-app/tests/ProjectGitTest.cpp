@@ -6,6 +6,8 @@
 #include <QTabWidget>
 #include <QTabBar>
 #include <QComboBox>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSplitter>
 #include <QToolButton>
 #include <QTreeWidget>
@@ -69,6 +71,11 @@ bool verifyResponsiveChanges(ProjectGitWidget &widget, QListWidget *files, QPlai
     if (!panes || !versions || !sections || !splitter || !changes || !review || !files->currentItem())
         return false;
 
+    auto *scroller = widget.findChild<QScrollArea *>("gitPageScroller");
+    auto *commit = widget.findChild<QPushButton *>("gitCommitStaged");
+    if (!scroller || !commit)
+        return false;
+
     const QString originalDiff = diff->toPlainText();
     message->setText(QStringLiteral("Preserve this draft"));
     for (const int width : {390, 320}) {
@@ -83,6 +90,27 @@ bool verifyResponsiveChanges(ProjectGitWidget &widget, QListWidget *files, QPlai
                 panes->width(), changes->isVisible(), review->isVisible());
             return false;
         }
+
+        widget.resize(width, 390);
+        QApplication::processEvents();
+        if (widget.height() != 390 || scroller->verticalScrollBar()->maximum() <= 0) {
+            std::fprintf(stderr, "Git Files at width %d and height %d has scroll range %d.\n",
+                width, widget.height(), scroller->verticalScrollBar()->maximum());
+            return false;
+        }
+
+        scroller->ensureWidgetVisible(commit, 0, 0);
+        QApplication::processEvents();
+        const QRect commitBounds(commit->mapTo(scroller->viewport(), QPoint()), commit->size());
+        if (!scroller->viewport()->rect().contains(commitBounds)
+            || message->text() != QStringLiteral("Preserve this draft")) {
+            std::fprintf(stderr, "Git commit action at width %d has bounds %d,%d %dx%d in %dx%d viewport.\n",
+                width, commitBounds.x(), commitBounds.y(), commitBounds.width(), commitBounds.height(),
+                scroller->viewport()->width(), scroller->viewport()->height());
+            return false;
+        }
+        widget.resize(width, 720);
+        QApplication::processEvents();
 
         files->itemActivated(files->currentItem());
         if (!waitForGit(widget))
@@ -229,14 +257,14 @@ int main(int argc, char **argv)
         || widget.findChild<QPushButton *>("gitFile-stage")->isEnabled())
         return 64;
     files->setCurrentRow(notesRow);
-    files->setCurrentRow(scriptRow);
     QElapsedTimer reviewDeadline;
     reviewDeadline.start();
-    while ((widget.busy() || !diff->toPlainText().contains("print('hello')")) && reviewDeadline.elapsed() < 10000) {
+    while ((widget.busy() || !diff->toPlainText().contains("Keep this file")) && reviewDeadline.elapsed() < 10000) {
         QApplication::processEvents();
         QThread::msleep(10);
     }
-    if (widget.busy() || !diff->toPlainText().contains("print('hello')"))
+    if (widget.busy() || !diff->toPlainText().contains("Keep this file")
+        || diff->toPlainText().contains("print('hello')"))
         return 65;
 
     for (int row = 0; row < files->count(); ++row) {

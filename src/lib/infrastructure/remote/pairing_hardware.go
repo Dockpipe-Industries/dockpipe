@@ -74,7 +74,14 @@ func (b *Broker) pendingPairing(code string) (PairingSession, error) {
 		!time.Now().Before(b.state.PairingUntil) || remoteidentity.Fingerprint(session.MachineKey) == "" {
 		return session, errors.New("pairing is not pending with a verified machine identity or has expired")
 	}
-	if node, exists := b.state.Nodes[session.Node]; exists && !node.Revoked && node.TokenHash != "" &&
+	node := b.state.Nodes[session.Node]
+	if node.Revoked && node.TokenHash == session.TokenHash {
+		return session, errors.New("the requesting enrollment was revoked")
+	}
+	if session.ExistingEnrollment && (node.Revoked || node.MachineKey != session.MachineKey || node.TokenHash != session.TokenHash) {
+		return session, errors.New("the requesting enrollment changed")
+	}
+	if !node.Revoked && node.TokenHash != "" &&
 		(session.Client == nil || node.MachineKey != session.MachineKey || node.TokenHash != session.TokenHash) {
 		return session, errors.New("node name already enrolled")
 	}
@@ -124,10 +131,6 @@ func (b *Broker) beginHardwarePairing(raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if b.pairingChallenges == nil {
-		b.pairingChallenges = map[string]hardwarePairingChallenge{}
-	}
-	b.pairingChallenges[id] = hardwarePairingChallenge{Session: *session, Pairing: pairing, Grants: request.Grants, PolicyDigest: b.pairingPolicyDigest()}
 	challenge := contract.PairingChallenge{ID: id, Code: code, Node: pairing.Node,
 		RequestNonce: request.Nonce, BrokerKey: b.state.Identity.PublicKey,
 		WorkerFingerprint: remoteidentity.Fingerprint(pairing.MachineKey),
@@ -141,6 +144,11 @@ func (b *Broker) beginHardwarePairing(raw []byte) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if b.pairingChallenges == nil {
+		b.pairingChallenges = map[string]hardwarePairingChallenge{}
+	}
+	b.pairingChallenges[id] = hardwarePairingChallenge{Session: *session, Pairing: pairing, Grants: request.Grants, PolicyDigest: b.pairingPolicyDigest()}
+
 	return challenge, nil
 }
 
@@ -177,14 +185,16 @@ func (b *Broker) finishHardwarePairing(raw []byte) (any, error) {
 		return nil, err
 	}
 	b.state.PairingKeys = keys
-	if existing := b.state.Nodes[pairing.Node]; existing.Revoked || existing.TokenHash == "" {
+	if !pairing.ExistingEnrollment {
 		b.state.Nodes[pairing.Node] = Enrollment{TokenHash: pairing.TokenHash, MachineKey: pairing.MachineKey}
 	}
-	b.state.AccessPolicy = policy
+	b.installAccessPolicy(policy)
 	pairing.Status = "approved"
 	b.state.Pairings[pairing.Code] = pairing
-	if err := b.save(); err != nil {
-		return nil, err
+	saveErr := b.save()
+	b.revokeScopedConnections()
+	if saveErr != nil {
+		return nil, saveErr
 	}
 	return b.signedPairingStatus(pairing.PairingStatus, pairing.MachineKey, pairing.TokenHash, "")
 }
@@ -195,7 +205,28 @@ func pairingChallengeMessage(challenge contract.PairingChallenge) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	return append([]byte("dockpipe.pairing-consent.v1\n"), data...), nil
+	const legacy = "dockpipe.pairing-consent.v1\n"
+	if len(legacy)+len(data) <= remoteidentity.MaxSignedPayload {
+		return append([]byte(legacy), data...), nil
+	}
+
+	// Keep the existing wire format and the v1 signature for small approvals.
+	// Larger approvals bind the complete grant selection by digest; the
+	// verifier computes that digest from the displayed grants.
+	grants, err := json.Marshal(challenge.Grants)
+	if err != nil {
+		return nil, err
+	}
+	challenge.Grants = nil
+	consent := struct {
+		contract.PairingChallenge
+		GrantsDigest string `json:"grants_digest"`
+	}{PairingChallenge: challenge, GrantsDigest: Hash(string(grants))}
+	data, err = json.Marshal(consent)
+	if err != nil {
+		return nil, err
+	}
+	return append([]byte("dockpipe.pairing-consent.v2\n"), data...), nil
 }
 
 // VerifyPairingChallenge authenticates both the browser's consent details and its

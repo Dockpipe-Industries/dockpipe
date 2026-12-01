@@ -26,17 +26,27 @@ func (grant AccessGrant) AllowsAddress(address string) bool {
 	}
 
 	host, port, _ := net.SplitHostPort(address)
+	ip := net.ParseIP(host)
 	for _, pattern := range grant.Addresses {
-		if pattern == address {
-			return true
-		}
-		if !strings.HasPrefix(pattern, "*.") || net.ParseIP(host) != nil {
+		suffix, wildcard := strings.CutPrefix(pattern, "*.")
+		allowedHost, allowedPort, err := net.SplitHostPort(suffix)
+		if err != nil || port != allowedPort {
 			continue
 		}
 
-		suffix, allowedPort, err := net.SplitHostPort(strings.TrimPrefix(pattern, "*."))
-		if err == nil && port == allowedPort && strings.HasSuffix(strings.ToLower(host), "."+strings.ToLower(suffix)) {
-			return true
+		switch {
+		case wildcard:
+			if ip == nil && strings.HasSuffix(strings.ToLower(host), "."+strings.ToLower(allowedHost)) {
+				return true
+			}
+		case ip != nil:
+			if ip.Equal(net.ParseIP(allowedHost)) {
+				return true
+			}
+		default:
+			if strings.EqualFold(host, allowedHost) {
+				return true
+			}
 		}
 	}
 

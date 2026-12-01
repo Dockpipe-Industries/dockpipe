@@ -104,7 +104,7 @@ func BackupBrokerState(ctx context.Context, source, destination string, passphra
 	if err := publishBrokerBackup(parent, temporary, name); err != nil {
 		return fmt.Errorf("publish new backup file: %w", err)
 	}
-	return syncBrokerBackupPublication(parent)
+	return syncBrokerBackupPublication(parent, name)
 }
 
 func validateBrokerBackupOutsideState(parent *os.Root, source string) error {
@@ -160,13 +160,17 @@ func RestoreBrokerBackup(ctx context.Context, source, destination string, passph
 		return err
 	}
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	parent, name, err := openBrokerBackupDestination(destination)
 	if err != nil {
 		return err
 	}
 	defer parent.Close()
 
-	archive, err := readBrokerBackupArchive(source)
+	archive, err := readBrokerBackupArchive(ctx, source)
 	if err != nil {
 		return err
 	}
@@ -219,7 +223,7 @@ func RestoreBrokerBackup(ctx context.Context, source, destination string, passph
 		return fmt.Errorf("publish new restored broker directory: %w", err)
 	}
 	published = true
-	return syncBrokerBackupPublication(parent)
+	return syncBrokerBackupPublication(parent, name)
 }
 
 func openBrokerBackupDestination(destination string) (*os.Root, string, error) {
@@ -238,16 +242,20 @@ func openBrokerBackupDestination(destination string) (*os.Root, string, error) {
 
 	_, err = parent.Lstat(name)
 	if !errors.Is(err, os.ErrNotExist) {
-		parent.Close()
+		closeErr := parent.Close()
 		if err == nil {
 			err = os.ErrExist
 		}
-		return nil, "", fmt.Errorf("backup destination must be new: %w", err)
+		return nil, "", fmt.Errorf("backup destination must be new: %w", errors.Join(err, closeErr))
 	}
 	return parent, name, nil
 }
 
-func readBrokerBackupArchive(filename string) ([]byte, error) {
+func readBrokerBackupArchive(ctx context.Context, filename string) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	file, err := openBrokerBackupInput(filename)
 	if err != nil {
 		return nil, err
@@ -264,9 +272,19 @@ func readBrokerBackupArchive(filename string) ([]byte, error) {
 
 	// Allocate only after verifying the maximum, and reject files that change
 	// size between stat and the complete authenticated read.
-	archive := make([]byte, int(info.Size()))
-	if _, err := io.ReadFull(file, archive); err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	archive := make([]byte, int(info.Size()))
+	for offset := 0; offset < len(archive); {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		end := min(offset+64<<10, len(archive))
+		if _, err := io.ReadFull(file, archive[offset:end]); err != nil {
+			return nil, err
+		}
+		offset = end
 	}
 	var extra [1]byte
 	if _, err := io.ReadFull(file, extra[:]); err != io.EOF {
@@ -304,6 +322,11 @@ func stageBrokerBackup(ctx context.Context, staging *os.Root, members []brokerBa
 		}
 
 		file, err := staging.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		// Exact duplicate names were rejected when decoding. The empty private
+		// staging directory may still alias distinct names on this filesystem.
+		if errors.Is(err, os.ErrExist) {
+			return fmt.Errorf("backup member %q collides with another name on this filesystem; restore to a case-sensitive destination: %w", member.name, err)
+		}
 		if err != nil {
 			return err
 		}
@@ -338,9 +361,10 @@ func syncBrokerBackupDirectory(root *os.Root, name string) error {
 	return errors.Join(directory.Sync(), directory.Close())
 }
 
-func syncBrokerBackupPublication(parent *os.Root) error {
+func syncBrokerBackupPublication(parent *os.Root, name string) error {
 	if err := syncBrokerBackupDirectory(parent, "."); err != nil {
-		return fmt.Errorf("backup destination was published but its directory could not be synchronized: %w", err)
+		destination := filepath.Join(parent.Name(), name)
+		return fmt.Errorf("published %q but could not synchronize its parent directory; inspect the destination before retrying: %w", destination, err)
 	}
 	return nil
 }

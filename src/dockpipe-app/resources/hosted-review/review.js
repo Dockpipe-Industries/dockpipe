@@ -21,7 +21,24 @@ const providerNames = {
   bitbucket: "Bitbucket",
   "azure-devops": "Azure DevOps"
 };
-const date = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" });
+let labels;
+let date;
+
+function label(key, ...values) {
+  return labels[key].replace(/%([1-9])/g, (placeholder, index) => values[Number(index) - 1] ?? placeholder);
+}
+
+function applyLanguage(ui) {
+  labels = ui.labels;
+  const root = document.documentElement;
+  root.lang = ui.locale;
+  root.dir = ui.rtl ? "rtl" : "ltr";
+  date = new Intl.DateTimeFormat(ui.locale, { month: "short", day: "numeric", year: "numeric" });
+  document.title = label("pageTitle");
+  for (const node of document.querySelectorAll("[data-label]")) node.textContent = label(node.dataset.label);
+  for (const node of document.querySelectorAll("[data-aria-label]"))
+    node.setAttribute("aria-label", label(node.dataset.ariaLabel));
+}
 
 function element(tag, text, className) {
   const node = document.createElement(tag);
@@ -67,6 +84,7 @@ function safeComment(html, fallback, location) {
   const template = element("template");
   template.innerHTML = html;
   const fragment = document.createDocumentFragment();
+  const pendingImages = [];
 
   function appendChildren(source, target) {
     for (const child of source.childNodes) {
@@ -75,6 +93,15 @@ function safeComment(html, fallback, location) {
         continue;
       }
       if (child.nodeType !== Node.ELEMENT_NODE || omitTags.has(child.tagName)) continue;
+      if (child.tagName === "INPUT" && child.type === "checkbox") {
+        const marker = element("input");
+        marker.type = "checkbox";
+        marker.checked = child.hasAttribute("checked");
+        marker.disabled = true;
+        marker.setAttribute("aria-label", label(marker.checked ? "completedTask" : "pendingTask"));
+        target.append(marker);
+        continue;
+      }
       if (!allowedTags.has(child.tagName)) {
         appendChildren(child, target);
         continue;
@@ -90,6 +117,13 @@ function safeComment(html, fallback, location) {
         }
       }
       if (child.tagName === "DETAILS" && child.open) output.open = true;
+      if (child.tagName === "OL") {
+        const rawStart = child.getAttribute("start")?.trim() || "";
+        if (/^[+-]?[0-9]{1,10}$/.test(rawStart)) {
+          const start = Number(rawStart);
+          if (start >= -2147483648 && start <= 2147483647) output.start = start;
+        }
+      }
       if (child.tagName === "IMG") {
         output.alt = child.alt;
         const sourceUrl = imageUrl(child.getAttribute("src"), location);
@@ -99,15 +133,15 @@ function safeComment(html, fallback, location) {
         }
         output.referrerPolicy = "no-referrer";
         output.loading = "lazy";
-        output.src = sourceUrl;
+        pendingImages.push(() => { output.src = sourceUrl; });
       }
       if (child.tagName === "SOURCE") {
         if (target.localName !== "picture") continue;
         const sourceUrl = imageUrl(child.getAttribute("srcset"), location);
         const media = child.getAttribute("media");
         if (!sourceUrl || !["(prefers-color-scheme: dark)", "(prefers-color-scheme: light)"].includes(media)) continue;
-        output.srcset = sourceUrl;
         output.media = media;
+        pendingImages.push(() => { output.srcset = sourceUrl; });
       }
       appendChildren(child, output);
       if (child.tagName === "TABLE") {
@@ -121,29 +155,44 @@ function safeComment(html, fallback, location) {
   }
 
   appendChildren(template.content, fragment);
+  if (pendingImages.length) {
+    const loadImages = element("button", label("loadImages"));
+    loadImages.type = "button";
+    loadImages.addEventListener("click", () => {
+      for (const load of pendingImages) load();
+      loadImages.remove();
+    }, { once: true });
+    fragment.prepend(loadImages);
+  }
   return fragment;
 }
 
 function authorName(user) {
-  return user?.login || "Unknown author";
+  return user?.login || label("unknownAuthor");
 }
 
-function commentCard(comment) {
+function reviewStateLabel(state) {
+  switch (state) {
+    case "APPROVED": return label("approved");
+    case "CHANGES_REQUESTED": return label("changesRequested");
+    case "COMMENTED": return label("commented");
+    case "DISMISSED": return label("dismissed");
+    default: return label("submitted");
+  }
+}
+
+function commentCard(comment, isReview = false) {
   const item = element("article", undefined, "activity-card");
   const header = element("header", undefined, "activity-header");
-  const avatar = imageUrl(comment.user?.avatar_url);
-  if (avatar) {
-    const image = element("img");
-    image.alt = "";
-    image.loading = "lazy";
-    image.referrerPolicy = "no-referrer";
-    image.src = avatar;
-    header.append(image);
-  }
   header.append(element("strong", authorName(comment.user).replace(/\[bot\]$/, "")));
-  if (comment.user?.type === "Bot") header.append(element("span", "Bot", "metadata"));
-  if (comment.created_at) header.append(element("time", date.format(new Date(comment.created_at)), "metadata"));
-  header.append(link("Open thread ↗", comment.html_url));
+  if (comment.user?.type === "Bot") header.append(element("span", label("bot"), "metadata"));
+  if (isReview) header.append(element("span", reviewStateLabel(comment.state), "metadata"));
+  const authoredAt = isReview ? comment.submitted_at : comment.created_at;
+  if (authoredAt) {
+    const timestamp = new Date(authoredAt);
+    if (Number.isFinite(timestamp.getTime())) header.append(element("time", date.format(timestamp), "metadata"));
+  }
+  header.append(link(label(isReview ? "openReview" : "openThread"), comment.html_url));
 
   const body = element("div", undefined, "activity-body markdown");
   body.append(safeComment(comment.body_html, comment.body, comment.html_url));
@@ -219,10 +268,20 @@ function diffRow(kind, before, after, text) {
   return row;
 }
 
-function setupChanges(review, files, threads, providerName) {
+function setupChanges(review, files, threads, providerName, diffPinned) {
   const fileList = byId("file-list");
   const diff = byId("diff");
   const { roots, replies } = groupReviewThreads(threads);
+  const currentPaths = new Set(files.map(file => file.filename));
+  const hasAllFiles = files.length === review.changed_files;
+  const previousPaths = new Set();
+  if (hasAllFiles) {
+    for (const file of files) {
+      if (file.previous_filename && !currentPaths.has(file.previous_filename))
+        previousPaths.add(file.previous_filename);
+    }
+  }
+
   fileList.replaceChildren();
   diff.replaceChildren();
   changes.classList.remove("file-open");
@@ -232,11 +291,16 @@ function setupChanges(review, files, threads, providerName) {
   function showFile(file, button, fromClick) {
     for (const entry of buttons) entry.removeAttribute("aria-current");
     button.setAttribute("aria-current", "true");
-    const back = element("button", "← Files", "back");
+    const filesLabel = label("files");
+    const backLabel = document.documentElement.dir === "rtl" ? filesLabel + " →" : "← " + filesLabel;
+    const back = element("button", backLabel, "back");
     back.addEventListener("click", () => {
       changes.classList.remove("file-open");
       button.focus({ preventScroll: true });
       window.scrollTo(0, fileListScroll);
+      const bounds = button.getBoundingClientRect();
+      if (bounds.top < 0 || bounds.bottom > window.innerHeight)
+        button.scrollIntoView({ block: "nearest" });
     });
     const heading = element("h2", file.filename);
     heading.tabIndex = -1;
@@ -246,7 +310,8 @@ function setupChanges(review, files, threads, providerName) {
 
     const patch = element("div", undefined, "diff-body");
     const threadsInFile = roots.filter(comment =>
-      comment.path === file.filename || (file.previous_filename && comment.path === file.previous_filename));
+      comment.path === file.filename ||
+      (comment.path === file.previous_filename && previousPaths.has(comment.path)));
     const placed = new Set();
     let left = 0;
     let right = 0;
@@ -279,26 +344,26 @@ function setupChanges(review, files, threads, providerName) {
         appendDiff(diffRow(addition ? "add" : removal ? "remove" : "", before, after, line || " "));
 
         for (const comment of threadsInFile) {
-          if (placed.has(comment.id) || !comment.line || comment.commit_id !== review.head.sha) continue;
+          if (!diffPinned || placed.has(comment.id) || !comment.line || comment.commit_id !== review.head.sha) continue;
           const renderedLine = comment.side === "LEFT" ? before : after;
           if (comment.line !== renderedLine) continue;
           placed.add(comment.id);
           segment = null;
-          patch.append(threadCard(comment, replies, `Review thread · ${authorName(comment.user)}`));
+          patch.append(threadCard(comment, replies, label("reviewThread", authorName(comment.user))));
         }
       }
     } else {
-      patch.append(element("p", `No text diff is available. Open the review on ${providerName} to see the file.`, "activity-body"));
+      patch.append(element("p", label("noTextDiff", providerName), "activity-body"));
     }
     diff.append(patch);
 
     const unplaced = threadsInFile.filter(comment => !placed.has(comment.id));
     if (unplaced.length) {
       const other = element("section", undefined, "activity-links");
-      other.append(element("h2", "Threads outside this diff"));
+      other.append(element("h2", label("outsideDiff")));
       for (const comment of unplaced) {
         const line = comment.original_line || comment.line;
-        const caption = line ? `Original line ${line} · ${authorName(comment.user)}` : authorName(comment.user);
+        const caption = line ? label("originalLine", line, authorName(comment.user)) : authorName(comment.user);
         other.append(threadCard(comment, replies, caption));
       }
       diff.append(other);
@@ -323,42 +388,73 @@ function setupChanges(review, files, threads, providerName) {
     buttons.push(button);
     fileList.append(button);
   }
-  if (files.length) showFile(files[0], buttons[0], false);
-  else diff.append(element("p", "No changed files were returned."));
+  if (files.length) {
+    showFile(files[0], buttons[0], false);
+  } else {
+    fileList.append(element("p", label("noChangedFiles"), "metadata"));
+  }
+
+  const otherThreads = roots.filter(comment => !currentPaths.has(comment.path) && !previousPaths.has(comment.path));
+  if (otherThreads.length) {
+    const other = element("section", undefined, "activity-links");
+    other.append(element("h2", label("otherThreads")));
+    for (const comment of otherThreads) {
+      const line = comment.original_line || comment.line;
+      const location = comment.path || label("fileUnavailable");
+      const caption = line
+        ? `${location}:${line} · ${authorName(comment.user)}`
+        : `${location} · ${authorName(comment.user)}`;
+      other.append(threadCard(comment, replies, caption));
+    }
+    fileList.append(other);
+  }
 }
 
-function showReview(review, files, comments, threads, providerName) {
-  const state = review.merged ? "merged" : review.draft ? "draft" : review.state || "unknown";
+function showReview(review, files, comments, reviews, threads, providerName, diffPinned) {
+  let state = "unknown";
+  if (review.merged) state = "merged";
+  else if (review.state === "open" && review.draft) state = "draft";
+  else if (review.state === "open" || review.state === "closed") state = review.state;
   const metadata = element("p", undefined, "metadata");
-  const stateLabel = state[0].toUpperCase() + state.slice(1);
+  const stateLabel = label(state);
   metadata.append(element("span", stateLabel, "pill " + state), link(`${review.base.repo.full_name} #${review.number} ↗`, review.html_url));
   byId("review-header").replaceChildren(metadata, element("h1", review.title),
     element("p", `${authorName(review.user)} · ${review.head.label} → ${review.base.label}`, "metadata"));
   byId("change-count").textContent = String(review.changed_files);
-  byId("description").replaceChildren(safeComment(review.body_html, review.body || "No description provided.", review.html_url));
+  byId("description").replaceChildren(safeComment(review.body_html, review.body || label("noDescription"), review.html_url));
 
   const activity = byId("activity");
   const authorFilter = byId("activity-author");
-  authorFilter.replaceChildren(new Option("All comments", ""));
-  for (const author of new Set(comments.map(comment => authorName(comment.user)))) {
+  authorFilter.replaceChildren(new Option(label("allAuthors"), ""));
+  const authors = new Set([...comments, ...reviews].map(entry => authorName(entry.user)));
+  for (const author of authors) {
     authorFilter.add(new Option(author.replace(/\[bot\]$/, ""), author));
   }
-  authorFilter.disabled = comments.length === 0;
+  authorFilter.disabled = authors.size === 0;
 
   function showActivity() {
     activity.replaceChildren();
     const author = authorFilter.value;
-    const selected = author ? comments.filter(comment => authorName(comment.user) === author) : comments;
-    if (!selected.length) activity.append(element("p", "No conversation comments yet.", "metadata"));
-    for (const comment of selected) activity.append(commentCard(comment));
-    if (comments.length < review.comments) activity.append(link(`See remaining comments on ${providerName} ↗`, review.html_url));
+    const selectedComments = author ? comments.filter(comment => authorName(comment.user) === author) : comments;
+    const selectedReviews = author ? reviews.filter(summary => authorName(summary.user) === author) : reviews;
+    if (!selectedComments.length && !selectedReviews.length)
+      activity.append(element("p", label("noActivity"), "metadata"));
+    for (const comment of selectedComments) activity.append(commentCard(comment));
+    if (comments.length < review.comments)
+      activity.append(link(label("remainingComments", providerName), review.html_url));
+    if (selectedReviews.length) {
+      const summaries = element("section");
+      summaries.append(element("h2", label("reviewSummaries")));
+      for (const summary of selectedReviews) summaries.append(commentCard(summary, true));
+      activity.append(summaries);
+    }
   }
   authorFilter.onchange = showActivity;
   showActivity();
 
   const reviewers = (review.requested_reviewers || []).map(user => ({ name: authorName(user) }));
-  byId("details").replaceChildren(detailList("Requested reviewers", reviewers.length ? reviewers : [{ name: "None reported" }]));
-  setupChanges(review, files, threads, providerName);
+  byId("details").replaceChildren(detailList(label("requestedReviewers"), reviewers.length ? reviewers : [{ name: label("noneReported") }]));
+  setupChanges(review, files, threads, providerName, diffPinned);
   reviewSection.hidden = false;
   setView("overview");
   viewScroll.overview = 0;
@@ -370,8 +466,20 @@ function showReview(review, files, comments, threads, providerName) {
 window.showDockpipeReview = base64 => {
   const wire = new TextDecoder().decode(Uint8Array.from(atob(base64), char => char.charCodeAt(0)));
   const model = JSON.parse(wire);
-  const providerName = Object.hasOwn(providerNames, model.provider) ? providerNames[model.provider] : "the provider";
-  showReview(model.pull_request, model.files || [], model.comments || [], model.inline || [], providerName);
-  byId("load-status").textContent = model.more ? `Showing part of the review. Open it on ${providerName} for the full changes and activity.` : "";
+  if (!model.ui?.labels) return false;
+  applyLanguage(model.ui);
+  const providerName = Object.prototype.hasOwnProperty.call(providerNames, model.provider) ? providerNames[model.provider] : label("provider");
+  const diffPinned = model.diff_pinned === true;
+  showReview(model.pull_request, model.files || [], model.comments || [], model.reviews || [],
+    model.inline || [], providerName, diffPinned);
+
+  const notices = [];
+  if (!diffPinned && (model.files?.length || model.inline?.length)) {
+    notices.push(label("unverifiedDiff"));
+  }
+  if (model.more) {
+    notices.push(label("partialReview", providerName));
+  }
+  byId("load-status").textContent = notices.join(" ");
   return true;
 };

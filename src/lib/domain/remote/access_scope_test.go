@@ -16,6 +16,13 @@ func TestAccessScopeRequiresExplicitAllOrNonemptyLimit(t *testing.T) {
 			}
 		})
 	}
+	for _, feature := range []string{"containers.read", "containers.control"} {
+		if (AccessGrant{Feature: feature}).valid() ||
+			(AccessGrant{Feature: feature, Containers: []string{strings.Repeat("a", 64)}}).valid() {
+			t.Errorf("%s accepted an implicit scope", feature)
+		}
+	}
+
 	if (AccessGrant{Feature: "files.read", Scope: "all", Roots: []string{"project"}}).valid() {
 		t.Fatal("all and a limited selection were accepted together")
 	}
@@ -30,16 +37,16 @@ func TestAccessScopeRequiresExplicitAllOrNonemptyLimit(t *testing.T) {
 }
 
 func TestBrowserScopeMatchesHostnameBoundariesAndExactPort(t *testing.T) {
-	grant := AccessGrant{Feature: "browser.connect", Scope: "limit", Addresses: []string{"*.example.test:443", "127.0.0.1:8080"}}
+	grant := AccessGrant{Feature: "browser.connect", Scope: "limit", Addresses: []string{"*.example.test:443", "127.0.0.1:8080", "Docs.Local:8443", "[2001:db8::1]:8443"}}
 	if !grant.valid() {
 		t.Fatal("valid browser wildcard was rejected")
 	}
-	for _, address := range []string{"app.example.test:443", "web.dev.Example.Test:443", "127.0.0.1:8080"} {
+	for _, address := range []string{"app.example.test:443", "web.dev.Example.Test:443", "127.0.0.1:8080", "docs.LOCAL:8443", "[2001:0DB8:0:0:0:0:0:1]:8443"} {
 		if !grant.AllowsAddress(address) {
 			t.Errorf("denied %s", address)
 		}
 	}
-	for _, address := range []string{"example.test:443", "notexample.test:443", "app.example.test:80", "app.example.test.attacker.test:443", "*.example.test:443"} {
+	for _, address := range []string{"example.test:443", "notexample.test:443", "app.example.test:80", "app.example.test.attacker.test:443", "*.example.test:443", "[2001:db8::1]:443", "[2001:db8::2]:8443"} {
 		if grant.AllowsAddress(address) {
 			t.Errorf("allowed %s", address)
 		}

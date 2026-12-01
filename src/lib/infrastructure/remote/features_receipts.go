@@ -22,6 +22,8 @@ type featureReceipt struct {
 	Deadline          time.Time                                 `json:"deadline"`
 	Status            string                                    `json:"status"`
 	CancelRequested   bool                                      `json:"cancel_requested,omitempty"`
+	CancelFenceOwner  string                                    `json:"cancel_fence_owner,omitempty"`
+	ScopedOwner       string                                    `json:"scoped_owner,omitempty"`
 	ResultDigest      string                                    `json:"result_digest,omitempty"`
 	RecoveryRequested bool                                      `json:"recovery_requested,omitempty"`
 	Reconciled        bool                                      `json:"reconciled,omitempty"`
@@ -36,8 +38,10 @@ type featureReceipt struct {
 }
 
 type featureLedger struct {
-	Schema  string                    `json:"schema"`
-	Records map[string]featureReceipt `json:"records"`
+	Schema                    string                    `json:"schema"`
+	Records                   map[string]featureReceipt `json:"records"`
+	CancellationReplayThrough *time.Time                `json:"cancellation_replay_through,omitempty"`
+	RetiredCancellations      map[string]featureReceipt `json:"retired_cancellations,omitempty"`
 }
 
 func readFeatureLedger(path string) (featureLedger, error) {
@@ -45,8 +49,14 @@ func readFeatureLedger(path string) (featureLedger, error) {
 	if err := readPrivateBounded(path, &ledger, contract.MaxFeatureStorage); err != nil && !os.IsNotExist(err) {
 		return featureLedger{}, err
 	}
-	if ledger.Schema != contract.FeatureVersion || ledger.Records == nil || len(ledger.Records) > contract.MaxJobs {
+	if ledger.Schema != contract.FeatureVersion || ledger.Records == nil || len(ledger.Records) > contract.MaxJobs ||
+		len(ledger.RetiredCancellations) > maxFeatureCancellationHistory {
 		return featureLedger{}, errors.New("invalid remote feature journal")
+	}
+	for id, receipt := range ledger.RetiredCancellations {
+		if _, live := ledger.Records[id]; live || id != receipt.ID || receipt.CancelFenceOwner == "" || receipt.validate() != nil {
+			return featureLedger{}, errors.New("invalid retired feature cancellation receipt")
+		}
 	}
 	return ledger, nil
 }
@@ -85,6 +95,17 @@ func (receipt featureReceipt) validate() error {
 	} else if receipt.Root != "" {
 		return errors.New("container receipt cannot select a file root")
 	}
+	if receipt.ScopedOwner != "" && !validMachineNonce(receipt.ScopedOwner) {
+		return errors.New("invalid scoped feature receipt owner")
+	}
+	if receipt.CancelFenceOwner != "" && (!validMachineNonce(receipt.CancelFenceOwner) || receipt.Status != "cancelled" ||
+		!receipt.CancelRequested || receipt.RecoveryRequested || receipt.Reconciled || receipt.RecoveryChoice != "" ||
+		receipt.RecoveryResource != "" && !featureContainerControl(receipt.Action) ||
+		receipt.ScopedOwner != "" && receipt.ScopedOwner != receipt.CancelFenceOwner ||
+		receipt.RecoveryError != "" || receipt.Supervised || receipt.HostRecovery != nil) {
+		return errors.New("invalid feature cancellation fence")
+	}
+
 	switch receipt.Status {
 	case "queued", "running", "unknown", "success", "failure", "cancelled":
 		return nil
@@ -102,7 +123,8 @@ func (receipt featureReceipt) metadataOperation() contract.FeatureOperation {
 	result := recoveredFeatureResult(receipt.Status)
 	return contract.FeatureOperation{
 		Request: receipt.requestMetadata(), Status: result.Status, Result: &result,
-		CancelRequested: receipt.CancelRequested, ReceiptOnly: true, ResultDigest: receipt.ResultDigest,
+		CancelRequested: receipt.CancelRequested, CancelledBeforeDispatch: receipt.CancelFenceOwner != "",
+		ReceiptOnly: true, ResultDigest: receipt.ResultDigest,
 		RecoveryRequested: receipt.RecoveryRequested, Reconciled: receipt.Reconciled,
 		RecoveryChoice: receipt.RecoveryChoice, RecoveryResource: receipt.RecoveryResource,
 		RecoveryError: receipt.RecoveryError, HostRecovery: receipt.HostRecovery,

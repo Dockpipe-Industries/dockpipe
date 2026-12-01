@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,10 +12,63 @@ import (
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
+// ErrTerminalEpochChanged is a confirmed rejection of a terminal open in an old broker epoch.
+var ErrTerminalEpochChanged = errors.New("the terminal catalog expired after the broker restarted; refresh it before opening a terminal")
+
+// ErrTerminalReferenceObsolete confirms a close or release cannot address an
+// earlier broker epoch. It does not attest to native worker cleanup.
+var ErrTerminalReferenceObsolete = errors.New("the terminal reference belongs to an earlier broker epoch")
+
+func terminalEpochRejection(path string) error {
+	switch path {
+	case "/v1/terminal-open":
+		return ErrTerminalEpochChanged
+	case "/v1/terminal-close", "/v1/terminal-release":
+		return ErrTerminalReferenceObsolete
+	default:
+		return nil
+	}
+}
+
+const maxTerminalRetirementReceipts = 512
+
 type terminalBroker struct {
 	epoch    string
 	records  map[string]*terminalRecord
 	catalogs map[string]contract.FeatureCatalog
+	retired  []terminalRetirement
+}
+
+type terminalRetirement struct {
+	view  contract.TerminalView
+	owner operatorAdmission
+}
+
+func (state *terminalBroker) retiredTerminal(id string) (terminalRetirement, bool) {
+	index := slices.IndexFunc(state.retired, func(receipt terminalRetirement) bool {
+		return receipt.view.Reference.ID == id
+	})
+	if index < 0 {
+		return terminalRetirement{}, false
+	}
+	return state.retired[index], true
+}
+
+func (state *terminalBroker) retireExpiredTerminals(now time.Time) {
+	for id, record := range state.records {
+		if !record.released || now.Before(record.open.Deadline) {
+			continue
+		}
+
+		// Only proven closed records reach release. Keep bounded, owner-bound
+		// retry receipts with no terminal buffer or input.
+		view, _ := record.view(nil)
+		if len(state.retired) == maxTerminalRetirementReceipts {
+			state.retired = slices.Delete(state.retired, 0, 1)
+		}
+		state.retired = append(state.retired, terminalRetirement{view: view, owner: record.admission})
+		delete(state.records, id)
+	}
 }
 
 type terminalRecord struct {
@@ -134,15 +188,14 @@ func (record *terminalRecord) view(cursor *uint64) (contract.TerminalView, error
 func (broker *Broker) terminalOperator(path string, raw []byte, admission operatorAdmission) (any, error) {
 	state := broker.terminalState()
 	now := time.Now()
-	for id, record := range state.records {
-		if record.released && now.After(record.open.Deadline) {
-			delete(state.records, id)
-		}
-	}
+	state.retireExpiredTerminals(now)
 	if path == "/v1/terminal-open" {
 		var request contract.TerminalOpen
-		if decodeFeature(raw, &request) != nil || request.Validate() != nil || request.Epoch != state.epoch {
-			return nil, errors.New("invalid terminal open intent or broker epoch")
+		if decodeFeature(raw, &request) != nil || request.Validate() != nil {
+			return nil, errors.New("invalid terminal open intent")
+		}
+		if request.Epoch != state.epoch {
+			return nil, ErrTerminalEpochChanged
 		}
 		if !broker.scopedTerminalAllowed(admission, request) {
 			return nil, errAccessDenied
@@ -152,6 +205,9 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 				return nil, errors.New("terminal belongs to another OS session")
 			}
 			return previous.view(nil)
+		}
+		if _, retired := state.retiredTerminal(request.ID); retired {
+			return nil, errors.New("the original terminal open has been retired")
 		}
 		catalog, exists := state.catalogs[request.Target.Node]
 		if !now.Before(request.Deadline) || request.Deadline.Sub(now) > contract.FeatureLifetime || !exists ||
@@ -179,6 +235,7 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 	var input contract.TerminalInput
 	var resize contract.TerminalResize
 	var read contract.TerminalRead
+	var releaseOpen contract.TerminalOpen
 	var err error
 	switch path {
 	case "/v1/terminal-input":
@@ -196,23 +253,51 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 	case "/v1/terminal-read", "/v1/terminal-pulse":
 		err = decodeFeature(raw, &read)
 		reference = read.Reference
-	case "/v1/terminal-close", "/v1/terminal-release":
+	case "/v1/terminal-close":
 		err = decodeFeature(raw, &reference)
+	case "/v1/terminal-release":
+		err = decodeFeature(raw, &reference)
+		if err != nil {
+			err = decodeFeature(raw, &releaseOpen)
+			if err == nil {
+				err = releaseOpen.Validate()
+				reference = releaseOpen.Reference()
+			}
+		}
 	default:
 		return nil, errors.New("unknown terminal operator action")
 	}
-	if err != nil || reference.Validate() != nil || reference.Epoch != state.epoch {
+	if err != nil || reference.Validate() != nil {
+		return nil, errors.New("invalid terminal reference")
+	}
+	if reference.Epoch != state.epoch {
+		if terminalEpochRejection(path) == ErrTerminalReferenceObsolete {
+			return nil, ErrTerminalReferenceObsolete
+		}
 		return nil, errors.New("invalid terminal reference")
 	}
 	record := state.records[reference.ID]
+	if record == nil && (path == "/v1/terminal-close" || path == "/v1/terminal-release") {
+		if receipt, retired := state.retiredTerminal(reference.ID); retired {
+			if receipt.view.Reference != reference || !sameOperatorSession(receipt.owner, admission) {
+				return nil, errAccessDenied
+			}
+			return receipt.view, nil
+		}
+		if path == "/v1/terminal-release" && releaseOpen.ID != "" {
+			if !broker.scopedTerminalAllowed(admission, releaseOpen) {
+				return nil, errAccessDenied
+			}
+			// A full intent binds the deadline to the reference. A reference
+			// alone cannot rule out an open whose request is still in flight.
+			if now.Before(releaseOpen.Deadline) {
+				return nil, errors.New("the original terminal open is still admissible")
+			}
+			return contract.TerminalView{Reference: reference, State: "closed"}, nil
+		}
+	}
 	if record == nil || record.open.Reference() != reference || !terminalOwner(record, admission) {
 		return nil, errors.New("terminal does not belong to this target and OS session")
-	}
-	if !broker.scopedTerminalAllowed(admission, record.open) {
-		return nil, errAccessDenied
-	}
-	if path == "/v1/terminal-read" {
-		return record.view(&read.Cursor)
 	}
 	if path == "/v1/terminal-release" {
 		if record.state != "closed" {
@@ -232,6 +317,14 @@ func (broker *Broker) terminalOperator(path string, raw []byte, admission operat
 			}
 		}
 		return record.view(nil)
+	}
+	// Cleanup by the original authenticated session remains available after
+	// its action grant is revoked. Reading and control still require the grant.
+	if !broker.scopedTerminalAllowed(admission, record.open) {
+		return nil, errAccessDenied
+	}
+	if path == "/v1/terminal-read" {
+		return record.view(&read.Cursor)
 	}
 	if record.close || record.released || record.state == "closed" || record.state == "unknown" {
 		if path == "/v1/terminal-pulse" {
@@ -369,7 +462,10 @@ func (broker *Broker) terminalWorker(node string, raw []byte) (any, error) {
 				return nil, err
 			}
 		}
-		if record.state != "closed" && record.state != "unknown" || report.State == "unknown" {
+		recovered := record.state == "unknown" && report.State == "closed"
+		if record.state != "closed" && record.state != "unknown" || report.State == "unknown" || recovered {
+			// An exact report from the original worker can confirm physical
+			// cleanup later. It cannot reopen the terminal or renew a lease.
 			record.state, record.reason = report.State, report.Reason
 		}
 		if record.state == "closed" || record.state == "unknown" {

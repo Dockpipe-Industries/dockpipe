@@ -8,11 +8,14 @@ Item {
 
     required property var theme
     required property bool active
+    required property bool signedIn
     required property var machineContext
 
     property var machines: []
     property var machine: null
     property var inventory: null
+    property var inventoryTarget: null
+    property var snapshotTarget: null
     property var selected: null
     property var confirmedAction: null
     property string category: "container"
@@ -20,22 +23,42 @@ Item {
     property string selectedShell: "/bin/sh"
     property string stateFilter: ""
     property string message
+    property string catalogNotice
     property string detailText
     property string detailError
-    property string controlError
+    property var controlFailure: null
+    property var submittedControlTarget: null
     property bool needsRefresh: false
     property bool needsDetail: false
+    property bool snapshotPending: false
+    property bool controlsAwaitingSnapshot: false
+    property bool controlCompleted: false
+    property bool snapshotAfterControl: false
     property bool leaveAfterShell: false
+    property string terminalCleanupWarning
 
     readonly property bool showingDetail: selected !== null
     readonly property bool locked: mutation.busy || shellPane.locked
     readonly property bool controlBusy: mutation.busy
     readonly property bool canRefresh: active && !locked && !catalog.busy && !snapshot.busy
     readonly property bool featureReady: machine !== null && Boolean(machine.target.generation)
+    onFeatureReadyChanged: {
+        if (!featureReady) {
+            details.reset()
+            detailText = ""
+            detailTab = "inspect"
+        }
+    }
     readonly property bool selectedContainer: showingDetail && selected.kind === "container"
+    readonly property bool selectedContainerObserved: selectedContainer && inventory !== null && machine !== null
+        && sameTarget(inventoryTarget, machine.target)
+        && (inventory.containers || []).some(entry => entry.ID === selected.id)
+    readonly property string controlError: machine && controlFailure && sameTarget(machine.target, controlFailure.target)
+        ? controlFailure.message : ""
     readonly property bool canControl: featureReady && selectedContainer && Boolean(machine.docker_control)
         && (!machine.scoped_container_controls || machine.scoped_container_controls.includes(selected.id))
         && /^[a-f0-9]{64}$/.test(selected.id)
+    readonly property bool canUseControls: canControl && selectedContainerObserved && !locked && !controlsAwaitingSnapshot
     readonly property bool canExec: selectedContainer && selected.state === "running" && featureReady
         && Boolean(machine.epoch) && (/^[a-f0-9]{64}$/.test(selected.id))
         && ((machine.scoped_terminal_containers || []).length > 0
@@ -50,6 +73,11 @@ Item {
         return matchesQuery && matchesState
     })
     readonly property var related: relatedResources()
+
+    function sameTarget(first, second) {
+        return first && second && first.node === second.node && first.fingerprint === second.fingerprint
+            && first.generation === second.generation
+    }
 
     function objectsFor(kind, data) {
         if (!data)
@@ -95,23 +123,28 @@ Item {
     }
 
     function resetInventory() {
-        if (locked)
-            return
-
+        snapshotPending = false
         snapshot.reset()
         catalog.reset()
-        closeDetail()
+        clearDetail()
         machines = []
         machine = null
         inventory = null
+        inventoryTarget = null
+        snapshotTarget = null
         message = ""
-        controlError = ""
-        needsRefresh = active
+        catalogNotice = ""
+        controlFailure = null
+        submittedControlTarget = null
+        controlsAwaitingSnapshot = false
+        controlCompleted = false
+        snapshotAfterControl = false
+        needsRefresh = signedIn && active
         requestCatalog()
     }
 
     function requestCatalog() {
-        if (!needsRefresh || !active || catalog.busy || locked)
+        if (!needsRefresh || !active || !signedIn || catalog.busy || locked)
             return
 
         needsRefresh = false
@@ -127,10 +160,19 @@ Item {
     }
 
     function loadSnapshot() {
-        if (!machine || snapshot.busy)
+        if (!active || !machine)
             return
 
-        snapshot.request({ view: "containers", target: machine.target })
+        if (snapshot.busy) {
+            snapshotPending = true
+            snapshot.reset()
+            return
+        }
+
+        snapshotPending = false
+        snapshotAfterControl = controlsAwaitingSnapshot && controlCompleted
+        snapshotTarget = machine.target
+        snapshot.request({ view: "containers", target: snapshotTarget })
     }
 
     function openDetail(resource) {
@@ -163,9 +205,11 @@ Item {
     }
 
     function closeDetail() {
-        if (locked)
-            return
+        if (!locked)
+            clearDetail()
+    }
 
+    function clearDetail() {
         selected = null
         detailTab = "inspect"
         detailText = ""
@@ -177,6 +221,7 @@ Item {
     function back() {
         if (shellPane.locked) {
             leaveAfterShell = true
+            terminalCleanupWarning = ""
             shellPane.closeTerminal()
         } else {
             closeDetail()
@@ -188,21 +233,33 @@ Item {
             leaveAfterShell = false
             closeDetail()
         }
+        if (!locked)
+            requestCatalog()
     }
 
     function confirmAction(action) {
-        if (!canControl || locked)
+        if (!controlActionAvailable(action))
             return
 
         confirmedAction = { action: action, target: machine.target, kind: selected.kind,
-                            path: selected.id, name: selected.name }
-        controlError = ""
+                            path: selected.id, name: selected.name, state: selected.state }
+        if (controlFailure && sameTarget(controlFailure.target, machine.target))
+            controlFailure = null
         confirmControl.open()
+    }
+
+    function controlActionAvailable(action) {
+        if (!canUseControls)
+            return false
+
+        if (action === "start")
+            return selected.state !== "running"
+        return (action === "stop" || action === "restart") && selected.state === "running"
     }
 
     onActiveChanged: {
         if (active) {
-            if (!locked)
+            if (!locked || !machine)
                 resetInventory()
         } else {
             confirmControl.close()
@@ -210,8 +267,18 @@ Item {
             details.reset()
         }
     }
+    onSignedInChanged: {
+        if (!signedIn) {
+            mutation.reset()
+            leaveAfterShell = false
+            terminalCleanupWarning = ""
+            confirmedAction = null
+            confirmControl.close()
+            resetInventory()
+        }
+    }
     onMachineContextChanged: {
-        if (active)
+        if (active && !locked)
             resetInventory()
     }
 
@@ -231,13 +298,14 @@ Item {
             page.machine = preferred ? page.machines.find(entry => page.theme.matchesMachine(entry.target, preferred)) || null
                 : page.machines.length === 1 ? page.machines[0] : null
             page.message = result.message || ""
+            page.catalogNotice = result.notice || ""
             if (page.machine) {
                 page.loadSnapshot()
                 if (page.selected && page.featureReady)
                     page.showDetail(page.detailTab)
             } else {
                 page.inventory = null
-                page.closeDetail()
+                page.clearDetail()
                 if (!page.message && page.machineContext)
                     page.message = qsTr("This machine does not grant container access.")
             }
@@ -246,18 +314,33 @@ Item {
 
     ResourceViewClient {
         id: snapshot
+        onChanged: {
+            if (!busy && page.snapshotPending)
+                Qt.callLater(page.loadSnapshot)
+        }
         onCompleted: {
-            if (!page.active || !page.machine)
+            if (!page.active || !page.machine || !page.sameTarget(page.machine.target, page.snapshotTarget))
                 return
 
             page.inventory = result.docker || null
+            page.inventoryTarget = page.inventory ? page.snapshotTarget : null
+            const followsControl = page.snapshotAfterControl
+            page.snapshotAfterControl = false
             page.message = result.message || result.text || ""
-            if (page.selected && page.inventory) {
-                const current = page.objectsFor(page.selected.kind, page.inventory).find(entry => entry.id === page.selected.id)
-                if (current)
-                    page.selected = current
-                else
-                    page.closeDetail()
+            if (!page.inventory)
+                return
+
+            const current = page.selected
+                ? page.objectsFor(page.selected.kind, page.inventory).find(entry => entry.id === page.selected.id)
+                : null
+            if (current)
+                page.selected = current
+            else if (page.selected && !page.inventory.truncated)
+                page.clearDetail()
+
+            if (followsControl && (current || !page.inventory.truncated)) {
+                page.controlsAwaitingSnapshot = false
+                page.controlCompleted = false
             }
         }
     }
@@ -277,10 +360,17 @@ Item {
     ResourceViewClient {
         id: mutation
         onCompleted: {
-            page.controlError = result.message || ""
+            if (!page.signedIn)
+                return
+
+            const target = page.submittedControlTarget
+            page.submittedControlTarget = null
+            if (target && result.message)
+                page.controlFailure = { target: target, message: result.message }
+            page.controlCompleted = true
             if (page.active) {
                 page.loadSnapshot()
-                if (!page.controlError)
+                if (!result.message)
                     page.showDetail("inspect")
             }
         }
@@ -297,9 +387,17 @@ Item {
         onAccepted: {
             const intent = page.confirmedAction
             page.confirmedAction = null
-            if (!page.locked && intent && page.selected && intent.path === page.selected.id) {
+            if (intent && page.controlActionAvailable(intent.action)
+                    && intent.path === page.selected.id && intent.state === page.selected.state
+                    && page.sameTarget(intent.target, page.machine.target)) {
+                page.controlsAwaitingSnapshot = true
+                page.controlCompleted = false
+                page.submittedControlTarget = intent.target
                 mutation.request({ view: "container-control", action: intent.action, kind: intent.kind,
                                    path: intent.path, target: intent.target })
+            } else if (intent) {
+                page.controlFailure = { target: intent.target,
+                    message: qsTr("The container changed. Review its current state before trying again.") }
             }
         }
         onRejected: page.confirmedAction = null
@@ -338,6 +436,7 @@ Item {
             onActivated: index => {
                 page.closeDetail()
                 page.inventory = null
+                page.message = ""
                 page.machine = page.machines[index]
                 page.loadSnapshot()
             }
@@ -347,8 +446,17 @@ Item {
             Layout.fillWidth: true
             visible: text.length > 0
             text: mutation.busy ? qsTr("Waiting for the Docker operation…")
-                : page.controlError || page.message
+                : page.controlError || page.message || page.catalogNotice
                     || (!page.inventory && (catalog.busy || snapshot.busy) ? qsTr("Loading Docker inventory…") : "")
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: page.theme.mutedColor
+        }
+
+        Label {
+            Layout.fillWidth: true
+            visible: !page.showingDetail && text.length > 0
+            text: page.terminalCleanupWarning
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             color: page.theme.mutedColor
@@ -357,7 +465,7 @@ Item {
         RowLayout {
             Layout.fillWidth: true
             spacing: 0
-            visible: !page.showingDetail && !page.theme.useBottomTools
+            visible: !page.showingDetail && !shellPane.locked && !page.theme.useBottomTools
 
             Repeater {
                 model: [{key: "container", title: qsTr("Containers")}, {key: "network", title: qsTr("Networks")},
@@ -376,7 +484,7 @@ Item {
 
         RowLayout {
             Layout.fillWidth: true
-            visible: !page.showingDetail && page.inventory !== null
+            visible: !page.showingDetail && !shellPane.locked && page.inventory !== null
 
             TextField {
                 id: inventorySearch
@@ -404,7 +512,7 @@ Item {
 
         Label {
             Layout.fillWidth: true
-            visible: !page.showingDetail && page.inventory !== null && page.resources.length === 0
+            visible: !page.showingDetail && !shellPane.locked && page.inventory !== null && page.resources.length === 0
             text: inventorySearch.text.trim() || (page.category === "container" && page.stateFilter)
                 ? qsTr("No resources match your filters.") : qsTr("No resources in this view.")
             color: page.theme.mutedColor
@@ -415,7 +523,7 @@ Item {
             objectName: "dockerInventory"
             Layout.fillWidth: true
             Layout.fillHeight: true
-            visible: !page.showingDetail
+            visible: !page.showingDetail && !shellPane.locked
             clip: true
             model: page.resources
             ScrollBar.vertical: ScrollBar {}
@@ -519,7 +627,7 @@ Item {
 
             ContainerButton {
                 visible: page.canControl
-                enabled: !page.locked
+                enabled: page.canUseControls
                 text: qsTr("Actions")
                 onClicked: controlMenu.open()
 
@@ -529,17 +637,17 @@ Item {
 
                     MenuItem {
                         text: qsTr("Start")
-                        enabled: page.selectedContainer && page.selected.state !== "running"
+                        enabled: page.controlActionAvailable("start")
                         onTriggered: page.confirmAction("start")
                     }
                     MenuItem {
                         text: qsTr("Stop")
-                        enabled: page.selectedContainer && page.selected.state === "running"
+                        enabled: page.controlActionAvailable("stop")
                         onTriggered: page.confirmAction("stop")
                     }
                     MenuItem {
                         text: qsTr("Restart")
-                        enabled: page.selectedContainer && page.selected.state === "running"
+                        enabled: page.controlActionAvailable("restart")
                         onTriggered: page.confirmAction("restart")
                     }
                 }
@@ -616,7 +724,7 @@ Item {
 
         MobileTerminalPane {
             id: shellPane
-            visible: page.showingDetail && page.detailTab === "terminal"
+            visible: shellPane.locked || (page.showingDetail && page.detailTab === "terminal")
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.bottomMargin: keyboardOverlap
@@ -627,7 +735,9 @@ Item {
             containerId: page.canExec ? page.selected.id : ""
             shell: page.selectedShell
             epoch: page.canExec ? page.machine.epoch : ""
-            pageActive: page.active && visible
+            pageActive: page.active && page.detailTab === "terminal" && page.canExec
+            signedIn: page.signedIn
+            onDetachedWithUnconfirmedCleanup: notice => page.terminalCleanupWarning = notice
         }
     }
 

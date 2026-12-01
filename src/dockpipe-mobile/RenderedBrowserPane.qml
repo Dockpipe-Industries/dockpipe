@@ -7,11 +7,31 @@ Item {
 
     required property var theme
     required property var frame
-    required property bool resizing
+    required property bool interactionBlocked
+    required property bool focusChangePending
+    required property int frameRevision
+    required property int geometryRevision
+    required property var sendCommands
     property string editorMode
     readonly property bool editing: editorMode.length > 0
+    readonly property string draftText: pageText.text
+    property bool draftPending: false
+    property bool hideAfterDraft: false
 
-    signal input(var command)
+    function finishDraft(accepted) {
+        if (!draftPending)
+            return
+
+        draftPending = false
+        const shouldHide = hideAfterDraft
+        hideAfterDraft = false
+        if (!accepted)
+            return
+
+        pageText.clear()
+        if (shouldHide)
+            hideEditor()
+    }
 
     function showEditor(mode) {
         editorMode = mode || "text"
@@ -19,10 +39,16 @@ Item {
         Qt.inputMethod.show()
     }
 
+    function restoreDraft(text) {
+        pageText.text = text
+        pageText.cursorPosition = pageText.length
+    }
+
     function hideEditor() {
         if (!editing)
             return
 
+        finishDraft(false)
         editorMode = ""
         pageText.clear()
         pageText.focus = false
@@ -41,13 +67,18 @@ Item {
 
         MouseArea {
             anchors.fill: parent
-            enabled: pane.frame !== null && !pane.resizing && screenshot.status === Image.Ready
+            enabled: pane.frame !== null && !pane.interactionBlocked
+                && (pressed || screenshot.status === Image.Ready)
             preventStealing: true
 
             property real startX
             property real startY
             property real lastY
             property double lastScrollTime
+            property int pressedFrame
+            property int pressedGeometry
+            property var pressedPoint: null
+            property real pressedScale
             property bool dragging
 
             function position(x, y) {
@@ -64,27 +95,33 @@ Item {
             }
 
             function scroll(y) {
-                const point = position(startX, startY)
+                const point = pressedPoint
                 if (!point || y === lastY)
                     return
 
-                const delta = (lastY - y) * pane.frame.height / screenshot.paintedHeight
-                lastY = y
-                lastScrollTime = Date.now()
-                pane.input({ kind: "scroll", x: point.x, y: point.y,
-                             delta_y: Math.max(-800, Math.min(800, delta)) })
+                const delta = (lastY - y) * pressedScale
+                if (pane.sendCommands([{ kind: "scroll", x: point.x, y: point.y,
+                                        delta_y: Math.max(-800, Math.min(800, delta)) }])) {
+                    lastY = y
+                    lastScrollTime = Date.now()
+                }
             }
 
             onPressed: mouse => {
+                pressedFrame = pane.frameRevision
+                pressedGeometry = pane.geometryRevision
                 startX = mouse.x
                 startY = mouse.y
+                pressedPoint = position(startX, startY)
+                pressedScale = pressedPoint ? pane.frame.height / screenshot.paintedHeight : 0
                 lastY = mouse.y
                 lastScrollTime = 0
                 dragging = false
             }
 
             onPositionChanged: mouse => {
-                if (!pressed || Math.abs(startY - mouse.y) < 10 && !dragging)
+                if (!pressed || pressedGeometry !== pane.geometryRevision
+                        || (!dragging && (pressedFrame !== pane.frameRevision || Math.abs(startY - mouse.y) < 10)))
                     return
 
                 dragging = true
@@ -93,19 +130,19 @@ Item {
             }
 
             onReleased: mouse => {
+                if (pressedGeometry !== pane.geometryRevision)
+                    return
+
                 if (dragging) {
                     scroll(mouse.y)
                     return
                 }
 
-                if (Math.abs(startX - mouse.x) < 10) {
-                    const point = position(startX, startY)
-                    if (point) {
-                        if (pane.editing)
-                            pageText.flushText()
-
-                        pane.input({ kind: "tap", x: point.x, y: point.y })
-                    }
+                const point = pressedPoint
+                pressedPoint = null
+                if (point && pressedFrame === pane.frameRevision && Math.abs(startX - mouse.x) < 10) {
+                    const tap = { kind: "tap", x: point.x, y: point.y }
+                    pageText.sendWithDraft(tap, false)
                 }
             }
 
@@ -113,8 +150,8 @@ Item {
                 const point = position(wheel.x, wheel.y)
                 if (point) {
                     const delta = wheel.pixelDelta.y || wheel.angleDelta.y
-                    pane.input({ kind: "scroll", x: point.x, y: point.y,
-                                 delta_y: Math.max(-800, Math.min(800, -delta)) })
+                    pane.sendCommands([{ kind: "scroll", x: point.x, y: point.y,
+                                 delta_y: Math.max(-800, Math.min(800, -delta)) }])
                 }
             }
         }
@@ -147,30 +184,40 @@ Item {
                 placeholderTextColor: pane.theme.mutedColor
                 color: pane.theme.textColor
                 maximumLength: 512
+                readOnly: pane.draftPending || pane.focusChangePending
                 echoMode: pane.editorMode === "password" ? TextInput.Password : TextInput.Normal
                 inputMethodHints: pane.editorMode === "password"
                                   ? Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase : Qt.ImhNone
 
-                function flushText() {
+                function sendWithDraft(command, hideOnSuccess) {
+                    if (inputMethodComposing || pane.draftPending || pane.focusChangePending)
+                        return
+
+                    const batch = []
                     if (text.length > 0) {
-                        pane.input({ kind: "text", text: text })
-                        clear()
+                        pane.draftPending = true
+                        pane.hideAfterDraft = hideOnSuccess
+                        batch.push({ kind: "text", text: text })
                     }
+                    if (command)
+                        batch.push(command)
+                    if (batch.length > 0 && !pane.sendCommands(batch)) {
+                        pane.finishDraft(false)
+                        return
+                    }
+
+                    if (!pane.draftPending && hideOnSuccess)
+                        pane.hideEditor()
                 }
 
                 function submit() {
-                    if (inputMethodComposing)
-                        return
-
-                    flushText()
-                    pane.input({ kind: "key", key: "Enter" })
-                    pane.hideEditor()
+                    sendWithDraft({ kind: "key", key: "Enter" }, true)
                 }
 
                 onAccepted: submit()
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Backspace && length === 0 && !inputMethodComposing) {
-                        pane.input({ kind: "key", key: "Backspace" })
+                    if (event.key === Qt.Key_Backspace && length === 0 && !inputMethodComposing && !readOnly) {
+                        pane.sendCommands([{ kind: "key", key: "Backspace" }])
                         event.accepted = true
                     }
                 }
@@ -194,11 +241,7 @@ Item {
                 font.pixelSize: 22
                 palette.buttonText: pane.theme.textColor
                 Accessible.name: qsTr("Hide keyboard")
-                onClicked: {
-                    if (!pageText.inputMethodComposing)
-                        pageText.flushText()
-                    pane.hideEditor()
-                }
+                onClicked: pageText.sendWithDraft(null, true)
             }
         }
     }

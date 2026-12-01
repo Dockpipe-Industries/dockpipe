@@ -13,44 +13,88 @@ LAUNCHER = Path(__file__).resolve().parents[1] / "assets/scripts/test-launcher.p
 
 @unittest.skipUnless(sys.platform in ("linux", "darwin"), "requires Unix sockets")
 class TestLauncher(unittest.TestCase):
-    def test_replaces_owned_candidate_and_keeps_other_slot(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            child = root / "candidate"
-            child.write_text(f"""#!{sys.executable}
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.child = self.root / "candidate"
+        self.child.write_text(f"""#!{sys.executable}
 import os
 from pathlib import Path
 import signal
 import sys
 
 assert sys.argv[1] == "--allow-second-instance"
-Path(sys.argv[2]).write_text(os.environ["DOCKPIPE_TEST_WINDOW_LABEL"])
+assert os.environ["DOCKPIPE_TEST_SUPERVISED_RESTART"] == "1"
+os.fstat(int(os.environ["DOCKPIPE_TEST_SLOT_FD"]))
+observation = Path(sys.argv[2])
+label = os.environ["DOCKPIPE_TEST_WINDOW_LABEL"]
+if label == "original" and not observation.with_suffix(".restart").exists():
+    observation.with_suffix(".restart").touch()
+    sys.exit(75)
+temporary = observation.with_suffix(".tmp")
+temporary.write_text(f"{{label}} {{os.getpid()}}")
+temporary.replace(observation)
 signal.pause()
 """)
-            child.chmod(0o700)
+        self.child.chmod(0o700)
 
-            def start(slot, label):
-                observation = root / label
-                parent = subprocess.Popen([
-                    sys.executable, str(LAUNCHER), "--slot", str(root / slot),
-                    "--label", label, str(child), str(observation),
-                ])
-                self.addCleanup(self.stop, parent)
-                deadline = time.monotonic() + 20
-                while not observation.exists() and parent.poll() is None and time.monotonic() < deadline:
-                    time.sleep(0.05)
-                self.assertEqual(observation.read_text(), label)
-                return parent
+    def launch(self, slot, label, *, capture_error=False):
+        parent = subprocess.Popen([
+            sys.executable, str(LAUNCHER), "--slot", str(self.root / slot),
+            "--label", label, str(self.child), str(self.root / label),
+        ], stderr=subprocess.PIPE if capture_error else None, text=True)
+        if parent.stderr is not None:
+            self.addCleanup(parent.stderr.close)
+        self.addCleanup(self.stop, parent)
+        return parent
 
-            original = start("primary", "original")
-            unrelated = start("other", "unrelated")
-            replacement = start("primary", "replacement")
+    def start(self, slot, label):
+        observation = self.root / label
+        parent = self.launch(slot, label)
+        deadline = time.monotonic() + 20
+        while not observation.exists() and parent.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertTrue(observation.exists(), f"candidate did not publish readiness (supervisor status {parent.poll()})")
+        ready_label, ready_pid = observation.read_text().split()
+        candidate_pid = int(ready_pid)
+        self.addCleanup(self.stop_candidate, candidate_pid)
+        self.assertEqual(ready_label, label)
+        os.kill(candidate_pid, 0)
+        return parent, candidate_pid
 
-            self.assertEqual(original.wait(timeout=20), 0)
-            self.assertIsNone(unrelated.poll())
-            self.assertIsNone(replacement.poll())
-            self.stop(replacement)
-            self.stop(unrelated)
+    def test_replaces_owned_candidate_and_keeps_other_slot(self):
+        original, original_pid = self.start("primary", "original")
+        self.assertTrue((self.root / "original.restart").exists())
+        unrelated, unrelated_pid = self.start("other", "unrelated")
+        replacement, replacement_pid = self.start("primary", "replacement")
+
+        self.assertEqual(original.wait(timeout=20), 0)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(original_pid, 0)
+        self.assertIsNone(unrelated.poll())
+        os.kill(unrelated_pid, 0)
+        self.assertIsNone(replacement.poll())
+        os.kill(replacement_pid, 0)
+
+    def test_refuses_to_replace_candidate_after_supervisor_is_killed(self):
+        original, original_pid = self.start("primary", "original")
+        original.kill()
+        original.wait(timeout=20)
+
+        replacement = self.launch("primary", "replacement", capture_error=True)
+        _, error = replacement.communicate(timeout=20)
+        self.assertEqual(replacement.returncode, 1)
+        self.assertIn("the previous candidate still owns the test slot", error)
+        self.assertFalse((self.root / "replacement").exists())
+        os.kill(original_pid, 0)
+
+    @staticmethod
+    def stop_candidate(pid):
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
 
     @staticmethod
     def stop(process):

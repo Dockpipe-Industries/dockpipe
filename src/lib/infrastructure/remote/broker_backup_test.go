@@ -2,9 +2,12 @@ package remote
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -230,6 +233,35 @@ func TestBrokerBackupAtomicPublicationRejectsAnExistingEmptyDirectory(t *testing
 	assertBrokerBackupPermissions(t, filepath.Join(dir, "destination"), 0o700)
 }
 
+func TestBrokerBackupReportsPublishedDestinationWhenFinalSyncFails(t *testing.T) {
+	root := t.TempDir()
+	name := "restored"
+	destination := filepath.Join(root, name)
+	if err := os.Mkdir(destination, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	parent, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	err = syncBrokerBackupPublication(parent, name)
+	if err == nil || !strings.Contains(err.Error(), strconv.Quote(destination)) || !strings.Contains(err.Error(), "inspect the destination before retrying") {
+		t.Fatalf("final sync failure did not identify the published destination: %v", err)
+	}
+
+	info, err := os.Stat(destination)
+	if err != nil {
+		t.Fatalf("final sync failure removed the published destination: %v", err)
+	}
+	if !info.IsDir() {
+		t.Fatalf("published destination is no longer a directory: %s", destination)
+	}
+}
+
 func TestBrokerBackupRejectsLinkedStateAndUnresolvedSigningIdentity(t *testing.T) {
 	root, archive, passphrase := newBrokerBackupFixture(t)
 	operator, err := os.ReadFile(filepath.Join(root, "operator.json"))
@@ -315,5 +347,82 @@ func assertBrokerBackupPermissions(t *testing.T, path string, permissions os.Fil
 	}
 	if info.Mode().Perm() != permissions {
 		t.Fatalf("unexpected mode for %s: %v", path, info.Mode().Perm())
+	}
+}
+
+func TestBrokerBackupRequiresDurableStateMaps(t *testing.T) {
+	root, _, passphrase := newBrokerBackupFixture(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := RestoreBrokerBackup(ctx, filepath.Join(root, "missing"), filepath.Join(root, "new"), passphrase); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled restore accessed source: %v", err)
+	}
+
+	token := strings.Repeat("a", 64)
+	operator, err := os.ReadFile(filepath.Join(root, "operator.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := map[string]any{"schema": contract.Version, "admin_hash": Hash(token), "jobs": map[string]any{}, "nodes": map[string]any{}}
+	verify := func() error {
+		data, err := json.Marshal(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return validateBrokerBackupMembers([]brokerBackupMember{{name: "broker.json", data: data}, {name: "operator.json", data: operator}})
+	}
+	if err := verify(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"jobs", "nodes"} {
+		delete(state, name)
+		if err := verify(); err == nil {
+			t.Fatalf("missing %s accepted", name)
+		}
+		state[name] = nil
+		if err := verify(); err == nil {
+			t.Fatalf("null %s accepted", name)
+		}
+		state[name] = map[string]any{}
+	}
+}
+
+func TestBrokerBackupStagesCaseDistinctJobNames(t *testing.T) {
+	if !BrokerBackupSupported() {
+		t.Skip("local broker backup only runs on Linux and macOS")
+	}
+	directory := t.TempDir()
+	if err := os.WriteFile(filepath.Join(directory, "case-probe"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	_, probeErr := os.Stat(filepath.Join(directory, "CASE-PROBE"))
+	if probeErr != nil && !errors.Is(probeErr, os.ErrNotExist) {
+		t.Fatal(probeErr)
+	}
+	root, err := os.OpenRoot(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+
+	members := []brokerBackupMember{
+		{name: "terminal-jobs/RunA.json", data: []byte("1")},
+		{name: "terminal-jobs/runa.json", data: []byte("2")},
+	}
+	err = stageBrokerBackup(t.Context(), root, members)
+	if probeErr == nil {
+		if !errors.Is(err, os.ErrExist) || !strings.Contains(err.Error(), "case-sensitive destination") {
+			t.Fatalf("unexpected collision result: %v", err)
+		}
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, member := range members {
+		actual, err := root.ReadFile(member.name)
+		if err != nil || !bytes.Equal(actual, member.data) {
+			t.Fatalf("restore changed %s: %v", member.name, err)
+		}
 	}
 }

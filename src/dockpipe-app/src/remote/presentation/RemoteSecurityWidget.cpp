@@ -76,6 +76,9 @@ RemoteSecurityWidget::RemoteSecurityWidget(QWidget *parent)
     m_lockLauncherWhenIdle = new QCheckBox(tr("Lock Dockpipe after 15 minutes of inactivity"));
     m_lockLauncherWhenIdle->setObjectName(QStringLiteral("lockLauncherWhenIdle"));
     m_lockLauncherWhenIdle->setAccessibleName(m_lockLauncherWhenIdle->text());
+    const auto idleLockHelp = tr("Lock and unlock Dockpipe once to verify operating-system authentication for this session.");
+    m_lockLauncherWhenIdle->setToolTip(idleLockHelp);
+    m_lockLauncherWhenIdle->setAccessibleDescription(idleLockHelp);
     m_lockLauncherWhenIdle->setChecked(QSettings().value("security/lockLauncherWhenIdle", true).toBool());
     connect(m_lockLauncherWhenIdle, &QCheckBox::toggled, this, [](bool enabled) {
         QSettings().setValue("security/lockLauncherWhenIdle", enabled);
@@ -172,7 +175,7 @@ RemoteSecurityWidget::RemoteSecurityWidget(QWidget *parent)
     connect(m_unlock, &QPushButton::clicked, this, [this]() {
         clearOperationError();
         QStringList arguments{QStringLiteral("unlock")};
-        if (m_scoped)
+        if (m_scoped || !m_hasStatus)
             arguments << QStringLiteral("--interaction") << QStringLiteral("gui");
         run(arguments, 150000, true, [this](bool succeeded, const QByteArray &output) {
             if (!succeeded) {
@@ -410,8 +413,7 @@ void RemoteSecurityWidget::setUnavailable(const QString &detail)
     m_supported = false;
     m_authorityAvailable = false;
     m_status->setProperty("securityState", QStringLiteral("unavailable"));
-    m_status->setText(tr("Remote access controls are unavailable on this computer. "
-        "If this computer receives work, use the computer that manages connections to change remote access settings."));
+    m_status->setText(tr("Remote access status is unavailable. You can still try to lock or unlock remote access."));
     showDetail(detail);
     m_idleSeconds->setEnabled(false);
     m_absoluteSeconds->setEnabled(false);
@@ -471,12 +473,10 @@ void RemoteSecurityWidget::updateActions()
     m_unlock->setText(m_scoped ? tr("Sign in…") : tr("Unlock remote access…"));
 #endif
     m_lock->setText(m_scoped ? tr("Sign out") : tr("Lock now"));
-    m_unlock->setVisible(hasControls);
-    m_lock->setVisible(hasControls);
     m_policy->setVisible(hasControls && !m_scoped);
     m_capabilities->setVisible(hasControls && !m_scoped);
-    m_unlock->setEnabled(!busy && hasControls && m_supported && (!m_scoped || m_locked));
-    m_lock->setEnabled(!busy && hasControls && (!m_scoped || !m_locked));
+    m_unlock->setEnabled(!busy && (!hasControls || (m_supported && (!m_scoped || m_locked))));
+    m_lock->setEnabled(!busy && (!hasControls || !m_scoped || !m_locked));
     m_savePolicy->setEnabled(!busy && hasControls);
 }
 

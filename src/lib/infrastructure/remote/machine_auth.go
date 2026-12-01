@@ -10,11 +10,23 @@ import (
 	"strconv"
 	"time"
 
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
 const machineNonceHeader = "X-Dockpipe-Machine-Nonce"
 const machineSignatureHeader = "X-Dockpipe-Machine-Signature"
+
+const machineChallengesPerIdentity = 4
+const maxWorkerMachineChallenges = 64 * machineChallengesPerIdentity
+
+// Scoped enrollments and their active sessions each have their own machine
+// identity namespace. Their combined capacity cannot consume worker entries.
+const maxScopedMachineChallenges = 2 * contract.MaxAccessRules * machineChallengesPerIdentity
+
+// ErrMachineAdmissionRejected is returned when the authenticated connection's
+// broker rejects the token before issuing a machine challenge.
+var ErrMachineAdmissionRejected = errors.New("broker rejected machine admission")
 
 type machineChallenge struct {
 	Node      string
@@ -37,12 +49,17 @@ func machineMessage(kind, nonce, path string, status int, body []byte) []byte {
 }
 
 func (b *Broker) serveMachine(w http.ResponseWriter, r *http.Request, node string, enrollment Enrollment, body []byte) {
-	b.serveSignedMachine(w, r, node, enrollment.MachineKey, body, func() (any, error) {
+	b.serveSignedMachine(w, r, node, enrollment.MachineKey, body, false, func() (any, error) {
 		return b.machineOperation(node, enrollment, r.URL.Path, body)
 	})
 }
 
-func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, identity, key string, body []byte, operation func() (any, error)) {
+func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, identity, key string, body []byte, scoped bool, operation func() (any, error)) {
+	challenges, capacity := &b.machineChallenges, maxWorkerMachineChallenges
+	if scoped {
+		challenges, capacity = &b.scopedMachineChallenges, maxScopedMachineChallenges
+	}
+
 	if r.URL.Path == "/v1/machine-challenge" {
 		var request machineChallengeRequest
 		if err := Decode(body, &request); err != nil || !validMachineNonce(request.Nonce) {
@@ -50,15 +67,15 @@ func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, iden
 			return
 		}
 		now := time.Now()
-		for nonce, challenge := range b.machineChallenges {
+		for nonce, challenge := range *challenges {
 			if !now.Before(challenge.ExpiresAt) {
-				delete(b.machineChallenges, nonce)
+				delete(*challenges, nonce)
 			}
 		}
 		nodeNonces := 0
 		oldestNonce := ""
 		var oldestExpiry time.Time
-		for nonce, challenge := range b.machineChallenges {
+		for nonce, challenge := range *challenges {
 			if challenge.Node == identity {
 				nodeNonces++
 				if oldestNonce == "" || challenge.ExpiresAt.Before(oldestExpiry) {
@@ -66,10 +83,10 @@ func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, iden
 				}
 			}
 		}
-		if nodeNonces >= 4 {
-			delete(b.machineChallenges, oldestNonce)
+		if nodeNonces >= machineChallengesPerIdentity {
+			delete(*challenges, oldestNonce)
 		}
-		if len(b.machineChallenges) >= 64*4 {
+		if len(*challenges) >= capacity {
 			http.Error(w, "machine challenge capacity reached", http.StatusTooManyRequests)
 			return
 		}
@@ -78,10 +95,10 @@ func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, iden
 			http.Error(w, "machine challenge unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		if b.machineChallenges == nil {
-			b.machineChallenges = map[string]machineChallenge{}
+		if *challenges == nil {
+			*challenges = map[string]machineChallenge{}
 		}
-		b.machineChallenges[nonce] = machineChallenge{Node: identity, ExpiresAt: now.Add(20 * time.Second)}
+		(*challenges)[nonce] = machineChallenge{Node: identity, ExpiresAt: now.Add(20 * time.Second)}
 		signature, err := b.state.Identity.Sign(machineMessage("challenge", nonce, "", 0, []byte(request.Nonce)))
 		if err != nil {
 			http.Error(w, "machine challenge unavailable", http.StatusServiceUnavailable)
@@ -91,8 +108,8 @@ func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, iden
 		return
 	}
 	nonce := r.Header.Get(machineNonceHeader)
-	challenge, exists := b.machineChallenges[nonce]
-	delete(b.machineChallenges, nonce)
+	challenge, exists := (*challenges)[nonce]
+	delete(*challenges, nonce)
 	if !exists || challenge.Node != identity || !time.Now().Before(challenge.ExpiresAt) ||
 		!remoteidentity.Verify(key, machineMessage("request", nonce, r.URL.Path, 0, body), r.Header.Get(machineSignatureHeader)) {
 		http.Error(w, "machine identity proof required", http.StatusUnauthorized)
@@ -106,6 +123,8 @@ func (b *Broker) serveSignedMachine(w http.ResponseWriter, r *http.Request, iden
 		response = []byte("remote operation rejected\n")
 		if errors.Is(err, errAccessDenied) {
 			response = []byte(errAccessDenied.Error())
+		} else if rejection := terminalEpochRejection(r.URL.Path); rejection != nil && errors.Is(err, rejection) {
+			response = []byte(rejection.Error())
 		} else if errors.Is(err, ErrNamedSignInRequired) {
 			response = []byte(ErrNamedSignInRequired.Error())
 		} else if errors.Is(err, ErrOIDCSignInRequired) {
@@ -150,6 +169,10 @@ func (c *Client) machineNonce(ctxRequest *http.Request) (string, error) {
 		return "", err
 	}
 	defer response.Body.Close()
+	if response.StatusCode == http.StatusUnauthorized {
+		return "", ErrMachineAdmissionRejected
+	}
+
 	var challenge machineChallengeResponse
 	if response.StatusCode != http.StatusOK || json.NewDecoder(http.MaxBytesReader(nil, response.Body, 2048)).Decode(&challenge) != nil || !validMachineNonce(challenge.Nonce) || challenge.RequestNonce != requestNonce ||
 		!remoteidentity.Verify(c.BrokerKey, machineMessage("challenge", challenge.Nonce, "", 0, []byte(requestNonce)), challenge.Signature) {

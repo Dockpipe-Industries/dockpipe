@@ -119,6 +119,7 @@ ActivityWidget::ActivityWidget(SessionManager &sessions, ContextStore &store, QW
     m_localPages->addWidget(m_local);
     localLayout->addWidget(m_localPages, 1);
     auto *localButtons = new QHBoxLayout;
+    m_localActions = localButtons;
     m_openLogs = new QPushButton(tr("Open logs"));
     m_openLogs->setObjectName("openActivityRunLogs");
     m_stopRun = new QPushButton(tr("Stop selected run"));
@@ -257,7 +258,9 @@ void ActivityWidget::resizeEvent(QResizeEvent *event)
 
     m_compact = compact;
     updateMargins();
-    m_runToolbar->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    m_runToolbar->setDirection(direction);
+    m_localActions->setDirection(direction);
     m_remoteActions->setColumnStretch(0, compact ? 1 : 0);
     m_remoteActions->addWidget(m_refreshJobs, 0, 0, 1, compact ? 2 : 1);
     m_remoteActions->addWidget(m_cancelJob, compact ? 1 : 0, compact ? 0 : 2);

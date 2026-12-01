@@ -1,12 +1,14 @@
 package hostedreview
 
 type Review struct {
-	Provider    string        `json:"provider"`
-	PullRequest PullRequest   `json:"pull_request"`
-	Files       []ChangedFile `json:"files"`
-	Comments    []Comment     `json:"comments"`
-	Inline      []Comment     `json:"inline"`
-	More        bool          `json:"more"`
+	Provider    string          `json:"provider"`
+	PullRequest PullRequest     `json:"pull_request"`
+	Files       []ChangedFile   `json:"files"`
+	Comments    []Comment       `json:"comments"`
+	Reviews     []ReviewSummary `json:"reviews"`
+	Inline      []Comment       `json:"inline"`
+	DiffPinned  bool            `json:"diff_pinned"`
+	More        bool            `json:"more"`
 }
 
 type Actor struct {
@@ -62,4 +64,14 @@ type Comment struct {
 	CommitID         string `json:"commit_id,omitempty"`
 	OriginalCommitID string `json:"original_commit_id,omitempty"`
 	InReplyToID      int64  `json:"in_reply_to_id,omitempty"`
+}
+
+type ReviewSummary struct {
+	ID          int64  `json:"id"`
+	HTMLURL     string `json:"html_url"`
+	User        Actor  `json:"user"`
+	State       string `json:"state"`
+	SubmittedAt string `json:"submitted_at"`
+	Body        string `json:"body"`
+	BodyHTML    string `json:"body_html"`
 }

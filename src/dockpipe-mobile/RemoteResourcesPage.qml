@@ -39,16 +39,23 @@ Item {
     property string fileFilter
     property string filePath
     property string savedFileText
+    property string submittedFileText
     property string fileRevision
     property bool fileSaved: false
     property bool fileBOM: false
     property bool fileCRLF: false
     property bool fileMixedEOL: false
+    property bool fileRepresentable: false
+    property int contextGeneration: 0
     property var afterDiscard: null
     property string fileError
+    property bool fileRevisionConflict: false
+    property var reviewedFile: null
+    property string conflictReadError
     property bool fileRequestPending: false
     property string nextAfter
     property string revision
+    property bool requestingNextPage: false
     property bool needsCatalog: false
     property bool discovering: false
     property bool initialized: false
@@ -68,10 +75,11 @@ Item {
     readonly property bool readingDiff: diffPath.length > 0 || diffCommit !== null
     readonly property bool splitEditor: readingFile && width >= 780
     readonly property string fileName: filePath.split("/").pop() || ""
-    readonly property bool canEditFile: readingFile && fileRevision.length > 0 && !fileMixedEOL
+    readonly property bool canEditFile: readingFile && fileRevision.length > 0 && !fileMixedEOL && fileRepresentable
         && selectedRoot !== null && selectedRoot.files_write
-    readonly property bool fileDirty: canEditFile && fileEditor.text !== savedFileText
+    readonly property bool fileDirty: canEditFile && codeDocument.sourceText !== savedFileText
     readonly property bool savingFile: fileSaver.busy
+    readonly property bool canSaveFile: fileDirty && !savingFile && !fileRevisionConflict
     readonly property bool savingGit: gitWriter.busy
     readonly property bool canFilterFiles: section === "files" && canLoad && !readingFile
     readonly property var visibleRows: {
@@ -97,6 +105,10 @@ Item {
         if (!initialized)
             return
 
+        ++contextGeneration
+        afterDiscard = null
+        discardChanges.close()
+        hostedReviewDialog.close()
         systemMetrics.reset()
         resetGitHistory()
         machineIndex = -1
@@ -112,9 +124,10 @@ Item {
         gitBranch = ""
         gitHasHead = false
         gitNotice = ""
-        closeGitDiff()
+        resetGitDiff()
         nextAfter = ""
         revision = ""
+        requestingNextPage = false
         needsCatalog = active
         transport.reset()
         loadPendingCatalog()
@@ -134,11 +147,14 @@ Item {
             return
 
         discovering = false
-        resultSummary = ""
-        rows = []
+        requestingNextPage = section === "files" && Boolean(after)
+        if (!requestingNextPage) {
+            resultSummary = ""
+            rows = []
+            nextAfter = ""
+            revision = ""
+        }
         message = ""
-        nextAfter = ""
-        revision = ""
         transport.request({
             view: section,
             target: selectedMachine.target,
@@ -150,6 +166,7 @@ Item {
     }
 
     function openFile(path) {
+        clearFileConflict()
         filePath = path
         savedFileText = ""
         fileRevision = ""
@@ -175,11 +192,13 @@ Item {
     }
 
     function closeFile() {
+        clearFileConflict()
         fileRequestPending = false
         filePath = ""
         fileSaved = false
         fileRevision = ""
         savedFileText = ""
+        submittedFileText = ""
         fileEditor.text = ""
         fileError = ""
         fileReader.reset()
@@ -191,7 +210,15 @@ Item {
             return
 
         if (fileDirty) {
-            afterDiscard = afterClose || null
+            const generation = contextGeneration
+            afterDiscard = () => {
+                if (!active || !signedIn || contextGeneration !== generation)
+                    return
+
+                closeFile()
+                if (afterClose)
+                    afterClose()
+            }
             discardChanges.open()
             return
         }
@@ -201,18 +228,60 @@ Item {
             afterClose()
     }
 
+    function reviewFileConflict() {
+        if (!fileRevisionConflict || fileConflictReader.busy || !active || !canLoad)
+            return
+
+        reviewedFile = null
+        conflictReadError = ""
+        fileConflictReview.showDraft = false
+        fileConflictReview.open()
+        fileConflictReader.request({
+            view: "file-content",
+            target: selectedMachine.target,
+            root: selectedRoot.id,
+            path: filePath
+        })
+    }
+
+    function clearFileConflict() {
+        fileRevisionConflict = false
+        reviewedFile = null
+        conflictReadError = ""
+        fileConflictReader.reset()
+        fileConflictReview.close()
+    }
+
+    function useReviewedRevision() {
+        if (!fileRevisionConflict || !reviewedFile || !reviewedFile.revision || reviewedFile.mixed_eol)
+            return
+
+        savedFileText = normalizedFileText(reviewedFile)
+        fileBOM = Boolean(reviewedFile.bom)
+        fileCRLF = Boolean(reviewedFile.crlf)
+        fileRevision = reviewedFile.revision
+        fileSaved = !fileDirty
+        fileError = ""
+        clearFileConflict()
+    }
+
+    function normalizedFileText(result) {
+        return (result.text || "").replace(/\r\n?/g, "\n")
+    }
+
     function saveFile() {
-        if (!fileDirty || savingFile)
+        if (!canSaveFile)
             return
 
         fileError = ""
+        submittedFileText = codeDocument.sourceText
         fileSaver.request({
             view: "file-save",
             target: selectedMachine.target,
             root: selectedRoot.id,
             path: filePath,
             revision: fileRevision,
-            text: fileEditor.text,
+            text: submittedFileText,
             bom: fileBOM,
             crlf: fileCRLF
         })
@@ -222,10 +291,19 @@ Item {
         if (!canSwitchWorkspace)
             return
 
-        machineIndex = machinePosition
-        rootIndex = rootPosition
         workspacePicker.close()
-        selectRoot()
+        if (machineIndex === machinePosition && rootIndex === rootPosition)
+            return
+
+        const switchWorkspace = () => {
+            machineIndex = machinePosition
+            rootIndex = rootPosition
+            selectRoot()
+        }
+        if (readingFile)
+            leaveFile(switchWorkspace)
+        else
+            switchWorkspace()
     }
 
     function refresh() {
@@ -303,10 +381,16 @@ Item {
         if (savingGit)
             return
 
+        resetGitDiff()
+    }
+
+    function resetGitDiff() {
         diffChange = null
         diffCommit = null
+        diffComparison = ""
         gitIndexError = ""
         gitReader.reset()
+        gitWriter.reset()
     }
 
     function updateGitIndex(action) {
@@ -447,8 +531,13 @@ Item {
         updateCatalog()
     }
     onSignedInChanged: {
-        if (!signedIn)
+        if (!signedIn) {
+            hostedReviewReader.dismissHostedReviewPresentation()
+            afterDiscard = null
+            discardChanges.close()
             workspaceContext = null
+            resetGitDiff()
+        }
     }
     Component.onCompleted: {
         initialized = true
@@ -468,12 +557,27 @@ Item {
             if (page.fileError.length > 0)
                 return
 
-            page.savedFileText = (result.text || "").replace(/\r\n?/g, "\n")
+            page.savedFileText = page.normalizedFileText(result)
             fileEditor.text = page.savedFileText
+            page.fileRepresentable = codeDocument.sourceText === page.savedFileText
             page.fileBOM = Boolean(result.bom)
             page.fileCRLF = Boolean(result.crlf)
             page.fileMixedEOL = Boolean(result.mixed_eol)
             page.fileRevision = result.revision || ""
+        }
+    }
+
+    ResourceViewClient {
+        id: fileConflictReader
+
+        onCompleted: {
+            if (!page.readingFile || !page.fileRevisionConflict)
+                return
+
+            if (result.revision)
+                page.reviewedFile = result
+            else
+                page.conflictReadError = result.message || qsTr("Could not read the current file.")
         }
     }
 
@@ -485,12 +589,15 @@ Item {
                 return
 
             const result = fileSaver.result
+            const submitted = page.submittedFileText
+            page.submittedFileText = ""
             page.fileError = result.message || ""
+            page.fileRevisionConflict = Boolean(result.file_revision_conflict)
             if (page.fileError.length > 0)
                 return
 
-            page.savedFileText = fileEditor.text
-            page.fileSaved = true
+            page.savedFileText = submitted
+            page.fileSaved = !page.fileDirty
             page.fileRevision = result.revision || ""
         }
     }
@@ -500,16 +607,20 @@ Item {
     ResourceViewClient {
         id: hostedReviewReader
         onCompleted: {
-            if (!hostedReviewDialog.opened)
+            if (!hostedReviewDialog.acceptingReplies)
                 return
 
-            if (result.message) {
+            if (result.provider_reconnect) {
+                hostedReviewDialog.authorizationCode = ""
+                hostedReviewDialog.connected = false
+                hostedReviewDialog.message = qsTr("Reconnect GitHub to open this review.")
+            } else if (result.message) {
                 hostedReviewDialog.authorizationCode = ""
                 hostedReviewDialog.message = result.message
             } else if (result.provider_code) {
                 hostedReviewDialog.authorizationCode = result.provider_code
-                hostedReviewReader.request({ view: "git-github-complete", target: hostedReviewDialog.target, root: hostedReviewDialog.root })
-            } else if (result.provider_connected && !result.hosted_repositories && !result.hosted_review) {
+                hostedReviewDialog.request({ view: "git-github-complete", target: hostedReviewDialog.target, root: hostedReviewDialog.root })
+            } else if (hostedReviewDialog.operation === "git-github-complete" && result.provider_connected) {
                 hostedReviewDialog.authorizationCode = ""
                 hostedReviewDialog.connected = true
                 hostedReviewDialog.message = qsTr("GitHub connected.")
@@ -541,7 +652,16 @@ Item {
         property string authorizationCode
         property bool connected: false
 
-        onClosed: {
+        property string operation
+        function request(intent) {
+            operation = intent.view
+            hostedReviewReader.request(intent)
+        }
+
+        property bool acceptingReplies: false
+        onAboutToShow: acceptingReplies = true
+        onAboutToHide: {
+            acceptingReplies = false
             hostedReviewReader.reset()
             hostedReviewCancellation.request({ view: "git-github-cancel", target: hostedReviewDialog.target, root: hostedReviewDialog.root })
             authorizationCode = ""
@@ -564,7 +684,9 @@ Item {
                 Layout.fillWidth: true
                 Layout.minimumHeight: page.theme.touchTarget
                 inputMethodHints: Qt.ImhDigitsOnly
-                validator: IntValidator { bottom: 1; top: 2147483647 }
+                maximumLength: 10
+                validator: RegularExpressionValidator { regularExpression: /[0-9]{1,10}/ }
+                readonly property int number: acceptableInput && Number(text) <= 2147483647 ? Number(text) : 0
                 placeholderText: qsTr("Pull request number")
                 Accessible.name: placeholderText
             }
@@ -587,7 +709,7 @@ Item {
                 enabled: githubClientID.text.trim().length >= 8 && !hostedReviewReader.busy
                 onClicked: {
                     hostedReviewDialog.message = ""
-                    hostedReviewReader.request({ view: "git-github-start", target: hostedReviewDialog.target,
+                    hostedReviewDialog.request({ view: "git-github-start", target: hostedReviewDialog.target,
                         root: hostedReviewDialog.root, provider_client_id: githubClientID.text.trim() })
                 }
             }
@@ -597,9 +719,18 @@ Item {
                 visible: text.length > 0
                 wrapMode: Text.WordWrap
                 textFormat: Text.PlainText
+                text: hostedReviewDialog.message
+                    || (hostedReviewDialog.authorizationCode ? qsTr("Enter this code on GitHub.")
+                        : hostedReviewReader.busy ? qsTr("Loading…") : "")
+            }
+
+            TextField {
+                Layout.fillWidth: true
+                visible: hostedReviewDialog.authorizationCode.length > 0
+                readOnly: true
+                selectByMouse: true
                 text: hostedReviewDialog.authorizationCode
-                    ? qsTr("Enter %1 on GitHub.").arg(hostedReviewDialog.authorizationCode)
-                    : hostedReviewReader.busy ? qsTr("Loading…") : hostedReviewDialog.message
+                Accessible.name: qsTr("GitHub verification code")
             }
 
             DockpipeActionButton {
@@ -607,7 +738,10 @@ Item {
                 visible: hostedReviewDialog.authorizationCode.length > 0
                 theme: page.theme
                 text: qsTr("Open GitHub")
-                onClicked: Qt.openUrlExternally("https://github.com/login/device")
+                onClicked: {
+                    if (!hostedReviewReader.openHostedReviewVerification())
+                        hostedReviewDialog.message = qsTr("Could not open GitHub verification. Try again.")
+                }
             }
 
             RowLayout {
@@ -624,17 +758,78 @@ Item {
                     Layout.fillWidth: true
                     theme: page.theme
                     text: qsTr("Open pull request")
-                    enabled: reviewRepository.currentIndex >= 0 && reviewNumber.acceptableInput
+                    enabled: reviewRepository.currentIndex >= 0 && reviewNumber.number > 0
                         && !hostedReviewReader.busy
                     onClicked: {
                         const repository = hostedReviewDialog.repositories[reviewRepository.currentIndex]
                         if (!repository)
                             return
                         hostedReviewDialog.message = ""
-                        hostedReviewReader.request({ view: "git-hosted-review", target: hostedReviewDialog.target,
-                            root: hostedReviewDialog.root, path: repository.web_url, review_number: Number(reviewNumber.text) })
+                        hostedReviewDialog.request({ view: "git-hosted-review", target: hostedReviewDialog.target,
+                            root: hostedReviewDialog.root, path: repository.web_url, review_number: reviewNumber.number })
                     }
                 }
+            }
+        }
+    }
+
+    Dialog {
+        id: fileConflictReview
+
+        property bool showDraft: false
+
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * page.theme.gutter, 640)
+        title: qsTr("Review the current file")
+        modal: true
+        standardButtons: Dialog.Cancel
+
+        ColumnLayout {
+            width: parent.width
+            spacing: page.theme.pageSpacing
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: {
+                    if (fileConflictReader.busy || !page.reviewedFile)
+                        return page.conflictReadError || qsTr("Reading the current file…")
+                    if (page.reviewedFile.mixed_eol)
+                        return qsTr("The current file has mixed line endings. Your draft is still available.")
+                    return qsTr("Compare the current file with your draft before choosing a revision. Your draft stays in the editor.")
+                }
+            }
+
+            ViewButton {
+                visible: page.reviewedFile !== null
+                text: fileConflictReview.showDraft ? qsTr("Show current file") : qsTr("Show my draft")
+                onClicked: fileConflictReview.showDraft = !fileConflictReview.showDraft
+            }
+
+            ScrollView {
+                Layout.fillWidth: true
+                Layout.preferredHeight: Math.min(280, fileConflictReview.parent.height / 3)
+                visible: page.reviewedFile !== null
+                contentWidth: availableWidth
+                clip: true
+
+                Basic.TextArea {
+                    readOnly: true
+                    selectByMouse: true
+                    textFormat: TextEdit.PlainText
+                    wrapMode: TextEdit.Wrap
+                    font: codeDocument.editorFont
+                    Accessible.name: fileConflictReview.showDraft ? qsTr("My draft") : qsTr("Current file")
+                    text: fileConflictReview.showDraft ? codeDocument.sourceText
+                        : page.reviewedFile ? page.normalizedFileText(page.reviewedFile) : ""
+                }
+            }
+
+            ViewButton {
+                visible: page.reviewedFile !== null && !page.reviewedFile.mixed_eol
+                text: qsTr("Use this revision")
+                onClicked: page.useReviewedRevision()
             }
         }
     }
@@ -650,7 +845,7 @@ Item {
         standardButtons: Dialog.Discard | Dialog.Cancel
         onDiscarded: {
             const next = page.afterDiscard
-            page.closeFile()
+            page.afterDiscard = null
             close()
             if (next)
                 next()
@@ -682,7 +877,10 @@ Item {
             const history = result.git_history
             if (!history) {
                 page.historyError = result.message || qsTr("Could not read commit history.")
-                page.historyHasMore = false
+                if (result.history_changed) {
+                    page.historyHasMore = false
+                    page.historyError = qsTr("The branch changed. Refresh to load the latest commit history.")
+                }
                 return
             }
 
@@ -699,15 +897,16 @@ Item {
             if (!page.active || page.section !== "git")
                 return
 
-            if (result.message) {
-                page.gitIndexError = result.message
+            const updatedStatus = result
+            if (updatedStatus.message) {
+                page.gitIndexError = updatedStatus.message
                 return
             }
 
             page.closeGitDiff()
-            page.rows = result.rows || []
-            page.revision = result.revision || ""
-            page.applyGitStatus(result)
+            page.rows = updatedStatus.rows || []
+            page.revision = updatedStatus.revision || ""
+            page.applyGitStatus(updatedStatus)
         }
     }
 
@@ -715,7 +914,7 @@ Item {
         interval: 5000
         repeat: true
         running: page.active && page.section === "system" && page.canLoad
-                 && Qt.application.state === Qt.ApplicationActive && page.message.length === 0
+                 && Qt.application.state === Qt.ApplicationActive
         onTriggered: page.refresh()
     }
 
@@ -728,6 +927,8 @@ Item {
                 return
 
             const result = transport.result
+            const wasNextPage = page.requestingNextPage
+            page.requestingNextPage = false
             page.message = result.message || ""
             if (page.discovering) {
                 page.machines = (result.targets || []).filter(entry =>
@@ -736,8 +937,18 @@ Item {
                     page.restoreWorkspaceContext()
                     if (page.machines.length === 0 && page.message.length === 0)
                         page.message = qsTr("No available machines grant access to this view.")
+                    else if (result.notice)
+                        page.message = result.notice
                 }
             } else {
+                if (wasNextPage && page.message.length > 0) {
+                    if (result.folder_changed) {
+                        page.nextAfter = ""
+                        page.revision = ""
+                        page.message = qsTr("This folder changed. Refresh before loading another page.")
+                    }
+                    return
+                }
                 if (page.section === "system")
                     systemMetrics.record(result.system || null)
                 page.rows = result.rows || []
@@ -974,7 +1185,7 @@ Item {
             Layout.fillWidth: true
             Layout.minimumHeight: page.theme.touchTarget
             text: page.fileFilter
-            placeholderText: page.nextAfter.length > 0 ? qsTr("Filter this page") : qsTr("Find in this folder")
+            placeholderText: qsTr("Filter this page")
             Accessible.name: placeholderText
             EnterKey.type: Qt.EnterKeyDone
             onAccepted: {
@@ -1199,7 +1410,7 @@ Item {
         DockpipeActionButton {
             Layout.alignment: Qt.AlignLeft
             visible: Qt.platform.os === "ios" && page.section === "git" && page.canLoad
-            enabled: !hostedReviewReader.busy
+            enabled: !hostedReviewReader.busy && !hostedReviewCancellation.busy
             theme: page.theme
             text: qsTr("Open pull request…")
             onClicked: {
@@ -1210,7 +1421,7 @@ Item {
                 hostedReviewDialog.target = page.selectedMachine.target
                 hostedReviewDialog.root = page.selectedRoot.id
                 hostedReviewDialog.open()
-                hostedReviewReader.request({ view: "git-hosted-review", target: hostedReviewDialog.target,
+                hostedReviewDialog.request({ view: "git-hosted-review", target: hostedReviewDialog.target,
                     root: hostedReviewDialog.root })
             }
         }
@@ -1261,14 +1472,15 @@ Item {
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.bottomMargin: keyboardOverlap
-            visible: page.section === "terminal" && page.canLoad
+            visible: page.section === "terminal" && (page.canLoad || locked)
             theme: page.theme
             target: page.selectedMachine ? page.selectedMachine.target : null
             restricted: page.selectedRoot !== null && Boolean(page.selectedRoot.restricted_terminal)
             workspace: page.selectedRoot ? page.selectedRoot.id : ""
             workspaceLabel: page.workspaceName
             epoch: page.selectedMachine ? page.selectedMachine.epoch || "" : ""
-            pageActive: page.active && visible
+            pageActive: page.active && page.section === "terminal" && page.canLoad
+            signedIn: page.signedIn
         }
 
         ViewButton {
@@ -1323,7 +1535,7 @@ Item {
 
         Shortcut {
             sequences: [StandardKey.Save]
-            enabled: readerPage.visible && page.fileDirty && !page.savingFile
+            enabled: readerPage.visible && page.canSaveFile
             onActivated: page.saveFile()
         }
 
@@ -1358,6 +1570,14 @@ Item {
                 background: Rectangle {
                     color: page.theme.surfaceColor
                 }
+            }
+
+            ViewButton {
+                visible: page.fileRevisionConflict
+                enabled: !fileConflictReader.busy
+                Layout.leftMargin: page.theme.gutter
+                text: qsTr("Review current file")
+                onClicked: page.reviewFileConflict()
             }
 
             ViewButton {

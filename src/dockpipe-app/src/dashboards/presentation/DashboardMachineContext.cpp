@@ -194,10 +194,16 @@ void DashboardWidgetFactory::updateMachineMenus()
 QJsonObject DashboardWidgetFactory::widgetMachineContext(QWidget *widget) const
 {
     if (auto *browser = widget->findChild<RemoteBrowserWidget *>()) {
-        const auto target = browser->machineTarget();
+        const auto machine = browser->machineContext();
+        const auto target = machine.value("target").toObject();
         QJsonObject context{{"mode", target.isEmpty() ? "local" : "remote"}};
-        if (!target.isEmpty())
+        if (!target.isEmpty()) {
             context.insert("target", target);
+            if (!machine.value("root").toString().isEmpty())
+                context.insert("rootId", machine.value("root"));
+            if (!machine.value("group").toString().isEmpty())
+                context.insert("group", machine.value("group"));
+        }
         return context;
     }
     if (auto *factory = owningFactory(widget)) {
@@ -219,7 +225,12 @@ bool DashboardWidgetFactory::setWidgetMachineContext(QWidget *widget, const QJso
         const auto mode = context.value("mode").toString("local");
         if (mode != "local" && mode != "remote")
             return false;
-        browser->setMachineContext(mode == "remote" ? context.value("target").toObject() : QJsonObject{});
+        if (mode == "remote") {
+            browser->selectMachineContext(context.value("target").toObject(),
+                context.value("rootId").toString(), context.value("group").toString());
+        } else {
+            browser->setMachineContext({});
+        }
         emit widgetMachineContextChanged(widget);
         return true;
     }

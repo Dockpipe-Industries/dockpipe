@@ -24,6 +24,8 @@ public:
     Q_INVOKABLE void requestWorkflow(const QVariantMap &intent);
     Q_INVOKABLE void reset();
     Q_INVOKABLE bool presentHostedReview();
+    Q_INVOKABLE bool openHostedReviewVerification();
+    Q_INVOKABLE void dismissHostedReviewPresentation();
 
 signals:
     void changed();
@@ -38,8 +40,10 @@ private:
     quint64 m_generation = 0;
     quint64 m_requestedGeneration = 0;
     QVariantMap m_result;
+    QString m_terminalOwner;
     QStringDecoder m_terminalDecoder{QStringDecoder::Utf8};
-    enum class Escape { None, Prefix, Sequence, String, StringEnd };
+    enum class Escape { None, Prefix, Intermediate, Sequence, String, StringEnd };
     Escape m_escape = Escape::None;
+    bool m_terminalStringIsOsc = false;
     QFutureWatcher<QVariantMap> m_operation;
 };

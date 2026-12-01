@@ -38,7 +38,8 @@ service executable under `Program Files\Dockpipe Worker`. This package has
 its own upgrade family. The desktop install and `PATH` are independent.
 
 Run `assets/scripts/smoke-test.ps1 -MsiPath <path> -ExpectBootWorker` on a clean,
-elevated Windows test lane to verify installation and removal. The MSI also
+elevated Windows test lane to verify installation, removal, and that the
+installed CLI advertises `remote worker-service --state`. The MSI also
 installs `Register-BootWorker.ps1`. After pairing the standard worker account,
 ensure the account has the Windows **Log on as a service** right and wait for
 its current workflows to finish. Run this script from elevated 64-bit Windows
@@ -48,14 +49,36 @@ pairing. Site policy controls the logon right.
 [Windows service account requirements](https://learn.microsoft.com/en-us/windows/win32/ad/installing-a-service-on-a-host-computer).
 
 To upgrade a registered boot worker, wait for its current workflows to finish,
-then run the installed `Update-BootWorker.ps1 -MsiPath <newer-boot-worker-msi>`
-from elevated 64-bit Windows PowerShell. It validates the package, stops the
-service for installation, and preserves the service account and startup mode.
+obtain the expected SHA-256 digest from the trusted Dockpipe release or build
+receipt, and run the installed script from elevated 64-bit Windows PowerShell.
+
+```powershell
+.\Update-BootWorker.ps1 -MsiPath <newer-boot-worker-msi> -ExpectedSha256 <sha256>
+```
+
+The script verifies the digest of the protected staged copy before Windows
+Installer opens it. It stops the service for installation and preserves the
+service account and startup mode.
 Exit code `3010` means Windows needs a reboot to complete the upgrade. The
 script leaves the existing automatic service stopped until that reboot.
 
-To remove a registered worker, wait for active workflows to finish. In elevated
-Windows PowerShell, remove this specific service before uninstalling the MSI.
+If the updater is interrupted, rerun it with the same verified MSI. It can
+restore the previous worker before installation began or finish restoring
+automatic startup after it had verified the new installation. If Windows
+Installer reports another transaction in progress, wait for that transaction
+to finish before rerunning the updater to verify and restore the previous
+worker. Drain workflows again before upgrading a recovered worker. If the
+installer outcome was unknown when the updater stopped, it leaves the service
+under Manual startup. Inspect Windows Installer and the installed worker
+before restoring service, and clear the `PendingUpgrade` registry value under
+`HKLM:\SOFTWARE\DockpipeBootWorkerSetup` only after recovery is confirmed.
+Finish interrupted registration before starting an upgrade. Finish interrupted
+upgrade recovery before running registration again. If both records are present,
+inspect the worker and Windows Installer before clearing either record.
+
+To remove a registered worker, wait for active workflows to finish. The MSI
+blocks direct uninstall while `DockpipeWorker` is registered. In elevated
+Windows PowerShell, remove that service before uninstalling the MSI.
 
 ```powershell
 Stop-Service -Name DockpipeWorker
@@ -63,8 +86,16 @@ sc.exe delete DockpipeWorker
 ```
 
 Confirm Windows has removed `DockpipeWorker`, then uninstall Dockpipe Boot
-Worker. The pairing stays in the original private state directory. To resume use
-of the previous scheduled worker, re-enable its task after service removal.
+Worker. If you are retiring this installation permanently, confirm the
+service and MSI are both gone and Windows Installer has no pending transaction
+or reboot before removing any remaining upgrade journal.
+
+```powershell
+Remove-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\DockpipeBootWorkerSetup' -Name PendingUpgrade
+```
+
+The pairing stays in the original private state directory. To resume use of
+the previous scheduled worker, re-enable its task after service removal.
 
 To bundle Windows administrator input, supply `-DesktopInputService`,
 `-DesktopInputHelper`, and `-DesktopInputNotices` from the signed native desktop
@@ -105,8 +136,9 @@ Portable ZIPs include the CLI and background worker host. These native checks
 must pass on Windows.
 
 The MSI job verifies WiX 3.14.1 against its pinned SHA-256 before extracting
-it. It also builds and smoke-tests the amd64 boot-worker MSI from the release
-CLI. The candidate is available in the workflow run as
+it. For the release CLI that provides the boot-worker command, the integrated
+release job sets `DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION=1` to build and
+smoke-test the amd64 boot-worker MSI. The candidate is available in the workflow run as
 `qualification-windows-boot-worker-amd64`. This separate artifact supports
 enrolled-worker migration and boot testing. The public release assembles the
 desktop MSI from the signed release artifact.

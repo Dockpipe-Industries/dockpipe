@@ -13,6 +13,7 @@ class MobileCodeDocument : public KSyntaxHighlighting::SyntaxHighlighter {
     Q_PROPERTY(QQuickTextDocument *editorDocument READ editorDocument WRITE setEditorDocument NOTIFY editorDocumentChanged)
     Q_PROPERTY(QString fileName READ fileName WRITE setFileName NOTIFY fileNameChanged)
     Q_PROPERTY(int blockCount READ blockCount NOTIFY blockCountChanged)
+    Q_PROPERTY(QString sourceText READ sourceText NOTIFY sourceTextChanged)
     Q_PROPERTY(QFont editorFont READ editorFont CONSTANT)
 
 public:
@@ -23,6 +24,7 @@ public:
     QString fileName() const;
     void setFileName(const QString &fileName);
     int blockCount() const;
+    QString sourceText() const;
     QFont editorFont() const;
 
     Q_INVOKABLE QVariantList visibleLines(int firstPosition, int lastPosition) const;
@@ -31,6 +33,7 @@ public:
                                                const QString &newPath) const;
 
 signals:
+    void sourceTextChanged();
     void editorDocumentChanged();
     void fileNameChanged();
     void blockCountChanged();

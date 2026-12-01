@@ -102,6 +102,7 @@ private:
     QWidget *m_workflowControls;
     QWidget *m_machineBar;
     QBoxLayout *m_headerLayout = nullptr;
+    QBoxLayout *m_monitoringActionsLayout = nullptr;
     QBoxLayout *m_workflowToolbar = nullptr;
     QBoxLayout *m_systemToolbar = nullptr;
     QBoxLayout *m_runToolbar = nullptr;

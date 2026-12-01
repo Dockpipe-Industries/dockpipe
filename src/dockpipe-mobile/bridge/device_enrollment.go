@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"time"
 	"unsafe"
 
@@ -51,9 +52,7 @@ func DockpipeMobileNewDevice(origin, node, key *C.char, saved **C.char, size *C.
 	}
 	defer clear(data)
 
-	*saved = (*C.char)(C.CBytes(data))
-	*size = C.int(len(data))
-	return pairingResult(nil, nil)
+	return pairingResult(nil, copyEnrollmentToBridge(data, saved, size))
 }
 
 func wipeDeviceKeys(device *network.DeviceEnrollment) {
@@ -100,12 +99,14 @@ func DockpipeMobileRequestDevicePairing(origin, data *C.char, size C.int) *C.cha
 }
 
 //export DockpipeMobileActivateDevice
-func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.char, savedSize *C.int) *C.char {
+func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.char, savedSize *C.int, recovery **C.char, recoverySize *C.int) *C.char {
 	connection.Lock()
 	defer connection.Unlock()
 
 	*saved = nil
 	*savedSize = 0
+	*recovery = nil
+	*recoverySize = 0
 	if connection.session != nil {
 		return result(nil, errors.New("lock the current network before connecting another"))
 	}
@@ -118,14 +119,20 @@ func DockpipeMobileActivateDevice(origin, data *C.char, size C.int, saved **C.ch
 
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	session, environments, enrollment, err := device.Activate(ctx)
+	session, environments, enrollment, capsule, err := device.ActivateWithRecovery(ctx)
 	defer clear(enrollment)
+	defer clear(capsule)
 	if err != nil {
+		copyPairingRecoveryToBridge(capsule, recovery, recoverySize)
 		return result(nil, err)
 	}
 
-	*saved = (*C.char)(C.CBytes(enrollment))
-	*savedSize = C.int(len(enrollment))
-	connection.session = session
-	return result(environments, nil)
+	if err := copyEnrollmentToBridge(enrollment, saved, savedSize); err != nil {
+		return result(nil, revokeUnsavedEnrollment(ctx, session, err))
+	}
+
+	setMobileSession(session)
+	view := connectionState(environments)
+	view.PairingGeneration = strconv.FormatUint(connection.generation, 10)
+	return encodeState(view, nil)
 }

@@ -65,7 +65,6 @@ type Broker struct {
 	operatorTokenHash    string
 	security             *SecurityAuthority
 	pairingChallenges    map[string]hardwarePairingChallenge
-	machineChallenges    map[string]machineChallenge
 	monitoring           map[string]monitoringEntry
 	liveLogs             map[string]contract.LiveLog
 	mutex                sync.Mutex
@@ -74,6 +73,9 @@ type Broker struct {
 	poisoned             bool
 	pairingRateStart     time.Time
 	pairingRateCount     int
+
+	machineChallenges       map[string]machineChallenge
+	scopedMachineChallenges map[string]machineChallenge
 }
 
 func Hash(value string) string {
@@ -245,8 +247,10 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		contract.DesktopAdministratorRelayTicketPath, contract.DesktopAdministratorServicePath, "/v1/pairing-request", "/v1/guest-grant", "/v1/guest-grant-revoke", "/v1/guest-enroll", "/v1/guest-release":
 		limit = 4096
 	case "/v1/access-policy-preview", "/v1/access-policy-apply":
-		limit = 128 << 10
-	case ScopedSignOutPath, ScopedStatusPath, "/v1/group-list", "/v1/group-save", "/v1/group-preview", "/v1/machine-challenge", "/v1/approve-begin":
+		limit = contract.MaxAccessPolicyBody
+	case "/v1/approve-begin":
+		limit = contract.MaxPairingGrantsBody
+	case ScopedSignOutPath, ScopedStatusPath, "/v1/group-list", "/v1/group-save", "/v1/group-preview", "/v1/machine-challenge":
 		limit = 1024
 	case "/v1/approve":
 		limit = hardwarekey.MaxResponseBytes + 1024
@@ -314,7 +318,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if len(token) == 64 {
 		session := Hash(token)
 		if record, ok := b.scopedSessions[session]; ok && b.scopedSessionCurrent(record) {
-			b.serveSignedMachine(w, r, "scoped:"+session, record.key, body, func() (any, error) {
+			b.serveSignedMachine(w, r, "scoped:"+session, record.key, body, true, func() (any, error) {
 				switch r.URL.Path {
 				case contract.MobileApprovalBeginPath, contract.MobileApprovalCompletePath:
 					if b.mobileApprovals == nil {
@@ -324,6 +328,9 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				case ScopedStatusPath:
 					return struct{}{}, nil
 				case ScopedSignOutPath:
+					if Decode(body, &struct{}{}) != nil {
+						return nil, errAccessDenied
+					}
 					delete(b.scopedSessions, session)
 					b.revokeScopedConnections()
 					return struct{}{}, nil
@@ -336,12 +343,14 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	switch r.URL.Path {
-	case ScopedSignInPath, ScopedSignInBeginPath, ScopedOIDCBeginPath, ScopedOIDCAuthorizePath, ScopedOIDCRedeemPath, "/v1/machine-challenge":
+	case ScopedSignInPath, ScopedSignInBeginPath, ScopedSignOutPath, ScopedOIDCBeginPath, ScopedOIDCAuthorizePath, ScopedOIDCRedeemPath, "/v1/machine-challenge":
 		if rule, ok := b.scopedClient(token); ok {
-			b.serveSignedMachine(w, r, "enrollment:"+rule.ClientKey, rule.ClientKey, body, func() (any, error) {
+			b.serveSignedMachine(w, r, "enrollment:"+rule.ClientKey, rule.ClientKey, body, true, func() (any, error) {
 				switch r.URL.Path {
 				case ScopedSignInBeginPath:
 					return b.beginNamedSignIn(rule, body)
+				case ScopedSignOutPath:
+					return b.revokeEnrollmentSession(rule, body)
 				case ScopedOIDCBeginPath:
 					return b.beginScopedOIDC(rule, body)
 				case ScopedOIDCAuthorizePath:
@@ -527,14 +536,14 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 			return nil, errors.New("disposable guests only accept delivered workflows")
 		}
 		if request.Group != "" {
-			preview := contract.GroupPreview{GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}
+			preview := contract.GroupPreview{WorkflowDelivery: request.BundleHash != "", GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}
 			if _, err := b.resolveGroupFor(preview, clientKey); err != nil {
 				return nil, err
 			}
 		} else if err := b.validateDeliveryTarget(request.Submission); err != nil {
 			return nil, err
 		}
-		if b.state.AccessPolicy != nil && !b.workerAllowsWorkflow(request.Submission) {
+		if b.workflowGrantRequired(request.Submission, clientKey) && !b.workerAllowsWorkflow(request.Submission) {
 			return nil, errAccessDenied
 		}
 		jobs, retired, err := b.jobsForAdmission()
@@ -584,6 +593,12 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 			}
 			node.Revoked = true
 			b.state.Nodes[request.ID] = node
+			for code, pairing := range b.state.Pairings {
+				if pairing.Node == request.ID && pairing.Status == "pending" {
+					pairing.Status = "denied"
+					b.state.Pairings[code] = pairing
+				}
+			}
 			delete(b.monitoring, request.ID)
 			if err := b.save(); err != nil {
 				return nil, err
@@ -635,17 +650,37 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 		if err := Decode(raw, &request); err != nil {
 			return nil, errors.New("worker session identity required")
 		}
-		selected, changed, err := contract.Queue(b.state.Jobs).Next(node, request.Session)
+		selected, changed, err := contract.Queue(b.state.Jobs).NextEligible(node, request.Session, func(candidate contract.Job) bool {
+			// Keep obsolete and revoked jobs eligible for terminal rejection.
+			waiting := workflowCatalogRequired(candidate.Submission, candidate.RequestedBy) &&
+				b.awaitingWorkflowCatalog(candidate.Submission) && b.scopedJobAllowed(candidate)
+			return !waiting
+		})
 		if err != nil || selected == nil {
 			return nil, err
 		}
 		if !changed {
+			if !selected.CancelRequested && !b.scopedJobAllowed(*selected) {
+				cancelled, cancelledNow := selected.Cancel()
+				if cancelledNow {
+					b.state.Jobs[cancelled.ID] = cancelled
+					if err := b.save(); err != nil {
+						return nil, err
+					}
+					selected = &cancelled
+				}
+			}
 			return b.withResult(*selected)
 		}
-		targetErr := b.validateDeliveryTarget(selected.Submission)
-		if b.state.AccessPolicy != nil && !b.workerAllowsWorkflow(selected.Submission) ||
-			!b.scopedJobAllowed(*selected) {
+
+		var targetErr error
+		if !b.scopedJobAllowed(*selected) {
 			targetErr = errAccessDenied
+		} else if workflowCatalogRequired(selected.Submission, selected.RequestedBy) {
+			targetErr = b.validateDeliveryTarget(selected.Submission)
+			if targetErr == nil && b.workflowGrantRequired(selected.Submission, selected.RequestedBy) && !b.workerAllowsWorkflow(selected.Submission) {
+				targetErr = errAccessDenied
+			}
 		}
 		if targetErr != nil {
 			// No assignment has left the broker. Record the refusal as a terminal
