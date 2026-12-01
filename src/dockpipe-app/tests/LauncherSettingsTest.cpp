@@ -134,17 +134,27 @@ int main(int argc, char **argv)
 
         CHECK(page);
         if (page->widget()->width() > page->viewport()->width()) {
-            qWarning("Settings page %d content width %d exceeds viewport width %d",
-                index, page->widget()->width(), page->viewport()->width());
+            qWarning("Settings page %d content width %d exceeds viewport width %d (minimum %d, hint %d)",
+                index, page->widget()->width(), page->viewport()->width(),
+                page->widget()->minimumWidth(), page->widget()->minimumSizeHint().width());
+            for (const auto *child : page->widget()->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly)) {
+                qWarning("Settings content child %s width %d, minimum %d, hint %d",
+                    qPrintable(child->objectName()), child->width(), child->minimumWidth(),
+                    child->minimumSizeHint().width());
+            }
         }
         CHECK(page->widget()->width() <= page->viewport()->width());
 #ifdef Q_OS_MAC
         if (index == 0) {
-            auto *request = permissions->findChild<QPushButton *>("screenCaptureRequest");
-            auto *systemSettings = permissions->findChild<QPushButton *>("screenCaptureSettings");
-            CHECK(request && request->isVisible() && request->height() >= 48);
-            CHECK(systemSettings && systemSettings->isVisible() && systemSettings->height() >= 48);
-            CHECK(request->geometry().bottom() < systemSettings->geometry().top());
+            for (const QString &name : {QStringLiteral("screenCapture"), QStringLiteral("accessibility")}) {
+                auto *request = permissions->findChild<QPushButton *>(name + "Request");
+                auto *systemSettings = permissions->findChild<QPushButton *>(name + "Settings");
+                CHECK(request && request->isVisible() && request->height() >= 48);
+                CHECK(systemSettings && systemSettings->isVisible() && systemSettings->height() >= 48);
+                CHECK(request->geometry().bottom() < systemSettings->geometry().top());
+                CHECK(request->geometry().right() < request->parentWidget()->width());
+                CHECK(systemSettings->geometry().right() < systemSettings->parentWidget()->width());
+            }
         }
 #endif
         if (index == 2)

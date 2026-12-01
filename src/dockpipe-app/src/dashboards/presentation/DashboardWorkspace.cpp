@@ -1937,6 +1937,20 @@ void DashboardWorkspace::applyPanelChrome(const QString &id, bool tiled)
     if (!browserTabRow)
         browserTabRow = panel.frame->findChild<QHBoxLayout *>("browserTabRow");
     auto *dragBand = panel.frame->findChild<QWidget *>("dashboardBrowserDragBand");
+    const auto placeTrailingControls = [expandButton, closeButton](QBoxLayout *layout) {
+        const int expandIndex = layout->indexOf(expandButton);
+        const int expectedIndex = layout->count() - (closeButton ? 2 : 1);
+        if (expandIndex >= 0 && expandIndex == expectedIndex
+            && (!closeButton || layout->indexOf(closeButton) == layout->count() - 1)) {
+            return;
+        }
+
+        // Re-adding controls to their current layout invalidates the panel
+        // geometry even when the widgets would finish in the same order.
+        layout->addWidget(expandButton);
+        if (closeButton)
+            layout->addWidget(closeButton);
+    };
     if (viewportBrowser && menuButton && browserTabRow) {
         if (!dragBand) {
             dragBand = new QWidget(panel.frame);
@@ -1947,9 +1961,7 @@ void DashboardWorkspace::applyPanelChrome(const QString &id, bool tiled)
         }
         if (menuButton->parentWidget() != browserTabRow->parentWidget())
             browserTabRow->addWidget(menuButton);
-        browserTabRow->addWidget(expandButton);
-        if (closeButton)
-            browserTabRow->addWidget(closeButton);
+        placeTrailingControls(browserTabRow);
         dragBand->show();
         menuButton->show();
         if (closeButton)
@@ -1960,17 +1972,12 @@ void DashboardWorkspace::applyPanelChrome(const QString &id, bool tiled)
             dragBand->hide();
         if (menuButton && menuButton->parentWidget() != panel.header)
             qobject_cast<QHBoxLayout *>(panel.header->layout())->addWidget(menuButton);
-        auto *headerLayout = qobject_cast<QHBoxLayout *>(panel.header->layout());
-        headerLayout->addWidget(expandButton);
-        if (closeButton)
-            headerLayout->addWidget(closeButton);
+        placeTrailingControls(qobject_cast<QHBoxLayout *>(panel.header->layout()));
         panel.frame->setDragHandle(panel.header, true);
     }
-    if (closeButton) {
-        if (spatial && !viewportBrowser)
-            qobject_cast<QHBoxLayout *>(panel.header->layout())->addWidget(closeButton);
+    if (closeButton)
         closeButton->setVisible(!tiled);
-    }
+
     expandButton->setVisible(!tiled);
     if (auto *minimize = panel.header->findChild<QWidget *>("dashboardPanelMinimize"))
         minimize->setVisible(!spatial);
