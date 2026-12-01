@@ -75,7 +75,7 @@ jobs:
             echo 'Full CI: the base commit has no available planner.'
             exit 0
           fi
-          git show "$CI_SCOPE_BASE:$planner" | python3 -B - emit
+          git show "$CI_SCOPE_BASE:$planner" | python3 -I -B - emit
 
       - uses: actions/setup-go@v7
         if: ${{ steps.scope.outputs.mode != 'docs' }}
@@ -325,7 +325,7 @@ jobs:
             echo 'Full CI: the base commit has no available planner.'
             exit 0
           fi
-          git show "$CI_SCOPE_BASE:$planner" | python3 -B - emit
+          git show "$CI_SCOPE_BASE:$planner" | python3 -I -B - emit
 
       - uses: actions/setup-go@v7
         if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
@@ -372,7 +372,10 @@ jobs:
   cli-shadow:
     name: Report Linux CLI candidate
     needs: test
-    if: ${{ needs.test.outputs.cli-fingerprint != '' && needs.test.outputs.cli-checksum != '' }}
+    if: >-
+      ${{ needs.test.outputs.cli-fingerprint != '' && needs.test.outputs.cli-checksum != '' &&
+      ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/dev')) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -382,13 +385,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
           persist-credentials: false
       - name: Verify a prior Linux CLI candidate
         env:
           GH_TOKEN: ${{ github.token }}
           DOCKPIPE_CLI_FINGERPRINT: ${{ needs.test.outputs.cli-fingerprint }}
           DOCKPIPE_CLI_CHECKSUM: ${{ needs.test.outputs.cli-checksum }}
-        run: python3 -B workflows/ci/efficiency/assets/scripts/cli_candidate.py observe
+        run: |
+          verifier=workflows/ci/efficiency/assets/scripts/cli_candidate.py
+          if [[ -f "$verifier" ]]; then
+            python3 -I -B "$verifier" observe
+          else
+            echo 'Linux CLI candidate: miss — the trusted revision has no verifier.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
   staging-release:
     needs: [test, test-windows]

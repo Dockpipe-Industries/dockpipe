@@ -26,8 +26,9 @@ It reports candidate verification alongside a fresh build and test run.
 Open the GitHub Actions run summary for the Linux and Windows dependency decisions,
 changed paths, and corresponding step outcomes. On full `dev` runs, the Linux test job
 fingerprints the fresh build and passes its SHA-256 to the separate **Report Linux CLI candidate**
-job. That job reports candidate verification and probe time. Only the verification
-job reads Actions metadata, and the candidate stays out of the test execution path.
+job. That job reads Actions metadata using the verifier from the PR base or the
+current `dev` push. If the trusted revision has no verifier, the report records a
+miss. The candidate stays out of the test execution path.
 
 ## Hosted baseline
 

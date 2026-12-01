@@ -40,24 +40,34 @@ class RuntimeCITests(unittest.TestCase):
             def git(*arguments):
                 return subprocess.check_output(['git', *arguments], cwd=directory, text=True).strip()
 
-            git('init')
+            git('init', '-b', 'dev')
             planner = Path(directory) / 'workflows/ci/efficiency/assets/scripts/plan.py'
             planner.parent.mkdir(parents=True)
-            planner.write_text('print("from comparison base")\n')
+            planner.write_text('import html\nprint(html.unescape("&amp;"), "from comparison base")\n')
             git('add', str(planner))
             git('-c', 'user.name=CI test', '-c', 'user.email=ci@example.invalid',
                 'commit', '-m', 'trusted planner fixture')
             base = git('rev-parse', 'HEAD')
             planner.write_text('raise SystemExit("PR-controlled planner was executed")\n')
+            (Path(directory) / 'html.py').write_text('def unescape(value): return "checkout module"\n')
 
             for scope in scopes:
                 with self.subTest(scope=scope['name']):
-                    for revision, expected in ((base, 'from comparison base'),
+                    for revision, expected in ((base, '& from comparison base'),
                                                ('0' * 40, 'Full CI: the base commit has no available planner.')):
                         environment = dict(os.environ, CI_SCOPE_BASE=revision)
                         result = subprocess.run(['bash', '-c', scope['run']], env=environment,
                                                 cwd=directory, check=True, text=True, capture_output=True)
                         self.assertEqual(expected, result.stdout.strip())
+
+    def test_candidate_observer_executes_from_the_trusted_revision(self):
+        ci = yaml.load((REPOSITORY / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
+        observer = ci['jobs']['cli-shadow']
+        checkout, verify = observer['steps']
+        self.assertEqual('${{ github.event.pull_request.base.sha || github.sha }}', checkout['with']['ref'])
+        self.assertEqual('false', checkout['with']['persist-credentials'])
+        self.assertEqual({'contents': 'read', 'actions': 'read'}, observer['permissions'])
+        self.assertIn('python3 -I -B "$verifier" observe', verify['run'])
 
     def test_selector_qualifies_every_owned_runtime_package(self):
         workflow = yaml.safe_load((REPOSITORY / 'workflows/ci/runtime/config.yml').read_text())

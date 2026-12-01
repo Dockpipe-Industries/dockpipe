@@ -93,7 +93,7 @@ jobs:
             echo 'Full CI: the base commit has no available planner.'
             exit 0
           fi
-          git show "$CI_SCOPE_BASE:$planner" | python3 -B - emit
+          git show "$CI_SCOPE_BASE:$planner" | python3 -I -B - emit
 
   flatpak-host:
     needs: host-version
