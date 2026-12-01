@@ -24,6 +24,8 @@
 #include <QSignalBlocker>
 #include <QSettings>
 #include <QSpinBox>
+#include <QStyle>
+#include <QTextLayout>
 #include <QVBoxLayout>
 
 #include <utility>
@@ -37,6 +39,33 @@ QLabel *securityLabel(const QString &text, const QString &name)
     label->setWordWrap(true);
     label->setTextFormat(Qt::PlainText);
     return label;
+}
+
+void wrapSecurityCheckbox(QCheckBox *checkbox, int availableWidth)
+{
+    const QString text = checkbox->accessibleName();
+    checkbox->ensurePolished();
+    auto *group = checkbox->parentWidget();
+    group->ensurePolished();
+    const auto frameMargins = group->contentsMargins();
+    const auto layoutMargins = group->layout()->contentsMargins();
+    const int indicatorWidth = checkbox->style()->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, checkbox);
+    const int labelSpacing = checkbox->style()->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, checkbox);
+    const int textWidth = qMax(1, availableWidth - frameMargins.left() - frameMargins.right()
+        - layoutMargins.left() - layoutMargins.right() - indicatorWidth - labelSpacing);
+
+    QTextOption options;
+    options.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
+    QTextLayout layout(text, checkbox->font());
+    layout.setTextOption(options);
+    layout.beginLayout();
+    QStringList lines;
+    for (auto line = layout.createLine(); line.isValid(); line = layout.createLine()) {
+        line.setLineWidth(textWidth);
+        lines.append(text.mid(line.textStart(), line.textLength()).trimmed());
+    }
+    layout.endLayout();
+    checkbox->setText(lines.join(QLatin1Char('\n')));
 }
 
 QString capabilityText(const QString &name, bool available, const QString &state = {})
@@ -75,7 +104,6 @@ RemoteSecurityWidget::RemoteSecurityWidget(QWidget *parent)
     auto *launcherLayout = new QVBoxLayout(launcher);
     m_lockLauncherWhenIdle = new QCheckBox(tr("Lock Dockpipe after 15 minutes of inactivity"));
     m_lockLauncherWhenIdle->setObjectName(QStringLiteral("lockLauncherWhenIdle"));
-    m_lockLauncherWhenIdle->setAccessibleName(m_lockLauncherWhenIdle->text());
     const auto idleLockHelp = tr("Lock and unlock Dockpipe once to verify operating-system authentication for this session.");
     m_lockLauncherWhenIdle->setToolTip(idleLockHelp);
     m_lockLauncherWhenIdle->setAccessibleDescription(idleLockHelp);
@@ -83,14 +111,14 @@ RemoteSecurityWidget::RemoteSecurityWidget(QWidget *parent)
     connect(m_lockLauncherWhenIdle, &QCheckBox::toggled, this, [](bool enabled) {
         QSettings().setValue("security/lockLauncherWhenIdle", enabled);
     });
-    auto *lockRemote = new QCheckBox(tr("Also lock remote access for the CLI"));
-    lockRemote->setObjectName(QStringLiteral("lockRemoteWithLauncher"));
-    lockRemote->setChecked(QSettings().value("security/lockRemoteWithLauncher", false).toBool());
-    connect(lockRemote, &QCheckBox::toggled, this, [](bool enabled) {
+    m_lockRemoteWithLauncher = new QCheckBox(tr("Also lock remote access for the CLI"));
+    m_lockRemoteWithLauncher->setObjectName(QStringLiteral("lockRemoteWithLauncher"));
+    m_lockRemoteWithLauncher->setChecked(QSettings().value("security/lockRemoteWithLauncher", false).toBool());
+    connect(m_lockRemoteWithLauncher, &QCheckBox::toggled, this, [](bool enabled) {
         QSettings().setValue("security/lockRemoteWithLauncher", enabled);
     });
     launcherLayout->addWidget(m_lockLauncherWhenIdle);
-    launcherLayout->addWidget(lockRemote);
+    launcherLayout->addWidget(m_lockRemoteWithLauncher);
     layout->addWidget(launcher);
 
     layout->addWidget(securityLabel(tr("Remote access"), QStringLiteral("remoteSecurityTitle")));
@@ -149,6 +177,10 @@ RemoteSecurityWidget::RemoteSecurityWidget(QWidget *parent)
     m_lockOnSleep->setObjectName(QStringLiteral("remoteSecurityLockOnSleep"));
     policyLayout->addWidget(m_lockOnScreenLock);
     policyLayout->addWidget(m_lockOnSleep);
+
+    for (auto *checkbox : {m_lockLauncherWhenIdle, m_lockRemoteWithLauncher, m_lockOnScreenLock, m_lockOnSleep})
+        checkbox->setAccessibleName(checkbox->text());
+
     m_savePolicy = new QPushButton(tr("Save security policy"));
     m_savePolicy->setObjectName(QStringLiteral("remoteSecuritySavePolicy"));
     policyLayout->addWidget(m_savePolicy, 0, Qt::AlignLeft);
@@ -236,16 +268,24 @@ void RemoteSecurityWidget::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
     const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    const int margin = compact ? 8 : 16;
+    if (event->oldSize().width() != event->size().width()) {
+        const int scrollBarWidth = style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, this);
+        const int availableWidth = event->size().width() - 2 * margin - scrollBarWidth;
+        for (auto *checkbox : {m_lockLauncherWhenIdle, m_lockRemoteWithLauncher, m_lockOnScreenLock, m_lockOnSleep}) {
+            if (compact)
+                wrapSecurityCheckbox(checkbox, availableWidth);
+            else
+                checkbox->setText(checkbox->accessibleName());
+        }
+    }
+
     if (event->oldSize().isValid() && compact == (event->oldSize().width() < dockpipe::ui::compactWidth))
         return;
 
-    const int margin = compact ? 8 : 16;
     m_contentLayout->setContentsMargins(margin, margin, margin, margin);
     m_actions->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     m_policyForm->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
-    m_lockLauncherWhenIdle->setText(compact
-        ? tr("Lock Dockpipe after 15 minutes\nof inactivity")
-        : tr("Lock Dockpipe after 15 minutes of inactivity"));
 
     const int minimum = compact ? dockpipe::ui::touchTarget : 0;
     for (auto *button : findChildren<QPushButton *>())
