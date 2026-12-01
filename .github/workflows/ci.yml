@@ -56,7 +56,15 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Determine CI execution scope
+        id: scope
+        if: ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py emit
+
       - uses: actions/setup-go@v7
+        if: ${{ steps.scope.outputs.mode != 'docs' }}
         with:
           go-version: "1.26.11"
 
@@ -65,6 +73,7 @@ jobs:
         run: python3 workflows/shared/launch.py workflows/release/metadata/content.yml
 
       - name: Install build and shell-test dependencies
+        if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
         run: |
           set -euo pipefail
           sudo apt-get update
@@ -89,19 +98,30 @@ jobs:
             libgl1-mesa-dev \
             libegl1-mesa-dev
 
+      - name: Install ShellCheck for selected integration tests
+        if: ${{ steps.scope.outputs.mode == 'integration' }}
+        run: |
+          if ! command -v shellcheck >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends shellcheck
+          fi
+
       - name: Release tooling contracts before builds
         id: release_contracts
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         run: PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml
 
       # Flatpak qualification owns the native desktop build and tests.
       - name: Build CLI (Bash tests use src/bin/dockpipe)
         id: build_cli
+        if: ${{ steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'go' }}
         run: python3 workflows/shared/launch.py workflows/build/cli/config.yml -- --output src/bin/dockpipe.bin --alias src/bin/dockpipe
 
       - name: Fingerprint the fresh Linux CLI build
         id: cli_shadow
         if: >-
-          ${{ env.ACT != 'true' && ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          ${{ env.ACT != 'true' && steps.scope.outputs.selective != 'true' &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
           (github.event_name == 'push' && github.ref == 'refs/heads/dev')) }}
         continue-on-error: true
         timeout-minutes: 2
@@ -111,6 +131,7 @@ jobs:
 
       - name: govulncheck + gosec
         id: security
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         env:
           DOCKPIPE_WORKDIR: ${{ github.workspace }}
           DOCKPIPE_WORKFLOW_NAME: ci
@@ -118,20 +139,33 @@ jobs:
 
       - name: Runtime Go tests
         id: runtime
-        run: python3 workflows/shared/launch.py workflows/ci/runtime/config.yml
-
-      - name: Pinned repository workflow tests
-        id: pinned_contracts
-        run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/ci/dockpipe-repo-quality/tests
+        if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
+        shell: bash
+        env:
+          CI_SCOPE_TARGETS: ${{ steps.scope.outputs.targets }}
+        run: |
+          read -r -a packages <<< "$CI_SCOPE_TARGETS"
+          python3 workflows/shared/launch.py workflows/ci/runtime/config.yml -- "${packages[@]}"
 
       - name: Staticcheck
         id: staticcheck
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/repository/staticcheck.yml
 
       - name: ShellCheck syntax gate
         id: shellcheck
+        if: ${{ steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'go' }}
         shell: bash
-        run: python3 workflows/shared/launch.py workflows/ci/repository/shellcheck.yml
+        env:
+          CI_INTEGRATION_TESTS: ${{ steps.scope.outputs.targets }}
+        run: |
+          if [[ -n "$CI_INTEGRATION_TESTS" ]]; then
+            read -r -a cases <<< "$CI_INTEGRATION_TESTS"
+            test_directory=tests/integration-tests/
+            shellcheck -S error -- "${cases[@]/#/$test_directory}"
+          else
+            python3 workflows/shared/launch.py workflows/ci/repository/shellcheck.yml
+          fi
 
       - name: Templates/core path guard (docs + code)
         id: layout
@@ -140,7 +174,7 @@ jobs:
       # Workflow "test" = go test + vet + staticcheck + govulncheck + gosec inside Docker (tools installed in-container; only mod cache mounted).
       - name: Dockpipe workflow — test
         id: docker_test
-        if: ${{ env.ACT != 'true' }}
+        if: ${{ env.ACT != 'true' && steps.scope.outputs.selective != 'true' }}
         env:
           DOCKPIPE_REPO_ROOT: ${{ github.workspace }}
         run: |
@@ -181,16 +215,23 @@ jobs:
 
       - name: Build amd64 .deb (for test_deb_install.sh)
         id: deb
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/package/linux-cli/config.yml -- "$(tr -d ' \t\r\n' < VERSION)" amd64 --output release/artifacts
 
       - name: Shell unit tests
         id: shell_tests
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/shell/config.yml
 
       - name: Integration tests (Docker)
         id: integration
-        if: ${{ env.ACT != 'true' }}
-        run: python3 workflows/shared/launch.py workflows/ci/integration/config.yml
+        if: ${{ env.ACT != 'true' && steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'go' }}
+        shell: bash
+        env:
+          CI_INTEGRATION_TESTS: ${{ steps.scope.outputs.targets }}
+        run: |
+          read -r -a cases <<< "$CI_INTEGRATION_TESTS"
+          python3 workflows/shared/launch.py workflows/ci/integration/config.yml -- "${cases[@]}"
 
       - name: Retain the successful dev CLI candidate for shadow verification
         if: >-
@@ -218,12 +259,13 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         env:
+          DOCKPIPE_CI_MODE: ${{ steps.scope.outputs.mode }}
           DOCKPIPE_CI_STEP_OUTCOMES: >-
             {"linux-repository":"${{ steps.public_boundary.outcome }} ${{ steps.layout.outcome }}",
             "linux-cli":"${{ steps.build_cli.outcome }}",
             "linux-security":"${{ steps.security.outcome }}",
             "linux-runtime":"${{ steps.runtime.outcome }}",
-            "linux-contracts":"${{ steps.release_contracts.outcome }} ${{ steps.pinned_contracts.outcome }}",
+            "linux-contracts":"${{ steps.release_contracts.outcome }}",
             "linux-static":"${{ steps.staticcheck.outcome }}",
             "linux-shellcheck":"${{ steps.shellcheck.outcome }}",
             "linux-docker":"${{ steps.docker_test.outcome }}",
@@ -250,17 +292,32 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Determine CI execution scope
+        id: scope
+        if: ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py emit
+
       - uses: actions/setup-go@v7
+        if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
         with:
           go-version: "1.26.11"
 
       - name: Pinned package-store composition on Windows
         id: compose
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/catalog/compose/tests --pattern test_package_store_composition.py
 
       - name: Runtime Go tests
         id: runtime
-        run: python3 workflows/shared/launch.py workflows/ci/runtime/config.yml
+        if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
+        shell: bash
+        env:
+          CI_SCOPE_TARGETS: ${{ steps.scope.outputs.targets }}
+        run: |
+          read -r -a packages <<< "$CI_SCOPE_TARGETS"
+          python3 workflows/shared/launch.py workflows/ci/runtime/config.yml -- "${packages[@]}"
 
       - name: Templates/core path guard (docs + code)
         id: layout
@@ -268,6 +325,7 @@ jobs:
 
       - name: clone-worktree include script (bash + git)
         id: worktree
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/repository/worktree.yml
 
       - name: Report Windows CI dependency decisions
@@ -275,6 +333,7 @@ jobs:
         continue-on-error: true
         timeout-minutes: 1
         env:
+          DOCKPIPE_CI_MODE: ${{ steps.scope.outputs.mode }}
           DOCKPIPE_CI_STEP_OUTCOMES: >-
             {"windows-repository":"${{ steps.layout.outcome }}",
             "windows-compose":"${{ steps.compose.outcome }}",

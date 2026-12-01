@@ -3,9 +3,10 @@
 import html
 import json
 import os
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
+import sys
 
 
 LANES = {
@@ -35,6 +36,10 @@ REPOSITORY_LANES = frozenset(('linux-repository', 'windows-repository', 'linux-c
 TOOLCHAIN_FILES = frozenset(('go.mod', 'go.sum', 'go.work', 'go.work.sum', 'VERSION'))
 DOC_FILES = frozenset(('README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'SECURITY.md'))
 COMMIT = re.compile(r'[a-f0-9]{40}')
+INTEGRATION_TEST = re.compile(r'tests/integration-tests/(test_[A-Za-z0-9_-]+\.sh)')
+GO_TEST = re.compile(r'(src/lib(?:/[A-Za-z0-9_-]+)+)/[A-Za-z0-9_]+_test\.go')
+TEST_FIXTURE_DIRS = frozenset(('assets', 'examples', 'fixtures', 'samples', 'testdata'))
+SELECTIVE_MODES = frozenset(('docs', 'integration', 'go'))
 
 
 def git(*arguments):
@@ -77,13 +82,18 @@ def impact(path):
     parts = PurePosixPath(path).parts
     if path in DOC_FILES or (
         path.startswith('docs/') and path.endswith('.md')
-        and not {'assets', 'examples', 'fixtures', 'samples', 'testdata'}.intersection(parts)
+        and not TEST_FIXTURE_DIRS.intersection(parts)
     ):
         return 'Documentation scanned by repository policy and layout checks', REPOSITORY_LANES
 
-    if path.startswith('tests/integration-tests/test_') and len(parts) == 3 and path.endswith('.sh'):
+    if INTEGRATION_TEST.fullmatch(path):
         return 'Docker integration case, its fresh CLI input, and ShellCheck', frozenset(
             ('linux-cli', 'linux-shellcheck', 'linux-integration'),
+        )
+
+    if GO_TEST.fullmatch(path) and not TEST_FIXTURE_DIRS.intersection(parts):
+        return 'Go tests for the owning package on Linux and Windows', frozenset(
+            ('linux-runtime', 'windows-runtime'),
         )
 
     if path in TOOLCHAIN_FILES or path.startswith(('.github/', 'workflows/shared/')):
@@ -109,27 +119,60 @@ def plan(target, paths):
         return 'Full qualification because some paths are unclassified', ALL_LANES, impacts, unknown
 
     affected = REPOSITORY_LANES.union(*(decision[1] for decision in impacts.values()))
-    return 'Report-only dependency plan for dev', affected, impacts, unknown
+    return 'Dependency plan for dev', affected, impacts, unknown
 
 
-def summary(target, paths, outcomes, job):
+def execution_scope(target, paths):
+    _, affected, _, _ = plan(target, paths)
+    if affected == ALL_LANES:
+        return 'full', []
+
+    cases = []
+    packages = set()
+    for path in paths:
+        integration = INTEGRATION_TEST.fullmatch(path)
+        go = GO_TEST.fullmatch(path)
+        if not integration and not go:
+            continue
+
+        test = Path(path)
+        if not test.is_file() or test.is_symlink():
+            return 'full', []
+        if integration:
+            cases.append(integration[1])
+        else:
+            packages.add('./' + go[1])
+
+    if cases and packages:
+        return 'full', []
+    if cases:
+        return 'integration', cases
+    if packages:
+        return 'go', sorted(packages)
+    return 'docs', []
+
+
+def summary(target, paths, outcomes, job, mode='full'):
     reason, affected, impacts, unknown = plan(target, paths)
+    if mode not in SELECTIVE_MODES and affected != ALL_LANES:
+        reason = 'Full qualification because no selective scope was applied'
+        affected = ALL_LANES
+
     lines = [
-        '### CI efficiency pilot',
+        '### CI dependency plan',
         '',
-        reason + '. Both required jobs retain their existing steps and conditions.',
-        'Other workflow triggers, qualification, and manual paths follow their existing rules.',
+        reason + f'. Execution scope: {mode}.',
         '',
-        '| Job | Validation | Shadow decision | Fresh step outcome |',
+        '| Job | Validation | Plan | Step outcome |',
         '| --- | --- | --- | --- |',
     ]
     for name, label in LANES[job].items():
-        action = 'Would run' if name in affected else 'Would skip'
+        action = 'Run' if name in affected else 'Skip'
         recorded = outcomes.get(name, '').split()
         states = [state for state in ('failure', 'cancelled', 'success', 'skipped') if state in recorded]
         outcome = ', '.join(states) or 'unavailable'
         if name not in affected and {'failure', 'cancelled'}.intersection(states):
-            outcome = f'**{outcome} in a lane the plan would skip**'
+            outcome = f'**{outcome} in an excluded lane**'
         lines.append(f'| {job} | {label} | {action} | {outcome} |')
 
     if job == 'test':
@@ -143,7 +186,7 @@ def summary(target, paths, outcomes, job):
     return '\n'.join(lines) + '\n'
 
 
-def main():
+def event_changes():
     event_name = os.environ['GITHUB_EVENT_NAME']
     target = ''
     paths = []
@@ -161,8 +204,21 @@ def main():
     except (KeyError, TypeError, ValueError, OSError, subprocess.SubprocessError):
         pass
 
+    return target, paths
+
+
+def main():
+    target, paths = event_changes()
+    if sys.argv[1:] == ['emit']:
+        mode, targets = execution_scope(target, paths)
+        selective = 'true' if mode in SELECTIVE_MODES else 'false'
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+            output.write(f'mode={mode}\nselective={selective}\ntargets={" ".join(targets)}\n')
+        return
+
     outcomes = json.loads(os.environ.get('DOCKPIPE_CI_STEP_OUTCOMES', '{}'))
-    report = summary(target, paths, outcomes, os.environ['GITHUB_JOB'])
+    mode = os.environ.get('DOCKPIPE_CI_MODE') or 'full'
+    report = summary(target, paths, outcomes, os.environ['GITHUB_JOB'], mode)
     with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
         output.write(report)
     print(report)

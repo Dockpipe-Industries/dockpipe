@@ -5,6 +5,19 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+tests=("$DIR"/test_*.sh)
+if (($#)); then
+  tests=()
+  for name in "$@"; do
+    if [[ ! "$name" =~ ^test_[A-Za-z0-9_-]+\.sh$ || ! -f "$DIR/$name" || -L "$DIR/$name" ]]; then
+      echo "Invalid integration test selection: $name" >&2
+      exit 2
+    fi
+    tests+=("$DIR/$name")
+  done
+fi
+
 failed=0
 failed_tests=()
 log_dir="${TMPDIR:-/tmp}/dockpipe-integration-logs-${RANDOM}-${RANDOM}"
@@ -35,7 +48,7 @@ if ! docker run --rm debian:bookworm-slim true &>/dev/null; then
   exit 1
 fi
 
-for f in "$DIR"/test_*.sh; do
+for f in "${tests[@]}"; do
   [[ -f "$f" ]] || continue
   name="$(basename "$f")"
   log_file="$log_dir/${name}.log"

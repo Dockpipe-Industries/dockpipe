@@ -1,17 +1,30 @@
-# Dockpipe CI efficiency pilot
+# Dockpipe CI change scope
 
-The `dev` pilot reports which CI checks a change affects and whether a previous Linux
-x86-64 CLI build is a verified candidate. All existing builds and tests still run. The
-full retained suite applies to `staging`, `master` and manual full runs. The pilot follows
-PipeLang's Linux JSON approach of reporting candidate verification alongside a fresh
-build and test run. [Dockpipe story #332](https://github.com/Dockpipe-Industries/dockpipe/issues/332)
+CI selects work for PRs targeting `dev` and pushes to `dev` using the verified Git
+comparison. The full suite runs for shared inputs, unknown paths, an unavailable
+comparison, `staging`, `master`, and manual full runs.
+
+| Verified change | Validation |
+| --- | --- |
+| Documentation only | Public configuration and repository layout checks. |
+| Individual Docker integration test files | Repository checks, a fresh Linux CLI, ShellCheck on the selected files, and those Docker cases. |
+| Go test source under `src/lib` | Repository checks and the owning Go test packages on Linux and Windows. |
+| Shared integration helpers, workflow policy, source, toolchain, or unclassified files | Full CI and the applicable platform qualification. |
+
+Mixed Go and Docker test changes run full CI. The native host check skips platform
+execution only for verified docs-only PRs targeting `dev`. The required summary
+check stays present and verifies all platform outcomes. CodeQL and standalone Flatpak
+workflows use their own triggers. The `DOCKPIPE_CI_CODEX` opt-in retains full CI.
+
+The Linux x86-64 build-reuse probe follows PipeLang's Linux JSON approach.
+It reports candidate verification alongside a fresh build and test run.
+[Dockpipe story #332](https://github.com/Dockpipe-Industries/dockpipe/issues/332)
 [PipeLang implementation PR #115](https://github.com/Dockpipe-Industries/pipelang/pull/115)
 [PipeLang hosted `dev` run](https://github.com/Dockpipe-Industries/pipelang/actions/runs/46338957222)
 
 Open the GitHub Actions run summary for the Linux and Windows dependency decisions,
-changed paths, and corresponding fresh step outcomes. A failure in a check that the
-plan would skip is called out in the report. On `dev`, the Linux test job fingerprints
-the fresh build and passes its SHA-256 to the separate **Report Linux CLI candidate**
+changed paths, and corresponding step outcomes. On full `dev` runs, the Linux test job
+fingerprints the fresh build and passes its SHA-256 to the separate **Report Linux CLI candidate**
 job. That job reports candidate verification and probe time. Only the verification
 job reads Actions metadata, and the candidate stays out of the test execution path.
 
@@ -61,15 +74,13 @@ download and verification before estimating an actual saving.
 | Repository and security checks | Public configuration boundary, workflow and release contracts, staticcheck, ShellCheck, layout and source/package policy, `govulncheck` and `gosec`. Keep the existing CI checks and execution conditions. |
 | Desktop, compiler, SDKs and release qualification | Keep the separate Flatpak, native macOS, SDK and candidate workflows, release packaging, platform and sanitizer qualification. Their ownership and inputs extend beyond the standalone Linux CLI pilot. |
 
-The audit keeps each existing suite in the lane. The sample has timing at workflow-step
-granularity, so it cannot show equivalent coverage for removing individual tests or
-replacing a real boundary with a mock.
+The full pre-build workflow-contract gate includes the pinned repository-quality
+suite. Its six offline cases use their own fake CLI, so CI runs those cases once
+before the build. The sample has workflow-step timings for the other suites.
 
-## Evidence before activation
+## Extending the change scope and build reuse
 
-Compare reports with completed fresh runs for docs-only changes, isolated tests, shared
-engine or protocol code, toolchain changes and unavailable comparison metadata. Include
-a successful exact candidate and a changed, corrupted or untrusted candidate. Record
-report overhead, verified matches, the reasons for misses and failures in any check the
-plan would have skipped. Repeat the docs-only case against both full-coverage branches.
-Review those results before approving actual skipping or substitution of a build artifact.
+When adding a selective path, record the retained tests and build inputs. Compare
+the result with a full run against the same change and measure wall time and runner
+minutes. Review a successful exact candidate and mismatched, corrupted, or untrusted
+candidates before using a prior artifact in place of a fresh build.

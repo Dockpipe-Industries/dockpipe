@@ -49,10 +49,13 @@ class RuntimeCITests(unittest.TestCase):
     def test_host_and_nested_workflow_use_release_selector_and_pinned_tools(self):
         ci = yaml.load((Path(__file__).resolve().parents[4] / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
         nested = yaml.load((Path(__file__).resolve().parents[4] / 'workflows/ci/test/config.yml').read_text(), Loader=yaml.BaseLoader)
-        selector = "python3 workflows/shared/launch.py workflows/ci/runtime/config.yml"
+        selector = 'python3 workflows/shared/launch.py workflows/ci/runtime/config.yml -- "${packages[@]}"'
         for job in ("test", "test-windows"):
-            commands = [step.get("run", "") for step in ci["jobs"][job]["steps"]]
-            self.assertIn(selector, commands)
+            steps = ci["jobs"][job]["steps"]
+            runtime = next(step for step in steps if step.get("id") == "runtime")
+            self.assertIn(selector, runtime["run"].splitlines())
+            self.assertEqual(runtime["env"]["CI_SCOPE_TARGETS"], "${{ steps.scope.outputs.targets }}")
+            commands = [step.get("run", "") for step in steps]
             self.assertNotIn("go test ./...", "\n".join(commands))
         scan = next(step["cmd"] for step in nested["steps"] if step["id"] == "scan")
         self.assertIn("python3 workflows/ci/core/assets/scripts/test.py", scan)
@@ -162,7 +165,9 @@ class RuntimeCITests(unittest.TestCase):
         ci = yaml.safe_load((REPOSITORY / '.github/workflows/ci.yml').read_text())
         step = next(step for step in ci['jobs']['test']['steps']
                     if step.get('name') == 'Integration tests (Docker)')
-        self.assertEqual(step['run'], 'python3 workflows/shared/launch.py workflows/ci/integration/config.yml')
+        self.assertIn('python3 workflows/shared/launch.py workflows/ci/integration/config.yml -- "${cases[@]}"',
+                      step['run'].splitlines())
+        self.assertEqual(step['env']['CI_INTEGRATION_TESTS'], '${{ steps.scope.outputs.targets }}')
         integration = yaml.safe_load((REPOSITORY / 'workflows/ci/integration/config.yml').read_text())
         self.assertEqual(integration['steps'][0]['cmd'],
                          'python3 workflows/shared/run.py bash tests/integration-tests/run.sh')

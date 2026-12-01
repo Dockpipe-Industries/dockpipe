@@ -68,10 +68,70 @@ class PlannerTests(unittest.TestCase):
 
     def test_report_quotes_path_and_identifies_a_false_negative(self):
         report = plan.summary('dev', ['docs/<details>.md'],
-                              {'linux-runtime': 'failure'}, 'test')
+                              {'linux-runtime': 'failure'}, 'test', 'docs')
 
         self.assertIn('&lt;details&gt;', report)
-        self.assertIn('**failure in a lane the plan would skip**', report)
+        self.assertIn('**failure in an excluded lane**', report)
+
+    def test_execution_requires_known_inputs_and_existing_integration_cases(self):
+        with tempfile.TemporaryDirectory() as directory, working_directory(directory):
+            case = Path('tests/integration-tests/test_detach.sh')
+            case.parent.mkdir(parents=True)
+            case.touch()
+            go_test = Path('src/lib/domain/remote/job_test.go')
+            go_test.parent.mkdir(parents=True)
+            go_test.touch()
+
+            self.assertEqual(('docs', []), plan.execution_scope('dev', ['README.md']))
+            self.assertEqual(('integration', ['test_detach.sh']),
+                             plan.execution_scope('dev', ['README.md', case.as_posix()]))
+            self.assertEqual(('go', ['./src/lib/domain/remote']),
+                             plan.execution_scope('dev', ['README.md', go_test.as_posix()]))
+            self.assertEqual(('full', []),
+                             plan.execution_scope('dev', [case.as_posix(), go_test.as_posix()]))
+            _, go_affected, _, _ = plan.plan('dev', [go_test.as_posix()])
+            self.assertEqual(plan.REPOSITORY_LANES | {'linux-runtime', 'windows-runtime'}, go_affected)
+
+
+            for target in ('staging', 'master', ''):
+                self.assertEqual(('full', []), plan.execution_scope(target, [case.as_posix()]))
+
+            self.assertEqual(('full', []), plan.execution_scope('dev', []))
+            self.assertEqual(('full', []), plan.execution_scope('dev', ['README.md', 'go.sum']))
+            self.assertEqual(('full', []), plan.execution_scope('dev', ['README.md', 'tests/integration-tests/helpers.sh']))
+            case.unlink()
+            self.assertEqual(('full', []), plan.execution_scope('dev', [case.as_posix()]))
+
+
+class IntegrationRunnerTests(unittest.TestCase):
+    def test_selected_runner_retains_default_suite_and_rejects_invalid_paths(self):
+        runner = Path(__file__).resolve().parents[4] / 'tests/integration-tests/run.sh'
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            tests = root / 'tests/integration-tests'
+            tests.mkdir(parents=True)
+            shutil.copyfile(runner, tests / 'run.sh')
+            (tests / 'helpers.sh').touch()
+            (tests / 'test_first.sh').write_text('echo FIRST_CASE\n')
+            (tests / 'test_second.sh').write_text('echo SECOND_CASE\n')
+            docker = root / 'docker'
+            docker.write_text('#!/bin/sh\nexit 0\n')
+            docker.chmod(0o700)
+
+            env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ['PATH'], TMPDIR=str(root), ACT='')
+            command = ['bash', str(tests / 'run.sh')]
+            full = subprocess.run(command, env=env, capture_output=True, text=True, check=True)
+            selected = subprocess.run(command + ['test_second.sh'], env=env, capture_output=True,
+                                      text=True, check=True)
+            invalid = subprocess.run(command + ['../test_first.sh'], env=env, capture_output=True,
+                                     text=True, check=False)
+
+            self.assertIn('FIRST_CASE', full.stdout)
+            self.assertIn('SECOND_CASE', full.stdout)
+            self.assertNotIn('FIRST_CASE', selected.stdout)
+            self.assertIn('SECOND_CASE', selected.stdout)
+            self.assertEqual(2, invalid.returncode)
+            self.assertIn('Invalid integration test selection', invalid.stderr)
 
 
 class ComparisonTests(unittest.TestCase):
@@ -111,6 +171,19 @@ class ComparisonTests(unittest.TestCase):
             self.assertFalse(plan.verified_changes('push', {'before': head, 'after': head}, head))
             with self.assertRaises(subprocess.SubprocessError):
                 plan.verified_changes('push', {'before': 'f' * 40, 'after': head}, head)
+
+            event = Path(directory) / 'event.json'
+            output = Path(directory) / 'output'
+            environment = dict(GITHUB_EVENT_NAME='pull_request', GITHUB_EVENT_PATH=str(event),
+                               GITHUB_SHA=head, GITHUB_OUTPUT=str(output))
+            for branch, expected in (('dev', 'docs'), ('staging', 'full'), ('master', 'full')):
+                with self.subTest(branch=branch):
+                    pr['pull_request']['base']['ref'] = branch
+                    event.write_text(json.dumps(pr), encoding='utf-8')
+                    output.write_text('', encoding='utf-8')
+                    with patch.dict(os.environ, environment), patch.object(sys, 'argv', ['plan.py', 'emit']):
+                        plan.main()
+                    self.assertIn(f'mode={expected}\n', output.read_text(encoding='utf-8'))
 
 
 class FakeActions:

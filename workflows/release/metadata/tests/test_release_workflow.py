@@ -273,7 +273,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn(dependency, steps[install]["run"].split())
         self.assertEqual(steps[contracts]["run"],
                          'PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml')
-        self.assertNotIn("if", steps[contracts])
+        self.assertEqual(steps[contracts]["if"], "${{ steps.scope.outputs.selective != 'true' }}")
         self.assertNotIn("continue-on-error", steps[contracts])
         release_gate = next(step for step in self.jobs["build-unix"]["steps"]
                             if step.get("name") == "Release tooling tests")

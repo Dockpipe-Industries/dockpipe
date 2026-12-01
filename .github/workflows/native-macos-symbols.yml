@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   owned-symbols:
+    needs: host-version
+    if: ${{ !cancelled() && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +35,8 @@ jobs:
         run: python3 workflows/shared/launch.py workflows/qualify/native-desktop/config.yml -- --platform macos --jobs 2
 
   windows-terminal:
+    needs: host-version
+    if: ${{ !cancelled() && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
@@ -64,14 +68,25 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      mode: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.mode || 'full' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - id: version
         shell: bash
         run: printf 'version=%s\n' "$(cat VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Determine native qualification scope
+        id: scope
+        if: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py emit
 
   flatpak-host:
     needs: host-version
+    if: ${{ github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs' }}
     uses: ./.github/workflows/flatpak.yml
     permissions:
       contents: read
@@ -83,12 +98,13 @@ jobs:
     name: Native desktop host qualification
     permissions: {}
     if: ${{ always() }}
-    needs: [owned-symbols, windows-terminal, flatpak-host]
+    needs: [host-version, owned-symbols, windows-terminal, flatpak-host]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every real host qualification result
         env:
           QUALIFICATION_RESULTS: ${{ toJSON(needs) }}
+          QUALIFICATION_DEV_DOCS: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && needs.host-version.outputs.mode == 'docs' }}
         run: |
           python3 - <<'PYTHON'
           import json
@@ -97,8 +113,17 @@ jobs:
 
           results = json.loads(os.environ['QUALIFICATION_RESULTS'])
           expected = {'owned-symbols', 'windows-terminal', 'flatpak-host'}
-          if set(results) != expected:
+          if set(results) != expected | {'host-version'}:
               sys.exit('Host qualification result set differs')
+          if results['host-version']['result'] != 'success':
+              sys.exit('Native host preparation failed, skipped or cancelled')
+
+          if os.environ.get('QUALIFICATION_DEV_DOCS') == 'true':
+              if all(results[name]['result'] == 'skipped' for name in expected):
+                  print('Native desktop qualification is outside the verified dev documentation change scope.')
+                  sys.exit(0)
+              sys.exit('Native qualification outcomes differ from the verified dev documentation change scope')
+
           failed = [name for name in expected if results[name]['result'] != 'success']
           if failed:
               sys.exit('Host qualification failed, skipped or cancelled: ' + ', '.join(sorted(failed)))
