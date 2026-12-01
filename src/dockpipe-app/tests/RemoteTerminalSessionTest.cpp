@@ -324,9 +324,9 @@ private slots:
 
         const QByteArray frames = "{\"type\":\"input\",\"sequence\":1,\"data\":\"eA==\"}\n"
                                   "{\"type\":\"input\",\"sequence\":2,\"data\":\"eQ==\"}\n";
-        // Keep stdin open until both acknowledgments arrive so EOF cannot wake the notifier.
+        // Keep stdin open while waiting so EOF cannot wake the notifier.
         QCOMPARE(process.write(frames), frames.size());
-        QTest::qWaitFor([&] { return acknowledgments.size() >= 2; }, 2500);
+        static_cast<void>(QTest::qWaitFor([&] { return acknowledgments.size() >= 2; }, 2500));
         const auto acknowledgedWhileOpen = acknowledgments;
 
         process.closeWriteChannel();
