@@ -25,6 +25,7 @@
 #include <QSettings>
 #include <QSpinBox>
 #include <QStyle>
+#include <QStyleOptionButton>
 #include <QTextLayout>
 #include <QVBoxLayout>
 
@@ -49,10 +50,14 @@ void wrapSecurityCheckbox(QCheckBox *checkbox, int availableWidth)
     group->ensurePolished();
     const auto frameMargins = group->contentsMargins();
     const auto layoutMargins = group->layout()->contentsMargins();
-    const int indicatorWidth = checkbox->style()->pixelMetric(QStyle::PM_IndicatorWidth, nullptr, checkbox);
-    const int labelSpacing = checkbox->style()->pixelMetric(QStyle::PM_CheckBoxLabelSpacing, nullptr, checkbox);
+    QStyleOptionButton option;
+    option.initFrom(checkbox);
+    option.text = text;
+    option.state |= checkbox->isChecked() ? QStyle::State_On : QStyle::State_Off;
+    const int chromeWidth = checkbox->style()->sizeFromContents(
+        QStyle::CT_CheckBox, &option, QSize(0, checkbox->fontMetrics().height()), checkbox).width();
     const int textWidth = qMax(1, availableWidth - frameMargins.left() - frameMargins.right()
-        - layoutMargins.left() - layoutMargins.right() - indicatorWidth - labelSpacing);
+        - layoutMargins.left() - layoutMargins.right() - chromeWidth);
 
     QTextOption options;
     options.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
