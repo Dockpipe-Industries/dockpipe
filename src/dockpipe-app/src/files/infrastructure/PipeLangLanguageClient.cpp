@@ -79,11 +79,15 @@ PipeLangLanguageClient::PipeLangLanguageClient(QObject *parent) : QObject(parent
     connect(&m_process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
         [this](int code, QProcess::ExitStatus exitStatus) {
             const bool expected = m_state == State::Stopping;
+            const bool reportedFailure = m_state == State::Failed;
             m_deadline.stop();
             m_state = State::Stopped;
             clearResults();
-            emit statusChanged(expected && code == 0 && exitStatus == QProcess::NormalExit
-                ? tr("PipeLang server stopped.") : tr("PipeLang server exited (%1). Reconnect explicitly.").arg(code));
+            const QString message = expected && code == 0 && exitStatus == QProcess::NormalExit
+                ? tr("PipeLang server stopped.") : tr("PipeLang server exited (%1). Reconnect explicitly.").arg(code);
+            emit statusChanged(message);
+            if (!expected && !reportedFailure)
+                emit problemChanged(message);
         });
 }
 
@@ -112,7 +116,9 @@ QString PipeLangLanguageClient::uri(const QString &path)
 bool PipeLangLanguageClient::start(const Configuration &configuration)
 {
     if (m_state != State::Stopped || m_process.state() != QProcess::NotRunning) {
-        emit statusChanged(tr("Stop the current PipeLang server before reconnecting."));
+        const QString message = tr("Stop the current PipeLang server before reconnecting.");
+        emit statusChanged(message);
+        emit problemChanged(message);
         return false;
     }
     QString invalidSelection;
@@ -127,7 +133,9 @@ bool PipeLangLanguageClient::start(const Configuration &configuration)
         invalidSelection = tr("source directory: %1").arg(configuration.sourceRoot);
 
     if (!invalidSelection.isEmpty()) {
-        emit statusChanged(tr("Invalid absolute installed PipeLang selection (%1).").arg(invalidSelection));
+        const QString message = tr("Invalid absolute installed PipeLang selection (%1).").arg(invalidSelection);
+        emit statusChanged(message);
+        emit problemChanged(message);
         return false;
     }
 
@@ -193,6 +201,7 @@ void PipeLangLanguageClient::fail(const QString &message)
         m_deadline.start(500);
     }
     emit statusChanged(message);
+    emit problemChanged(message);
 }
 
 void PipeLangLanguageClient::send(const QJsonObject &message)
@@ -292,6 +301,9 @@ void PipeLangLanguageClient::flushDocuments()
             notify(QStringLiteral("textDocument/didChange"), {{"textDocument", document},
                 {"contentChanges", QJsonArray{QJsonObject{{"text", it->text}}}}});
         }
+        if (!isReady())
+            return;
+
         it->opened = true;
         it->dirty = false;
     }
@@ -311,6 +323,9 @@ void PipeLangLanguageClient::hover(const QString &path, int line, int character)
     if (!isReady() || !m_documents.contains(path) || line < 0 || character < 0)
         return;
     flushDocuments();
+    if (!isReady())
+        return;
+
     m_hoverPath = path;
     m_hoverVersion = m_documents.value(path).version;
     m_hoverId = request(QStringLiteral("textDocument/hover"), {
@@ -422,7 +437,11 @@ void PipeLangLanguageClient::handle(const QJsonObject &message)
         m_state = State::Ready;
         notify(QStringLiteral("initialized"));
         flushDocuments();
+        if (!isReady())
+            return;
+
         emit statusChanged(tr("PipeLang compiler diagnostics and hover connected."));
+        emit problemChanged({});
         emit ready();
     } else if (m_state == State::Stopping && id == m_shutdownId) {
         if (message.contains("error")) {

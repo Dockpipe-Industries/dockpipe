@@ -70,7 +70,7 @@ func (broker *Broker) desktopLease(record *desktopRecord) int64 {
 	catalog, exists := broker.desktopState().catalogs[record.open.Target.Node]
 	if record.close || !exists || catalog.Target != record.open.Target || catalog.Provider != record.open.Provider ||
 		!broker.desktopCatalogCurrent(catalog) || !catalog.View || record.open.Mode == "control" && !catalog.Input ||
-		broker.security == nil || broker.security.CheckAdmission(record.admission) != nil || !time.Now().Before(record.open.Deadline) {
+		broker.checkOperatorAdmission(record.admission) != nil || !broker.scopedDesktopAllowed(record.admission, record.open.Target, record.open.Mode) || !time.Now().Before(record.open.Deadline) {
 		return 0
 	}
 	until := time.Now().Add(contract.DesktopLease)
@@ -186,15 +186,19 @@ func (broker *Broker) desktopOperator(path string, raw []byte, admission operato
 		extended := request.Schema == contract.DesktopDiscoveryVersion
 		catalogs := []contract.DesktopCatalog{}
 		for _, catalog := range state.catalogs {
-			if broker.desktopCatalogCurrent(catalog) && catalog.View {
+			if broker.desktopCatalogCurrent(catalog) && catalog.View && broker.scopedDesktopAllowed(admission, catalog.Target, "view") {
 				catalog.Epoch = state.epoch
 				if extended {
 					service := state.administratorKeys[catalog.Target.Node]
 					catalog.AdministratorInput = catalog.Input && service.fingerprint == catalog.Target.Fingerprint &&
-						service.tokenHash != "" && time.Since(state.administratorSeen[catalog.Target.Node]) <= 10*time.Second
+						service.tokenHash != "" && time.Since(state.administratorSeen[catalog.Target.Node]) <= 10*time.Second &&
+						broker.desktopAdministratorAllowed(admission, catalog.Target)
 				} else {
 					catalog.Displays = nil
 					catalog.AdministratorInput = false
+				}
+				if admission.scopedClient != "" {
+					catalog.Input = catalog.Input && broker.scopedDesktopAllowed(admission, catalog.Target, "control")
 				}
 				catalogs = append(catalogs, catalog)
 			}
@@ -207,6 +211,9 @@ func (broker *Broker) desktopOperator(path string, raw []byte, admission operato
 		if decodeFeature(raw, &request) != nil || request.Validate() != nil || request.Epoch != state.epoch ||
 			!request.Deadline.After(time.Now()) || request.Deadline.After(time.Now().Add(contract.DesktopLifetime)) {
 			return nil, errors.New("invalid or expired desktop open intent")
+		}
+		if !broker.scopedDesktopAllowed(admission, request.Target, request.Mode) {
+			return nil, errAccessDenied
 		}
 		if previous := state.records[request.ID]; previous != nil {
 			if !desktopOwner(previous, admission) {
@@ -253,13 +260,17 @@ func (broker *Broker) desktopOperator(path string, raw []byte, admission operato
 	if read.Reference.Validate() != nil || read.Reference.Epoch != state.epoch || record == nil || record.open.Reference() != read.Reference {
 		return nil, errors.New("desktop lookup changed its exact session or OS owner")
 	}
+	if admission.scopedClient != "" &&
+		(!desktopOwner(record, admission) || !broker.scopedDesktopAllowed(admission, record.open.Target, record.open.Mode)) {
+		return nil, errAccessDenied
+	}
 	metadataRecovery := path == "/v1/desktop-status" && read.MetadataOnly
 	if read.MetadataOnly && (path != "/v1/desktop-status" || read.After != 0) {
 		return nil, errors.New("desktop metadata status cannot renew or select signaling")
 	}
 	if metadataRecovery || path == "/v1/desktop-close" {
 		enrollment, exists := broker.state.Nodes[record.open.Target.Node]
-		if !exists || remoteidentity.Fingerprint(enrollment.MachineKey) != record.open.Target.Fingerprint || broker.security == nil || broker.security.CheckAdmission(admission) != nil {
+		if !exists || remoteidentity.Fingerprint(enrollment.MachineKey) != record.open.Target.Fingerprint || broker.checkOperatorAdmission(admission) != nil {
 			return nil, errors.New("desktop recovery requires the current OS account and original paired identity")
 		}
 	} else if !desktopOwner(record, admission) {
@@ -298,7 +309,7 @@ func (broker *Broker) desktopOperator(path string, raw []byte, admission operato
 }
 
 func desktopOwner(record *desktopRecord, admission operatorAdmission) bool {
-	return record.admission.session == admission.session && record.admission.generation == admission.generation
+	return sameOperatorSession(record.admission, admission)
 }
 
 func (broker *Broker) desktopWorker(node string, raw []byte) (any, error) {

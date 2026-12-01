@@ -3,6 +3,7 @@
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QPointer>
+#include <QUrlQuery>
 
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -24,6 +25,25 @@ ExternalOperation *externalOperation(const RemoteCommand *command)
 {
     return static_cast<ExternalOperation *>(command->findChild<QObject *>(
         QStringLiteral("remoteExternalOperation"), Qt::FindDirectChildrenOnly));
+}
+
+QUrl builtinSignInCallback(const QUrl &authorization)
+{
+    const QUrlQuery query(authorization);
+    const auto redirects = query.allQueryItemValues(QStringLiteral("redirect_uri"), QUrl::FullyDecoded);
+    const auto states = query.allQueryItemValues(QStringLiteral("state"), QUrl::FullyDecoded);
+    if (redirects.size() != 1 || states.size() != 1 || states.first().isEmpty() ||
+        !authorization.path().endsWith(QStringLiteral("/authorize")))
+        return {};
+
+    const QUrl callback(redirects.first(), QUrl::StrictMode);
+    if (!callback.isValid() || callback.scheme() != QStringLiteral("https") ||
+        callback.host() != authorization.host() || callback.port(443) != authorization.port(443) ||
+        callback.path() != QStringLiteral("/v1/scoped-oidc-builtin-callback") ||
+        callback.authority().contains(QLatin1Char('@')) || callback.hasQuery() || callback.hasFragment())
+        return {};
+
+    return callback;
 }
 }
 
@@ -161,6 +181,9 @@ void RemoteCommand::runBounded(const QString &program, const QStringList &argume
     m_pendingLine.clear();
     const int interactionOption = arguments.indexOf("--interaction");
     m_guiInteraction = interactionOption >= 0 && arguments.value(interactionOption + 1) == "gui";
+    // A process property avoids changing the installed SDK class layout.
+    process().setProperty("remoteBrowserSignInAllowed",
+        m_guiInteraction && arguments.value(0) == "remote" && arguments.value(1) == "unlock");
     m_promptId.clear();
     m_promptDevices.clear();
     m_seenPromptIds.clear();
@@ -174,6 +197,15 @@ void RemoteCommand::runBounded(const QString &program, const QStringList &argume
         return;
     m_timeout.start(timeoutMs);
     process().start(program, arguments);
+}
+
+void RemoteCommand::submitPrivateInput(QByteArray input)
+{
+    if (!m_cancelled && process().state() != QProcess::NotRunning) {
+        process().write(input);
+        process().closeWriteChannel();
+    }
+    input.fill('\0');
 }
 
 void RemoteCommand::drain()
@@ -216,16 +248,45 @@ void RemoteCommand::consumeLine(const QByteArray &line)
 {
     if (m_cancelled)
         return;
-    const auto document = QJsonDocument::fromJson(line);
+
+    QJsonParseError parseError;
+    const auto document = QJsonDocument::fromJson(line, &parseError);
     const auto event = document.object();
     const QString eventName = event.value("event").toString();
+    if (eventName == "oidc-browser-sign-in" ||
+        (m_guiInteraction && parseError.error != QJsonParseError::NoError && line.contains("oidc-browser-sign-in"))) {
+        const QString address = event.value("url").toString();
+        const QUrl url(address, QUrl::StrictMode);
+        if (eventName == "oidc-browser-sign-in" && !m_cancelled &&
+            process().property("remoteBrowserSignInAllowed").toBool() && m_promptId.isEmpty() &&
+            event.size() == 2 && line.size() <= 16 * 1024 && address.size() <= 8192 &&
+            url.isValid() && url.scheme() == "https" && !url.host().isEmpty() &&
+            !url.authority().contains(QLatin1Char('@')) && !url.hasFragment()) {
+            const auto callback = m_seenPromptIds.isEmpty() ? QUrl{} : builtinSignInCallback(url);
+            process().setProperty("remoteBrowserSignInAllowed", false);
+            m_seenPromptIds.insert(eventName);
+            m_timeout.start(5 * 60 * 1000);
+            if (callback.isEmpty())
+                emit browserSignInRequested(url);
+            else
+                emit builtinSignInRequested(url, callback);
+            return;
+        }
+
+        const QPointer<RemoteCommand> guard(this);
+        emit output(tr("Rejected an invalid browser sign-in request.\n"));
+        if (guard)
+            cancel();
+        return;
+    }
     // Reserved protocol frames stay private. Ordinary JSON snapshots can contain
     // the marker in account names, paths or diffs outside an interaction.
     const bool malformedReservedFrame = line.contains("hardware-key-")
         && (m_guiInteraction || !document.isObject()
             || (event.contains("event") && !event.value("event").isString()));
     if (eventName.startsWith("hardware-key-") || malformedReservedFrame) {
-        bool valid = !m_cancelled && m_guiInteraction && line.size() <= 8192;
+        bool valid = m_guiInteraction && line.size() <= 8192
+            && !m_seenPromptIds.contains(QStringLiteral("oidc-browser-sign-in"));
         if (valid && eventName == "hardware-key-prompt") {
             static const QRegularExpression identifier("\\A[0-9a-f]{32}\\z");
             const QString id = event.value("id").toString();

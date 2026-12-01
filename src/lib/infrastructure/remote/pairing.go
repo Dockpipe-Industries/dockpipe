@@ -13,8 +13,9 @@ import (
 
 type PairingSession struct {
 	contract.PairingStatus
-	TokenHash  string `json:"token_hash"`
-	MachineKey string `json:"machine_key,omitempty"`
+	ExistingEnrollment bool   `json:"existing_enrollment,omitempty"`
+	TokenHash          string `json:"token_hash"`
+	MachineKey         string `json:"machine_key,omitempty"`
 }
 
 // Public requests are accepted only during an operator-opened window. All limits
@@ -31,11 +32,15 @@ func (b *Broker) requestPairing(raw []byte) (any, error) {
 	if len(request.Nonce) != 64 || !remoteidentity.Verify(request.MachineKey, pairingIdentityMessage(request), request.MachineProof) {
 		return nil, errors.New("pairing requires proof of the worker machine identity")
 	}
+	if !validPairingClient(request) {
+		return nil, errors.New("pairing requires proof of the scoped client identity")
+	}
 	now := time.Now().UTC()
 	if b.state.Nodes[request.Node].GuestGrant != "" {
 		return nil, errors.New("node is reserved by a disposable guest enrollment")
 	}
 	hash := Hash(request.Token)
+	var registeredDevice bool
 	for name, node := range b.state.Nodes {
 		if name != request.Node && matches(request.Token, node.TokenHash) {
 			return nil, errors.New("credential is already bound to another node")
@@ -48,7 +53,10 @@ func (b *Broker) requestPairing(raw []byte) (any, error) {
 		if node.MachineKey != request.MachineKey {
 			return nil, errors.New("paired machine identity changed")
 		}
-		return b.signedPairingStatus(contract.PairingStatus{Node: request.Node, Status: "approved"}, request.MachineKey, hash, request.Nonce)
+		if request.Client == nil || b.hasPairingGrants(request.Node, request.Client) {
+			return b.signedPairingStatus(contract.PairingStatus{Node: request.Node, Status: "approved"}, request.MachineKey, hash, request.Nonce)
+		}
+		registeredDevice = true
 	}
 	for code, session := range b.state.Pairings {
 		if session.TokenHash == hash && session.Node != request.Node {
@@ -65,9 +73,15 @@ func (b *Broker) requestPairing(raw []byte) (any, error) {
 			if node.Revoked || node.TokenHash != hash {
 				return nil, errors.New("pairing revoked")
 			}
+			if registeredDevice {
+				continue
+			}
 			return b.signedPairingStatus(session.PairingStatus, request.MachineKey, hash, request.Nonce)
 		}
 		if now.Before(session.ExpiresAt) {
+			if !samePairingClient(session.Client, request.Client) {
+				return nil, errors.New("the pending request has a different client registration")
+			}
 			return b.signedPairingStatus(session.PairingStatus, request.MachineKey, hash, request.Nonce)
 		}
 		delete(b.state.Pairings, code)
@@ -92,7 +106,7 @@ func (b *Broker) requestPairing(raw []byte) (any, error) {
 	if len(b.state.Pairings) >= 32 {
 		return nil, errors.New("pairing capacity reached")
 	}
-	if node, exists := b.state.Nodes[request.Node]; exists && !node.Revoked && node.TokenHash != "" {
+	if node, exists := b.state.Nodes[request.Node]; exists && !registeredDevice && !node.Revoked && node.TokenHash != "" {
 		return nil, errors.New("node name already enrolled")
 	}
 	secret, err := Secret()
@@ -103,8 +117,8 @@ func (b *Broker) requestPairing(raw []byte) (any, error) {
 	if _, exists := b.state.Pairings[code]; exists {
 		return nil, errors.New("pairing code collision; retry")
 	}
-	status := contract.PairingStatus{Code: code, Node: request.Node, Status: "pending", ExpiresAt: b.state.PairingUntil}
-	b.state.Pairings[code] = PairingSession{PairingStatus: status, TokenHash: hash, MachineKey: request.MachineKey}
+	status := contract.PairingStatus{Code: code, Node: request.Node, Status: "pending", ExpiresAt: b.state.PairingUntil, Client: request.Client}
+	b.state.Pairings[code] = PairingSession{ExistingEnrollment: registeredDevice, PairingStatus: status, TokenHash: hash, MachineKey: request.MachineKey}
 	if err := b.save(); err != nil {
 		return nil, err
 	}

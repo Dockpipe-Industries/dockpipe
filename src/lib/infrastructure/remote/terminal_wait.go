@@ -58,7 +58,7 @@ func (broker *Broker) terminalInputAndWait(ctx context.Context, raw []byte, admi
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if broker.poisoned || broker.security == nil || broker.security.CheckAdmission(admission) != nil {
+		if broker.poisoned || broker.checkOperatorAdmission(admission) != nil || !broker.scopedTerminalAllowed(admission, record.open) {
 			return nil, errors.New("terminal input authority expired while awaiting native acknowledgement")
 		}
 		state := broker.terminalState()

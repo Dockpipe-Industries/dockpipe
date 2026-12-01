@@ -135,14 +135,16 @@ QWidget *DashboardWidgetFactory::wrap(const QString &kind, const QString &pageKe
         machine->setCurrent(machineTarget(), m_sharedRoot);
         machine->setWidgetMode(true, m_followMain);
         footer->addWidget(machine);
-        connect(machine, &WorkspaceMachineMenu::contextRequested, widget,
-            [this, widget](const QJsonObject &target, const QString &root) {
+        const auto chooseMachine = [this, widget](const QJsonObject &target, const QString &root, const QString &group) {
             QString error;
             const QJsonObject context{{"mode", target.isEmpty() ? "local" : "remote"},
-                {"target", target}, {"rootId", root}};
+                {"target", target}, {"rootId", root}, {"group", group}};
             if (!setWidgetMachineContext(widget, context, &error))
                 QMessageBox::information(widget, tr("Machine"), error);
-        });
+        };
+        connect(machine, &WorkspaceMachineMenu::contextRequested, widget,
+            [chooseMachine](const QJsonObject &target, const QString &root) { chooseMachine(target, root, {}); });
+        connect(machine, &WorkspaceMachineMenu::groupContextRequested, widget, chooseMachine);
         connect(machine, &WorkspaceMachineMenu::followMainRequested, widget, [this, widget] {
             QString error;
             if (!setWidgetMachineContext(widget, {{"mode", "follow"}}, &error))
@@ -220,6 +222,7 @@ QWidget *DashboardWidgetFactory::create(const QString &kind, QWidget *parent, co
         if (mode == "remote" || (mode != "follow" && mode != "local")) {
             factory->m_sharedMachine = {{"target", machineContext.value("target").toObject()}};
             factory->m_sharedRoot = machineContext.value("rootId").toString();
+            factory->m_selectedGroup = machineContext.value("group").toString();
         } else if (mode == "follow") {
             factory->m_sharedMachine = m_sharedMachine;
             factory->m_sharedRoot = m_sharedRoot;
@@ -258,9 +261,9 @@ QWidget *DashboardWidgetFactory::create(const QString &kind, QWidget *parent, co
             factory->setWorkflows(m_workflows);
         });
         connect(factory, &DashboardWidgetFactory::launchWorkflowOnMachine, this,
-            [this](const QString &workflow, const QJsonObject &target, const QString &root) {
+            [this, factory](const QString &workflow, const QJsonObject &target, const QString &root, const QString &) {
             if (isSignalConnected(QMetaMethod::fromSignal(&DashboardWidgetFactory::launchWorkflowOnMachine)))
-                emit launchWorkflowOnMachine(workflow, target, root);
+                emit launchWorkflowOnMachine(workflow, target, root, factory->m_selectedGroup);
             else if (target.isEmpty())
                 emit launchWorkflow(workflow);
         });
@@ -298,8 +301,16 @@ QWidget *DashboardWidgetFactory::create(const QString &kind, QWidget *parent, co
     } else if (kind == "browser") {
         content = createBrowser(nullptr, browserContextId);
         auto *browser = static_cast<RemoteBrowserWidget *>(content);
-        if (machineContext.contains("mode"))
-            browser->setMachineContext(machineContext.value("target").toObject());
+        if (machineContext.value("mode") == QJsonValue("remote")) {
+            const auto target = machineContext.value("target").toObject();
+            const auto saved = browser->machineContext();
+            const bool legacySnapshot = !machineContext.contains("rootId") && saved.value("target") == target;
+            const auto root = legacySnapshot ? saved.value("root") : machineContext.value("rootId");
+            const auto group = legacySnapshot ? saved.value("group") : machineContext.value("group");
+            browser->selectMachineContext(target, root.toString(), group.toString());
+        } else if (machineContext.value("mode") == QJsonValue("local")) {
+            browser->setMachineContext({});
+        }
         connect(browser, &RemoteBrowserWidget::machineContextChanged, this,
             [this, browser](const QJsonObject &, const QString &) {
                 if (auto *widget = browser->parentWidget())

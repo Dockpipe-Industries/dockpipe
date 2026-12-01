@@ -1,4 +1,5 @@
 #include "ProjectFilesWidget.h"
+#include "ResponsiveWidth.h"
 #include "WorkspaceFilesTestSupport.h"
 #include "WorkspaceGraphWidget.h"
 #include "WorkspaceGraphPage.h"
@@ -33,6 +34,7 @@ class ProjectFilesGraphTest final : public QObject {
     Q_OBJECT
 private slots:
     void builtInGraphDoesNotLoadPackage();
+    void compactGraphControlsFit();
     void embeddedGraphSurvivesRendererSwitches();
     void constellationGraph_data();
     void constellationGraph();
@@ -52,6 +54,39 @@ static bool writeFile(const QString &path)
 {
     QFile file(path);
     return file.open(QIODevice::WriteOnly) && file.write("example\n") == 8;
+}
+
+void ProjectFilesGraphTest::compactGraphControlsFit()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    WorkspaceGraphWidget graph(root.path(), root.path());
+    graph.resize(390, 680);
+    graph.show();
+    QTRY_COMPARE(graph.width(), 390);
+
+    for (const auto *name : {"closeWorkspaceGraph", "graph2D", "graph3D", "graphRoot", "graphOptions"}) {
+        auto *button = graph.findChild<QPushButton *>(name);
+        QVERIFY(button);
+        QTRY_VERIFY(graph.rect().contains(QRect(button->mapTo(&graph, QPoint()), button->size())));
+        QVERIFY(button->height() >= dockpipe::ui::touchTarget);
+    }
+
+    graph.setSpatial(true);
+    auto *rotate = graph.findChild<QPushButton *>("graphRotate");
+    auto *reset = graph.findChild<QPushButton *>("graphResetCamera");
+    QVERIFY(rotate && reset);
+    for (auto *button : {rotate, reset}) {
+        QTRY_VERIFY(button->isVisible());
+        QTRY_VERIFY(graph.rect().contains(QRect(button->mapTo(&graph, QPoint()), button->size())));
+        QVERIFY(button->height() >= dockpipe::ui::touchTarget);
+    }
+
+    graph.resize(1100, 680);
+    auto *graphMode = graph.findChild<QPushButton *>("graph2D");
+    auto *explorerMode = graph.findChild<QPushButton *>("graph3D");
+    QTRY_COMPARE(graphMode->mapTo(&graph, QPoint()).y(), explorerMode->mapTo(&graph, QPoint()).y());
+    QVERIFY(graph.spatial());
 }
 
 void ProjectFilesGraphTest::builtInGraphDoesNotLoadPackage()

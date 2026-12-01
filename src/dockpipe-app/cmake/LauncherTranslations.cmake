@@ -8,7 +8,9 @@ foreach(language IN LISTS DOCKPIPE_UI_LANGUAGES)
 endforeach()
 
 add_custom_target(dockpipe-translations-update
-    COMMAND Qt6::lupdate "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    COMMAND Qt6::lupdate
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/hosted-review/HostedReviewDocument.h"
         -extensions cpp,h,mm -no-obsolete -locations relative
         -ts ${dockpipe_translation_sources}
     COMMENT "Updating Qt Linguist catalogs for every supported platform"

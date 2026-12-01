@@ -1,15 +1,14 @@
 #pragma once
 
 #include "Context.h"
-
-#include <QDialog>
+#include "ResponsiveDialog.h"
 
 class QComboBox;
 class QLineEdit;
 class QPlainTextEdit;
 class QPushButton;
 
-class EditContextDialog : public QDialog {
+class EditContextDialog : public dockpipe::ui::ResponsiveDialog {
     Q_OBJECT
 public:
     explicit EditContextDialog(const Context &ctx, QWidget *parent = nullptr);

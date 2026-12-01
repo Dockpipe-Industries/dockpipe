@@ -1,5 +1,6 @@
 #include "DockerResourceInspector.h"
 #include "CanvasIcons.h"
+#include "ResponsiveWidth.h"
 
 #include <QHBoxLayout>
 #include <QFontDatabase>
@@ -9,6 +10,7 @@
 #include <QPushButton>
 #include <QScrollArea>
 #include <QStackedWidget>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
@@ -38,6 +40,7 @@ DockerResourceInspector::DockerResourceInspector(QPlainTextEdit *logs,
     layout->addWidget(m_state);
 
     auto *actions = new QHBoxLayout;
+    m_actions = actions;
     actions->setContentsMargins(0, 0, 0, 0);
     m_resourceActions = new QWidget;
     auto *resourceActions = new QHBoxLayout(m_resourceActions);
@@ -176,11 +179,29 @@ void DockerResourceInspector::setStatus(const QString &text)
 
 void DockerResourceInspector::setListPresentation(bool list, QWidget *monitoringHost)
 {
+    m_list = list;
     QWidget *host = list ? monitoringHost : m_monitoringHost;
     host->layout()->addWidget(m_monitoringControls);
     m_monitoringControls->show();
     m_monitoringHost->setVisible(!list);
     m_inventory->setVisible(!list);
-    setMinimumWidth(list ? 360 : 0);
+    setMinimumWidth(list && !m_compact ? 360 : 0);
     setMinimumHeight(list ? 440 : 0);
+}
+
+void DockerResourceInspector::setCompactPresentation(bool compact)
+{
+    m_compact = compact;
+    m_actions->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    const int target = compact ? dockpipe::ui::touchTarget : 0;
+    for (auto *button : {m_start, m_stop, m_exec, m_inventory})
+        button->setMinimumHeight(target);
+    for (auto *button : m_monitoringControls->findChildren<QPushButton *>())
+        button->setMinimumHeight(target);
+    m_tabs->tabBar()->setMinimumHeight(target);
+    m_tabs->tabBar()->setStyleSheet(compact
+        ? QStringLiteral("QTabBar::tab { min-height: %1px; }").arg(target) : QString());
+    m_tabs->tabBar()->setElideMode(compact ? Qt::ElideRight : Qt::ElideNone);
+    m_tabs->tabBar()->setUsesScrollButtons(!compact);
+    setMinimumWidth(m_list && !compact ? 360 : 0);
 }

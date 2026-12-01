@@ -67,17 +67,21 @@ bool parseDefinitions(const QByteArray &bytes, QVector<EnvironmentDefinition> &d
             definition.vm = fields.value("vm").toObject();
             const bool directContainer = fields.contains("container");
             const bool directVm = fields.contains("vm");
+            const bool blueGreen = definition.kind == "blue-green";
+            const bool accessPolicy = definition.kind == "access-policy";
             const auto storage = fields.value("storage").toObject();
             definition.storageProfile = storage.value("profile").toString();
             if (fields.value("schema") != "dockpipe.environment/v1" || definition.name.isEmpty()
-                || (definition.kind != "vm" && definition.kind != "container")
+                || (definition.kind != "vm" && definition.kind != "container" && !blueGreen && !accessPolicy)
+                || (accessPolicy && (!fields.value("access").isArray() || fields.contains("provision") || directContainer || directVm))
+                || (blueGreen && (fields.value("members").toArray().size() != 2 || fields.contains("provision")))
                 || (directContainer && (definition.kind != "container" || fields.contains("provision")
                     || definition.container.value("image").toString().isEmpty()))
                 || (directVm && (definition.kind != "vm" || fields.contains("provision") || directContainer
                     || definition.vm.value("os").toString().isEmpty()
                     || definition.vm.value("cpus").toInt() <= 0 || definition.vm.value("memory_gib").toInt() <= 0
                     || definition.vm.value("disk_gib").toInt() <= 0))
-                || (!directContainer && !directVm && definition.workflow.isEmpty())
+                || (!directContainer && !directVm && !blueGreen && !accessPolicy && definition.workflow.isEmpty())
                 || (provision.contains("package") && !provision.value("package").isString())
                 || (fields.contains("storage") && (definition.kind != "vm" || definition.storageProfile.isEmpty()))) {
                 return false;

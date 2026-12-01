@@ -1,7 +1,10 @@
 #include "RemoteAccessMonitor.h"
 
 #include "DockpipeChoices.h"
+#include "HardwareKeyDialog.h"
+#include "RemoteSignInDialogs.h"
 
+#include <QApplication>
 #include <QGuiApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -24,11 +27,50 @@ RemoteAccessMonitor::RemoteAccessMonitor(QObject *parent)
         });
     }
     connect(&m_command, &RemoteCommand::output, this, &RemoteAccessMonitor::appendDiagnostics);
+    const auto closeKeyDialog = [this] {
+        if (m_hardwareKeyDialog) {
+            m_hardwareKeyDialog->accept();
+            m_hardwareKeyDialog.clear();
+        }
+    };
+    connect(&m_command, &RemoteCommand::browserSignInRequested, this, closeKeyDialog);
+    connect(&m_command, &RemoteCommand::builtinSignInRequested, this, closeKeyDialog);
+    bindRemoteBrowserSignIn(m_command);
+    connect(&m_command, &RemoteCommand::hardwareKeyPrompt, this, [this](const QJsonObject &prompt) {
+        if (!m_unlocking)
+            return;
+
+        if (!m_hardwareKeyDialog) {
+            auto *dialog = new HardwareKeyDialog(QApplication::activeWindow());
+            m_hardwareKeyDialog = dialog;
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            connect(dialog, &QDialog::rejected, this, &RemoteAccessMonitor::cancelUnlock);
+            connect(dialog, &HardwareKeyDialog::responseReady,
+                    &m_command, &RemoteCommand::submitHardwareKeyResponse);
+        }
+
+        m_hardwareKeyDialog->showPrompt(prompt);
+        m_hardwareKeyDialog->open();
+    });
+    connect(&m_command, &RemoteCommand::hardwareKeyStatus, this, [this](const QString &message) {
+        if (m_hardwareKeyDialog)
+            m_hardwareKeyDialog->showStatus(message);
+    });
+    connect(&m_command, &RemoteCommand::busyChanged, this, [this](bool busy) {
+        if (!busy && m_hardwareKeyDialog) {
+            m_hardwareKeyDialog->accept();
+            m_hardwareKeyDialog.clear();
+        }
+    });
     m_pollTimer.start();
     QTimer::singleShot(0, this, &RemoteAccessMonitor::refresh);
 }
 
-RemoteAccessMonitor::~RemoteAccessMonitor() = default;
+RemoteAccessMonitor::~RemoteAccessMonitor()
+{
+    if (m_hardwareKeyDialog)
+        m_hardwareKeyDialog->accept();
+}
 
 RemoteAccessMonitor::State RemoteAccessMonitor::state() const
 {
@@ -43,10 +85,10 @@ QString RemoteAccessMonitor::detail() const
         summary = tr("Checking remote access security…");
         break;
     case State::Unlocked:
-        summary = tr("Remote access is unlocked.");
+        summary = m_scopedClient ? tr("Signed in with scoped access.") : tr("Remote access is unlocked.");
         break;
     case State::Locked:
-        summary = tr("Remote access is locked. Authenticate to continue.");
+        summary = m_scopedClient ? tr("Sign in to continue.") : tr("Remote access is locked. Authenticate to continue.");
         break;
     case State::Unavailable:
         summary = tr("Remote access security is unavailable.");
@@ -119,18 +161,22 @@ void RemoteAccessMonitor::unlock()
     m_unlocking = true;
     m_diagnostics.clear();
     emit changed();
-    m_command.run(program,
-                  {QStringLiteral("remote"), QStringLiteral("unlock"),
-                   QStringLiteral("--auth"), QStringLiteral("auto")},
-                  [this](bool succeeded, const QByteArray &) {
+    QStringList arguments{QStringLiteral("remote"), QStringLiteral("unlock"),
+                          QStringLiteral("--auth"), QStringLiteral("auto")};
+    if (m_scopedClient)
+        arguments << QStringLiteral("--interaction") << QStringLiteral("gui");
+
+    m_command.run(program, arguments, [this](bool succeeded, const QByteArray &) {
         m_unlocking = false;
-        if (!succeeded)
-            m_unlockError = tr("Unlock was not completed. %1")
-                .arg(QString::fromUtf8(m_diagnostics).trimmed()).trimmed();
+        if (!succeeded) {
+            m_unlockError = m_scopedClient
+                ? tr("Sign-in was not completed. Check Settings → Security for details.")
+                : tr("Unlock was not completed. %1").arg(QString::fromUtf8(m_diagnostics).trimmed()).trimmed();
+        }
         // Always reconcile authority state, including a dismissed native prompt.
         // Authentication is never retried automatically.
         refreshStatus(true, succeeded);
-    }, 150000);
+    }, m_scopedClient ? 450000 : 150000);
 }
 
 void RemoteAccessMonitor::cancelUnlock()
@@ -162,14 +208,22 @@ void RemoteAccessMonitor::applyStatus(bool succeeded, const QByteArray &output)
         return;
     }
 
+    m_scopedClient = status.value(QStringLiteral("scoped_client")).toBool();
     m_detail = status.value(QStringLiteral("detail")).toString();
     if (!status.value(QStringLiteral("authority_available")).toBool()) {
+        if (m_detail == QStringLiteral("OS-owned remote security storage is unavailable on this platform")) {
+            setUnavailable(tr("A paired computer can still receive work. Manage remote access from the computer that handles connections."));
+            return;
+        }
         setUnavailable(m_detail.isEmpty()
             ? tr("Start or update the local broker service, then check again.") : m_detail);
         return;
     }
 
     m_state = status.value(QStringLiteral("locked")).toBool() ? State::Locked : State::Unlocked;
+    m_networkAccount = m_state == State::Unlocked && m_scopedClient
+        ? status.value(QStringLiteral("network_user")).toObject().value(QStringLiteral("subject")).toString()
+        : QString{};
     if (!status.value(QStringLiteral("supported")).toBool()) {
         if (!m_detail.isEmpty())
             m_detail += QLatin1Char('\n');
@@ -183,6 +237,7 @@ void RemoteAccessMonitor::setUnavailable(const QString &detail)
 {
     m_state = State::Unavailable;
     m_detail = detail;
+    m_networkAccount.clear();
 }
 
 void RemoteAccessMonitor::appendDiagnostics(const QString &text)

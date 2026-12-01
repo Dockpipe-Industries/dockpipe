@@ -22,17 +22,18 @@ const (
 // queue's 32 MiB. Ninety-six reservations cover a 256 KiB ring, 64 KiB pending
 // input and bounded metadata each. No terminal content enters durable receipts.
 type TerminalOpen struct {
-	Schema    string        `json:"schema"`
-	ID        string        `json:"id"`
-	Target    FeatureTarget `json:"target"`
-	Epoch     string        `json:"epoch"`
-	Root      string        `json:"root"`
-	Container string        `json:"container,omitempty"`
-	Shell     string        `json:"shell,omitempty"`
-	Nonce     string        `json:"nonce"`
-	Deadline  time.Time     `json:"deadline"`
-	Columns   int           `json:"columns"`
-	Rows      int           `json:"rows"`
+	Schema     string        `json:"schema"`
+	ID         string        `json:"id"`
+	Target     FeatureTarget `json:"target"`
+	Epoch      string        `json:"epoch"`
+	Root       string        `json:"root"`
+	Restricted bool          `json:"restricted,omitempty"`
+	Container  string        `json:"container,omitempty"`
+	Shell      string        `json:"shell,omitempty"`
+	Nonce      string        `json:"nonce"`
+	Deadline   time.Time     `json:"deadline"`
+	Columns    int           `json:"columns"`
+	Rows       int           `json:"rows"`
 }
 
 func (request TerminalOpen) Digest() (string, error) {
@@ -56,7 +57,7 @@ func (request TerminalOpen) Validate() error {
 		if !ValidID(request.Root) || request.Shell != "" {
 			return errors.New("terminal shell requires an owner root")
 		}
-	} else if request.Root != "" || !featureDigest(request.Container) || request.Shell != "/bin/sh" && request.Shell != "/bin/bash" {
+	} else if request.Root != "" || request.Restricted || !featureDigest(request.Container) || request.Shell != "/bin/sh" && request.Shell != "/bin/bash" {
 		return errors.New("container terminal requires an exact container ID and supported shell")
 	}
 	return nil

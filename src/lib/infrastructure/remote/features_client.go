@@ -37,15 +37,40 @@ func NewFeatureRequest(target contract.FeatureTarget, root, action string, paylo
 
 func (client *Client) FeatureCatalog(ctx context.Context) ([]contract.FeatureCatalog, error) {
 	var catalogs []contract.FeatureCatalog
-	request := map[string]any{"schema": contract.FeatureVersion, "include_workflow_only": true}
+	request := map[string]any{"schema": contract.FeatureVersion, "include_workflow_only": true, "include_apps": true, "include_scoped_container_controls": true, "include_restricted_terminals": true}
 	err := client.Call(ctx, "/v1/features-catalog", request, &catalogs)
-	var status *HTTPError
-	if errors.As(err, &status) && status.StatusCode == http.StatusConflict {
-		// Older brokers reject the optional field. A read-only retry preserves
-		// discovery for their existing feature workers.
-		delete(request, "include_workflow_only")
+	// Strict decoders on older brokers reject newer discovery options.
+	for _, option := range []string{"include_restricted_terminals", "include_scoped_container_controls", "include_apps", "include_workflow_only"} {
+		var status *HTTPError
+		if !errors.As(err, &status) || status.StatusCode != http.StatusConflict {
+			break
+		}
+		delete(request, option)
 		err = client.Call(ctx, "/v1/features-catalog", request, &catalogs)
 	}
+	return checkedFeatureCatalog(catalogs, err)
+}
+
+func (client *Client) InstalledWorkflowCatalog(ctx context.Context) ([]contract.FeatureCatalog, error) {
+	var catalogs []contract.FeatureCatalog
+	request := map[string]any{
+		"schema": contract.FeatureVersion, "include_workflow_only": true, "include_workflow_profiles": true,
+	}
+	err := client.Call(ctx, "/v1/features-catalog", request, &catalogs)
+	return checkedFeatureCatalog(catalogs, err)
+}
+
+func (client *Client) AccessChoiceCatalog(ctx context.Context) ([]contract.FeatureCatalog, error) {
+	var catalogs []contract.FeatureCatalog
+	request := map[string]any{
+		"schema": contract.FeatureVersion, "include_workflow_only": true, "include_apps": true,
+		"include_workflow_profiles": true, "include_access_choices": true, "include_restricted_terminals": true,
+	}
+	err := client.Call(ctx, "/v1/features-catalog", request, &catalogs)
+	return checkedFeatureCatalog(catalogs, err)
+}
+
+func checkedFeatureCatalog(catalogs []contract.FeatureCatalog, err error) ([]contract.FeatureCatalog, error) {
 	if err != nil {
 		return nil, err
 	}
@@ -127,6 +152,33 @@ func (client *Client) CancelFeatureResult(ctx context.Context, reference contrac
 		return contract.FeatureOperation{}, errors.New("feature cancellation response identity changed")
 	}
 	return operation, err
+}
+
+// CancelFeatureIntent provides the exact original mutation to fence a submit
+// whose response may have been lost before the broker admitted the request.
+func (client *Client) CancelFeatureIntent(ctx context.Context, request contract.FeatureRequest) (contract.FeatureOperation, error) {
+	var operation contract.FeatureOperation
+	if err := request.Validate(); err != nil {
+		return operation, err
+	}
+	if contract.FeatureAccess(request.Action) == "read" {
+		return operation, errors.New("feature cancellation requires a mutation intent")
+	}
+
+	if err := client.Call(ctx, "/v1/features-cancel", request, &operation); err != nil {
+		var status *HTTPError
+		if errors.As(err, &status) && status.authenticated && status.StatusCode == http.StatusConflict && ctx.Err() == nil {
+			// Older brokers can still cancel a known operation. That answer
+			// cannot fence a submit whose admission is uncertain.
+			_ = client.CancelFeature(ctx, request.Reference())
+		}
+		return contract.FeatureOperation{}, err
+	}
+	if !sameFeatureIntent(operation.Request, request) || !operation.CancelRequested {
+		return contract.FeatureOperation{}, errors.New("feature cancellation response identity changed")
+	}
+
+	return operation, nil
 }
 
 // ReconcileFeature revokes the captured invocation and asks the idle worker for

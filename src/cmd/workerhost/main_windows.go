@@ -1,4 +1,4 @@
-// Command workerhost runs the Windows per-user worker without a console window.
+// Command workerhost runs a Windows per-user remote service without a console window.
 package main
 
 import (
@@ -20,7 +20,8 @@ func main() {
 }
 
 func run(arguments []string) int {
-	if len(arguments) != 4 || arguments[0] != "--cli" || arguments[2] != "--state" {
+	serviceCommand, valid := serviceCommandFromArguments(arguments)
+	if !valid {
 		return 2
 	}
 
@@ -39,7 +40,7 @@ func run(arguments []string) int {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	command := exec.CommandContext(ctx, cli, "remote", "worker", "--state", state)
+	command := exec.CommandContext(ctx, cli, "remote", serviceCommand, "--state", state)
 	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	if err := process.Run(command); err != nil {
 		var exit *exec.ExitError
@@ -51,4 +52,18 @@ func run(arguments []string) int {
 	}
 
 	return 0
+}
+
+func serviceCommandFromArguments(arguments []string) (string, bool) {
+	if (len(arguments) != 4 && len(arguments) != 6) || arguments[0] != "--cli" || arguments[2] != "--state" {
+		return "", false
+	}
+	if len(arguments) == 4 {
+		return "worker", true
+	}
+	if arguments[4] == "--role" && arguments[5] == "broker" {
+		return "serve", true
+	}
+
+	return "", false
 }

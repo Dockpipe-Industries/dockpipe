@@ -10,6 +10,7 @@ class QLabel;
 class QPlainTextEdit;
 class QPushButton;
 class QSplitter;
+class QResizeEvent;
 class SourceEditor;
 
 // Presents the CLI's bounded unified patch as aligned source excerpts. It never
@@ -24,6 +25,9 @@ public:
     QStringList changedFiles() const;
     void selectFile(int index);
     void setFileSelectorVisible(bool visible);
+
+protected:
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     struct Row {

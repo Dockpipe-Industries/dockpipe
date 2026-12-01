@@ -3,6 +3,43 @@
 Status: first Linux X11 to Darwin ARM64 private preview installed and live-qualified
 2026-11-11, authorized 2026-11-10. Broader platform/onboarding work remains open.
 
+The initial mobile Browser preview read HTTP and HTTPS documents through a
+scoped machine's TCP relay and displayed text and links. A signed loopback test
+verified authorized document reads, redirect enforcement, and denial after
+sign-out.
+
+A shared authenticated loopback proxy supported the earlier opt-in iOS WebKit
+qualification build. A Linux browser executed an external script and submitted
+a cookie-bound form through the scoped relay. An isolated iOS Simulator HTTPS
+fixture verified proxy authentication, scripts, cookies, form submission and
+failure when the proxy stopped. Its earlier loopback test bypassed the proxy,
+so the experiment rejected loopback and numeric page addresses. At that stage,
+standard mobile builds used the document view.
+
+The platform layer supplies the isolated Linux renderer and its reverse
+transport. Standard mobile builds at this layer use the document view. In the
+later mobile layer, clients discover an independently configured Linux renderer
+through the signed worker catalog. Its Chromium instance runs in
+an isolated namespace. Each page connection uses a bounded reverse stream
+through the initiating client's existing scoped relay. The standard Qt mobile
+view rendered a script-driven fixture at phone width and submitted one
+cookie-backed form through a disposable signed broker and worker. Standard mobile builds
+use the document view when the renderer is unavailable, and physical-device
+qualification remains separate.
+
+The mobile layer keeps the machine picker in the header and puts navigation in
+a compact toolbar. The renderer negotiates viewport resize
+and form focus reporting with compatible clients. A phone-sized Qt run through
+the disposable signed network opened text entry from a page tap, submitted
+exactly one cookie-backed form, and resized the live Chromium viewport on
+rotation.
+
+On November 27, 2026, the user confirmed switching Browser targets and testing
+the keyboard on an iPhone development build. Both disposable targets rendered
+through distinct worker identities on the same test host. The receipt check
+recorded one accepted form submission on `browser-alpha` and none on
+`browser-beta`. Physical Android keyboard behavior remains unverified.
+
 The browser renders on the operator workstation. Its machine selector chooses
 local networking or an authenticated proxy whose TCP destinations and DNS belong
 to the paired worker. Worker localhost and LAN services are intentional scope.

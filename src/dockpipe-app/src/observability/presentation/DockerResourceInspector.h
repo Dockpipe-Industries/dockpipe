@@ -4,6 +4,7 @@
 #include <QStringList>
 
 class QLabel;
+class QBoxLayout;
 class QPushButton;
 class QPlainTextEdit;
 class QStackedWidget;
@@ -28,6 +29,7 @@ public:
     void setSelection(const DockerInspectorSelection &selection);
     void setStatus(const QString &text);
     void setListPresentation(bool list, QWidget *monitoringHost);
+    void setCompactPresentation(bool compact);
 
 signals:
     void resourceRequested(const QString &key);
@@ -39,6 +41,9 @@ signals:
     void execRequested(const QString &shell);
 
 private:
+    QBoxLayout *m_actions = nullptr;
+    bool m_list = false;
+    bool m_compact = false;
     QString m_key;
     QWidget *m_monitoringControls;
     QWidget *m_monitoringHost;

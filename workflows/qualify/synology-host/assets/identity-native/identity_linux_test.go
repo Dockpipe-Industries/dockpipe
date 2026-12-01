@@ -181,9 +181,16 @@ func TestSupervisorFixture(t *testing.T) {
 		if child.Start() != nil {
 			os.Exit(2)
 		}
-		if os.WriteFile(os.Getenv("IDENTITY_SUPERVISION_PID_FILE"), []byte(strconv.Itoa(child.Process.Pid)), 0600) != nil {
+		pidFile := os.Getenv("IDENTITY_SUPERVISION_PID_FILE")
+		pendingPIDFile := pidFile + ".pending"
+		if err := os.WriteFile(pendingPIDFile, []byte(strconv.Itoa(child.Process.Pid)), 0600); err != nil {
 			os.Exit(3)
 		}
+
+		if err := os.Rename(pendingPIDFile, pidFile); err != nil {
+			os.Exit(3)
+		}
+
 		_ = child.Wait()
 		os.Exit(0)
 	}

@@ -5,24 +5,29 @@
 #include "RemoteAccessMonitor.h"
 #include "RemoteDesktopRecoveryDialog.h"
 #include "RemoteDesktopSettingsDialog.h"
+#include "ResponsiveWidth.h"
 
 #include <QComboBox>
 #include <QCheckBox>
 #include <QDir>
 #include <QDialog>
 #include <QFileInfo>
+#include <QGridLayout>
 #include <QHideEvent>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QResizeEvent>
 #include <QShowEvent>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QStandardItemModel>
+#include <algorithm>
 #include <QTimer>
 #include <QUuid>
 #include <QVBoxLayout>
@@ -32,6 +37,47 @@ bool digest(const QJsonValue &value)
 {
     static const QRegularExpression expression(QStringLiteral("^[0-9a-f]{64}$"));
     return value.isString() && expression.match(value.toString()).hasMatch();
+}
+
+bool validCodecId(const QString &id)
+{
+    static const QRegularExpression expression(QStringLiteral("\\A[a-z][a-z0-9-]{0,31}\\z"));
+    return id != QStringLiteral("auto") && expression.match(id).hasMatch();
+}
+
+QString codecTipPreference(const QString &id)
+{
+    return QStringLiteral("remote/desktopHiddenCodecTips/") + id;
+}
+
+QJsonObject validatedCodecOptions(const QJsonObject &report)
+{
+    const auto codecs = report.value("available").toArray();
+    if (report.value("schema") != QJsonValue("dockpipe.desktop.codecs/v1")
+        || !report.value("available").isArray() || codecs.size() > 16)
+        return {};
+
+    QStringList ids;
+    for (const auto &entry : codecs) {
+        const auto option = entry.toObject();
+        const auto id = option.value("id").toString();
+        const auto title = option.value("title").toString();
+        if (!validCodecId(id) || title.trimmed().isEmpty() || title.size() > 64 || ids.contains(id))
+            return {};
+        ids.append(id);
+    }
+
+    QJsonObject result{{"available", codecs}};
+    if (report.value("native_codec_settings") == QJsonValue(true))
+        result.insert("native_codec_settings", true);
+    const auto recommendation = report.value("recommended_install").toObject();
+    const auto id = recommendation.value("id").toString();
+    const auto title = recommendation.value("title").toString();
+    const auto reason = recommendation.value("reason").toString();
+    if (validCodecId(id) && !ids.contains(id) && !title.trimmed().isEmpty() && title.size() <= 64
+        && !reason.trimmed().isEmpty() && reason.size() <= 240)
+        result.insert("recommended_install", recommendation);
+    return result;
 }
 
 bool validCatalog(const QJsonObject &catalog)
@@ -138,20 +184,24 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
     if (m_decoderMode != "auto" && m_decoderMode != "hardware" && m_decoderMode != "software")
         m_decoderMode = QStringLiteral("software");
     auto *layout = new QVBoxLayout(this);
+    layout->setSizeConstraint(QLayout::SetNoConstraint);
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     layout->setContentsMargins(24, 20, 24, 20);
     auto *title = new QLabel(tr("Remote Desktop"));
     title->setObjectName(QStringLiteral("pageTitle"));
     layout->addWidget(title);
-    auto *controls = new QHBoxLayout;
+    m_connectionControls = new QGridLayout;
     m_machine = new QComboBox;
     m_machine->setObjectName(QStringLiteral("desktopMachine"));
     m_machine->setMinimumContentsLength(18);
+    m_machine->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_machine->setMaximumWidth(320);
     m_machine->setPlaceholderText(tr("Choose a paired computer"));
     m_mode = new QComboBox;
     m_mode->setObjectName(QStringLiteral("desktopMode"));
     m_mode->addItem(tr("View"), QStringLiteral("view"));
     m_mode->addItem(tr("Control"), QStringLiteral("control"));
+    m_mode->addItem(tr("Request administrator control"), QStringLiteral("administrator"));
     m_mode->setToolTip(tr("View or control an existing desktop through its authorized native provider."));
     m_connect = new QPushButton(tr("Connect"));
     m_connect->setObjectName(QStringLiteral("desktopConnect"));
@@ -163,36 +213,36 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
     m_unlock->setObjectName(QStringLiteral("desktopUnlock"));
     m_packages = new QPushButton(tr("Set up provider…"));
     m_packages->setObjectName(QStringLiteral("desktopSetup"));
-    controls->addWidget(m_machine);
-    controls->addWidget(m_mode);
-    controls->addWidget(m_connect);
-    controls->addWidget(m_disconnect);
+    m_connectionControls->addWidget(m_machine, 0, 0);
+    m_connectionControls->addWidget(m_mode, 0, 1);
+    m_connectionControls->addWidget(m_connect, 0, 2);
+    m_connectionControls->addWidget(m_disconnect, 0, 2);
     m_keepConnected = new QCheckBox(tr("Keep connected across tabs"));
     m_keepConnected->setObjectName(QStringLiteral("desktopKeepConnected"));
     m_keepConnected->setChecked(QSettings().value(QStringLiteral("remote/keepDesktopConnectedAcrossTabs"), false).toBool());
-    controls->addStretch();
     m_settings = new QPushButton(tr("Settings…"));
     m_settings->setObjectName(QStringLiteral("desktopSettings"));
     m_fullscreen = new QPushButton(tr("Fullscreen"));
     m_fullscreen->setObjectName(QStringLiteral("desktopFullscreen"));
-    controls->addWidget(m_refresh);
-    controls->addWidget(m_unlock);
+    m_connectionControls->addWidget(m_refresh, 0, 4);
+    m_connectionControls->addWidget(m_unlock, 0, 5);
+    m_connectionControls->setColumnStretch(3, 1);
     m_retained = RemoteDesktopRecoveryDialog::createButton(this);
-    layout->addLayout(controls);
+    layout->addLayout(m_connectionControls);
     auto *preferenceRow = new QWidget;
     preferenceRow->setObjectName(QStringLiteral("desktopCompactControls"));
-    auto *preferenceControls = new QHBoxLayout(preferenceRow);
-    preferenceControls->setContentsMargins(0, 0, 0, 0);
-    preferenceControls->addWidget(m_keepConnected);
-    preferenceControls->addStretch();
-    preferenceControls->addWidget(m_settings);
-    preferenceControls->addWidget(m_fullscreen);
+    m_preferenceControls = new QGridLayout(preferenceRow);
+    m_preferenceControls->setContentsMargins(0, 0, 0, 0);
+    m_preferenceControls->addWidget(m_keepConnected, 0, 0);
+    m_preferenceControls->addWidget(m_settings, 0, 2);
+    m_preferenceControls->addWidget(m_fullscreen, 0, 3);
+    m_preferenceControls->setColumnStretch(1, 1);
     layout->addWidget(preferenceRow);
-    auto *providerControls = new QHBoxLayout;
-    providerControls->addWidget(m_packages);
-    providerControls->addWidget(m_retained);
-    providerControls->addStretch();
-    layout->addLayout(providerControls);
+    m_providerControls = new QGridLayout;
+    m_providerControls->addWidget(m_packages, 0, 0);
+    m_providerControls->addWidget(m_retained, 0, 1);
+    m_providerControls->setColumnStretch(2, 1);
+    layout->addLayout(m_providerControls);
     setTabOrder(m_unlock, m_keepConnected);
     setTabOrder(m_fullscreen, m_packages);
     setTabOrder(m_packages, m_retained);
@@ -212,13 +262,14 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
     m_decoderStatus->setObjectName(QStringLiteral("desktopDecoderStatus"));
     m_decoderStatus->setTextFormat(Qt::PlainText);
     m_decoderStatus->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Maximum);
+    m_decoderStatus->setWordWrap(true);
     m_decoderStatus->hide();
     layout->addWidget(m_decoderStatus);
     m_display = new PackageDisplayWidget;
     m_display->setObjectName(QStringLiteral("remoteDesktopDisplay"));
     m_display->setCloseOnHide(true);
     m_display->setKeepSessionOnHide(m_keepConnected->isChecked());
-    m_display->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    m_display->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     layout->addWidget(m_display, 1);
     m_timer = new QTimer(this);
     m_timer->setInterval(15000);
@@ -254,6 +305,7 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
         if (m_closing)
             return;
         m_connected = false;
+        updateCodecTip();
         const auto decoderFailure = m_display->surfaceMetadata(QByteArrayLiteral("decoderFailure"));
         const auto code = decoderFailure.value("code").toString();
         if (code == "hardware-unavailable" || code == "hardware-failed")
@@ -261,7 +313,14 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
         else
             m_status->setText(error.left(4096));
         updateActions();
-        QTimer::singleShot(0, this, [this] { if (!m_connected && !m_closing) m_display->clearDisplay(); });
+        if (m_display->surfaceMetadata(QByteArrayLiteral("codecManagement")).value("available") != QJsonValue(true)) {
+            QTimer::singleShot(0, this, [this] {
+                if (!m_connected && !m_closing) {
+                    m_display->clearDisplay();
+                    updateActions();
+                }
+            });
+        }
     });
     connect(m_display, &PackageDisplayWidget::displayCloseCompleted, this, [this](const QJsonObject &result) {
         if (!m_closing)
@@ -278,6 +337,7 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
                                 : tr("Disconnected locally. The native provider reports any unconfirmed remote cleanup."));
         updateActions();
     });
+    updateResponsiveLayout();
     updateActions();
 }
 
@@ -298,14 +358,87 @@ void RemoteDesktopWidget::setCompactPresentation(bool enabled)
     if (m_compactPresentation == enabled)
         return;
     m_compactPresentation = enabled;
-    m_keepConnected->setText(enabled ? tr("Keep connected") : tr("Keep connected across tabs"));
-    m_keepConnected->setToolTip(tr("Keep connected across tabs"));
-    m_machine->setMinimumContentsLength(enabled ? 8 : 18);
-    m_machine->setMaximumWidth(enabled ? 180 : 320);
-    findChild<QLabel *>(QStringLiteral("pageTitle"))->setVisible(!enabled);
-    const int margin = enabled ? 8 : 24;
-    layout()->setContentsMargins(margin, enabled ? 8 : 20, margin, enabled ? 8 : 20);
+    updateResponsiveLayout();
     updateActions();
+}
+
+void RemoteDesktopWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateResponsiveLayout();
+}
+
+void RemoteDesktopWidget::updateResponsiveLayout()
+{
+    const auto widthClass = dockpipe::ui::widthClass(width());
+    const bool narrow = widthClass != dockpipe::ui::WidthClass::Expanded;
+    const bool touch = widthClass == dockpipe::ui::WidthClass::Compact;
+    const bool condensed = m_compactPresentation || narrow;
+    m_keepConnected->setText(condensed ? tr("Keep connected") : tr("Keep connected across tabs"));
+    m_keepConnected->setToolTip(tr("Keep connected across tabs"));
+    m_keepConnected->setAccessibleName(m_keepConnected->toolTip());
+    m_machine->setMinimumContentsLength(condensed ? 8 : 18);
+    m_mode->setMinimumContentsLength(condensed ? 10 : 0);
+    m_mode->setSizeAdjustPolicy(condensed ? QComboBox::AdjustToMinimumContentsLengthWithIcon
+                                         : QComboBox::AdjustToContentsOnFirstShow);
+    m_machine->setMaximumWidth(narrow ? QWIDGETSIZE_MAX : (m_compactPresentation ? 180 : 320));
+    findChild<QLabel *>(QStringLiteral("pageTitle"))->setVisible(!m_compactPresentation && !touch);
+    const int margin = m_compactPresentation ? 8 : (narrow ? 12 : 24);
+    const int verticalMargin = condensed ? 8 : 20;
+    layout()->setContentsMargins(margin, verticalMargin, margin, verticalMargin);
+
+    const QString touchStyle = touch
+        ? QStringLiteral("min-height: %1px; padding-top: 0; padding-bottom: 0;").arg(dockpipe::ui::touchTarget)
+        : QString();
+    const auto updateTouchStyle = [&touchStyle](QWidget *widget) {
+        if (widget->styleSheet() != touchStyle)
+            widget->setStyleSheet(touchStyle);
+    };
+    for (auto *button : {m_connect, m_disconnect, m_refresh, m_unlock, m_settings, m_fullscreen, m_packages, m_retained})
+        updateTouchStyle(button);
+    for (auto *field : {m_machine, m_mode})
+        updateTouchStyle(field);
+    m_keepConnected->setMinimumHeight(touch ? dockpipe::ui::touchTarget : 0);
+
+    if (m_narrowLayout == narrow)
+        return;
+
+    m_narrowLayout = narrow;
+    for (auto *field : {m_machine, m_mode})
+        m_connectionControls->removeWidget(field);
+    for (auto *button : {m_connect, m_disconnect, m_refresh, m_unlock})
+        m_connectionControls->removeWidget(button);
+    m_connectionControls->setColumnStretch(0, narrow ? 1 : 0);
+    m_connectionControls->setColumnStretch(1, narrow ? 1 : 0);
+    m_connectionControls->setColumnStretch(3, narrow ? 0 : 1);
+    m_connectionControls->addWidget(m_machine, 0, 0);
+    m_connectionControls->addWidget(m_mode, 0, 1);
+    m_connectionControls->addWidget(m_connect, narrow ? 1 : 0, narrow ? 0 : 2);
+    m_connectionControls->addWidget(m_disconnect, narrow ? 1 : 0, narrow ? 0 : 2);
+    m_connectionControls->addWidget(m_refresh, narrow ? 1 : 0, narrow ? 1 : 4);
+    if (narrow)
+        m_connectionControls->addWidget(m_unlock, 2, 0, 1, 2, Qt::AlignLeft);
+    else
+        m_connectionControls->addWidget(m_unlock, 0, 5);
+
+    m_preferenceControls->removeWidget(m_keepConnected);
+    m_preferenceControls->removeWidget(m_fullscreen);
+    m_preferenceControls->removeWidget(m_settings);
+    if (narrow) {
+        m_preferenceControls->addWidget(m_settings, 0, 0);
+        m_preferenceControls->addWidget(m_fullscreen, 0, 1, Qt::AlignLeft);
+        m_preferenceControls->addWidget(m_keepConnected, 1, 0, 1, 2);
+    } else {
+        m_preferenceControls->addWidget(m_keepConnected, 0, 0);
+        m_preferenceControls->addWidget(m_settings, 0, 2);
+        m_preferenceControls->addWidget(m_fullscreen, 0, 3);
+    }
+
+    m_providerControls->removeWidget(m_retained);
+    m_providerControls->addWidget(m_retained, narrow ? 1 : 0, narrow ? 0 : 1, Qt::AlignLeft);
+    const bool showSelection = !narrow || (!hasOpenDisplay() && !m_closing);
+    m_machine->setVisible(showSelection);
+    m_mode->setVisible(showSelection);
 }
 
 void RemoteDesktopWidget::showDesktopSettings()
@@ -320,8 +453,45 @@ void RemoteDesktopWidget::showDesktopSettings()
     dialog.setProviderRestrictions(restrictions.clipboardUnavailable, restrictions.virtualDesktopUnavailable,
         restrictions.showLocalCursor, restrictions.clipboardImagesUnavailable, restrictions.clipboardFilesUnavailable);
     dialog.setPhysicalDisplays(displays, previousDisplay);
+    const auto codecs = codecOptionsFor(catalog);
+    const auto recommendation = codecs.value("recommended_install").toObject();
+    const auto recommendedId = recommendation.value("id").toString();
+    const auto codecPreference = QStringLiteral("remote/desktopCodec");
+    const auto previousCodec = preferences.value(codecPreference, QStringLiteral("auto")).toString();
+    const bool installable = (m_connected && recommendation.value("native_install") == QJsonValue(true))
+        || !codecInstallWorkflow(catalog, recommendedId).isEmpty();
+    dialog.setCodecOptions(codecs.value("available").toArray(), previousCodec,
+        installable ? recommendation.value("title").toString() : QString(),
+        !preferences.value(codecTipPreference(recommendedId)).toBool());
+    connect(&dialog, &RemoteDesktopSettingsDialog::installCodecRequested, this,
+        [this, recommendedId] { installRecommendedCodec(recommendedId); });
+    const bool nativeControls = (m_connected && codecs.value("native_codec_settings") == QJsonValue(true))
+        || (!m_connected && catalog.value("target") == m_displayCatalog.value("target")
+            && m_display->surfaceMetadata(QByteArrayLiteral("codecManagement")).value("available") == QJsonValue(true));
+    if (nativeControls && m_display->supportsOptionalCodecSettings()) {
+        auto *controls = new QPushButton(tr("Optional codecs and licenses…"), &dialog);
+        dialog.layout()->addWidget(controls);
+        connect(controls, &QPushButton::clicked, this, [this, &dialog, controls] {
+            if (m_display->showOptionalCodecSettings()) {
+                dialog.reject();
+                return;
+            }
+            controls->setText(tr("Codec settings are unavailable"));
+            controls->setEnabled(false);
+        });
+    }
+    connect(&dialog, &RemoteDesktopSettingsDialog::codecTipVisibilityChanged, this,
+        [this, recommendedId](bool enabled) {
+            QSettings().setValue(codecTipPreference(recommendedId), !enabled);
+            updateCodecTip();
+        });
     if (dialog.exec() != QDialog::Accepted)
         return;
+    const bool codecChanged = dialog.codecSelection() != previousCodec;
+    if (codecChanged) {
+        preferences.setValue(codecPreference, dialog.codecSelection());
+        updateCodecTip();
+    }
     auto capture = dialog.captureOptions();
     auto presentation = dialog.presentationOptions();
     if (restrictions.clipboardUnavailable && m_captureOptions.contains("clipboard_text"))
@@ -364,7 +534,7 @@ void RemoteDesktopWidget::showDesktopSettings()
     restrictions.apply(capture, presentation);
     const bool presentationDeferred = m_connected && presentationChanged
         && !m_display->updatePresentationOptions(presentation);
-    if (m_connected && (captureChanged || decoderChanged || presentationDeferred || physicalDisplayChanged)) {
+    if (m_connected && (captureChanged || decoderChanged || codecChanged || presentationDeferred || physicalDisplayChanged)) {
         m_preferencesNotice->setText(tr("Some settings will apply on the next connection."));
         m_preferencesNotice->show();
     }
@@ -415,6 +585,15 @@ void RemoteDesktopWidget::exitFullscreen()
 
 void RemoteDesktopWidget::refreshDecoderStatus()
 {
+    if (m_connected) {
+        const auto report = validatedCodecOptions(m_display->surfaceMetadata(QByteArrayLiteral("codecOptions")));
+        if (m_codecCatalog != m_displayCatalog || m_codecPackageRoot != m_displayPackageRoot || m_codecOptions != report) {
+            m_codecCatalog = m_displayCatalog;
+            m_codecPackageRoot = m_displayPackageRoot;
+            m_codecOptions = report;
+            updateCodecTip();
+        }
+    }
     const auto metadata = m_display->surfaceMetadata(QByteArrayLiteral("decoderStatus"));
     const auto backend = metadata.value("backend").toString();
     QString description;
@@ -432,9 +611,75 @@ void RemoteDesktopWidget::refreshDecoderStatus()
         m_decoderStatus->setText(tr("Decoder: %1").arg(description));
 }
 
+QJsonObject RemoteDesktopWidget::codecOptionsFor(const QJsonObject &catalog) const
+{
+    const auto *provider = providerFor(catalog);
+    if (!provider || provider->surface.nativeDisplay.packageRoot != m_codecPackageRoot
+        || catalog.value("target") != m_codecCatalog.value("target")
+        || catalog.value("provider") != m_codecCatalog.value("provider"))
+        return {};
+    return m_codecOptions;
+}
+
+QString RemoteDesktopWidget::codecInstallWorkflow(const QJsonObject &catalog, const QString &codecId) const
+{
+    const auto *provider = providerFor(catalog);
+    if (!provider || !validCodecId(codecId))
+        return {};
+
+    const auto actionId = QStringLiteral("install-codec-") + codecId;
+    for (const auto &action : provider->surface.actions) {
+        if (action.id == actionId && action.scope == QStringLiteral("surface"))
+            return action.workflowId;
+    }
+    return {};
+}
+
+void RemoteDesktopWidget::installRecommendedCodec(const QString &codecId)
+{
+    const auto catalog = m_connected ? m_displayCatalog : selectedCatalog();
+    const auto recommendation = codecOptionsFor(catalog).value("recommended_install").toObject();
+    if (codecId != recommendation.value("id").toString())
+        return;
+
+    if (m_connected && recommendation.value("native_install") == QJsonValue(true)
+        && m_display->installOptionalCodec(codecId)) {
+        refreshDecoderStatus();
+        return;
+    }
+
+    const auto workflow = codecInstallWorkflow(catalog, codecId);
+    if (!workflow.isEmpty())
+        emit providerSetupRequested(workflow, providerFor(catalog)->surface.id, QStringLiteral("install-codec-") + codecId);
+}
+
+void RemoteDesktopWidget::dismissCodecTip(const QString &codecId)
+{
+    if (!validCodecId(codecId))
+        return;
+    QSettings().setValue(codecTipPreference(codecId), true);
+    updateCodecTip();
+}
+
+void RemoteDesktopWidget::updateCodecTip()
+{
+    const auto recommendation = codecOptionsFor(m_displayCatalog).value("recommended_install").toObject();
+    const auto id = recommendation.value("id").toString();
+    const QSettings preferences;
+    const bool installable = recommendation.value("native_install") == QJsonValue(true)
+        || !codecInstallWorkflow(m_displayCatalog, id).isEmpty();
+    if (m_connected && preferences.value(QStringLiteral("remote/desktopCodec"), QStringLiteral("auto")) == QStringLiteral("auto")
+        && installable && !preferences.value(codecTipPreference(id)).toBool()) {
+        emit codecTipChanged(id, recommendation.value("title").toString(), recommendation.value("reason").toString());
+        return;
+    }
+    emit codecTipChanged({}, {}, {});
+}
+
 void RemoteDesktopWidget::setResolvers(const QVector<ResolverMeta> &resolvers)
 {
     m_resolvers = resolvers;
+    updateCodecTip();
     updateActions();
 }
 
@@ -469,26 +714,61 @@ bool RemoteDesktopWidget::accessUnlocked() const
 void RemoteDesktopWidget::setPairedMachines(const QJsonArray &machines)
 {
     const auto selected = selectedIdentity();
+    const auto selectedGroup = m_machine->currentData(Qt::UserRole + 1).toString();
     m_paired = machines;
     const QSignalBlocker blocker(m_machine);
     m_machine->clear();
+    int selectedIndex = -1;
+    for (const auto &value : m_connectionGroups) {
+        const auto group = value.toObject();
+        const auto name = group.value("name").toString();
+        const auto online = group.value("online").toArray();
+        for (const auto &entry : online) {
+            const auto member = entry.toObject();
+            const auto node = member.value("node").toString();
+            const QJsonObject identity{{"node", node}, {"fingerprint", member.value("fingerprint")}};
+            const bool paired = std::any_of(machines.cbegin(), machines.cend(), [&identity](const auto &entry) {
+                const auto machine = entry.toObject();
+                return machine.value("status") == QJsonValue("paired")
+                    && (!machine.contains("access") || machine.value("access").toObject().value("desktop_view").toBool())
+                    && machine.value("node") == identity.value("node")
+                    && machine.value("fingerprint") == identity.value("fingerprint");
+            });
+            if (!paired)
+                continue;
+
+            const auto label = online.size() == 1 ? name : tr("%1 · %2").arg(name, node);
+            m_machine->addItem(label, identity);
+            const int index = m_machine->count() - 1;
+            m_machine->setItemData(index, name, Qt::UserRole + 1);
+            if (identity == selected && name == selectedGroup)
+                selectedIndex = index;
+        }
+    }
     for (const auto &value : machines) {
         const auto machine = value.toObject();
-        if (machine.value("status") != QJsonValue("paired") || machine.value("node").toString().isEmpty())
+        if (machine.value("status") != QJsonValue("paired") || machine.value("node").toString().isEmpty()
+            || (machine.contains("access") && !machine.value("access").toObject().value("desktop_view").toBool()))
             continue;
         const QJsonObject identity{{"node", machine.value("node")}, {"fingerprint", machine.value("fingerprint")}};
         m_machine->addItem(digest(machine.value("fingerprint")) ? machine.value("node").toString()
             : tr("%1 (pairing update required)").arg(machine.value("node").toString()), identity);
-    }
-    int selectedIndex = -1;
-    for (int index = 0; index < m_machine->count(); ++index) {
-        if (m_machine->itemData(index).toJsonObject() == selected)
-            selectedIndex = index;
+        if (selectedIndex < 0 && identity == selected)
+            selectedIndex = m_machine->count() - 1;
     }
     m_machine->setCurrentIndex(selectedIndex);
     if (m_connected && selectedIndex < 0)
         disconnectDesktop();
     applySelection();
+}
+
+void RemoteDesktopWidget::setConnectionGroups(const QJsonArray &groups)
+{
+    if (groups == m_connectionGroups)
+        return;
+
+    m_connectionGroups = groups;
+    setPairedMachines(m_paired);
 }
 
 QJsonObject RemoteDesktopWidget::selectedIdentity() const
@@ -531,19 +811,24 @@ const ResolverMeta *RemoteDesktopWidget::providerFor(const QJsonObject &catalog)
 
 void RemoteDesktopWidget::applySelection()
 {
-    if (m_connected || m_closing) {
+    if (hasOpenDisplay() || m_closing) {
         updateActions();
         return;
     }
 
     const auto catalog = selectedCatalog();
     const bool control = catalog.value("input").toBool();
-    if (auto *model = qobject_cast<QStandardItemModel *>(m_mode->model()))
+    const bool administrator = control && catalog.value("administrator_input").toBool();
+    if (auto *model = qobject_cast<QStandardItemModel *>(m_mode->model())) {
         model->item(1)->setEnabled(control);
+        model->item(2)->setEnabled(administrator);
+    }
     if (m_automaticMode)
         m_mode->setCurrentIndex(catalog.isEmpty() || control ? 1 : 0);
     else if (!control && m_mode->currentData() == QVariant(QStringLiteral("control")))
         m_mode->setCurrentIndex(0);
+    else if (!administrator && m_mode->currentData() == QVariant(QStringLiteral("administrator")))
+        m_mode->setCurrentIndex(control ? 1 : 0);
     if (!m_busy && accessUnlocked()) {
         if (selectedIdentity().isEmpty())
             m_status->setText(m_machine->count() == 0 ? tr("No paired computers are available. Add a computer in Environments.") : tr("Choose a paired computer."));
@@ -565,14 +850,18 @@ void RemoteDesktopWidget::updateActions()
         exitFullscreen();
     const auto catalog = selectedCatalog();
     const bool ready = !catalog.isEmpty() && catalog.value("view").toBool() && providerFor(catalog);
-    m_connect->setEnabled(accessUnlocked() && ready && !m_busy && !m_command.busy() && !m_connected && !m_closing);
-    m_disconnect->setEnabled(m_connected && !m_closing);
-    m_connect->setVisible(!m_connected && !m_closing);
-    m_disconnect->setVisible(m_connected || m_closing);
+    const bool open = hasOpenDisplay();
+    m_connect->setEnabled(accessUnlocked() && ready && !m_busy && !m_command.busy() && !open && !m_closing);
+    m_disconnect->setEnabled(open && !m_closing);
+    m_connect->setVisible(!open && !m_closing);
+    m_disconnect->setVisible(open || m_closing);
+    m_disconnect->setText(!m_connected && open && !m_closing ? tr("Close failed session") : tr("Disconnect"));
     m_status->setVisible(!m_connected);
     m_refresh->setEnabled(accessUnlocked() && !m_busy && !m_command.busy() && !m_closing);
-    m_machine->setEnabled(!m_busy && !m_connected && !m_closing);
-    m_mode->setEnabled(ready && !m_busy && !m_connected && !m_closing);
+    m_machine->setEnabled(!m_busy && !open && !m_closing);
+    m_mode->setEnabled(ready && !m_busy && !open && !m_closing);
+    m_machine->setVisible(!m_narrowLayout || (!open && !m_closing));
+    m_mode->setVisible(!m_narrowLayout || (!open && !m_closing));
     m_unlock->setVisible(!accessUnlocked());
     m_unlock->setEnabled(m_access && !m_access->busy());
     m_packages->setEnabled(!m_busy && !m_connected && !m_closing);
@@ -617,10 +906,10 @@ void RemoteDesktopWidget::query(const QString &command, quint64 generation, std:
 
 void RemoteDesktopWidget::refresh()
 {
-    refreshMetadata(false);
+    refreshMetadata();
 }
 
-void RemoteDesktopWidget::refreshMetadata(bool connecting)
+void RemoteDesktopWidget::refreshMetadata(const QJsonObject &identity, const QString &mode)
 {
     if (!isVisible() || m_busy || m_closing || m_command.busy() || !accessUnlocked())
         return;
@@ -630,12 +919,10 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
         m_status->setText(error);
         return;
     }
-    const auto identity = selectedIdentity();
-    const QString mode = m_mode->currentData().toString();
     m_busy = true;
     const auto generation = ++m_generation;
     updateActions();
-    query("info", generation, [this, generation, identity, mode, connecting](const QJsonDocument &info) {
+    query("info", generation, [this, generation, identity, mode](const QJsonDocument &info) {
         m_stateDirectory = info.object().value("state_directory").toString();
         if (m_stateDirectory.isEmpty() || !QFileInfo(m_stateDirectory).isAbsolute()) {
             m_busy = false;
@@ -643,7 +930,7 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
             updateActions();
             return;
         }
-        query("nodes", generation, [this, generation, identity, mode, connecting](const QJsonDocument &nodes) {
+        query("nodes", generation, [this, generation, identity, mode](const QJsonDocument &nodes) {
             if (!nodes.isArray() || nodes.array().size() > 64) {
                 m_busy = false;
                 m_status->setText(tr("Invalid paired computer catalog."));
@@ -651,7 +938,7 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
                 return;
             }
             setPairedMachines(nodes.array());
-            query("desktop-catalog", generation, [this, identity, mode, connecting](const QJsonDocument &result) {
+            query("desktop-catalog", generation, [this, identity, mode](const QJsonDocument &result) {
                 m_busy = false;
                 m_catalogs = {};
                 if (!result.isArray() || result.array().size() > 64) {
@@ -668,7 +955,7 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
                 }
                 m_catalogs = result.array();
                 applySelection();
-                if (connecting)
+                if (!identity.isEmpty())
                     openDisplay(identity, mode);
             });
         });
@@ -677,19 +964,26 @@ void RemoteDesktopWidget::refreshMetadata(bool connecting)
 
 void RemoteDesktopWidget::connectDesktop(const QJsonObject &identity, const QString &mode)
 {
-    if (identity.isEmpty() || mode.isEmpty() || m_connected || m_closing)
+    if (identity.isEmpty() || mode.isEmpty() || hasOpenDisplay() || m_closing)
         return;
-    refreshMetadata(true);
+    if (mode == QStringLiteral("administrator") &&
+        QMessageBox::question(this, tr("Request administrator control?"),
+            tr("The person at the Windows computer must approve administrator input for this session."),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+        return;
+    refreshMetadata(identity, mode);
 }
 
 void RemoteDesktopWidget::openDisplay(const QJsonObject &identity, const QString &mode)
 {
     const auto catalog = selectedCatalog();
     const auto *provider = providerFor(catalog);
-    const bool administrator = mode == QStringLiteral("control") && catalog.value("administrator_input").toBool();
+    const bool administrator = mode == QStringLiteral("administrator");
+    const QString desktopMode = administrator ? QStringLiteral("control") : mode;
     if (!isVisible() || !accessUnlocked() || identity != selectedIdentity() || catalog.isEmpty() || !provider
-        || !catalog.value("view").toBool() || (mode != "view" && mode != "control")
-        || (mode == "control" && !catalog.value("input").toBool())) {
+        || !catalog.value("view").toBool() || (desktopMode != "view" && desktopMode != "control")
+        || (desktopMode == "control" && !catalog.value("input").toBool())
+        || (administrator && !catalog.value("administrator_input").toBool())) {
         m_status->setText(tr("The selected desktop identity or permission changed. Refresh and connect again."));
         updateActions();
         return;
@@ -720,19 +1014,29 @@ void RemoteDesktopWidget::openDisplay(const QJsonObject &identity, const QString
             return;
         }
     }
-    if (mode != "control" || administrator) {
+    if (desktopMode != "control" || administrator) {
         capture.remove("clipboard_text");
         capture.remove("clipboard_images");
         capture.remove("clipboard_files");
         presentation.remove("drop_paste_modifier");
     }
     display.options = {{"schema", "dockpipe.remote.desktop-display/v1"}, {"cli", m_cli}, {"state_directory", m_stateDirectory},
-        {"catalog", catalog}, {"mode", mode}, {"capture", capture}, {"display", presentation},
+        {"catalog", catalog}, {"mode", desktopMode}, {"capture", capture}, {"display", presentation},
         {"decoder", m_decoderMode}};
+    const auto codecs = codecOptionsFor(catalog);
+    if (!codecs.isEmpty()) {
+        auto preferred = QSettings().value(QStringLiteral("remote/desktopCodec"), QStringLiteral("auto")).toString();
+        const auto available = codecs.value("available").toArray();
+        const auto matches = [&preferred](const QJsonValue &entry) { return entry.toObject().value("id") == QJsonValue(preferred); };
+        if (std::none_of(available.begin(), available.end(), matches))
+            preferred = QStringLiteral("auto");
+        display.options.insert("codec", preferred);
+    }
     if (administrator)
         display.options.insert("schema", QStringLiteral("dockpipe.remote.desktop-administrator-display/v1"));
     m_preferencesNotice->hide();
     m_displayCatalog = catalog;
+    m_displayPackageRoot = display.nativePackage.packageRoot;
     m_connected = true;
     m_status->setText(administrator
         ? tr("Opening the selected desktop with administrator control…")
@@ -741,12 +1045,20 @@ void RemoteDesktopWidget::openDisplay(const QJsonObject &identity, const QString
     m_display->setDisplay(display);
 }
 
+bool RemoteDesktopWidget::hasOpenDisplay() const
+{
+    return m_connected || m_display->hasPackageSurface();
+}
+
 void RemoteDesktopWidget::disconnectDesktop()
 {
-    if (!m_connected)
+    if (!hasOpenDisplay() || m_closing)
         return;
+
+    cancelRefresh();
     m_connected = false;
     m_closing = true;
+    updateCodecTip();
     m_status->setText(tr("Closing the selected desktop…"));
     updateActions();
     m_display->requestClose();

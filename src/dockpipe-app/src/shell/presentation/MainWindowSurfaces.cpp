@@ -165,10 +165,11 @@ void MainWindow::launchSurfaceWorkflow(const QString &workflowId, const QString 
     invocation.extraDockpipeEnv << "DOCKPIPE_SURFACE_ID=" + surfaceId
                                << "DOCKPIPE_SURFACE_ACTION_ID=" + actionId
                                << "DOCKPIPE_SURFACE_RESOURCE_ID=" + resourceId;
-    launchPackageAwareContext(invocation, workflowLaunchOptions(meta));
+    const bool showDestination = !actionId.startsWith(QStringLiteral("install-codec-"));
+    launchPackageAwareContext(invocation, workflowLaunchOptions(meta), showDestination);
 }
 
-bool MainWindow::launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options)
+bool MainWindow::launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options, bool showDestination)
 {
     QPointer<PackageSurfacePage> destination;
     for (const auto &page : m_surfacePages) {
@@ -197,11 +198,13 @@ bool MainWindow::launchPackageAwareContext(const Context &context, const Session
     if (!destination)
         return true;
     destination->expectLaunch(context.workflow, launchId);
-    if (destination->property("surfaceId").toString() == "dockpipe.vm") {
-        selectPage(m_stack->indexOf(m_environmentsPage));
-        m_environmentsPage->showVirtualMachineControls();
-    } else {
-        selectPage(m_stack->indexOf(destination));
+    if (showDestination) {
+        if (destination->property("surfaceId").toString() == "dockpipe.vm") {
+            selectPage(m_stack->indexOf(m_environmentsPage));
+            m_environmentsPage->showVirtualMachineControls();
+        } else {
+            selectPage(m_stack->indexOf(destination));
+        }
     }
     const auto failed = std::make_shared<QMetaObject::Connection>();
     const auto stopped = std::make_shared<QMetaObject::Connection>();

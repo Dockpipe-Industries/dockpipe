@@ -147,7 +147,15 @@ func (broker *Broker) serveDesktopRelay(w http.ResponseWriter, request *http.Req
 	// Every attempt consumes the one-use ticket, including a bad bearer or
 	// failed upgrade. A timeout/lost response never permits implicit reattach.
 	relay.tickets[index] = nil
-	authorized := index == 0 && matches(token, broker.state.AdminHash)
+	authorized := false
+	if index == 0 {
+		admission := selected.admission
+		if admission.scopedClient == "" {
+			authorized = matches(token, broker.state.AdminHash)
+		} else {
+			authorized = matches(token, admission.session) && broker.checkOperatorAdmission(admission) == nil
+		}
+	}
 	if index == 1 {
 		enrollment := broker.state.Nodes[selected.open.Target.Node]
 		tokenHash := enrollment.TokenHash

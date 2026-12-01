@@ -111,6 +111,16 @@ void RemoteRunDialog::setCapturedTarget(const QJsonObject &target, const QString
     setProperty("capturedWorkflowRoot", root);
 }
 
+void RemoteRunDialog::setConnectionGroup(const QString &group, const QString &member)
+{
+    if (m_command.busy())
+        return;
+
+    invalidatePreview();
+    m_group = group;
+    m_groupMember = member;
+}
+
 void RemoteRunDialog::runRemote(const QStringList &arguments, RemoteCommand::Completion completion)
 {
     QString error;
@@ -137,6 +147,11 @@ QStringList RemoteRunDialog::arguments() const
     QStringList args{"remote", "submit", "--node", m_node, "--id", m_job,
                      "--workdir", m_context.workdir, "--workflow-file", m_context.workflowFile};
     const auto target = property("capturedWorkflowTarget").toJsonObject();
+    if (!m_group.isEmpty()) {
+        args << "--group" << m_group;
+        if (!m_groupMember.isEmpty())
+            args << "--group-member" << m_groupMember;
+    }
     if (!target.isEmpty()) {
         args << "--expected-fingerprint" << target.value("fingerprint").toString()
              << "--expected-generation" << target.value("generation").toString();

@@ -1,0 +1,7 @@
+<RCC>
+    <qresource prefix="/dockpipe/hosted-review">
+        <file>review.html</file>
+        <file>review.css</file>
+        <file>review.js</file>
+    </qresource>
+</RCC>

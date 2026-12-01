@@ -1,6 +1,7 @@
 #pragma once
 
-#include <QDialog>
+#include "ResponsiveDialog.h"
+#include "LauncherUiExport.h"
 #include <QJsonObject>
 
 class QLabel;
@@ -10,7 +11,7 @@ class QLineEdit;
 class QPushButton;
 
 // Collects one CLI-owned consent response without persisting credentials.
-class HardwareKeyDialog : public QDialog {
+class DOCKPIPE_LAUNCHER_UI_EXPORT HardwareKeyDialog : public dockpipe::ui::ResponsiveDialog {
     Q_OBJECT
 public:
     explicit HardwareKeyDialog(QWidget *parent = nullptr);

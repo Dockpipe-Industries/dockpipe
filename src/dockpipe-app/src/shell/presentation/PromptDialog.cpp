@@ -11,6 +11,8 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScroller>
 #include <QVBoxLayout>
 
 namespace {
@@ -39,7 +41,7 @@ QPushButton *makeActionButton(const QString &label, QWidget *parent)
 } // namespace
 
 PromptDialog::PromptDialog(const Spec &spec, QWidget *parent)
-    : QDialog(parent), m_type(spec.type), m_defaultValue(spec.defaultValue), m_response(spec.defaultValue),
+    : ResponsiveDialog(parent), m_type(spec.type), m_defaultValue(spec.defaultValue), m_response(spec.defaultValue),
       m_options(spec.options), m_pathMode(spec.pathMode), m_fileFilter(spec.fileFilter), m_baseDir(spec.baseDir),
       m_resourceMode(spec.resourceMode), m_resourceSelection(spec.resourceSelection),
       m_resourceKind(spec.resourceKind), m_filters(spec.filters), m_sensitive(spec.sensitive),
@@ -47,14 +49,21 @@ PromptDialog::PromptDialog(const Spec &spec, QWidget *parent)
 {
     setModal(true);
     setWindowTitle(spec.title.isEmpty() ? tr("Dockpipe Prompt") : spec.title);
-    setMinimumWidth(560);
-    resize(640, 0);
-
     auto *outer = new QVBoxLayout(this);
     outer->setContentsMargins(20, 20, 20, 20);
     outer->setSpacing(14);
+    auto *scroll = new QScrollArea;
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    auto *content = new QWidget;
+    m_contentLayout = new QVBoxLayout(content);
+    m_contentLayout->setContentsMargins(0, 0, 0, 0);
+    m_contentLayout->setSpacing(14);
+    scroll->setWidget(content);
+    QScroller::grabGesture(scroll->viewport(), QScroller::TouchGesture);
+    outer->addWidget(scroll);
 
-    auto *card = new QFrame(this);
+    auto *card = new QFrame(content);
     card->setObjectName(QStringLiteral("promptDialogCard"));
     auto *cardLay = new QVBoxLayout(card);
     cardLay->setContentsMargins(20, 20, 20, 20);
@@ -94,7 +103,7 @@ PromptDialog::PromptDialog(const Spec &spec, QWidget *parent)
         cardLay->addWidget(hint);
     }
 
-    outer->addWidget(card);
+    m_contentLayout->addWidget(card);
 
     if (m_type == QStringLiteral("choice")) {
         buildChoiceUi();
@@ -107,6 +116,20 @@ PromptDialog::PromptDialog(const Spec &spec, QWidget *parent)
     } else {
         buildConfirmUi();
     }
+    const auto rows = content->findChildren<QHBoxLayout *>();
+    const auto actions = content->findChildren<QPushButton *>();
+    setResponsiveLayout(QSize(640, qBound(260, content->sizeHint().height() + 44, 680)),
+        [outer, cardLay, rows, actions](bool compact) {
+            const int inset = compact ? 10 : 20;
+            outer->setContentsMargins(inset, inset, inset, inset);
+            cardLay->setContentsMargins(inset, inset, inset, inset);
+            for (auto *row : rows)
+                row->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+
+            const QString style = compact ? QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget) : QString();
+            for (auto *button : actions)
+                button->setStyleSheet(style);
+        });
 }
 
 QString PromptDialog::response() const
@@ -186,7 +209,7 @@ QString PromptDialog::resourceResponse() const
 
 void PromptDialog::buildChoiceUi()
 {
-    auto *outer = qobject_cast<QVBoxLayout *>(layout());
+    auto *outer = m_contentLayout;
     auto *actionsFrame = new QFrame(this);
     actionsFrame->setObjectName(QStringLiteral("promptActionPanel"));
     auto *actionsLay = new QVBoxLayout(actionsFrame);
@@ -211,7 +234,7 @@ void PromptDialog::buildChoiceUi()
 
 void PromptDialog::buildInputUi()
 {
-    auto *outer = qobject_cast<QVBoxLayout *>(layout());
+    auto *outer = m_contentLayout;
     auto *inputFrame = new QFrame(this);
     inputFrame->setObjectName(QStringLiteral("promptActionPanel"));
     auto *inputLay = new QVBoxLayout(inputFrame);
@@ -251,7 +274,7 @@ void PromptDialog::buildInputUi()
 
 void PromptDialog::buildFileUi()
 {
-    auto *outer = qobject_cast<QVBoxLayout *>(layout());
+    auto *outer = m_contentLayout;
     auto *inputFrame = new QFrame(this);
     inputFrame->setObjectName(QStringLiteral("promptActionPanel"));
     auto *inputLay = new QVBoxLayout(inputFrame);
@@ -317,7 +340,7 @@ void PromptDialog::buildFileUi()
 
 void PromptDialog::buildResourceUi()
 {
-    auto *outer = qobject_cast<QVBoxLayout *>(layout());
+    auto *outer = m_contentLayout;
     auto *inputFrame = new QFrame(this);
     inputFrame->setObjectName(QStringLiteral("promptActionPanel"));
     auto *inputLay = new QVBoxLayout(inputFrame);
@@ -390,7 +413,7 @@ void PromptDialog::buildResourceUi()
 
 void PromptDialog::buildConfirmUi()
 {
-    auto *outer = qobject_cast<QVBoxLayout *>(layout());
+    auto *outer = m_contentLayout;
     auto *actionsFrame = new QFrame(this);
     actionsFrame->setObjectName(QStringLiteral("promptActionPanel"));
     auto *actionsLay = new QHBoxLayout(actionsFrame);

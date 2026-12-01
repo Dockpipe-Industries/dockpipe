@@ -28,7 +28,8 @@ public:
     bool setContainerContext(const QJsonObject &catalog, const QString &container, const QString &shell, QString *error = nullptr);
     void updateMachineCatalog(const QJsonObject &catalog);
     void setWorkspaceTarget(const QJsonObject &catalog, const QString &root);
-    void setMachineTargets(const QStringList &paired, const QJsonArray &catalog, bool unlocked);
+    void setMachineTargets(const QStringList &paired, const QJsonArray &catalog, bool unlocked,
+        const QJsonArray &groups = {});
     void setEnvironmentContainers(const QMap<QString, QString> &containers);
     void setRemoteContainers(const QJsonObject &catalog, const QMap<QString, QString> &containers);
     bool openEnvironmentContainer(const QString &container);
@@ -50,6 +51,7 @@ protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
 
 private:
     bool setTerminalContext(const QJsonObject &catalog, const QString &root, const QString &container, const QString &shell, QString *error);
@@ -69,6 +71,8 @@ private:
     void startManagedSession();
     void showSettings();
     void showStatus(const QString &message, bool issue = true);
+    void updateResponsiveToolbar();
+    void sizeTabCloseButton(QWidget *slot);
 
     TerminalHub &m_hub;
     QPointer<TerminalHub> m_hubGuard;
@@ -91,6 +95,7 @@ private:
     QString m_workspaceRoot;
     QStringList m_pairedMachines;
     QJsonArray m_machineTargetsCatalog;
+    QJsonArray m_connectionGroups;
     bool m_machineTargetsUnlocked = false;
     QMap<QString, QPair<QJsonObject, QString>> m_hostTargets;
     QMap<QString, QString> m_environmentContainers;
@@ -113,4 +118,5 @@ private:
     bool m_inFlight = false;
     bool m_reset = true;
     bool m_desktopBackground = false;
+    bool m_compactToolbar = false;
 };

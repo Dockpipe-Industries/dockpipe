@@ -76,6 +76,8 @@ bool ManagedTerminalSession::start(const NativeTerminalLaunch::Snapshot &profile
     }
     connect(process, &QProcess::started, this, [this, process, frame] {
         if (m_closing) {
+            // No start frame reached the core, so it could not launch a provider.
+            m_cleanupVerified = true;
             process->terminate();
             return;
         }

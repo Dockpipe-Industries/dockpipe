@@ -32,10 +32,11 @@ type NetworkPermissions struct {
 	Enabled             bool   `json:"enabled"`
 	ShareTLSTrust       bool   `json:"share_tls_trust,omitempty"`
 	LoopbackDestination string `json:"loopback_destination,omitempty"`
+	BrowserRenderer     string `json:"browser_renderer,omitempty"`
 }
 
 func (permission NetworkPermissions) Validate() error {
-	if permission.Schema != NetworkVersion || !permission.Enabled && (permission.ShareTLSTrust || permission.LoopbackDestination != "") {
+	if permission.Schema != NetworkVersion || !permission.Enabled && (permission.ShareTLSTrust || permission.LoopbackDestination != "" || permission.BrowserRenderer != "") {
 		return errors.New("invalid independent network permission schema")
 	}
 	if permission.LoopbackDestination != "" {
@@ -44,25 +45,38 @@ func (permission NetworkPermissions) Validate() error {
 			return errors.New("network loopback grant requires an exact loopback IP address and port")
 		}
 	}
+	if permission.BrowserRenderer != "" && !ValidBrowserRenderer(permission.BrowserRenderer) {
+		return errors.New("browser renderer requires an exact IPv4 loopback port")
+	}
 
 	return nil
 }
 
 func (permission NetworkPermissions) AllowsDestination(address string) bool {
-	return permission.Enabled && (permission.LoopbackDestination == "" || permission.LoopbackDestination == address)
+	return permission.Enabled && (permission.LoopbackDestination == "" || permission.LoopbackDestination == address ||
+		permission.BrowserRenderer != "" && permission.BrowserRenderer == address)
+}
+
+func ValidBrowserRenderer(address string) bool {
+	host, _, err := net.SplitHostPort(address)
+	return err == nil && host == "127.0.0.1" && ValidateNetworkAddress(address) == nil
 }
 
 type NetworkCatalog struct {
-	Schema     string               `json:"schema"`
-	Target     FeatureTarget        `json:"target"`
-	Enabled    bool                 `json:"enabled"`
-	ReceivedAt time.Time            `json:"received_at"`
-	TLSTrust   *NetworkTrustSummary `json:"tls_trust,omitempty"`
+	Schema          string               `json:"schema"`
+	Target          FeatureTarget        `json:"target"`
+	Enabled         bool                 `json:"enabled"`
+	ReceivedAt      time.Time            `json:"received_at"`
+	TLSTrust        *NetworkTrustSummary `json:"tls_trust,omitempty"`
+	BrowserRenderer string               `json:"browser_renderer,omitempty"`
 }
 
 func (catalog NetworkCatalog) Validate() error {
 	if catalog.Schema != NetworkVersion || catalog.Target.Validate() != nil || catalog.TLSTrust != nil && catalog.TLSTrust.Validate() != nil {
 		return errors.New("invalid network catalog identity")
+	}
+	if catalog.BrowserRenderer != "" && (!catalog.Enabled || !ValidBrowserRenderer(catalog.BrowserRenderer)) {
+		return errors.New("invalid browser renderer address")
 	}
 	return nil
 }

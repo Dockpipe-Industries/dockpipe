@@ -5,10 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"net"
-	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -51,36 +48,20 @@ func (broker *Broker) StartOperatorSecurity(ctx context.Context, platform osauth
 }
 
 func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osauth.Platform, directory string) (func(), error) {
-	authority, err := NewSecurityAuthority(platform, directory, broker.state.Identity.PublicKey, os.Getuid())
+	owner, err := operatorSecurityOwner()
 	if err != nil {
 		return nil, err
 	}
-	unlock, err := Lock(filepath.Join(directory, "authority.lock"))
+	authority, err := newSecurityAuthority(platform, directory, broker.state.Identity.PublicKey, owner)
+	if err != nil {
+		return nil, err
+	}
+	unlock, err := lockOperatorSecurity(directory)
 	if err != nil {
 		return nil, errors.New("another local broker owns the global remote security authority; secondary brokers stay unavailable")
 	}
-	path := filepath.Join(directory, "authority.sock")
-	if info, err := os.Lstat(path); err == nil {
-		if info.Mode()&os.ModeSocket == 0 {
-			unlock()
-			return nil, errors.New("remote security IPC path is not a socket; preserve it and inspect")
-		}
-		if err := os.Remove(path); err != nil {
-			unlock()
-			return nil, err
-		}
-	} else if !os.IsNotExist(err) {
-		unlock()
-		return nil, err
-	}
-	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	listener, err := listenOperatorSecurity(directory)
 	if err != nil {
-		unlock()
-		return nil, err
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		// Permission setup failed; closing the unused listener is best-effort.
-		_ = listener.Close()
 		unlock()
 		return nil, err
 	}
@@ -108,7 +89,7 @@ func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osau
 		defer workers.Done()
 		for {
 			// Reserve before accepting: legitimate same-user bursts wait in
-			// the OS-bounded Unix listen backlog instead of having accepted
+			// the transport backlog instead of having accepted
 			// connections reset before a fresh proof can be produced. Retain
 			// exactly eight accepted workers and their existing deadlines.
 			select {
@@ -116,11 +97,18 @@ func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osau
 			case <-ctx.Done():
 				return
 			}
-			connection, err := listener.AcceptUnix()
+			connection, err := listener.Accept()
 			if err != nil {
 				<-slots
 				return
 			}
+			peerPID, releasePeer, err := operatorSecurityPeerPID(connection, true)
+			if err != nil || peerPID <= 0 {
+				_ = connection.Close()
+				<-slots
+				continue
+			}
+
 			connections.Store(connection, true)
 			workers.Add(1)
 			go func() {
@@ -128,7 +116,10 @@ func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osau
 				defer func() { <-slots }()
 				defer connections.Delete(connection)
 				defer connection.Close()
-				authority.serveSecurityConnection(ctx, connection)
+				if releasePeer != nil {
+					defer releasePeer()
+				}
+				authority.serveSecurityConnection(ctx, connection, peerPID)
 			}()
 		}
 	}()
@@ -140,7 +131,7 @@ func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osau
 			// Shutdown is idempotent; already-closed descriptors need no retry.
 			_ = listener.Close()
 			connections.Range(func(key, _ any) bool {
-				_ = key.(*net.UnixConn).Close()
+				_ = key.(net.Conn).Close()
 				return true
 			})
 			workers.Wait()
@@ -149,16 +140,12 @@ func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osau
 	}, nil
 }
 
-func (authority *SecurityAuthority) serveSecurityConnection(parent context.Context, connection *net.UnixConn) {
+func (authority *SecurityAuthority) serveSecurityConnection(parent context.Context, connection net.Conn, peerPID int) {
 	stopClose := context.AfterFunc(parent, func() {
 		// Cancellation discards the exchange; closing is best-effort cleanup.
 		_ = connection.Close()
 	})
 	defer stopClose()
-	uid, pid, err := securityPeer(connection)
-	if err != nil || uid != os.Getuid() || pid <= 0 {
-		return
-	}
 	if err := connection.SetDeadline(time.Now().Add(125 * time.Second)); err != nil {
 		return
 	}
@@ -184,14 +171,14 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 		switch request.Action {
 		case "status":
 		case "unlock":
-			err = authority.Unlock(ctx, pid)
+			err = authority.Unlock(ctx, peerPID)
 		case "lock":
 			authority.Lock()
 		case "policy":
 			if request.Policy == nil {
 				err = errors.New("security policy is required")
 			} else {
-				err = authority.UpdatePolicy(ctx, pid, *request.Policy)
+				err = authority.UpdatePolicy(ctx, peerPID, *request.Policy)
 			}
 		case "sign":
 			var proof SecurityProof
@@ -215,7 +202,9 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 		status := authority.Status()
 		response.Status = &status
 	}
-	_ = json.NewEncoder(connection).Encode(response)
+	if err := json.NewEncoder(connection).Encode(response); err == nil {
+		finishOperatorSecurityResponse(ctx)
+	}
 }
 
 func CallSecurity(ctx context.Context, request SecurityRequest) (SecurityResponse, error) {
@@ -236,16 +225,17 @@ func callSecurityAt(ctx context.Context, directory string, request SecurityReque
 	if err != nil || len(encoded)+1 > securityIPCBytes {
 		return response, errors.New("remote security request is too large")
 	}
-	dialer := net.Dialer{Timeout: 3 * time.Second}
-	raw, err := dialer.DialContext(ctx, "unix", filepath.Join(directory, "authority.sock"))
+	connection, err := dialOperatorSecurity(ctx, directory)
 	if err != nil {
 		return response, errors.New("OS remote authority is unavailable; start the updated local broker service before unlocking")
 	}
-	connection := raw.(*net.UnixConn)
 	defer connection.Close()
-	uid, _, err := securityPeer(connection)
-	if err != nil || uid != os.Getuid() {
+	_, releasePeer, err := operatorSecurityPeerPID(connection, false)
+	if err != nil {
 		return response, errors.New("remote security authority has an invalid OS identity")
+	}
+	if releasePeer != nil {
+		defer releasePeer()
 	}
 	if err := connection.SetDeadline(time.Now().Add(125 * time.Second)); err != nil {
 		return response, err
@@ -258,7 +248,7 @@ func callSecurityAt(ctx context.Context, directory string, request SecurityReque
 	if _, err := connection.Write(append(encoded, '\n')); err != nil {
 		return response, err
 	}
-	data, err := io.ReadAll(io.LimitReader(connection, securityIPCBytes+1))
+	data, err := readOperatorSecurityResponse(connection)
 	if ctx.Err() != nil {
 		return response, ctx.Err()
 	}

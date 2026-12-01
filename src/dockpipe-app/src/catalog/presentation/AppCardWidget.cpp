@@ -1,4 +1,5 @@
 #include "AppCardWidget.h"
+#include "ResponsiveWidth.h"
 
 #include <QHBoxLayout>
 #include <QIcon>
@@ -11,16 +12,17 @@ AppCardWidget::AppCardWidget(const WorkflowMeta &app, const QIcon &icon, bool co
     : QFrame(parent)
 {
     setObjectName(QStringLiteral("appCard"));
-    auto *root = new QVBoxLayout(this);
-    root->setContentsMargins(18, 16, 18, 16);
-    root->setSpacing(10);
-    auto *heading = new QHBoxLayout;
-    heading->setSpacing(12);
+    m_root = new QVBoxLayout(this);
+    m_root->setContentsMargins(18, 16, 18, 16);
+    m_root->setSpacing(10);
+    m_heading = new QHBoxLayout;
+    m_heading->setSpacing(12);
+    m_inlineActions = compact;
     auto *glyph = new QLabel;
     const int iconSize = compact ? 32 : 40;
     glyph->setPixmap(icon.pixmap(iconSize, iconSize));
     glyph->setFixedSize(iconSize, iconSize);
-    heading->addWidget(glyph);
+    m_heading->addWidget(glyph);
     auto *title = new QLabel(app.displayName.isEmpty() ? app.workflowId : app.displayName);
     title->setTextFormat(Qt::PlainText);
     title->setObjectName(QStringLiteral("cardTitle"));
@@ -33,15 +35,16 @@ AppCardWidget::AppCardWidget(const WorkflowMeta &app, const QIcon &icon, bool co
         provenance->setObjectName("cardSource");
         provenance->setTextFormat(Qt::PlainText);
         provenance->setToolTip(app.sourcePath);
+        provenance->setWordWrap(true);
         identity->addWidget(provenance);
     }
-    heading->addLayout(identity, 1);
+    m_heading->addLayout(identity, 1);
     if (running || launching) {
         auto *status = new QLabel(launching ? tr("Starting") : tr("Running"));
         status->setObjectName(QStringLiteral("cardStatus"));
-        heading->addWidget(status, 0, Qt::AlignVCenter);
+        m_heading->addWidget(status, 0, Qt::AlignVCenter);
     }
-    root->addLayout(heading);
+    m_root->addLayout(m_heading);
     if (!compact) {
         auto *description = new QLabel(app.description.isEmpty() ? tr("Open this app in your workspace.") : app.description);
         description->setTextFormat(Qt::PlainText);
@@ -49,9 +52,13 @@ AppCardWidget::AppCardWidget(const WorkflowMeta &app, const QIcon &icon, bool co
         description->setWordWrap(true);
         description->setMaximumHeight(42);
         description->setToolTip(app.description);
-        root->addWidget(description);
+        m_root->addWidget(description);
     }
-    auto *actions = new QHBoxLayout;
+    m_actionGroup = new QWidget;
+    m_actions = new QHBoxLayout(m_actionGroup);
+    m_actions->setContentsMargins(0, 0, 0, 0);
+    auto *secondaryActions = new QHBoxLayout;
+    m_actions->addLayout(secondaryActions);
     auto *configure = new QPushButton(tr("Configure"));
     configure->setObjectName(QStringLiteral("quietButton"));
     configure->setAccessibleName(tr("Configure %1").arg(app.displayName));
@@ -62,21 +69,41 @@ AppCardWidget::AppCardWidget(const WorkflowMeta &app, const QIcon &icon, bool co
     launch->setAccessibleName(tr("Open %1").arg(app.displayName));
     connect(configure, &QPushButton::clicked, this, &AppCardWidget::configureRequested);
     connect(launch, &QPushButton::clicked, this, &AppCardWidget::launchRequested);
-    actions->addWidget(configure);
+    secondaryActions->addWidget(configure);
     if (app.cloneable) {
         auto *clone = new QPushButton(tr("Clone"));
         clone->setToolTip(tr("Clone to workflows"));
         clone->setAccessibleName(tr("Clone %1 to workflows").arg(app.displayName));
         clone->setObjectName("cloneAppWorkflow");
         connect(clone, &QPushButton::clicked, this, &AppCardWidget::cloneRequested);
-        actions->addWidget(clone);
+        secondaryActions->addWidget(clone);
     }
-    actions->addStretch();
-    actions->addWidget(launch);
-    if (compact) {
-        heading->addLayout(actions);
+    m_actions->addStretch();
+    m_actions->addWidget(launch);
+    if (m_inlineActions) {
+        m_heading->addWidget(m_actionGroup);
     } else {
-        root->addStretch();
-        root->addLayout(actions);
+        m_root->addStretch();
+        m_root->addWidget(m_actionGroup);
     }
+}
+
+void AppCardWidget::setTouchLayout(bool enabled)
+{
+    if (m_touchLayout == enabled)
+        return;
+
+    m_touchLayout = enabled;
+    m_root->setContentsMargins(enabled ? 12 : 18, enabled ? 10 : 16, enabled ? 12 : 18, enabled ? 10 : 16);
+    m_actions->setDirection(enabled ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    if (m_inlineActions) {
+        auto *previous = enabled ? m_heading : m_root;
+        auto *next = enabled ? m_root : m_heading;
+        previous->removeWidget(m_actionGroup);
+        next->addWidget(m_actionGroup);
+    }
+
+    m_actionGroup->setStyleSheet(enabled
+        ? QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
+        : QString());
 }

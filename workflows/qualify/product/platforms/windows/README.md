@@ -69,6 +69,40 @@ assuming it remains available. Process-scoped script execution flags do not alte
 execution policy. The observation does not qualify embedded input or feature
 behavior. A missing interactive login remains a prerequisite failure.
 
+## Boot worker before sign-in
+
+Use an approved Win11 test machine, the boot-worker MSI, and the existing
+pairing of a standard Windows account. Record the worker identity on the
+broker and the candidate CLI SHA-256 from the MSI build. Use the installed
+registration script from an elevated session and check that the previous
+scheduled worker for that pairing is disabled. Confirm the new service
+receives work before scheduling the reboot.
+
+After reboot, leave Windows at the sign-in screen. From the broker computer,
+submit the proof with a fresh job ID and the paired test worker's name.
+
+```bash
+dockpipe remote submit --workdir workflows/qualify/product/platforms/windows/boot-worker \
+  --workflow-file config.yml --include prove.ps1 --artifact boot-worker-proof.json \
+  --id <unique-job-id> --node <paired-windows-worker> --auth never
+dockpipe remote result --id <unique-job-id> --out <new-result-directory> --auth never
+```
+
+Wait for the successful broker result before signing in. Its receipt checks
+that the installed service is automatic, runs in Session 0, and is an ancestor
+of the workflow process. After signing in, run the audit check from elevated
+Windows PowerShell with the downloaded `result.json` and candidate CLI hash.
+This checks the Security log from boot through workflow completion for the
+service account logon and any interactive logon. It requires successful logon
+auditing and sufficient log retention.
+
+```powershell
+.\verify-boot-worker-logons.ps1 -ResultPath .\result.json -ExpectedExecutableSHA256 <cli-sha256>
+```
+
+Repeat after the installed MSI upgrade using the new binary hash. The broker
+must report the same enrolled identity, and the legacy task must stay disabled.
+
 `lifecycle.py` reuses the owned desktop and AT-SPI helpers from the Linux lane.
 It supplies the Windows profile, bounds resources, refuses an existing install
 disk, opens the normal VM workflow form, and reads back configured media and

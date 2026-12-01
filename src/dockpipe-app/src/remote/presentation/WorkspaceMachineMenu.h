@@ -16,26 +16,35 @@ public:
     void setNodeOnlyMode(bool enabled);
     void setCatalog(const QJsonArray &catalog);
     void setPairedNodes(const QStringList &nodes);
-    void setCurrent(const QJsonObject &target, const QString &root);
+    void setConnectionGroups(const QJsonArray &groups);
+    void setCurrent(const QJsonObject &target, const QString &root, const QString &group = {});
     void setAccessUnlocked(bool unlocked);
     void setWidgetMode(bool enabled, bool followsMain = true);
     QJsonObject currentTarget() const { return m_target; }
     QString currentRoot() const { return m_root; }
+    QString currentGroup() const { return m_group; }
     QJsonArray catalog() const { return m_catalog; }
 
 signals:
     void contextRequested(const QJsonObject &target, const QString &root);
+    void groupContextRequested(const QJsonObject &target, const QString &root, const QString &group);
     void refreshRequested();
     void unlockRequested();
     void followMainRequested();
 
+protected:
+    void paintEvent(QPaintEvent *event) override;
+
 private:
     void rebuildMenu();
+    void addConnectionGroupMenus();
     void updateLabel();
     QJsonArray m_catalog;
+    QJsonArray m_connectionGroups;
     QStringList m_pairedNodes;
     QJsonObject m_target;
     QString m_root;
+    QString m_group;
     bool m_unlocked = false;
     bool m_nodeOnly = false;
     bool m_widgetMode = false;

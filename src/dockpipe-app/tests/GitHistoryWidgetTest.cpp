@@ -272,9 +272,19 @@ void GitHistoryWidgetTest::commitContextActionsTargetClickedRow()
     QVERIFY(chooseCommitAction(widget, 1, "gitCommitQueueAction"));
     QCOMPARE(widget.queueModel()->commitIds(), QStringList({commitId(1), commitId(2)}));
     QTRY_VERIFY(search->isEnabled());
+    const auto priorRequests = requests(m_log).size();
     QVERIFY(chooseCommitAction(widget, 2, "gitCommitRevertAction", [] { answerConfirmation(); }));
     QCOMPARE(actions.count(), 2);
     QCOMPARE(actions.last().first().toJsonObject().value("commit").toString(), commitId(3));
+
+    // The menu also starts a preview for its selected row. Let the fixture
+    // CLI finish normally before its owning widget goes out of scope.
+    QTRY_VERIFY(search->isEnabled());
+    const auto sent = requests(m_log);
+    QCOMPARE(sent.size(), priorRequests + 1);
+    QCOMPARE(sent.last().value("action").toString(), QStringLiteral("commit-review"));
+    QCOMPARE(sent.last().value("commit").toString(), commitId(3));
+    QCOMPARE(widget.property("gitLoadedReview").toJsonObject().value("body").toString(), QStringLiteral("Large commit"));
 }
 
 void GitHistoryWidgetTest::contextPreviewShowsAllFiles()
