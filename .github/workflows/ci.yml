@@ -48,6 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read # Look up completed same-repository dev pushes for the shadow probe.
     steps:
       - uses: actions/checkout@v7
         with:
@@ -58,6 +59,7 @@ jobs:
           go-version: "1.26.11"
 
       - name: Public repository configuration boundary
+        id: public_boundary
         run: python3 workflows/shared/launch.py workflows/release/metadata/content.yml
 
       - name: Install build and shell-test dependencies
@@ -86,36 +88,58 @@ jobs:
             libegl1-mesa-dev
 
       - name: Release tooling contracts before builds
+        id: release_contracts
         run: PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml
 
       # Flatpak qualification owns the native desktop build and tests.
       - name: Build CLI (Bash tests use src/bin/dockpipe)
+        id: build_cli
         run: python3 workflows/shared/launch.py workflows/build/cli/config.yml -- --output src/bin/dockpipe.bin --alias src/bin/dockpipe
 
+      - name: Observe the Linux CLI build candidate
+        id: cli_shadow
+        if: >-
+          ${{ env.ACT != 'true' && ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev')) }}
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          python3 -B workflows/ci/efficiency/assets/scripts/cli_candidate.py
+          --binary src/bin/dockpipe.bin --bundle "$RUNNER_TEMP/dockpipe-ci-cli-candidate"
+
       - name: govulncheck + gosec
+        id: security
         env:
           DOCKPIPE_WORKDIR: ${{ github.workspace }}
           DOCKPIPE_WORKFLOW_NAME: ci
         run: python3 workflows/shared/launch.py workflows/ci/repository/security.yml
 
       - name: Runtime Go tests
+        id: runtime
         run: python3 workflows/shared/launch.py workflows/ci/runtime/config.yml
 
       - name: Pinned repository workflow tests
+        id: pinned_contracts
         run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/ci/dockpipe-repo-quality/tests
 
       - name: Staticcheck
+        id: staticcheck
         run: python3 workflows/shared/launch.py workflows/ci/repository/staticcheck.yml
 
       - name: ShellCheck syntax gate
+        id: shellcheck
         shell: bash
         run: python3 workflows/shared/launch.py workflows/ci/repository/shellcheck.yml
 
       - name: Templates/core path guard (docs + code)
+        id: layout
         run: python3 workflows/shared/launch.py workflows/ci/repository-layout/config.yml
 
       # Workflow "test" = go test + vet + staticcheck + govulncheck + gosec inside Docker (tools installed in-container; only mod cache mounted).
       - name: Dockpipe workflow — test
+        id: docker_test
         if: ${{ env.ACT != 'true' }}
         env:
           DOCKPIPE_REPO_ROOT: ${{ github.workspace }}
@@ -128,6 +152,7 @@ jobs:
 
       # Optional: Codex resolver workflows (set repo variable DOCKPIPE_CI_CODEX=true and secret OPENAI_API_KEY).
       - name: Dockpipe workflows — codex-pav, codex-security (optional)
+        id: codex
         if: ${{ vars.DOCKPIPE_CI_CODEX == 'true' }}
         env:
           DOCKPIPE_REPO_ROOT: ${{ github.workspace }}
@@ -142,6 +167,7 @@ jobs:
           ./src/bin/dockpipe --workflow codex-security --resolver codex --runtime docker --workdir "${{ github.workspace }}" --
 
       - name: Release version (PRs targeting master only)
+        id: release_version
         if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'master'
         shell: bash
         run: |
@@ -154,14 +180,29 @@ jobs:
           echo "OK: shipping $V release line; patch number and release notes are generated."
 
       - name: Build amd64 .deb (for test_deb_install.sh)
+        id: deb
         run: python3 workflows/shared/launch.py workflows/package/linux-cli/config.yml -- "$(tr -d ' \t\r\n' < VERSION)" amd64 --output release/artifacts
 
       - name: Shell unit tests
+        id: shell_tests
         run: python3 workflows/shared/launch.py workflows/ci/shell/config.yml
 
       - name: Integration tests (Docker)
+        id: integration
         if: ${{ env.ACT != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/integration/config.yml
+
+      - name: Retain the successful dev CLI candidate for shadow verification
+        if: >-
+          ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/dev' &&
+          steps.cli_shadow.outputs.artifact != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.cli_shadow.outputs.artifact }}
+          path: ${{ runner.temp }}/dockpipe-ci-cli-candidate/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload CI scan receipts
         if: ${{ always() && env.DOCKPIPE_CI_RAW_DIR != '' }}
@@ -171,6 +212,26 @@ jobs:
           name: dockpipe-ci-scans-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.DOCKPIPE_CI_RAW_DIR }}
           include-hidden-files: true
+
+      - name: Report Linux CI dependency decisions
+        if: ${{ !cancelled() && env.ACT != 'true' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DOCKPIPE_CI_STEP_OUTCOMES: >-
+            {"linux-repository":"${{ steps.public_boundary.outcome }} ${{ steps.layout.outcome }}",
+            "linux-cli":"${{ steps.build_cli.outcome }}",
+            "linux-security":"${{ steps.security.outcome }}",
+            "linux-runtime":"${{ steps.runtime.outcome }}",
+            "linux-contracts":"${{ steps.release_contracts.outcome }} ${{ steps.pinned_contracts.outcome }}",
+            "linux-static":"${{ steps.staticcheck.outcome }}",
+            "linux-shellcheck":"${{ steps.shellcheck.outcome }}",
+            "linux-docker":"${{ steps.docker_test.outcome }}",
+            "linux-shell":"${{ steps.deb.outcome }} ${{ steps.shell_tests.outcome }}",
+            "linux-integration":"${{ steps.integration.outcome }}",
+            "linux-codex":"${{ steps.codex.outcome }}",
+            "linux-version":"${{ steps.release_version.outcome }}"}
+        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py
 
   # Windows: Go + bash scripts that mirror host pre-script behavior (Git Bash on the runner).
   # Full tests/run_tests.sh and Docker integration tests stay on Linux — Docker/Linux images
@@ -194,17 +255,32 @@ jobs:
           go-version: "1.26.11"
 
       - name: Pinned package-store composition on Windows
+        id: compose
         run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/catalog/compose/tests --pattern test_package_store_composition.py
 
       - name: Runtime Go tests
+        id: runtime
         run: python3 workflows/shared/launch.py workflows/ci/runtime/config.yml
 
       - name: Templates/core path guard (docs + code)
+        id: layout
         run: python3 workflows/shared/launch.py workflows/ci/repository-layout/config.yml
 
       - name: clone-worktree include script (bash + git)
+        id: worktree
         run: python3 workflows/shared/launch.py workflows/ci/repository/worktree.yml
 
+      - name: Report Windows CI dependency decisions
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DOCKPIPE_CI_STEP_OUTCOMES: >-
+            {"windows-repository":"${{ steps.layout.outcome }}",
+            "windows-compose":"${{ steps.compose.outcome }}",
+            "windows-runtime":"${{ steps.runtime.outcome }}",
+            "windows-worktree":"${{ steps.worktree.outcome }}"}
+        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py
 
   staging-release:
     needs: [test, test-windows]

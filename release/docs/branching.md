@@ -37,6 +37,12 @@ Turn off **“allow administrators to bypass”** if you want **your own** chang
 4. **PR `staging` → `master`:** CI qualifies the ship PR; merging starts **Release** without a separate notes-change gate.
 5. **Release dry run:** **Actions → Release → Run workflow** → branch + **dry_run: true**.
 
+### CI efficiency pilot
+
+The `dev` pilot reports affected checks and verifies Linux CLI build candidates while the
+existing jobs continue to build and test fresh. See the
+[pilot baseline and evidence requirements](../../docs/ci-efficiency-pilot.md).
+
 ### Dependabot
 
 **`.github/dependabot.yml`** runs **weekly** version updates for **`gomod`**
