@@ -13,6 +13,7 @@
 #include <QUrl>
 #include <QUrlQuery>
 #include <QtConcurrentRun>
+#include <algorithm>
 #include <utility>
 
 #ifdef Q_OS_IOS
@@ -24,6 +25,12 @@ QString runFaceIdApprovalTest(const QString &hostPlatform, quint64 session);
 #endif
 
 namespace {
+#ifdef DOCKPIPE_MOBILE_PREVIEW_PAIRING
+constexpr int previewRevocationAllowed = 1;
+#else
+constexpr int previewRevocationAllowed = 0;
+#endif
+
 QJsonObject readResult(char *result)
 {
     const QJsonDocument document = QJsonDocument::fromJson(QByteArray(result));
@@ -286,7 +293,7 @@ void NetworkClient::retryRevocation(const QString &warningId)
             QByteArray enrollmentFingerprint = identity.enrollmentFingerprint.toLatin1();
             QByteArray sessionDigest = identity.sessionDigest.toLatin1();
             auto result = readResult(DockpipeMobileRetryPairingRevocation(address.data(), read.recovery.data(),
-                int(read.recovery.size()), enrollmentFingerprint.data(), sessionDigest.data()));
+                int(read.recovery.size()), enrollmentFingerprint.data(), sessionDigest.data(), previewRevocationAllowed));
             read.recovery.fill('\0');
             result.insert(QStringLiteral("readableRevocationId"), warningId);
 
@@ -326,7 +333,7 @@ void NetworkClient::retryRevocation(const QString &warningId)
         QByteArray expectedEnrollment = fingerprint.toLatin1();
         QByteArray sessionDigest = digest.toLatin1();
         auto result = readResult(DockpipeMobileRetryRevocation(address.data(), enrollment.data(), int(enrollment.size()),
-                                                              expectedEnrollment.data(), sessionDigest.data()));
+            expectedEnrollment.data(), sessionDigest.data(), previewRevocationAllowed));
         enrollment.fill('\0');
         const auto message = result.value(QStringLiteral("message"));
         if (message.isString() && message.toString().isEmpty())
@@ -436,7 +443,7 @@ void NetworkClient::connectPairingLink(const QString &link)
             && origin.size() <= 250 && node.size() <= 64 && brokerKey.size() <= 128) {
             m_message.clear();
             emit changed();
-            emit deviceSetupReceived(origin, node, brokerKey);
+            emit deviceSetupReceived(canonicalDeviceOrigin(origin), node, brokerKey);
         } else {
             m_message = tr("Could not open this setup link. Ask your network owner to check it.");
             emit changed();
@@ -545,18 +552,39 @@ void NetworkClient::removeSavedNetwork(const QString &origin)
     });
 }
 
+QString NetworkClient::canonicalDeviceOrigin(const QString &origin) const
+{
+    const QString trimmed = origin.trimmed();
+    QUrl address(trimmed, QUrl::StrictMode);
+    if (trimmed.contains(QChar(u'\0')) || !address.isValid() || address.scheme() != QStringLiteral("https")
+            || address.host().isEmpty() || address.authority().contains(QLatin1Char('@'))
+            || address.hasQuery() || address.hasFragment()
+            || (!address.path().isEmpty() && address.path() != QStringLiteral("/")))
+        return trimmed;
+
+    address.setPath(QString());
+    if (address.port() == 443)
+        address.setPort(-1);
+
+    return QString::fromLatin1(address.toEncoded());
+}
+
 void NetworkClient::startDevicePairing(const QString &origin, const QString &node, const QString &brokerKey)
 {
     if (!savedNetworksSupported() || m_busy || m_signedIn || m_scanningPairingCode)
         return;
 
-    const QString address = origin.trimmed();
+    const QString address = canonicalDeviceOrigin(origin);
     if (address.contains(QChar(u'\0')) || node.contains(QChar(u'\0')) || brokerKey.contains(QChar(u'\0'))) {
         m_message = tr("The network setup contains invalid characters.");
         emit changed();
         return;
     }
-    if (m_savedNetworks.contains(address) || m_pendingNetworks.contains(address)) {
+    const auto matches = [this, &address](const QString &stored) {
+        return canonicalDeviceOrigin(stored) == address;
+    };
+    if (std::any_of(m_savedNetworks.cbegin(), m_savedNetworks.cend(), matches)
+            || std::any_of(m_pendingNetworks.cbegin(), m_pendingNetworks.cend(), matches)) {
         m_devicePairing.clear();
         m_message = tr("Open this network from Saved networks or Pending networks.");
         emit changed();

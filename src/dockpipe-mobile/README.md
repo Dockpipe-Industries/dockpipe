@@ -102,16 +102,22 @@ mobile_build="$(mktemp -d)"
 GOWORK=off go test ./src/dockpipe-mobile/...
 GOWORK=off go build -buildmode=c-archive -ldflags='-X main.previewPairingMode=enabled' \
   -o "$mobile_build/dockpipe_mobile_transport.a" ./src/dockpipe-mobile/bridge
-qt-cmake -S src/dockpipe-mobile -B "$mobile_build/app" \
-  -DCMAKE_BUILD_TYPE=Debug -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
-  -DDOCKPIPE_MOBILE_GO_ARCHIVE="$mobile_build/dockpipe_mobile_transport.a"
-cmake --build "$mobile_build/app"
+qt-cmake -S src/dockpipe-mobile -B "$mobile_build/preview-app" \
+  -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CONFIGURATION_TYPES=Debug \
+  -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
+  -DDOCKPIPE_MOBILE_PREVIEW_TRANSPORT_LIBRARY="$mobile_build/dockpipe_mobile_transport.a"
+cmake --build "$mobile_build/preview-app" --config Debug
 ```
 
-The preview options above are for qualification builds, including the iOS
-and Android preview scripts. Release builds use the default transport and
-owner-enrolled device credentials. The Go transport rejects saved test-network
-enrollments in release builds.
+The iOS and Android preview scripts generate Debug-only qualification projects.
+Use a clean, separate build directory when switching between preview and
+Release, or when replacing an older project that cached its transport without
+a build mode. Build the Release Go transport without the preview linker flag
+and configure with `DOCKPIPE_MOBILE_PREVIEW_BUILD=OFF`.
+Pass the resulting archive through `DOCKPIPE_MOBILE_GO_ARCHIVE` or the Android
+shared library through `DOCKPIPE_MOBILE_GO_SHARED_LIBRARY`. Release builds
+use owner-enrolled device credentials. Their Go transport rejects saved
+test-network enrollments.
 
 The tests use a loopback HTTPS broker with disposable identities. For an
 interactive preview test, start the isolated broker with a certificate trusted by
@@ -342,6 +348,12 @@ the disposable mobile preview.
 3. Return to Dockpipe on the phone and choose **Check pairing**, then **Connect**.
    The app automatically saves the network for biometric unlock. A pending
    request can be resumed from **Pending networks** with the same device identity.
+
+If the app stops during activation, resume the same pending entry. A new
+successful activation replaces any earlier session for that client key. If
+the pending entry is unavailable or activation cannot be resumed, ask the
+network owner to revoke the device. A preview pairing interrupted before
+local storage can also require owner revocation.
 
 Pairing stores the device and scoped client credentials in iOS Keychain. The
 broker continues to enforce the scoped grant and can revoke it independently of

@@ -37,7 +37,8 @@ ColumnLayout {
     property string output
     property string queuedLine
     property string submittedInput
-    property var unsentInputs: []
+    property var unsentCommands: []
+    property bool unsentInterrupt: false
     property int columns: 80
     property int rows: 24
     property var commandHistory: []
@@ -53,7 +54,9 @@ ColumnLayout {
     readonly property bool showingSession: foreground && openedContext.length > 0
         && openedContext === context && !closePending && !cleanupOnly
     readonly property bool showingCleanup: closePending || cleanupOnly
-    readonly property var unsentCommands: unsentInputs.filter(text => text.endsWith("\n"))
+    readonly property int unsentCommandLimit: 20
+    readonly property bool canQueueCommand: unsentCommands.length
+        + (submittedInput.endsWith("\n") ? 1 : 0) < unsentCommandLimit
     readonly property bool canOpen: !locked && foreground && target !== null && epoch.length > 0
         && (workspace.length > 0 || containerId.length > 0)
     readonly property rect keyboardArea: Qt.inputMethod.keyboardRectangle
@@ -89,7 +92,8 @@ ColumnLayout {
         output = ""
         queuedLine = ""
         submittedInput = ""
-        unsentInputs = []
+        unsentCommands = []
+        unsentInterrupt = false
         followOutput = true
         commandHistory = []
         historyIndex = 0
@@ -97,6 +101,7 @@ ColumnLayout {
         input.clear()
         input.focus = false
         terminalMenu.close()
+        unsentCommandsDialog.close()
     }
 
     function openTerminal() {
@@ -146,18 +151,22 @@ ColumnLayout {
     }
 
     function sendInput(text) {
-        if (ready && queuedLine.length === 0 && text.length > 0) {
-            if (text.endsWith("\n")) {
-                const command = text.slice(0, -1)
-                if (command.length > 0 && commandHistory[commandHistory.length - 1] !== command)
-                    commandHistory = commandHistory.slice(-19).concat([command])
-                historyIndex = commandHistory.length
-                commandDraft = ""
-                input.clear()
-            }
-            queuedLine = text
-            sendQueuedLine()
+        const isCommand = text.endsWith("\n")
+        if (!ready || queuedLine.length > 0 || text.length === 0 || (isCommand && !canQueueCommand))
+            return
+
+        if (isCommand) {
+            const command = text.slice(0, -1)
+            if (command.length > 0 && commandHistory[commandHistory.length - 1] !== command)
+                commandHistory = commandHistory.slice(-19).concat([command])
+            historyIndex = commandHistory.length
+            commandDraft = ""
+            input.clear()
+        } else {
+            unsentInterrupt = false
         }
+        queuedLine = text
+        sendQueuedLine()
     }
 
     function browseHistory(offset) {
@@ -169,15 +178,23 @@ ColumnLayout {
         input.cursorPosition = input.length
     }
 
-    function copyUnsentCommand(index) {
-        const command = unsentCommands[index]
-        if (command === undefined)
+    function copyUnsentCommand(command) {
+        if (!showingSession || !unsentCommands.includes(command))
             return
 
         unsentCommand.text = command.slice(0, -1)
         unsentCommand.selectAll()
         unsentCommand.copy()
         unsentCommand.clear()
+    }
+
+    function removeUnsentCommand(index) {
+        if (!showingSession || index < 0 || index >= unsentCommands.length)
+            return
+
+        unsentCommands = unsentCommands.slice(0, index).concat(unsentCommands.slice(index + 1))
+        if (unsentCommands.length === 0)
+            unsentCommandsDialog.close()
     }
 
     function sendQueuedLine() {
@@ -304,8 +321,12 @@ ColumnLayout {
                 notSent.push(pane.queuedLine)
                 pane.queuedLine = ""
             }
-            if (notSent.length > 0)
-                pane.unsentInputs = notSent
+            if (notSent.length > 0) {
+                const commands = notSent.filter(text => text.endsWith("\n"))
+                pane.unsentCommands = pane.unsentCommands.concat(commands)
+                if (commands.length < notSent.length)
+                    pane.unsentInterrupt = true
+            }
 
             if (pane.live) {
                 pane.sendQueuedLine()
@@ -452,16 +473,9 @@ ColumnLayout {
 
         MenuItem {
             implicitHeight: pane.theme.touchTarget
-            text: pane.unsentCommands.length > 1 ? qsTr("Copy first unsent command") : qsTr("Copy unsent command")
+            text: qsTr("Unsent commands…")
             visible: pane.unsentCommands.length > 0
-            onTriggered: pane.copyUnsentCommand(0)
-        }
-
-        MenuItem {
-            implicitHeight: pane.theme.touchTarget
-            text: qsTr("Copy second unsent command")
-            visible: pane.unsentCommands.length > 1
-            onTriggered: pane.copyUnsentCommand(1)
+            onTriggered: unsentCommandsDialog.open()
         }
 
         MenuItem {
@@ -483,6 +497,60 @@ ColumnLayout {
             text: qsTr("Disconnect")
             enabled: pane.live
             onTriggered: pane.closeTerminal()
+        }
+    }
+
+    Dialog {
+        id: unsentCommandsDialog
+
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: Math.min(parent.width - 2 * pane.theme.gutter, 480)
+        title: qsTr("Unsent commands")
+        modal: true
+        standardButtons: Dialog.Close
+
+        contentItem: ListView {
+            implicitHeight: Math.min(contentHeight, unsentCommandsDialog.parent.height / 2)
+            clip: true
+            spacing: 8
+            model: pane.unsentCommands
+
+            ScrollBar.vertical: ScrollBar {}
+
+            delegate: ColumnLayout {
+                required property int index
+                required property string modelData
+
+                width: ListView.view.width
+                spacing: 4
+
+                Label {
+                    Layout.fillWidth: true
+                    text: modelData.slice(0, -1)
+                    textFormat: Text.PlainText
+                    font: terminalTypography.editorFont
+                    wrapMode: Text.WrapAnywhere
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
+
+                RowLayout {
+                    Layout.alignment: Qt.AlignRight
+
+                    TerminalButton {
+                        Layout.minimumHeight: pane.theme.touchTarget
+                        text: qsTr("Copy")
+                        onClicked: pane.copyUnsentCommand(modelData)
+                    }
+
+                    TerminalButton {
+                        Layout.minimumHeight: pane.theme.touchTarget
+                        text: qsTr("Remove")
+                        onClicked: pane.removeUnsentCommand(index)
+                    }
+                }
+            }
         }
     }
 
@@ -520,8 +588,18 @@ ColumnLayout {
 
     Label {
         Layout.fillWidth: true
-        visible: pane.showingSession && pane.unsentInputs.length > 0
-        text: qsTr("Some terminal input was not sent.")
+        visible: pane.showingSession && pane.unsentCommands.length > 0
+        text: pane.unsentCommands.length >= pane.unsentCommandLimit
+            ? qsTr("Remove an unsent command before sending another.")
+            : qsTr("Some terminal commands were not sent.")
+        color: pane.theme.mutedColor
+        wrapMode: Text.Wrap
+    }
+
+    Label {
+        Layout.fillWidth: true
+        visible: pane.showingSession && pane.unsentInterrupt
+        text: qsTr("The terminal interrupt was not sent.")
         color: pane.theme.mutedColor
         wrapMode: Text.Wrap
     }
@@ -665,7 +743,7 @@ ColumnLayout {
 
                 Layout.minimumWidth: pane.theme.touchTarget
                 Layout.minimumHeight: pane.theme.touchTarget
-                enabled: pane.ready && pane.queuedLine.length === 0 && input.length > 0
+                enabled: pane.ready && pane.canQueueCommand && pane.queuedLine.length === 0 && input.length > 0
                 focusPolicy: Qt.NoFocus
                 Accessible.name: qsTr("Send command")
                 onClicked: pane.sendInput(input.text + "\n")

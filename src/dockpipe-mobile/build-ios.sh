@@ -42,7 +42,9 @@ case "$sdk" in
         ;;
 esac
 
-archive="$build_directory/dockpipe_mobile_transport.a"
+transport_directory="$build_directory/preview-transport"
+mkdir -p "$transport_directory"
+archive="$transport_directory/dockpipe_mobile_transport.a"
 cgo_flags="-target $clang_target -isysroot \"$sdk_path\""
 (
     cd "$source_directory"
@@ -60,10 +62,10 @@ if [[ "$sdk" == iphoneos && -n "${DOCKPIPE_IOS_TEAM:-}" ]]; then
     )
 fi
 
-"$qt_cmake" -S "$mobile_directory" -B "$build_directory/app" -G Xcode \
+"$qt_cmake" -S "$mobile_directory" -B "$build_directory/preview-app" -G Xcode \
     "-DCMAKE_OSX_SYSROOT=$sdk" -DCMAKE_OSX_ARCHITECTURES=arm64 \
     "-DCMAKE_OSX_DEPLOYMENT_TARGET=$deployment_target" \
-    "-DQT_HOST_PATH=$qt_host_path" -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
+    "-DQT_HOST_PATH=$qt_host_path" -DCMAKE_CONFIGURATION_TYPES=Debug -DDOCKPIPE_MOBILE_PREVIEW_BUILD=ON \
     "-DDOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER=${DOCKPIPE_EXPERIMENTAL_IOS_WEB_BROWSER:-OFF}" \
-    "-DDOCKPIPE_MOBILE_GO_ARCHIVE=$archive" "${signing_options[@]}"
-cmake --build "$build_directory/app" --config Debug --target dockpipe-mobile
+    "-DDOCKPIPE_MOBILE_PREVIEW_TRANSPORT_LIBRARY=$archive" "${signing_options[@]}"
+cmake --build "$build_directory/preview-app" --config Debug --target dockpipe-mobile

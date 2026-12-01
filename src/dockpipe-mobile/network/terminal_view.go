@@ -18,7 +18,7 @@ const (
 	mobileTerminalCallTimeout = 2 * time.Second
 	// Unknown cleanup and legacy closed reports may precede final output.
 	// Bound speculative reads without releasing the terminal.
-	mobileTerminalLegacyDrain = 15 * time.Second
+	mobileTerminalDrainWindow = 15 * time.Second
 )
 
 // MobileTerminal owns one broker terminal reference and its ordered byte stream.
@@ -112,10 +112,7 @@ func (terminal *MobileTerminal) Poll(ctx context.Context) (contract.TerminalView
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()
 
-	outputCaughtUp := terminal.cursor >= terminal.last.End
-	if terminal.released || terminal.cleanupOnly ||
-		terminal.last.State == "unknown" && !terminal.draining() ||
-		outputCaughtUp && terminal.last.State == "closed" && !terminal.draining() {
+	if terminal.released || terminal.cleanupOnly || terminal.finished() && !terminal.draining() {
 		return terminal.last, nil
 	}
 	if err := terminal.checkSession(ctx); err != nil {
@@ -138,6 +135,9 @@ func (terminal *MobileTerminal) Poll(ctx context.Context) (contract.TerminalView
 	}
 	if err := terminal.recordStatus(view); err != nil {
 		return contract.TerminalView{}, err
+	}
+	if view.State == "closed" && view.Cursor > terminal.cursor {
+		terminal.drainUntil = time.Now().Add(mobileTerminalDrainWindow)
 	}
 	terminal.cursor = view.Cursor
 	terminal.last.Cursor = view.Cursor
@@ -357,13 +357,13 @@ func (terminal *MobileTerminal) release(ctx context.Context) error {
 	return nil
 }
 
-// MoreOutput reports retained output past the caller's current cursor.
+// MoreOutput reports retained output the caller can still poll for.
 func (terminal *MobileTerminal) MoreOutput() bool {
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()
 
 	return !terminal.closing && !terminal.released && terminal.cursor < terminal.last.End &&
-		(terminal.last.State != "unknown" || terminal.draining())
+		(!terminal.finished() || terminal.draining())
 }
 
 func (terminal *MobileTerminal) Draining() bool {
@@ -377,14 +377,7 @@ func (terminal *MobileTerminal) draining() bool {
 		return false
 	}
 
-	switch terminal.last.State {
-	case "unknown":
-		return time.Now().Before(terminal.drainUntil)
-	case "closed":
-		return terminal.cursor < terminal.last.End || time.Now().Before(terminal.drainUntil)
-	default:
-		return false
-	}
+	return terminal.finished() && time.Now().Before(terminal.drainUntil)
 }
 
 // IncompleteOutput reports unverified final output independently of cleanup.
@@ -428,7 +421,7 @@ func (terminal *MobileTerminal) recordStatus(view contract.TerminalView) error {
 		return errors.New("terminal state changed unexpectedly")
 	}
 	if (view.State == "closed" || view.State == "unknown") && !terminal.finished() {
-		terminal.drainUntil = time.Now().Add(mobileTerminalLegacyDrain)
+		terminal.drainUntil = time.Now().Add(mobileTerminalDrainWindow)
 	}
 	if view.State == "unknown" {
 		terminal.outputUnverified = true

@@ -272,3 +272,35 @@ func TestProductionSignInRejectsPreviewEnrollmentBeforeConnecting(t *testing.T) 
 		t.Fatalf("production sign-in did not reject the preview enrollment: %v", err)
 	}
 }
+
+func TestProductionRevocationRejectsPreviewEnrollment(t *testing.T) {
+	origin := "https://preview.invalid"
+	enrollment, err := json.Marshal(Invitation{Schema: InvitationSchema, Endpoint: origin, Token: testSecret(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	identity := &UnconfirmedRevocationError{
+		Origin: origin, EnrollmentFingerprint: fingerprintEnrollment(enrollment), SessionHash: testSecret(t),
+	}
+	capsule, err := encodePairingRevocation(enrollment, identity)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, test := range []struct {
+		name  string
+		data  []byte
+		retry func(context.Context, string, []byte, string, string, bool) error
+	}{
+		{"saved enrollment", enrollment, RetryRevocationWithPolicy},
+		{"protected capsule", capsule, RetryPairingRevocationWithPolicy},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			err := test.retry(t.Context(), origin, test.data, identity.EnrollmentFingerprint, identity.SessionHash, false)
+			if err == nil || !strings.Contains(err.Error(), "test-network enrollment requires a mobile preview build") {
+				t.Fatalf("production revocation did not reject preview enrollment before connecting: %v", err)
+			}
+		})
+	}
+}

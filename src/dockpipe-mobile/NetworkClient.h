@@ -62,6 +62,7 @@ public:
     Q_INVOKABLE void scanPairingCode();
     Q_INVOKABLE void unlockSavedNetwork(const QString &origin);
     Q_INVOKABLE void removeSavedNetwork(const QString &origin);
+    Q_INVOKABLE QString canonicalDeviceOrigin(const QString &origin) const;
     Q_INVOKABLE void startDevicePairing(const QString &origin, const QString &node, const QString &brokerKey);
     Q_INVOKABLE void checkDevicePairing(const QString &origin);
     Q_INVOKABLE void connectPendingDevice(const QString &origin);

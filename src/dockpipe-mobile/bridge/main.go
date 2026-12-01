@@ -356,17 +356,17 @@ func detachPairingSession(expectedGeneration uint64) (*network.Session, error) {
 }
 
 //export DockpipeMobileRetryRevocation
-func DockpipeMobileRetryRevocation(origin *C.char, enrollment *C.char, size C.int, enrollmentFingerprint, sessionHash *C.char) *C.char {
-	return retryRevocation(origin, enrollment, size, network.MaxInvitationBytes, enrollmentFingerprint, sessionHash, network.RetryRevocation)
+func DockpipeMobileRetryRevocation(origin *C.char, enrollment *C.char, size C.int, enrollmentFingerprint, sessionHash *C.char, preview C.int) *C.char {
+	return retryRevocation(origin, enrollment, size, network.MaxInvitationBytes, enrollmentFingerprint, sessionHash, preview, network.RetryRevocationWithPolicy)
 }
 
 //export DockpipeMobileRetryPairingRevocation
-func DockpipeMobileRetryPairingRevocation(origin *C.char, recovery *C.char, size C.int, enrollmentFingerprint, sessionHash *C.char) *C.char {
-	return retryRevocation(origin, recovery, size, network.MaxPairingRecoveryBytes, enrollmentFingerprint, sessionHash, network.RetryPairingRevocation)
+func DockpipeMobileRetryPairingRevocation(origin *C.char, recovery *C.char, size C.int, enrollmentFingerprint, sessionHash *C.char, preview C.int) *C.char {
+	return retryRevocation(origin, recovery, size, network.MaxPairingRecoveryBytes, enrollmentFingerprint, sessionHash, preview, network.RetryPairingRevocationWithPolicy)
 }
 
-func retryRevocation(origin, credential *C.char, size C.int, maxSize int, enrollmentFingerprint, sessionHash *C.char,
-	retry func(context.Context, string, []byte, string, string) error,
+func retryRevocation(origin, credential *C.char, size C.int, maxSize int, enrollmentFingerprint, sessionHash *C.char, preview C.int,
+	retry func(context.Context, string, []byte, string, string, bool) error,
 ) *C.char {
 	connection.Lock()
 	defer connection.Unlock()
@@ -381,7 +381,8 @@ func retryRevocation(origin, credential *C.char, size C.int, maxSize int, enroll
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := retry(ctx, C.GoString(origin), data, C.GoString(enrollmentFingerprint), C.GoString(sessionHash))
+	allowPreview := preview != 0 && previewPairingMode == "enabled"
+	err := retry(ctx, C.GoString(origin), data, C.GoString(enrollmentFingerprint), C.GoString(sessionHash), allowPreview)
 	return result(nil, err)
 }
 

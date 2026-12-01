@@ -163,7 +163,16 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 	if len(visible) != 1 || visible[0].Name != "linux" || session.CanTestHostApproval() {
 		t.Fatal("the phone did not get precisely the scoped network access")
 	}
-	if err := session.SignOut(ctx); err != nil {
+	replacement, _, freshEnrollment, freshRecovery, err := enrollment.activate(ctx, newScopedClient)
+	defer clear(freshEnrollment)
+	defer clear(freshRecovery)
+	if err != nil {
+		t.Fatalf("could not resume the same pending device identity: %v", err)
+	}
+	if _, err := session.Environments(ctx); err == nil {
+		t.Fatal("a resumed activation left the earlier scoped session active")
+	}
+	if err := replacement.SignOut(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := signIn(ctx, server.URL, saved, newScopedClient); err != nil {

@@ -296,9 +296,10 @@ func TestMobileTerminalInputDistinguishesFirstChallengeFailureFromAmbiguousRetry
 		IsTerminalInputNotSent(err) || !terminal.AwaitingInput() || inputs != 1 {
 		t.Fatalf("lost acknowledgement did not preserve ambiguous input: %v", err)
 	}
-	if _, err := terminal.RetryInput(t.Context()); err == nil || IsTerminalInputNotSent(err) ||
-		!terminal.AwaitingInput() || terminal.pending != 1 || string(terminal.pendingData) != "second\n" || inputs != 1 {
-		t.Fatalf("failed retry challenge changed the original pending bytes or sequence: %v", err)
+	if _, err := terminal.RetryInput(t.Context()); !errors.Is(err, context.DeadlineExceeded) || IsTerminalInputNotSent(err) ||
+		!terminal.AwaitingInput() || terminal.pending != 1 || string(terminal.pendingData) != "second\n" ||
+		challenges != 3 || inputs != 1 {
+		t.Fatalf("retry did not fail on the third challenge with original input still pending: %v (challenges %d, inputs %d)", err, challenges, inputs)
 	}
 }
 
@@ -401,6 +402,77 @@ func TestMobileTerminalReadsLateOutputAfterLegacyClosedReport(t *testing.T) {
 	}
 	if _, err := terminal.Close(t.Context()); err != nil || !terminal.released || calls != 3 {
 		t.Fatalf("explicit disconnect did not release the drained terminal: %v", err)
+	}
+}
+
+func TestMobileTerminalClosedDrainExpiresWithoutCursorProgress(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	calls := 0
+	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		calls++
+		view := contract.TerminalView{Reference: reference, State: "closed", End: 3}
+		switch calls {
+		case 1:
+			if request.URL.Path != "/v1/terminal-pulse" {
+				t.Fatalf("first status used %s", request.URL.Path)
+			}
+			view.Cursor, view.Data = 1, []byte("a")
+		case 2, 3, 4:
+			var read contract.TerminalRead
+			cursor := uint64(2)
+			if calls == 2 {
+				cursor = 1
+			}
+			if request.URL.Path != "/v1/terminal-read" || json.NewDecoder(request.Body).Decode(&read) != nil ||
+				read.Reference != reference || read.Cursor != cursor {
+				t.Fatalf("final drain changed route or cursor: %s %+v", request.URL.Path, read)
+			}
+			if calls == 3 {
+				return nil, context.DeadlineExceeded
+			}
+			view.Cursor = 2
+			if calls == 2 {
+				view.Data = []byte("b")
+			}
+		case 5:
+			if request.URL.Path != "/v1/terminal-release" {
+				t.Fatalf("expired drain attempted another read or released automatically: %s", request.URL.Path)
+			}
+		default:
+			t.Fatalf("unexpected final-output request: %s", request.URL.Path)
+		}
+		return terminalFixtureResponse(t, view), nil
+	})
+	terminal := &MobileTerminal{
+		session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+		reference: reference, last: contract.TerminalView{Reference: reference, State: "running"},
+	}
+	if view, err := terminal.Poll(t.Context()); err != nil || view.Cursor != 1 ||
+		!terminal.MoreOutput() || !terminal.Draining() {
+		t.Fatalf("closed terminal did not enter its final drain: %+v, %v", view, err)
+	}
+
+	terminal.drainUntil = time.Now().Add(5 * time.Second)
+	nearDeadline := terminal.drainUntil
+	if view, err := terminal.Poll(t.Context()); err != nil || view.Cursor != 2 || !terminal.drainUntil.After(nearDeadline) {
+		t.Fatalf("successful cursor progress did not extend the drain: %+v, %v", view, err)
+	}
+	extended := terminal.drainUntil
+	if _, err := terminal.Poll(t.Context()); !errors.Is(err, context.DeadlineExceeded) || !terminal.drainUntil.Equal(extended) {
+		t.Fatalf("a failed read extended the drain: %v", err)
+	}
+	if view, err := terminal.Poll(t.Context()); err != nil || view.Cursor != 2 || !terminal.drainUntil.Equal(extended) {
+		t.Fatalf("a successful read without progress extended the drain: %+v, %v", view, err)
+	}
+
+	terminal.drainUntil = time.Now().Add(-time.Second)
+	view, err := terminal.Poll(t.Context())
+	if err != nil || calls != 4 || view.State != "closed" || view.Cursor != 2 || view.End != 3 || terminal.released ||
+		terminal.Draining() || terminal.MoreOutput() || !terminal.IncompleteOutput() {
+		t.Fatalf("stalled final output did not stop while retaining the terminal: %+v, %v", view, err)
+	}
+	if _, err := terminal.Close(t.Context()); err != nil || calls != 5 || !terminal.released || !terminal.IncompleteOutput() {
+		t.Fatalf("explicit release lost the incomplete-output result: %v", err)
 	}
 }
 

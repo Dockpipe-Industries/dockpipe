@@ -261,6 +261,11 @@ func fingerprintEnrollment(enrollment []byte) string {
 }
 
 func RetryRevocation(ctx context.Context, origin string, enrollment []byte, enrollmentFingerprint, sessionHash string) error {
+	return RetryRevocationWithPolicy(ctx, origin, enrollment, enrollmentFingerprint, sessionHash, true)
+}
+
+// RetryRevocationWithPolicy applies the same enrollment trust policy as unlock.
+func RetryRevocationWithPolicy(ctx context.Context, origin string, enrollment []byte, enrollmentFingerprint, sessionHash string, allowPreview bool) error {
 	if strings.TrimSpace(origin) == "" || len(enrollment) == 0 || len(enrollment) > MaxInvitationBytes ||
 		!secret(enrollmentFingerprint) || !secret(sessionHash) {
 		return errors.New("the pending revocation is invalid")
@@ -269,7 +274,7 @@ func RetryRevocation(ctx context.Context, origin string, enrollment []byte, enro
 		return errors.New("the saved enrollment does not match this revocation")
 	}
 
-	client, _, err := enrollmentClient(origin, enrollment, remote.NewWorkerClient, true)
+	client, _, err := enrollmentClient(origin, enrollment, remote.NewWorkerClient, allowPreview)
 	if err != nil {
 		return err
 	}
@@ -281,6 +286,12 @@ func RetryRevocation(ctx context.Context, origin string, enrollment []byte, enro
 // RetryPairingRevocation accepts only the recovery capsule for this exact
 // warning. It cannot create a session and never accepts a scoped bearer.
 func RetryPairingRevocation(ctx context.Context, origin string, data []byte, enrollmentFingerprint, sessionHash string) error {
+	return RetryPairingRevocationWithPolicy(ctx, origin, data, enrollmentFingerprint, sessionHash, true)
+}
+
+// RetryPairingRevocationWithPolicy verifies the exact capsule and applies the
+// permitted enrollment trust before contacting the broker.
+func RetryPairingRevocationWithPolicy(ctx context.Context, origin string, data []byte, enrollmentFingerprint, sessionHash string, allowPreview bool) error {
 	var recovery pairingRevocation
 	defer func() { clear(recovery.Enrollment) }()
 	if len(data) == 0 || len(data) > MaxPairingRecoveryBytes || remote.Decode(data, &recovery) != nil ||
@@ -289,7 +300,7 @@ func RetryPairingRevocation(ctx context.Context, origin string, data []byte, enr
 		return errors.New("the protected enrollment does not match this revocation")
 	}
 
-	return RetryRevocation(ctx, origin, recovery.Enrollment, enrollmentFingerprint, sessionHash)
+	return RetryRevocationWithPolicy(ctx, origin, recovery.Enrollment, enrollmentFingerprint, sessionHash, allowPreview)
 }
 
 func revokeEnrollmentSession(ctx context.Context, client *remote.Client, sessionHash string) error {

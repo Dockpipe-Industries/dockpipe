@@ -138,6 +138,7 @@ ApplicationWindow {
         onChanged: {
             if (!signedIn) {
                 confirmSignOut.close()
+                environmentSearch.clear()
                 app.remotePage = app.environmentsPage
                 app.selectedName = ""
                 app.selectedKind = ""
@@ -1058,7 +1059,7 @@ ApplicationWindow {
                                         && phoneNodeName.text.trim().length > 0 && phoneBrokerKey.text.trim().length > 0
                                     text: qsTr("Request pairing")
                                     onClicked: {
-                                        signInScroll.setupOrigin = phoneBrokerAddress.text.trim().replace(/\/$/, "")
+                                        signInScroll.setupOrigin = client.canonicalDeviceOrigin(phoneBrokerAddress.text)
                                         Qt.inputMethod.hide()
                                         client.startDevicePairing(signInScroll.setupOrigin, phoneNodeName.text, phoneBrokerKey.text)
                                     }
