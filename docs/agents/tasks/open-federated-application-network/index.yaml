@@ -1,0 +1,20 @@
+schema: 1
+id: TASK-059
+topic: Pipe Network Protocol (PNP)
+entrypoint: overview.md
+
+dispatch:
+  readiness: deferred
+  ownership: unclaimed
+
+routes:
+  orientation:
+    read: [overview.md]
+  architecture:
+    read: [overview.md, ../configurable-networking/overview.md, ../../../runtime/remote-nodes.md]
+  migration:
+    read: [overview.md, ../dockpipe-pipelang-migration/overview.md]
+
+documents:
+  - path: overview.md
+    role: proposed architecture, phased feature stories, dependencies, and conformance criteria

@@ -1,0 +1,152 @@
+package browserrender
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"image/png"
+	"net"
+	"sync"
+	"time"
+)
+
+type DialDestination func(context.Context, string) (net.Conn, error)
+
+type Session struct {
+	control net.Conn
+	cancel  context.CancelFunc
+	context context.Context
+	mutex   sync.Mutex
+}
+
+func OpenSession(parent context.Context, renderer string, width, height int, dial DialDestination) (*Session, error) {
+	var key [32]byte
+	if _, err := rand.Read(key[:]); err != nil {
+		return nil, err
+	}
+	connection, cancel := context.WithTimeout(parent, sessionLimit)
+	base := hello{Schema: SessionVersion, Secret: hex.EncodeToString(key[:]), Width: width, Height: height}
+
+	control, err := openConnection(connection, dial, renderer, base, "control")
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	egress, err := openConnection(connection, dial, renderer, base, "egress")
+	if err != nil {
+		cancel()
+		_ = control.Close()
+		return nil, err
+	}
+
+	session := &Session{control: control, cancel: cancel, context: connection}
+	context.AfterFunc(connection, func() {
+		_ = control.Close()
+		_ = egress.Close()
+	})
+	go func() {
+		defer cancel()
+		_ = ServeReverseDials(connection, egress, func(ctx context.Context, address string) (net.Conn, error) {
+			if address == renderer {
+				return nil, errors.New("browser content cannot reach its renderer control endpoint")
+			}
+			return dial(ctx, address)
+		})
+	}()
+	return session, nil
+}
+
+func openConnection(ctx context.Context, dial DialDestination, renderer string, greeting hello, role string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
+	defer cancel()
+
+	greeting.Role = role
+	conn, err := dial(ctx, renderer)
+	if err != nil {
+		return nil, err
+	}
+
+	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
+	defer stop()
+
+	deadline, _ := ctx.Deadline()
+	if err := conn.SetDeadline(deadline); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	var response View
+	if err = writeMessage(conn, maxCommand, greeting); err == nil {
+		err = readMessage(conn, maxCommand, &response)
+	}
+	stop()
+	if ctx.Err() != nil {
+		_ = conn.Close()
+		return nil, ctx.Err()
+	}
+	if err != nil || !response.Ready {
+		_ = conn.Close()
+		return nil, errors.New("browser renderer did not accept the session")
+	}
+	if err := conn.SetDeadline(time.Time{}); err != nil {
+		_ = conn.Close()
+		return nil, err
+	}
+	return conn, nil
+}
+
+func (session *Session) Run(ctx context.Context, command Command) (View, error) {
+	session.mutex.Lock()
+	defer session.mutex.Unlock()
+
+	var view View
+	if err := ctx.Err(); err != nil {
+		return view, err
+	}
+	stop := context.AfterFunc(ctx, session.Close)
+	defer stop()
+	if err := session.control.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
+		session.Close()
+		return view, err
+	}
+	if err := writeMessage(session.control, maxCommand, command); err != nil {
+		session.Close()
+		return view, err
+	}
+	if err := readMessage(session.control, maxReply, &view); err != nil {
+		session.Close()
+		return view, err
+	}
+	if len(view.Image) > maxImage ||
+		(len(view.Image) != 0 && (view.Width < 1 || view.Height < 1 || view.Width > 1280 || view.Height > 800)) {
+		session.Close()
+		return View{}, errors.New("browser renderer returned an oversized or invalid view")
+	}
+	if view.Address != "" && !validAddress(view.Address) {
+		session.Close()
+		return View{}, errors.New("browser renderer returned an invalid address")
+	}
+	if len(view.Image) != 0 {
+		image, err := png.DecodeConfig(bytes.NewReader(view.Image))
+		if err != nil || image.Width != view.Width || image.Height != view.Height {
+			session.Close()
+			return View{}, errors.New("browser renderer returned an invalid PNG frame")
+		}
+	}
+	stop()
+	if ctx.Err() != nil {
+		session.Close()
+		return View{}, ctx.Err()
+	}
+	return view, nil
+}
+
+func (session *Session) OnClose(close func()) {
+	context.AfterFunc(session.context, close)
+}
+
+func (session *Session) Close() {
+	session.cancel()
+	_ = session.control.Close()
+}

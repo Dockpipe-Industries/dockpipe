@@ -1,4 +1,5 @@
 #include "DashboardRepositoryPanel.h"
+#include "ResponsiveWidth.h"
 
 #include "DashboardWorkflowView.h"
 #include "ProjectFilesWidget.h"
@@ -31,11 +32,12 @@ DashboardRepositoryPanel::DashboardRepositoryPanel(const QString &kind, const QS
 {
     setObjectName("dashboardRepositoryPanel");
     setProperty("dashboardFullKind", kind);
-    setMinimumSize(640, 520);
     auto *column = new QVBoxLayout(this);
+    column->setSizeConstraint(QLayout::SetNoConstraint);
     column->setContentsMargins(0, 0, 0, 0);
     column->setSpacing(8);
     auto *toolbar = new QHBoxLayout;
+    toolbar->setObjectName(QStringLiteral("dashboardRepositoryToolbar"));
     auto *choose = new QPushButton(tr("Repository…"), this);
     choose->setObjectName("dashboardRepositoryChoose");
     toolbar->addWidget(choose);
@@ -98,6 +100,21 @@ DashboardRepositoryPanel::DashboardRepositoryPanel(const QString &kind, const QS
     }
     if (!catalog.isEmpty() && m_kind == "workflows-full")
         setMachineContext(catalog, rootId);
+}
+
+void DashboardRepositoryPanel::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    auto *toolbar = findChild<QBoxLayout *>("dashboardRepositoryToolbar");
+    const bool compact = dockpipe::ui::widthClass(width()) == dockpipe::ui::WidthClass::Compact;
+    const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+    if (toolbar->direction() == direction)
+        return;
+
+    toolbar->setDirection(direction);
+    const QString touch = compact ? QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget) : QString();
+    for (const auto *name : {"dashboardRepositoryChoose", "dashboardDuplicateView"})
+        findChild<QPushButton *>(name)->setStyleSheet(touch);
 }
 
 bool DashboardRepositoryPanel::canChangeMachineContext(QString *error) const

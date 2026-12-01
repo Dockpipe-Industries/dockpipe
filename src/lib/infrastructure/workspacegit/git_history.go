@@ -94,6 +94,9 @@ func readWorkspaceGitHistory(ctx context.Context, current *WorkspaceGitSnapshot,
 	} else if current.Head == "" {
 		current.History = &WorkspaceGitHistory{Commits: []WorkspaceGitCommit{}, Offset: request.Offset, Limit: limit}
 		return current, nil
+	} else {
+		// The branch can advance after the caller records the snapshot.
+		args = append(args, current.Head)
 	}
 	// Native grep searches the complete reachable history, including commit bodies.
 	// Prefix mode also matches full SHA prefixes, so it filters a bounded raw log.

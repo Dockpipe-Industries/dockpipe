@@ -171,6 +171,18 @@ func TestServiceReplaceFlagCannotChangeOtherOperations(t *testing.T) {
 	}
 }
 
+func TestBootWorkerRequiresExplicitAbsoluteState(t *testing.T) {
+	for _, args := range [][]string{
+		{"worker-service"},
+		{"worker-service", "--state", "relative-state"},
+	} {
+		err := Run(args, nil)
+		if err == nil || !strings.Contains(err.Error(), "requires an explicit absolute worker state directory") {
+			t.Fatalf("expected an invalid service state error for %q, got %v", args, err)
+		}
+	}
+}
+
 func TestLaunchAgentUpdateReloadsAndPropagatesFailure(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fixture")

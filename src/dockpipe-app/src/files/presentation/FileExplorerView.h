@@ -26,6 +26,7 @@ public:
     void setMode(Mode mode);
     Mode mode() const { return m_mode; }
     void setAvailable(bool available);
+    void setCompact(bool compact);
     QTreeView *treeView() const { return m_tree; }
     QListView *iconView() const { return m_icons; }
     QModelIndex currentIndex() const;

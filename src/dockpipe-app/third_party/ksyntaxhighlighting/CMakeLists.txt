@@ -33,6 +33,8 @@ endforeach()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/theme_data.qrc"
     "<RCC><qresource prefix=\"/org.kde.syntax-highlighting/themes\"><file alias=\"breeze-dark.theme\">${upstream}/data/themes/breeze-dark.theme</file><file alias=\"breeze-light.theme\">${upstream}/data/themes/breeze-light.theme</file><file alias=\"dockpipe-dark.theme\">${CMAKE_CURRENT_SOURCE_DIR}/themes/dockpipe-dark.theme</file><file alias=\"dockpipe-light.theme\">${CMAKE_CURRENT_SOURCE_DIR}/themes/dockpipe-light.theme</file></qresource></RCC>")
 add_library(dockpipe-syntax STATIC ${engine_files} "${CMAKE_CURRENT_BINARY_DIR}/logging.cpp" "${CMAKE_CURRENT_BINARY_DIR}/theme_data.qrc")
+# A desktop host's rcc may support Zstandard even when the target Qt does not.
+set_property(TARGET dockpipe-syntax PROPERTY AUTORCC_OPTIONS --compress-algo zlib)
 target_include_directories(dockpipe-syntax PUBLIC "${upstream}/src/lib" "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_definitions(dockpipe-syntax PRIVATE NO_STANDARD_PATHS QT_USE_QSTRINGBUILDER)
 target_link_libraries(dockpipe-syntax PUBLIC Qt6::Gui)
@@ -47,8 +49,9 @@ string(APPEND resource "</qresource></RCC>")
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/syntax.qrc" "${resource}")
 set(DOCKPIPE_SYNTAX_RESOURCE "${CMAKE_BINARY_DIR}/dockpipe-syntax.rcc" CACHE INTERNAL "Bundled syntax data")
 add_custom_command(OUTPUT "${DOCKPIPE_SYNTAX_RESOURCE}"
-    COMMAND Qt6::rcc --binary --compress 9 "${CMAKE_CURRENT_BINARY_DIR}/syntax.qrc" -o "${DOCKPIPE_SYNTAX_RESOURCE}"
-    DEPENDS ${definitions} "${CMAKE_CURRENT_BINARY_DIR}/syntax.qrc" VERBATIM)
+    COMMAND Qt6::rcc --binary --compress-algo zlib --compress 9
+        "${CMAKE_CURRENT_BINARY_DIR}/syntax.qrc" -o "${DOCKPIPE_SYNTAX_RESOURCE}"
+    DEPENDS ${definitions} "${CMAKE_CURRENT_BINARY_DIR}/syntax.qrc" "${CMAKE_CURRENT_LIST_FILE}" VERBATIM)
 add_custom_target(dockpipe-syntax-data ALL DEPENDS "${DOCKPIPE_SYNTAX_RESOURCE}")
 add_dependencies(dockpipe-syntax dockpipe-syntax-data)
 # Every desktop distribution copies this directory next to the resource file.

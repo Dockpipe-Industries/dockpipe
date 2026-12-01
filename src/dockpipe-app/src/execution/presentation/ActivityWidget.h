@@ -6,6 +6,8 @@
 #include <QWidget>
 
 class QLabel;
+class QBoxLayout;
+class QGridLayout;
 class QPlainTextEdit;
 class QPushButton;
 class QTableWidget;
@@ -24,6 +26,9 @@ public:
     void showRemoteJob(const QString &jobId);
 signals:
     void browseWorkflowsRequested();
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 private:
     void run(const QStringList &args, RemoteCommand::Completion completion, bool allowAuthentication = false);
     void loadRemoteJobs(bool allowAuthentication = false);
@@ -32,6 +37,7 @@ private:
     void refreshRemoteLog();
     void clearRemoteLog();
     void updateRunControls();
+    void updateMargins();
     SessionManager &m_sessions;
     ContextStore &m_store;
     RemoteCommand m_command;
@@ -50,6 +56,12 @@ private:
     QPushButton *m_downloadResult;
     QPushButton *m_openLogs;
     QPushButton *m_stopRun;
+    QPushButton *m_refreshJobs;
+    QPushButton *m_browseWorkflows = nullptr;
+    QBoxLayout *m_runToolbar;
+    QBoxLayout *m_localActions;
+    QGridLayout *m_remoteActions;
+    bool m_compact = false;
     QString m_requestedJob;
     QString m_displayedLogJob;
     bool m_remoteLoaded = false;

@@ -3,6 +3,7 @@
 #include "BrowserWidget.h"
 #include "DockpipeChoices.h"
 #include "RemoteCommand.h"
+#include "ResponsiveWidth.h"
 #include "WorkspaceMachineMenu.h"
 
 #include <QCryptographicHash>
@@ -10,26 +11,31 @@
 #include <QJsonDocument>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QResizeEvent>
 #include <QSettings>
 #include <QSet>
 #include <QStackedWidget>
 #include <QStandardPaths>
 #include <QVBoxLayout>
+#include <QWebEngineView>
 
 RemoteBrowserWidget::RemoteBrowserWidget(const QString &contextId, QWidget *parent)
     : QWidget(parent), m_contextId(contextId), m_machine(new WorkspaceMachineMenu(this)),
       m_stack(new QStackedWidget(this)), m_catalogCommand(new RemoteCommand(this))
 {
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSizeConstraint(QLayout::SetNoConstraint);
     m_machine->setNodeOnlyMode(true);
     auto *toolbar = new QHBoxLayout;
     toolbar->setObjectName(QStringLiteral("browserNetworkToolbar"));
-    toolbar->addWidget(m_machine);
-    toolbar->addStretch();
+    toolbar->addWidget(m_machine, 0, Qt::AlignLeft);
     layout->addLayout(toolbar);
+    m_stack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     layout->addWidget(m_stack, 1);
     connect(m_machine, &WorkspaceMachineMenu::contextRequested, this, &RemoteBrowserWidget::setMachineContext);
+    connect(m_machine, &WorkspaceMachineMenu::groupContextRequested, this, &RemoteBrowserWidget::selectMachineContext);
     connect(m_machine, &WorkspaceMachineMenu::refreshRequested, this, [this] {
         refreshNetworkCatalog();
         emit refreshRequested();
@@ -39,10 +45,22 @@ RemoteBrowserWidget::RemoteBrowserWidget(const QString &contextId, QWidget *pare
         QStringLiteral("browserMachines/") + m_contextId).toByteArray()).object();
     m_target = saved.value("target").toObject();
     m_root = saved.value("root").toString();
+    m_group = saved.value("group").toString();
     activateContext();
 }
 
 RemoteBrowserWidget::~RemoteBrowserWidget() = default;
+
+void RemoteBrowserWidget::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    const bool compact = dockpipe::ui::widthClass(event->size().width()) == dockpipe::ui::WidthClass::Compact;
+    auto *toolbar = findChild<QHBoxLayout *>(QStringLiteral("browserNetworkToolbar"));
+    toolbar->setAlignment(m_machine, compact ? Qt::Alignment{} : Qt::AlignLeft);
+    m_machine->setSizePolicy(compact ? QSizePolicy::Ignored : QSizePolicy::Preferred, QSizePolicy::Fixed);
+    m_machine->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+    m_machine->setMaximumWidth(event->size().width());
+}
 
 QString RemoteBrowserWidget::contextKey(const QJsonObject &target) const
 {
@@ -53,7 +71,15 @@ QString RemoteBrowserWidget::contextKey(const QJsonObject &target) const
 
 QJsonObject RemoteBrowserWidget::machineContext() const
 {
-    return {{"target", m_target}, {"root", m_root}};
+    return {{"target", m_target}, {"root", m_root}, {"group", m_group}};
+}
+
+void RemoteBrowserWidget::setScopedAccess(bool scoped)
+{
+    if (m_scopedAccess == scoped)
+        return;
+    m_scopedAccess = scoped;
+    updateMachineMenu();
 }
 
 void RemoteBrowserWidget::setMachineCatalog(const QJsonArray &catalog, bool unlocked)
@@ -113,7 +139,8 @@ void RemoteBrowserWidget::refreshNetworkCatalog()
             if (ok && data.size() <= 256 * 1024 && nodes.size() <= 64) {
                 for (const auto &value : nodes) {
                     const auto node = value.toObject();
-                    if (node.value("status") == "paired")
+                    if (node.value("status") == "paired" &&
+                        (!node.contains("access") || node.value("access").toObject().value("browser").toBool()))
                         m_pairedCatalog.append(QJsonObject{{"target", QJsonObject{
                             {"node", node.value("node")}, {"fingerprint", node.value("fingerprint")}}}, {"enabled", false}});
                 }
@@ -128,7 +155,7 @@ void RemoteBrowserWidget::updateMachineMenu()
     QJsonArray choices;
     QSet<QString> seen;
     bool networkSource = true;
-    for (const auto &source : {m_networkCatalog, m_pairedCatalog, m_catalog}) {
+    for (const auto &source : {m_networkCatalog, m_pairedCatalog, m_scopedAccess ? QJsonArray{} : m_catalog}) {
         for (const auto &value : source) {
             auto entry = value.toObject();
             const auto target = entry.value("target").toObject();
@@ -150,13 +177,19 @@ void RemoteBrowserWidget::updateMachineMenu()
     }
     m_machine->setCatalog(choices);
     m_machine->setAccessUnlocked(m_unlocked);
-    m_machine->setCurrent(displayTarget, {});
+    m_machine->setCurrent(displayTarget, m_root, m_group);
 }
 
 void RemoteBrowserWidget::setMachineContext(const QJsonObject &target, const QString &root)
 {
+    selectMachineContext(target, root, {});
+}
+
+void RemoteBrowserWidget::selectMachineContext(const QJsonObject &target, const QString &root, const QString &group)
+{
     m_target = target;
     m_root = root;
+    m_group = group;
     QSettings().setValue(QStringLiteral("browserMachines/") + m_contextId,
         QJsonDocument(machineContext()).toJson(QJsonDocument::Compact));
     updateMachineMenu();

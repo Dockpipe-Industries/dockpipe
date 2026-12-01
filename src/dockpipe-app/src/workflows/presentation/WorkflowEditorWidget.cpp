@@ -1,4 +1,5 @@
 #include "WorkflowEditorWidget.h"
+#include "ResponsiveWidth.h"
 #include "WorkflowScriptPath.h"
 #include "WorkspaceFilesClient.h"
 #include "ProjectFilesWidget.h"
@@ -67,7 +68,6 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     using Symbol = CanvasIcons::Symbol;
     setObjectName("workflowStudio");
     setWindowTitle(tr("Workflow studio"));
-    setMinimumSize(640, 320);
     // The document owns the full viewport. Controls are independent overlays.
     m_tabs = new QTabWidget(this);
     m_tabs->setObjectName("canvasDocument");
@@ -110,6 +110,8 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     actions->setSpacing(4);
     m_workspacePicker = new QPushButton(tr("Workspace"));
     m_workspacePicker->setObjectName("canvasWorkspacePicker");
+    m_workspacePicker->setAccessibleName(tr("Workspace"));
+    m_workspacePicker->setProperty("workspaceCaption", m_workspacePicker->text());
     m_workspacePicker->setMaximumWidth(160);
     m_workspacePicker->setIcon(CanvasIcons::icon(Symbol::Folder));
     actions->addWidget(m_workspacePicker);
@@ -121,6 +123,7 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     m_filesToggle = new QPushButton(CanvasIcons::icon(Symbol::Folder), tr("Files"));
     m_filesToggle->setObjectName("workflowFilesToggle");
     m_filesToggle->setCheckable(true);
+    m_filesToggle->setAccessibleName(tr("Files"));
     actions->addWidget(m_filesToggle);
     connect(m_filesToggle, &QPushButton::clicked, this, [this]() {
         m_tabs->setCurrentIndex(m_tabs->currentIndex() == 2 ? 0 : 2);
@@ -1259,6 +1262,11 @@ void WorkflowEditorWidget::updateStepVisibility()
 void WorkflowEditorWidget::setWorkspaceMenu(const QString &name, QMenu *menu)
 {
     m_workspacePicker->setText(name);
+    m_workspacePicker->setProperty("workspaceCaption", name);
+    m_workspacePicker->setAccessibleName(name);
+    m_workspacePicker->setToolTip(name);
+    if (m_compact)
+        m_workspacePicker->setText(QString());
     m_workspacePicker->setMenu(menu);
     arrangeOverlays();
 }
@@ -1273,6 +1281,10 @@ void WorkflowEditorWidget::setConsoleWidgets(QWidget *panel, QWidget *controls)
     controls->setProperty("canvasOverlay", true);
     panel->hide();
     controls->show();
+    if (m_compact) {
+        m_compact = false;
+        updateCompactControls(true);
+    }
     arrangeOverlays();
 }
 
@@ -1291,11 +1303,100 @@ void WorkflowEditorWidget::resizeEvent(QResizeEvent *event)
     arrangeOverlays();
 }
 
+void WorkflowEditorWidget::updateCompactControls(bool compact)
+{
+    if (m_compact == compact)
+        return;
+
+    m_compact = compact;
+    const int target = dockpipe::ui::touchTarget;
+    const QString style = compact ? QStringLiteral("QPushButton { min-height: %1px; min-width: %1px; }").arg(target) : QString();
+    for (auto *panel : {m_actions, m_palette, m_consoleControls}) {
+        if (!panel)
+            continue;
+
+        const auto buttons = panel->findChildren<QPushButton *>(QString(), Qt::FindDirectChildrenOnly);
+        for (auto *button : buttons)
+            button->setStyleSheet(style);
+    }
+    m_workspacePicker->setText(compact ? QString() : m_workspacePicker->property("workspaceCaption").toString());
+    m_filesToggle->setText(compact ? QString() : tr("Files"));
+    m_actions->findChild<QPushButton *>("canvasMoreButton")->setFixedWidth(compact ? target : 32);
+    m_filename->setVisible(!compact);
+    m_inspector->findChild<QPushButton *>("canvasCloseProperties")->setFixedSize(compact ? QSize(target, target) : QSize(28, 28));
+    m_viewControls->findChild<QFrame *>("canvasControlDivider")->setVisible(!compact);
+
+    if (!m_compactCanvasTools) {
+        m_compactCanvasTools = new QPushButton(tr("View"), m_viewControls);
+        m_compactCanvasTools->setObjectName("compactCanvasTools");
+        m_compactCanvasTools->setStyleSheet(QStringLiteral("QPushButton { min-height: %1px; }").arg(target));
+        auto *menu = new QMenu(m_compactCanvasTools);
+        menu->setStyleSheet(QStringLiteral("QMenu::item { min-height: %1px; }").arg(target));
+        connect(menu, &QMenu::aboutToShow, this, [this, menu] {
+            menu->clear();
+            const auto controls = m_viewControls->findChildren<QPushButton *>(QString(), Qt::FindDirectChildrenOnly);
+            for (auto *button : controls) {
+                if (button == m_compactCanvasTools)
+                    continue;
+
+                const QString title = button->accessibleName().isEmpty() ? button->toolTip() : button->accessibleName();
+                auto *action = menu->addAction(button->icon(), title, button, &QPushButton::click);
+                action->setEnabled(button->isEnabled());
+                action->setCheckable(button->isCheckable());
+                action->setChecked(button->isChecked());
+            }
+        });
+        m_compactCanvasTools->setMenu(menu);
+        m_viewControls->layout()->addWidget(m_compactCanvasTools);
+    }
+    const auto controls = m_viewControls->findChildren<QPushButton *>(QString(), Qt::FindDirectChildrenOnly);
+    for (auto *button : controls)
+        button->setVisible(compact == (button == m_compactCanvasTools));
+
+    if (m_consoleControls) {
+        auto *output = m_consoleControls->findChild<QPushButton *>("workflowConsoleToggle");
+        auto *activity = m_consoleControls->findChild<QPushButton *>("workflowActivityButton");
+        output->setAccessibleName(tr("Run output"));
+        activity->setAccessibleName(tr("Runs and logs"));
+        output->setText(compact ? QString() : tr("Output"));
+        activity->setText(compact ? QString() : tr("Runs && logs"));
+        m_consoleControls->findChild<QComboBox *>("runTarget")->setMinimumWidth(compact ? 130 : 160);
+    }
+}
+
 void WorkflowEditorWidget::arrangeOverlays()
 {
     if (!m_notice)
         return;
-    const int margin = 16;
+    const bool compact = dockpipe::ui::widthClass(width()) == dockpipe::ui::WidthClass::Compact;
+    updateCompactControls(compact);
+    const int margin = compact ? 8 : 16;
+    if (compact) {
+        m_actions->setGeometry(margin, margin, width() - 2 * margin, m_actions->sizeHint().height());
+        m_palette->adjustSize();
+        m_palette->move(width() - margin - m_palette->width(), m_actions->geometry().bottom() + margin);
+        const int docTop = m_palette->geometry().bottom() + margin;
+        m_tabs->setGeometry(m_tabs->currentIndex() == 2 ? rect().adjusted(0, docTop, 0, -64) : rect());
+        m_viewControls->adjustSize();
+        m_viewControls->move(margin, m_palette->y());
+        const QRect panelBounds = rect().adjusted(margin, docTop, -margin, -64);
+        for (auto *panel : {m_activityPanel, m_inspector, m_consolePanel}) {
+            if (panel)
+                panel->setGeometry(panelBounds);
+        }
+        if (m_consoleControls) {
+            m_consoleControls->adjustSize();
+            m_consoleControls->move(width() - margin - m_consoleControls->width(), height() - margin - m_consoleControls->height());
+        }
+        const int noticeHeight = qBound(48, m_notice->heightForWidth(panelBounds.width()), 160);
+        m_notice->setGeometry(margin, qMax(docTop, height() - noticeHeight - 64), panelBounds.width(), noticeHeight);
+        for (auto *overlay : {m_actions, m_palette, m_viewControls, m_consoleControls, m_notice}) {
+            if (overlay)
+                overlay->raise();
+        }
+        return;
+    }
+
     m_tabs->setGeometry(m_tabs->currentIndex() == 2 ? rect().adjusted(0, 64, 0, -56) : rect());
     if (m_activityPanel)
         static_cast<CanvasPanel *>(m_activityPanel)->placeDefault(QRect(76, 90, qMin(850, width() - 108), height() - 180));

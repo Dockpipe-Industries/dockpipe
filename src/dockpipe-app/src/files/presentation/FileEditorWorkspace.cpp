@@ -1,7 +1,9 @@
 #include "FileEditorWorkspace.h"
+#include "CanvasIcons.h"
 #include "SourceEditor.h"
 #include "FileExplorerIcons.h"
 #include "PipeLangEditorSession.h"
+#include "ResponsiveWidth.h"
 #include <QEvent>
 #include <QFileInfo>
 #include <QHash>
@@ -9,6 +11,7 @@
 #include <QMenu>
 #include <QLabel>
 #include <QPlainTextDocumentLayout>
+#include <QResizeEvent>
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QSplitter>
@@ -53,7 +56,7 @@ FileEditorWorkspace::FileEditorWorkspace(QStackedWidget *primaryStack,
     m_splitter->setChildrenCollapsible(false);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->addWidget(m_splitter);
+    layout->addWidget(m_splitter, 1);
     m_primary.reset(createPane(primaryStack, primaryNormal, primaryWorkflow,
         primaryEmpty, "fileTabsPrimary"));
     auto *secondaryStack = new QStackedWidget;
@@ -73,15 +76,15 @@ FileEditorWorkspace::FileEditorWorkspace(QStackedWidget *primaryStack,
     m_secondary->widget->hide();
     m_active = m_primary.get();
 
-    auto *languageSession = new PipeLangEditorSession(this);
-    languageSession->attachEditor(primaryNormal);
-    languageSession->attachEditor(secondaryNormal);
-    layout->insertWidget(0, languageSession->createControls(this));
+    m_languageSession = new PipeLangEditorSession(this);
+    m_languageSession->attachEditor(primaryNormal);
+    m_languageSession->attachEditor(secondaryNormal);
+    connect(m_languageSession, &PipeLangEditorSession::problemChanged, this, &FileEditorWorkspace::pipeLangProblemChanged);
 }
 
 FileEditorWorkspace::~FileEditorWorkspace()
 {
-    delete findChild<PipeLangEditorSession *>(QStringLiteral("pipeLangEditorSession"));
+    delete m_languageSession;
     // QObject deletes child documents after C++ members have been destroyed.
     // Retire their callbacks while the record map is still available.
     for (const auto &entry : m_documents) {
@@ -92,6 +95,16 @@ FileEditorWorkspace::~FileEditorWorkspace()
         for (QWidget *surface : pane->surfaces())
             surface->removeEventFilter(this);
     }
+}
+
+void FileEditorWorkspace::configurePipeLangServer()
+{
+    m_languageSession->configure();
+}
+
+void FileEditorWorkspace::stopPipeLangServer()
+{
+    m_languageSession->stop();
 }
 
 FileEditorWorkspace::Pane *FileEditorWorkspace::createPane(QStackedWidget *stack,
@@ -116,7 +129,7 @@ FileEditorWorkspace::Pane *FileEditorWorkspace::createPane(QStackedWidget *stack
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
     layout->addWidget(pane->tabs);
-    layout->addWidget(stack);
+    layout->addWidget(stack, 1);
     stack->setCurrentWidget(empty);
     for (QWidget *surface : pane->surfaces())
         surface->installEventFilter(this);
@@ -310,16 +323,17 @@ void FileEditorWorkspace::addTab(Pane *pane, const QString &path)
         auto *closeSlot = new QWidget(pane->tabs);
         closeSlot->setObjectName("fileTabCloseSlot");
         auto *closeLayout = new QHBoxLayout(closeSlot);
-        closeLayout->setContentsMargins(0, 0, 12, 0);
         closeLayout->setSpacing(0);
         auto *close = new QToolButton(closeSlot);
         close->setObjectName("fileTabClose");
-        close->setFixedSize(20, 20);
         close->setAutoRaise(true);
+        close->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Close));
+        close->setIconSize(QSize(16, 16));
+        close->setStyleSheet(QStringLiteral("image: none;"));
         close->setToolTip(tr("Close %1").arg(QFileInfo(path).fileName()));
         close->setAccessibleName(close->toolTip());
         closeLayout->addWidget(close);
-        closeSlot->setFixedSize(32, 24);
+        sizeTabCloseButton(closeSlot);
         pane->tabs->setTabButton(index, QTabBar::RightSide, closeSlot);
         connect(close, &QToolButton::clicked, this, [this, pane, closeSlot] {
             for (int tab = 0; tab < pane->tabs->count(); ++tab) {
@@ -332,6 +346,15 @@ void FileEditorWorkspace::addTab(Pane *pane, const QString &path)
     }
     refreshTabs();
     select(pane, path);
+}
+
+void FileEditorWorkspace::sizeTabCloseButton(QWidget *slot)
+{
+    const int target = m_compactTabs ? dockpipe::ui::touchTarget : 20;
+    const int inset = m_compactTabs ? 0 : 12;
+    slot->layout()->setContentsMargins(0, 0, inset, 0);
+    slot->findChild<QToolButton *>("fileTabClose")->setFixedSize(target, target);
+    slot->setFixedSize(target + inset, m_compactTabs ? target : 24);
 }
 
 bool FileEditorWorkspace::activate(const QString &path)
@@ -634,6 +657,13 @@ void FileEditorWorkspace::clearDocuments()
 
 void FileEditorWorkspace::split(Qt::Orientation orientation)
 {
+    m_splitOrientation = orientation;
+    updateSplitOrientation();
+}
+
+void FileEditorWorkspace::updateSplitOrientation()
+{
+    const auto orientation = width() < dockpipe::ui::compactWidth ? Qt::Vertical : m_splitOrientation;
     const bool layoutChanged = m_splitter->orientation() != orientation || m_secondary->widget->isHidden();
     m_splitter->setOrientation(orientation);
     m_secondary->widget->show();
@@ -649,7 +679,7 @@ bool FileEditorWorkspace::openInOtherPane(const QString &path)
     if (!contains(path))
         return false;
     Pane *other = m_active == m_primary.get() ? m_secondary.get() : m_primary.get();
-    split(m_splitter->orientation());
+    updateSplitOrientation();
     for (int index = 0; index < other->tabs->count(); ++index) {
         if (other->tabs->tabData(index).toString() == path) {
             select(other, path);
@@ -714,6 +744,27 @@ void FileEditorWorkspace::singlePane()
         }
     }
     emit currentChanged();
+}
+
+void FileEditorWorkspace::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    if (!m_secondary->widget->isHidden())
+        updateSplitOrientation();
+
+    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    if (m_compactTabs == compact)
+        return;
+
+    m_compactTabs = compact;
+    for (auto *pane : {m_primary.get(), m_secondary.get()}) {
+        for (int index = 0; index < pane->tabs->count(); ++index) {
+            auto *slot = pane->tabs->tabButton(index, QTabBar::RightSide);
+            pane->tabs->setTabButton(index, QTabBar::RightSide, nullptr);
+            sizeTabCloseButton(slot);
+            pane->tabs->setTabButton(index, QTabBar::RightSide, slot);
+        }
+    }
 }
 
 bool FileEditorWorkspace::eventFilter(QObject *object, QEvent *event)

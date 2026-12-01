@@ -36,6 +36,11 @@ func serve(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	if err := configureBrokerOIDC(ctx, root, broker); err != nil {
+		return err
+	}
 	defer broker.CloseDesktopRelays()
 	defer broker.CloseNetworkRelays()
 	listener, err := net.Listen("tcp", config.Listen)

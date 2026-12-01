@@ -6,6 +6,7 @@
 #include <QFormLayout>
 #include <QJsonArray>
 #include <QLabel>
+#include <QPushButton>
 #include <QVBoxLayout>
 
 RemoteDesktopSettingsDialog::RemoteDesktopSettingsDialog(const QJsonObject &capture,
@@ -15,7 +16,8 @@ RemoteDesktopSettingsDialog::RemoteDesktopSettingsDialog(const QJsonObject &capt
     setObjectName(QStringLiteral("desktopSettingsDialog"));
     setWindowTitle(tr("Remote desktop settings"));
     auto *layout = new QVBoxLayout(this);
-    auto *form = new QFormLayout;
+    m_form = new QFormLayout;
+    auto *form = m_form;
     m_displaySource = new QComboBox;
     m_displaySource->setObjectName(QStringLiteral("desktopDisplaySource"));
     m_displaySource->addItem(tr("Current desktop"), QStringLiteral("existing"));
@@ -49,6 +51,17 @@ RemoteDesktopSettingsDialog::RemoteDesktopSettingsDialog(const QJsonObject &capt
     const int decoderIndex = m_decoder->findData(decoder);
     m_decoder->setCurrentIndex(decoderIndex >= 0 ? decoderIndex : 2);
     form->addRow(tr("Video decoding"), m_decoder);
+
+    m_codec = new QComboBox;
+    m_codec->setObjectName(QStringLiteral("desktopCodec"));
+    m_codec->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_codec->setMinimumContentsLength(12);
+    connect(m_codec, &QComboBox::currentIndexChanged, this, [this] { m_codecEdited = true; });
+    connect(m_codec, &QComboBox::activated, this, [this] { m_codecEdited = true; });
+    m_codec->addItem(tr("Automatic"), QStringLiteral("auto"));
+    form->addRow(tr("Codec"), m_codec);
+    m_codec->hide();
+    form->labelForField(m_codec)->hide();
 
     m_scale = new QComboBox;
     m_scale->setObjectName(QStringLiteral("desktopScale"));
@@ -101,6 +114,53 @@ RemoteDesktopSettingsDialog::RemoteDesktopSettingsDialog(const QJsonObject &capt
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     layout->addWidget(buttons);
+}
+
+void RemoteDesktopSettingsDialog::setCodecOptions(const QJsonArray &codecs, const QString &selection,
+    const QString &recommendedCodec, bool showTip)
+{
+    for (const auto &value : codecs) {
+        const auto codec = value.toObject();
+        m_codec->addItem(codec.value("title").toString(), codec.value("id").toString());
+    }
+    m_codec->setCurrentIndex(qMax(0, m_codec->findData(selection)));
+    m_savedCodec = selection;
+    m_codecEdited = false;
+    m_codec->setVisible(!codecs.isEmpty());
+    m_form->labelForField(m_codec)->setVisible(!codecs.isEmpty());
+    if (recommendedCodec.isEmpty())
+        return;
+
+    auto *title = new QLabel;
+    title->setTextFormat(Qt::PlainText);
+    QString wrappingTitle = recommendedCodec;
+    for (int index = wrappingTitle.size() - 12; index > 0; index -= 12) {
+        if (!wrappingTitle.at(index).isLowSurrogate())
+            wrappingTitle.insert(index, QChar(0x200b));
+    }
+    title->setText(wrappingTitle);
+    title->setWordWrap(true);
+    title->setAccessibleName(recommendedCodec);
+    title->setToolTip(recommendedCodec);
+    m_form->addRow(tr("Optional codec"), title);
+
+    auto *install = new QPushButton(tr("Install"));
+    install->setAccessibleName(tr("Install %1").arg(recommendedCodec));
+    install->setObjectName(QStringLiteral("desktopInstallCodec"));
+    connect(install, &QPushButton::clicked, this, &RemoteDesktopSettingsDialog::installCodecRequested);
+    m_form->addRow(install);
+
+    auto *tips = new QCheckBox(tr("Show codec tips"));
+    tips->setAccessibleName(tr("Show tips for %1").arg(recommendedCodec));
+    tips->setObjectName(QStringLiteral("desktopShowCodecTip"));
+    tips->setChecked(showTip);
+    connect(tips, &QCheckBox::toggled, this, &RemoteDesktopSettingsDialog::codecTipVisibilityChanged);
+    m_form->addRow(tips);
+}
+
+QString RemoteDesktopSettingsDialog::codecSelection() const
+{
+    return m_codecEdited ? m_codec->currentData().toString() : m_savedCodec;
 }
 
 QJsonObject RemoteDesktopSettingsDialog::captureOptions() const

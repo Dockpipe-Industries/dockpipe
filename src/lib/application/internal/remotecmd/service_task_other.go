@@ -10,18 +10,18 @@ import (
 	remoteio "dockpipe/src/lib/infrastructure/remote"
 )
 
-var errWindowsWorkerTaskUnavailable = errors.New("worker task requires Windows")
+var errWindowsServiceTaskUnavailable = errors.New("remote service task requires Windows")
 
-func prepareWindowsWorkerTask(context.Context, string, []string, string) (string, error) {
-	return "", errWindowsWorkerTaskUnavailable
+func prepareWindowsServiceTask(context.Context, string, []string, string) (string, error) {
+	return "", errWindowsServiceTaskUnavailable
 }
 
-func readWindowsWorkerTask(context.Context, string, string) (bool, bool, error) {
-	return false, false, errWindowsWorkerTaskUnavailable
+func readWindowsServiceTask(context.Context, string, string) (bool, bool, error) {
+	return false, false, errWindowsServiceTaskUnavailable
 }
 
-func activateWindowsWorkerTask(context.Context, string, string, bool) error {
-	return errWindowsWorkerTaskUnavailable
+func activateWindowsServiceTask(context.Context, string, string, bool) error {
+	return errWindowsServiceTaskUnavailable
 }
 
 func lockService(root string) (func(), error) {

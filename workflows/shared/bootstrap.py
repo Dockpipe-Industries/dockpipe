@@ -10,7 +10,10 @@ import re
 import subprocess
 import tarfile
 import tempfile
+import urllib.error
+import urllib.parse
 import urllib.request
+import uuid
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,6 +45,21 @@ def selected_artifact(root, system, machine):
     return runner['version'], artifact
 
 
+def open_release_asset(url):
+    try:
+        return urllib.request.urlopen(url, timeout=60)
+    except urllib.error.HTTPError as error:
+        redirect_host = urllib.parse.urlsplit(error.geturl()).hostname
+        if error.code != 618 or redirect_host != 'release-assets.githubusercontent.com':
+            raise
+        error.close()
+
+    # GitHub can reuse a redirect whose signed asset URL has expired. Request
+    # a fresh redirect for the same pinned asset and verify it against the lock.
+    refreshed_url = url + '?' + urllib.parse.urlencode({'dockpipe_download': uuid.uuid4().hex})
+    return urllib.request.urlopen(refreshed_url, timeout=60)
+
+
 def install(root, output, archive=None, *, report=True):
     version, artifact = selected_artifact(root, platform.system(), platform.machine())
     output = output.resolve()
@@ -57,7 +75,7 @@ def install(root, output, archive=None, *, report=True):
                 raise ValueError('Bootstrap archive size differs from its lock')
             payload.write_bytes(archive.read_bytes())
         else:
-            with urllib.request.urlopen(artifact['url'], timeout=60) as response, payload.open('xb') as target:
+            with open_release_asset(artifact['url']) as response, payload.open('xb') as target:
                 remaining = artifact['size_bytes']
                 while remaining:
                     block = response.read(min(1024 * 1024, remaining))

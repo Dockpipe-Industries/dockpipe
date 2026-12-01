@@ -27,6 +27,7 @@ type BundleFile struct {
 }
 
 type SubmitRequest struct {
+	GroupSelection
 	Submission
 	Bundle *Bundle `json:"bundle,omitempty"`
 }

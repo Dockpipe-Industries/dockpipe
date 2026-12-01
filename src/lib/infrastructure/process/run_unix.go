@@ -13,6 +13,20 @@ import (
 // Run requires a command created with exec.CommandContext. Descendants share a
 // process group and are stopped on cancellation and when the command finishes.
 func run(command *exec.Cmd, started func()) error {
+	return runInOwnedGroup(command, started, cancelUnixGroup(command))
+}
+
+func cancelUnixGroup(command *exec.Cmd) func() error {
+	return func() error {
+		err := syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
+		if errors.Is(err, syscall.ESRCH) {
+			return os.ErrProcessDone
+		}
+		return err
+	}
+}
+
+func runInOwnedGroup(command *exec.Cmd, started func(), cancel func() error) error {
 	if command.Cancel == nil {
 		return errors.New("process tree requires a context-bound command")
 	}
@@ -25,13 +39,7 @@ func run(command *exec.Cmd, started func()) error {
 	command.Env = append(command.Env, "DOCKPIPE_PROCESS_TREE=unix-group")
 	command.SysProcAttr.Setpgid = true
 	command.SysProcAttr.Pgid = 0
-	command.Cancel = func() error {
-		err := syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
-		if errors.Is(err, syscall.ESRCH) {
-			return os.ErrProcessDone
-		}
-		return err
-	}
+	command.Cancel = cancel
 	if err := command.Start(); err != nil {
 		return err
 	}

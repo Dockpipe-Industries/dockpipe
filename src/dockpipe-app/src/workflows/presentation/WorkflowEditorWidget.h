@@ -54,6 +54,7 @@ protected:
 private:
     QWidget *m_activityPanel = nullptr;
     void arrangeOverlays();
+    void updateCompactControls(bool compact);
     void newWorkflow();
     bool discardChanges();
     void refreshCanvas(const QJsonArray &edits = {});
@@ -94,6 +95,7 @@ private:
     QWidget *m_palette = nullptr;
     QWidget *m_inspector = nullptr;
     QWidget *m_viewControls = nullptr;
+    QPushButton *m_compactCanvasTools = nullptr;
     QWidget *m_notice = nullptr;
     QWidget *m_consolePanel = nullptr;
     QWidget *m_consoleControls = nullptr;
@@ -126,6 +128,7 @@ private:
     QString m_processFailure;
     std::function<void(const QByteArray &)> m_success;
     bool m_editPending = false;
+    bool m_compact = false;
     bool m_canvasReady = false;
     bool m_restoreLayout = false;
     bool m_busy = false;

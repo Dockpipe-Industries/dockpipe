@@ -3,6 +3,9 @@ package remote
 import (
 	"context"
 	"errors"
+	"net/http"
+	"slices"
+	"sort"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -14,11 +17,50 @@ func workflowOnlyTarget(config contract.WorkerConfig, instance string) contract.
 		Generation: Hash("workflow-delivery:" + instance)}
 }
 
-func publishWorkflowOnly(ctx context.Context, client *Client, target contract.FeatureTarget) {
+func advertiseWorkflowGrants(catalog *contract.FeatureCatalog, config contract.WorkerConfig) {
+	catalog.WorkflowDelivery = config.Delivery != nil
+	if len(config.Profiles) > contract.MaxProfiles {
+		return
+	}
+	for name, profile := range config.Profiles {
+		catalog.WorkflowProfiles = append(catalog.WorkflowProfiles, name)
+		if profile.App != nil {
+			catalog.Apps = append(catalog.Apps, contract.RemoteApp{Profile: name, AppPresentation: *profile.App})
+		}
+	}
+	sort.Strings(catalog.WorkflowProfiles)
+	sort.Slice(catalog.Apps, func(i, j int) bool {
+		return catalog.Apps[i].Profile < catalog.Apps[j].Profile
+	})
+}
+
+func publishFeatureCatalog(ctx context.Context, client *Client, catalog contract.FeatureCatalog, output any) error {
+	err := client.Call(ctx, "/v1/features-next", catalog, output)
+	if len(catalog.Apps) != 0 && brokerRejectedCatalog(err) {
+		catalog.Apps = nil
+		err = client.Call(ctx, "/v1/features-next", catalog, output)
+	}
+	if (catalog.WorkflowDelivery || len(catalog.WorkflowProfiles) != 0) && brokerRejectedCatalog(err) {
+		// Old strict decoders reject the optional workflow grants. Leave
+		// existing features available until the broker supports policy.
+		catalog.WorkflowDelivery = false
+		catalog.WorkflowProfiles = nil
+		return client.Call(ctx, "/v1/features-next", catalog, output)
+	}
+	return err
+}
+
+func brokerRejectedCatalog(err error) bool {
+	var status *HTTPError
+	return errors.As(err, &status) && status.authenticated && status.StatusCode == http.StatusConflict
+}
+
+func publishWorkflowOnly(ctx context.Context, client *Client, target contract.FeatureTarget, config contract.WorkerConfig) {
 	catalog := contract.FeatureCatalog{Schema: contract.FeatureVersion, Target: target, WorkflowOnly: true}
+	advertiseWorkflowGrants(&catalog, config)
 	for ctx.Err() == nil {
 		request, cancel := context.WithTimeout(ctx, 3*time.Second)
-		err := client.Call(request, "/v1/features-next", catalog, nil)
+		err := publishFeatureCatalog(request, client, catalog, nil)
 		cancel()
 
 		interval := 2 * time.Second
@@ -35,7 +77,7 @@ func publishWorkflowOnly(ctx context.Context, client *Client, target contract.Fe
 }
 
 // validateDeliveryTarget runs under the broker lock at submission and assignment.
-// Feature enrollment selects identity only; the worker still owns delivery grants.
+// The worker still owns installed apps and delivery grants.
 func (broker *Broker) validateDeliveryTarget(submission contract.Submission) error {
 	if submission.Target == (contract.FeatureTarget{}) {
 		return nil
@@ -49,6 +91,9 @@ func (broker *Broker) validateDeliveryTarget(submission contract.Submission) err
 		remoteidentity.Fingerprint(enrollment.MachineKey) != submission.Target.Fingerprint {
 		return errors.New("captured workflow machine or worker generation changed")
 	}
+	if submission.Profile != "" && !slices.Contains(catalog.WorkflowProfiles, submission.Profile) {
+		return errors.New("captured workflow profile is unavailable on this worker")
+	}
 	if submission.Root != "" {
 		for _, root := range catalog.Roots {
 			if root.ID == submission.Root {
@@ -61,7 +106,7 @@ func (broker *Broker) validateDeliveryTarget(submission contract.Submission) err
 }
 
 // validateWorkerDeliveryTarget rechecks current local grants immediately before
-// materialization. A stale broker catalog cannot redirect a captured selection.
+// materialization or execution.
 func validateWorkerDeliveryTarget(root string, config contract.WorkerConfig, instance string, submission contract.Submission) error {
 	if submission.Target == (contract.FeatureTarget{}) {
 		return nil
@@ -69,9 +114,16 @@ func validateWorkerDeliveryTarget(root string, config contract.WorkerConfig, ins
 	if instance == "" {
 		return errors.New("captured workflow target requires a live paired worker")
 	}
+	if submission.Profile != "" {
+		_, approved := config.Profiles[submission.Profile]
+		if !approved {
+			return errors.New("captured workflow profile is not configured on this worker")
+		}
+	}
 	if !config.Features {
-		if config.Delivery == nil || submission.Root != "" || workflowOnlyTarget(config, instance) != submission.Target {
-			return errors.New("captured workflow delivery worker or generation changed")
+		if (submission.BundleHash != "" && config.Delivery == nil) || submission.Root != "" ||
+			workflowOnlyTarget(config, instance) != submission.Target {
+			return errors.New("captured workflow machine or worker generation changed")
 		}
 		return nil
 	}

@@ -30,6 +30,7 @@ public:
 
 signals:
     void statusChanged(const QString &status);
+    void problemChanged(const QString &message);
     void ready();
     void diagnostics(const QString &path, int version, const QJsonArray &items);
     void hoverResult(const QString &path, int version, const QJsonValue &contents);

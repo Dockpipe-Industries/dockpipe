@@ -27,6 +27,9 @@ public:
     void setRepositoryAsync(const QString &repository, std::function<void(bool)> completion = {});
     bool openWorkflow(const QString &path);
 
+protected:
+    void resizeEvent(QResizeEvent *event) override;
+
 signals:
     void contextChanged();
     void duplicateRequested();

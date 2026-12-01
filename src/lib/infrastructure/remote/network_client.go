@@ -18,8 +18,24 @@ import (
 )
 
 func (client *Client) NetworkCatalog(ctx context.Context) ([]contract.NetworkCatalog, error) {
+	return client.networkCatalog(ctx, false)
+}
+
+func (client *Client) BrowserNetworkCatalog(ctx context.Context) ([]contract.NetworkCatalog, error) {
+	catalog, err := client.networkCatalog(ctx, true)
+	if brokerRejectedCatalog(err) {
+		return client.NetworkCatalog(ctx)
+	}
+	return catalog, err
+}
+
+func (client *Client) networkCatalog(ctx context.Context, includeRenderer bool) ([]contract.NetworkCatalog, error) {
 	var catalogs []contract.NetworkCatalog
-	err := client.Call(ctx, "/v1/network-catalog", map[string]string{"schema": contract.NetworkVersion}, &catalogs)
+	request := map[string]any{"schema": contract.NetworkVersion}
+	if includeRenderer {
+		request["include_browser_renderer"] = true
+	}
+	err := client.Call(ctx, "/v1/network-catalog", request, &catalogs)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +73,9 @@ func (client *Client) attachNetwork(ctx context.Context, ticket contract.Network
 	return socket, nil
 }
 
-func (client *Client) networkDial(ctx context.Context, target contract.FeatureTarget, address string) (net.Conn, error) {
+// DialNetworkTCP opens a TCP destination through the signed broker relay.
+// Only the selected worker resolves and dials the destination.
+func (client *Client) DialNetworkTCP(ctx context.Context, target contract.FeatureTarget, address string) (net.Conn, error) {
 	request := contract.NetworkConnect{Schema: contract.NetworkVersion, Target: target, Address: address}
 	if err := request.Validate(); err != nil {
 		return nil, err
@@ -147,8 +165,7 @@ func copyNetwork(ctx context.Context, left, right io.ReadWriteCloser) error {
 }
 
 type NetworkProxy struct {
-	client   *Client
-	target   contract.FeatureTarget
+	dial     func(context.Context, string) (net.Conn, error)
 	password string
 	slots    chan struct{}
 	context  context.Context
@@ -181,14 +198,24 @@ func StartNetworkProxy(ctx context.Context, client *Client, target contract.Feat
 	if err != nil {
 		return nil, nil, "", err
 	}
-	proxy := &NetworkProxy{client: client, target: target, password: password, slots: make(chan struct{}, contract.MaxNetworkNodeStreams), context: ctx}
+	proxy := NewPrivateStreamProxy(ctx, func(dialCtx context.Context, address string) (net.Conn, error) {
+		return client.DialNetworkTCP(dialCtx, target, address)
+	})
+	proxy.password = password
 	server := &http.Server{Handler: proxy, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: contract.NetworkIdle, WriteTimeout: contract.NetworkIdle, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 32 << 10, BaseContext: func(net.Listener) context.Context { return ctx }}
 	return newNetworkListener(listener), server, password, nil
 }
 
+// NewPrivateStreamProxy forwards HTTP and CONNECT on a private in-process
+// stream. The caller supplies the only possible dial route and must keep its
+// listener private. Use StartNetworkProxy for a TCP listener with authentication.
+func NewPrivateStreamProxy(ctx context.Context, dial func(context.Context, string) (net.Conn, error)) *NetworkProxy {
+	return &NetworkProxy{context: ctx, dial: dial, slots: make(chan struct{}, contract.MaxNetworkNodeStreams)}
+}
+
 func (proxy *NetworkProxy) ServeHTTP(writer http.ResponseWriter, request *http.Request) {
 	expected := "Basic " + base64.StdEncoding.EncodeToString([]byte("dockpipe:"+proxy.password))
-	if len(request.Header.Values("Proxy-Authorization")) != 1 || subtle.ConstantTimeCompare([]byte(request.Header.Get("Proxy-Authorization")), []byte(expected)) != 1 {
+	if proxy.password != "" && (len(request.Header.Values("Proxy-Authorization")) != 1 || subtle.ConstantTimeCompare([]byte(request.Header.Get("Proxy-Authorization")), []byte(expected)) != 1) {
 		writer.Header().Set("Proxy-Authenticate", `Basic realm="Dockpipe"`)
 		http.Error(writer, "proxy authentication required", http.StatusProxyAuthRequired)
 		return
@@ -210,7 +237,7 @@ func (proxy *NetworkProxy) ServeHTTP(writer http.ResponseWriter, request *http.R
 			http.Error(writer, "invalid TCP destination", 400)
 			return
 		}
-		connection, err := proxy.client.networkDial(ctx, proxy.target, address)
+		connection, err := proxy.dial(ctx, address)
 		if err != nil {
 			http.Error(writer, "remote TCP destination unavailable", http.StatusBadGateway)
 			return
@@ -252,7 +279,7 @@ func (proxy *NetworkProxy) ServeHTTP(writer http.ResponseWriter, request *http.R
 		if destination != address {
 			return nil, errors.New("HTTP destination changed")
 		}
-		return proxy.client.networkDial(dialCtx, proxy.target, destination)
+		return proxy.dial(dialCtx, destination)
 	}}
 	defer transport.CloseIdleConnections()
 	forwarded := request.Clone(ctx)

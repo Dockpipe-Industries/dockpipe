@@ -11,6 +11,7 @@ class QWebEngineView;
 class DashboardWidgetFactory;
 class DashboardWorkspace;
 class DashboardDock;
+class QComboBox;
 class QFrame;
 class QLabel;
 class QPushButton;
@@ -59,10 +60,11 @@ signals:
     void projectChangeRequested();
     void workflowRunRequested(const QString &repository, const QString &path);
     void workflowRunOnMachineRequested(const QString &repository, const QString &path,
-                                       const QJsonObject &target, const QString &rootId);
+                                       const QJsonObject &target, const QString &rootId, const QString &group);
 
 protected:
     void paintEvent(QPaintEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 
@@ -73,6 +75,9 @@ private:
     void chooseWidget();
     void scheduleSave();
     void refreshDock();
+    void updateCompactDashboard();
+    void updateProjectCaption();
+    void showCompactPanel(const QString &id);
     void chooseApp();
     void updateClock();
     void showSettings();
@@ -101,6 +106,10 @@ private:
     QSet<QString> m_automaticPanels;
     DashboardDock *m_dock;
     QFrame *m_toolbar;
+    QComboBox *m_compactPanels = nullptr;
+    QPushButton *m_compactActions = nullptr;
+    QString m_compactExpandedPanel;
+    bool m_compactWidth = false;
     QLabel *m_hint;
     QPushButton *m_projectButton;
     QLabel *m_clock;

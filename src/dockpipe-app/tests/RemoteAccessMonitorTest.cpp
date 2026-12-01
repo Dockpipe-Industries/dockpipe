@@ -1,16 +1,23 @@
 #include "RemoteAccessMonitor.h"
+#include "HardwareKeyDialog.h"
 #include "NotificationBell.h"
+#include <QLabel>
+#include <QLineEdit>
 #include "Theme.h"
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QMenu>
 #include <QAction>
 #include <QMainWindow>
 #include <QMenuBar>
+#include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollBar>
 #include <QVBoxLayout>
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
@@ -20,6 +27,7 @@
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QUrl>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -54,6 +62,31 @@ static bool writeFile(const QString &path, const QByteArray &contents)
     return file.open(QIODevice::WriteOnly) && file.write(contents) == contents.size();
 }
 
+class BrowserFixture : public QObject {
+    Q_OBJECT
+public:
+    QUrl opened;
+
+public slots:
+    void open(const QUrl &url) { opened = url; }
+};
+
+static bool completeFixtureKey(const QStringList &arguments)
+{
+    const int interaction = arguments.indexOf("--interaction");
+    if (interaction < 0 || arguments.value(interaction + 1) != "gui")
+        return false;
+
+    std::puts(R"({"event":"hardware-key-prompt","id":"0123456789abcdef0123456789abcdef","title":"Sign in to the Dockpipe network","details":"Account: test-admin","pin_required":true,"devices":[{"id":"fixture","name":"Test security key"}]})");
+    std::fflush(stdout);
+    QFile input;
+    if (!input.open(stdin, QIODevice::ReadOnly))
+        return false;
+
+    const auto response = QJsonDocument::fromJson(input.readLine(8192)).object();
+    return response.value("device").toString() == "fixture" && response.value("pin").toString() == "1234";
+}
+
 static int runFixture()
 {
     const QDir directory(qEnvironmentVariable("DOCKPIPE_TEST_ROOT"));
@@ -74,6 +107,49 @@ static int runFixture()
             std::fputs("Fixture authentication was cancelled.\n", stderr);
             return 1;
         }
+        const auto browserMode = readFile(directory.filePath("browser-mode"));
+        if (!browserMode.isEmpty()) {
+            const int interaction = arguments.indexOf("--interaction");
+            if (interaction < 0 || arguments.value(interaction + 1) != "gui")
+                return 2;
+            if ((browserMode == "built-in" || browserMode == "built-in-modal") && !completeFixtureKey(arguments))
+                return 2;
+
+            const QByteArray scheme = browserMode == "insecure" ? "http" : "https";
+            const QString fixtureOrigin = qEnvironmentVariable("DOCKPIPE_TEST_BUILTIN_CALLBACK_ORIGIN",
+                QStringLiteral("https://127.0.0.1:1"));
+            const QString url = browserMode == "built-in-modal"
+                ? fixtureOrigin + QStringLiteral("/oidc/authorize?state=test-state&redirect_uri=")
+                    + QString::fromLatin1(QUrl::toPercentEncoding(fixtureOrigin + QStringLiteral("/v1/scoped-oidc-builtin-callback")))
+                : QString::fromLatin1(scheme + "://identity.example.invalid/authorize?state=test-state");
+            const auto frame = QJsonDocument(QJsonObject{
+                {"event", "oidc-browser-sign-in"},
+                {"url", url}
+            }).toJson(QJsonDocument::Compact) + '\n';
+            std::fputs(frame.constData(), stdout);
+            std::fflush(stdout);
+
+            QElapsedTimer timer;
+            timer.start();
+            const QString completionFile = browserMode == "built-in-modal"
+                ? qEnvironmentVariable("DOCKPIPE_TEST_BUILTIN_CALLBACK_RECEIPT", directory.filePath("browser-complete"))
+                : directory.filePath("browser-complete");
+            while (!QFile::exists(completionFile)) {
+                if (timer.elapsed() > 5000)
+                    return 2;
+                QThread::msleep(10);
+            }
+            return writeFile(directory.filePath("status"),
+                R"({"supported":true,"authority_available":true,"locked":false,"scoped_client":true,"network_user":{"subject":"browser-user"},"detail":"Signed in as browser-user (member)."})") ? 0 : 2;
+        }
+        if (QFile::exists(directory.filePath(QStringLiteral("named-challenge")))) {
+            if (!completeFixtureKey(arguments))
+                return 2;
+
+            return writeFile(directory.filePath(QStringLiteral("status")),
+                R"({"supported":true,"authority_available":true,"locked":false,"scoped_client":true,"detail":"Signed in as test-admin (admin)."})") ? 0 : 2;
+        }
+
         return writeFile(directory.filePath(QStringLiteral("status")),
                          R"({"supported":true,"authority_available":true,"locked":false})") ? 0 : 2;
     }
@@ -190,6 +266,14 @@ int main(int argc, char **argv)
         CHECK(!monitor.detail().isEmpty());
     }
 
+    CHECK(writeFile(statusPath,
+        R"({"supported":false,"authority_available":false,"locked":true,"detail":"OS-owned remote security storage is unavailable on this platform"})"));
+    monitor.refresh();
+    CHECK(waitUntil([&]() { return !monitor.busy(); }));
+    CHECK(monitor.state() == RemoteAccessMonitor::State::Unavailable);
+    CHECK(monitor.detail().contains("A paired computer can still receive work."));
+    CHECK(!monitor.detail().contains("OS-owned remote security storage"));
+
     CHECK(writeFile(directory.filePath(QStringLiteral("fail-status")), {}));
     monitor.refresh();
     CHECK(waitUntil([&]() { return !monitor.busy(); }));
@@ -259,8 +343,27 @@ int main(int argc, char **argv)
     CHECK(prompt && prompt->isVisible());
     if (!images.isEmpty())
         CHECK(prompt->grab().save(images + "-prompt.png"));
+
+    auto *detail = prompt->findChild<QPlainTextEdit *>("remoteUnlockDetail");
+    auto *actions = prompt->findChild<QDialogButtonBox *>();
+    const QString longDetail = QStringLiteral("Remote access needs your approval before you can continue.\n")
+        .repeated(40) + QStringLiteral("End of the explanation.");
+    auto status = QJsonDocument::fromJson(lockedStatus).object();
+    status.insert("detail", longDetail);
+    CHECK(writeFile(statusPath, QJsonDocument(status).toJson(QJsonDocument::Compact)));
+    monitor.refresh();
+    CHECK(waitUntil([&]() { return detail && detail->toPlainText().endsWith(longDetail); }));
+    CHECK(detail->verticalScrollBar()->maximum() > 0);
+    detail->verticalScrollBar()->setValue(detail->verticalScrollBar()->maximum());
+    CHECK(actions && actions->buttons().size() == 2);
+    for (const auto *button : actions->buttons()) {
+        CHECK(button->isVisible());
+        CHECK(prompt->rect().contains(QRect(button->mapTo(prompt, QPoint()), button->size())));
+    }
+
     prompt->reject();
     CHECK(waitUntil([&]() { return prompt.isNull(); }));
+    CHECK(writeFile(statusPath, lockedStatus));
     monitor.refresh();
     CHECK(waitUntil([&]() { return !monitor.busy(); }));
     CHECK(!host.findChild<QDialog *>("remoteUnlockDialog"));
@@ -319,6 +422,14 @@ int main(int argc, char **argv)
     CHECK(QMetaObject::invokeMethod(indicator->menu(), "aboutToShow", Qt::DirectConnection));
     indicator->menu()->findChild<QAction *>("workflowNotification")->trigger();
     CHECK(selectedRemoteJob == "job-fixture" && indicator->unreadCount() == 0);
+    indicator->setPipeLangProblem("PipeLang server exited unexpectedly.");
+    indicator->setPipeLangProblem("PipeLang server exited unexpectedly.");
+    CHECK(indicator->unreadCount() == 1);
+    CHECK(QMetaObject::invokeMethod(indicator->menu(), "aboutToShow", Qt::DirectConnection));
+    auto *pipeLangDetail = indicator->menu()->findChild<QLabel *>("pipeLangNotificationDetail");
+    CHECK(pipeLangDetail && pipeLangDetail->text() == "PipeLang server exited unexpectedly.");
+    indicator->setPipeLangProblem({});
+    CHECK(indicator->unreadCount() == 0);
     if (!images.isEmpty()) {
         indicator->menu()->popup(host.mapToGlobal(QPoint(420, 40)));
         QApplication::processEvents();
@@ -327,6 +438,157 @@ int main(int argc, char **argv)
     }
 
 
-    std::puts("Remote access status, noninteractive checks, unlock reconciliation and cancellation passed.");
+    CHECK(writeFile(statusPath, R"({"supported":true,"authority_available":true,"locked":true,"scoped_client":true})"));
+    CHECK(writeFile(directory.filePath("named-challenge"), {}));
+    monitor.refresh();
+    CHECK(waitUntil([&]() { return !monitor.busy() && monitor.scopedClient(); }));
+    monitor.unlock();
+
+    QPointer<HardwareKeyDialog> keyDialog;
+    CHECK(waitUntil([&]() {
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            auto *candidate = qobject_cast<HardwareKeyDialog *>(widget);
+            if (candidate && candidate->isVisible()) {
+                keyDialog = candidate;
+                return true;
+            }
+        }
+        return false;
+    }));
+    auto *pin = keyDialog->findChild<QLineEdit *>("hardwareKeyPin");
+    auto *confirmKey = keyDialog->findChild<QPushButton *>("hardwareKeyConfirm");
+    CHECK(pin && confirmKey);
+    pin->setText("1234");
+    CHECK(confirmKey->isEnabled());
+    confirmKey->click();
+    CHECK(waitUntil([&]() { return !monitor.busy() && monitor.state() == RemoteAccessMonitor::State::Unlocked; }));
+    CHECK(monitor.detail().contains("Signed in as test-admin"));
+    CHECK(readFile(callsPath).endsWith("remote unlock --auth auto --interaction gui\nremote security-status --auth never\n"));
+
+    CHECK(writeFile(statusPath, R"({"supported":true,"authority_available":true,"locked":true,"scoped_client":true})"));
+    monitor.refresh();
+    CHECK(waitUntil([&]() { return !monitor.busy() && monitor.state() == RemoteAccessMonitor::State::Locked; }));
+
+    CHECK(QFile::remove(directory.filePath("named-challenge")));
+    const auto visibleBrowserPrompt = []() -> QDialog * {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            if (widget->objectName() == "remoteBrowserSignInDialog" && widget->isVisible())
+                return qobject_cast<QDialog *>(widget);
+        }
+        return nullptr;
+    };
+    BrowserFixture browser;
+    QDesktopServices::setUrlHandler("file", &browser, "open");
+    CHECK(writeFile(directory.filePath("browser-mode"), "valid"));
+    monitor.unlock();
+    CHECK(waitUntil([&]() { return visibleBrowserPrompt(); }));
+    QPointer<QDialog> browserPrompt = visibleBrowserPrompt();
+    CHECK(browser.opened.isEmpty() && !monitor.detail().contains("test-state"));
+    auto *instructions = browserPrompt->findChild<QLabel *>("remoteBrowserSignInInstructions");
+    auto *continueInBrowser = browserPrompt->findChild<QPushButton *>("remoteBrowserSignInContinue");
+    CHECK(instructions && instructions->text().contains("identity.example.invalid") && continueInBrowser);
+    continueInBrowser->click();
+    CHECK(browser.opened.isLocalFile() && !continueInBrowser->isEnabled());
+    const auto redirect = browser.opened.toLocalFile();
+    CHECK(readFile(redirect).contains("https://identity.example.invalid/authorize?state=test-state"));
+    CHECK(writeFile(directory.filePath("browser-complete"), {}));
+    CHECK(waitUntil([&]() {
+        return browserPrompt.isNull() && !monitor.busy() && monitor.state() == RemoteAccessMonitor::State::Unlocked;
+    }));
+    CHECK(!QFile::exists(redirect) && monitor.detail().contains("Signed in as browser-user"));
+    CHECK(monitor.networkAccount() == "browser-user");
+
+    CHECK(QFile::remove(directory.filePath("browser-complete")));
+    CHECK(writeFile(statusPath, R"({"supported":true,"authority_available":true,"locked":true,"scoped_client":true})"));
+    monitor.refresh();
+    CHECK(waitUntil([&]() { return !monitor.busy() && monitor.state() == RemoteAccessMonitor::State::Locked; }));
+    browser.opened.clear();
+    monitor.unlock();
+    CHECK(waitUntil([&]() { return visibleBrowserPrompt(); }));
+    visibleBrowserPrompt()->reject();
+    CHECK(waitUntil([&]() { return !monitor.busy() && !visibleBrowserPrompt(); }));
+    CHECK(browser.opened.isEmpty() && monitor.state() == RemoteAccessMonitor::State::Locked);
+
+    CHECK(writeFile(directory.filePath("browser-mode"), "built-in"));
+    monitor.unlock();
+    CHECK(waitUntil([&]() {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *candidate = qobject_cast<HardwareKeyDialog *>(widget);
+            if (candidate && candidate->isVisible()) {
+                keyDialog = candidate;
+                return true;
+            }
+        }
+        return false;
+    }));
+    CHECK(!visibleBrowserPrompt());
+    keyDialog->findChild<QLineEdit *>("hardwareKeyPin")->setText("1234");
+    keyDialog->findChild<QPushButton *>("hardwareKeyConfirm")->click();
+    CHECK(waitUntil([&]() { return keyDialog.isNull() && visibleBrowserPrompt(); }));
+    auto *continueBuiltin = visibleBrowserPrompt()->findChild<QPushButton *>("remoteBrowserSignInContinue");
+    CHECK(continueBuiltin);
+    continueBuiltin->click();
+    CHECK(browser.opened.isLocalFile());
+    CHECK(writeFile(directory.filePath("browser-complete"), {}));
+    CHECK(waitUntil([&]() {
+        return !monitor.busy() && !visibleBrowserPrompt() && monitor.state() == RemoteAccessMonitor::State::Unlocked;
+    }));
+    CHECK(monitor.networkAccount() == "browser-user");
+    CHECK(QFile::remove(directory.filePath("browser-complete")));
+    CHECK(writeFile(statusPath, R"({"supported":true,"authority_available":true,"locked":true,"scoped_client":true})"));
+    monitor.refresh();
+    CHECK(waitUntil([&]() { return !monitor.busy() && monitor.state() == RemoteAccessMonitor::State::Locked; }));
+    CHECK(monitor.networkAccount().isEmpty());
+    browser.opened.clear();
+
+    CHECK(writeFile(directory.filePath("browser-mode"), "built-in-modal"));
+    monitor.unlock();
+    CHECK(waitUntil([&]() {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            auto *candidate = qobject_cast<HardwareKeyDialog *>(widget);
+            if (candidate && candidate->isVisible()) {
+                keyDialog = candidate;
+                return true;
+            }
+        }
+        return false;
+    }));
+    keyDialog->findChild<QLineEdit *>("hardwareKeyPin")->setText("1234");
+    keyDialog->findChild<QPushButton *>("hardwareKeyConfirm")->click();
+    QPointer<QDialog> builtinModal;
+    CHECK(waitUntil([&]() {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            if (widget->objectName() == "remoteBuiltinSignInDialog" && widget->isVisible()) {
+                builtinModal = qobject_cast<QDialog *>(widget);
+                return !keyDialog && builtinModal;
+            }
+        }
+        return false;
+    }));
+    CHECK(builtinModal->findChild<QWidget *>("remoteBuiltinCallbackView"));
+    CHECK(browser.opened.isEmpty() && !visibleBrowserPrompt());
+    if (qEnvironmentVariableIsEmpty("DOCKPIPE_TEST_BUILTIN_CALLBACK_RECEIPT")) {
+        builtinModal->reject();
+        CHECK(waitUntil([&]() { return builtinModal.isNull() && !monitor.busy(); }));
+        CHECK(monitor.state() == RemoteAccessMonitor::State::Locked);
+    } else {
+        CHECK(waitUntil([&]() {
+            return builtinModal.isNull() && !monitor.busy() && monitor.state() == RemoteAccessMonitor::State::Unlocked;
+        }));
+        CHECK(browser.opened.isEmpty());
+        CHECK(writeFile(statusPath, R"({"supported":true,"authority_available":true,"locked":true,"scoped_client":true})"));
+        monitor.refresh();
+        CHECK(waitUntil([&]() { return !monitor.busy() && monitor.state() == RemoteAccessMonitor::State::Locked; }));
+    }
+
+    CHECK(writeFile(directory.filePath("browser-mode"), "insecure"));
+    monitor.unlock();
+    CHECK(waitUntil([&]() { return !monitor.busy(); }));
+    CHECK(!visibleBrowserPrompt() && browser.opened.isEmpty() && monitor.state() == RemoteAccessMonitor::State::Locked);
+    QDesktopServices::unsetUrlHandler("file");
+
+    std::puts("Remote access status, unlock, named sign-in, browser sign-in and revocation passed.");
     return 0;
 }
+
+#include "RemoteAccessMonitorTest.moc"

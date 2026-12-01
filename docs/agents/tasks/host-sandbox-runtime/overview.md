@@ -45,8 +45,11 @@ must select a stronger runtime.
 - `runtime: host-sandbox` is not accepted by the current authored schema.
 - No common enforcement IR/report, Linux driver, active probe suite, conformance harness, runtime
   lifecycle integration, or production implementation exists.
-- The current open task index has no owner for this work, which allowed it to become orphaned when
-  TASK-007 closed.
+- The restricted remote terminal exercises a narrow Linux Bubblewrap plan with a
+  worker-owned runtime, one mounted folder, and disabled networking. Linux
+  qualification covers real PTY input, read-only and writable mounts, and
+  broker scope separation. The reusable workflow runtime and production
+  conformance work remain open.
 
 ## Non-Negotiable Boundaries
 
@@ -125,6 +128,60 @@ claims.
 - TASK-014 Dev Containers, the VM package, Docker runtimes, Kubernetes workers, and remote workers
   remain distinct runtime options. `host-sandbox` does not replace them.
 - Git runtime sessions must use the existing runtime-owned lifecycle and authorization model.
+- A restricted remote terminal should consume the same enforced runtime plan. Pairing may offer
+  an existing restricted terminal only after the destination owner configures it and the worker
+  verifies its guarantees. Each session must bind its selected folder, access mode, and runtime
+  policy. A terminal starting directory alone supplies no filesystem isolation. Require proof that
+  the session cannot read or write outside its mounts, inherit host credentials or authority sockets,
+  or keep descendants after revocation. Where this contract is unavailable, retain the explicitly
+  granted host terminal and independent container terminal paths.
+
+## First-party restricted terminal providers
+
+Keep one broker permission and one terminal experience. Each worker should
+launch its own OS-isolated session without requiring a guest VM, Docker, or an
+additional background service. Pairing only offers the modes that the worker
+has verified. Existing grants remain bound to a worker-enabled folder and its
+read or write mode.
+
+- Linux currently uses Bubblewrap. A first-party launcher can replace it after
+  matching the current namespace, filesystem, descriptor, and network checks.
+- Windows can evaluate AppContainer, explicit folder ACLs, ConPTY, and a Job
+  Object using a dedicated NTFS folder. Prove folder isolation, tool
+  compatibility, and process cleanup before advertising the mode.
+- macOS can evaluate a signed, sandboxed helper that consumes one folder grant
+  per process. Qualify helper access and child-tool access independently. A
+  fixed set of in-process tools is a separate capability if general child
+  commands cannot use the grant.
+
+On an Apple Silicon host running macOS 27.0.1, the App Sandbox fixture
+reissued ephemeral transfers as fresh, explicit security-scoped bookmarks
+after checking the approved path and directory identity. The system shell
+could read both approved folders and write only to the writable folder.
+Neither session could read or write the other folder or reach a listening
+host loopback port. Releasing the scope stopped fresh opens by the helper
+and its running child. Moving the approved directory and creating a
+replacement at the old path denied the old grant. The local issuer then
+reissued a fresh read-only grant for the original directory at its new path.
+This qualifies the bookmark mechanism with generated files.
+
+The process teardown gate remains open. A child in the same sandbox created
+a separate OS session and stayed alive after the terminal process group was
+killed. The current terminal cleanup enumerates the original OS session, so
+separated sessions are outside that boundary too. macOS 27 exposed Apple's
+descendant-scoped Endpoint Security API, and the unentitled probe returned
+`ES_NEW_CLIENT_RESULT_ERR_NOT_ENTITLED`. An Apple-authorized test build
+would still need to prove termination on lease revocation, including
+reparented descendants and supervisor failure, before the provider can be
+advertised. This API does not require root or Full Disk Access.
+[Apple's descendant client](https://developer.apple.com/documentation/endpointsecurity/es_new_descendants_client(_:_:)).
+
+Run the branch's
+[bookmark fixture](../../../../src/lib/infrastructure/terminalsession/testdata/darwin-bookmark/run.sh)
+and [process-lifecycle fixture](../../../../src/lib/infrastructure/terminalsession/testdata/darwin-bookmark/run-tree.sh)
+with Bash on an Apple development host. The lifecycle fixture exits with
+status 3 if the detached child survives. Its control pipe then closes and
+the child is verified to exit. The fixture also has a timeout as a backstop.
 
 ## Explicitly Out Of Scope For The First Slice
 

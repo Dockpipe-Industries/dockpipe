@@ -12,6 +12,8 @@ class QLabel;
 class QFrame;
 class QPushButton;
 class QGridLayout;
+class QLineEdit;
+class QScrollArea;
 class QTimer;
 
 enum class ResourceStatus { Neutral, Running, Inactive, Warning, Error };
@@ -26,6 +28,7 @@ struct ResourceNode {
     ResourceStatus status = ResourceStatus::Neutral;
     bool inactive = false;
     bool motionEligible = true;
+    QString accessGroup;
 };
 
 struct ResourceEdge {
@@ -45,7 +48,9 @@ public:
     void showDetails();
     void setDetailsLabel(const QString &label);
     void setCompactDetails(bool compact, int minimumHeight = 180);
+    void setResponsiveControls(bool responsive);
     bool focusResource(const QString &id);
+    void focusAccessGroup(const QString &name);
     void setFilter(const QString &filter);
     void addKindFilter(const QString &kind, const QString &label);
     void addInactiveFilter(const QString &label = QString());
@@ -54,6 +59,7 @@ public:
 
 signals:
     void resourceSelected(const QString &id);
+    void accessGroupSelected(const QString &name);
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -67,19 +73,30 @@ private:
     void updateAnimationState();
     void advanceAnimation();
     void updateEdges();
+    void updateAccessGroups();
     void fitGraph();
     void keepSelectionVisible(QGraphicsItem *node);
     void arrange();
+    void arrangeControls(bool compact);
     QGraphicsView *m_view;
     QFrame *m_heading;
     QFrame *m_controls;
+    QGridLayout *m_controlsLayout;
+    QLineEdit *m_search;
+    QPushButton *m_fitButton;
+    QPushButton *m_resetButton;
     QLabel *m_notice;
     QLabel *m_detailsTitle;
     QPushButton *m_detailsButton;
+    QPushButton *m_closeDetails;
     CanvasPanel *m_details;
+    QScrollArea *m_detailsScroll = nullptr;
     bool m_compactDetails = false;
+    bool m_responsiveControls = false;
+    bool m_controlsCompact = false;
     int m_compactDetailsMinimumHeight = 180;
     QMap<QString, QGraphicsItem *> m_nodes;
+    QMap<QString, QGraphicsItem *> m_accessGroups;
     QVector<ResourceEdge> m_edges;
     QVector<QGraphicsPathItem *> m_paths;
     QString m_filter;

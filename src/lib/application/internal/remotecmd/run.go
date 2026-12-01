@@ -32,13 +32,26 @@ const usage = `dockpipe remote <command> [options]
   info                                           Show configuration without credentials
   init    [--listen 127.0.0.1:47831]               Initialize a private broker
   serve                                          Run broker and configured edge
+  backup --output <new-file> [--state <directory>]  Export encrypted local broker state while stopped
+  backup-restore --input <file> --destination <new-directory>
+                                                 Restore local broker state to a new directory
   security-key-register --attestation-roots <pem>  Register a physical pairing key locally (broker stopped)
   pairing-open                                   Accept pairing requests for 15 minutes
   pairings                                       Show pending verification codes
   approve --code <code>                          Verify hardware key and approve the worker code
   deny    --code <code>                          Reject a pairing request
   pairing-close                                  Close pairing and deny pending requests
+  client-init [--state <directory>]              Prepare a local scoped identity and print its registration details.
+                                                 The broker owner grants access separately. An address-only move preserves
+                                                 the identity for the same source and broker key. Re-pairing with a different
+                                                 source or broker key generates a new registration.
+  group-list                                     List blue/green targets and their online members
+  group-save --request <json|->                   Save two exact paired identities under a group name
+  group-resolve --group <name> [--group-member <node>]
+                                                 Resolve a currently online paired identity for a new action
   nodes                                          List enrolled machines (not live presence)
+  access-choices                                 List worker-advertised access choices for the network owner
+  access-policy                                  Read the active access policy from the local broker
   pair    --endpoint <https-origin> --node <name> [--allow-delivery] [--allow-features]
                                                  Request approval without transferring files
   invite  --node <name> --out <private-file>       Disabled; use hardware-key pairing
@@ -62,9 +75,11 @@ const usage = `dockpipe remote <command> [options]
   desktop-administrator-relay --stdio --request <private-file> Dedicated administrator input relay
   network-config [--request <private-file>]       Inspect or replace independent TCP network grants
   network-catalog                                List live paired TCP network targets
+  network-users list|keys|set|bind|remove          Manage named network membership and client bindings
   network-trust --request <private-file>           Read exact authenticated public TLS anchors
   network-proxy --stdio --request <private-file>   Authenticated loopback HTTP/CONNECT proxy
   network-worker --stdio                         Paired worker TCP service
+  browser-host --chromium <absolute-path>         Serve isolated browser sessions on this Linux worker
   features                                       List authorized live feature catalogs
   feature-prepare --request <json-file|->         Validate one intent locally and emit its metadata reference
   feature-call --request <json-file|->            Submit one fixed feature intent and await its result
@@ -80,9 +95,13 @@ const usage = `dockpipe remote <command> [options]
   terminal-close --request <reference-file>     Request closure of the captured terminal session
   submit  --node <name> --profile <name> --id <id> Submit once; same ID is idempotent
   submit  --node <name> --workflow-file <path> --id <id>  Deliver local sources
-          [--include <path>] [--dependency <package-dir>] [--artifact <path>]
-          [--workdir <directory>] [--dry-run]     Preview files and digest without sending
-          [--expected-digest <sha256>]            Require the reviewed snapshot
+  submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
+          [--include <path>] [--dependency <package-dir>] [--artifact <path>] [--workdir <directory>]
+                                                 Resolve the worker at submission; add --dry-run to preview without sending
+  submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
+          --node <preview-node> --expected-fingerprint <preview-sha256> --expected-generation <preview-sha256>
+          --expected-digest <preview-sha256>      Submit the reviewed snapshot to the exact worker from the preview
+                                                 Repeat the preview's file and workdir options
   jobs                                           List job states
   result  --id <id> [--out <new-private-directory>] Inspect/download a result
   job-interruption-inspect --id <id> --node <name>  Review one retained unknown result
@@ -97,7 +116,8 @@ const usage = `dockpipe remote <command> [options]
   guest-release --id <grant>                       End the host's guest grant during teardown
   remove  --id <node>                             Remove a saved worker enrollment
   service --role broker|worker                    Install a user service; --replace updates and restarts it
-All commands accept --state <directory>. Remote nodes currently target Linux/macOS.
+  worker-service --state <directory>             Run the Windows boot worker under Service Control Manager
+Remote commands use --state <directory> unless specified otherwise. Workers support Linux, macOS, and Windows.
 Locked operator actions re-authenticate before sending. Use --auth never for unattended
 or background commands; denial never retries an HTTP request or changes worker execution.
 Hardware-key commands use native FIDO2: --interaction terminal (default) or gui.
@@ -113,6 +133,18 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return nil
 	}
 	command := args[0]
+	if command == "backup" || command == "backup-restore" {
+		return runBrokerBackup(command, args[1:], os.Stdin, os.Stdout, os.Stderr)
+	}
+	if command == "network-users" {
+		return networkUsers(args[1:], os.Stdout)
+	}
+	if command == "browser-host" {
+		return runBrowserHost(args[1:])
+	}
+	if command == "client-init" {
+		return scopedClientSetup(args[1:])
+	}
 	flags := flag.NewFlagSet("remote "+command, flag.ContinueOnError)
 	activationRequest := flags.String("request", "", "exact edge activation or typed feature JSON request; - reads feature stdin")
 	terminalHome := flags.Bool("terminal-home", false, "grant Terminal on this paired worker, starting in the current account's home folder")
@@ -128,6 +160,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 	listen := flags.String("listen", "127.0.0.1:47831", "loopback origin address")
 	resolver := flags.String("resolver", "", "remote access resolver profile")
 	hostname := flags.String("hostname", "", "public edge hostname")
+	group := flags.String("group", "", "blue/green target")
+	groupMember := flags.String("group-member", "", "explicit online worker in the blue/green target")
 	node := flags.String("node", "", "worker name")
 	profile := flags.String("profile", "", "worker-approved workflow profile")
 	id := flags.String("id", "", "stable job ID or node for revoke/remove")
@@ -135,6 +169,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	out := flags.String("out", "", "private output destination")
 	endpoint := flags.String("endpoint", "", "broker HTTPS origin for online pairing")
 	code := flags.String("code", "", "verification code displayed on the worker")
+	pairingGrants := flags.String("pairing-grants", "", "JSON machine and feature selections to approve with the pairing")
 	invite := flags.String("invite", "", "pairing file")
 	profiles := flags.String("profiles", "", "locally approved profiles file")
 	allowDelivery := flags.Bool("allow-delivery", false, "approve execution of operator-supplied code as this user")
@@ -209,6 +244,19 @@ func Run(args []string, checkDependencies func(string) error) error {
 	if flags.NArg() != 0 {
 		return errors.New("unexpected remote positional arguments")
 	}
+	groupSelection := contract.GroupSelection{Group: *group, GroupMember: *groupMember}
+	if command == "group-resolve" {
+		if *group == "" || groupSelection.ValidateSelection() != nil || *node != "" || *workflow != "" {
+			return errors.New("group-resolve requires --group and accepts an optional --group-member")
+		}
+	} else if *group != "" || *groupMember != "" {
+		if command != "submit" || *workflow == "" || groupSelection.ValidateSelection() != nil {
+			return errors.New("blue/green selection requires --group and --workflow-file on remote submit")
+		}
+		if (*node != "" || *expectedDigest != "") && (*expectedFingerprint == "" || *expectedGeneration == "") {
+			return errors.New("reviewed group delivery requires the preview's exact --node, --expected-fingerprint and --expected-generation")
+		}
+	}
 	var capturedTarget contract.FeatureTarget
 	if *expectedFingerprint != "" || *expectedGeneration != "" || *expectedRoot != "" {
 		capturedTarget = contract.FeatureTarget{Node: *node, Fingerprint: *expectedFingerprint, Generation: *expectedGeneration}
@@ -225,7 +273,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	if *reviewToken != "" && command != "job-interruption-acknowledge" {
 		return errors.New("--review-token requires job-interruption-acknowledge")
 	}
-	if *activationRequest != "" && command != "edge-activate" && command != "feature-prepare" && command != "feature-call" && command != "feature-status" && command != "feature-cancel" && command != "feature-reconcile" && command != "features-config" && command != "terminal" && command != "terminal-status" && command != "terminal-close" && !desktopRequestCommand(command) && command != "network-config" && command != "network-proxy" && command != "network-trust" && !guestRequestCommand(command) && !desktopWorkerService {
+	if *activationRequest != "" && command != "group-save" && command != "edge-activate" && command != "feature-prepare" && command != "feature-call" && command != "feature-status" && command != "feature-cancel" && command != "feature-reconcile" && command != "features-config" && command != "terminal" && command != "terminal-status" && command != "terminal-close" && !desktopRequestCommand(command) && command != "network-config" && command != "network-proxy" && command != "network-trust" && !guestRequestCommand(command) && !desktopWorkerService {
 		return errors.New("--request requires edge-activate or an explicit feature request command")
 	}
 	if *dryRun && command != "submit" && command != "edge-activate" {
@@ -252,8 +300,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 	if *interaction != "terminal" && *interaction != "gui" {
 		return errors.New("--interaction must be terminal or gui")
 	}
-	if *interaction != "terminal" && command != "approve" && command != "security-key-register" {
-		return errors.New("--interaction is supported only by remote approve or security-key-register")
+	if *interaction != "terminal" && command != "approve" && command != "security-key-register" && command != "unlock" {
+		return errors.New("--interaction is supported only by remote approve, security-key-register or unlock")
 	}
 	if command == "desktop-prepare" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -265,6 +313,10 @@ func Run(args []string, checkDependencies func(string) error) error {
 		defer stop()
 		return prepareFeature(ctx, *activationRequest, os.Stdout)
 	}
+	if command == "worker-service" && !filepath.IsAbs(*state) {
+		return errors.New("remote worker-service requires an explicit absolute worker state directory")
+	}
+
 	root, err := stateRoot(*state)
 	if err != nil {
 		return err
@@ -276,7 +328,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	// Setup hands the terminal to dependency installers and provider authentication.
 	// An outer spinner would overwrite their prompts even when nested operations are quiet.
 	options := infrastructure.OperationOptions{Spinner: command != "setup" && command != "pair" && command != "approve" && command != "security-key-register" && command != "unlock" && command != "security-policy" && command != "terminal" && command != "desktop" && command != "desktop-worker" && command != "desktop-relay" && command != "desktop-administrator-relay" && command != "desktop-cleanup" && command != "network-proxy" && command != "network-worker"}
-	if *authentication == "auto" || desktopWorkerService {
+	if *authentication == "auto" || desktopWorkerService || command == "worker-service" {
 		options.Spinner = false
 	}
 	return infrastructure.RunOperationWithOptions(os.Stderr, "remote."+command, "Remote "+command, nil, options, func() error {
@@ -303,16 +355,24 @@ func Run(args []string, checkDependencies func(string) error) error {
 			return activateEdge(ctx, root, *activationRequest, *activationApproval, *dryRun)
 		case "edge-status":
 			return edgeStatus(ctx, root, *id)
+		case "unlock-app":
+			return authenticateAppUser(ctx)
 		case "unlock", "lock", "security-status", "security-policy":
-			return remoteSecurity(ctx, command, securityChanges, *idleSeconds, *absoluteSeconds, *lockOnScreenLock, *lockOnSleep)
+			return remoteSecurity(ctx, root, command, securityChanges, *idleSeconds, *absoluteSeconds, *lockOnScreenLock, *lockOnSleep)
 		case "security-key-register":
 			return registerPairingKey(ctx, root, *attestationRoots)
 		case "monitoring":
 			return configureMonitoring(root, *monitorSystem, *monitorDocker, *disableMonitoring)
 		case "observe":
 			return observeRemote(ctx, root, *node)
-		case "features":
-			return featureCatalog(ctx, root)
+		case "group-list", "group-save":
+			return connectionGroups(ctx, root, command, *activationRequest)
+		case "group-resolve":
+			return resolveConnectionGroup(ctx, root, groupSelection)
+		case "features", "access-choices":
+			return featureCatalog(ctx, root, command == "access-choices")
+		case "access-policy":
+			return readActiveAccessPolicy(ctx, root)
 		case "feature-call":
 			return callFeature(ctx, root, *activationRequest)
 		case "feature-status", "feature-cancel":
@@ -342,6 +402,16 @@ func Run(args []string, checkDependencies func(string) error) error {
 		case "serve":
 			return serve(ctx, root)
 		case "pairing-open", "pairing-close", "pairings", "approve", "deny":
+			if *pairingGrants != "" {
+				if command != "approve" {
+					return errors.New("pairing grants can only be supplied when approving a pairing")
+				}
+				var grants []contract.PairingGrant
+				if len(*pairingGrants) > contract.MaxPairingGrantsBody || remoteio.Decode([]byte(*pairingGrants), &grants) != nil {
+					return errors.New("invalid pairing permission selection")
+				}
+				return approveWithHardwareKeyAndGrants(ctx, root, *code, grants)
+			}
 			return pairingOperator(ctx, root, command, *code)
 		case "pair":
 			if *endpoint != "" {
@@ -361,6 +431,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 				return err
 			}
 			return remoteio.RunWorker(ctx, root, executable, config)
+		case "worker-service":
+			return runBootWorkerService(root)
 		case "service-worker-desktop":
 			return superviseDesktopWorker(ctx, root, *activationRequest, *expectedDigest, *desktopStdio)
 		case "service":
@@ -370,7 +442,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 				if *profile != "" {
 					return errors.New("choose --workflow-file or --profile, not both")
 				}
-				return submitCapturedDelivery(ctx, root, *node, *id, *workdir, *workflow, includes, dependencies, artifacts, *dryRun, *expectedDigest, capturedTarget, *expectedRoot)
+				return submitCapturedDelivery(ctx, root, *node, *id, *workdir, *workflow, includes, dependencies, artifacts, *dryRun, *expectedDigest, capturedTarget, *expectedRoot, groupSelection)
 			}
 			if *dryRun || *expectedDigest != "" || len(includes)+len(dependencies)+len(artifacts) != 0 {
 				return errors.New("delivery options require --workflow-file")

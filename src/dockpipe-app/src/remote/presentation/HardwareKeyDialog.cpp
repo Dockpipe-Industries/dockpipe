@@ -7,32 +7,44 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QScrollArea>
 #include <QVBoxLayout>
 
 HardwareKeyDialog::HardwareKeyDialog(QWidget *parent)
-    : QDialog(parent), m_details(new QPlainTextEdit(this)), m_status(new QLabel(this)),
+    : ResponsiveDialog(parent), m_details(new QPlainTextEdit(this)), m_status(new QLabel(this)),
       m_devices(new QComboBox(this)), m_pin(new QLineEdit(this)),
       m_confirm(new QPushButton(tr("Confirm and use security key"), this))
 {
     setWindowModality(Qt::WindowModal);
-    setMinimumWidth(480);
     auto *layout = new QVBoxLayout(this);
+    auto *scroller = new QScrollArea(this);
+    scroller->setFrameShape(QFrame::NoFrame);
+    scroller->setWidgetResizable(true);
+    scroller->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *content = new QWidget;
+    auto *form = new QVBoxLayout(content);
+    form->setContentsMargins(0, 0, 0, 0);
+    scroller->setWidget(content);
+    layout->addWidget(scroller, 1);
+
     m_details->setReadOnly(true);
     m_details->setMinimumHeight(120);
     m_details->setMaximumHeight(260);
-    layout->addWidget(m_details);
+    form->addWidget(m_details);
     m_status->setTextFormat(Qt::PlainText);
     m_status->setWordWrap(true);
-    layout->addWidget(m_status);
+    form->addWidget(m_status);
     m_devices->setObjectName("hardwareKeyDevice");
-    layout->addWidget(m_devices);
+    m_devices->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    m_devices->setMinimumContentsLength(12);
+    form->addWidget(m_devices);
     m_pin->setObjectName("hardwareKeyPin");
     m_pin->setEchoMode(QLineEdit::Password);
     m_pin->setMaxLength(256);
     m_pin->setPlaceholderText(tr("Existing FIDO2 security-key PIN"));
     m_pin->setToolTip(tr("Use the PIN already configured on this key. This does not create or change its PIN."));
     m_pin->setInputMethodHints(Qt::ImhSensitiveData | Qt::ImhNoPredictiveText);
-    layout->addWidget(m_pin);
+    form->addWidget(m_pin);
     connect(m_pin, &QLineEdit::textChanged, this, [this]() {
         m_confirm->setEnabled(!m_promptId.isEmpty() && (!m_pin->isEnabled() || !m_pin->text().isEmpty()));
     });
@@ -53,6 +65,14 @@ HardwareKeyDialog::HardwareKeyDialog(QWidget *parent)
     });
     connect(this, &QDialog::rejected, m_pin, &QLineEdit::clear);
     layout->addWidget(buttons);
+    setResponsiveLayout(QSize(520, 390), [this, buttons](bool compact) {
+        buttons->setOrientation(compact ? Qt::Vertical : Qt::Horizontal);
+        const QString touch = compact ? QStringLiteral("min-height: %1px;").arg(dockpipe::ui::touchTarget) : QString();
+        for (auto *button : buttons->buttons())
+            button->setStyleSheet(touch);
+        m_pin->setStyleSheet(touch);
+        m_devices->setStyleSheet(touch);
+    });
 }
 
 void HardwareKeyDialog::showPrompt(const QJsonObject &prompt)

@@ -27,3 +27,11 @@ func lockTerminalWorker(root string) (func(), error) {
 func LockFeatureConfiguration(root string) (func(), error) {
 	return Lock(filepath.Join(root, "feature-config.lock"))
 }
+
+func LockScopedSessionPublication(root string) (func(), error) {
+	return lockPrivateBrokerFile(root, "scoped-session-publication.lock")
+}
+
+func LockScopedOperator(root string) (func(), error) {
+	return Lock(filepath.Join(root, "scoped-operator.lock"))
+}

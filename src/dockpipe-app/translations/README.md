@@ -48,7 +48,10 @@ ctest --test-dir /path/to/build --output-on-failure \
 ```
 
 The catalog check verifies source extraction, identical context/message sets,
-completion, plural counts, placeholders, markup, line breaks, and mnemonics.
+complete English entries, and preservation of plural forms, placeholders,
+markup, line breaks, and mnemonics in finished translations. Leave an
+untranslated entry empty and mark it unfinished. The build omits that entry
+so Qt uses the English source for that string.
 The Qt tests check embedded resources, locale fallback, settings persistence and
 cancellation, Arabic startup direction, and code editor direction.
 On Unix builds, the `language-restart` test also covers Restart now, Later, and

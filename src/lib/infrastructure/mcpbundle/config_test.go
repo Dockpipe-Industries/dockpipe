@@ -75,6 +75,48 @@ func TestDirectorySymlinkEscape(t *testing.T) {
 	if _, err := InspectConfigured(context.Background(), file, sum, "linux", "amd64", Bindings{root, map[string]string{"workspace": link}}); err == nil {
 		t.Fatal("symlink escaped root")
 	}
+
+	inside := filepath.Join(root, "project")
+	if err := os.Mkdir(inside, 0700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(root, "alias")
+	if err := os.Symlink(inside, alias); err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := filepath.EvalSymlinks(inside)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := InspectConfigured(context.Background(), file, sum, "linux", "amd64", Bindings{root, map[string]string{"workspace": alias}})
+	if err != nil || result.Arguments[1] != canonical {
+		t.Fatalf("authorized alias did not retain its canonical directory: %v", err)
+	}
+}
+
+func TestDirectoryBindingChecksContainmentBeforeType(t *testing.T) {
+	root := t.TempDir()
+	inside := filepath.Join(root, "file")
+	outside := filepath.Join(t.TempDir(), "file")
+	for _, name := range []string{inside, outside} {
+		if err := os.WriteFile(name, nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	file, sum := configuredFixture(t, map[string]any{"type": "directory", "required": true}, "${user_config.workspace}")
+	for _, test := range []struct {
+		path string
+		want string
+	}{
+		{path: inside, want: "is not a directory"},
+		{path: outside, want: "escapes authorized workspace root"},
+	} {
+		bindings := Bindings{root, map[string]string{"workspace": test.path}}
+		_, err := InspectConfigured(context.Background(), file, sum, "linux", "amd64", bindings)
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Fatalf("binding %q returned %v, want %q", test.path, err, test.want)
+		}
+	}
 }
 
 func TestReadBindingsBoundsAndCancellation(t *testing.T) {

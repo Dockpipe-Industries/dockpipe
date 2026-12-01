@@ -2,10 +2,14 @@
 param(
     [Parameter(Mandatory = $true)][string]$MsiPath,
     [switch]$ExpectLauncher,
-    [switch]$ExpectDesktopInput
+    [switch]$ExpectDesktopInput,
+    [switch]$ExpectBootWorker
 )
 
 $ErrorActionPreference = "Stop"
+if ($ExpectBootWorker -and ($ExpectLauncher -or $ExpectDesktopInput)) {
+    throw "The boot-worker MSI cannot include the launcher or desktop input service."
+}
 
 if (-not (Test-Path -LiteralPath $MsiPath -PathType Leaf)) {
     throw "MSI not found: $MsiPath"
@@ -14,7 +18,7 @@ if (-not (Test-Path -LiteralPath $MsiPath -PathType Leaf)) {
 $installRoot = $env:LOCALAPPDATA
 $startMenuRoot = $env:APPDATA
 $pathScope = "User"
-if ($ExpectDesktopInput) {
+if ($ExpectDesktopInput -or $ExpectBootWorker) {
     $installRoot = $env:ProgramW6432
     if (-not $installRoot) {
         $installRoot = $env:ProgramFiles
@@ -23,9 +27,12 @@ if ($ExpectDesktopInput) {
     $pathScope = "Machine"
 }
 
-$installDir = Join-Path $installRoot "dockpipe"
+$installFolder = if ($ExpectBootWorker) { "Dockpipe Worker" } else { "dockpipe" }
+$installDir = Join-Path $installRoot $installFolder
 $exePath = Join-Path $installDir "dockpipe.exe"
 $workerPath = Join-Path $installDir "dockpipe-worker.exe"
+$bootSetupPath = Join-Path $installDir "Register-BootWorker.ps1"
+$bootUpgradePath = Join-Path $installDir "Update-BootWorker.ps1"
 $packageDir = Join-Path $installDir "packages"
 $launcherPath = Join-Path $installDir "dockpipe-launcher.exe"
 $launcherPlatformPlugin = Join-Path $installDir "platforms/qwindows.dll"
@@ -53,6 +60,10 @@ function Get-InstalledPathValue {
 
 function Get-DesktopInputService {
     Get-CimInstance -ClassName Win32_Service -Filter "Name = 'DockpipeDesktopInput'"
+}
+
+function Get-BootWorkerService {
+    Get-CimInstance -ClassName Win32_Service -Filter "Name = 'DockpipeWorker'"
 }
 
 function Get-DirectorySnapshot {
@@ -90,6 +101,15 @@ function Invoke-SmokeMsi {
     return $process.ExitCode
 }
 
+function Assert-BootWorkerCliCapability {
+    param([string]$Path)
+
+    $remoteUsage = @(& $Path 'remote' '--help')
+    if ($LASTEXITCODE -ne 0 -or -not ($remoteUsage -cmatch '^\s+worker-service\s+--state(?:\s|$)')) {
+        throw "Installed boot-worker CLI does not advertise remote worker-service --state."
+    }
+}
+
 function Assert-WorkerSubsystem {
     param([string]$Path)
 
@@ -112,6 +132,9 @@ function Assert-WorkerSubsystem {
 }
 
 $trackedPaths = @($exePath, $workerPath) + $launcherPaths + $desktopInputPaths
+if ($ExpectBootWorker) {
+    $trackedPaths += @($bootSetupPath, $bootUpgradePath)
+}
 foreach ($path in $trackedPaths) {
     if (Test-Path -LiteralPath $path) {
         throw "MSI smoke test requires a clean install of the selected scope. Existing path: $path"
@@ -119,6 +142,9 @@ foreach ($path in $trackedPaths) {
 }
 if ($ExpectDesktopInput -and (Get-DesktopInputService)) {
     throw "MSI smoke test requires DockpipeDesktopInput to be absent before install."
+}
+if ($ExpectBootWorker -and ((Get-BootWorkerService) -or (Get-DesktopInputService))) {
+    throw "Boot-worker MSI smoke requires both Dockpipe services to be absent before install."
 }
 
 $baselinePath = Get-InstalledPathValue -Scope $pathScope
@@ -136,7 +162,12 @@ try {
     }
     $installSucceeded = $true
 
-    $expectedPaths = @($exePath, $workerPath) + $desktopInputPaths
+    $expectedPaths = @($exePath) + $desktopInputPaths
+    if ($ExpectBootWorker) {
+        $expectedPaths += @($bootSetupPath, $bootUpgradePath)
+    } else {
+        $expectedPaths += $workerPath
+    }
     if ($ExpectLauncher) {
         $expectedPaths += $launcherPaths
     }
@@ -145,7 +176,18 @@ try {
             throw "Installed MSI payload not found at $path"
         }
     }
-    Assert-WorkerSubsystem -Path $workerPath
+    if ($ExpectBootWorker) {
+        foreach ($path in @($workerPath, $launcherPath, $packageDir)) {
+            if (Test-Path -LiteralPath $path) {
+                throw "The boot-worker MSI installed an unexpected payload: $path"
+            }
+        }
+        if ((Get-BootWorkerService) -or (Get-DesktopInputService)) {
+            throw "The boot-worker MSI registered a service before worker enrollment."
+        }
+    } else {
+        Assert-WorkerSubsystem -Path $workerPath
+    }
 
     if ($ExpectDesktopInput) {
         $service = Get-DesktopInputService
@@ -173,7 +215,11 @@ try {
     }
 
     $installedPath = Get-InstalledPathValue -Scope $pathScope
-    if (-not (Test-PathEntryPresent -PathValue $installedPath -Entry $installDir)) {
+    if ($ExpectBootWorker) {
+        if ($installedPath -cne $baselinePath) {
+            throw "The boot-worker MSI changed the $pathScope PATH."
+        }
+    } elseif (-not (Test-PathEntryPresent -PathValue $installedPath -Entry $installDir)) {
         throw "$pathScope PATH does not contain $installDir after install"
     }
 
@@ -181,6 +227,9 @@ try {
     & $exePath '--help' | Out-Null
     if ($LASTEXITCODE -ne 0) {
         throw "Installed dockpipe.exe --help exited $LASTEXITCODE"
+    }
+    if ($ExpectBootWorker) {
+        Assert-BootWorkerCliCapability -Path $exePath
     }
 } catch {
     $smokeFailure = $_
@@ -201,6 +250,9 @@ try {
         }
         if ($ExpectDesktopInput -and (Get-DesktopInputService)) {
             throw "DockpipeDesktopInput is still registered after MSI uninstall."
+        }
+        if ($ExpectBootWorker -and ((Get-BootWorkerService) -or (Get-DesktopInputService))) {
+            throw "A Dockpipe service exists after boot-worker MSI uninstall."
         }
 
         $currentPackageSnapshot = @(Get-DirectorySnapshot -PathValue $packageDir)

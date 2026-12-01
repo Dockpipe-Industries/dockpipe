@@ -45,11 +45,12 @@ type WorkspaceGitBranch struct {
 }
 
 type WorkspaceGitCatalog struct {
-	Commits      []WorkspaceGitCommit `json:"commits"`
-	Branches     []WorkspaceGitBranch `json:"branches"`
-	Remotes      []string             `json:"remotes"`
-	Notice       string               `json:"notice"`
-	PullRequests bool                 `json:"pull_requests"`
+	Commits            []WorkspaceGitCommit `json:"commits"`
+	Branches           []WorkspaceGitBranch `json:"branches"`
+	Remotes            []string             `json:"remotes"`
+	Notice             string               `json:"notice"`
+	PullRequests       bool                 `json:"pull_requests"`
+	HostedRepositories []HostedRepository   `json:"hosted_repositories,omitempty"`
 }
 
 func readWorkspaceGitCatalog(ctx context.Context, snapshot *WorkspaceGitSnapshot) (*WorkspaceGitCatalog, error) {
@@ -70,6 +71,10 @@ func readWorkspaceGitCatalog(ctx context.Context, snapshot *WorkspaceGitSnapshot
 		return nil, err
 	}
 	catalog.Remotes = strings.Fields(string(remotes))
+	catalog.HostedRepositories, err = hostedWorkspaceRepositories(ctx, snapshot.Root)
+	if err != nil {
+		return nil, err
+	}
 	if snapshot.Head != "" {
 		commits, err := workspaceGitCommand(ctx, snapshot.Root, "log", "-64", "--format=%H%x00%P%x00%an%x00%s")
 		if err != nil {

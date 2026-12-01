@@ -23,8 +23,8 @@ func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, al
 	if err := contract.Endpoint(endpoint); err != nil {
 		return err
 	}
-	if !contract.ValidID(node) || !allowDelivery && !allowFeatures {
-		return errors.New("online pairing requires --node and explicit --allow-delivery or --allow-features approval")
+	if !contract.ValidID(node) {
+		return errors.New("online pairing requires a valid --node")
 	}
 	var permission *contract.DeliveryPermission
 	if allowDelivery {
@@ -32,8 +32,11 @@ func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, al
 	}
 	config := contract.WorkerConfig{Schema: contract.Version, Endpoint: endpoint, Node: node,
 		Profiles: map[string]contract.Profile{}, Delivery: permission, Features: allowFeatures}
-	if err := remoteio.ValidateWorkerAuthority(config); err != nil {
-		return err
+	receivesWork := allowDelivery || allowFeatures
+	if receivesWork {
+		if err := remoteio.ValidateWorkerAuthority(config); err != nil {
+			return err
+		}
 	}
 	if err := remoteio.PrivateDirectory(root); err != nil {
 		return err
@@ -131,7 +134,11 @@ func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, al
 			fmt.Fprintln(os.Stderr, "Previous access was removed. Requesting fresh approval with a new credential.")
 			continue
 		case "approved":
-			fmt.Fprintln(os.Stderr, "Paired. Start the background worker with: dockpipe remote service --role worker. If you specified --state, use the same directory.")
+			if receivesWork {
+				fmt.Fprintln(os.Stderr, "Paired. Start the background worker with: dockpipe remote service --role worker. If you specified --state, use the same directory.")
+			} else {
+				fmt.Fprintln(os.Stderr, "Connected to the network. Set up scoped access in Settings → Security or run dockpipe remote client-init.")
+			}
 
 			return nil
 		case "denied":
