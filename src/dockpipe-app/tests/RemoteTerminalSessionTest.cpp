@@ -6,8 +6,10 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QSocketNotifier>
+#include <QTemporaryFile>
 #include <QTest>
 #include <QTimer>
 #include <cstdio>
@@ -293,6 +295,47 @@ private slots:
         QTRY_COMPARE(finished.size(), 1);
         QVERIFY(!session.reference().isEmpty());
         QVERIFY(!session.cleanupVerified());
+    }
+
+    void fixtureAcknowledgesTwoInputFramesFromOneWrite()
+    {
+        QTemporaryFile requestFile;
+        QVERIFY(requestFile.open());
+        const auto context = catalog();
+        const QJsonObject request{{"schema", "fixture"}, {"target", context.value("target")},
+            {"epoch", context.value("terminal_epoch")}};
+        const auto requestBytes = QJsonDocument(request).toJson(QJsonDocument::Compact);
+        QCOMPARE(requestFile.write(requestBytes), requestBytes.size());
+        QVERIFY(requestFile.flush());
+        requestFile.close();
+
+        QList<QJsonValue> acknowledgments;
+        QProcess process;
+        connect(&process, &QProcess::readyReadStandardOutput, this, [&] {
+            while (process.canReadLine()) {
+                const auto event = QJsonDocument::fromJson(process.readLine()).object();
+                if (event.value("type").toString() == "ack")
+                    acknowledgments.append(event.value("sequence"));
+            }
+        });
+        process.start(QCoreApplication::applicationFilePath(),
+            {"remote", "--auth", "never", "--request", requestFile.fileName()});
+        QVERIFY(process.waitForStarted());
+
+        const QByteArray frames = "{\"type\":\"input\",\"sequence\":1,\"data\":\"eA==\"}\n"
+                                  "{\"type\":\"input\",\"sequence\":2,\"data\":\"eQ==\"}\n";
+        // Keep stdin open until both acknowledgments arrive so EOF cannot wake the notifier.
+        QCOMPARE(process.write(frames), frames.size());
+        QTest::qWaitFor([&] { return acknowledgments.size() >= 2; }, 2500);
+        const auto acknowledgedWhileOpen = acknowledgments;
+
+        process.closeWriteChannel();
+        QVERIFY(process.waitForFinished());
+        QCOMPARE(process.exitStatus(), QProcess::NormalExit);
+        QCOMPARE(process.exitCode(), 0);
+
+        const QList<QJsonValue> expectedAcknowledgments{1, 2};
+        QCOMPARE(acknowledgedWhileOpen, expectedAcknowledgments);
     }
 
     void coalescesInputUntilAcknowledged()
