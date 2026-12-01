@@ -204,7 +204,10 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 	if failedRollbacks[1].bearerHash != remote.Hash(retryClient.Token) {
 		t.Fatal("rollback fallback did not use the enrollment credential")
 	}
-	sessionProbe := *retryClient
+	sessionProbe, _, err := enrollmentClient(recovery.Origin, recovery.Enrollment, newScopedClient, false)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sessionProbe.Token = failedToken
 	if err := sessionProbe.Call(ctx, remote.ScopedStatusPath, struct{}{}, nil); err != nil {
 		t.Fatalf("the issued session was unavailable before recovery: %v", err)
