@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 
@@ -161,6 +162,38 @@ class CandidateTests(unittest.TestCase):
             'path': cli_candidate.WORKFLOW, 'repository': {'id': 245, 'full_name': 'owner/dockpipe'},
             'head_repository': {'id': 245},
         }
+
+    def test_preparation_passes_digest_and_only_seals_dev_pushes(self):
+        root = Path(self.temp.name)
+        binary = root / 'fresh'
+        binary.write_bytes(self.binary)
+        for event in ('pull_request', 'push'):
+            with self.subTest(event=event):
+                outputs = root / event
+                bundle = root / ('bundle-' + event)
+                environment = {
+                    'GITHUB_OUTPUT': str(outputs),
+                    'GITHUB_EVENT_NAME': event,
+                    'GITHUB_REF': 'refs/heads/dev',
+                }
+                with patch.dict(os.environ, environment), \
+                        patch.object(cli_candidate.Identity, 'from_runner', return_value=self.identity), \
+                        patch.object(cli_candidate, 'fingerprint', return_value=self.fingerprint):
+                    cli_candidate.prepare(binary, bundle)
+
+                values = dict(line.split('=', 1) for line in outputs.read_text().splitlines())
+                self.assertEqual(self.fingerprint, values['fingerprint'])
+                self.assertEqual(self.checksum, values['checksum'])
+                self.assertEqual(event == 'push', 'artifact' in values)
+                self.assertEqual(event == 'push', bundle.exists())
+
+    def test_observation_requires_a_valid_fresh_digest(self):
+        with patch.object(cli_candidate, 'report') as report, \
+                patch.object(cli_candidate, 'lookup') as lookup:
+            cli_candidate.observe(self.fingerprint, 'invalid')
+
+        self.assertIn('receipt is invalid', report.call_args.args[0])
+        lookup.assert_not_called()
 
     def actions(self, artifact_name=None, binary=None, extra_entry=None):
         with zipfile.ZipFile(self.bundle, 'w') as archive:

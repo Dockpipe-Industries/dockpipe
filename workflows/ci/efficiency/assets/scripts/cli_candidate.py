@@ -314,47 +314,66 @@ def seal(bundle, binary, identity, build_fingerprint, checksum):
         },
     }
     (bundle / MANIFEST).write_text(json.dumps(manifest, sort_keys=True) + '\n', encoding='utf-8')
-    with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as outputs:
-        outputs.write(f'artifact={artifact_name(build_fingerprint, identity.attempt)}\n')
+
+
+def prepare(binary, bundle):
+    started = time.monotonic()
+    try:
+        identity = Identity.from_runner()
+        if not 0 < binary.stat().st_size <= MAX_ARTIFACT_BYTES:
+            raise CandidateMiss('fresh output size is outside the pilot limit')
+        build_fingerprint = fingerprint(identity, binary)
+        checksum = file_digest(binary)
+
+        with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as outputs:
+            outputs.write(f'fingerprint={build_fingerprint}\nchecksum={checksum}\n')
+            if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF'] == 'refs/heads/dev':
+                seal(bundle, binary, identity, build_fingerprint, checksum)
+                outputs.write(f'artifact={artifact_name(build_fingerprint, identity.attempt)}\n')
+    except CandidateMiss as error:
+        report('miss — ' + str(error), '', started)
+    except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+        report('miss — build inputs or candidate staging unavailable', '', started)
+
+
+def report(status, build_fingerprint, started):
+    message = f'Linux CLI candidate: {status}. Fresh build kept and tests run independently.'
+    if build_fingerprint:
+        message += f' Fingerprint `{build_fingerprint}`.'
+    message += f' Probe took {time.monotonic() - started:.2f}s.'
+    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+        summary.write(message + '\n')
+    print(message)
+
+
+def observe(build_fingerprint, checksum):
+    started = time.monotonic()
+    if not all(re.fullmatch(r'[0-9a-f]{64}', value) for value in (build_fingerprint, checksum)):
+        report('miss — fresh build receipt is invalid', '', started)
+        return
+
+    try:
+        identity = Identity.from_runner()
+        status = lookup(Actions(identity), identity, build_fingerprint, checksum)
+    except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+        status = 'miss — GitHub Actions lookup or download unavailable'
+
+    report(status, build_fingerprint, started)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--binary', type=Path, required=True)
-    parser.add_argument('--bundle', type=Path, required=True)
+    commands = parser.add_subparsers(dest='command', required=True)
+    preparation = commands.add_parser('prepare')
+    preparation.add_argument('--binary', type=Path, required=True)
+    preparation.add_argument('--bundle', type=Path, required=True)
+    commands.add_parser('observe')
     arguments = parser.parse_args()
 
-    started = time.monotonic()
-    build_fingerprint = ''
-    try:
-        identity = Identity.from_runner()
-        if not 0 < arguments.binary.stat().st_size <= MAX_ARTIFACT_BYTES:
-            raise CandidateMiss('fresh output size is outside the pilot limit')
-        build_fingerprint = fingerprint(identity, arguments.binary)
-        checksum = file_digest(arguments.binary)
-
-        try:
-            status = lookup(Actions(identity), identity, build_fingerprint, checksum)
-        except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
-            status = 'miss — GitHub Actions lookup or download unavailable'
-
-        if os.environ['GITHUB_EVENT_NAME'] == 'push' and os.environ['GITHUB_REF'] == 'refs/heads/dev':
-            try:
-                seal(arguments.bundle, arguments.binary, identity, build_fingerprint, checksum)
-            except OSError:
-                status += '. Candidate staging for this dev push failed'
-    except CandidateMiss as error:
-        status = 'miss — ' + str(error)
-    except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
-        status = 'miss — build inputs could not be verified'
-
-    report = f'Linux CLI candidate: {status}. Fresh build kept and tests run independently.'
-    if build_fingerprint:
-        report += f' Fingerprint `{build_fingerprint}`.'
-    report += f' Probe took {time.monotonic() - started:.2f}s.'
-    with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
-        summary.write(report + '\n')
-    print(report)
+    if arguments.command == 'prepare':
+        prepare(arguments.binary, arguments.bundle)
+    else:
+        observe(os.environ.get('DOCKPIPE_CLI_FINGERPRINT', ''), os.environ.get('DOCKPIPE_CLI_CHECKSUM', ''))
 
 
 if __name__ == '__main__':

@@ -10,9 +10,10 @@ build and test run. [Dockpipe story #332](https://github.com/Dockpipe-Industries
 
 Open the GitHub Actions run summary for the Linux and Windows dependency decisions,
 changed paths, and corresponding fresh step outcomes. A failure in a check that the
-plan would skip is called out in the report. On `dev`, the Linux job also reports the
-candidate verification result and how long the probe took. The candidate is compared
-with the fresh binary and stays out of the test execution path.
+plan would skip is called out in the report. On `dev`, the Linux test job fingerprints
+the fresh build and passes its SHA-256 to the separate **Report Linux CLI candidate**
+job. That job reports candidate verification and probe time. Only the verification
+job reads Actions metadata, and the candidate stays out of the test execution path.
 
 ## Hosted baseline
 

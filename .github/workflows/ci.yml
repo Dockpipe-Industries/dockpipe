@@ -48,7 +48,9 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      actions: read # Look up completed same-repository dev pushes for the shadow probe.
+    outputs:
+      cli-fingerprint: ${{ steps.cli_shadow.outputs.fingerprint }}
+      cli-checksum: ${{ steps.cli_shadow.outputs.checksum }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -96,17 +98,15 @@ jobs:
         id: build_cli
         run: python3 workflows/shared/launch.py workflows/build/cli/config.yml -- --output src/bin/dockpipe.bin --alias src/bin/dockpipe
 
-      - name: Observe the Linux CLI build candidate
+      - name: Fingerprint the fresh Linux CLI build
         id: cli_shadow
         if: >-
           ${{ env.ACT != 'true' && ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
           (github.event_name == 'push' && github.ref == 'refs/heads/dev')) }}
         continue-on-error: true
         timeout-minutes: 2
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: >-
-          python3 -B workflows/ci/efficiency/assets/scripts/cli_candidate.py
+          python3 -B workflows/ci/efficiency/assets/scripts/cli_candidate.py prepare
           --binary src/bin/dockpipe.bin --bundle "$RUNNER_TEMP/dockpipe-ci-cli-candidate"
 
       - name: govulncheck + gosec
@@ -281,6 +281,27 @@ jobs:
             "windows-runtime":"${{ steps.runtime.outcome }}",
             "windows-worktree":"${{ steps.worktree.outcome }}"}
         run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py
+
+  cli-shadow:
+    name: Report Linux CLI candidate
+    needs: test
+    if: ${{ needs.test.outputs.cli-fingerprint != '' && needs.test.outputs.cli-checksum != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    continue-on-error: true
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Verify a prior Linux CLI candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKPIPE_CLI_FINGERPRINT: ${{ needs.test.outputs.cli-fingerprint }}
+          DOCKPIPE_CLI_CHECKSUM: ${{ needs.test.outputs.cli-checksum }}
+        run: python3 -B workflows/ci/efficiency/assets/scripts/cli_candidate.py observe
 
   staging-release:
     needs: [test, test-windows]
