@@ -377,7 +377,7 @@ func TestMobileTerminalReadsLateOutputAfterLegacyClosedReport(t *testing.T) {
 			if request.URL.Path != "/v1/terminal-release" {
 				t.Fatalf("explicit close did not release the terminal: %s", request.URL.Path)
 			}
-			return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed"}), nil
+			return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed", End: 2}), nil
 		default:
 			t.Fatalf("unexpected extra request: %s", request.URL.Path)
 			return nil, nil
@@ -400,8 +400,8 @@ func TestMobileTerminalReadsLateOutputAfterLegacyClosedReport(t *testing.T) {
 	if _, err := terminal.Poll(t.Context()); err != nil || calls != 2 || terminal.Draining() || !terminal.IncompleteOutput() {
 		t.Fatalf("legacy output polling did not stop after the bounded drain window: %v", err)
 	}
-	if _, err := terminal.Close(t.Context()); err != nil || !terminal.released || calls != 3 {
-		t.Fatalf("explicit disconnect did not release the drained terminal: %v", err)
+	if _, err := terminal.Close(t.Context()); err != nil || !terminal.released || calls != 3 || !terminal.IncompleteOutput() {
+		t.Fatalf("explicit disconnect did not preserve the expired output warning: %v", err)
 	}
 }
 
@@ -498,6 +498,47 @@ func TestMobileTerminalRejectsStaleCatalogWithoutRetainingSlot(t *testing.T) {
 	terminal, _, err := session.OpenMobileTerminal(ctx, catalog.Target, remote.Hash("old epoch"), "work", 80, 24)
 	if !errors.Is(err, remote.ErrTerminalEpochChanged) || terminal != nil || closeCalls != 0 {
 		t.Fatalf("stale catalog retained an unopened terminal or attempted cleanup: %v (cleanup requests: %d)", err, closeCalls)
+	}
+}
+
+func TestMobileTerminalUnconfirmedOpenPreservesDetachedCleanupWarning(t *testing.T) {
+	ctx := t.Context()
+	session, _, catalog := mobileDesktopFixture(t, ctx, false)
+	transport := session.client.HTTP.Transport
+	var paths []string
+	var original contract.TerminalReference
+	session.client.HTTP.Transport = terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		switch request.URL.Path {
+		case "/v1/terminal-open":
+			paths = append(paths, request.URL.Path)
+			var intent contract.TerminalOpen
+			if err := json.NewDecoder(request.Body).Decode(&intent); err != nil {
+				t.Fatal(err)
+			}
+			original = intent.Reference()
+			return nil, io.ErrUnexpectedEOF
+		case "/v1/terminal-close":
+			paths = append(paths, request.URL.Path)
+			copy, err := request.GetBody()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer copy.Close()
+			var closed contract.TerminalReference
+			if err := json.NewDecoder(copy).Decode(&closed); err != nil || closed != original {
+				t.Fatalf("cleanup changed the exact old reference: %+v, %v", closed, err)
+			}
+		}
+		return transport.RoundTrip(request)
+	})
+
+	terminal, view, err := session.OpenMobileTerminal(ctx, catalog.Target, remote.Hash("old epoch"), "work", 80, 24)
+	if !errors.Is(err, io.ErrUnexpectedEOF) || terminal != nil ||
+		view.State != "unknown" || view.Reason != "broker-epoch-changed" {
+		t.Fatalf("lost open discarded its authenticated local detachment warning: handle %v, %+v, %v", terminal != nil, view, err)
+	}
+	if len(paths) != 2 || paths[0] != "/v1/terminal-open" || paths[1] != "/v1/terminal-close" {
+		t.Fatalf("unexpected open reconciliation routes: %v", paths)
 	}
 }
 
@@ -737,7 +778,17 @@ func TestMobileTerminalWaitsForSameEpochRetirementAfterGrantRevoked(t *testing.T
 
 func TestMobileTerminalVerifiedCleanupDoesNotCertifyFinalOutput(t *testing.T) {
 	reference := mobileTerminalTestReference()
+	var paths []string
 	transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+		body, err := io.ReadAll(request.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sent contract.TerminalReference
+		if err := remote.Decode(body, &sent); err != nil || sent != reference {
+			t.Fatalf("cleanup did not use the exact original reference: %+v, %v", sent, err)
+		}
+		paths = append(paths, request.URL.Path)
 		return terminalFixtureResponse(t, contract.TerminalView{Reference: reference, State: "closed", End: 1}), nil
 	})
 	terminal := &MobileTerminal{
@@ -752,5 +803,80 @@ func TestMobileTerminalVerifiedCleanupDoesNotCertifyFinalOutput(t *testing.T) {
 	view, err := terminal.Close(t.Context())
 	if err != nil || view.State != "closed" || !terminal.released || !terminal.IncompleteOutput() {
 		t.Fatalf("verified cleanup was lost or also certified the final output: %+v, %v", view, err)
+	}
+	if len(paths) != 2 || paths[0] != "/v1/terminal-close" || paths[1] != "/v1/terminal-release" {
+		t.Fatalf("counter mismatch bypassed the broker release: %v", paths)
+	}
+}
+
+func TestMobileTerminalClosedViewKeepsUnacknowledgedInputUnconfirmed(t *testing.T) {
+	for _, scenario := range []struct {
+		name       string
+		releaseAck uint64
+	}{
+		{name: "still unconfirmed", releaseAck: 1},
+		{name: "acknowledged by release", releaseAck: 2},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			reference := mobileTerminalTestReference()
+			var paths []string
+			transport := terminalTestTransport(func(request *http.Request) (*http.Response, error) {
+				paths = append(paths, request.URL.Path)
+				view := contract.TerminalView{Reference: reference, State: "closed", Reason: "exited", AckSequence: 1}
+				switch request.URL.Path {
+				case "/v1/terminal-pulse":
+				case "/v1/terminal-release":
+					view.AckSequence = scenario.releaseAck
+				default:
+					t.Fatalf("closed terminal tried an unexpected action: %s", request.URL.Path)
+				}
+				return terminalFixtureResponse(t, view), nil
+			})
+			terminal := &MobileTerminal{
+				session:   &Session{client: &remote.Client{Endpoint: "https://broker.example", HTTP: &http.Client{Transport: transport}}},
+				reference: reference, pending: 2, pendingData: []byte("previous input\n"),
+				last: contract.TerminalView{Reference: reference, State: "running", AckSequence: 1},
+			}
+
+			view, err := terminal.Poll(t.Context())
+			if err != nil || view.State != "closed" || view.Reason != "input-uncertain" ||
+				!terminal.AwaitingInput() || len(terminal.pendingData) != 0 {
+				t.Fatalf("closed view lost the unacknowledged input state: %+v, %v", view, err)
+			}
+			if _, err := terminal.RetryInput(t.Context()); err == nil || len(paths) != 1 {
+				t.Fatalf("closed terminal allowed a retry: %v, %v", paths, err)
+			}
+			view, err = terminal.Close(t.Context())
+			uncertain := scenario.releaseAck == 1
+			if err != nil || !terminal.released || len(paths) != 2 || paths[1] != "/v1/terminal-release" ||
+				(view.Reason == "input-uncertain") != uncertain || terminal.AwaitingInput() != uncertain ||
+				view.AckSequence != scenario.releaseAck {
+				t.Fatalf("release changed input confirmation without evidence: %+v, %v, paths %v", view, err, paths)
+			}
+		})
+	}
+}
+
+func TestMobileTerminalCanConfirmInputAfterUnknownView(t *testing.T) {
+	reference := mobileTerminalTestReference()
+	terminal := &MobileTerminal{
+		session: &Session{}, reference: reference, pending: 2, pendingData: []byte("previous input\n"),
+		last: contract.TerminalView{Reference: reference, State: "running", AckSequence: 1},
+	}
+	if err := terminal.recordStatus(contract.TerminalView{Reference: reference, State: "unknown", AckSequence: 1,
+		Reason: "cleanup-unverified"}); err != nil || !terminal.AwaitingInput() || len(terminal.pendingData) != 0 {
+		t.Fatalf("unknown cleanup forgot the sequence or retained retryable bytes: %v", err)
+	}
+	if err := terminal.recordCloseStatus(contract.TerminalView{Reference: reference, State: "closed", AckSequence: 3,
+		Reason: "closed"}); err != nil || !terminal.AwaitingInput() || terminal.last.AckSequence != 1 ||
+		terminal.last.Reason != "input-uncertain" {
+		t.Fatalf("inconsistent close counters settled the wrong input: %+v, %v", terminal.last, err)
+	}
+	if _, err := terminal.RetryInput(t.Context()); err == nil {
+		t.Fatal("inconsistent close counters made an input retryable")
+	}
+	if err := terminal.recordStatus(contract.TerminalView{Reference: reference, State: "closed", AckSequence: 2,
+		Reason: "closed"}); err != nil || terminal.AwaitingInput() || terminal.last.Reason != "closed" {
+		t.Fatalf("exact later acknowledgement did not settle the input: %+v, %v", terminal.last, err)
 	}
 }

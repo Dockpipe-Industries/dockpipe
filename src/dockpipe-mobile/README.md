@@ -95,7 +95,8 @@ remote package management also remain pending.
 
 ## Local verification
 
-From the repository root with Go, a C compiler and Qt Quick installed:
+Run from the repository root with Go, a C compiler, a C++17-capable compiler,
+CMake 3.22 or later, and Qt Quick installed.
 
 ```sh
 mobile_build="$(mktemp -d)"
@@ -350,10 +351,12 @@ the disposable mobile preview.
    request can be resumed from **Pending networks** with the same device identity.
 
 If the app stops during activation, resume the same pending entry. A new
-successful activation replaces any earlier session for that client key. If
-the pending entry is unavailable or activation cannot be resumed, ask the
-network owner to revoke the device. A preview pairing interrupted before
-local storage can also require owner revocation.
+successful activation replaces any earlier session for that client key.
+Discarding the pending entry removes the device's enrollment for resuming
+setup and can leave an issued broker session active. If the pending entry is
+unavailable or activation cannot be resumed, ask the network owner to revoke
+the device. A preview pairing interrupted before local storage can also
+require owner revocation.
 
 Pairing stores the device and scoped client credentials in iOS Keychain. The
 broker continues to enforce the scoped grant and can revoke it independently of

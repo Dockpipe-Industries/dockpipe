@@ -102,7 +102,7 @@ func (session *Session) openMobileTerminal(ctx context.Context, request contract
 		if closeErr != nil {
 			return terminal, closed, errors.New("terminal open is unconfirmed. Disconnect to retry cleanup before opening another terminal")
 		}
-		return nil, contract.TerminalView{}, fmt.Errorf("could not confirm terminal open: %w", err)
+		return nil, closed, fmt.Errorf("could not confirm terminal open: %w", err)
 	}
 
 	return terminal, terminal.last, nil
@@ -142,6 +142,7 @@ func (terminal *MobileTerminal) Poll(ctx context.Context) (contract.TerminalView
 	terminal.cursor = view.Cursor
 	terminal.last.Cursor = view.Cursor
 	terminal.last.Oldest = view.Oldest
+	view.Reason = terminal.last.Reason
 
 	return view, nil
 }
@@ -255,6 +256,7 @@ func (terminal *MobileTerminal) Close(ctx context.Context) (contract.TerminalVie
 	if terminal.released {
 		return terminal.last, nil
 	}
+	terminal.outputUnverified = terminal.outputUnverified || terminal.incompleteOutput()
 	terminal.closing = true
 	clear(terminal.pendingData)
 	terminal.pendingData = nil
@@ -315,7 +317,8 @@ func (terminal *MobileTerminal) recordCloseStatus(view contract.TerminalView) er
 	terminal.outputUnverified = true
 	terminal.last.State, terminal.last.Reason = view.State, view.Reason
 	terminal.last.End = max(terminal.last.End, view.End)
-	terminal.pending = 0
+	terminal.acknowledgeInput(view.AckSequence)
+	terminal.markClosedInputUncertainty(&terminal.last)
 	return nil
 }
 
@@ -353,6 +356,9 @@ func (terminal *MobileTerminal) release(ctx context.Context) error {
 
 	terminal.last.State = "closed"
 	terminal.last.End = max(terminal.last.End, view.End)
+	if terminal.acknowledgeInput(view.AckSequence) && terminal.last.Reason == "input-uncertain" {
+		terminal.last.Reason = view.Reason
+	}
 	terminal.released = true
 	return nil
 }
@@ -385,6 +391,10 @@ func (terminal *MobileTerminal) IncompleteOutput() bool {
 	terminal.mutex.Lock()
 	defer terminal.mutex.Unlock()
 
+	return terminal.incompleteOutput()
+}
+
+func (terminal *MobileTerminal) incompleteOutput() bool {
 	if terminal.cleanupOnly || !terminal.finished() {
 		return false
 	}
@@ -426,11 +436,12 @@ func (terminal *MobileTerminal) recordStatus(view contract.TerminalView) error {
 	if view.State == "unknown" {
 		terminal.outputUnverified = true
 	}
-	if view.AckSequence > acknowledged || view.State == "closed" || view.State == "unknown" {
-		terminal.pending = 0
+	terminal.acknowledgeInput(view.AckSequence)
+	if view.State == "closed" || view.State == "unknown" {
 		clear(terminal.pendingData)
 		terminal.pendingData = nil
 	}
+	terminal.markClosedInputUncertainty(&view)
 
 	view.Data = nil
 	view.Cursor = terminal.cursor
@@ -438,6 +449,26 @@ func (terminal *MobileTerminal) recordStatus(view contract.TerminalView) error {
 	view.Truncated = false
 	terminal.last = view
 	return nil
+}
+
+func (terminal *MobileTerminal) acknowledgeInput(sequence uint64) bool {
+	if sequence <= terminal.last.AckSequence || sequence != terminal.pending {
+		return false
+	}
+
+	terminal.last.AckSequence = sequence
+	terminal.pending = 0
+	clear(terminal.pendingData)
+	terminal.pendingData = nil
+	return true
+}
+
+func (terminal *MobileTerminal) markClosedInputUncertainty(view *contract.TerminalView) {
+	if view.State == "closed" && terminal.pending != 0 {
+		// Keep the sequence to recognize a late acknowledgement, but never
+		// make input retryable once the terminal has stopped accepting it.
+		view.Reason = "input-uncertain"
+	}
 }
 
 func (terminal *MobileTerminal) AwaitingInput() bool {

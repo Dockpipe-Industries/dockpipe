@@ -30,6 +30,8 @@ if [[ -z "$sdk" || ! -d "$sdk/platforms/android-36" || ! -d "$ndk/toolchains/llv
     echo "Set ANDROID_SDK_ROOT and install Android SDK 36, the supported NDK, and the matching Qt Android kit." >&2
     exit 1
 fi
+sdk=$(cd -- "$sdk" >/dev/null && pwd)
+ndk=$(cd -- "$ndk" >/dev/null && pwd)
 
 qt_bin_directory=$(cd -- "$(dirname -- "$qt_cmake")" && pwd)
 case "$(uname -s)" in
@@ -62,7 +64,7 @@ mkdir -p "$transport_directory"
 transport="$transport_directory/libdockpipe_mobile_transport.so"
 (
     cd "$source_directory"
-    GOWORK=off GOOS=android GOARCH="$go_arch" CGO_ENABLED=1 CC="${compilers[0]}" \
+    GOWORK=off GOOS=android GOARCH="$go_arch" CGO_ENABLED=1 CC="\"${compilers[0]}\"" \
         go build -trimpath -ldflags "-X main.previewPairingMode=enabled" -buildmode=c-shared -o "$transport" ./src/dockpipe-mobile/bridge
 )
 cp "$transport_directory/libdockpipe_mobile_transport.h" "$transport_directory/dockpipe_mobile_transport.h"

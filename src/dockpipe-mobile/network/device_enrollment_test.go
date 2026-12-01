@@ -3,10 +3,13 @@ package network
 import (
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -47,13 +50,46 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 	}
 	loadState()
 
+	type rollbackAttempt struct {
+		bearerHash  string
+		sessionHash string
+	}
+
 	var failActivation atomic.Bool
-	var failedRevocations atomic.Int32
+	var capture sync.Mutex
+	var issuedToken string
+	var rollbacks []rollbackAttempt
 	server := httptest.NewUnstartedServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		if failActivation.Load() {
 			switch request.URL.Path {
+			case remote.ScopedSignInPath:
+				response := httptest.NewRecorder()
+				active.Load().ServeHTTP(response, request)
+				var issued remote.ScopedSession
+				if response.Code == http.StatusOK && remote.Decode(response.Body.Bytes(), &issued) == nil {
+					capture.Lock()
+					issuedToken = issued.Token
+					capture.Unlock()
+				}
+				for key, values := range response.Header() {
+					writer.Header()[key] = values
+				}
+				writer.WriteHeader(response.Code)
+				_, _ = writer.Write(response.Body.Bytes())
+				return
 			case remote.ScopedSignOutPath:
-				failedRevocations.Add(1)
+				var rollback remote.ScopedSignOutRequest
+				if err := json.NewDecoder(request.Body).Decode(&rollback); err != nil {
+					http.Error(writer, "fixture received an invalid rollback request", http.StatusBadRequest)
+					return
+				}
+				bearer, _ := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer ")
+				capture.Lock()
+				rollbacks = append(rollbacks, rollbackAttempt{
+					bearerHash:  remote.Hash(bearer),
+					sessionHash: rollback.SessionHash,
+				})
+				capture.Unlock()
 				http.Error(writer, "fixture rejected revocation", http.StatusServiceUnavailable)
 				return
 			case "/v1/nodes":
@@ -132,15 +168,30 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 	defer clear(capsule)
 
 	var pendingRevocation *UnconfirmedRevocationError
-	if session != nil || len(visible) != 0 || len(saved) != 0 || !errors.As(err, &pendingRevocation) || failedRevocations.Load() != 2 {
+	capture.Lock()
+	failedToken := issuedToken
+	failedRollbacks := append([]rollbackAttempt(nil), rollbacks...)
+	capture.Unlock()
+	if session != nil || len(visible) != 0 || len(saved) != 0 || !errors.As(err, &pendingRevocation) {
 		t.Fatalf("activation did not preserve an unconfirmed rollback: %v", err)
 	}
+	if !secret(failedToken) {
+		t.Fatal("fixture did not capture the session issued during failed activation")
+	}
+	expectedSessionHash := remote.Hash(failedToken)
+	if len(failedRollbacks) != 2 ||
+		failedRollbacks[0].bearerHash != expectedSessionHash || failedRollbacks[0].sessionHash != "" ||
+		failedRollbacks[1].sessionHash != expectedSessionHash {
+		t.Fatal("both rollback attempts must target the session issued during failed activation")
+	}
+
 	var recovery pairingRevocation
 	if err := remote.Decode(capsule, &recovery); err != nil {
 		t.Fatal(err)
 	}
 	defer clear(recovery.Enrollment)
 	if recovery.Origin != pendingRevocation.Origin || recovery.SessionHash != pendingRevocation.SessionHash ||
+		recovery.SessionHash != expectedSessionHash ||
 		recovery.EnrollmentFingerprint != pendingRevocation.EnrollmentFingerprint ||
 		fingerprintEnrollment(recovery.Enrollment) != pendingRevocation.EnrollmentFingerprint {
 		t.Fatal("activation recovery did not bind the exact issued session and enrollment")
@@ -150,8 +201,19 @@ func TestDeviceEnrollmentRequiresPairingAndScopedGrant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if failedRollbacks[1].bearerHash != remote.Hash(retryClient.Token) {
+		t.Fatal("rollback fallback did not use the enrollment credential")
+	}
+	sessionProbe := *retryClient
+	sessionProbe.Token = failedToken
+	if err := sessionProbe.Call(ctx, remote.ScopedStatusPath, struct{}{}, nil); err != nil {
+		t.Fatalf("the issued session was unavailable before recovery: %v", err)
+	}
 	if err := revokeEnrollmentSession(ctx, retryClient, recovery.SessionHash); err != nil {
 		t.Fatalf("the preserved enrollment could not revoke the exact session: %v", err)
+	}
+	if err := sessionProbe.Call(ctx, remote.ScopedStatusPath, struct{}{}, nil); err == nil {
+		t.Fatal("the issued session remained active after recovery")
 	}
 
 	session, visible, saved, capsule, err = enrollment.activate(ctx, newScopedClient)

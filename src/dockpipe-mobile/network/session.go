@@ -357,6 +357,8 @@ func signInWithPolicy(ctx context.Context, origin string, data []byte,
 	}
 	environments, err := session.Environments(ctx)
 	if err != nil {
+		defer client.HTTP.CloseIdleConnections()
+
 		revoke, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		revokeErr := session.SignOut(revoke)
 		cancel()

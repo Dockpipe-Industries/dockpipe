@@ -20,6 +20,7 @@ ColumnLayout {
     property bool live: false
     property bool opening: false
     property bool pendingInput: false
+    property bool inputUnconfirmed: false
     property bool closePending: false
     property bool draining: false
     property bool moreOutput: false
@@ -89,6 +90,7 @@ ColumnLayout {
         moreOutput = false
         cleanupOnly = false
         incompleteOutput = false
+        inputUnconfirmed = false
         output = ""
         queuedLine = ""
         submittedInput = ""
@@ -270,6 +272,7 @@ ColumnLayout {
                 } else {
                     closeRetry.stop()
                     pane.incompleteOutput = result.state === "closed" && Boolean(result.incompleteOutput)
+                    pane.inputUnconfirmed = result.reason === "input-uncertain"
                     if (epochReleaseNotice)
                         pane.message = epochReleaseNotice
                     else if (result.reason === "cleanup-unverified")
@@ -290,6 +293,7 @@ ColumnLayout {
                 pane.pollAfterResize = true
             }
             pane.pendingInput = pane.live && Boolean(result.waiting)
+
             const notSent = []
             if (result.inputNotSent && pane.submittedInput.length > 0)
                 notSent.push(pane.submittedInput)
@@ -299,8 +303,10 @@ ColumnLayout {
             pane.cleanupOnly = pane.live && Boolean(result.cleanupOnly)
             if (result.incompleteOutput)
                 pane.incompleteOutput = true
-            if (result.state)
+            if (result.state) {
                 pane.state = result.state
+                pane.inputUnconfirmed = result.reason === "input-uncertain"
+            }
             if (result.truncated)
                 pane.output += "\n" + qsTr("Some earlier terminal output is unavailable.") + "\n"
             if (result.terminalText)
@@ -313,7 +319,7 @@ ColumnLayout {
                 pane.message = qsTr("The broker ended terminal access.")
             else if (result.reason === "cleanup-unverified")
                 pane.message = qsTr("The worker could not confirm the remote shell stopped.")
-            else if (!pane.pendingInput)
+            else if (!pane.pendingInput || pane.inputUnconfirmed)
                 pane.message = ""
 
             if (pane.queuedLine.length > 0
@@ -488,7 +494,8 @@ ColumnLayout {
         MenuItem {
             implicitHeight: pane.theme.touchTarget
             text: qsTr("Retry unconfirmed input")
-            enabled: pane.live && pane.pendingInput && !pane.closePending && !pane.cleanupOnly && !transport.busy
+            enabled: pane.live && pane.state === "running" && pane.pendingInput
+                && !pane.closePending && !pane.cleanupOnly && !transport.busy
             onTriggered: transport.requestTerminal({ action: "retry-input" })
         }
 
@@ -575,11 +582,14 @@ ColumnLayout {
                 else if (pane.state === "closed")
                     status = qsTr("The terminal exited.")
             }
-            if (!pane.incompleteOutput)
-                return status
-
-            const notice = qsTr("Some final terminal output may be missing.")
-            return status.length > 0 ? status + "\n" + notice : notice
+            const notices = []
+            if (status)
+                notices.push(status)
+            if (pane.inputUnconfirmed)
+                notices.push(qsTr("The last terminal input was not acknowledged. It may not have run."))
+            if (pane.incompleteOutput)
+                notices.push(qsTr("Some final terminal output may be missing."))
+            return notices.join("\n")
         }
         textFormat: Text.PlainText
         color: pane.theme.mutedColor

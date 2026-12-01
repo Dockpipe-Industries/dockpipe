@@ -463,18 +463,18 @@ void NetworkClient::connectPairingLink(const QString &link)
     }
 
     const bool remember = savedNetworksSupported();
-    QString origin = QUrlQuery(QUrl(link)).queryItemValue(QStringLiteral("origin"), QUrl::FullyDecoded);
-    const auto previewOrigin = QUrl(origin, QUrl::StrictMode);
-    if (previewOrigin.isValid() && previewOrigin.path() == QStringLiteral("/") &&
-        !previewOrigin.hasQuery() && !previewOrigin.hasFragment())
-        origin.chop(1);
+    const auto origin = canonicalDeviceOrigin(
+        QUrlQuery(QUrl(link)).queryItemValue(QStringLiteral("origin"), QUrl::FullyDecoded));
+    const auto matches = [this, &origin](const QString &stored) {
+        return canonicalDeviceOrigin(stored) == origin;
+    };
 
-    if (remember && m_savedNetworks.contains(origin)) {
+    if (remember && std::any_of(m_savedNetworks.cbegin(), m_savedNetworks.cend(), matches)) {
         m_message = tr("This network is already saved. Unlock it from the list.");
         emit changed();
         return;
     }
-    if (remember && m_pendingNetworks.contains(origin)) {
+    if (remember && std::any_of(m_pendingNetworks.cbegin(), m_pendingNetworks.cend(), matches)) {
         m_message = tr("This network has pending setup. Review or remove it before pairing again.");
         emit changed();
         return;

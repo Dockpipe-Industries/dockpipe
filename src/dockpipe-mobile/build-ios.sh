@@ -49,7 +49,7 @@ cgo_flags="-target $clang_target -isysroot \"$sdk_path\""
 (
     cd "$source_directory"
     GOWORK=off GOOS=ios GOARCH=arm64 CGO_ENABLED=1 \
-        CC="$compiler" CGO_CFLAGS="$cgo_flags" CGO_LDFLAGS="$cgo_flags" \
+        CC="\"$compiler\"" CGO_CFLAGS="$cgo_flags" CGO_LDFLAGS="$cgo_flags" \
         go build -trimpath -ldflags "-X main.previewPairingMode=enabled" -buildmode=c-archive -o "$archive" ./src/dockpipe-mobile/bridge
 )
 

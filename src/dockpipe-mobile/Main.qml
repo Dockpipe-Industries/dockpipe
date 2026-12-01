@@ -57,7 +57,7 @@ ApplicationWindow {
     }
     property var machineContext: null
     readonly property bool canSignOut: !client.busy && !client.faceIdApprovalTestBusy
-        && !workspacePage.savingFile && !workspacePage.savingGit && !appsView.launching
+        && !workspacePage.savingFile && !workspacePage.savingGit && !workflowPage.submitting && !appsView.launching
     readonly property bool machineSwitchAvailable: !workspacePage.terminalLocked && !containerPage.locked
         && !desktopPane.sessionActive && !workspacePage.savingFile && !workspacePage.savingGit
         && !workflowPage.submitting && !appsView.launching
@@ -475,7 +475,7 @@ ApplicationWindow {
             BodyText {
                 Layout.fillWidth: true
                 text: confirmRemoveNetwork.pending
-                    ? qsTr("This removes the pending enrollment from this iPhone. A network owner can remove the request from the broker.")
+                    ? qsTr("If activation was interrupted, use this pending network to resume setup and replace any session from that attempt. Discarding removes the enrollment from this iPhone. Broker access may remain until a network owner revokes it.")
                     : qsTr("This removes the saved enrollment from this iPhone. You’ll need to pair again to reconnect.")
             }
 
