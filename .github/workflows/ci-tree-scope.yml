@@ -50,13 +50,23 @@ jobs:
           import urllib.request
 
           QUALIFICATIONS = {
-              'ci': ('ci.yml', 'push', {'test', 'test-windows'}),
-              'native': ('native-macos-symbols.yml', 'workflow_dispatch', {
-                  'Native desktop host qualification', 'owned-symbols (macos-15)',
-                  'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop',
+              'ci': ('ci.yml', 'push', {
+                  'test': {
+                      'Runtime Go tests', 'Build amd64 .deb (for test_deb_install.sh)',
+                      'Shell unit tests', 'Integration tests (Docker)',
+                  },
+                  'test-windows': {
+                      'Pinned package-store composition on Windows', 'Runtime Go tests',
+                      'clone-worktree include script (bash + git)',
+                  },
               }),
-              'flatpak': ('flatpak.yml', 'workflow_dispatch', {'desktop'}),
-              'catalog': ('flatpak-catalog.yml', 'workflow_dispatch', {'catalog'}),
+              'native': ('native-macos-symbols.yml', 'workflow_dispatch', {
+                  'Native desktop host qualification': set(), 'owned-symbols (macos-15)': set(),
+                  'owned-symbols (macos-15-intel)': set(), 'windows-terminal': set(),
+                  'flatpak-host / desktop': set(),
+              }),
+              'flatpak': ('flatpak.yml', 'workflow_dispatch', {'desktop': set()}),
+              'catalog': ('flatpak-catalog.yml', 'workflow_dispatch', {'catalog': set()}),
           }
 
           def git(*args):
@@ -94,8 +104,12 @@ jobs:
                           or run['conclusion'] != 'success'):
                       continue
                   jobs = actions(f'runs/{run_id}/attempts/{attempt}/jobs', per_page=100)['jobs']
-                  passed = {job['name'] for job in jobs if job['conclusion'] == 'success'}
-                  if required_jobs <= passed:
+                  passed = {
+                      job['name']: {step['name'] for step in job.get('steps', [])
+                                    if step['conclusion'] == 'success'}
+                      for job in jobs if job['conclusion'] == 'success'
+                  }
+                  if all(job in passed and steps <= passed[job] for job, steps in required_jobs.items()):
                       return run_id, attempt
               return None
 

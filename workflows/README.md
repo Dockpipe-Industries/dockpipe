@@ -34,8 +34,9 @@ Shared helpers contain generic archive, bootstrap and launch behavior. Artifact-
 The CI tree comparison checks the exact pull-request merge candidate against its
 event base, or the protected push's before and after commits. The run summary
 records the commits and tree IDs. Matching trees can reuse a completed
-qualification run for the exact base commit when every gated job passed.
-Runtime CI accepts a base-branch push run. Native and standalone Flatpak
+qualification run for the exact base commit when every gated check passed.
+Runtime CI accepts a base-branch push run whose gated steps all ran and passed.
+Native and standalone Flatpak
 qualification accept their own full manual run on the base branch. The summary
 records the reused run and attempt, and the existing required check names still
 report. Security scans and manual runs keep their normal execution paths.

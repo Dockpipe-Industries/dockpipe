@@ -13,6 +13,12 @@ import yaml
 
 WORKFLOWS = Path(__file__).resolve().parents[4] / '.github/workflows'
 REPOSITORY = 'example/dockpipe'
+CI_JOBS = {
+    'test': ('Runtime Go tests', 'Build amd64 .deb (for test_deb_install.sh)',
+             'Shell unit tests', 'Integration tests (Docker)'),
+    'test-windows': ('Pinned package-store composition on Windows', 'Runtime Go tests',
+                     'clone-worktree include script (bash + git)'),
+}
 
 RECEIPT_FIXTURE = """
 import io
@@ -93,7 +99,9 @@ class TreeScopeTests(unittest.TestCase):
                        env=environment, check=True, timeout=15)
         return self.output.read_text(), self.summary.read_text()
 
-    def receipts(self, workflow='ci.yml', event='push', required_jobs=('test', 'test-windows')):
+    def receipts(self, workflow='ci.yml', event='push', jobs=None):
+        if jobs is None:
+            jobs = CI_JOBS
         prefix = f'/repos/{REPOSITORY}/actions'
         runs = {
             'query': {
@@ -106,12 +114,16 @@ class TreeScopeTests(unittest.TestCase):
                 'status': 'completed', 'conclusion': 'success',
             }]},
         }
-        jobs = {
+        job_response = {
             'query': {'per_page': ['100']},
-            'body': {'jobs': [{'name': name, 'conclusion': 'success'} for name in required_jobs]},
+            'body': {'jobs': [
+                {'name': name, 'conclusion': 'success',
+                 'steps': [{'name': step, 'conclusion': 'success'} for step in steps]}
+                for name, steps in jobs.items()
+            ]},
         }
         return {f'{prefix}/workflows/{workflow}/runs': runs,
-                f'{prefix}/runs/123/attempts/2/jobs': jobs}
+                f'{prefix}/runs/123/attempts/2/jobs': job_response}
 
     def pull(self, base=None, head=None):
         return {'number': 17, 'pull_request': {
@@ -161,13 +173,26 @@ class TreeScopeTests(unittest.TestCase):
                          'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop')
         for jobs in (required_jobs, required_jobs[:1]):
             with self.subTest(jobs=jobs):
-                receipts = self.receipts('native-macos-symbols.yml', 'workflow_dispatch', jobs)
+                receipts = self.receipts('native-macos-symbols.yml', 'workflow_dispatch',
+                                         dict.fromkeys(jobs, ()))
                 output, summary = self.compare('pull_request', self.pull(), receipts=receipts,
                                                CI_QUALIFICATION='native')
                 if jobs == required_jobs:
                     self.assertEqual('unchanged=true\n', output)
                     self.assertIn('Base run `123` attempt `2`', summary)
                 else:
+                    self.assertEqual('unchanged=false\n', output)
+                    self.assertIn('Prior base qualification could not be verified', summary)
+
+    def test_reduced_ci_success_cannot_qualify_another_run(self):
+        for index, required_steps in enumerate(CI_JOBS.values()):
+            for step_index, name in enumerate(required_steps):
+                with self.subTest(step=name, job=index):
+                    receipts = self.receipts()
+                    jobs_path = f'/repos/{REPOSITORY}/actions/runs/123/attempts/2/jobs'
+                    jobs = receipts[jobs_path]['body']['jobs']
+                    jobs[index]['steps'][step_index]['conclusion'] = 'skipped'
+                    output, summary = self.compare('push', self.push(), receipts=receipts)
                     self.assertEqual('unchanged=false\n', output)
                     self.assertIn('Prior base qualification could not be verified', summary)
 
@@ -224,6 +249,8 @@ class TreeScopeTests(unittest.TestCase):
             job = ci['jobs'][name]
             self.assertIn(f"|| '{name}'", job['name'])
             self.assertNotIn('unchanged', job['if'])
+            gated_steps = {step['name'] for step in job['steps'] if 'unchanged' in step.get('if', '')}
+            self.assertEqual(set(CI_JOBS[name]), gated_steps)
         for name in ('govulncheck + gosec', 'Dockpipe workflow — test', 'Upload CI scan receipts'):
             step = next(step for step in ci['jobs']['test']['steps'] if step.get('name') == name)
             self.assertNotIn('unchanged', step.get('if', ''))
