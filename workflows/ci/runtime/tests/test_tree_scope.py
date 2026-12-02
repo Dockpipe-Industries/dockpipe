@@ -1,5 +1,6 @@
 """Exercise the hosted comparison against real Git commits and workflow guards."""
 
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
@@ -106,13 +107,17 @@ class TreeScopeTests(unittest.TestCase):
         runs = {
             'query': {
                 'head_sha': [self.base], 'branch': ['dev'], 'event': [event],
-                'status': ['success'], 'per_page': ['3'],
+                'per_page': ['100'],
             },
-            'body': {'workflow_runs': [{
-                'id': 123, 'run_attempt': 2, 'head_sha': self.base, 'head_branch': 'dev',
-                'head_repository': {'full_name': REPOSITORY}, 'event': event,
-                'status': 'completed', 'conclusion': 'success',
-            }]},
+            'body': {
+                'total_count': 1,
+                'workflow_runs': [{
+                    'id': 123, 'run_attempt': 2, 'run_number': 100, 'head_sha': self.base,
+                    'head_branch': 'dev', 'head_repository': {'full_name': REPOSITORY},
+                    'event': event, 'status': 'completed', 'conclusion': 'success',
+                    'created_at': datetime.now(timezone.utc).isoformat(),
+                }],
+            },
         }
         job_response = {
             'query': {'per_page': ['100']},
@@ -183,6 +188,29 @@ class TreeScopeTests(unittest.TestCase):
                 else:
                     self.assertEqual('unchanged=false\n', output)
                     self.assertIn('Prior base qualification could not be verified', summary)
+
+    def test_stale_or_superseded_success_keeps_full_ci(self):
+        runs_path = f'/repos/{REPOSITORY}/actions/workflows/ci.yml/runs'
+        for case in ('stale', 'newer_failure', 'newer_in_progress', 'incomplete_listing'):
+            with self.subTest(case=case):
+                receipts = self.receipts()
+                listing = receipts[runs_path]['body']
+                run = listing['workflow_runs'][0]
+                if case == 'stale':
+                    run['created_at'] = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+                elif case == 'incomplete_listing':
+                    listing['total_count'] = 2
+                else:
+                    newer = dict(run, id=124, run_number=101)
+                    if case == 'newer_failure':
+                        newer['conclusion'] = 'failure'
+                    else:
+                        newer.update(status='in_progress', conclusion=None)
+                    listing['workflow_runs'].append(newer)
+                    listing['total_count'] = 2
+                output, summary = self.compare('push', self.push(), receipts=receipts)
+                self.assertEqual('unchanged=false\n', output)
+                self.assertIn('Prior base qualification could not be verified', summary)
 
     def test_reduced_ci_success_cannot_qualify_another_run(self):
         for index, required_steps in enumerate(CI_JOBS.values()):

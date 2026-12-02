@@ -42,6 +42,7 @@ jobs:
         shell: bash
         run: |
           python3 -I -B - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
           import json
           import os
           import re
@@ -91,26 +92,36 @@ jobs:
 
           def prior_qualification(base, branch):
               workflow, event, required_jobs = QUALIFICATIONS[os.environ['CI_QUALIFICATION']]
-              runs = actions(f'workflows/{workflow}/runs', head_sha=base, branch=branch,
-                             event=event, status='success', per_page=3)['workflow_runs']
+              listing = actions(f'workflows/{workflow}/runs', head_sha=base, branch=branch,
+                                event=event, per_page=100)
+              runs = listing['workflow_runs']
+              if not runs or len(runs) != listing['total_count']:
+                  return None
+
+              run = max(runs, key=lambda entry: entry['run_number'])
+              run_id = run['id']
+              attempt = run['run_attempt']
               repository = os.environ['GITHUB_REPOSITORY']
-              for run in runs:
-                  run_id = run['id']
-                  attempt = run['run_attempt']
-                  if (type(run_id) is not int or type(attempt) is not int
-                          or run['head_sha'] != base or run['head_branch'] != branch
-                          or run['head_repository']['full_name'] != repository
-                          or run['event'] != event or run['status'] != 'completed'
-                          or run['conclusion'] != 'success'):
-                      continue
-                  jobs = actions(f'runs/{run_id}/attempts/{attempt}/jobs', per_page=100)['jobs']
-                  passed = {
-                      job['name']: {step['name'] for step in job.get('steps', [])
-                                    if step['conclusion'] == 'success'}
-                      for job in jobs if job['conclusion'] == 'success'
-                  }
-                  if all(job in passed and steps <= passed[job] for job, steps in required_jobs.items()):
-                      return run_id, attempt
+              if (type(run_id) is not int or type(attempt) is not int
+                      or run['head_sha'] != base or run['head_branch'] != branch
+                      or run['head_repository']['full_name'] != repository
+                      or run['event'] != event or run['status'] != 'completed'
+                      or run['conclusion'] != 'success'):
+                  return None
+
+              created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+              age = datetime.now(timezone.utc) - created
+              if not timedelta(0) <= age <= timedelta(days=1):
+                  return None
+
+              jobs = actions(f'runs/{run_id}/attempts/{attempt}/jobs', per_page=100)['jobs']
+              passed = {
+                  job['name']: {step['name'] for step in job.get('steps', [])
+                                if step['conclusion'] == 'success'}
+                  for job in jobs if job['conclusion'] == 'success'
+              }
+              if all(job in passed and steps <= passed[job] for job, steps in required_jobs.items()):
+                  return run_id, attempt
               return None
 
           def compare():
