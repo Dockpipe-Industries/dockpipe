@@ -1,0 +1,249 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"dockpipe/src/lib/application/internal/workflowapi"
+	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/infrastructure"
+	api "dockpipe/src/lib/sdk/workflowapi"
+
+	"gopkg.in/yaml.v3"
+)
+
+func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) error {
+	const callerKey = "DOCKPIPE_MCP_TOKEN"
+	const operatorKey = "DOCKPIPE_MCP_OPERATOR_TOKEN"
+
+	flags := flag.NewFlagSet("dockpipe mcp serve", flag.ContinueOnError)
+	flags.SetOutput(output)
+	port := flags.Uint("port", 0, "loopback port (0 selects an available port)")
+	workspace := flags.String("workdir", "", "absolute execution workspace")
+	fixture := flags.String("workflow-file", "", "absolute path to the operator-selected workflow")
+	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		return err
+	}
+
+	if runtime.GOOS != "linux" {
+		return errors.New("the local workflow MCP preview requires Linux")
+	}
+	if flags.NArg() != 0 || *port > 65535 || !filepath.IsAbs(*workspace) || !filepath.IsAbs(*fixture) {
+		return errors.New("mcp serve requires absolute --workdir and --workflow-file paths and a valid port")
+	}
+
+	callerToken, operatorToken := os.Getenv(callerKey), os.Getenv(operatorKey)
+	if !validWorkflowToken(callerToken) || !validWorkflowToken(operatorToken) || callerToken == operatorToken {
+		return fmt.Errorf("supply distinct 32-to-128 character bearer credentials in %s and %s", callerKey, operatorKey)
+	}
+
+	root, err := filepath.EvalSymlinks(*workspace)
+	if err != nil {
+		return err
+	}
+	info, err := os.Stat(root)
+	if err != nil || !info.IsDir() {
+		return errors.New("workflow workspace is not a directory")
+	}
+
+	source, err := readMCPWorkflowFile(*fixture)
+	if err != nil {
+		return err
+	}
+	if _, err := validateMCPWorkflow(source); err != nil {
+		return fmt.Errorf("configured workflow: %w", err)
+	}
+
+	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", *port))
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+
+	address := listener.Addr().String()
+	baseURL := "http://" + address
+	transport := &http.Transport{DisableCompression: true}
+	defer transport.CloseIdleConnections()
+	sdk := api.NewClient(baseURL, callerToken, &http.Client{
+		Transport: transport, Timeout: 5 * time.Second,
+	})
+
+	runContext, stopRuns := context.WithCancel(ctx)
+	defer stopRuns()
+	workflowService := workflowapi.NewService(runContext, source, func(input string) error {
+		_, err := validateMCPWorkflow(input)
+		return err
+	}, func(ctx context.Context, source, id string) api.Run {
+		return executeMCPWorkflow(ctx, root, source, id)
+	}, infrastructure.NewWorkflowRunID)
+	server := &http.Server{
+		Handler:           workflowapi.Handler(workflowService, sdk, address, callerToken, operatorToken),
+		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second,
+		WriteTimeout: 10 * time.Second, IdleTimeout: 20 * time.Second,
+		MaxHeaderBytes: 8 << 10,
+	}
+
+	fmt.Fprintln(output, baseURL)
+	serverDone := make(chan error, 1)
+	go func() { serverDone <- server.Serve(listener) }()
+
+	select {
+	case err := <-serverDone:
+		stopRuns()
+		workflowService.Wait()
+		return err
+	case <-ctx.Done():
+		stopRuns()
+	}
+
+	shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	shutdownErr := server.Shutdown(shutdown)
+	if shutdownErr != nil {
+		_ = server.Close()
+	}
+	serveErr := <-serverDone
+	workflowService.Wait()
+
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		serveErr = nil
+	}
+	return errors.Join(shutdownErr, serveErr)
+}
+
+func validWorkflowToken(token string) bool {
+	return len(token) >= 32 && len(token) <= 128 && strings.IndexFunc(token, func(char rune) bool {
+		return char <= ' ' || char > '~'
+	}) == -1
+}
+
+func readMCPWorkflowFile(path string) (string, error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() {
+		return "", errors.New("workflow fixture must be a regular file")
+	}
+
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return "", errors.New("workflow fixture changed while opening")
+	}
+
+	data, err := io.ReadAll(io.LimitReader(file, workflowapi.MaxWorkflowBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) > workflowapi.MaxWorkflowBytes {
+		return "", errors.New("workflow fixture exceeds the input limit")
+	}
+	return string(data), nil
+}
+
+func validateMCPWorkflow(source string) (*domain.Workflow, error) {
+	var preview struct {
+		Name        string
+		Description string
+		Steps       []struct {
+			Kind string
+			Cmd  string
+		}
+	}
+
+	decoder := yaml.NewDecoder(strings.NewReader(source))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&preview); err != nil {
+		return nil, fmt.Errorf("expected a single inline host command workflow: %w", err)
+	}
+	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
+		return nil, errors.New("exactly one YAML document is required")
+	}
+	if len(preview.Steps) != 1 || preview.Steps[0].Kind != "host" || strings.TrimSpace(preview.Steps[0].Cmd) == "" {
+		return nil, errors.New("the preview requires exactly one host step with cmd")
+	}
+
+	return infrastructure.ValidateInlineWorkflow([]byte(source))
+}
+
+func executeMCPWorkflow(ctx context.Context, workspace, source, id string) api.Run {
+	workflow, err := validateMCPWorkflow(source)
+	if err != nil {
+		return api.Run{Status: "failed", FailureReason: "workflow validation failed"}
+	}
+
+	var output workflowOutput
+	services := snapshotStepExecutionServices()
+	services.runHostCommandContext = func(ctx context.Context, cmd string, env []string, shell string) error {
+		return infrastructure.RunHostCommandWithOutput(ctx, cmd, env, shell, &output)
+	}
+	environment := map[string]string{
+		"PATH": "/usr/local/bin:/usr/bin:/bin", "DOCKPIPE_WORKDIR": workspace,
+		"DOCKPIPE_SOURCE_ROOT": workspace, "DOCKPIPE_WORKFLOW_RUN_ID": id,
+		"DOCKPIPE_WORKFLOW_NAME": workflow.Name,
+	}
+
+	err = runSteps(runStepsOpts{
+		wf: workflow, wfRoot: workspace, projectRoot: workspace, repoRoot: workspace,
+		opts: &CliOpts{Workdir: workspace}, envMap: environment,
+		services: services.withHostExecutionContext(ctx),
+	})
+	result := api.Run{Status: "succeeded", Output: string(output.data), Truncated: output.truncated}
+	if err == nil {
+		code := 0
+		result.ExitCode = &code
+		return result
+	}
+
+	result.Status = "failed"
+	result.FailureReason = "host workflow failed"
+	var exitError *exec.ExitError
+	switch {
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		result.FailureReason = "run deadline exceeded"
+	case errors.Is(ctx.Err(), context.Canceled):
+		result.Status = "cancelled"
+		result.FailureReason = "workflow service stopped"
+	case errors.As(err, &exitError):
+		code := exitError.ExitCode()
+		result.ExitCode = &code
+	}
+	return result
+}
+
+type workflowOutput struct {
+	mu        sync.Mutex
+	data      []byte
+	truncated bool
+}
+
+func (output *workflowOutput) Write(data []byte) (int, error) {
+	const maximum = 8 << 10
+	output.mu.Lock()
+	defer output.mu.Unlock()
+
+	written := min(len(data), maximum-len(output.data))
+	output.data = append(output.data, data[:written]...)
+	output.truncated = output.truncated || written < len(data)
+	return len(data), nil
+}

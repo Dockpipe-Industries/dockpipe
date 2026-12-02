@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"io"
 	"os/exec"
 )
 
@@ -32,6 +33,22 @@ func RunHostCommandWithContext(ctx context.Context, command string, env []string
 		}
 		return runHostCommandUsing(command, env, shell, func(path string, env []string, shell string) error {
 			return runHostScriptWithContext(ctx, path, env, shell)
+		})
+	})
+}
+
+// RunHostCommandWithOutput runs an admitted host command with joined output
+// using the existing context-aware process supervisor.
+func RunHostCommandWithOutput(ctx context.Context, command string, env []string, shell string, output io.Writer) error {
+	ctx = hostExecutionContext(ctx)
+	return AdmitHostCommand(NativeExecutionAdmission{Context: ctx}, command, env, shell, func(command string, env []string, shell string) error {
+		return runHostCommandUsing(command, env, shell, func(path string, env []string, shell string) error {
+			prepared, environment, err := hostScriptCommand(path, env, shell)
+			if err != nil {
+				return err
+			}
+			prepared.Env = environment
+			return runContextSourceHostScriptProcess(ctx, path, hostCommandWithContext(ctx, prepared), environment, output)
 		})
 	})
 }

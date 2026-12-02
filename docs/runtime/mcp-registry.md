@@ -331,3 +331,50 @@ module-only advisories against the pre-existing `golang.org/x/mod` 0.31.0 baseli
 (GO-2026-6180 and GO-2026-6179); the separate dependency update owns that upgrade.
 These results do not establish live imported-server, configured-runtime,
 Windows/macOS runtime, gateway or production authorization acceptance.
+
+## Local workflow MCP preview
+
+The Linux preview hosts a loopback Streamable HTTP endpoint at `/mcp` and the
+workflow REST API under `/api/v1`. The MCP adapter calls the typed Go REST
+client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and
+result in the service process. An MCP client can disconnect while a run continues.
+
+Choose a workspace and an exact workflow file. The preview accepts one inline
+host `cmd` step. The configured bytes are captured at startup. Treat that fixture
+as trusted code running with the service account's OS access. Example fixture:
+
+```yaml
+name: mcp-preview
+steps:
+  - kind: host
+    cmd: |
+      sleep 2
+      printf 'dockpipe-mcp-marker\n'
+```
+
+Inject separate random credentials into the server environment as
+`DOCKPIPE_MCP_TOKEN` and `DOCKPIPE_MCP_OPERATOR_TOKEN`. Configure MCP clients
+to send only the caller credential as `Authorization: Bearer <token>`. Keep
+the operator credential in the trusted local approval client. Set a fixed port
+for reusable client configuration:
+
+```sh
+dockpipe mcp serve --port 47845 \
+  --workdir /absolute/preview-workspace \
+  --workflow-file /absolute/preview-workspace/config.yml
+```
+
+| Operation | REST route | Authority |
+| --- | --- | --- |
+| `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` | Caller |
+| Approve the validated digest | `POST /api/v1/approvals` with `revision_id` | Operator |
+| `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`), `approval_id`, and `idempotency_key` | Caller and unspent approval |
+| `dockpipe.run.get` | `GET /api/v1/runs/{id}` | Caller |
+
+Review the validated digest against the configured file before issuing approval.
+An approval expires after five minutes and is consumed when the run is accepted.
+Use the same idempotency key and arguments to recover a lost start response.
+The preview permits one active run with a 30-second execution deadline and retains
+up to 64 run records, with completed results expiring after one hour. Starting a
+new service process starts an empty run store. Clients poll by run ID for terminal
+status and bounded combined process output.
