@@ -11742,12 +11742,6 @@ Operation: %6</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
-        <source>Lock Dockpipe after 15 minutes
-of inactivity</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+20"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe가 원격 액세스 보안 상태를 읽지 못했습니다.</translation>

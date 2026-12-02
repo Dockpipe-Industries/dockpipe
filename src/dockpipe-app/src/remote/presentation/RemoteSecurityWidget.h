@@ -45,6 +45,7 @@ private:
     QBoxLayout *m_actions = nullptr;
     QFormLayout *m_policyForm = nullptr;
     QCheckBox *m_lockLauncherWhenIdle = nullptr;
+    QCheckBox *m_lockRemoteWithLauncher = nullptr;
     QLabel *m_status = nullptr;
     QLabel *m_capabilities = nullptr;
     QLabel *m_detail = nullptr;

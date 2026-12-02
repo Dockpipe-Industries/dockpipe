@@ -79,7 +79,13 @@ DesktopPermissionsWidget::PermissionRow DesktopPermissionsWidget::addPermission(
             error_->show();
         }
     });
-    return {permission, status, request, settings};
+    return {permission, row, status, request, settings};
+}
+
+void DesktopPermissionsWidget::setCompactLayout(bool compact)
+{
+    for (const auto &row : rows_)
+        row.layout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
 }
 
 void DesktopPermissionsWidget::refresh()

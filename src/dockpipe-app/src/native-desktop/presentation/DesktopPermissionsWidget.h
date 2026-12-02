@@ -4,6 +4,7 @@
 #include <QWidget>
 #include <array>
 
+class QBoxLayout;
 class QLabel;
 class QPushButton;
 class QTimer;
@@ -13,6 +14,7 @@ class DesktopPermissionsWidget final : public QWidget {
 public:
     explicit DesktopPermissionsWidget(QWidget *parent = nullptr,
         std::unique_ptr<DesktopPermissionAccess> access = createDesktopPermissionAccess());
+    void setCompactLayout(bool compact);
 
 protected:
     void showEvent(QShowEvent *event) override;
@@ -21,6 +23,7 @@ protected:
 private:
     struct PermissionRow {
         DesktopPermission permission;
+        QBoxLayout *layout;
         QLabel *status;
         QPushButton *request;
         QPushButton *settings;

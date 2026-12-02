@@ -502,7 +502,7 @@ jobs:
           certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
           files: ${{ github.workspace }}\signing-input\dockpipe_${{ needs.meta.outputs.version }}_windows_amd64.msi
           file-digest: SHA256
-          timestamp-rfc3161: https://timestamp.acs.microsoft.com
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
           exclude-environment-credential: true
           exclude-azure-powershell-credential: true

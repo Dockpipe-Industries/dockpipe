@@ -11744,13 +11744,6 @@ Operation: %6</translation>
         <translation>Copy registration</translation>
     </message>
     <message>
-        <location line="+34"/>
-        <source>Lock Dockpipe after 15 minutes
-of inactivity</source>
-        <translation>Lock Dockpipe after 15 minutes
-of inactivity</translation>
-    </message>
-    <message>
         <location line="+20"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe could not read the remote access security status.</translation>
