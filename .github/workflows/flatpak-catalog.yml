@@ -35,7 +35,17 @@ permissions:
   contents: read
 
 jobs:
+  tree-scope:
+    if: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci-tree-scope.yml
+    with:
+      qualification: catalog
+
   catalog:
+    needs: tree-scope
+    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
     permissions:
       contents: read
       attestations: read

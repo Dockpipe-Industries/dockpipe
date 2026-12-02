@@ -26,7 +26,7 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertEqual(gateway['name'], 'Native desktop host qualification')
         self.assertIn('always()', gateway['if'])
         self.assertEqual(gateway['permissions'], {})
-        self.assertEqual(set(gateway['needs']), {'owned-symbols', 'windows-terminal', 'flatpak-host'})
+        self.assertEqual(set(gateway['needs']), {'tree-scope', 'owned-symbols', 'windows-terminal', 'flatpak-host'})
 
     def test_real_native_assertions_and_standalone_flatpak_are_required(self):
         jobs = workflow()['jobs']
@@ -42,7 +42,7 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertIn("-R '^desktop-app-window-win$'", windows)
         self.assertIn('--stop-on-failure', windows)
         self.assertEqual(jobs['flatpak-host']['uses'], './.github/workflows/flatpak.yml')
-        self.assertEqual(jobs['flatpak-host']['needs'], 'host-version')
+        self.assertEqual(jobs['flatpak-host']['needs'], ['host-version', 'tree-scope'])
         self.assertNotIn('secrets', jobs['flatpak-host'])
         self.assertEqual(jobs['flatpak-host']['permissions'], {'contents': 'read', 'attestations': 'read'})
         self.assertFalse(any('cockpit' in name.lower() for name in jobs['required-host']['needs']))
@@ -51,7 +51,7 @@ class NativeHostGatewayTests(unittest.TestCase):
         gate = workflow()['jobs']['required-host']
         shell = gate['steps'][0]['run']
         code = shell.split("<<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
-        for dependency in gate['needs']:
+        for dependency in set(gate['needs']) - {'tree-scope'}:
             for result in ('success', 'failure', 'skipped', 'cancelled', 'missing'):
                 results = {name: {'result': 'success'} for name in gate['needs']}
                 if result == 'missing':
@@ -59,7 +59,8 @@ class NativeHostGatewayTests(unittest.TestCase):
                 else:
                     results[dependency]['result'] = result
                 with self.subTest(dependency=dependency, result=result), \
-                        patch.dict(os.environ, QUALIFICATION_RESULTS=json.dumps(results)):
+                        patch.dict(os.environ, QUALIFICATION_RESULTS=json.dumps(results),
+                                   VERIFIED_UNCHANGED='false'):
                     execution = subprocess.run([sys.executable, '-c', code], capture_output=True, timeout=10)
                 self.assertEqual(execution.returncode == 0, result == 'success')
 
@@ -68,7 +69,8 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertFalse(jobs['owned-symbols']['strategy']['fail-fast'])
         for name in ('owned-symbols', 'windows-terminal', 'flatpak-host'):
             job = jobs[name]
-            self.assertNotIn('if', job)
+            self.assertIn("needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true'",
+                          job['if'])
             self.assertFalse(job.get('continue-on-error', False))
             for step in job.get('steps', []):
                 self.assertFalse(step.get('continue-on-error', False))

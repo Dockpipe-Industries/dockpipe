@@ -30,3 +30,16 @@ python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml
 A standalone CLI contains no catalog packages. A caller may explicitly supply a validated optional store. Historical manifests may retain a legacy core archive for readback; builds do not compile or require one. Optional catalog qualification and publication are separate operations.
 
 Shared helpers contain generic archive, bootstrap and launch behavior. Artifact-specific policy stays with its owning producer or publisher. Release notes are generated under `release/artifacts/`; reviewed announcement content remains in `release/articles/announcement.md`.
+
+The CI tree comparison checks the exact pull-request merge candidate against its
+event base, or the protected push's before and after commits. The run summary
+records the commits and tree IDs. Matching trees can reuse a completed
+qualification run for the exact base commit when every gated check passed.
+The latest eligible run must have started in the previous 24 hours and
+completed successfully. Runtime CI accepts a base-branch push run whose gated
+steps all ran and passed. Native and standalone Flatpak qualification accept
+their own full manual run on the base branch. The summary
+records the reused run and attempt, and the existing required check names still
+report. Security scans and manual runs keep their normal execution paths.
+Staging pushes that can publish a release run fresh qualification. Changed trees
+and missing proof use full qualification.

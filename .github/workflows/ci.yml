@@ -42,9 +42,19 @@ env:
   GOTOOLCHAIN: local
 
 jobs:
+  tree-scope:
+    if: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_protected) }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci-tree-scope.yml
+    with:
+      qualification: ci
+      allow_reuse: ${{ github.event_name != 'push' || github.ref != 'refs/heads/staging' || vars.DOCKPIPE_RELEASE_ENABLED != 'true' }}
+
   test:
+    needs: tree-scope
     name: ${{ github.event_name == 'workflow_dispatch' && (inputs.build_go_sdk || inputs.publish_go_sdk) && 'sdk-selection-linux-tests-skipped' || 'test' }}
-    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.build_go_sdk || inputs.publish_go_sdk)) }}
+    if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && (inputs.build_go_sdk || inputs.publish_go_sdk)) }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -99,6 +109,7 @@ jobs:
         run: python3 workflows/shared/launch.py workflows/ci/repository/security.yml
 
       - name: Runtime Go tests
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
         run: python3 workflows/shared/launch.py workflows/ci/runtime/config.yml
 
       - name: Pinned repository workflow tests
@@ -154,13 +165,15 @@ jobs:
           echo "OK: shipping $V release line; patch number and release notes are generated."
 
       - name: Build amd64 .deb (for test_deb_install.sh)
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
         run: python3 workflows/shared/launch.py workflows/package/linux-cli/config.yml -- "$(tr -d ' \t\r\n' < VERSION)" amd64 --output release/artifacts
 
       - name: Shell unit tests
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
         run: python3 workflows/shared/launch.py workflows/ci/shell/config.yml
 
       - name: Integration tests (Docker)
-        if: ${{ env.ACT != 'true' }}
+        if: ${{ env.ACT != 'true' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
         run: python3 workflows/shared/launch.py workflows/ci/integration/config.yml
 
       - name: Upload CI scan receipts
@@ -176,8 +189,9 @@ jobs:
   # Full tests/run_tests.sh and Docker integration tests stay on Linux — Docker/Linux images
   # are not reliable on windows-latest the same way as ubuntu-latest.
   test-windows:
+    needs: tree-scope
     name: ${{ github.event_name == 'workflow_dispatch' && (inputs.build_go_sdk || inputs.publish_go_sdk) && 'sdk-selection-windows-tests-skipped' || 'test-windows' }}
-    if: ${{ !(github.event_name == 'workflow_dispatch' && (inputs.build_go_sdk || inputs.publish_go_sdk)) }}
+    if: ${{ !cancelled() && !(github.event_name == 'workflow_dispatch' && (inputs.build_go_sdk || inputs.publish_go_sdk)) }}
     runs-on: windows-latest
     permissions:
       contents: read
@@ -194,15 +208,18 @@ jobs:
           go-version: "1.26.11"
 
       - name: Pinned package-store composition on Windows
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
         run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/catalog/compose/tests --pattern test_package_store_composition.py
 
       - name: Runtime Go tests
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
         run: python3 workflows/shared/launch.py workflows/ci/runtime/config.yml
 
       - name: Templates/core path guard (docs + code)
         run: python3 workflows/shared/launch.py workflows/ci/repository-layout/config.yml
 
       - name: clone-worktree include script (bash + git)
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
         run: python3 workflows/shared/launch.py workflows/ci/repository/worktree.yml
 
 

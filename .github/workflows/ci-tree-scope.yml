@@ -1,0 +1,191 @@
+name: Verify CI tree equality
+
+on:
+  workflow_call:
+    inputs:
+      qualification:
+        required: true
+        type: string
+      allow_reuse:
+        type: boolean
+        default: true
+    outputs:
+      unchanged:
+        value: ${{ jobs.compare.outputs.unchanged }}
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      unchanged: ${{ steps.compare.outputs.unchanged }}
+    steps:
+      - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the event commits and their trees
+        id: compare
+        if: ${{ !cancelled() }}
+        env:
+          CI_CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          CI_REF_PROTECTED: ${{ github.ref_protected }}
+          CI_QUALIFICATION: ${{ inputs.qualification }}
+          CI_ALLOW_REUSE: ${{ inputs.allow_reuse }}
+        shell: bash
+        run: |
+          python3 -I -B - <<'PYTHON'
+          from datetime import datetime, timedelta, timezone
+          import json
+          import os
+          import re
+          import subprocess
+          import urllib.parse
+          import urllib.request
+
+          QUALIFICATIONS = {
+              'ci': ('ci.yml', 'push', {
+                  'test': {
+                      'Runtime Go tests', 'Build amd64 .deb (for test_deb_install.sh)',
+                      'Shell unit tests', 'Integration tests (Docker)',
+                  },
+                  'test-windows': {
+                      'Pinned package-store composition on Windows', 'Runtime Go tests',
+                      'clone-worktree include script (bash + git)',
+                  },
+              }),
+              'native': ('native-macos-symbols.yml', 'workflow_dispatch', {
+                  'Native desktop host qualification': set(), 'owned-symbols (macos-15)': set(),
+                  'owned-symbols (macos-15-intel)': set(), 'windows-terminal': set(),
+                  'flatpak-host / desktop': set(),
+              }),
+              'flatpak': ('flatpak.yml', 'workflow_dispatch', {'desktop': set()}),
+              'catalog': ('flatpak-catalog.yml', 'workflow_dispatch', {'catalog': set()}),
+          }
+
+          def git(*args):
+              return subprocess.check_output(
+                  ['git', '--no-replace-objects', *args], text=True,
+                  stderr=subprocess.DEVNULL, timeout=30,
+              ).strip()
+
+          def commit(value):
+              if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{40}', value) or value == '0' * 40:
+                  raise ValueError('missing or invalid event commit')
+              return value
+
+          def actions(path, **query):
+              api = os.environ['GITHUB_API_URL']
+              repository = os.environ['GITHUB_REPOSITORY']
+              url = f'{api}/repos/{repository}/actions/{path}?{urllib.parse.urlencode(query)}'
+              # These public receipts require no token, including on fork pull requests.
+              request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json'})
+              with urllib.request.urlopen(request, timeout=8) as response:
+                  return json.load(response)
+
+          def prior_qualification(base, branch):
+              workflow, event, required_jobs = QUALIFICATIONS[os.environ['CI_QUALIFICATION']]
+              listing = actions(f'workflows/{workflow}/runs', head_sha=base, branch=branch,
+                                event=event, per_page=100)
+              runs = listing['workflow_runs']
+              if not runs or len(runs) != listing['total_count']:
+                  return None
+
+              run = max(runs, key=lambda entry: entry['run_number'])
+              run_id = run['id']
+              attempt = run['run_attempt']
+              repository = os.environ['GITHUB_REPOSITORY']
+              if (type(run_id) is not int or type(attempt) is not int
+                      or run['head_sha'] != base or run['head_branch'] != branch
+                      or run['head_repository']['full_name'] != repository
+                      or run['event'] != event or run['status'] != 'completed'
+                      or run['conclusion'] != 'success'):
+                  return None
+
+              created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+              age = datetime.now(timezone.utc) - created
+              if not timedelta(0) <= age <= timedelta(days=1):
+                  return None
+
+              jobs = actions(f'runs/{run_id}/attempts/{attempt}/jobs', per_page=100)['jobs']
+              passed = {
+                  job['name']: {step['name'] for step in job.get('steps', [])
+                                if step['conclusion'] == 'success'}
+                  for job in jobs if job['conclusion'] == 'success'
+              }
+              if all(job in passed and steps <= passed[job] for job, steps in required_jobs.items()):
+                  return run_id, attempt
+              return None
+
+          def compare():
+              if os.environ['CI_CHECKOUT_OUTCOME'] != 'success':
+                  raise ValueError('candidate checkout failed')
+              event_name = os.environ['GITHUB_EVENT_NAME']
+              candidate = commit(os.environ['GITHUB_SHA'])
+              with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as file:
+                  event = json.load(file)
+              actual = git('rev-parse', '--verify', 'HEAD^{commit}')
+              if candidate != actual or git('status', '--porcelain'):
+                  raise ValueError('checkout does not match the exact event candidate')
+              if event_name == 'pull_request':
+                  pull = event['pull_request']
+                  base = commit(pull['base']['sha'])
+                  branch = pull['base']['ref']
+                  head = commit(pull['head']['sha'])
+                  expected_ref = f"refs/pull/{event['number']}/merge"
+                  if os.environ['GITHUB_REF'] != expected_ref:
+                      raise ValueError('pull-request ref does not identify the synthetic merge')
+                  if git('show', '-s', '--format=%P', candidate).split() != [base, head]:
+                      raise ValueError('candidate parents do not match the event base and head')
+              elif event_name == 'push':
+                  ref = os.environ['GITHUB_REF']
+                  if (os.environ['CI_REF_PROTECTED'] != 'true' or not ref.startswith('refs/heads/')
+                          or event['ref'] != ref or commit(event['after']) != candidate):
+                      raise ValueError('push is not the verified protected-branch update')
+                  base = commit(event['before'])
+                  branch = ref.removeprefix('refs/heads/')
+              else:
+                  raise ValueError('event uses full CI')
+              git('merge-base', '--is-ancestor', base, candidate)
+              base_tree = commit(git('rev-parse', '--verify', base + '^{tree}'))
+              candidate_tree = commit(git('rev-parse', '--verify', candidate + '^{tree}'))
+              proof = [
+                  f'- Verified candidate checkout and base ancestry for `{event_name}`.',
+                  f'- Base commit `{base}`, tree `{base_tree}`.',
+                  f'- Candidate commit `{candidate}`, tree `{candidate_tree}`.',
+              ]
+              if base_tree != candidate_tree:
+                  return False, proof + ['- Trees differ. Existing qualification applies.']
+              if os.environ['CI_ALLOW_REUSE'] != 'true':
+                  return False, proof + ['- Trees match. This caller requires fresh qualification.']
+
+              try:
+                  receipt = prior_qualification(base, branch)
+              except (KeyError, OSError, TypeError, ValueError):
+                  receipt = None
+              if receipt is None:
+                  return False, proof + ['- Trees match. Prior base qualification could not be verified.']
+
+              run_id, attempt = receipt
+              return True, proof + [
+                  f'- Trees match. Base run `{run_id}` attempt `{attempt}` passed the gated checks.',
+              ]
+
+          try:
+              unchanged, proof = compare()
+          except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
+              unchanged = False
+              detail = str(error) if type(error) is ValueError else 'Git or event evidence unavailable'
+              proof = [f'- Comparison could not be verified ({detail}). Existing qualification applies.']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('### CI tree comparison\n\n' + '\n'.join(proof) + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'unchanged={str(unchanged).lower()}\n')
+          PYTHON
