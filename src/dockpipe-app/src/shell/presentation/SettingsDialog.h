@@ -12,6 +12,7 @@ class RemoteSecurityWidget;
 class QComboBox;
 class QBoxLayout;
 class QFormLayout;
+class DesktopPermissionsWidget;
 
 class SettingsDialog : public QDialog {
     Q_OBJECT
@@ -56,6 +57,7 @@ private:
     QFormLayout *m_pathsForm = nullptr;
     QBoxLayout *m_remotePresets = nullptr;
     RemoteSecurityWidget *m_remoteSecurity = nullptr;
+    DesktopPermissionsWidget *m_desktopPermissions = nullptr;
     QComboBox *m_themeMode = nullptr;
     QComboBox *m_language = nullptr;
     bool m_themePreviewed = false;

@@ -11743,12 +11743,6 @@ Opération : %6</translation>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+34"/>
-        <source>Lock Dockpipe after 15 minutes
-of inactivity</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
         <location line="+20"/>
         <source>Dockpipe could not read the remote access security status.</source>
         <translation>Dockpipe n’a pas pu lire l’état de sécurité de l’accès distant.</translation>
