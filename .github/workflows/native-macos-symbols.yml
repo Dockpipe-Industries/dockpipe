@@ -13,7 +13,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tree-scope:
+    if: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci-tree-scope.yml
+    with:
+      qualification: native
+
   owned-symbols:
+    needs: tree-scope
+    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -33,6 +43,8 @@ jobs:
         run: python3 workflows/shared/launch.py workflows/qualify/native-desktop/config.yml -- --platform macos --jobs 2
 
   windows-terminal:
+    needs: tree-scope
+    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
@@ -71,7 +83,8 @@ jobs:
         run: printf 'version=%s\n' "$(cat VERSION)" >> "$GITHUB_OUTPUT"
 
   flatpak-host:
-    needs: host-version
+    needs: [host-version, tree-scope]
+    if: ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
     uses: ./.github/workflows/flatpak.yml
     permissions:
       contents: read
@@ -83,12 +96,13 @@ jobs:
     name: Native desktop host qualification
     permissions: {}
     if: ${{ always() }}
-    needs: [owned-symbols, windows-terminal, flatpak-host]
+    needs: [tree-scope, owned-symbols, windows-terminal, flatpak-host]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every real host qualification result
         env:
           QUALIFICATION_RESULTS: ${{ toJSON(needs) }}
+          VERIFIED_UNCHANGED: ${{ needs.tree-scope.result == 'success' && needs.tree-scope.outputs.unchanged == 'true' }}
         run: |
           python3 - <<'PYTHON'
           import json
@@ -97,8 +111,13 @@ jobs:
 
           results = json.loads(os.environ['QUALIFICATION_RESULTS'])
           expected = {'owned-symbols', 'windows-terminal', 'flatpak-host'}
-          if set(results) != expected:
+          if set(results) != expected | {'tree-scope'}:
               sys.exit('Host qualification result set differs')
+          if os.environ['VERIFIED_UNCHANGED'] == 'true':
+              if all(results[name]['result'] == 'skipped' for name in expected):
+                  print('Native qualification reuses the identical Git tree verified in the comparison job.')
+                  sys.exit(0)
+              sys.exit('Host qualification outcomes differ from the verified unchanged tree')
           failed = [name for name in expected if results[name]['result'] != 'success']
           if failed:
               sys.exit('Host qualification failed, skipped or cancelled: ' + ', '.join(sorted(failed)))

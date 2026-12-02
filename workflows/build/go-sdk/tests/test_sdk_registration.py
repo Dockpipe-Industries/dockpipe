@@ -13,9 +13,10 @@ def workflow(name):
     return yaml.load((ROOT / '.github/workflows' / name).read_text(), Loader=yaml.BaseLoader)
 
 
-def selected(condition, event, build=False, publish=False, ref='refs/heads/dev'):
+def selected(condition, event, build=False, publish=False, ref='refs/heads/dev', cancelled=False):
     expression = condition.removeprefix('${{').removesuffix('}}').strip()
     values = {
+        'cancelled()': cancelled,
         'github.event_name': event,
         'github.ref': ref,
         'inputs.build_go_sdk': build,
@@ -60,8 +61,9 @@ class SDKRegistrationTests(unittest.TestCase):
                         expected = event == 'workflow_dispatch' and (build or publish)
                         self.assertEqual(selected(sdk['if'], event, build, publish), expected)
                         for name in ('test', 'test-windows'):
-                            self.assertEqual(selected(self.ci['jobs'][name]['if'], event, build, publish),
-                                             not expected)
+                            condition = self.ci['jobs'][name]['if']
+                            self.assertEqual(selected(condition, event, build, publish), not expected)
+                            self.assertFalse(selected(condition, event, build, publish, cancelled=True))
         self.assertEqual(self.ci['on']['pull_request']['branches'], ['master', 'staging', 'dev'])
         self.assertEqual(self.ci['on']['push']['branches'], ['master', 'staging', 'dev'])
 

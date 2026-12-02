@@ -83,6 +83,7 @@ private slots:
     void canvasHeadersDragWithoutStealingControls();
     void keepsContentOwnedContainersUnchanged();
     void retainsTilingPresentationAcrossCanvasChanges();
+    void modeSwitchPreservesInheritedUpdateState();
     void addingTilesShowsLiveContentAtFinalGeometry();
     void deferredConstraintsFollowHiddenFrameChanges();
     void detachedCanvasConstraintsRefreshOnReattach();
@@ -459,6 +460,23 @@ void DashboardWorkspaceTest::retainsTilingPresentationAcrossCanvasChanges()
     QCOMPARE(first->text(), QString("first draft"));
     QCOMPARE(second->text(), QString("second draft"));
     QCOMPARE(third->text(), QString("third draft"));
+}
+
+void DashboardWorkspaceTest::modeSwitchPreservesInheritedUpdateState()
+{
+    QWidget host;
+    DashboardWorkspace workspace("parent-updates", &host);
+    QVERIFY(workspace.addPanel("one", "One", new QLineEdit));
+
+    host.setUpdatesEnabled(false);
+    QVERIFY(!workspace.updatesEnabled());
+    workspace.setMode("tiling");
+    QVERIFY(!workspace.updatesEnabled());
+
+    host.setUpdatesEnabled(true);
+    QVERIFY(workspace.updatesEnabled());
+    workspace.setMode("canvas");
+    QVERIFY(workspace.updatesEnabled());
 }
 
 void DashboardWorkspaceTest::deferredConstraintsFollowHiddenFrameChanges()
