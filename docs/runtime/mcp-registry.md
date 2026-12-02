@@ -378,3 +378,48 @@ The preview permits one active run with a 30-second execution deadline and retai
 up to 64 run records, with completed results expiring after one hour. Starting a
 new service process starts an empty run store. Clients poll by run ID for terminal
 status and bounded combined process output.
+
+### Opt-in capability tools
+
+Add `--capabilities-file /absolute/capabilities.json` to publish selected
+Dockpipe operations through both MCP tool discovery and the REST SDK. The
+configuration defines the authority delegated to the caller credential:
+
+```json
+{
+  "enable": ["files.read", "git.read", "catalog", "system", "commands"],
+  "command_profiles": {
+    "check": {"arguments": ["doctor"]},
+    "host-version": {"executable": "/usr/bin/uname", "arguments": ["-s"]}
+  }
+}
+```
+
+| Enable entry | Operations |
+| --- | --- |
+| `files.read`, `files.write` | Read/list, or create/update/rename/delete under the configured workspace. Writes use the existing revision contract. |
+| `git.read`, `catalog`, `environments` | Git inspection in the configured repository, workspace catalog, and the service account's saved environment definitions. |
+| `system`, `containers.read`, `containers.control` | Host snapshots, container inventory, bounded inspection/logs, and explicit container controls. |
+| `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
+| `desktop`, `terminal` | Discover or open admitted remote sessions, read state, renew leases, send terminal input, and close. Native desktop media and input require a native provider client. |
+| `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, and send viewport input. |
+| `commands` | List and invoke exact operator-defined command profiles with bounded combined output and an exit code. |
+
+For `remote`, `desktop`, `terminal`, or `browser`, set
+`scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated
+scoped operator session. Dockpipe reuses broker and worker grants. The service
+requires separate local action for sign-in, pairing, and native consent.
+
+REST clients list capability descriptors at `GET /api/v1/capabilities` and
+submit the published input object to `POST /api/v1/capabilities/{name}`.
+The REST SDK exposes these through `Capabilities` and `Invoke`. MCP publishes
+the same configured actions as named tools. Browser captures are MCP image
+content and SDK responses carry the PNG bytes.
+
+Profiles select a fixed executable and fixed argument vector. Omitting the
+executable selects the running Dockpipe binary. Profiles can wrap existing
+Dockpipe CLI commands, including explicitly configured host or remote commands.
+Use trusted executables and arguments. The caller selects the profile by name.
+Native capability tools call their owning services directly. The preview keeps
+desktop capture/control, semantic browser automation, and dynamic arbitrary
+CLI arguments outside its available operations.

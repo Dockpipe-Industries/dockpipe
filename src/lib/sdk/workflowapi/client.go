@@ -127,7 +127,7 @@ func (client *Client) call(ctx context.Context, method, path string, input, outp
 	}
 	defer resp.Body.Close()
 
-	decoder := json.NewDecoder(io.LimitReader(resp.Body, 128<<10))
+	decoder := json.NewDecoder(io.LimitReader(resp.Body, 10<<20))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		failure := &APIError{Status: resp.StatusCode}
 		if err := decoder.Decode(failure); err != nil || failure.Message == "" {

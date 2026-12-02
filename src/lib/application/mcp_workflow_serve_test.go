@@ -44,9 +44,15 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
 	defer stop()
 	reader, writer := io.Pipe()
+	capabilities := filepath.Join(workspace, "capabilities.json")
+	config := `{"enable":["files.read","files.write","git.read","catalog","environments","system","containers.read","containers.control","remote","desktop","terminal","browser","commands"],"scoped_remote_state":"` + t.TempDir() + `","command_profiles":{"probe":{"executable":"/bin/echo","arguments":["profile-marker"]}}}`
+	if err := os.WriteFile(capabilities, []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
 	done := make(chan error, 1)
 	go func() {
-		err := serveWorkflowMCP(ctx, []string{"--workdir", workspace, "--workflow-file", fixture}, writer)
+		err := serveWorkflowMCP(ctx, []string{"--workdir", workspace, "--workflow-file", fixture, "--capabilities-file", capabilities}, writer)
 		_ = writer.CloseWithError(err)
 		done <- err
 	}()
@@ -82,9 +88,27 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	clientA := connectWorkflowMCP(t, ctx, baseURL, callerToken)
 	defer clientA.Close()
 	tools, err := clientA.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) != 3 {
+	if err != nil || len(tools.Tools) < 25 {
 		t.Fatalf("discover tools: %+v, %v", tools, err)
 	}
+	type fileResult struct {
+		Result struct {
+			Content []byte `json:"content"`
+		} `json:"result"`
+	}
+	file := callWorkflowMCP[fileResult](t, ctx, clientA, "dockpipe.files.read", map[string]any{
+		"action": "read", "path": "config.yml",
+	})
+	if string(file.Result.Content) != workflowMCPFixture {
+		t.Fatalf("file tool returned the wrong bytes")
+	}
+	probe := callWorkflowMCP[struct {
+		Result mcpCommandResult `json:"result"`
+	}](t, ctx, clientA, "dockpipe.cli.invoke", map[string]string{"profile": "probe"})
+	if probe.Result.Output != "profile-marker\n" || probe.Result.ExitCode != 0 {
+		t.Fatalf("unexpected command profile result: %+v", probe)
+	}
+
 	invalid := callWorkflowMCP[api.Validation](t, ctx, clientA, "dockpipe.workflow.validate", api.ValidateRequest{YAML: "steps: ["})
 	if invalid.RevisionID != "" || len(invalid.Diagnostics) == 0 {
 		t.Fatalf("invalid workflow accepted: %+v", invalid)
@@ -95,6 +119,18 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	}
 
 	caller := api.NewClient(baseURL, callerToken, http.DefaultClient)
+	descriptors, err := caller.Capabilities(ctx)
+	if err != nil || len(descriptors) != len(tools.Tools)-3 {
+		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
+	}
+	_, err = caller.Invoke(ctx, "dockpipe.files.read", json.RawMessage(`{"action":"delete","path":"config.yml"}`))
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	_, err = caller.Invoke(ctx, "dockpipe.cli.invoke", json.RawMessage(`{"profile":"probe","arguments":["unexpected"]}`))
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+
+	_, err = caller.Invoke(ctx, "dockpipe.remote.catalog", json.RawMessage(`{}`))
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+
 	operator := api.NewClient(baseURL, operatorToken, http.DefaultClient)
 	request := api.StartRequest{RevisionID: valid.RevisionID, Target: "local", IdempotencyKey: "workflow-run"}
 	_, err = caller.Start(ctx, request)
@@ -161,6 +197,23 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 			t.Fatalf("unexpected terminal result: %+v", result)
 		}
 		break
+	}
+}
+
+func TestMCPCapabilitiesRejectScopedStateInsideWorkspace(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "capabilities.json")
+	config, err := json.Marshal(mcpCapabilityConfig{Enable: []string{"files.read", "remote"}, ScopedState: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, config, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = configureMCPCapabilities(context.Background(), root, path)
+	if err == nil || !strings.Contains(err.Error(), "outside the served workspace") {
+		t.Fatalf("expected a credentials scope failure, got %v", err)
 	}
 }
 

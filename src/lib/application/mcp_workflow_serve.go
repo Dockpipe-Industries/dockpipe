@@ -32,6 +32,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	flags.SetOutput(output)
 	port := flags.Uint("port", 0, "loopback port (0 selects an available port)")
 	workspace := flags.String("workdir", "", "absolute execution workspace")
+	toolsFile := flags.String("capabilities-file", "", "absolute operator capability configuration path")
 	fixture := flags.String("workflow-file", "", "absolute path to the operator-selected workflow")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -80,11 +81,15 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	transport := &http.Transport{DisableCompression: true}
 	defer transport.CloseIdleConnections()
 	sdk := api.NewClient(baseURL, callerToken, &http.Client{
-		Transport: transport, Timeout: 5 * time.Second,
+		Transport: transport, Timeout: 26 * time.Second,
 	})
 
 	runContext, stopRuns := context.WithCancel(ctx)
 	defer stopRuns()
+	capabilities, err := configureMCPCapabilities(runContext, root, *toolsFile)
+	if err != nil {
+		return err
+	}
 	workflowService := workflowapi.NewService(runContext, source, func(input string) error {
 		_, err := validateMCPWorkflow(input)
 		return err
@@ -92,9 +97,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		return executeMCPWorkflow(ctx, root, source, id)
 	}, infrastructure.NewWorkflowRunID)
 	server := &http.Server{
-		Handler:           workflowapi.Handler(workflowService, sdk, address, callerToken, operatorToken),
+		Handler:           workflowapi.Handler(workflowService, sdk, address, callerToken, operatorToken, capabilities),
 		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second,
-		WriteTimeout: 10 * time.Second, IdleTimeout: 20 * time.Second,
+		WriteTimeout: 28 * time.Second, IdleTimeout: 20 * time.Second,
 		MaxHeaderBytes: 8 << 10,
 	}
 

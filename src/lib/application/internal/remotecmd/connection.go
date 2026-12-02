@@ -143,3 +143,16 @@ func localOperatorClient(root string) (*remoteio.Client, error) {
 	client.ReauthenticateOperator = reauthenticateRemote
 	return client, nil
 }
+
+// OpenScopedClient opens an already authenticated scoped operator session.
+// Service clients must never fall back to the local broker owner's authority.
+func OpenScopedClient(root string) (*remoteio.Client, error) {
+	scoped, err := usesScopedOperator(root)
+	if err != nil {
+		return nil, err
+	}
+	if !scoped {
+		return nil, errors.New("a scoped operator session is required")
+	}
+	return scopedOperatorClient(root)
+}

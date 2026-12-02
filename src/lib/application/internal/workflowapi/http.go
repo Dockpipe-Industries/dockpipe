@@ -16,9 +16,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const maxRequestBytes = 112 << 10
+const maxRequestBytes = 2 << 20
 
-func Handler(service *Service, sdk *api.Client, address, callerToken, operatorToken string) http.Handler {
+func Handler(service *Service, sdk *api.Client, address, callerToken, operatorToken string, capabilities Capabilities) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{Name: "dockpipe", Version: "1"}, nil)
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -41,6 +41,7 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	})
 
 	mux := http.NewServeMux()
+	registerCapabilities(server, mux, sdk, callerToken, capabilities)
 	mux.Handle("/mcp", authenticated(callerToken, mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
