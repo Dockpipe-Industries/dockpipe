@@ -1,0 +1,102 @@
+name: Verify CI tree equality
+
+on:
+  workflow_call:
+    outputs:
+      unchanged:
+        value: ${{ jobs.compare.outputs.unchanged }}
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      unchanged: ${{ steps.compare.outputs.unchanged }}
+    steps:
+      - uses: actions/checkout@v7
+        id: checkout
+        continue-on-error: true
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the event commits and their trees
+        id: compare
+        if: ${{ !cancelled() }}
+        env:
+          CI_CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          CI_REF_PROTECTED: ${{ github.ref_protected }}
+        shell: bash
+        run: |
+          python3 -I -B - <<'PYTHON'
+          import json
+          import os
+          import re
+          import subprocess
+
+          def git(*args):
+              return subprocess.check_output(
+                  ['git', '--no-replace-objects', *args], text=True,
+                  stderr=subprocess.DEVNULL, timeout=30,
+              ).strip()
+
+          def commit(value):
+              if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{40}', value) or value == '0' * 40:
+                  raise ValueError('missing or invalid event commit')
+              return value
+
+          def compare():
+              if os.environ['CI_CHECKOUT_OUTCOME'] != 'success':
+                  raise ValueError('candidate checkout failed')
+              event_name = os.environ['GITHUB_EVENT_NAME']
+              candidate = commit(os.environ['GITHUB_SHA'])
+              with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as file:
+                  event = json.load(file)
+              actual = git('rev-parse', '--verify', 'HEAD^{commit}')
+              if candidate != actual or git('status', '--porcelain'):
+                  raise ValueError('checkout does not match the exact event candidate')
+              if event_name == 'pull_request':
+                  pull = event['pull_request']
+                  base = commit(pull['base']['sha'])
+                  head = commit(pull['head']['sha'])
+                  expected_ref = f"refs/pull/{event['number']}/merge"
+                  if os.environ['GITHUB_REF'] != expected_ref:
+                      raise ValueError('pull-request ref does not identify the synthetic merge')
+                  if git('show', '-s', '--format=%P', candidate).split() != [base, head]:
+                      raise ValueError('candidate parents do not match the event base and head')
+              elif event_name == 'push':
+                  ref = os.environ['GITHUB_REF']
+                  if (os.environ['CI_REF_PROTECTED'] != 'true' or not ref.startswith('refs/heads/')
+                          or event['ref'] != ref or commit(event['after']) != candidate):
+                      raise ValueError('push is not the verified protected-branch update')
+                  base = commit(event['before'])
+              else:
+                  raise ValueError('event uses full CI')
+              git('merge-base', '--is-ancestor', base, candidate)
+              base_tree = commit(git('rev-parse', '--verify', base + '^{tree}'))
+              candidate_tree = commit(git('rev-parse', '--verify', candidate + '^{tree}'))
+              equal = base_tree == candidate_tree
+              proof = [
+                  f'- Verified candidate checkout and base ancestry for `{event_name}`.',
+                  f'- Base commit `{base}`, tree `{base_tree}`.',
+                  f'- Candidate commit `{candidate}`, tree `{candidate_tree}`.',
+                  '- Trees match. Only the explicitly gated checks can be skipped.' if equal
+                  else '- Trees differ. Existing qualification applies.',
+              ]
+              return equal, proof
+
+          try:
+              unchanged, proof = compare()
+          except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
+              unchanged = False
+              detail = str(error) if type(error) is ValueError else 'Git or event evidence unavailable'
+              proof = [f'- Comparison could not be verified ({detail}). Existing qualification applies.']
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              summary.write('### CI tree comparison\n\n' + '\n'.join(proof) + '\n')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+              output.write(f'unchanged={str(unchanged).lower()}\n')
+          PYTHON
