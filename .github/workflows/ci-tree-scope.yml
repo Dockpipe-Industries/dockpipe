@@ -2,6 +2,13 @@ name: Verify CI tree equality
 
 on:
   workflow_call:
+    inputs:
+      qualification:
+        required: true
+        type: string
+      allow_reuse:
+        type: boolean
+        default: true
     outputs:
       unchanged:
         value: ${{ jobs.compare.outputs.unchanged }}
@@ -30,6 +37,8 @@ jobs:
         env:
           CI_CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
           CI_REF_PROTECTED: ${{ github.ref_protected }}
+          CI_QUALIFICATION: ${{ inputs.qualification }}
+          CI_ALLOW_REUSE: ${{ inputs.allow_reuse }}
         shell: bash
         run: |
           python3 -I -B - <<'PYTHON'
@@ -37,6 +46,18 @@ jobs:
           import os
           import re
           import subprocess
+          import urllib.parse
+          import urllib.request
+
+          QUALIFICATIONS = {
+              'ci': ('ci.yml', 'push', {'test', 'test-windows'}),
+              'native': ('native-macos-symbols.yml', 'workflow_dispatch', {
+                  'Native desktop host qualification', 'owned-symbols (macos-15)',
+                  'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop',
+              }),
+              'flatpak': ('flatpak.yml', 'workflow_dispatch', {'desktop'}),
+              'catalog': ('flatpak-catalog.yml', 'workflow_dispatch', {'catalog'}),
+          }
 
           def git(*args):
               return subprocess.check_output(
@@ -48,6 +69,35 @@ jobs:
               if not isinstance(value, str) or not re.fullmatch('[0-9a-f]{40}', value) or value == '0' * 40:
                   raise ValueError('missing or invalid event commit')
               return value
+
+          def actions(path, **query):
+              api = os.environ['GITHUB_API_URL']
+              repository = os.environ['GITHUB_REPOSITORY']
+              url = f'{api}/repos/{repository}/actions/{path}?{urllib.parse.urlencode(query)}'
+              # These public receipts require no token, including on fork pull requests.
+              request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json'})
+              with urllib.request.urlopen(request, timeout=8) as response:
+                  return json.load(response)
+
+          def prior_qualification(base, branch):
+              workflow, event, required_jobs = QUALIFICATIONS[os.environ['CI_QUALIFICATION']]
+              runs = actions(f'workflows/{workflow}/runs', head_sha=base, branch=branch,
+                             event=event, status='success', per_page=3)['workflow_runs']
+              repository = os.environ['GITHUB_REPOSITORY']
+              for run in runs:
+                  run_id = run['id']
+                  attempt = run['run_attempt']
+                  if (type(run_id) is not int or type(attempt) is not int
+                          or run['head_sha'] != base or run['head_branch'] != branch
+                          or run['head_repository']['full_name'] != repository
+                          or run['event'] != event or run['status'] != 'completed'
+                          or run['conclusion'] != 'success'):
+                      continue
+                  jobs = actions(f'runs/{run_id}/attempts/{attempt}/jobs', per_page=100)['jobs']
+                  passed = {job['name'] for job in jobs if job['conclusion'] == 'success'}
+                  if required_jobs <= passed:
+                      return run_id, attempt
+              return None
 
           def compare():
               if os.environ['CI_CHECKOUT_OUTCOME'] != 'success':
@@ -62,6 +112,7 @@ jobs:
               if event_name == 'pull_request':
                   pull = event['pull_request']
                   base = commit(pull['base']['sha'])
+                  branch = pull['base']['ref']
                   head = commit(pull['head']['sha'])
                   expected_ref = f"refs/pull/{event['number']}/merge"
                   if os.environ['GITHUB_REF'] != expected_ref:
@@ -74,20 +125,33 @@ jobs:
                           or event['ref'] != ref or commit(event['after']) != candidate):
                       raise ValueError('push is not the verified protected-branch update')
                   base = commit(event['before'])
+                  branch = ref.removeprefix('refs/heads/')
               else:
                   raise ValueError('event uses full CI')
               git('merge-base', '--is-ancestor', base, candidate)
               base_tree = commit(git('rev-parse', '--verify', base + '^{tree}'))
               candidate_tree = commit(git('rev-parse', '--verify', candidate + '^{tree}'))
-              equal = base_tree == candidate_tree
               proof = [
                   f'- Verified candidate checkout and base ancestry for `{event_name}`.',
                   f'- Base commit `{base}`, tree `{base_tree}`.',
                   f'- Candidate commit `{candidate}`, tree `{candidate_tree}`.',
-                  '- Trees match. Only the explicitly gated checks can be skipped.' if equal
-                  else '- Trees differ. Existing qualification applies.',
               ]
-              return equal, proof
+              if base_tree != candidate_tree:
+                  return False, proof + ['- Trees differ. Existing qualification applies.']
+              if os.environ['CI_ALLOW_REUSE'] != 'true':
+                  return False, proof + ['- Trees match. This caller requires fresh qualification.']
+
+              try:
+                  receipt = prior_qualification(base, branch)
+              except (KeyError, OSError, TypeError, ValueError):
+                  receipt = None
+              if receipt is None:
+                  return False, proof + ['- Trees match. Prior base qualification could not be verified.']
+
+              run_id, attempt = receipt
+              return True, proof + [
+                  f'- Trees match. Base run `{run_id}` attempt `{attempt}` passed the gated checks.',
+              ]
 
           try:
               unchanged, proof = compare()

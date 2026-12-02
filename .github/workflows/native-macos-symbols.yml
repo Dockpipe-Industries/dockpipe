@@ -18,6 +18,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci-tree-scope.yml
+    with:
+      qualification: native
 
   owned-symbols:
     needs: tree-scope

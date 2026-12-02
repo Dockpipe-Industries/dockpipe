@@ -40,6 +40,8 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci-tree-scope.yml
+    with:
+      qualification: catalog
 
   catalog:
     needs: tree-scope

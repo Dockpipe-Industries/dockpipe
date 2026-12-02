@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -11,6 +12,30 @@ import yaml
 
 
 WORKFLOWS = Path(__file__).resolve().parents[4] / '.github/workflows'
+REPOSITORY = 'example/dockpipe'
+
+RECEIPT_FIXTURE = """
+import io
+import json
+import os
+import urllib.parse
+from unittest.mock import patch
+
+
+def respond(request, timeout):
+    target = urllib.parse.urlsplit(request.full_url)
+    responses = json.loads(os.environ['RECEIPT_RESPONSES'])
+    response = responses[target.path]
+    if 'query' in response:
+        assert urllib.parse.parse_qs(target.query) == response['query'], target.query
+    if response.get('unavailable'):
+        raise OSError('Actions API unavailable')
+    return io.BytesIO(json.dumps(response['body']).encode())
+
+
+with patch('urllib.request.urlopen', side_effect=respond):
+    exec(compile(os.environ['WORKFLOW_SCRIPT'], '<tree comparison>', 'exec'))
+"""
 
 
 def workflow(name):
@@ -48,7 +73,7 @@ class TreeScopeTests(unittest.TestCase):
                                 text=True, capture_output=True, timeout=15)
         return result.stdout.strip()
 
-    def compare(self, name, event, **overrides):
+    def compare(self, name, event, *, receipts=None, **overrides):
         self.event.write_text(json.dumps(event), encoding='utf-8')
         self.output.write_text('', encoding='utf-8')
         self.summary.write_text('', encoding='utf-8')
@@ -56,16 +81,41 @@ class TreeScopeTests(unittest.TestCase):
         environment = dict(os.environ, GITHUB_EVENT_NAME=name, GITHUB_REF=ref,
                            GITHUB_EVENT_PATH=str(self.event), GITHUB_SHA=self.candidate,
                            GITHUB_OUTPUT=str(self.output), GITHUB_STEP_SUMMARY=str(self.summary),
-                           CI_CHECKOUT_OUTCOME='success', CI_REF_PROTECTED='true')
+                           CI_CHECKOUT_OUTCOME='success', CI_REF_PROTECTED='true',
+                           CI_QUALIFICATION='ci', CI_ALLOW_REUSE='true',
+                           GITHUB_API_URL='https://api.example.invalid',
+                           GITHUB_REPOSITORY=REPOSITORY)
         environment.update(overrides)
         step = workflow('ci-tree-scope')['jobs']['compare']['steps'][1]
-        subprocess.run(['bash', '-c', step['run']], cwd=self.repo, env=environment,
-                       check=True, timeout=15)
+        environment['WORKFLOW_SCRIPT'] = step['run'].split("<<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
+        environment['RECEIPT_RESPONSES'] = json.dumps(receipts or {})
+        subprocess.run([sys.executable, '-I', '-B', '-c', RECEIPT_FIXTURE], cwd=self.repo,
+                       env=environment, check=True, timeout=15)
         return self.output.read_text(), self.summary.read_text()
+
+    def receipts(self, workflow='ci.yml', event='push', required_jobs=('test', 'test-windows')):
+        prefix = f'/repos/{REPOSITORY}/actions'
+        runs = {
+            'query': {
+                'head_sha': [self.base], 'branch': ['dev'], 'event': [event],
+                'status': ['success'], 'per_page': ['3'],
+            },
+            'body': {'workflow_runs': [{
+                'id': 123, 'run_attempt': 2, 'head_sha': self.base, 'head_branch': 'dev',
+                'head_repository': {'full_name': REPOSITORY}, 'event': event,
+                'status': 'completed', 'conclusion': 'success',
+            }]},
+        }
+        jobs = {
+            'query': {'per_page': ['100']},
+            'body': {'jobs': [{'name': name, 'conclusion': 'success'} for name in required_jobs]},
+        }
+        return {f'{prefix}/workflows/{workflow}/runs': runs,
+                f'{prefix}/runs/123/attempts/2/jobs': jobs}
 
     def pull(self, base=None, head=None):
         return {'number': 17, 'pull_request': {
-            'base': {'sha': base or self.base}, 'head': {'sha': head or self.head},
+            'base': {'sha': base or self.base, 'ref': 'dev'}, 'head': {'sha': head or self.head},
         }}
 
     def push(self, before=None):
@@ -76,10 +126,55 @@ class TreeScopeTests(unittest.TestCase):
         tree = self.git('rev-parse', 'HEAD^{tree}')
         for name, event in (('pull_request', self.pull()), ('push', self.push())):
             with self.subTest(event=name):
-                output, summary = self.compare(name, event)
+                output, summary = self.compare(name, event, receipts=self.receipts())
                 self.assertEqual('unchanged=true\n', output)
-                for value in (self.base, self.candidate, tree, 'Trees match'):
+                for value in (self.base, self.candidate, tree, 'Trees match', 'Base run `123` attempt `2`'):
                     self.assertIn(value, summary)
+
+    def test_equal_tree_requires_prior_completed_jobs(self):
+        runs_path = f'/repos/{REPOSITORY}/actions/workflows/ci.yml/runs'
+        jobs_path = f'/repos/{REPOSITORY}/actions/runs/123/attempts/2/jobs'
+        for case in ('missing', 'cancelled', 'in_progress', 'other_sha', 'fork', 'skipped', 'unavailable'):
+            with self.subTest(case=case):
+                receipts = self.receipts()
+                runs = receipts[runs_path]['body']['workflow_runs']
+                if case == 'missing':
+                    runs.clear()
+                elif case == 'cancelled':
+                    runs[0]['conclusion'] = 'cancelled'
+                elif case == 'in_progress':
+                    runs[0]['status'] = 'in_progress'
+                elif case == 'other_sha':
+                    runs[0]['head_sha'] = self.head
+                elif case == 'fork':
+                    runs[0]['head_repository']['full_name'] = 'fork/dockpipe'
+                elif case == 'skipped':
+                    receipts[jobs_path]['body']['jobs'][1]['conclusion'] = 'skipped'
+                else:
+                    receipts[runs_path]['unavailable'] = True
+                output, summary = self.compare('push', self.push(), receipts=receipts)
+                self.assertEqual('unchanged=false\n', output)
+                self.assertIn('Trees match. Prior base qualification could not be verified.', summary)
+
+    def test_native_only_reuses_a_full_native_dispatch(self):
+        required_jobs = ('Native desktop host qualification', 'owned-symbols (macos-15)',
+                         'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop')
+        for jobs in (required_jobs, required_jobs[:1]):
+            with self.subTest(jobs=jobs):
+                receipts = self.receipts('native-macos-symbols.yml', 'workflow_dispatch', jobs)
+                output, summary = self.compare('pull_request', self.pull(), receipts=receipts,
+                                               CI_QUALIFICATION='native')
+                if jobs == required_jobs:
+                    self.assertEqual('unchanged=true\n', output)
+                    self.assertIn('Base run `123` attempt `2`', summary)
+                else:
+                    self.assertEqual('unchanged=false\n', output)
+                    self.assertIn('Prior base qualification could not be verified', summary)
+
+    def test_fresh_qualification_override_keeps_full_ci(self):
+        output, summary = self.compare('push', self.push(), CI_ALLOW_REUSE='false')
+        self.assertEqual('unchanged=false\n', output)
+        self.assertIn('This caller requires fresh qualification', summary)
 
     def test_changed_content_keeps_full_ci_even_with_valid_ancestry(self):
         self.git('switch', 'feature')
@@ -133,6 +228,8 @@ class TreeScopeTests(unittest.TestCase):
             step = next(step for step in ci['jobs']['test']['steps'] if step.get('name') == name)
             self.assertNotIn('unchanged', step.get('if', ''))
         self.assertNotIn('unchanged', ci['jobs']['staging-release']['if'])
+        self.assertIn("vars.DOCKPIPE_RELEASE_ENABLED != 'true'",
+                      ci['jobs']['tree-scope']['with']['allow_reuse'])
         self.assertNotIn('tree-scope', workflow('codeql')['jobs'])
 
     def test_native_gate_accepts_skips_only_with_successful_proof(self):

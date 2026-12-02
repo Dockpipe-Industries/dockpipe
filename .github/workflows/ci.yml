@@ -47,6 +47,9 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/ci-tree-scope.yml
+    with:
+      qualification: ci
+      allow_reuse: ${{ github.event_name != 'push' || github.ref != 'refs/heads/staging' || vars.DOCKPIPE_RELEASE_ENABLED != 'true' }}
 
   test:
     needs: tree-scope
