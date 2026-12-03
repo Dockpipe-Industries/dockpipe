@@ -49,10 +49,12 @@ func TestStoreRetainsBoundedHistoryAndUpdatesLifecycle(t *testing.T) {
 
 func TestStoreConcurrentExecutions(t *testing.T) {
 	store := Store{Directory: t.TempDir()}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	// Exercise atomic updates with real files and locks. A loaded Windows
+	// runner can take over five seconds to serialize the concurrent writes.
+	// The RecordContext tests separately verify the short observation budget.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	// Exercise atomic lifecycle updates independently of RecordContext's short
-	// observation budget: loaded CI hosts need not finish all writers in 250 ms.
+
 	recordEventually := func(record Execution) error {
 		for {
 			if err := ctx.Err(); err != nil {
