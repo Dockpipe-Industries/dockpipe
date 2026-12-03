@@ -36,3 +36,19 @@ func (client *Client) StartRemoteApp(ctx context.Context, input RemoteAppStartRe
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.app.start", input, &job)
 	return job, err
 }
+
+type RemoteAppBrowserRequest struct {
+	Target  contract.FeatureTarget `json:"target" jsonschema:"Exact installed app worker identity"`
+	Profile string                 `json:"profile" jsonschema:"Installed web app profile"`
+}
+
+type RemoteAppBrowser struct {
+	Target  contract.FeatureTarget `json:"target"`
+	Address string                 `json:"address"`
+}
+
+func (client *Client) ResolveRemoteAppBrowser(ctx context.Context, input RemoteAppBrowserRequest) (RemoteAppBrowser, error) {
+	var presentation RemoteAppBrowser
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.app.browser", input, &presentation)
+	return presentation, err
+}

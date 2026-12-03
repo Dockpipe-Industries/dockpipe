@@ -650,6 +650,20 @@ func testMCPBrowserNavigation(t *testing.T, ctx context.Context, sdk *api.Client
 
 func startMCPPairedBrowserFixture(t *testing.T, ctx context.Context, chromium, originAddress string) (string, string) {
 	t.Helper()
+	renderer := startMCPBrowserRendererFixture(t, ctx, chromium)
+	permission := contract.NetworkPermissions{
+		Schema: contract.NetworkVersion, Enabled: true,
+		BrowserRenderer: renderer, LoopbackDestination: originAddress,
+	}
+	grants := []contract.AccessGrant{{Feature: "browser.connect", Scope: "limit", Addresses: []string{renderer, originAddress}}}
+	scoped := startMCPPairedFixture(t, ctx, contract.WorkerConfig{}, grants, func(ctx context.Context, worker contract.WorkerConfig) error {
+		return runMCPBrowserRelayFixture(ctx, worker, permission)
+	})
+	return scoped, renderer
+}
+
+func startMCPBrowserRendererFixture(t *testing.T, ctx context.Context, chromium string) string {
+	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -672,16 +686,7 @@ func startMCPPairedBrowserFixture(t *testing.T, ctx context.Context, chromium, o
 		}
 	})
 
-	permission := contract.NetworkPermissions{
-		Schema: contract.NetworkVersion, Enabled: true,
-		BrowserRenderer: renderer, LoopbackDestination: originAddress,
-	}
-	grants := []contract.AccessGrant{{Feature: "browser.connect", Scope: "limit", Addresses: []string{renderer, originAddress}}}
-	scoped := startMCPPairedFixture(t, ctx, contract.WorkerConfig{}, grants, func(ctx context.Context, worker contract.WorkerConfig) error {
-		return runMCPBrowserRelayFixture(ctx, worker, permission)
-	})
-
-	return scoped, renderer
+	return renderer
 }
 
 func runMCPBrowserRelayFixture(ctx context.Context, worker contract.WorkerConfig, permission contract.NetworkPermissions) error {

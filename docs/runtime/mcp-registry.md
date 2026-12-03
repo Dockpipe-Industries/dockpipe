@@ -855,9 +855,13 @@ To launch an app, send the captured target, installed profile and a stable
 `job_id` to `dockpipe.remote.app.start` or `StartRemoteApp`. The broker admits
 the installed profile under its existing `workflows.run` grant. Use the same
 job ID with `RemoteWorkflowStatus`, `RemoteWorkflowLog`, and
-`CancelRemoteWorkflow` or the corresponding MCP tools. Open a web or desktop
-presentation through its own scoped Browser or Remote Desktop session when
-available.
+`CancelRemoteWorkflow` or the corresponding MCP tools. For a web presentation,
+call `dockpipe.remote.app.browser` or `ResolveRemoteAppBrowser` with the app
+worker target and profile. Use its returned browser target with
+`dockpipe.browser.open` and navigate to the returned address. The browser
+target has its own generation and the existing browser grant governs
+navigation. Open a desktop presentation through its own scoped Remote Desktop
+session when available.
 
 ### Workspace Git operations
 

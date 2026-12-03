@@ -3,7 +3,6 @@ package application
 import (
 	"context"
 	"net/http"
-	"slices"
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	contract "dockpipe/src/lib/domain/remote"
@@ -18,8 +17,12 @@ func registerMCPRemoteApps(registry workflowapi.Capabilities, state string) erro
 		"List granted installed apps and presentation details on one exact worker.", listMCPRemoteApps); err != nil {
 		return err
 	}
-	return registerMCPRemoteCall(registry, state, "dockpipe.remote.app.start",
-		"Start a granted installed app on its captured worker. Use the job ID with the existing remote workflow monitor.", startMCPRemoteApp)
+	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.app.start",
+		"Start a granted installed app on its captured worker. Use the job ID with the existing remote workflow monitor.", startMCPRemoteApp); err != nil {
+		return err
+	}
+	return registerMCPRemoteCall(registry, state, "dockpipe.remote.app.browser",
+		"Resolve a granted web app to its address and authorized browser renderer on the same paired machine.", resolveMCPRemoteAppBrowser)
 }
 
 func listMCPRemoteApps(client *remote.Client, ctx context.Context, input api.RemoteAppListRequest) (api.RemoteAppPage, error) {
@@ -51,15 +54,50 @@ func startMCPRemoteApp(client *remote.Client, ctx context.Context, input api.Rem
 		return contract.Job{}, &api.APIError{Status: http.StatusBadRequest, Message: "select an exact worker, an installed app profile, and a job ID"}
 	}
 
-	apps, err := mcpRemoteAppsForTarget(client, ctx, input.Target)
-	if err != nil {
+	if _, err := mcpRemoteAppForTarget(client, ctx, input.Target, input.Profile); err != nil {
 		return contract.Job{}, err
-	}
-	if !slices.ContainsFunc(apps, func(app contract.RemoteApp) bool { return app.Profile == input.Profile }) {
-		return contract.Job{}, deniedMCPAction()
 	}
 
 	return submitMonitoredMCPJob(ctx, client, contract.SubmitRequest{Submission: submission})
+}
+
+func resolveMCPRemoteAppBrowser(client *remote.Client, ctx context.Context, input api.RemoteAppBrowserRequest) (api.RemoteAppBrowser, error) {
+	if input.Target.Validate() != nil || !contract.ValidID(input.Profile) {
+		return api.RemoteAppBrowser{}, &api.APIError{Status: http.StatusBadRequest, Message: "select an exact worker and installed web app profile"}
+	}
+	app, err := mcpRemoteAppForTarget(client, ctx, input.Target, input.Profile)
+	if err != nil {
+		return api.RemoteAppBrowser{}, err
+	}
+	if app.Kind != contract.AppKindWeb {
+		return api.RemoteAppBrowser{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "the selected app does not advertise a web presentation"}
+	}
+
+	catalogs, err := client.BrowserNetworkCatalog(ctx)
+	if err != nil {
+		return api.RemoteAppBrowser{}, err
+	}
+	for _, catalog := range catalogs {
+		target := catalog.Target
+		if catalog.Enabled && catalog.BrowserRenderer != "" &&
+			target.Node == input.Target.Node && target.Fingerprint == input.Target.Fingerprint {
+			return api.RemoteAppBrowser{Target: target, Address: app.URL}, nil
+		}
+	}
+	return api.RemoteAppBrowser{}, &api.APIError{Status: http.StatusNotFound, Message: "no authorized browser renderer is available on the app machine"}
+}
+
+func mcpRemoteAppForTarget(client *remote.Client, ctx context.Context, target contract.FeatureTarget, profile string) (contract.RemoteApp, error) {
+	apps, err := mcpRemoteAppsForTarget(client, ctx, target)
+	if err != nil {
+		return contract.RemoteApp{}, err
+	}
+	for _, app := range apps {
+		if app.Profile == profile {
+			return app, nil
+		}
+	}
+	return contract.RemoteApp{}, deniedMCPAction()
 }
 
 func mcpRemoteAppsForTarget(client *remote.Client, ctx context.Context, target contract.FeatureTarget) ([]contract.RemoteApp, error) {

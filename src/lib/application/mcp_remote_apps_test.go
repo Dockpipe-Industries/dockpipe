@@ -91,6 +91,11 @@ func TestMCPPairedAppsLaunchOnExactWorker(t *testing.T) {
 		_, err := caller.StartRemoteApp(ctx, request)
 		requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 	}
+	_, err = caller.ResolveRemoteAppBrowser(ctx, api.RemoteAppBrowserRequest{Target: target, Profile: "report"})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	_, err = caller.ResolveRemoteAppBrowser(ctx, api.RemoteAppBrowserRequest{Target: target, Profile: "web"})
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
+
 	stale := target
 	stale.Generation = remote.Hash("retired app worker")
 	_, err = caller.StartRemoteApp(ctx, api.RemoteAppStartRequest{Target: stale, Profile: "report", JobID: "stale-app"})

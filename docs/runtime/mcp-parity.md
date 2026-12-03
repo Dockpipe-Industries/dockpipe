@@ -71,6 +71,7 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.remote.cancel` | Capability | `CancelRemoteFeature` | Request cancellation of that prepared operation. |
 | `dockpipe.remote.app.list` | Capability | `RemoteApps` | Page through granted apps and their presentation details for a captured worker. |
 | `dockpipe.remote.app.start` | Capability | `StartRemoteApp` | Start a granted installed app and return the shared remote workflow job ID. |
+| `dockpipe.remote.app.browser` | Capability | `ResolveRemoteAppBrowser` | Resolve a granted web app to its address and the current authorized browser target on the same paired machine. |
 | `dockpipe.remote.workflow.catalog` | Capability | `RemoteWorkflowCatalog` | List granted installed workflows and CLI jobs. |
 | `dockpipe.remote.cli.prepare` | Capability | `PreparePairedCLI` | Prepare exact CLI arguments for an operator-approved delivery to a paired worker. |
 | `dockpipe.remote.workflow.prepare` | Capability | `PreparePairedProfile` | Retain an installed profile review bound to the signed broker and exact worker generation, with optional exact argv verification at the worker. |
