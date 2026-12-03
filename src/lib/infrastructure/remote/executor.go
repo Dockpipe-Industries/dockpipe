@@ -189,14 +189,21 @@ func execute(ctx context.Context, executable string, profile contract.Profile, l
 	result.Log = string(log.data)
 	result.LogTruncated = log.truncated
 	result.FinishedAt = time.Now().UTC()
-	if result.Status == "success" {
-		result.Artifacts, err = collectArtifacts(profile)
-		if err != nil {
-			result.Status = "failure"
-			result.ExitCode = -1
-			result.Log = "Workflow completed, but artifact collection failed: " + err.Error()
-		}
+	return completeWorkflowArtifacts(result, profile)
+}
+
+func completeWorkflowArtifacts(result contract.Result, profile contract.Profile) contract.Result {
+	if result.Status != "success" || len(profile.Artifacts) == 0 {
+		return result
 	}
+	artifacts, err := collectArtifacts(profile)
+	if err != nil {
+		result.Status = "failure"
+		result.ExitCode = -1
+		result.Log = "Workflow completed, but artifact collection failed: " + err.Error()
+		return result
+	}
+	result.Artifacts = artifacts
 	return result
 }
 
@@ -215,12 +222,16 @@ func collectArtifacts(profile contract.Profile) (map[string][]byte, error) {
 		if err := infrastructure.ValidateUnlinkedPath(filepath.Join(profile.Workdir, name)); err != nil {
 			return nil, errors.New("artifact is missing or linked")
 		}
+		before, err := root.Lstat(name)
+		if err != nil || !before.Mode().IsRegular() || before.Size() > int64(contract.MaxArtifacts-total) {
+			return nil, errors.New("artifact is not a bounded regular file")
+		}
 		file, err := root.Open(name)
 		if err != nil {
 			return nil, err
 		}
 		info, err := file.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > int64(contract.MaxArtifacts-total) {
+		if err != nil || !info.Mode().IsRegular() || !os.SameFile(before, info) || info.Size() > int64(contract.MaxArtifacts-total) {
 			_ = file.Close()
 			return nil, errors.New("artifact is not a bounded regular file")
 		}

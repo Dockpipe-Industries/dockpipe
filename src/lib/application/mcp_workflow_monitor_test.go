@@ -75,7 +75,7 @@ func TestMCPMonitoredWorkflowReadsJobAfterLostSubmissionReply(t *testing.T) {
 	service := workflowapi.NewService(ctx, source, func(input string) error {
 		_, err := validateMCPWorkflow(input)
 		return err
-	}, func(ctx context.Context, input, id string) api.Run {
+	}, func(ctx context.Context, input api.Revision, id string) api.Run {
 		return runMonitoredMCPWorkflow(ctx, client, input, id, target, worker.Root)
 	}, func() (string, error) {
 		return runID, nil

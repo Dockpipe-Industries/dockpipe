@@ -334,14 +334,20 @@ Windows/macOS runtime, gateway or production authorization acceptance.
 
 ## Local workflow MCP preview
 
+See the [MCP and REST SDK parity inventory](mcp-parity.md) for the current
+operation map, operator handoffs and verification gaps.
+
 The Linux preview hosts a loopback Streamable HTTP endpoint at `/mcp` and the
 workflow REST API under `/api/v1`. The MCP adapter calls the typed Go REST
 client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and
 result independently of any client connection. An MCP client can disconnect
-while a run continues. By default Dockpipe starts and manages a private broker
-and same-host worker in the service process. The client supplies no broker
-settings. The private broker uses the same signed admission, job queue,
-worker journal, cancellation, and job monitor as a configured broker.
+while a run continues. For local workflows and approved local CLI operations,
+Dockpipe provisions a private broker and same-host worker inside the service
+process. Start the service without broker flags. Clients use the same MCP
+tools, REST routes, and run IDs in either mode. Both modes share signed job
+submission, the job queue, worker journal, cancellation, and task monitoring.
+Approval remains tied to the reviewed operation and exact worker identity.
+Features that target paired machines use the operator's scoped broker session.
 
 Choose a workspace and an exact workflow file, or explicitly enable
 `--allow-submitted-workflows`. The service supports self-contained workflows
@@ -389,28 +395,65 @@ The approval digest covers the exact workflow bytes and worker identity,
 including any root grant. For a workflow-only worker, omit
 `--workflow-worker-root` and grant the exact delivery bundle digest without a
 root. The scoped broker client and worker must both be granted the delivery.
-The worker stages the delivered YAML and supervises the job. For an existing
-broker, look up the returned run ID in Dockpipe Activity or with
-`dockpipe remote result --id <run-id>`. In the private broker mode, the
-`dockpipe.run.monitor` capability reads the same job record. The optional
-`--run-store` retains REST run results across service restarts. The private
-broker's job monitor is scoped to the current service process. Approved local
-Dockpipe command revisions use that same private job monitor, including when
-workflow YAML is sent to an existing broker.
+The worker stages the delivered YAML and supervises the job. Use
+`dockpipe.run.monitor` to read the broker job in either mode. The same run ID
+also works in Dockpipe Activity and `dockpipe remote result --id <run-id>`
+when using an existing broker. The run monitor routes submitted workflows
+to their configured broker and local command jobs to the embedded broker.
+Use the SDK's `MonitorRun`, `MonitorRunLog` and `CancelMonitoredRun`
+methods to read job status, stream bounded output by polling, and request
+cancellation. Each route uses the owning broker's scoped grant.
+
+The optional `--run-store` retains REST run results across service restarts.
+Embedded broker job monitoring lasts for the service process lifetime.
 
 | Operation | REST route | Authority |
 | --- | --- | --- |
-| `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` | Caller |
+| `dockpipe.workflow.document.edit` | `POST /api/v1/workflow-documents` with `source` and optional `edits` | Caller |
+| `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` and optional `artifacts` | Caller |
 | `dockpipe.workflow.revision.get` | `GET /api/v1/workflow-revisions/{id}` | Caller or operator |
+| `dockpipe.workflow.plan` | `GET /api/v1/workflow-plans/{id}` | Caller or operator |
 | Approve reviewed bytes | `POST /api/v1/approvals` with `revision_id` and `digest` | Operator |
 | Revoke an outstanding approval | `DELETE /api/v1/approvals/{id}` | Operator |
 | `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`), `approval_id`, and `idempotency_key` | Caller and unspent approval |
 | `dockpipe.run.get` | `GET /api/v1/runs/{id}` | Caller |
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
 | `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
-| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the private broker's scoped grant |
-| `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the private broker's scoped grant |
-| `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the private broker's scoped grant |
+| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the owning broker's scoped grant |
+| `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the owning broker's scoped grant |
+| `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the owning broker's scoped grant |
+| `dockpipe.run.artifacts.list` | `POST /api/v1/capabilities/dockpipe.run.artifacts.list` with run `id` | Caller and the broker's scoped grant |
+| `dockpipe.run.artifacts.read` | `POST /api/v1/capabilities/dockpipe.run.artifacts.read` with run `id`, `path` and optional `offset` and `limit` | Caller and the broker's scoped grant |
+
+Use the SDK's `EditWorkflowDocument` to inspect or edit a YAML buffer with
+the same operation as Workflow Studio and `dockpipe workflow document`.
+Edits support `set`, `append`, `remove`, and `move` with a path of YAML
+mapping keys and sequence indices. The response contains the source and
+its structured document. The caller owns the buffer and can submit it
+for validation.
+
+The SDK's `WorkflowPlan` reads a retained validation revision and returns
+its digest, exact worker, and ordered inline host steps. Planning does
+not save a document, issue an approval, or create a run. Use the revision
+route to review the exact commands. Full resolver and container plans
+remain part of workflow parity.
+
+Declare up to 32 exact relative output paths in the validation request's
+`artifacts` array. The revision, plan and approval digest include that
+selection. On the embedded worker, a workflow that declares artifacts
+writes them under `DOCKPIPE_ARTIFACT_ROOT` in its private staged directory.
+Configured workers collect paths relative to their delivered workdir,
+using their existing CLI execution environment. Both workers collect the
+selected regular files on success and publish them with the broker job.
+
+Use `RunArtifacts` and `ReadRunArtifact` with the original run ID from
+another client. They use the same manifest and chunk format as paired job
+artifacts. With `--run-store`, DockPipe retains a private, digest-checked
+copy of embedded broker artifacts before marking the run complete. The
+same run ID can retrieve those bytes after the service restarts, until
+the run's retention period expires. Without a run store, artifact
+retention lasts for the service process lifetime. Configured broker
+artifacts continue to use the broker's scoped job access and retention.
 
 The operator reads the exact immutable YAML, worker identity and digest before
 approving a run. Fixed-file mode takes the candidate bytes from the operator's
@@ -473,11 +516,11 @@ configuration defines the authority delegated to the caller credential:
 
 | Enable entry | Operations |
 | --- | --- |
-| `files.read`, `files.write` | Read/list, or create/update/rename/delete under the configured workspace. Writes use the existing revision contract. |
+| `files.read`, `files.write` | List and read files, or create, write, rename, delete, and create folders under the configured workspace. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
-| `catalog` | Workspace workflow catalog. |
+| `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
-| `system`, `containers.read`, `containers.control` | Host snapshots, container inventory, bounded inspection/logs, and explicit container controls. |
+| `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
 | `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
@@ -505,6 +548,52 @@ the broker job immediately. Repeat the same inputs to recover its ID. Use
 `dockpipe.run.monitor.cancel` with that ID after reconnecting.
 Native capability tools call their owning services directly. To allow separately
 reviewed arbitrary CLI argument vectors, use the command revision flow above.
+
+### System and containers
+
+These MCP tools and typed REST SDK methods use the native system inspector
+and container commands. The REST route is `POST /api/v1/capabilities/{name}`
+with the listed tool name.
+
+| MCP tool | SDK method | Operation |
+| --- | --- | --- |
+| `dockpipe.system.snapshot` | `SystemSnapshot` | Read local processes, executions, and system counters. |
+| `dockpipe.system.remote.catalog` | `RemoteSystemCatalog` | List paired identities with monitoring grants. |
+| `dockpipe.system.remote.snapshot` | `RemoteSystemSnapshot` | Read the latest broker sample for the exact node and fingerprint. |
+| `dockpipe.containers.list` | `ContainerInventory` | Read local Docker inventory. |
+| `dockpipe.containers.read` | `ContainerRead` | Inspect an exact object or read a bounded container log. |
+| `dockpipe.containers.control` | `ContainerControl` | Start, stop, or restart a full container ID. |
+| `dockpipe.containers.remote.catalog` | `RemoteContainerCatalog` | Read paired Docker targets and the read/control IDs published by the broker. |
+| `dockpipe.containers.remote.prepare` | `PrepareRemoteContainer` | Prepare `snapshot`, `inspect`, `logs`, `start`, `stop`, or `restart` for an exact paired worker. |
+
+Submit a prepared paired container intent with `SubmitRemoteFeature`, then
+poll or cancel the same intent. The broker filters inventory and authorizes
+the exact object, while the worker independently checks its local grant.
+The paired system snapshot preserves the broker's freshness and category
+filtering. Use the terminal lifecycle for granted container shells.
+Container and terminal recovery actions use the existing native operator flow.
+
+### Workspace Files operations
+
+The desktop Files pane and `dockpipe files --request` use the same file
+request and revision contract as the API. File `content` is base64 in JSON,
+including when the bytes contain a byte-order mark or non-text data. Use
+workspace-relative paths. Directory lists use the returned `after` cursor and
+`revision` with the same list settings on subsequent pages.
+
+| MCP tool | REST SDK method | Actions |
+| --- | --- | --- |
+| `dockpipe.files.read` | `FilesRead` | `list`, `read` |
+| `dockpipe.files.write` | `FilesWrite` | `create`, `write`, `rename`, `delete`, `mkdir` |
+| `dockpipe.files.remote.prepare` | `PrepareRemoteFile` | Prepare any granted action for an exact paired worker and root. |
+
+Each method posts to `/api/v1/capabilities/{name}` using the MCP tool name.
+Pass the last read revision to write, rename, or delete a file. On a conflict,
+refresh the file before preparing another mutation. For paired roots, enable
+`remote`, discover a granted worker and root with `dockpipe.remote.catalog`,
+and prepare the exact file request. Submit it through `SubmitRemoteFeature`,
+then use the original intent with `RemoteFeatureStatus` or `CancelRemoteFeature`.
+The worker owns the file operation and the broker owns its receipt and result.
 
 ### Managed environments
 
@@ -609,6 +698,40 @@ broker and worker enforce the configured grant and lease. Terminal content
 stays in the existing bounded session buffer.
 
 
+### Remote setup readiness
+
+Enable `remote` with a scoped state directory to check setup before opening a
+paired capability. These operations use
+`POST /api/v1/capabilities/{name}` with the MCP tool name.
+
+| MCP tool | REST SDK method |
+| --- | --- |
+| `dockpipe.remote.setup.status` | `RemoteSetupStatus` |
+| `dockpipe.remote.nodes` | `RemoteNodes` |
+| `dockpipe.remote.groups.list` | `RemoteConnectionGroups` |
+| `dockpipe.remote.groups.preview` | `PreviewRemoteConnectionGroup` |
+
+Readiness uses the same broker session check as
+`dockpipe remote security-status`. It returns the state, optional session
+expiry and, when action is required, a stable operator handoff.
+
+| Operator action | Handoff |
+| --- | --- |
+| `configure_scoped_client` | Register the scoped client with the chosen broker. |
+| `repair_scoped_client` | Inspect the configured scoped-state directory and its registration using the trusted operator setup. |
+| `sign_in` | Complete native scoped sign-in. |
+| `confirm_sign_out` | Repeat the native Lock action to confirm revocation with the broker. |
+| `check_broker_and_sign_in` | Check the broker connection, then sign in again when reachable. |
+
+Use the existing [remote setup actions](remote-nodes.md#pair-and-run) to
+complete the handoff. A `ready` response omits `operator_action`.
+
+The nodes tool lists enrolled workers. The group list reports authorized
+members and their online identities. A group preview resolves a specific
+worker and generation under the existing broker grant. Use that identity
+for review, and refresh the preview after a membership or worker change.
+These operations are read-only.
+
 ### Paired workflow and CLI jobs
 
 Enable `remote` and use `dockpipe.remote.workflow.catalog` to discover the
@@ -624,21 +747,69 @@ The broker owns job visibility, assignment, live logs, cancellation, and results
 | `dockpipe.remote.workflow.jobs` | `RemoteWorkflowJobs` |
 | `dockpipe.remote.workflow.status` | `RemoteWorkflowStatus` |
 | `dockpipe.remote.workflow.log` | `RemoteWorkflowLog` |
+| `dockpipe.remote.workflow.artifacts.list` | `RemoteWorkflowArtifacts` |
+| `dockpipe.remote.workflow.artifacts.read` | `ReadRemoteWorkflowArtifact` |
 | `dockpipe.remote.workflow.cancel` | `CancelRemoteWorkflow` |
 
 Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
 name. Retry a start with the same ID, target and profile to recover the same
 job. The worker configuration owns the exact command arguments.
 
-### Browser element automation
+The artifact methods read the same retained result as
+`dockpipe remote result --id <job> --out <directory>` and the desktop
+**Workflows → Logs & remote jobs → Remote jobs** view. The broker first checks
+the caller's access to the job. Listing returns each published path, byte
+size and SHA-256. To download, pass the job ID and exact path to the read
+method. Start at offset zero, then use `next_offset` until `done` is true.
+Each response carries up to 256 KiB as base64 in JSON. The client can verify
+the reconstructed bytes against the manifest digest. A read refers to the
+retained job result, so later changes to the worker's files have no effect.
+
+### Browser sessions and element automation
+
+| MCP tool | REST SDK method |
+| --- | --- |
+| `dockpipe.browser.catalog` | `BrowserCatalog` |
+| `dockpipe.browser.open` | `OpenBrowser` |
+| `dockpipe.browser.action` | `BrowserAction` |
+| `dockpipe.browser.close` | `CloseBrowser` |
+
+Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
+name. Open a session with an authorized renderer target, then send actions
+with the returned session ID. The broker checks the exact worker identity
+and destination grants for the renderer and site traffic. The session ends
+when closed, when its service lifetime expires, or when the scoped lease
+is revoked.
+
 
 For browser element automation, send `{"kind":"snapshot"}` in the browser
 action's `command`. The snapshot contains accessible roles, names, and bounded
 element references from the top-level document. Use the latest `snapshot_id`
-and `element_ref` with `element-click` or `element-type`, passing `text` for
-typing. References are consumed on a dispatch attempt. Refresh after actions,
+and `element_ref` with an element action.
+
+| Command kind | Behavior |
+| --- | --- |
+| `element-click` | Click the resolved element. |
+| `element-type` | Type the supplied `text` into the resolved field. |
+| `element-clear` | Clear the resolved editable field. |
+| `element-select` | Select the unique enabled option with the exact `option` label in a native single-select. |
+| `element-check` / `element-uncheck` | Set the checked state of a native checkbox. |
+| `element-scroll` | Scroll the resolved element into view. |
+
+Use `snapshot-controls` to include available checked and selected states.
+Both snapshot kinds provide references for the same actions. References are
+consumed on a dispatch attempt. Refresh after actions,
 navigation, or a stale result. DockPipe rejects clicks obstructed by other
 elements and inserts text into the resolved element in an isolated browser
 world. The action stops if the field loses focus. It emits DOM input events.
-Snapshots omit the accessibility field-value property. The existing viewport actions are
-available when a renderer or element cannot provide these semantics.
+Snapshots omit the accessibility field-value property. The existing viewport
+actions are available when a renderer or element cannot provide these semantics.
+
+
+The Linux paired-browser fixture uses a signed test broker and the real
+renderer. It opens a scoped target through the REST SDK, submits a local
+form through MCP, and reads a PNG through the SDK. Set
+`DOCKPIPE_TEST_CHROMIUM` to a local Chromium executable and run
+`python3 workflows/ci/core/assets/scripts/test.py -race ./src/lib/application -run TestMCPPairedBrowserLifecycle`.
+The remote relay runs on the test machine, so this fixture does not exercise
+a second physical host or its native lock and sleep integration.

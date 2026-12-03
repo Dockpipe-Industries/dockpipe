@@ -119,6 +119,8 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		}
 	}
 	var executeWorkflow workflowapi.Execute
+	var artifactReader mcpArtifactReader
+	var configuredState string
 	var monitor *remote.LocalWorkflowMonitor
 	var commandWorker api.WorkflowWorker
 	environmentApply := slices.Contains(config.Enable, "environments.apply")
@@ -131,7 +133,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 				return err
 			}
 		}
-		monitor, err = embeddedMCPWorkflow(ctx, root, executable, commandProfiles, capabilities)
+		monitor, err = embeddedMCPWorkflow(ctx, root, executable, commandProfiles)
 		if err != nil {
 			return err
 		}
@@ -144,21 +146,31 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		}
 	}
 	if configuredBroker {
-		executeWorkflow, err = monitoredMCPWorkflow(root, *workerState, worker)
+		executeWorkflow, configuredState, err = monitoredMCPWorkflow(root, *workerState, worker)
 		if err != nil {
 			return err
 		}
+		artifactReader = scopedMCPArtifactReader(configuredState)
 	} else {
 		worker = commandWorker
-		executeWorkflow = func(ctx context.Context, source, id string) api.Run {
-			return runEmbeddedMCPBundle(ctx, monitor, inlineMCPBundle(source), id)
+		executeWorkflow = func(ctx context.Context, revision api.Revision, id string) api.Run {
+			return runEmbeddedMCPBundle(ctx, monitor, inlineMCPBundle(revision), id)
 		}
+		artifactReader = mcpArtifactReader{load: func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
+			return monitoredWorkflowArtifacts(ctx, monitor.Client, input)
+		}}
 	}
 	workflowService := workflowapi.NewService(runContext, source, func(input string) error {
 		_, err := validateMCPWorkflow(input)
 		return err
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
 	workflowService.UseWorkflowWorker(worker)
+	if err := registerMCPRunMonitor(capabilities, workflowService, monitor, configuredState); err != nil {
+		return err
+	}
+	if err := registerMCPRunArtifacts(capabilities, artifactReader, workflowService); err != nil {
+		return err
+	}
 	executeCommand := func(ctx context.Context, arguments []string, id string) api.Run {
 		return runEmbeddedMCPCommand(ctx, monitor, arguments, id)
 	}
@@ -184,6 +196,11 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		defer store.Close()
 		if err := workflowService.RestoreState(store); err != nil {
 			return fmt.Errorf("restore run store: %w", err)
+		}
+		if !configuredBroker {
+			workflowService.RetainArtifacts(func(ctx context.Context, id string) (map[string][]byte, error) {
+				return artifactReader.load(ctx, api.RemoteJobReference{ID: id})
+			})
 		}
 	}
 	server := &http.Server{
@@ -288,7 +305,7 @@ func validateMCPWorkflow(source string) (*domain.Workflow, error) {
 	return infrastructure.ValidateInlineWorkflow([]byte(source))
 }
 
-func executeMCPWorkflow(ctx context.Context, workspace, source, id string, output io.Writer) api.Run {
+func executeMCPWorkflow(ctx context.Context, workspace, source, id, artifactRoot string, output io.Writer) api.Run {
 	workflow, err := validateMCPWorkflow(source)
 	if err != nil {
 		return api.Run{Status: "failed", FailureReason: "workflow validation failed"}
@@ -302,6 +319,10 @@ func executeMCPWorkflow(ctx context.Context, workspace, source, id string, outpu
 		"PATH": "/usr/local/bin:/usr/bin:/bin", "DOCKPIPE_WORKDIR": workspace,
 		"DOCKPIPE_SOURCE_ROOT": workspace, "DOCKPIPE_WORKFLOW_RUN_ID": id,
 		"DOCKPIPE_WORKFLOW_NAME": workflow.Name,
+	}
+
+	if artifactRoot != "" {
+		environment["DOCKPIPE_ARTIFACT_ROOT"] = artifactRoot
 	}
 
 	err = runSteps(runStepsOpts{

@@ -4,49 +4,26 @@ import (
 	"context"
 	"errors"
 	"unicode/utf8"
+
+	browsercontract "dockpipe/src/lib/domain/browser"
 )
 
 const (
-	maxSemanticNodes = 256
-	maxSemanticName  = 256
-	maxSemanticRole  = 64
-	maxSemanticText  = 2048
+	maxSemanticNodes = browsercontract.MaxSemanticNodes
+	maxSemanticName  = browsercontract.MaxSemanticName
+	maxSemanticRole  = browsercontract.MaxSemanticRole
+	maxSemanticText  = browsercontract.MaxSemanticText
 )
 
-type SemanticSnapshot struct {
-	ID        uint64            `json:"id"`
-	Elements  []SemanticElement `json:"elements"`
-	Truncated bool              `json:"truncated,omitempty"`
-}
-
-type SemanticElement struct {
-	Ref      int    `json:"ref,omitempty"`
-	Role     string `json:"role"`
-	Name     string `json:"name,omitempty"`
-	Editable bool   `json:"editable,omitempty"`
-	Disabled bool   `json:"disabled,omitempty"`
-}
-
-func (snapshot SemanticSnapshot) valid() bool {
-	if snapshot.ID == 0 || len(snapshot.Elements) > maxSemanticNodes {
-		return false
-	}
-
-	for index, element := range snapshot.Elements {
-		if element.Ref != 0 && element.Ref != index+1 ||
-			element.Role == "" || len(element.Role) > maxSemanticRole || !utf8.ValidString(element.Role) ||
-			len(element.Name) > maxSemanticName || !utf8.ValidString(element.Name) {
-			return false
-		}
-	}
-	return true
-}
+type SemanticSnapshot = browsercontract.SemanticSnapshot
+type SemanticElement = browsercontract.SemanticElement
 
 type SemanticAction struct {
 	Kind       string
 	SnapshotID uint64
 	Ref        int
 	Text       string
+	Option     string
 }
 
 func (action SemanticAction) valid() bool {
@@ -54,10 +31,12 @@ func (action SemanticAction) valid() bool {
 		return false
 	}
 	switch action.Kind {
-	case "element-click":
-		return action.Text == ""
+	case "element-click", "element-check", "element-uncheck", "element-clear", "element-scroll":
+		return action.Text == "" && action.Option == ""
 	case "element-type":
-		return action.Text != "" && len(action.Text) <= maxSemanticText && utf8.ValidString(action.Text)
+		return action.Option == "" && action.Text != "" && len(action.Text) <= maxSemanticText && utf8.ValidString(action.Text)
+	case "element-select":
+		return action.Text == "" && action.Option != "" && len(action.Option) <= maxSemanticName && utf8.ValidString(action.Option)
 	default:
 		return false
 	}
@@ -77,15 +56,21 @@ func renderSemanticCommand(ctx context.Context, engine Engine, request Command) 
 	if !ok {
 		return View{Message: "This browser renderer does not support semantic actions."}
 	}
-	if request.Kind == "snapshot" {
+	if request.Kind == "snapshot" || request.Kind == "snapshot-controls" {
 		snapshot, err := semantic.Snapshot(ctx)
-		if err != nil || !snapshot.valid() {
+		if err != nil || !snapshot.Valid() {
 			return View{Message: "The browser could not capture a semantic snapshot."}
+		}
+		if request.Kind == "snapshot" {
+			for index := range snapshot.Elements {
+				snapshot.Elements[index].Checked = ""
+				snapshot.Elements[index].Selected = false
+			}
 		}
 		return View{Ready: true, Snapshot: &snapshot}
 	}
 
-	action := SemanticAction{Kind: request.Kind, SnapshotID: request.SnapshotID, Ref: request.ElementRef, Text: request.Text}
+	action := SemanticAction{Kind: request.Kind, SnapshotID: request.SnapshotID, Ref: request.ElementRef, Text: request.Text, Option: request.Option}
 	if !action.valid() {
 		return View{Message: "A valid snapshot and element reference are required."}
 	}

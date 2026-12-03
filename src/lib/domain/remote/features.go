@@ -112,11 +112,25 @@ type FeatureRoot struct {
 	RestrictedTerminalWrite bool   `json:"restricted_terminal_write,omitempty"`
 }
 
+// AllowsWorkspaceFeature checks the supported file and Git actions against
+// an advertised root, after the broker has scoped the catalog to the caller.
+func (root FeatureRoot) AllowsWorkspaceFeature(action string) bool {
+	access := FeatureAccess(action)
+	switch {
+	case strings.HasPrefix(action, "files."):
+		return access == "read" && root.FilesRead || access == "write" && root.FilesWrite
+	case strings.HasPrefix(action, "git."):
+		return access == "read" && root.GitRead || access == "write" && root.GitWrite || access == "publish" && root.GitPublish
+	}
+	return false
+}
+
 type FeatureCatalog struct {
 	Apps                     []RemoteApp                  `json:"apps,omitempty"`
 	AccessContainers         []FeatureContainerChoice     `json:"access_containers,omitempty"`
 	ScopedTerminalContainers []string                     `json:"scoped_terminal_containers,omitempty"`
 	ScopedContainerControls  []string                     `json:"scoped_container_controls,omitempty"`
+	ScopedContainerReads     []string                     `json:"scoped_container_reads,omitempty"`
 	WorkflowDelivery         bool                         `json:"workflow_delivery,omitempty"`
 	WorkflowProfiles         []string                     `json:"workflow_profiles,omitempty"`
 	Schema                   string                       `json:"schema"`
@@ -212,6 +226,10 @@ func (catalog FeatureCatalog) ValidateOperatorCatalog() error {
 	if !validAccessValues(catalog.ScopedContainerControls, featureDigest) ||
 		len(catalog.ScopedContainerControls) != 0 && !catalog.DockerControl {
 		return errors.New("invalid scoped container control selection")
+	}
+	if !validAccessValues(catalog.ScopedContainerReads, featureDigest) ||
+		len(catalog.ScopedContainerReads) != 0 && !catalog.DockerRead {
+		return errors.New("invalid scoped container read selection")
 	}
 	if err := catalog.validate(); err != nil {
 		return err

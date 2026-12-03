@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -17,9 +18,9 @@ func TestRunStoreRestoresResultsAndDeduplication(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "owner-state")
 	workspace := t.TempDir()
 	var executions atomic.Int32
-	execute := func(_ context.Context, source, _ string) api.Run {
+	execute := func(_ context.Context, revision api.Revision, _ string) api.Run {
 		executions.Add(1)
-		return api.Run{Status: "succeeded", Output: source}
+		return api.Run{Status: "succeeded", Output: revision.YAML}
 	}
 	store, service := openWorkflowTestStore(t, root, workspace, execute)
 	if duplicate, err := OpenRunStore(root, workspace, ""); err == nil {
@@ -27,7 +28,7 @@ func TestRunStoreRestoresResultsAndDeduplication(t *testing.T) {
 		t.Fatal("a second process could take ownership of the same state directory")
 	}
 
-	validation := service.Validate(api.ValidateRequest{YAML: "some workflow"})
+	validation := service.Validate(api.ValidateRequest{YAML: "some workflow", Artifacts: []string{"results/report.txt"}})
 	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: validation.RevisionID, Digest: validation.Digest})
 	if failure != nil {
 		t.Fatal(failure)
@@ -49,12 +50,17 @@ func TestRunStoreRestoresResultsAndDeduplication(t *testing.T) {
 	store, service = openWorkflowTestStore(t, root, workspace, execute)
 	defer store.Close()
 	revision, failure := service.Revision(validation.RevisionID)
-	if failure != nil || revision.YAML != "some workflow" {
+	if failure != nil || revision.YAML != "some workflow" || !slices.Equal(revision.Artifacts, []string{"results/report.txt"}) {
 		t.Fatalf("expected retained revision, got %+v, %v", revision, failure)
 	}
 	result, failure := service.Get(started.ID)
 	if failure != nil || result.Status != "succeeded" || result.Output != "some workflow" {
 		t.Fatalf("expected retained result, got %+v, %v", result, failure)
+	}
+
+	paths, _, failure := service.ArtifactResult(started.ID)
+	if failure != nil || !slices.Equal(paths, revision.Artifacts) {
+		t.Fatalf("expected retained artifact selection, got %v, %v", paths, failure)
 	}
 
 	retried, failure := service.Start(request)
@@ -101,7 +107,7 @@ func TestRunStoreMarksActiveRecordInterruptedAndRefusesOtherWorkspace(t *testing
 	}
 
 	var executions atomic.Int32
-	store, service := openWorkflowTestStore(t, root, workspace, func(context.Context, string, string) api.Run {
+	store, service := openWorkflowTestStore(t, root, workspace, func(context.Context, api.Revision, string) api.Run {
 		executions.Add(1)
 		return api.Run{}
 	})
@@ -116,7 +122,7 @@ func TestRunStoreMarksActiveRecordInterruptedAndRefusesOtherWorkspace(t *testing
 func TestRunStoreDoesNotDispatchWhenStartCannotBeRecorded(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "owner-state")
 	var executions atomic.Int32
-	store, service := openWorkflowTestStore(t, root, t.TempDir(), func(context.Context, string, string) api.Run {
+	store, service := openWorkflowTestStore(t, root, t.TempDir(), func(context.Context, api.Revision, string) api.Run {
 		executions.Add(1)
 		return api.Run{}
 	})

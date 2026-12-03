@@ -112,7 +112,7 @@ func (engine *chromiumEngine) Snapshot(ctx context.Context) (SemanticSnapshot, e
 			name, _ := node.Name.Value.(string)
 			element := SemanticElement{
 				Role: semanticLabel(role, maxSemanticRole), Name: semanticLabel(name, maxSemanticName),
-				Editable: node.editable(), Disabled: node.disabled(),
+				Editable: node.editable(), Disabled: node.disabled(), Checked: node.checked(), Selected: node.property("selected") == true,
 			}
 			focusable := node.property("focusable") == true
 			if node.BackendID > 0 && !element.Disabled && (focusable || element.Editable) {
@@ -126,6 +126,18 @@ func (engine *chromiumEngine) Snapshot(ctx context.Context) (SemanticSnapshot, e
 		return nil
 	})
 	return snapshot, err
+}
+
+func (node chromiumAXNode) checked() string {
+	switch node.property("checked") {
+	case true, "true":
+		return "true"
+	case false, "false":
+		return "false"
+	case "mixed":
+		return "mixed"
+	}
+	return ""
 }
 
 func semanticLabel(value string, limit int) string {
@@ -196,14 +208,22 @@ func (engine *chromiumEngine) ApplySemanticAction(ctx context.Context, action Se
 			return err
 		}
 
-		if action.Kind == "element-type" {
-			return engine.typeSemanticText(ctx, current, action.Text)
+		switch action.Kind {
+		case "element-type", "element-clear":
+			return engine.typeSemanticText(ctx, current, action.Text, action.Kind == "element-clear")
+		case "element-select":
+			return engine.callBoundElement(ctx, current, selectBoundOptionFunction, action.Option)
+		case "element-check", "element-uncheck":
+			return engine.callBoundElement(ctx, current, setBoundCheckboxFunction, action.Kind == "element-check")
+		case "element-scroll":
+			return engine.request(ctx, "DOM.scrollIntoViewIfNeeded", map[string]int{"backendNodeId": current.BackendID}, nil)
+		default:
+			return engine.clickSemanticNode(ctx, current)
 		}
-		return engine.clickSemanticNode(ctx, current)
 	})
 }
 
-func (engine *chromiumEngine) typeSemanticText(ctx context.Context, node chromiumAXNode, value string) error {
+func (engine *chromiumEngine) typeSemanticText(ctx context.Context, node chromiumAXNode, value string, clear bool) error {
 	if !node.editable() {
 		return errSemanticStale
 	}
@@ -221,7 +241,7 @@ func (engine *chromiumEngine) typeSemanticText(ctx context.Context, node chromiu
 	if !focused.editable() || focused.property("focused") != true {
 		return errSemanticStale
 	}
-	return engine.insertBoundText(ctx, focused, value)
+	return engine.callBoundElement(ctx, focused, insertBoundTextFunction, value, clear)
 }
 
 func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromiumAXNode) error {

@@ -7,22 +7,10 @@ import (
 
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/domain/dependency"
+	"dockpipe/src/lib/domain/packagecontract"
 )
 
-// ResolverMetadata is a public catalog projection. Profile values and credentials
-// are never included. RemoteSetup describes the generic setup contract, not a vendor.
-type ResolverMetadata struct {
-	Name                string          `json:"name"`
-	Title               string          `json:"title,omitempty"`
-	Version             string          `json:"version,omitempty"`
-	Description         string          `json:"description,omitempty"`
-	Capability          string          `json:"capability,omitempty"`
-	RemoteSetup         string          `json:"remote_setup,omitempty"`
-	DependencyChanges   bool            `json:"dependency_changes,omitempty"`
-	DependencyInventory bool            `json:"dependency_inventory,omitempty"`
-	Surface             *PackageSurface `json:"surface,omitempty"`
-	ProcessSnapshot     bool            `json:"process_snapshot,omitempty"`
-}
+type ResolverMetadata = packagecontract.ResolverMetadata
 
 func DescribeResolver(profilePath, name string) (ResolverMetadata, error) {
 	result := ResolverMetadata{Name: name}

@@ -25,39 +25,79 @@ const (
 
 var errMissingScopedRecovery = errors.New("the local session record is missing before sign-out could be recovered")
 
-func scopedSecurityStatus(root string, ctx context.Context) remoteio.SecurityStatus {
-	status := remoteio.SecurityStatus{
-		RemoteSecurityPolicy: contract.DefaultRemoteSecurityPolicy(),
-		ScopedClient:         true, AuthorityAvailable: true, Supported: true, Locked: true,
-		Detail: "Sign in to access the computers and features approved by your broker.",
+// ScopedSetupReadiness probes the same scoped session used by the CLI while
+// returning only the public state and an operator handoff.
+func ScopedSetupReadiness(ctx context.Context, root string) contract.SetupReadiness {
+	scoped, err := usesScopedOperator(root)
+	if err != nil {
+		return contract.SetupReadiness{State: contract.ScopedConfigurationError, OperatorAction: "repair_scoped_client"}
 	}
+	if !scoped {
+		return contract.SetupReadiness{State: contract.ScopedSetupRequired, OperatorAction: "configure_scoped_client"}
+	}
+
+	session, state := probeScopedSession(ctx, root)
+	readiness := contract.SetupReadiness{State: state, ExpiresAt: session.ExpiresAt}
+	switch state {
+	case contract.ScopedConfigurationError:
+		readiness.OperatorAction = "repair_scoped_client"
+	case contract.ScopedSignInRequired:
+		readiness.OperatorAction = "sign_in"
+	case contract.ScopedSignOutPending:
+		readiness.OperatorAction = "confirm_sign_out"
+	case contract.ScopedSessionUnconfirmed:
+		readiness.OperatorAction = "check_broker_and_sign_in"
+	}
+	return readiness
+}
+
+func probeScopedSession(ctx context.Context, root string) (localScopedSession, contract.ScopedAccessState) {
 	client, err := scopedOperatorClient(root)
 	if err != nil {
 		if !errors.Is(err, remoteio.ErrOperatorLocked) {
-			status.Detail = "Scoped sign-in configuration is unavailable."
-		} else if lock, _ := readScopedLockState(root); len(lock.PendingHashes) > 0 || lock.RecoverSession {
-			status.Detail = "This computer is locked. Repeat Lock to confirm sign-out with the broker."
+			return localScopedSession{}, contract.ScopedConfigurationError
 		}
-		return status
+		if lock, _ := readScopedLockState(root); len(lock.PendingHashes) > 0 || lock.RecoverSession {
+			return localScopedSession{}, contract.ScopedSignOutPending
+		}
+		return localScopedSession{}, contract.ScopedSignInRequired
 	}
 	defer client.HTTP.CloseIdleConnections()
 
 	check, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	if err := client.Call(check, remoteio.ScopedStatusPath, struct{}{}, nil); err != nil {
-		status.Detail = "Your broker could not confirm the session. Sign in again to continue."
-		return status
+		return localScopedSession{}, contract.ScopedSessionUnconfirmed
 	}
 	session, err := readCurrentScopedSession(root)
 	if err != nil || session.Token != client.Token {
-		return status
+		return localScopedSession{}, contract.ScopedSignInRequired
 	}
-	status.Locked = false
-	status.ExpiresAt = session.ExpiresAt
-	status.Detail = "This computer is signed in with the broker's scoped permissions."
-	if session.User != nil {
-		status.NetworkUser = session.User
-		status.Detail = fmt.Sprintf("Signed in as %s (%s). Access is governed by the network policy.", session.User.Subject, session.User.Role)
+	return session, contract.ScopedAccessReady
+}
+
+func scopedSecurityStatus(root string, ctx context.Context) remoteio.SecurityStatus {
+	status := remoteio.SecurityStatus{
+		RemoteSecurityPolicy: contract.DefaultRemoteSecurityPolicy(),
+		ScopedClient:         true, AuthorityAvailable: true, Supported: true, Locked: true,
+		Detail: "Sign in to access the computers and features approved by your broker.",
+	}
+	session, state := probeScopedSession(ctx, root)
+	switch state {
+	case contract.ScopedConfigurationError:
+		status.Detail = "Scoped sign-in configuration is unavailable."
+	case contract.ScopedSignOutPending:
+		status.Detail = "This computer is locked. Repeat Lock to confirm sign-out with the broker."
+	case contract.ScopedSessionUnconfirmed:
+		status.Detail = "Your broker could not confirm the session. Sign in again to continue."
+	case contract.ScopedAccessReady:
+		status.Locked = false
+		status.ExpiresAt = session.ExpiresAt
+		status.Detail = "This computer is signed in with the broker's scoped permissions."
+		if session.User != nil {
+			status.NetworkUser = session.User
+			status.Detail = fmt.Sprintf("Signed in as %s (%s). Access is governed by the network policy.", session.User.Subject, session.User.Role)
+		}
 	}
 	return status
 }

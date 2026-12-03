@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -214,6 +215,13 @@ func dockerBuildEnv(env []string, dockerCmd string) []string {
 }
 
 func dockerCommandEnv(env []string, dockerCmd string) []string {
+	listenerCredential := func(variable string) bool {
+		name, _, _ := strings.Cut(variable, "=")
+		return strings.EqualFold(name, "DOCKPIPE_MCP_TOKEN") || strings.EqualFold(name, "DOCKPIPE_MCP_OPERATOR_TOKEN")
+	}
+	if slices.ContainsFunc(env, listenerCredential) {
+		env = slices.DeleteFunc(slices.Clone(env), listenerCredential)
+	}
 	dir := strings.TrimSpace(filepath.Dir(dockerCmd))
 	if dir == "" || dir == "." || !filepath.IsAbs(dir) {
 		return env

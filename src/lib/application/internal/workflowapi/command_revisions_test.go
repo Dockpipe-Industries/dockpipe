@@ -29,7 +29,7 @@ func TestApprovedCommandKeepsExactArgumentsAcrossRestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	service := NewService(context.Background(), "", func(string) error { return nil }, func(context.Context, string, string) api.Run {
+	service := NewService(context.Background(), "", func(string) error { return nil }, func(context.Context, api.Revision, string) api.Run {
 		return api.Run{Status: "failed"}
 	}, infrastructure.NewWorkflowRunID)
 	service.EnableCommands(execute, api.CommandHelp{}, api.WorkflowWorker{})
