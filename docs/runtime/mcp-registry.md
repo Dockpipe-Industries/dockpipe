@@ -337,11 +337,14 @@ Windows/macOS runtime, gateway or production authorization acceptance.
 The Linux preview hosts a loopback Streamable HTTP endpoint at `/mcp` and the
 workflow REST API under `/api/v1`. The MCP adapter calls the typed Go REST
 client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and
-result in the service process. An MCP client can disconnect while a run continues.
+result independently of any client connection. An MCP client can disconnect
+while a run continues.
 
-Choose a workspace and an exact workflow file. The preview accepts one inline
-host `cmd` step. The configured bytes are captured at startup. Treat that fixture
-as trusted code running with the service account's OS access. Example fixture:
+Choose a workspace and an exact workflow file, or explicitly enable
+`--allow-submitted-workflows`. The service supports self-contained workflows
+with up to 32 inline host `cmd` steps. In fixed-file mode DockPipe captures
+the configured bytes at startup. Treat every approved revision as trusted code
+running with the service account's OS access. Example fixture:
 
 ```yaml
 name: mcp-preview
@@ -367,17 +370,33 @@ dockpipe mcp serve --port 47845 \
 | Operation | REST route | Authority |
 | --- | --- | --- |
 | `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` | Caller |
-| Approve the validated digest | `POST /api/v1/approvals` with `revision_id` | Operator |
+| `dockpipe.workflow.revision.get` | `GET /api/v1/workflow-revisions/{id}` | Caller or operator |
+| Approve reviewed bytes | `POST /api/v1/approvals` with `revision_id` and `digest` | Operator |
+| Revoke an outstanding approval | `DELETE /api/v1/approvals/{id}` | Operator |
 | `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`), `approval_id`, and `idempotency_key` | Caller and unspent approval |
 | `dockpipe.run.get` | `GET /api/v1/runs/{id}` | Caller |
+| `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
+| `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
 
-Review the validated digest against the configured file before issuing approval.
-An approval expires after five minutes and is consumed when the run is accepted.
+In submitted-workflow mode the operator reads the exact immutable YAML and
+digest before approving it. In fixed-file mode the operator already supplied
+the approved candidate bytes. Approval binds one revision and is consumed when
+the run is accepted. An unspent approval expires after five minutes and can
+be revoked independently of any running workflow.
 Use the same idempotency key and arguments to recover a lost start response.
 The preview permits one active run with a 30-second execution deadline and retains
-up to 64 run records, with completed results expiring after one hour. Starting a
-new service process starts an empty run store. Clients poll by run ID for terminal
-status and bounded combined process output.
+up to 64 revisions and 64 run records, with completed results expiring after
+one hour. Without a run store, starting a new process starts with an empty
+store. Pass `--run-store /absolute/private/run-state` to retain workflow
+revisions, run results, and start deduplication across restarts. Keep the
+owner-only state directory outside the served workspace. A single process
+owns the store at a time, and it is bound to the configured workspace and
+workflow mode. Restarting expires unspent approvals. A previously active run
+returns `interrupted` with an unknown result and is never executed again
+automatically. Listing returns
+status and timing summaries. A cancellation request signals the DockPipe
+executor and records the request. Poll the run until the executor reports
+its terminal status and bounded combined process output.
 
 ### Opt-in capability tools
 

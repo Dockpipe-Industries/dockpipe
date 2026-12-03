@@ -120,6 +120,31 @@ func validatePrivatePath(path string, directory bool) error {
 	return nil
 }
 
+// TryLockPrivateState holds an exclusive, nonblocking lock in an owner-only
+// directory. The caller must release it after it stops using the state.
+func TryLockPrivateState(root, name string) (func(), error) {
+	if name == "" || filepath.Base(name) != name || name == "." || name == ".." {
+		return nil, errors.New("lock name must be a single component")
+	}
+	if err := ValidatePrivatePath(root, true); err != nil {
+		return nil, err
+	}
+
+	lock, err := openPrivateLockFile(root, filepath.Join(root, name))
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+
+	return func() {
+		unlockPrivateFile(lock)
+		_ = lock.Close()
+	}, nil
+}
+
 func lockPrivateFile(file *os.File) error {
 	return syscall.Flock(int(file.Fd()), syscall.LOCK_EX)
 }

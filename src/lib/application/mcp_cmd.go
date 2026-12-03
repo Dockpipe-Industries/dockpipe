@@ -17,7 +17,7 @@ import (
 	mcpmodel "dockpipe/src/lib/model/mcp"
 )
 
-const mcpUsage = `dockpipe mcp serve --workdir /absolute/workspace --workflow-file /absolute/config.yml [--port port]
+const mcpUsage = `dockpipe mcp serve --workdir /absolute/workspace (--workflow-file /absolute/config.yml | --allow-submitted-workflows) [--port port]
 dockpipe mcp registry search [--search text] [--cursor cursor] [--limit 1..100]
 dockpipe mcp registry versions --name namespace/server
 dockpipe mcp registry show --name namespace/server [--version version|latest]

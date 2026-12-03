@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -44,32 +45,13 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 
 	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
 	defer stop()
-	reader, writer := io.Pipe()
 	capabilities := filepath.Join(workspace, "capabilities.json")
 	config := `{"enable":["files.read","files.write","git.read","catalog","environments","system","containers.read","containers.control","remote","desktop","terminal","browser","commands"],"scoped_remote_state":"` + t.TempDir() + `","command_profiles":{"probe":{"executable":"/bin/echo","arguments":["profile-marker"]}}}`
 	if err := os.WriteFile(capabilities, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	done := make(chan error, 1)
-	go func() {
-		err := serveWorkflowMCP(ctx, []string{"--workdir", workspace, "--workflow-file", fixture, "--capabilities-file", capabilities}, writer)
-		_ = writer.CloseWithError(err)
-		done <- err
-	}()
-	t.Cleanup(func() {
-		stop()
-		_ = reader.Close()
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-	})
-
-	address, err := bufio.NewReader(reader).ReadString('\n')
-	if err != nil {
-		t.Fatalf("read server address: %v", err)
-	}
-	baseURL := strings.TrimSpace(address)
+	baseURL, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--workflow-file", fixture, "--capabilities-file", capabilities)
 
 	requestWithOrigin, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/api/v1/runs/unknown", nil)
 	if err != nil {
@@ -121,7 +103,7 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 
 	caller := api.NewClient(baseURL, callerToken, http.DefaultClient)
 	descriptors, err := caller.Capabilities(ctx)
-	if err != nil || len(descriptors) != len(tools.Tools)-3 {
+	if err != nil || len(descriptors) != len(tools.Tools)-6 {
 		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
 	}
 	for _, descriptor := range descriptors {
@@ -229,6 +211,33 @@ func TestMCPCapabilitiesRejectScopedStateInsideWorkspace(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "outside the served workspace") {
 		t.Fatalf("expected a credentials scope failure, got %v", err)
 	}
+}
+
+func startWorkflowMCPTestServer(t *testing.T, parent context.Context, args ...string) (string, func()) {
+	t.Helper()
+
+	ctx, cancel := context.WithCancel(parent)
+	reader, writer := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		err := serveWorkflowMCP(ctx, args, writer)
+		_ = writer.CloseWithError(err)
+		done <- err
+	}()
+	shutdown := sync.OnceFunc(func() {
+		cancel()
+		_ = reader.Close()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	t.Cleanup(shutdown)
+
+	address, err := bufio.NewReader(reader).ReadString('\n')
+	if err != nil {
+		t.Fatalf("read server address: %v", err)
+	}
+	return strings.TrimSpace(address), shutdown
 }
 
 type workflowMCPTransport struct {

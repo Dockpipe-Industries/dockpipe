@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -47,19 +48,9 @@ func configureMCPCapabilities(ctx context.Context, workspace, path string) (work
 	}
 
 	if config.ScopedState != "" {
-		if !filepath.IsAbs(config.ScopedState) {
-			return nil, errors.New("scoped remote state path must be absolute")
-		}
-		state, err := filepath.EvalSymlinks(config.ScopedState)
+		state, err := mcpPathOutsideWorkspace(workspace, config.ScopedState)
 		if err != nil {
-			return nil, err
-		}
-		relative, err := filepath.Rel(workspace, state)
-		if err != nil {
-			return nil, err
-		}
-		if relative != ".." && !strings.HasPrefix(relative, "../") {
-			return nil, errors.New("scoped remote state must be outside the served workspace")
+			return nil, fmt.Errorf("scoped remote state: %w", err)
 		}
 		config.ScopedState = state
 	}
@@ -76,6 +67,37 @@ func configureMCPCapabilities(ctx context.Context, workspace, path string) (work
 		}
 	}
 	return registry, nil
+}
+
+func mcpPathOutsideWorkspace(workspace, path string) (string, error) {
+	if !filepath.IsAbs(path) {
+		return "", errors.New("state path must be absolute")
+	}
+	// Walk to an existing ancestor so new private directories can be
+	// created without following a symlink into the served workspace.
+	parent := filepath.Clean(path)
+	for {
+		real, err := filepath.EvalSymlinks(parent)
+		if err == nil {
+			suffix, err := filepath.Rel(parent, path)
+			if err != nil {
+				return "", err
+			}
+			candidate := filepath.Join(real, suffix)
+			relative, err := filepath.Rel(workspace, candidate)
+			if err != nil {
+				return "", err
+			}
+			if relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+				return "", errors.New("state must be outside the served workspace")
+			}
+			return candidate, nil
+		}
+		if !os.IsNotExist(err) || parent == filepath.Dir(parent) {
+			return "", err
+		}
+		parent = filepath.Dir(parent)
+	}
 }
 
 func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilities, workspace, name string, config mcpCapabilityConfig) error {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 type ValidateRequest struct {
@@ -34,21 +35,41 @@ type RunRequest struct {
 }
 
 type Run struct {
-	ID            string `json:"id"`
-	RevisionID    string `json:"revision_id"`
-	Status        string `json:"status"`
-	ExitCode      *int   `json:"exit_code,omitempty"`
-	Output        string `json:"output,omitempty"`
-	Truncated     bool   `json:"truncated,omitempty"`
-	FailureReason string `json:"failure_reason,omitempty"`
+	StartedAt       time.Time  `json:"started_at"`
+	FinishedAt      *time.Time `json:"finished_at,omitempty"`
+	CancelRequested bool       `json:"cancel_requested,omitempty"`
+	ID              string     `json:"id"`
+	RevisionID      string     `json:"revision_id"`
+	Status          string     `json:"status"`
+	ExitCode        *int       `json:"exit_code,omitempty"`
+	Output          string     `json:"output,omitempty"`
+	Truncated       bool       `json:"truncated,omitempty"`
+	FailureReason   string     `json:"failure_reason,omitempty"`
+}
+
+type RevisionRequest struct {
+	RevisionID string `json:"revision_id" jsonschema:"Validated Dockpipe workflow digest"`
+}
+
+type Revision struct {
+	ID     string `json:"id"`
+	Digest string `json:"digest"`
+	YAML   string `json:"yaml"`
+}
+
+type RunList struct {
+	Runs []Run `json:"runs"`
 }
 
 type ApprovalRequest struct {
+	Digest     string `json:"digest,omitempty"`
 	RevisionID string `json:"revision_id"`
 }
 
 type Approval struct {
-	ID string `json:"id"`
+	ExpiresAt time.Time `json:"expires_at,omitzero"`
+	Revoked   bool      `json:"revoked,omitempty"`
+	ID        string    `json:"id"`
 }
 
 type APIError struct {
@@ -99,6 +120,30 @@ func (client *Client) Get(ctx context.Context, id string) (Run, error) {
 func (client *Client) Approve(ctx context.Context, request ApprovalRequest) (Approval, error) {
 	var result Approval
 	err := client.call(ctx, http.MethodPost, "/approvals", request, &result)
+	return result, err
+}
+
+func (client *Client) Revision(ctx context.Context, id string) (Revision, error) {
+	var result Revision
+	err := client.call(ctx, http.MethodGet, "/workflow-revisions/"+url.PathEscape(id), nil, &result)
+	return result, err
+}
+
+func (client *Client) RevokeApproval(ctx context.Context, id string) (Approval, error) {
+	var result Approval
+	err := client.call(ctx, http.MethodDelete, "/approvals/"+url.PathEscape(id), nil, &result)
+	return result, err
+}
+
+func (client *Client) List(ctx context.Context) (RunList, error) {
+	var result RunList
+	err := client.call(ctx, http.MethodGet, "/runs", nil, &result)
+	return result, err
+}
+
+func (client *Client) Cancel(ctx context.Context, id string) (Run, error) {
+	var result Run
+	err := client.call(ctx, http.MethodPost, "/runs/"+url.PathEscape(id)+"/cancel", nil, &result)
 	return result, err
 }
 

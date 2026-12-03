@@ -115,6 +115,27 @@ func readPrivateJSON(root, path string, target any) error {
 	if err != nil {
 		return err
 	}
+	return decodePrivateJSON(raw, target)
+}
+
+// ReadPrivateJSON checks owner-only permissions and bounds the bytes read from
+// an existing state file before decoding its single JSON document.
+func ReadPrivateJSON(path string, maximum int64, target any) error {
+	if maximum <= 0 {
+		return errors.New("private state reads require a positive byte limit")
+	}
+	if err := ValidatePrivatePath(path, false); err != nil {
+		return err
+	}
+
+	raw, err := readPrivateFileLimited(filepath.Dir(path), path, maximum)
+	if err != nil {
+		return err
+	}
+	return decodePrivateJSON(raw, target)
+}
+
+func decodePrivateJSON(raw []byte, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
@@ -130,6 +151,10 @@ func readPrivateJSON(root, path string, target any) error {
 }
 
 func readPrivateFile(root, path string) ([]byte, error) {
+	return readPrivateFileLimited(root, path, 0)
+}
+
+func readPrivateFileLimited(root, path string, maximum int64) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
@@ -152,7 +177,11 @@ func readPrivateFile(root, path string) ([]byte, error) {
 	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
 		return nil, errors.New("durable metadata changed while being opened")
 	}
-	raw, err := io.ReadAll(file)
+	var reader io.Reader = file
+	if maximum > 0 {
+		reader = io.LimitReader(file, maximum)
+	}
+	raw, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, err
 	}

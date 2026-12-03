@@ -40,6 +40,25 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 		return nil, result, toolError(err)
 	})
 
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.workflow.revision.get", Description: "Read the exact YAML of a retained validated workflow revision.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RevisionRequest) (*mcp.CallToolResult, api.Revision, error) {
+		result, err := sdk.Revision(ctx, input.RevisionID)
+		return nil, result, toolError(err)
+	})
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.run.list", Description: "List active and retained local workflow runs.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, api.RunList, error) {
+		result, err := sdk.List(ctx)
+		return nil, result, toolError(err)
+	})
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.run.cancel", Description: "Request cancellation of a local workflow run. Read the run to observe its terminal result.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RunRequest) (*mcp.CallToolResult, api.Run, error) {
+		result, err := sdk.Cancel(ctx, input.RunID)
+		return nil, result, toolError(err)
+	})
+
 	mux := http.NewServeMux()
 	registerCapabilities(server, mux, sdk, callerToken, capabilities)
 	mux.Handle("/mcp", authenticated(callerToken, mcp.NewStreamableHTTPHandler(
@@ -51,12 +70,17 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 			return service.Validate(input), nil
 		},
 	)))
+	mux.Handle("GET /api/v1/workflow-revisions/{id}", authenticatedTokens(
+		identifiedOperation(http.StatusOK, service.Revision), callerToken, operatorToken,
+	))
 	mux.Handle("POST /api/v1/runs", authenticated(callerToken, operation(http.StatusAccepted, service.Start)))
-	mux.Handle("POST /api/v1/approvals", authenticated(operatorToken, operation(http.StatusCreated, service.Approve)))
-	mux.Handle("GET /api/v1/runs/{id}", authenticated(callerToken, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		result, failure := service.Get(r.PathValue("id"))
-		writeResult(w, http.StatusOK, result, failure)
+	mux.Handle("GET /api/v1/runs", authenticated(callerToken, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeResult(w, http.StatusOK, api.RunList{Runs: service.List()}, nil)
 	})))
+	mux.Handle("GET /api/v1/runs/{id}", authenticated(callerToken, identifiedOperation(http.StatusOK, service.Get)))
+	mux.Handle("POST /api/v1/runs/{id}/cancel", authenticated(callerToken, identifiedOperation(http.StatusAccepted, service.Cancel)))
+	mux.Handle("POST /api/v1/approvals", authenticated(operatorToken, operation(http.StatusCreated, service.Approve)))
+	mux.Handle("DELETE /api/v1/approvals/{id}", authenticated(operatorToken, identifiedOperation(http.StatusOK, service.RevokeApproval)))
 
 	_, port, _ := net.SplitHostPort(address)
 	localhost := net.JoinHostPort("localhost", port)
@@ -78,7 +102,14 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 }
 
 func authenticated(token string, next http.Handler) http.Handler {
-	expected := sha256.Sum256([]byte("Bearer " + token))
+	return authenticatedTokens(next, token)
+}
+
+func authenticatedTokens(next http.Handler, tokens ...string) http.Handler {
+	expected := make([][sha256.Size]byte, 0, len(tokens))
+	for _, token := range tokens {
+		expected = append(expected, sha256.Sum256([]byte("Bearer "+token)))
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth := r.Header.Values("Authorization")
 		if len(auth) != 1 || !strings.HasPrefix(auth[0], "Bearer ") {
@@ -88,7 +119,11 @@ func authenticated(token string, next http.Handler) http.Handler {
 		}
 
 		actual := sha256.Sum256([]byte(auth[0]))
-		if subtle.ConstantTimeCompare(actual[:], expected[:]) != 1 {
+		var matched int
+		for _, digest := range expected {
+			matched |= subtle.ConstantTimeCompare(actual[:], digest[:])
+		}
+		if matched != 1 {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			writeResult(w, 0, nil, problem(http.StatusUnauthorized, "authorization required"))
 			return
@@ -96,6 +131,13 @@ func authenticated(token string, next http.Handler) http.Handler {
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+func identifiedOperation[Output any](status int, call func(string) (Output, *api.APIError)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		result, failure := call(r.PathValue("id"))
+		writeResult(w, status, result, failure)
+	}
 }
 
 func operation[Input, Output any](status int, call func(Input) (Output, *api.APIError)) http.HandlerFunc {
@@ -131,5 +173,5 @@ func toolError(err error) error {
 	if errors.As(err, &failure) {
 		return failure
 	}
-	return errors.New("Dockpipe REST service is unavailable")
+	return errors.New("workflow REST service is unavailable")
 }

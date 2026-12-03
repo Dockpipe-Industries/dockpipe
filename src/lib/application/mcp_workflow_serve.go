@@ -32,8 +32,10 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	flags.SetOutput(output)
 	port := flags.Uint("port", 0, "loopback port (0 selects an available port)")
 	workspace := flags.String("workdir", "", "absolute execution workspace")
+	statePath := flags.String("run-store", "", "optional owner-only run state directory outside the served workspace")
 	toolsFile := flags.String("capabilities-file", "", "absolute operator capability configuration path")
 	fixture := flags.String("workflow-file", "", "absolute path to the operator-selected workflow")
+	allowSubmitted := flags.Bool("allow-submitted-workflows", false, "allow explicitly approved submitted inline host workflows")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -44,8 +46,11 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	if runtime.GOOS != "linux" {
 		return errors.New("the local workflow MCP preview requires Linux")
 	}
-	if flags.NArg() != 0 || *port > 65535 || !filepath.IsAbs(*workspace) || !filepath.IsAbs(*fixture) {
-		return errors.New("mcp serve requires absolute --workdir and --workflow-file paths and a valid port")
+	if flags.NArg() != 0 || *port > 65535 || !filepath.IsAbs(*workspace) {
+		return errors.New("mcp serve requires an absolute --workdir path and a valid port")
+	}
+	if *allowSubmitted == (*fixture != "") || *fixture != "" && !filepath.IsAbs(*fixture) {
+		return errors.New("choose one of an absolute --workflow-file or --allow-submitted-workflows")
 	}
 
 	callerToken, operatorToken := os.Getenv(callerKey), os.Getenv(operatorKey)
@@ -62,12 +67,15 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		return errors.New("workflow workspace is not a directory")
 	}
 
-	source, err := readMCPWorkflowFile(*fixture)
-	if err != nil {
-		return err
-	}
-	if _, err := validateMCPWorkflow(source); err != nil {
-		return fmt.Errorf("configured workflow: %w", err)
+	var source string
+	if *fixture != "" {
+		source, err = readMCPWorkflowFile(*fixture)
+		if err != nil {
+			return err
+		}
+		if _, err := validateMCPWorkflow(source); err != nil {
+			return fmt.Errorf("configured workflow: %w", err)
+		}
 	}
 
 	listener, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", *port))
@@ -96,6 +104,20 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}, func(ctx context.Context, source, id string) api.Run {
 		return executeMCPWorkflow(ctx, root, source, id)
 	}, infrastructure.NewWorkflowRunID)
+	if *statePath != "" {
+		stateRoot, err := mcpPathOutsideWorkspace(root, *statePath)
+		if err != nil {
+			return fmt.Errorf("run store: %w", err)
+		}
+		store, err := workflowapi.OpenRunStore(stateRoot, root, source)
+		if err != nil {
+			return fmt.Errorf("run store: %w", err)
+		}
+		defer store.Close()
+		if err := workflowService.RestoreState(store); err != nil {
+			return fmt.Errorf("restore run store: %w", err)
+		}
+	}
 	server := &http.Server{
 		Handler:           workflowapi.Handler(workflowService, sdk, address, callerToken, operatorToken, capabilities),
 		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second,
@@ -171,6 +193,8 @@ func validateMCPWorkflow(source string) (*domain.Workflow, error) {
 		Name        string
 		Description string
 		Steps       []struct {
+			ID   string
+			Name string
 			Kind string
 			Cmd  string
 		}
@@ -179,13 +203,18 @@ func validateMCPWorkflow(source string) (*domain.Workflow, error) {
 	decoder := yaml.NewDecoder(strings.NewReader(source))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&preview); err != nil {
-		return nil, fmt.Errorf("expected a single inline host command workflow: %w", err)
+		return nil, fmt.Errorf("expected a self-contained inline host workflow: %w", err)
 	}
 	if err := decoder.Decode(new(yaml.Node)); err != io.EOF {
 		return nil, errors.New("exactly one YAML document is required")
 	}
-	if len(preview.Steps) != 1 || preview.Steps[0].Kind != "host" || strings.TrimSpace(preview.Steps[0].Cmd) == "" {
-		return nil, errors.New("the preview requires exactly one host step with cmd")
+	if len(preview.Steps) == 0 || len(preview.Steps) > 32 {
+		return nil, errors.New("the local service requires between one and 32 inline steps")
+	}
+	for index, step := range preview.Steps {
+		if step.Kind != "host" || strings.TrimSpace(step.Cmd) == "" {
+			return nil, fmt.Errorf("step %d requires kind host and an inline cmd", index+1)
+		}
 	}
 
 	return infrastructure.ValidateInlineWorkflow([]byte(source))
@@ -228,7 +257,7 @@ func executeMCPWorkflow(ctx context.Context, workspace, source, id string) api.R
 		result.FailureReason = "run deadline exceeded"
 	case errors.Is(ctx.Err(), context.Canceled):
 		result.Status = "cancelled"
-		result.FailureReason = "workflow service stopped"
+		result.FailureReason = "run context cancelled"
 	case errors.As(err, &exitError):
 		code := exitError.ExitCode()
 		result.ExitCode = &code
@@ -243,7 +272,7 @@ type workflowOutput struct {
 }
 
 func (output *workflowOutput) Write(data []byte) (int, error) {
-	const maximum = 8 << 10
+	const maximum = workflowapi.MaxOutputBytes
 	output.mu.Lock()
 	defer output.mu.Unlock()
 
