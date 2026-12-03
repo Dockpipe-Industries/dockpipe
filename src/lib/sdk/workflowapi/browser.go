@@ -107,3 +107,22 @@ func (client *Client) browserNavigation(ctx context.Context, session BrowserRefe
 	}
 	return *view.Navigation, nil
 }
+
+func (client *Client) BrowserViewport(ctx context.Context, session BrowserReference) (browser.Viewport, error) {
+	return client.browserViewport(ctx, session, browser.Command{Kind: "viewport"})
+}
+
+func (client *Client) ResizeBrowserViewport(ctx context.Context, session BrowserReference, width, height int) (browser.Viewport, error) {
+	return client.browserViewport(ctx, session, browser.Command{Kind: "viewport-resize", Width: width, Height: height})
+}
+
+func (client *Client) browserViewport(ctx context.Context, session BrowserReference, command browser.Command) (browser.Viewport, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: command})
+	if err != nil {
+		return browser.Viewport{}, err
+	}
+	if !view.Ready || view.Viewport == nil {
+		return browser.Viewport{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.Viewport, nil
+}

@@ -140,6 +140,7 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	}
 	testMCPBrowserTabs(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserNavigation(t, ctx, sdk, second, session, origin.URL, &navigationRequests)
+	testMCPBrowserViewport(t, ctx, sdk, second, session)
 	snapshotID, note := waitMCPBrowserElement(t, ctx, second, session.ID, "textbox", "Note")
 	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
 		Kind: "element-type", SnapshotID: snapshotID, ElementRef: note, Text: "DockPipe MCP fixture",
@@ -208,6 +209,37 @@ func testMCPBrowserTabs(t *testing.T, ctx context.Context, sdk *api.Client, clie
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	_, err = sdk.CloseBrowserTab(ctx, session, initial.ActiveTabID)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+}
+
+func testMCPBrowserViewport(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference) {
+	t.Helper()
+	initial, err := sdk.BrowserViewport(ctx, session)
+	if err != nil || initial.Width == 0 || initial.Height == 0 {
+		t.Fatalf("initial browser viewport: %+v, %v", initial, err)
+	}
+	want := browser.Viewport{Width: 516, Height: 372}
+	view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "viewport-resize", Width: want.Width, Height: want.Height})
+	if !view.Ready || view.Viewport == nil || *view.Viewport != want || len(view.Image) != 0 {
+		t.Fatalf("resize did not return the requested viewport without a screenshot: %+v", view)
+	}
+	_, err = sdk.ResizeBrowserViewport(ctx, session, 1281, 372)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	measured, err := sdk.BrowserViewport(ctx, session)
+	if err != nil || measured != want {
+		t.Fatalf("rejected resize changed the current viewport: %+v, %v", measured, err)
+	}
+	frame, err := sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
+	if err != nil || !frame.Ready || len(frame.Image) == 0 || frame.Width != want.Width || frame.Height != want.Height {
+		t.Fatalf("native capture did not use the new viewport: %dx%d, %s, %v", frame.Width, frame.Height, frame.Message, err)
+	}
+	restored, err := sdk.ResizeBrowserViewport(ctx, session, initial.Width, initial.Height)
+	if err != nil || restored != initial {
+		t.Fatalf("REST viewport restore: %+v, %v", restored, err)
+	}
+	view = callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "viewport"})
+	if !view.Ready || view.Viewport == nil || *view.Viewport != initial {
+		t.Fatalf("MCP viewport did not reflect the REST resize: %+v", view)
+	}
 }
 
 func testMCPBrowserNavigation(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string, requests *atomic.Int32) {

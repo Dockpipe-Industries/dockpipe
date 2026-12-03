@@ -20,6 +20,7 @@ type Command struct {
 }
 
 type View struct {
+	Viewport   *Viewport          `json:"viewport,omitempty"`
 	History    *NavigationHistory `json:"history,omitempty"`
 	Navigation *NavigationState   `json:"navigation,omitempty"`
 	TabState   *TabState          `json:"tab_state,omitempty"`
@@ -32,6 +33,11 @@ type View struct {
 	Message    string             `json:"message,omitempty"`
 	Adaptive   bool               `json:"adaptive,omitempty"`
 	Editor     string             `json:"editor,omitempty"`
+}
+
+type Viewport struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
 }
 
 // NavigationState describes the selected tab without disclosing its history.

@@ -8,6 +8,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	browsercontract "dockpipe/src/lib/domain/browser"
 )
 
 type StartRenderer func(context.Context, ProxyDial, int, int) (Engine, error)
@@ -197,7 +199,9 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 		case request.Kind == "adaptive":
 			adaptiveEnabled = supportsAdaptive
 			result = View{Ready: true, Adaptive: adaptiveEnabled}
-		case request.Kind == "resize" && adaptiveEnabled:
+		case request.Kind == "viewport":
+			result = rendererViewport(width, height)
+		case request.Kind == "viewport-resize" && supportsAdaptive, request.Kind == "resize" && adaptiveEnabled:
 			newWidth, newHeight, err := (EngineConfig{Width: request.Width, Height: request.Height}).viewport()
 			if err == nil && request.Width != 0 {
 				err = adaptive.Resize(call, newWidth, newHeight)
@@ -210,7 +214,11 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 				result.Message = "The browser could not resize the page."
 			} else {
 				width, height = newWidth, newHeight
-				result = renderCommand(call, engine, Command{Kind: "view"}, width, height)
+				if request.Kind == "viewport-resize" {
+					result = rendererViewport(width, height)
+				} else {
+					result = renderCommand(call, engine, Command{Kind: "view"}, width, height)
+				}
 			}
 		default:
 			result = renderCommand(call, engine, request, width, height)
@@ -231,6 +239,10 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 			return
 		}
 	}
+}
+
+func rendererViewport(width, height int) View {
+	return View{Ready: true, Viewport: &browsercontract.Viewport{Width: width, Height: height}}
 }
 
 func renderCommand(ctx context.Context, engine Engine, request Command, width, height int) View {
