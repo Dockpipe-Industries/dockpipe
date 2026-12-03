@@ -79,7 +79,7 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 			for index := 0; index < browser.MaxSemanticNodes+4; index++ {
 				_, _ = fmt.Fprintf(w, "<button>Fixture control %d</button>", index)
 			}
-			_, _ = io.WriteString(w, `<button style="position:fixed;bottom:0;left:0" onclick="this.textContent = 'Late action complete'">Late action target</button>
+			_, _ = io.WriteString(w, `<button onclick="this.textContent = 'Late action complete'">Late action target</button>
 				<button>Late action other</button>`)
 			return
 		}

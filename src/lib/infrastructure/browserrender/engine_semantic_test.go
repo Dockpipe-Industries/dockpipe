@@ -30,9 +30,10 @@ func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
 		{method: "DOM.getContentQuads", result: map[string]any{"quads": [][]float64{{0, 0, 10, 0, 10, 8, 0, 8}}}},
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getPartialAXTree", result: map[string]any{"nodes": []chromiumAXNode{button}}},
-		{method: "DOM.getNodeForLocation", params: map[string]any{"x": float64(5), "y": float64(4)}, result: map[string]int{"backendNodeId": 17}},
-		{method: "Input.dispatchMouseEvent", params: map[string]any{"type": "mousePressed"}},
-		{method: "Input.dispatchMouseEvent", params: map[string]any{"type": "mouseReleased"}},
+		{method: "Page.getLayoutMetrics", result: semanticTestViewport(30, 900)},
+		{method: "DOM.getNodeForLocation", params: map[string]any{"x": float64(35), "y": float64(904)}, result: map[string]int{"backendNodeId": 17}},
+		{method: "Input.dispatchMouseEvent", params: map[string]any{"type": "mousePressed", "x": float64(5), "y": float64(4)}},
+		{method: "Input.dispatchMouseEvent", params: map[string]any{"type": "mouseReleased", "x": float64(5), "y": float64(4)}},
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getFullAXTree", result: map[string]any{"nodes": []chromiumAXNode{field}}},
 		{method: "Page.getFrameTree", result: document},
@@ -95,6 +96,7 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 		{method: "DOM.getContentQuads", result: map[string]any{"quads": [][]float64{{0, 0, 10, 0, 10, 8, 0, 8}}}},
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getPartialAXTree", result: tree},
+		{method: "Page.getLayoutMetrics", result: semanticTestViewport(0, 0)},
 		{method: "DOM.getNodeForLocation", result: map[string]int{"backendNodeId": 18}},
 		{method: "DOM.describeNode", result: map[string]any{"node": chromiumClickNode{BackendID: 17, Name: "BUTTON"}}},
 	})
@@ -115,6 +117,12 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 	}
 	if err := <-wire; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func semanticTestViewport(x, y int) map[string]any {
+	return map[string]any{
+		"cssVisualViewport": map[string]int{"pageX": x, "pageY": y, "scale": 1},
 	}
 }
 

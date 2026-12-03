@@ -1203,7 +1203,7 @@ and `element_ref` with an element action.
 
 | Command kind | Behavior |
 | --- | --- |
-| `element-click` | Click the resolved element. |
+| `element-click` | Scroll the resolved element into view and click it if it is still the hit target. |
 | `element-type` | Type the supplied `text` into the resolved field. |
 | `element-clear` | Clear the resolved editable field. |
 | `element-select` | Select the unique enabled option with the exact `option` label in a native single-select. |

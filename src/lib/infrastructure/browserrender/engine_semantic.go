@@ -270,6 +270,21 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 		return err
 	}
 
+	var layout struct {
+		VisualViewport *struct {
+			PageX float64 `json:"pageX"`
+			PageY float64 `json:"pageY"`
+			Scale float64 `json:"scale"`
+		} `json:"cssVisualViewport"`
+	}
+	if err := engine.request(ctx, "Page.getLayoutMetrics", nil, &layout); err != nil {
+		return err
+	}
+	viewport := layout.VisualViewport
+	if viewport == nil || viewport.Scale <= 0 {
+		return errSemanticStale
+	}
+
 	for _, quad := range reply.Quads {
 		if len(quad) != 8 {
 			continue
@@ -282,8 +297,14 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 		var hit struct {
 			BackendID int `json:"backendNodeId"`
 		}
-		point := map[string]int{"x": int(x), "y": int(y)}
-		if err := engine.request(ctx, "DOM.getNodeForLocation", point, &hit); err != nil {
+		pointerX, pointerY := int(x), int(y)
+		// Chromium hit-tests document CSS coordinates, while its pointer
+		// events and content quads use the visible viewport.
+		documentPoint := map[string]int{
+			"x": int(math.Floor(viewport.PageX + float64(pointerX)/viewport.Scale)),
+			"y": int(math.Floor(viewport.PageY + float64(pointerY)/viewport.Scale)),
+		}
+		if err := engine.request(ctx, "DOM.getNodeForLocation", documentPoint, &hit); err != nil {
 			return err
 		}
 		within, err := engine.clickHitWithinNode(ctx, node.BackendID, hit.BackendID)
@@ -291,7 +312,7 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 			return err
 		}
 		if within {
-			params := map[string]any{"x": point["x"], "y": point["y"], "button": "left", "clickCount": 1}
+			params := map[string]any{"x": pointerX, "y": pointerY, "button": "left", "clickCount": 1}
 			return engine.pressAndRelease(ctx, "Input.dispatchMouseEvent", params, "mousePressed", "mouseReleased")
 		}
 	}
