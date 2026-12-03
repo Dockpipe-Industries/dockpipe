@@ -28,7 +28,8 @@ func TestMCPSubmittedWorkflowLifecycle(t *testing.T) {
 	defer stop()
 
 	workspace := t.TempDir()
-	args := []string{"--workdir", workspace, "--allow-submitted-workflows", "--allow-cli-invocations", "--run-store", filepath.Join(t.TempDir(), "owner-state")}
+	runStore := filepath.Join(t.TempDir(), "owner-state")
+	args := []string{"--workdir", workspace, "--allow-submitted-workflows", "--allow-cli-invocations", "--run-store", runStore}
 	base, shutdown := startWorkflowMCPTestServer(t, ctx, args...)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
@@ -204,6 +205,10 @@ steps:
 	}
 
 	shutdown()
+	orphan := filepath.Join(runStore, "workflow-artifacts", "interrupted-publication.json")
+	if err := os.WriteFile(orphan, []byte(`{"report.txt":"b3JwaGFu"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	restarted, _ := startWorkflowMCPTestServer(t, ctx, args...)
 	reconnected := connectWorkflowMCP(t, ctx, restarted, callerToken)
 	defer reconnected.Close()
@@ -216,6 +221,24 @@ steps:
 	if restored.Status != "cancelled" || !restored.CancelRequested {
 		t.Fatalf("cancelled result did not survive restart: %+v", restored)
 	}
+	if _, err := os.Stat(orphan); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("uncommitted artifact file was not swept on restore: %v", err)
+	}
+	restoredManifest := callWorkflowMCP[struct{ Result []api.RemoteArtifact }](t, ctx, reconnected, "dockpipe.run.artifacts.list", api.RemoteJobReference{ID: completed.ID}).Result
+	if !reflect.DeepEqual(restoredManifest, manifest) {
+		t.Fatalf("artifact manifest changed on restart: %+v", restoredManifest)
+	}
+	restartedSDK := api.NewClient(restarted, callerToken, nil)
+	restoredChunk, err := restartedSDK.ReadRunArtifact(ctx, api.RemoteArtifactRequest{ID: completed.ID, Path: "report.txt"})
+	if err != nil || !reflect.DeepEqual(restoredChunk, chunk) {
+		t.Fatalf("artifact bytes changed on restart: %+v, %v", restoredChunk, err)
+	}
+	retainedPath := filepath.Join(runStore, "workflow-artifacts", completed.ID+".json")
+	if err := os.WriteFile(retainedPath, []byte(`{"report.txt":"Y2hhbmdlZA=="}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = restartedSDK.ReadRunArtifact(ctx, api.RemoteArtifactRequest{ID: completed.ID, Path: "report.txt"})
+	requireWorkflowHTTPStatus(t, err, http.StatusServiceUnavailable)
 }
 
 func waitMCPRun(t *testing.T, ctx context.Context, client *api.Client, id string) api.Run {

@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
-	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -29,6 +28,7 @@ type runRecord struct {
 	requestFingerprint string
 	run                api.Run
 	artifacts          []string
+	artifactDigest     string
 	expiresAt          time.Time
 	cancel             context.CancelFunc
 }
@@ -53,6 +53,7 @@ type Service struct {
 	workers        sync.WaitGroup
 	store          *RunStore
 	storeErr       error
+	loadArtifacts  ArtifactLoader
 }
 
 // UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.
@@ -143,6 +144,17 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	} else {
 		result = service.executeCommand(ctx, revision.Command.Arguments, id)
 	}
+	var artifactDigest string
+	if result.Status == "succeeded" && service.loadArtifacts != nil && len(revision.Artifacts) != 0 {
+		var err error
+		artifactDigest, err = service.retainArtifacts(id, revision.Artifacts)
+		if err != nil {
+			result.Status = "failed"
+			exitCode := -1
+			result.ExitCode = &exitCode
+			result.FailureReason = "workflow completed but artifact retention failed"
+		}
+	}
 	finishedAt := time.Now()
 
 	service.mu.Lock()
@@ -155,6 +167,7 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	result.FinishedAt = &finishedAt
 	result.CancelRequested = record.run.CancelRequested
 	record.run = result
+	record.artifactDigest = artifactDigest
 	record.expiresAt = finishedAt.Add(retention)
 	record.cancel = nil
 	service.runs[id] = record
@@ -172,24 +185,6 @@ func (service *Service) Get(id string) (api.Run, *api.APIError) {
 		return api.Run{}, problem(http.StatusNotFound, "run not found")
 	}
 	return record.run, nil
-}
-
-func (service *Service) ArtifactSelection(id string) ([]string, *api.APIError) {
-	service.mu.Lock()
-	defer service.mu.Unlock()
-
-	service.prune(time.Now())
-	record, found := service.runs[id]
-	if !found {
-		return nil, problem(http.StatusNotFound, "run not found")
-	}
-	if record.run.FinishedAt == nil {
-		return nil, problem(http.StatusConflict, "run artifacts are available after the run completes")
-	}
-	if record.run.Status != "succeeded" {
-		return nil, nil
-	}
-	return slices.Clone(record.artifacts), nil
 }
 
 func (service *Service) List() []api.Run {
@@ -242,6 +237,11 @@ func (service *Service) Wait() {
 func (service *Service) prune(now time.Time) {
 	for id, record := range service.runs {
 		if !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
+			if record.artifactDigest != "" {
+				if err := service.store.removeArtifacts(id); err != nil {
+					service.storeErr = err
+				}
+			}
 			delete(service.keys, record.key)
 			delete(service.runs, id)
 		}

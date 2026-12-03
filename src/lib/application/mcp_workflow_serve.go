@@ -192,6 +192,11 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		if err := workflowService.RestoreState(store); err != nil {
 			return fmt.Errorf("restore run store: %w", err)
 		}
+		if !configuredBroker {
+			workflowService.RetainArtifacts(func(ctx context.Context, id string) (map[string][]byte, error) {
+				return artifactReader.load(ctx, api.RemoteJobReference{ID: id})
+			})
+		}
 	}
 	server := &http.Server{
 		Handler:           workflowapi.Handler(workflowService, sdk, address, callerToken, operatorToken, capabilities),

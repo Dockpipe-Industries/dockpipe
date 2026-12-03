@@ -58,7 +58,7 @@ func TestRunStoreRestoresResultsAndDeduplication(t *testing.T) {
 		t.Fatalf("expected retained result, got %+v, %v", result, failure)
 	}
 
-	paths, failure := service.ArtifactSelection(started.ID)
+	paths, _, failure := service.ArtifactResult(started.ID)
 	if failure != nil || !slices.Equal(paths, revision.Artifacts) {
 		t.Fatalf("expected retained artifact selection, got %v, %v", paths, failure)
 	}

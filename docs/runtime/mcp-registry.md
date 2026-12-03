@@ -442,9 +442,12 @@ selected regular files on success and publish them with the broker job.
 
 Use `RunArtifacts` and `ReadRunArtifact` with the original run ID from
 another client. They use the same manifest and chunk format as paired job
-artifacts. The embedded broker retains artifact bytes during the service
-process lifetime. The optional run store retains run metadata and approved
-paths across restarts.
+artifacts. With `--run-store`, DockPipe retains a private, digest-checked
+copy of embedded broker artifacts before marking the run complete. The
+same run ID can retrieve those bytes after the service restarts, until
+the run's retention period expires. Without a run store, artifact
+retention lasts for the service process lifetime. Configured broker
+artifacts continue to use the broker's scoped job access and retention.
 
 The operator reads the exact immutable YAML, worker identity and digest before
 approving a run. Fixed-file mode takes the candidate bytes from the operator's

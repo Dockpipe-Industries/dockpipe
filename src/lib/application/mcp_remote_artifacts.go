@@ -40,12 +40,15 @@ func scopedMCPArtifactReader(state string) mcpArtifactReader {
 func registerMCPRunArtifacts(registry workflowapi.Capabilities, reader mcpArtifactReader, service *workflowapi.Service) error {
 	return registerMCPArtifactReader(registry, "dockpipe.run", mcpArtifactReader{
 		load: func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
-			selection, failure := service.ArtifactSelection(input.ID)
+			selection, retained, failure := service.ArtifactResult(input.ID)
 			if failure != nil {
 				return nil, failure
 			}
 			if len(selection) == 0 {
 				return nil, nil
+			}
+			if retained != nil {
+				return retained, nil
 			}
 			artifacts, err := reader.load(ctx, input)
 			if err != nil {

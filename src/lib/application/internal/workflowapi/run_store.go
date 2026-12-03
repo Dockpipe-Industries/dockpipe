@@ -40,6 +40,7 @@ type savedRevision struct {
 type savedRun struct {
 	Run                api.Run   `json:"run"`
 	Artifacts          []string  `json:"artifacts,omitempty"`
+	ArtifactDigest     string    `json:"artifact_digest,omitempty"`
 	Key                string    `json:"idempotency_key"`
 	RequestFingerprint string    `json:"request_fingerprint"`
 	ExpiresAt          time.Time `json:"expires_at,omitzero"`
@@ -72,6 +73,9 @@ func (service *Service) RestoreState(store *RunStore) error {
 	var state savedWorkflowState
 	if err := infrastructure.ReadPrivateJSON(store.path, maxRunStoreBytes, &state); err != nil {
 		if os.IsNotExist(err) {
+			if err := store.sweepArtifacts(service.runs); err != nil {
+				return err
+			}
 			if service.saveState() {
 				return nil
 			}
@@ -106,6 +110,16 @@ func (service *Service) RestoreState(store *RunStore) error {
 			return errors.New("invalid saved workflow run")
 		}
 
+		if entry.ArtifactDigest != "" {
+			digest, err := hex.DecodeString(entry.ArtifactDigest)
+			if err != nil || len(digest) != sha256.Size || run.Status != "succeeded" || len(entry.Artifacts) == 0 {
+				return errors.New("invalid saved workflow artifact reference")
+			}
+			if _, err := store.artifactPath(run.ID); err != nil {
+				return err
+			}
+		}
+
 		switch run.Status {
 		case "running":
 			run.Status = "interrupted"
@@ -121,12 +135,18 @@ func (service *Service) RestoreState(store *RunStore) error {
 		}
 
 		service.runs[run.ID] = runRecord{
-			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts,
+			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
 		}
 		service.keys[entry.Key] = run.ID
 	}
 
 	service.prune(now)
+	if service.storeErr != nil {
+		return service.storeErr
+	}
+	if err := store.sweepArtifacts(service.runs); err != nil {
+		return err
+	}
 	if !service.saveState() {
 		return service.storeErr
 	}
@@ -170,7 +190,7 @@ func (service *Service) saveState() bool {
 	}
 	for _, record := range service.runs {
 		state.Runs = append(state.Runs, savedRun{
-			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt, Artifacts: record.artifacts,
+			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt, Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest,
 		})
 	}
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })
