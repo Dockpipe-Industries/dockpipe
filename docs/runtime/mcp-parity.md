@@ -132,7 +132,7 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.desktop.viewer.close` | Capability | `CloseDesktopViewer` | Close the viewer and reconcile the broker session. |
 | `dockpipe.browser.catalog` | Capability | `BrowserCatalog` | Discover granted worker renderer targets. |
 | `dockpipe.browser.open` | Capability | `OpenBrowser` | Open an isolated renderer session on that network. |
-| `dockpipe.browser.action` | Capability | `BrowserAction`, `ListBrowserTabs`, `OpenBrowserTab`, `SelectBrowserTab`, `CloseBrowserTab`, `BrowserNavigation`, `BrowserHistory`, `BrowserHistoryPage`, `BrowserBack`, `BrowserForward`, `ReloadBrowser`, `BrowserViewport`, `ResizeBrowserViewport`, `FindBrowserText`, `PrintBrowser`, `ReadBrowserPDF` | Navigate, capture, manage renderer tabs, use viewport input, or act on semantic elements. |
+| `dockpipe.browser.action` | Capability | `BrowserAction`, `ListBrowserTabs`, `OpenBrowserTab`, `SelectBrowserTab`, `CloseBrowserTab`, `BrowserNavigation`, `BrowserHistory`, `BrowserHistoryPage`, `BrowserBack`, `BrowserForward`, `ReloadBrowser`, `BrowserViewport`, `ResizeBrowserViewport`, `FindBrowserText`, `ExportBrowserScreenshot`, `ReadBrowserScreenshot`, `DownloadBrowserScreenshot`, `PrintBrowser`, `ReadBrowserPDF` | Navigate, capture, manage renderer tabs, use viewport input, or act on semantic elements. |
 | `dockpipe.browser.close` | Capability | `CloseBrowser` | Close the exact renderer session. |
 | `dockpipe.mcp.registry.search` | Capability | `SearchMCPRegistry` | Search a bounded page of official registry entries. |
 | `dockpipe.mcp.registry.versions` | Capability | `MCPRegistryVersions` | Read the versions for a server. |

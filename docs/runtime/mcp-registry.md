@@ -1131,6 +1131,15 @@ and destination grants for the renderer and site traffic. The session ends
 when closed, when its service lifetime expires, or when the scoped lease
 is revoked.
 
+Use `capture-export` to retain a PNG and receive its size, dimensions and
+SHA-256 without embedding the image in that response. Use `capture-read`
+with `read_screenshot.sha256` and a zero-based `read_screenshot.offset`.
+Each read returns up to 16 KiB. A newly connected client can continue the read
+using the same authorized browser session. The renderer retains one
+screenshot of up to 2 MiB until it is replaced or the session closes.
+The REST SDK provides `ExportBrowserScreenshot`, `ReadBrowserScreenshot`,
+and `DownloadBrowserScreenshot` for digest-verified reconstruction.
+
 To find literal visible text in the active tab, send `dockpipe.browser.action`
 with `command.kind: find` and `command.find.text` (up to 512 UTF-8 bytes), or
 call `FindBrowserText` in the REST SDK. `case_sensitive` and `backwards`

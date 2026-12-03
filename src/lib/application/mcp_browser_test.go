@@ -188,6 +188,16 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	if err != nil || !capture.Ready || len(capture.Image) == 0 {
 		t.Fatalf("capture through the REST SDK: ready=%t, bytes=%d, error=%v", capture.Ready, len(capture.Image), err)
 	}
+	export := callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{Kind: "capture-export"})
+	if !export.Ready || export.Screenshot == nil || len(export.Image) != 0 {
+		t.Fatalf("MCP did not return a bounded screenshot manifest: %+v", export)
+	}
+	download, err := sdk.DownloadBrowserScreenshot(ctx, session, *export.Screenshot)
+	if err != nil || !bytes.Equal(download, capture.Image) {
+		t.Fatalf("REST SDK did not reconstruct the same PNG: bytes=%d, error=%v", len(download), err)
+	}
+	_, err = sdk.ReadBrowserScreenshot(ctx, session, browser.ScreenshotRead{SHA256: export.Screenshot.SHA256, Offset: export.Screenshot.Size})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	testMCPBrowserTabs(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserNavigation(t, ctx, sdk, second, session, origin.URL, &navigationRequests)
 	testMCPBrowserHistoryPages(t, ctx, sdk, second, session, origin.URL)

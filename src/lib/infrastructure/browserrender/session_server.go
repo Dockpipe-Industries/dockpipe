@@ -183,6 +183,7 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 
 	var previousFrame [sha256.Size]byte
 	var pdf rendererPDF
+	var screenshot rendererScreenshot
 	adaptive, supportsAdaptive := engine.(interface {
 		Resize(context.Context, int, int) error
 		EditingHint(context.Context) string
@@ -197,6 +198,10 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 		call, stop := context.WithTimeout(ctx, 8*time.Second)
 		var result View
 		switch {
+		case request.Kind == "capture-export":
+			result = screenshot.capture(call, engine, width, height)
+		case request.Kind == "capture-read":
+			result = screenshot.read(request.ReadScreenshot)
 		case request.Kind == "print":
 			result = pdf.print(call, engine, request.Print)
 		case request.Kind == "print-read":

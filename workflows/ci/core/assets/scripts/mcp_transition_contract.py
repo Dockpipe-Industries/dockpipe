@@ -223,15 +223,17 @@ def verify_browser(origin, backend_origin, page, root, env, full_media):
         match = second.tool("dockpipe.browser.action", find_request)["result"]
         require(match.get("find") == {"matched": True} and "image" not in match,
                 "the PipeServe browser did not find text after reconnect")
+        baseline = ServiceClient(backend_origin, env["DOCKPIPE_MCP_TOKEN"], None, {}, False)
+        expected, png = baseline_large_browser_capture(baseline, page, browser["id"])
+        verify_browser_screenshot_chunks(client, second, browser["id"], expected, png)
         if full_media:
-            baseline = ServiceClient(backend_origin, env["DOCKPIPE_MCP_TOKEN"], None, {}, False)
-            verify_full_browser_media(baseline, client, page, browser["id"])
+            verify_full_browser_media(client, browser["id"], expected, png)
     finally:
         client.tool("dockpipe.browser.close", browser)
     print("Chromium viewport parity, MCP PNG framing, and cross-client semantic action passed", file=sys.stderr)
 
 
-def verify_full_browser_media(baseline, candidate, page, session_id):
+def baseline_large_browser_capture(baseline, page, session_id):
     path = "/api/v1/capabilities/dockpipe.browser.action"
     arguments = {"id": session_id, "command": {"kind": "navigate", "address": f"http://{page}/dense"}}
     baseline.request("POST", path, "Loopback navigation to dense media fixture", arguments)
@@ -243,6 +245,38 @@ def verify_full_browser_media(baseline, candidate, page, session_id):
             f"the loopback full browser capture was only {baseline_size} bytes")
     print(f"Loopback capture is {len(png)} PNG bytes in {baseline_size} REST bytes", file=sys.stderr)
 
+    return expected, png
+
+
+def verify_browser_screenshot_chunks(first, second, session_id, expected, png):
+    arguments = {"id": session_id, "command": {"kind": "capture-export"}}
+    capture = first.tool("dockpipe.browser.action", arguments)["result"]
+    metadata = capture["screenshot"]
+    require("image" not in capture and metadata["size"] == len(png) and metadata["width"] == expected["width"]
+            and metadata["height"] == expected["height"], "screenshot manifest changed the full PNG")
+    require(metadata["sha256"] == hashlib.sha256(png).hexdigest(), "screenshot manifest changed the PNG digest")
+
+    received = bytearray()
+    while len(received) < metadata["size"]:
+        offset = len(received)
+        arguments["command"] = {"kind": "capture-read", "read_screenshot": {"sha256": metadata["sha256"], "offset": offset}}
+        if not received:
+            result = second.tool("dockpipe.browser.action", arguments)["result"]
+        else:
+            result, _ = second.request("POST", "/api/v1/capabilities/dockpipe.browser.action", "REST screenshot page", arguments)
+        chunk = result["screenshot_chunk"]
+        require(chunk["offset"] == offset and all(chunk[key] == value for key, value in metadata.items()),
+                "screenshot page changed identity during readback")
+        data = base64.b64decode(chunk["data"], validate=True)
+        require(len(data) == min(16 << 10, metadata["size"] - offset), "screenshot page returned the wrong size")
+        received.extend(data)
+    require(received == png, "paged screenshot changed the original PNG bytes")
+    print(f"Reconstructed all {len(received)} PNG bytes across MCP and REST over mTLS", file=sys.stderr)
+
+
+def verify_full_browser_media(candidate, session_id, expected, png):
+    path = "/api/v1/capabilities/dockpipe.browser.action"
+    arguments = {"id": session_id, "command": {"kind": "capture"}}
     failures = []
     try:
         rest, _ = candidate.request("POST", path, "mTLS REST full browser capture", arguments)

@@ -176,6 +176,9 @@ compare viewport resize and read over MCP and REST. It verifies that a real
 capture arrives as MCP PNG content without duplicating the image in structured
 metadata. A second MCP client uses a semantic snapshot to activate a control
 in the same browser session, and the first client observes the changed page.
+The fixture also reconstructs the large capture byte-for-byte through
+`capture-export` and bounded `capture-read` calls over mTLS. It starts
+readback through MCP and continues across REST using the same digest.
 The runtime starts its embedded broker without broker flags.
 
 ```sh
@@ -198,8 +201,8 @@ agree on compatible submission and response handling for existing clients. For p
 HTTP handler, and compare typed SDK behavior against the
 [operation inventory](mcp-parity.md). The native PipeLang dispatcher and installed-client interoperability remain open.
 
-Pass `--require-full-browser-media` with `--chromium` to qualify captures
-that exceed the preview limit. A deterministic local canvas produces a PNG
+Pass `--require-full-browser-media` with `--chromium` to qualify the
+single-response `capture` operation above the preview limit. A deterministic local canvas produces a PNG
 whose bytes and metadata must agree across loopback REST, mTLS REST and
 mTLS MCP. With the current PipeServe release, loopback REST returned
 1,100,956 bytes for an 825,648-byte PNG, and both mTLS endpoints returned
