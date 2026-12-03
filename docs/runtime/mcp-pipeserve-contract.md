@@ -92,77 +92,16 @@ application owns endpoint routing, typed decoding, authorization and state.
 The existing TLS echo fixture uses `/mcp` as a URL.
 [PipeServe transport contract](https://github.com/Dockpipe-Industries/pipeserve/blob/2cd0de087bd585ad0cdd62b09f3cb4f0c0ecdd06/README.md#supported-http-subset-and-bounds)
 
-## DockPipe route adapter
+## Standalone adapter
 
-The [DockPipe PipeLang router](../../src/lib/mcp-pipeserve/src/Router.pipe)
-classifies the public MCP entry point and versioned REST routes into typed
-operations and authorization roles. The C++ adapter implements PipeServe's
-`IHttpApplication` port. DockPipe checks the configured HTTPS authority
-and any Origin header. It checks caller and operator bearer credentials
-against the route's PipeLang policy. The dispatcher receives the typed
-operation, admitted role, peer fingerprint, raw resource and query, and
-request with the bearer header removed. The PipeLang decoder uses the
-installed SDK JSON reader for REST workflow validation, approval, run
-admission, and environment apply requests. It rejects malformed fields
-before dispatch and supplies the typed values on success. The transition
-backend preserves the Go decoder behavior for legacy duplicate or non-ASCII
-field names. For a canonical stateless Streamable HTTP request,
-workflow validation, revision and plan reads, approval status, run listing,
-start, status, event reads, and cancellation decode in PipeLang and use
-their versioned REST routes. Broker status, live logs, broker cancellation,
-artifact manifests, and bounded artifact reads use the corresponding REST
-capabilities. The CLI command guide, command revision preparation, and
-approved command start use the same versioned REST SDK routes. Before
-preparing or starting via a CLI tool, the adapter checks the running
-listener's command guide route for CLI enablement. The adapter preserves
-JSON-RPC IDs, revision and run identities, event cursors, artifact paths
-and offsets, validation diagnostics, and REST failure messages. If a start
-reply is unavailable, retry with the same idempotency key to reconcile
-admission. Use the known run ID to check an uncertain cancellation.
+[DockPipe MCP](https://github.com/Dockpipe-Industries/dockpipe-mcp) owns the
+PipeLang route model, PipeServe host, MCP protocol handling, and independently
+installable REST SDK. Follow that repository's build and package workflows to
+obtain the standalone host. Use `dockpipe mcp serve --rest-only` to run the
+DockPipe backend without registering an MCP listener. DockPipe owns REST
+authorization, approval, execution, task monitoring, and retained state.
 
-The adapter reads the exact live contract for other registered capabilities
-and forwards their original JSON arguments to REST. Browser viewport reads
-and resizes also use this path because their responses contain dimensions or
-a bounded error message. Browser captures and desktop frames use the Go MCP
-handler for image result framing and remain subject to PipeServe's 64 KiB
-HTTP response ceiling. A generic call
-that loses its reply returns a tool error without replaying the operation.
-The retained-run service owns workflow validation, authorization of a
-revision to run, and execution.
-
-Build and test the adapter against explicit installed PipeLang SDK and
-PipeServe prefixes and the OpenSSL Crypto development files. The adapter
-uses OpenSSL for SHA-256 and fixed-length digest comparison. PipeServe
-owns the choice of TLS transport.
-
-```sh
-cmake -S src/lib/mcp-pipeserve -B /absolute/dockpipe-route-build \
-  -D PIPELANG_SDK_PREFIX=/absolute/pipelang-sdk \
-  -D PIPELANG_SDK_MANIFEST_SHA256="$pipelang_sdk_manifest_sha256" \
-  -D PIPESERVE_PREFIX=/absolute/pipeserve
-cmake --build /absolute/dockpipe-route-build
-ctest --test-dir /absolute/dockpipe-route-build --output-on-failure
-```
-
-The test runs the generated route model against the REST inventory's request
-forms and passes framed MCP and approval requests through the actual PipeServe
-connection and HTTP parser with a fixture transport. It verifies parsed peer
-identity and request body handoff, verifies the caller and operator roles,
-and checks that invalid credentials, a different Origin or Host, or an
-ungranted transport peer stop before dispatch.
-
-## Transition host
-
-Build with `-D DOCKPIPE_MCP_BUILD_TRANSITION_HOST=ON` and the libcurl
-development files to enable the opt-in Linux transition executable. Its
-public listener uses PipeServe mTLS, the PipeLang router, and DockPipe
-bearer authorization. The dispatch port forwards admitted calls to a
-single existing DockPipe runtime bound to IPv4 loopback. The Go runtime
-owns MCP operation handlers, approval, workflow execution, monitor
-jobs, and retained state during this stage. The bridge sets the trusted
-backend credential for the admitted role and forwards the MCP protocol
-headers. Its upstream destination is fixed at startup. Redirects and
-proxy discovery are disabled.
+## Cross-repository acceptance
 
 The integration runner starts both listeners once, creates disposable
 certificate and bearer identities, and runs the small and preview-bounded
@@ -187,7 +126,7 @@ The runtime starts its embedded broker without broker flags.
 ```sh
 python3 workflows/ci/core/assets/scripts/mcp_transition_contract.py \
   --dockpipe /absolute/dockpipe \
-  --host /absolute/dockpipe-route-build/dockpipe_mcp_transition_host
+  --host /absolute/dockpipe-mcp
 ```
 
 On Linux, the runner passed both modes over the OpenSSL mTLS listener and
