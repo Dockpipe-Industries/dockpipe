@@ -69,10 +69,10 @@ Write-Output 'portable-complete'`
 	second := api.NewClient(address, caller, nil)
 	ticker := time.NewTicker(40 * time.Millisecond)
 	defer ticker.Stop()
-	wait := func(want string) api.Run {
+	wait := func(id, want string) api.Run {
 		t.Helper()
 		for {
-			run, err := second.Get(ctx, started.ID)
+			run, err := second.Get(ctx, id)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -89,17 +89,65 @@ Write-Output 'portable-complete'`
 			}
 		}
 	}
-	wait("running")
+	wait(started.ID, "running")
 	if err := os.WriteFile(filepath.Join(workspace, "release"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	completed := wait("succeeded")
+	completed := wait(started.ID, "succeeded")
 	if !strings.Contains(completed.Output, "portable-started") || !strings.Contains(completed.Output, "portable-complete") {
 		t.Fatalf("reconnected SDK returned incomplete output: %+v", completed)
 	}
 	job, err := second.MonitorRunSummary(ctx, started.ID)
 	if err != nil || job.ID != started.ID || job.Target.Fingerprint == "" {
 		t.Fatalf("embedded monitor lost the run or its worker: %+v, %v", job, err)
+	}
+
+	if err := os.Remove(filepath.Join(workspace, "release")); err != nil {
+		t.Fatal(err)
+	}
+	approval, err = operatorSDK.Approve(ctx, api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.ApprovalID = approval.ID
+	request.IdempotencyKey = "portable-cancellation"
+	active, err := second.Start(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Wait for real output before cancelling so this exercises the native
+	// process supervisor as well as cancellation of the queued broker job.
+	for {
+		output, err := second.MonitorRunLog(ctx, active.ID)
+		if err == nil && strings.Contains(string(output.Log.Data), "portable-started") {
+			break
+		}
+		if run, err := second.Get(ctx, active.ID); err != nil || run.Status != "running" {
+			t.Fatalf("run ended before producing live output: %+v, %v", run, err)
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-ticker.C:
+		}
+	}
+	client := connectWorkflowMCP(t, ctx, address, caller)
+	defer client.Close()
+	cancelling := callWorkflowMCP[api.Run](t, ctx, client, "dockpipe.run.cancel", api.RunRequest{RunID: active.ID})
+	if !cancelling.CancelRequested {
+		t.Fatalf("cancel request was not recorded: %+v", cancelling)
+	}
+	cancelled := wait(active.ID, "cancelled")
+	if cancelled.FinishedAt == nil || strings.Contains(cancelled.Output, "portable-complete") {
+		t.Fatalf("native workflow did not stop after cancellation: %+v", cancelled)
+	}
+	cancelledJob, err := second.MonitorRunSummary(ctx, active.ID)
+	if err != nil || cancelledJob.Status != "cancelled" || cancelledJob.Target != job.Target {
+		t.Fatalf("embedded monitor lost cancellation or its worker: %+v, %v", cancelledJob, err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
 	}
 
 	shutdown()
@@ -112,5 +160,9 @@ Write-Output 'portable-complete'`
 	retained, err := restarted.MonitorRunSummary(ctx, started.ID)
 	if err != nil || retained.ID != job.ID || retained.Target != job.Target {
 		t.Fatalf("listener restart lost the original worker identity: %+v, %v", retained, err)
+	}
+	retainedCancellation, err := restarted.MonitorRunSummary(ctx, active.ID)
+	if err != nil || retainedCancellation.Status != cancelledJob.Status || retainedCancellation.Target != cancelledJob.Target {
+		t.Fatalf("listener restart lost the monitored cancellation: %+v, %v", retainedCancellation, err)
 	}
 }
