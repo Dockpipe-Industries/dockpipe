@@ -81,6 +81,7 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	file := flags.String("file", "", "Environment definition path")
 	name := flags.String("name", "", "Environment name")
 	var definition managedenvironment.Definition
+	var kind string
 	var personal bool
 	var printPath bool
 	var workdir string
@@ -95,8 +96,7 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	var hostPort, containerPort uint
 	switch command {
 	case "generate", "create":
-		definition.Schema = managedenvironment.Schema
-		flags.StringVar(&definition.Kind, "kind", "", "Environment kind")
+		flags.StringVar(&kind, "kind", "", "Environment kind")
 		flags.StringVar(&workflow.Workflow, "workflow", "", "Provisioning workflow")
 		flags.StringVar(&workflow.Package, "package", "", "Optional workflow package")
 		flags.StringVar(&storageProfile, "storage-profile", "", "Private host storage profile name")
@@ -148,62 +148,45 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	path := *file
 	switch command {
 	case "generate", "create":
-		definition.Name = *name
+		input := managedenvironment.GenerateRequest{Name: *name, Kind: kind, Preset: presetName, StorageProfile: storageProfile}
 		if workflow != (managedenvironment.Workflow{}) {
-			definition.Provision = &workflow
-		}
-		if definition.Kind == "vm" && (presetName != "" || vm != (managedenvironment.VM{})) {
-			settings, err := resolveVMPreset(flags, presetName, vm)
-			if err != nil {
-				return err
-			}
-			definition.VM = &settings
-		} else if presetName != "" {
-			if container.Image != "" {
-				return errors.New("choose either --image or --preset")
-			}
-			presets := managedenvironment.ContainerPresets()
-			index := slices.IndexFunc(presets, func(preset managedenvironment.ContainerPreset) bool {
-				return preset.Name == presetName
-			})
-			if index < 0 {
-				return fmt.Errorf("unknown container preset %q; see dockpipe environment presets", presetName)
-			}
-			preset := presets[index]
-			container.Image = preset.Image
-			if container.Startup == "" {
-				container.Startup = preset.Startup
-			}
+			input.Provision = &workflow
 		}
 		if hostPort > 65535 || containerPort > 65535 {
 			return errors.New("container ports must be between 1 and 65535")
 		}
-		portSpecified := false
+		provided := make(map[string]bool)
 		flags.Visit(func(current *flag.Flag) {
-			if current.Name == "host-port" || current.Name == "container-port" {
-				portSpecified = true
-			}
+			provided[current.Name] = true
 		})
-		if portSpecified {
+		if provided["host-port"] || provided["container-port"] {
 			container.Publish = &managedenvironment.LocalPort{Host: uint16(hostPort), Container: uint16(containerPort)}
 		}
 		if container != (managedenvironment.Container{}) {
-			definition.Container = &container
+			input.Container = &container
 		}
+		if vm != (managedenvironment.VM{}) || kind == "vm" && presetName != "" {
+			input.VM = &managedenvironment.VMOptions{OS: vm.OS, InstallerISO: vm.InstallerISO, Resolver: vm.Resolver}
+			if provided["cpus"] {
+				input.VM.CPUs = &vm.CPUs
+			}
+			if provided["memory-gib"] {
+				input.VM.MemoryGiB = &vm.MemoryGiB
+			}
+			if provided["disk-gib"] {
+				input.VM.DiskGiB = &vm.DiskGiB
+			}
+		}
+		generated, err := managedenvironment.GenerateDefinition(input)
+		if err != nil {
+			return err
+		}
+		definition = generated
 		if definition.Container != nil && len(workflowArgs) != 0 {
 			return errors.New("container settings do not take workflow arguments")
 		}
 		if definition.VM != nil && len(workflowArgs) != 0 {
 			return errors.New("VM settings do not take workflow arguments")
-		}
-		if definition.Kind != "vm" && vm != (managedenvironment.VM{}) {
-			return errors.New("VM options require --kind vm")
-		}
-		if storageProfile != "" {
-			definition.Storage = &managedenvironment.Storage{Profile: storageProfile}
-		}
-		if err := definition.Validate(); err != nil {
-			return err
 		}
 		if personal && path != "" {
 			return errors.New("choose either --personal or --file")

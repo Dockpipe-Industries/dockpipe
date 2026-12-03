@@ -519,7 +519,7 @@ configuration defines the authority delegated to the caller credential:
 | `files.read`, `files.write` | List and read files, or create, write, rename, delete, and create folders under the configured workspace. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
-| `environments`, `environments.write`, `environments.apply` | Inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
+| `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
 | `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
@@ -731,6 +731,17 @@ members and their online identities. A group preview resolves a specific
 worker and generation under the existing broker grant. Use that identity
 for review, and refresh the preview after a membership or worker change.
 These operations are read-only.
+
+### Environment drafts
+
+`dockpipe.environment.generate` and the typed SDK method
+`GenerateEnvironment` use the same preset resolution and validation as
+`dockpipe environment generate`. The capability posts to
+`/api/v1/capabilities/dockpipe.environment.generate` and returns the
+structured definition, its YAML and the SHA-256 of those bytes. It accepts VM,
+container and workflow-backed definitions. Use `environments` to enable
+generation. Saving the YAML uses the separate write capability and apply
+continues through the existing operator approval flow.
 
 ### Paired workflow and CLI jobs
 

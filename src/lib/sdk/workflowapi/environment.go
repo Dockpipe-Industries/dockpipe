@@ -16,6 +16,12 @@ type EnvironmentSource struct {
 	YAML string `json:"yaml"`
 }
 
+type EnvironmentDraft struct {
+	Definition managedenvironment.Definition `json:"definition"`
+	YAML       string                        `json:"yaml"`
+	SHA256     string                        `json:"sha256"`
+}
+
 type EnvironmentSave struct {
 	Reference EnvironmentReference `json:"reference"`
 	YAML      string               `json:"yaml"`
@@ -49,6 +55,12 @@ func (client *Client) EnvironmentList(ctx context.Context) ([]managedenvironment
 func (client *Client) EnvironmentPresets(ctx context.Context) (EnvironmentPresets, error) {
 	var result EnvironmentPresets
 	err := client.environmentCapability(ctx, "presets", struct{}{}, &result)
+	return result, err
+}
+
+func (client *Client) GenerateEnvironment(ctx context.Context, input managedenvironment.GenerateRequest) (EnvironmentDraft, error) {
+	var result EnvironmentDraft
+	err := client.environmentCapability(ctx, "generate", input, &result)
 	return result, err
 }
 
