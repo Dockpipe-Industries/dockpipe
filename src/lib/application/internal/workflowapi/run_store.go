@@ -41,6 +41,7 @@ type savedRun struct {
 	Run                api.Run   `json:"run"`
 	Artifacts          []string  `json:"artifacts,omitempty"`
 	Command            bool      `json:"command,omitempty"`
+	Kind               string    `json:"kind,omitempty"`
 	ArtifactDigest     string    `json:"artifact_digest,omitempty"`
 	Key                string    `json:"idempotency_key"`
 	RequestFingerprint string    `json:"request_fingerprint"`
@@ -135,9 +136,14 @@ func (service *Service) RestoreState(store *RunStore) error {
 			return errors.New("unsupported saved workflow run state")
 		}
 
+		kind := entry.Kind
+		revision := service.revisions[run.RevisionID].revision
+		if kind == "" {
+			kind = revision.Kind
+		}
 		service.runs[run.ID] = runRecord{
 			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
-			command: entry.Command || service.revisions[run.RevisionID].revision.Command != nil,
+			command: entry.Command || revision.Command != nil, kind: kind,
 		}
 		service.keys[entry.Key] = run.ID
 	}
@@ -192,7 +198,7 @@ func (service *Service) saveState() bool {
 	}
 	for _, record := range service.runs {
 		state.Runs = append(state.Runs, savedRun{
-			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt, Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command,
+			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt, Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind,
 		})
 	}
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })

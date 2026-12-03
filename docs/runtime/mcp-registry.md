@@ -743,6 +743,20 @@ container and workflow-backed definitions. Use `environments` to enable
 generation. Saving the YAML uses the separate write capability and apply
 continues through the existing operator approval flow.
 
+To apply a saved definition, call `dockpipe.environment.prepare_apply`
+or the SDK method `PrepareEnvironmentApply` with its exact digest.
+The trusted operator reviews that environment revision and approves its
+digest. Start it with `dockpipe.environment.apply` or `ApplyEnvironment`
+at `POST /api/v1/environment-applies`. The service returns the run ID
+before execution completes. Reuse the start request and idempotency key
+to recover that ID. An environment edit after approval fails the apply
+before provisioning.
+
+A workflow-backed environment names a provisioning workflow, which the
+CLI resolves when it applies the definition. The environment revision
+covers the saved definition and its target. Snapshotting the resolved
+workflow and package inputs for that form of apply remains open.
+
 ### Paired workflow and CLI jobs
 
 Enable `remote` and use `dockpipe.remote.workflow.catalog` to discover the

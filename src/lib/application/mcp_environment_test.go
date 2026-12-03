@@ -59,6 +59,12 @@ func TestMCPEnvironmentDefinitionReviewAndSave(t *testing.T) {
 	if err != nil || operatorView.YAML != source || operatorView.Kind != "dockpipe-environment-apply" || operatorView.Command == nil || operatorView.Worker.Node == "" {
 		t.Fatalf("operator could not review the exact environment and worker: %+v, %v", operatorView, err)
 	}
+	workflow, err := caller.Validate(ctx, api.ValidateRequest{YAML: workflowMCPFixture})
+	if err != nil || workflow.RevisionID == "" {
+		t.Fatalf("ordinary workflow validation failed: %+v, %v", workflow, err)
+	}
+	_, err = caller.ApplyEnvironment(ctx, api.StartRequest{RevisionID: workflow.RevisionID, Target: "local", IdempotencyKey: "wrong-kind"})
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
 	_, err = caller.PrepareCommand(ctx, api.CommandRequest{Arguments: []string{"doctor"}})
 	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
 

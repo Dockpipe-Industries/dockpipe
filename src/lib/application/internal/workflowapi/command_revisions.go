@@ -46,6 +46,11 @@ func (service *Service) PrepareCommand(request api.CommandRequest) api.Validatio
 	return service.retainRevision(api.Revision{ID: id, Digest: id, Kind: commandRevisionKind, Command: &request, Worker: service.commandWorker})
 }
 
+// EnableEnvironmentApply exposes the dedicated start operation for reviewed environment revisions.
+func (service *Service) EnableEnvironmentApply() {
+	service.environmentApplyTools = true
+}
+
 func (service *Service) PrepareEnvironmentApply(arguments []string, source string) api.Validation {
 	if service.executeCommand == nil {
 		return api.Validation{Diagnostics: []string{"environment apply is disabled"}}

@@ -29,32 +29,34 @@ type runRecord struct {
 	run                api.Run
 	artifacts          []string
 	command            bool
+	kind               string
 	artifactDigest     string
 	expiresAt          time.Time
 	cancel             context.CancelFunc
 }
 
 type Service struct {
-	ctx            context.Context
-	fixedSource    string
-	validate       func(string) error
-	execute        Execute
-	executeCommand ExecuteCommand
-	commandTools   bool
-	commandHelp    api.CommandHelp
-	commandWorker  api.WorkflowWorker
-	worker         api.WorkflowWorker
-	newRunID       func() (string, error)
-	mu             sync.Mutex
-	revisions      map[string]revisionRecord
-	active         bool
-	stopping       bool
-	runs           map[string]runRecord
-	keys           map[string]string
-	workers        sync.WaitGroup
-	store          *RunStore
-	storeErr       error
-	loadArtifacts  ArtifactLoader
+	ctx                   context.Context
+	fixedSource           string
+	validate              func(string) error
+	execute               Execute
+	executeCommand        ExecuteCommand
+	commandTools          bool
+	environmentApplyTools bool
+	commandHelp           api.CommandHelp
+	commandWorker         api.WorkflowWorker
+	worker                api.WorkflowWorker
+	newRunID              func() (string, error)
+	mu                    sync.Mutex
+	revisions             map[string]revisionRecord
+	active                bool
+	stopping              bool
+	runs                  map[string]runRecord
+	keys                  map[string]string
+	workers               sync.WaitGroup
+	store                 *RunStore
+	storeErr              error
+	loadArtifacts         ArtifactLoader
 }
 
 // UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.
@@ -71,6 +73,14 @@ func NewService(ctx context.Context, fixedSource string, validate func(string) e
 }
 
 func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
+	return service.start(input, "")
+}
+
+func (service *Service) StartEnvironmentApply(input api.StartRequest) (api.Run, *api.APIError) {
+	return service.start(input, environmentApplyRevisionKind)
+}
+
+func (service *Service) start(input api.StartRequest, requiredKind string) (api.Run, *api.APIError) {
 	if input.Target != "local" || len(input.IdempotencyKey) == 0 || len(input.IdempotencyKey) > 128 {
 		return api.Run{}, problem(http.StatusBadRequest, "a local target and bounded idempotency key are required")
 	}
@@ -85,6 +95,9 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 		if startFingerprint(input) != record.requestFingerprint {
 			return api.Run{}, problem(http.StatusConflict, "idempotency key already identifies a different request")
 		}
+		if requiredKind != "" && record.kind != requiredKind {
+			return api.Run{}, problem(http.StatusBadRequest, "an environment apply revision is required")
+		}
 		return record.run, nil
 	}
 
@@ -97,6 +110,9 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 	revision, found := service.revisions[input.RevisionID]
 	if !found {
 		return api.Run{}, problem(http.StatusNotFound, "validated revision not found")
+	}
+	if requiredKind != "" && revision.revision.Kind != requiredKind {
+		return api.Run{}, problem(http.StatusBadRequest, "an environment apply revision is required")
 	}
 	if revision.revision.Command != nil && service.executeCommand == nil {
 		return api.Run{}, problem(http.StatusForbidden, "command revisions are disabled")
@@ -119,7 +135,10 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 
 	ctx, cancel := context.WithTimeout(service.ctx, runDeadline)
 	run := api.Run{ID: id, RevisionID: input.RevisionID, Status: "running", StartedAt: now}
-	service.runs[id] = runRecord{key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel, artifacts: revision.revision.Artifacts, command: revision.revision.Command != nil}
+	service.runs[id] = runRecord{
+		key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel,
+		artifacts: revision.revision.Artifacts, command: revision.revision.Command != nil, kind: revision.revision.Kind,
+	}
 	service.keys[input.IdempotencyKey] = id
 	if !service.saveState() {
 		cancel()

@@ -94,6 +94,12 @@ func (client *Client) PrepareEnvironmentApply(ctx context.Context, input Environ
 	return result, err
 }
 
+func (client *Client) ApplyEnvironment(ctx context.Context, input StartRequest) (Run, error) {
+	var result Run
+	err := client.call(ctx, http.MethodPost, "/environment-applies", input, &result)
+	return result, err
+}
+
 func (client *Client) environmentCapability(ctx context.Context, operation string, input, output any) error {
 	return client.call(ctx, http.MethodPost, "/capabilities/dockpipe.environment."+operation, input, output)
 }

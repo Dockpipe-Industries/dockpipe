@@ -64,6 +64,15 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	if service.commandTools {
 		registerCommandTools(server, mux, sdk, service, callerToken)
 	}
+	if service.environmentApplyTools {
+		mcp.AddTool(server, &mcp.Tool{
+			Name: "dockpipe.environment.apply", Description: "Start an approved environment apply revision and return its monitored run ID.",
+		}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.StartRequest) (*mcp.CallToolResult, api.Run, error) {
+			result, err := sdk.ApplyEnvironment(ctx, input)
+			return nil, result, toolError(err)
+		})
+		mux.Handle("POST /api/v1/environment-applies", authenticated(callerToken, operation(http.StatusAccepted, service.StartEnvironmentApply)))
+	}
 	registerCapabilities(server, mux, sdk, callerToken, capabilities)
 	mux.Handle("/mcp", authenticated(callerToken, mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },

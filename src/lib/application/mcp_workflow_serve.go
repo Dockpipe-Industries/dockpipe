@@ -180,6 +180,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		workflowService.UseCommandExecutor(executeCommand, commandWorker)
 	}
 	if environmentApply {
+		workflowService.EnableEnvironmentApply()
 		if err := registerMCPEnvironmentApply(capabilities, root, workflowService); err != nil {
 			return err
 		}
