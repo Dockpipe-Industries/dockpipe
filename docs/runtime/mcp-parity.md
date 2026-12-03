@@ -12,7 +12,7 @@ Runtime proof and remaining gaps are recorded below.
 
 REST paths are relative to `/api/v1`. **Capability** means
 `POST /capabilities/{tool}`, with the MCP tool name as the path member.
-The service advertises that operation through `GET /capabilities`.
+The service advertises enabled operations through `GET /capabilities`. Inspect a single schema and its MCP image field through `GET /capabilities/{name}`.
 **Operator** means the REST operation requires the separate operator
 credential. The MCP listener uses the caller credential.
 
@@ -35,6 +35,7 @@ credential. The MCP listener uses the caller credential.
 | — | `POST /approvals` | `Approve` | Operator issues approval for the reviewed digest. |
 | — | `DELETE /approvals/{id}` | `RevokeApproval` | Operator revokes an unused approval. |
 | — | `GET /capabilities` | `Capabilities` | List the enabled capability schemas. MCP exposes its corresponding tools through tools/list. |
+| — | `GET /capabilities/{name}` | `Capability` | Read one enabled capability schema and its MCP image result field when present. |
 | `dockpipe.run.monitor` | Capability | `MonitorRun`, `MonitorRunSummary` | Read the job and worker identity from its owning broker, with an option to omit logs and artifact bytes. |
 | `dockpipe.run.monitor.log` | Capability | `MonitorRunLog` | Poll bounded live output from that broker. |
 | `dockpipe.run.monitor.cancel` | Capability | `CancelMonitoredRun` | Request cancellation at the owning broker. |

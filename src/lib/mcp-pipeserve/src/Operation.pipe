@@ -1,7 +1,7 @@
 module Dockpipe.Mcp.Http;
 
 public Enum Operation {
-    Unknown, MethodNotAllowed, Mcp, ListCapabilities, InvokeCapability,
+    Unknown, MethodNotAllowed, Mcp, ListCapabilities, ReadCapability, InvokeCapability,
     ValidateWorkflow, ReadRevision, PlanWorkflow, EditDocument,
     ListRuns, StartRun, ReadRun, ReadRunEvents, CancelRun,
     ReadApproval, Approve, RevokeApproval, ListCommands, PrepareCommand,

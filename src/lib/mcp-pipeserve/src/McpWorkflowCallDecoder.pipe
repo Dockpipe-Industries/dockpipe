@@ -37,6 +37,18 @@ public model Class McpWorkflowCallDecoder {
         return true;
     }
 
+    private pure bool CapabilityNameMatches(string name) {
+        int length = string.Utf8Length(name);
+        if (length <= 9 || length > 96 || !string.StartsWith(name, "dockpipe."))
+            return false;
+        string alphabet = "abcdefghijklmnopqrstuvwxyz0123456789._-";
+        for (int index = 9; index < length; index = index + 1) {
+            if (string.Utf8IndexOf(alphabet, string.Utf8Slice(name, index, 1), 0) < 0)
+                return false;
+        }
+        return true;
+    }
+
     private Result<McpWorkflowCall,string> DecodeCall(JsonNode message) {
         if (try reader.Kind(message) != JsonKind.Object || try reader.Count(message) != 4)
             return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
@@ -119,8 +131,13 @@ public model Class McpWorkflowCallDecoder {
             operation = Operation.CancelRun;
         else if (name == "dockpipe.run.events" && (count == 1 || count == 2))
             operation = Operation.ReadRunEvents;
-        if (operation == Operation.Unknown)
-            return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+        if (operation == Operation.Unknown) {
+            if (!CapabilityNameMatches(name))
+                return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+            return Result<McpWorkflowCall,string>.Success(new McpWorkflowCall {
+                operation = Operation.InvokeCapability, capability = name, registryCapability = true
+            });
+        }
 
         string runId = try ReadText(args, "run_id");
         if (!ResourceMatches(runId))
@@ -230,8 +247,8 @@ public model Class McpWorkflowCallDecoder {
 
     public Result<McpWorkflowCall,string> Decode(ByteBuffer body, CancellationToken token) {
         JsonReadLimits limits = new JsonReadLimits {
-            inputBytes = 16384, nodes = 96, depth = 8, decodedBytes = 16384,
-            nameBytes = 4096, retainedBytes = 131072
+            inputBytes = 16384, nodes = 1024, depth = 32, decodedBytes = 16384,
+            nameBytes = 4096, retainedBytes = 524288
         };
         int document = try reader.BeginDocument(limits);
         try {

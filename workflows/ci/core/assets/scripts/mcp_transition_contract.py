@@ -2,6 +2,7 @@
 """Run the DockPipe wire contract through the PipeServe migration host."""
 
 import argparse
+import base64
 import contextlib
 import hashlib
 import http.client
@@ -100,6 +101,24 @@ def verify_certificate_required(port, ca):
         client.close()
 
 
+def verify_registered_capability(origin, root, env):
+    tls = ssl.create_default_context(cafile=root / "ca.crt")
+    tls.load_cert_chain(root / "client.crt", root / "client.key")
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, True)
+    client.connect()
+    path = "/api/v1/capabilities/dockpipe.files.read"
+    descriptor, _ = client.request("GET", path, "REST enabled file capability")
+    require(descriptor["name"] == "dockpipe.files.read" and descriptor["input_schema"], "enabled capability lost its schema")
+    arguments = {"action": "read", "path": "adapter-fixture.txt"}
+    mcp = client.tool("dockpipe.files.read", arguments)["result"]
+    rest, _ = client.request("POST", path, "REST adapter fixture read", arguments)
+    require(mcp == rest and base64.b64decode(rest["content"], validate=True) == b"registry adapter fixture\n",
+            "the registry-based MCP adapter changed the scoped file read")
+    media, _ = client.request("GET", "/api/v1/capabilities/dockpipe.browser.action", "REST image capability")
+    require(media.get("mcp_image_field") == "image", "browser image projection was not advertised")
+    client.request("GET", "/api/v1/capabilities/dockpipe.not.enabled", "REST disabled capability", expected_status=404)
+
+
 def verify_reviewed_cli(origin, root, env):
     tls = ssl.create_default_context(cafile=root / "ca.crt")
     tls.load_cert_chain(root / "client.crt", root / "client.key")
@@ -151,6 +170,7 @@ def run(dockpipe, host, root):
     fingerprint = create_certificates(root)
     workspace = root / "workspace"
     workspace.mkdir()
+    (workspace / "adapter-fixture.txt").write_text("registry adapter fixture\n", encoding="utf-8")
     config = root / "capabilities.json"
     config.write_text(
         json.dumps({"enable": CAPABILITIES, "scoped_remote_state": str(root / "scoped")}),
@@ -176,6 +196,7 @@ def run(dockpipe, host, root):
                     env=env, check=True, timeout=55,
                 )
             verify_reviewed_cli(origin, root, env)
+            verify_registered_capability(origin, root, env)
 
 
 def main():

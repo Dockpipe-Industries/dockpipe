@@ -65,8 +65,11 @@ public model Class Router {
             return Select(post, Operation.StartEnvironmentApply, Audience.Caller, "", query);
 
         string resource = Resource(path, "/api/v1/capabilities/");
-        if (resource != "")
-            return Select(post, Operation.InvokeCapability, Audience.Caller, resource, query);
+        if (resource != "") {
+            if (post)
+                return Select(true, Operation.InvokeCapability, Audience.Caller, resource, query);
+            return Select(read, Operation.ReadCapability, Audience.Caller, resource, query);
+        }
         resource = Resource(path, "/api/v1/workflow-revisions/");
         if (resource != "")
             return Select(read, Operation.ReadRevision, Audience.CallerOrOperator, resource, query);

@@ -51,8 +51,8 @@ func Register[Input, Output any](registry Capabilities, name, description string
 		field = pngField[0]
 	}
 	registry[name] = capability{
-		pngField:   field,
 		descriptor: api.Capability{Name: name, Description: description, InputSchema: encoded},
+		pngField:   field,
 		invoke: func(ctx context.Context, args json.RawMessage) (any, *api.APIError) {
 			var input Input
 			decoder := json.NewDecoder(bytes.NewReader(args))
@@ -100,6 +100,15 @@ func registerCapabilities(server *mcp.Server, mux *http.ServeMux, sdk *api.Clien
 	mux.Handle("GET /api/v1/capabilities", authenticated(token, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeResult(w, http.StatusOK, index, nil)
 	})))
+	mux.Handle("GET /api/v1/capabilities/{id}", authenticated(token, identifiedOperation(http.StatusOK,
+		func(name string) (api.CapabilityContract, *api.APIError) {
+			entry, exists := registry[name]
+			if !exists {
+				return api.CapabilityContract{}, problem(http.StatusNotFound, "capability not enabled")
+			}
+			return api.CapabilityContract{Capability: entry.descriptor, MCPImageField: entry.pngField}, nil
+		},
+	)))
 	mux.Handle("POST /api/v1/capabilities/{name}", authenticated(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		entry, exists := registry[r.PathValue("name")]
 		if !exists {

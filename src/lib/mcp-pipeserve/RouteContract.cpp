@@ -43,6 +43,7 @@ void compareRoutes() {
         {"GET", "/mcp", Operation::Mcp, Audience::Caller},
         {"GET", "/api/v1/capabilities", Operation::ListCapabilities, Audience::Caller},
         {"POST", "/api/v1/capabilities/dockpipe.browser.action", Operation::InvokeCapability, Audience::Caller, "dockpipe.browser.action"},
+        {"GET", "/api/v1/capabilities/dockpipe.browser.action", Operation::ReadCapability, Audience::Caller, "dockpipe.browser.action"},
         {"POST", "/api/v1/workflow-revisions", Operation::ValidateWorkflow, Audience::Caller},
         {"GET", "/api/v1/workflow-revisions/rev", Operation::ReadRevision, Audience::CallerOrOperator, "rev"},
         {"GET", "/api/v1/workflow-plans/rev", Operation::PlanWorkflow, Audience::CallerOrOperator, "rev"},
@@ -212,10 +213,34 @@ void serveRoute() {
                     return Result<HttpResponse>::Success(HttpResponse{
                         202, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"cancel_requested\":true}\n"),
                     });
+                case Operation::ReadCapability:
+                    require(request.method == "GET" && request.path == "/api/v1/capabilities/" + route.resource,
+                            "generic MCP dispatch did not read the exact live capability contract");
+                    if (route.resource == "dockpipe.browser.action")
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            200, "application/json", ByteBuffer::FromUtf8(R"({"name":"dockpipe.browser.action","mcp_image_field":"image"})"),
+                        });
+                    if (route.resource == "dockpipe.disabled")
+                        return Result<HttpResponse>::Success(HttpResponse{404, "application/json", {}});
+                    require(route.resource == "dockpipe.environment.list" || route.resource == "dockpipe.environment.save",
+                            "unexpected capability descriptor");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"name\":\"" + route.resource + "\"}"),
+                    });
                 case Operation::InvokeCapability: {
                     require(role == BearerRole::Caller && !decoded.has_value() && request.method == "POST" &&
                             request.path == "/api/v1/capabilities/" + route.resource, "MCP capability changed its REST operation");
                     const auto body = request.body.decodeUtf8();
+                    if (route.resource == "dockpipe.environment.list") {
+                        require(body == R"({"z": [1, {"label":"brace } and quote \" "}], "a": true})",
+                                "generic adapter changed opaque argument bytes");
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            200, "application/json", ByteBuffer::FromUtf8(R"([{"name":"local"}])"),
+                        });
+                    }
+                    if (route.resource == "dockpipe.environment.save")
+                        return Result<HttpResponse>::Failure("lost capability mutation response");
+
                     require(body.find("existing-run") != std::string::npos, "MCP capability changed its run scope");
                     if (route.resource == "dockpipe.run.monitor") {
                         require(body.find("\"summary\":true") != std::string::npos, "monitor lost its bounded summary flag");
@@ -457,8 +482,30 @@ void serveRoute() {
     require(request("POST", "/mcp", caller, "", "fixture", cliStart, protocolHeaders) == 200 && cliStarts == 1,
             "a disabled CLI tool dispatched a run mutation");
 
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":20,"method":"tools/call","params":{"name":"dockpipe.environment.list","arguments":{"z": [1, {"label":"brace } and quote \" "}], "a": true}}})",
+                    protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find(R"("structuredContent":{"result":[{"name":"local"}]})") != std::string::npos,
+            "generic capability output lost its MCP array wrapper");
+
+    for (const auto* tool : {"dockpipe.browser.action", "dockpipe.disabled"}) {
+        const std::string input = "{\"jsonrpc\":\"2.0\",\"id\":21,\"method\":\"tools/call\",\"params\":{\"name\":\"" +
+            std::string(tool) + "\",\"arguments\":{}}}";
+        const int beforeFallback = calls;
+        require(request("POST", "/mcp", caller, "", "fixture", input, protocolHeaders) == 200 && calls == beforeFallback + 2 &&
+                transport->output.decodeUtf8().ends_with(input),
+                "media or disabled capability did not keep its original MCP handling");
+    }
+
+    const int beforeAmbiguousCapability = calls;
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"dockpipe.environment.save","arguments":{}}})",
+                    protocolHeaders) == 200 && calls == beforeAmbiguousCapability + 2 &&
+            transport->output.decodeUtf8().find("\"isError\":true") != std::string::npos,
+            "generic capability was replayed after dispatch");
+
     transport->fingerprint = std::string(64, 'b');
-    require(request("POST", "/mcp", caller) == 403 && calls == 31 && transport->closes == 42,
+    require(request("POST", "/mcp", caller) == 403 && calls == 39 && transport->closes == 46,
             "denied requests did not stop before dispatch or release the connection");
 }
 
