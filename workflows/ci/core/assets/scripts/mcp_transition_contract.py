@@ -27,7 +27,7 @@ from mcp_contract import ContractFailure, PIPESERVE_RESPONSE_BYTES, ServiceClien
 WIRE_FIXTURE = Path(__file__).with_name("mcp_contract.py")
 CAPABILITIES = [
     "activity.read", "scope.read", "sessions.read", "workspaces.read", "catalog", "workflows.read", "workflows.run",
-    "packages.read", "packages.catalog", "packages.install", "packages.remove", "packages.clone",
+    "packages.read", "packages.catalog", "packages.install", "packages.remove", "packages.clone", "dependencies.review",
     "files.read", "files.write", "git.read", "git.write", "git.publish",
     "environments", "environments.write", "environments.apply", "environments.access.preview", "system",
     "containers.read", "containers.control", "remote", "desktop", "terminal",
@@ -133,6 +133,30 @@ def verify_registered_capability(origin, root, env, remote_enabled):
     require(mcp_matches == rest_matches and rest_matches["matches"] == [{"offset": 9, "length": 7}]
             and rest_matches["range"]["done"] and "content" not in rest_matches,
             "the adapter changed the literal match or returned unintended file bytes")
+    dependency_request = {"inventory": {
+        "schema": "dockpipe.dependency.inventory/v1",
+        "provider": {"id": "fixture", "version": "1.0.0"},
+        "machine": "local", "observed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "observations": [{
+            "id": "tool", "dependency": "tool", "location": "/fixture/tool", "method": "fixture",
+            "installed_version": "1.0.0", "active_version": "1.0.0", "active_state": "running",
+            "assessment": {"status": "affected", "advisory_url": "https://example.invalid/advisory",
+                           "fixed_version": "2.0.0", "reason": ""},
+        }],
+        "gaps": [],
+    }}
+    assessment = client.tool("dockpipe.dependency.assess", dependency_request)["result"]
+    rest_assessment, _ = client.request("POST", "/api/v1/capabilities/dockpipe.dependency.assess",
+                                        "REST dependency assessment", dependency_request)
+    require(assessment == rest_assessment and assessment["affected"] == 1,
+            "PipeServe changed dependency assessment")
+    plan_request = dict(dependency_request, pin="1.0.0")
+    plan = client.tool("dockpipe.dependency.plan", plan_request)["result"]
+    rest_plan, _ = client.request("POST", "/api/v1/capabilities/dockpipe.dependency.plan",
+                                  "REST dependency dry-run plan", plan_request)
+    require(plan == rest_plan and plan["dry_run"] and not plan["executable"]
+            and plan["steps"][0]["decision"] == "pin-conflict",
+            "PipeServe changed dependency review decisions or authority")
     page = client.tool("dockpipe.system.processes.list", {"limit": 1})["result"]
     require(page["processes"], "the serving host process page is empty")
     identity = {name: page["processes"][0][name] for name in ("pid", "start_token")}
