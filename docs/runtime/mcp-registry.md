@@ -343,7 +343,8 @@ client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and
 result independently of any client connection. An MCP client can disconnect
 while a run continues. For local workflows and approved local CLI operations,
 Dockpipe provisions a private broker and same-host worker inside the service
-process. Start the service without broker flags. Clients use the same MCP
+process by default. No separate broker install, process, or configuration
+is needed for same-host work. Clients use the same MCP
 tools, REST routes, and run IDs in either mode. Both modes share signed job
 submission, the job queue, worker journal, cancellation, and task monitoring.
 Approval remains tied to the reviewed operation and exact worker identity.

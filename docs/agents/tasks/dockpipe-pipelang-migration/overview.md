@@ -46,6 +46,8 @@ workflow and target, reconnect by stable run ID, status and cancellation,
 and equivalent monitoring with the embedded and configured brokers. Include
 scoped paired operations and their denial paths as each service ports.
 DockPipe owns authorization, execution and state in both hosts.
+See the [wire fixture and measured PipeServe limits](../../../runtime/mcp-pipeserve-contract.md)
+for the shared acceptance command and current transport gaps.
 
 ## How fixes enter a port
 

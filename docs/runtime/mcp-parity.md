@@ -156,5 +156,6 @@ reference to keep the operator review tied to the exact request.
 The Go registration fixture verifies the exposed route inventory, including
 the documented typed SDK method names. The same route inventory and behavior
 fixtures are acceptance inputs for the [TASK-060 port](../agents/tasks/dockpipe-pipelang-migration/overview.md).
-PipeServe interoperability and installed GUI/CLI/SDK/MCP equivalence still
-require separate qualification.
+The [wire fixture](mcp-pipeserve-contract.md) measures baseline payloads for the
+PipeServe cutover. PipeServe interoperability and installed GUI/CLI/SDK/MCP
+equivalence still require separate qualification.
