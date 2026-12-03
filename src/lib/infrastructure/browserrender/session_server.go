@@ -30,12 +30,15 @@ type pendingRenderer struct {
 	link chan net.Conn
 }
 
+// MaxRendererSessions bounds simultaneous isolated Chromium sessions per renderer.
+const MaxRendererSessions = 2
+
 func ServeRenderer(ctx context.Context, listener net.Listener, width, height int, start StartRenderer) error {
 	if width < 1 || width > 1280 || height < 1 || height > 800 || start == nil {
 		return errors.New("invalid browser renderer configuration")
 	}
 	server := &Renderer{start: start, width: width, height: height, pending: make(map[string]pendingRenderer),
-		sessions: make(chan struct{}, 2)}
+		sessions: make(chan struct{}, MaxRendererSessions)}
 	defer listener.Close()
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()

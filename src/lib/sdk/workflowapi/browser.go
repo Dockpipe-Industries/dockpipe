@@ -3,6 +3,7 @@ package workflowapi
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"dockpipe/src/lib/domain/browser"
 	contract "dockpipe/src/lib/domain/remote"
@@ -10,6 +11,12 @@ import (
 
 type BrowserReference struct {
 	ID string `json:"id"`
+}
+
+type BrowserSession struct {
+	BrowserReference
+	Target    contract.FeatureTarget `json:"target"`
+	ExpiresAt time.Time              `json:"expires_at"`
 }
 
 type BrowserRequest struct {
@@ -27,6 +34,12 @@ func (client *Client) OpenBrowser(ctx context.Context, target contract.FeatureTa
 	var reference BrowserReference
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.browser.open", target, &reference)
 	return reference, err
+}
+
+func (client *Client) ListBrowserSessions(ctx context.Context) ([]BrowserSession, error) {
+	var sessions []BrowserSession
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.browser.sessions", struct{}{}, &sessions)
+	return sessions, err
 }
 
 func (client *Client) BrowserAction(ctx context.Context, request BrowserRequest) (browser.View, error) {

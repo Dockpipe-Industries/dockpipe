@@ -176,8 +176,9 @@ advertised browser image field. With `--chromium /absolute/installed/chromium`, 
 runner starts a disposable local page and uses the embedded browser grant to
 compare viewport resize and read over MCP and REST. It verifies that a real
 capture arrives as MCP PNG content without duplicating the image in structured
-metadata. A second MCP client uses a semantic snapshot to activate a control
-in the same browser session, and the first client observes the changed page.
+metadata. A second client discovers the authorized browser through the MCP
+and REST session lists, then uses a semantic snapshot to activate a control.
+The first client observes the changed page.
 The fixture also reconstructs the large capture byte-for-byte through
 `capture-export` and bounded `capture-read` calls over mTLS. It starts
 readback through MCP and continues across REST using the same digest.

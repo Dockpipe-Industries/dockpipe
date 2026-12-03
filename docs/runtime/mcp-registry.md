@@ -1255,12 +1255,15 @@ retained job result, so later changes to the worker's files have no effect.
 | --- | --- |
 | `dockpipe.browser.catalog` | `BrowserCatalog` |
 | `dockpipe.browser.open` | `OpenBrowser` |
+| `dockpipe.browser.sessions` | `ListBrowserSessions` |
 | `dockpipe.browser.action` | `BrowserAction` |
 | `dockpipe.browser.close` | `CloseBrowser` |
 
 Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
 name. Open a session with an authorized renderer target, then send actions
-with the returned session ID. The broker checks the exact worker identity
+with the returned session ID. The listener permits two simultaneous sessions.
+Each has its own tabs and page state. A new client can list active session IDs,
+exact worker identities and expiry times. The broker checks the exact worker identity
 and destination grants for the renderer and site traffic. The session ends
 when closed, when its service lifetime expires, or when the scoped lease
 is revoked.

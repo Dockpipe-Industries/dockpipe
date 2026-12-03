@@ -351,6 +351,11 @@ def verify_browser(origin, backend_origin, page, root, env, full_media):
         require("image" not in captured["structuredContent"]["result"], "MCP duplicated the PNG in browser metadata")
         second = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, not full_media)
         second.connect()
+        active = second.tool("dockpipe.browser.sessions", {})["result"]
+        restored, _ = second.request("POST", "/api/v1/capabilities/dockpipe.browser.sessions", "REST active browser sessions", {})
+        require(active == restored and len(active) == 1 and active[0]["id"] == browser["id"]
+                and active[0]["target"] == catalog[0]["target"] and active[0]["expires_at"],
+                "the new client could not discover the exact live browser")
         browser_control(second, browser["id"], "Fixture control")
         filter_request = {"id": browser["id"], "command": {"kind": "snapshot-controls",
                           "snapshot_filter": {"role": "button", "name_contains": "FIXTURE CONTROL", "limit": 1}}}
@@ -383,6 +388,7 @@ def verify_browser(origin, backend_origin, page, root, env, full_media):
             verify_full_browser_media(client, browser["id"], expected, png)
     finally:
         client.tool("dockpipe.browser.close", browser)
+    require(client.tool("dockpipe.browser.sessions", {})["result"] == [], "closed browser remained discoverable")
     print("Chromium viewport parity, MCP PNG framing, and cross-client semantic action passed", file=sys.stderr)
 
 

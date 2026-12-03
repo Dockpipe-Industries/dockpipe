@@ -184,6 +184,10 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	}
 
 	target := catalogs[0].Target
+	empty, err := sdk.ListBrowserSessions(ctx)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("new service should have no active browser sessions: %+v, %v", empty, err)
+	}
 	stale := target
 	stale.Generation = remote.Hash("stale browser generation")
 	_, err = sdk.OpenBrowser(ctx, stale)
@@ -209,6 +213,48 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	}
 	second := connectWorkflowMCP(t, ctx, endpoint, callerToken)
 	defer second.Close()
+	reconnected := api.NewClient(endpoint, callerToken, nil)
+	operator := api.NewClient(endpoint, "fixture-operator-token-000000000000000", nil)
+	_, err = operator.ListBrowserSessions(ctx)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnauthorized)
+	existing, err := reconnected.ListBrowserSessions(ctx)
+	if err != nil || len(existing) != 1 || existing[0].BrowserReference != session ||
+		existing[0].Target != target || !existing[0].ExpiresAt.After(time.Now()) {
+		t.Fatalf("a new client could not discover the exact live browser: %+v, %v", existing, err)
+	}
+	independent := callWorkflowMCP[struct{ Result api.BrowserReference }](t, ctx, second, "dockpipe.browser.open", target).Result
+	if independent.ID == "" || independent.ID == session.ID {
+		t.Fatalf("working browser sessions share a reference: %+v", independent)
+	}
+	_, err = reconnected.OpenBrowser(ctx, target)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	listed, err := reconnected.ListBrowserSessions(ctx)
+	fromMCP := callWorkflowMCP[struct{ Result []api.BrowserSession }](t, ctx, second, "dockpipe.browser.sessions", struct{}{}).Result
+	if err != nil || len(listed) != 2 || !slices.Equal(listed, fromMCP) ||
+		!slices.ContainsFunc(listed, func(item api.BrowserSession) bool {
+			return item.BrowserReference == independent && item.Target == target
+		}) {
+		t.Fatalf("MCP and REST did not report both browser sessions: %+v / %+v, %v", fromMCP, listed, err)
+	}
+	independentHistory, err := reconnected.BrowserHistory(ctx, independent)
+	if err != nil || len(independentHistory.Entries) != 0 {
+		t.Fatalf("a fresh session inherited another session's navigation: %+v, %v", independentHistory, err)
+	}
+	independentTabs, err := reconnected.OpenBrowserTab(ctx, independent)
+	if err != nil || len(independentTabs.Tabs) != 2 {
+		t.Fatalf("open a second tab in the fresh browser: %+v, %v", independentTabs, err)
+	}
+	originalTabs, err := reconnected.ListBrowserTabs(ctx, session)
+	if err != nil || len(originalTabs.Tabs) != 1 {
+		t.Fatalf("changing the fresh browser's tabs affected the original: %+v, %v", originalTabs, err)
+	}
+	if _, err := reconnected.CloseBrowser(ctx, independent); err != nil {
+		t.Fatal(err)
+	}
+	remaining, err := reconnected.ListBrowserSessions(ctx)
+	if err != nil || len(remaining) != 1 || remaining[0] != existing[0] {
+		t.Fatalf("closing one browser affected the other: %+v, %v", remaining, err)
+	}
 
 	match, err := sdk.FindBrowserText(ctx, session, browser.FindOptions{Text: "Save note", Backwards: true, CaseSensitive: true})
 	if err != nil || !match.Matched {
