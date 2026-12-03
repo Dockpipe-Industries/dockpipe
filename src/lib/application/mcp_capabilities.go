@@ -13,12 +13,17 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/infrastructure/mcpregistry"
+	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 type mcpCapabilityConfig struct {
 	Enable          []string                     `json:"enable"`
 	ScopedState     string                       `json:"scoped_remote_state,omitempty"`
+	LocalTerminal   *remote.TerminalProfile      `json:"local_terminal,omitempty"`
+	LocalBrowser    *mcpLocalBrowserConfig       `json:"local_browser,omitempty"`
+	PackageSources  map[string]string            `json:"package_sources,omitempty"`
 	CommandProfiles map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
 }
 
@@ -105,10 +110,20 @@ func mcpPathOutsideWorkspace(workspace, path string) (string, error) {
 
 func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilities, workspace, name string, config mcpCapabilityConfig) error {
 	switch name {
+	case "mcp.admin.read":
+		return registerMCPAdministration(registry, workspace, mcpregistry.NewClient())
 	case "files.read", "files.write":
 		return registerMCPFiles(registry, workspace, name)
 	case "git.read", "git.write", "git.publish":
 		return registerMCPGit(registry, workspace, name)
+	case "packages.catalog", "packages.install", "packages.remove":
+		return nil // The workflow service registers the approval-backed operation.
+	case "packages.read":
+		return registerMCPPackageInventory(registry, workspace)
+	case "workflows.run":
+		return nil // Listener composition supplies the approval-backed executor.
+	case "workflows.read":
+		return registerMCPWorkspaceWorkflowValidation(registry, workspace)
 	case "catalog":
 		return workflowapi.Register(registry, "dockpipe.catalog.list", "List workflows and runtime profiles in the configured workspace.",
 			func(_ context.Context, _ mcpNoArguments) (catalogListOutput, error) {
@@ -126,7 +141,9 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 		return nil // The workflow service registers the approval-backed operation.
 	case "system", "containers.read", "containers.control":
 		return registerMCPObservability(registry, workspace, name)
-	case "remote", "desktop", "terminal", "browser":
+	case "browser", "terminal":
+		return nil // Listener composition supplies local and paired targets.
+	case "remote", "desktop":
 		return registerMCPRemote(ctx, registry, name, config.ScopedState)
 	default:
 		return errors.New("unknown capability")

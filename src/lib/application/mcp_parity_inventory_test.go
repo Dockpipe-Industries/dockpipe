@@ -26,9 +26,9 @@ func TestMCPParityInventoryMatchesPublicRoutes(t *testing.T) {
 	state := t.TempDir()
 	config := filepath.Join(workspace, "capabilities.json")
 	options := `{"scoped_remote_state":"` + state + `",
-		"enable":["catalog","commands","files.read","files.write","git.read","git.write","git.publish",
+		"enable":["catalog","workflows.read","workflows.run","packages.read","packages.catalog","packages.install","packages.remove","commands","files.read","files.write","git.read","git.write","git.publish",
 			"environments","environments.write","environments.apply","system","containers.read",
-			"containers.control","remote","desktop","terminal","browser"],
+			"containers.control","remote","desktop","terminal","browser","mcp.admin.read"],
 		"command_profiles":{"probe":{"executable":"/bin/echo","arguments":["inventory"]}}}`
 
 	if err := os.WriteFile(config, []byte(options), 0o600); err != nil {
@@ -76,9 +76,11 @@ func TestMCPParityInventoryMatchesPublicRoutes(t *testing.T) {
 		}
 		tool := strings.Trim(fields[1], " `")
 		route := strings.Trim(fields[2], " `")
-		method := strings.Trim(fields[3], " `")
-		if _, found := reflect.TypeFor[*api.Client]().MethodByName(method); !found {
-			t.Errorf("route %s names missing SDK method %s", route, method)
+		for methodName := range strings.SplitSeq(fields[3], ",") {
+			method := strings.Trim(methodName, " `")
+			if _, found := reflect.TypeFor[*api.Client]().MethodByName(method); !found {
+				t.Errorf("route %s names missing SDK method %s", route, method)
+			}
 		}
 		if tool != "—" {
 			if !mcp[tool] {

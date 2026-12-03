@@ -170,6 +170,12 @@ steps:
 	}
 	request.ApprovalID = next.ID
 	running := callWorkflowMCP[api.Run](t, ctx, session, "dockpipe.workflow.run", request)
+	eventRequest := api.RunEventsRequest{RunID: running.ID}
+	acceptedEvents := callWorkflowMCP[api.RunEventsPage](t, ctx, session, "dockpipe.run.events", eventRequest)
+	if acceptedEvents.Terminal || acceptedEvents.NextAfter != 1 || len(acceptedEvents.Events) != 1 ||
+		acceptedEvents.Events[0].Type != "accepted" || acceptedEvents.RevisionID != running.RevisionID {
+		t.Fatalf("unexpected acceptance events: %+v", acceptedEvents)
+	}
 	if err := session.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -196,10 +202,29 @@ steps:
 		t.Fatalf("cancel request was not recorded: %+v", cancelling)
 	}
 
+	if _, err := caller.Cancel(ctx, running.ID); err != nil {
+		t.Fatal(err)
+	}
 	cancelled := waitMCPRun(t, ctx, caller, running.ID)
 	if cancelled.Status != "cancelled" || !cancelled.CancelRequested || cancelled.FinishedAt == nil {
 		t.Fatalf("run did not report terminal cancellation: %+v", cancelled)
 	}
+	eventRequest.After = acceptedEvents.NextAfter
+	remaining := callWorkflowMCP[api.RunEventsPage](t, ctx, other, "dockpipe.run.events", eventRequest)
+	if !remaining.Terminal || remaining.NextAfter != 3 || len(remaining.Events) != 2 ||
+		remaining.Events[0].Type != "cancellation_requested" || remaining.Events[0].Sequence != 2 ||
+		remaining.Events[1].Type != "finished" || remaining.Events[1].Sequence != 3 ||
+		remaining.Events[1].Status != "cancelled" || remaining.Events[1].At.Before(remaining.Events[0].At) {
+		t.Fatalf("resumed client did not see the ordered cancellation and finish: %+v", remaining)
+	}
+	direct, err := caller.ReadRunEvents(ctx, eventRequest)
+	if err != nil || !reflect.DeepEqual(direct, remaining) {
+		t.Fatalf("REST and MCP disagree about run events: %+v, %v", direct, err)
+	}
+	_, err = operator.ReadRunEvents(ctx, eventRequest)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnauthorized)
+	_, err = caller.ReadRunEvents(ctx, api.RunEventsRequest{RunID: running.ID, After: remaining.NextAfter + 1})
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
 	if _, err := os.Stat(filepath.Join(workspace, "unexpected")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("cancelled workflow reached its final command, stat: %v", err)
 	}
@@ -229,6 +254,14 @@ steps:
 		t.Fatalf("artifact manifest changed on restart: %+v", restoredManifest)
 	}
 	restartedSDK := api.NewClient(restarted, callerToken, nil)
+	restoredEvents, err := restartedSDK.ReadRunEvents(ctx, eventRequest)
+	if err != nil || !reflect.DeepEqual(restoredEvents, remaining) {
+		t.Fatalf("event cursor or history changed after restart: %+v, %v", restoredEvents, err)
+	}
+	empty, err := restartedSDK.ReadRunEvents(ctx, api.RunEventsRequest{RunID: running.ID, After: remaining.NextAfter})
+	if err != nil || !empty.Terminal || empty.NextAfter != remaining.NextAfter || len(empty.Events) != 0 {
+		t.Fatalf("consuming the terminal cursor replayed events: %+v, %v", empty, err)
+	}
 	restoredChunk, err := restartedSDK.ReadRunArtifact(ctx, api.RemoteArtifactRequest{ID: completed.ID, Path: "report.txt"})
 	if err != nil || !reflect.DeepEqual(restoredChunk, chunk) {
 		t.Fatalf("artifact bytes changed on restart: %+v, %v", restoredChunk, err)

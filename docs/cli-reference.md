@@ -46,6 +46,14 @@ with `flatpak run --command=dockpipe com.dockpipe.Dockpipe`.
 The detailed sections include optional package-author and self-hosted publishing
 commands. They are not steps required to install or use Dockpipe.
 
+## Reviewed workspace workflows
+
+`dockpipe workflow run-reviewed --path <workspace-relative YAML> --workdir
+<absolute workspace> --expected-sha256 <digest>` checks the saved YAML and
+its workspace-local imports against a reviewed source digest before native
+execution. The MCP workspace validation capability returns that digest.
+DockPipe uses this command internally for monitored saved-workflow runs.
+
 ## Workflow control build
 
 `dockpipe workflow build-control <config.yml> --sdk <absolute-sdk-prefix>
@@ -232,8 +240,8 @@ advanced authoring and storage.
 | `dockpipe package list [--workdir <path>]` | Print project-store package metadata in text form; use `--format json` for inventory across project, configured, user and system stores, with warnings. |
 | `dockpipe package list --format json [--workdir <path>]` | Inventory project, configured, user, and system packages, plus warnings and the user install root. |
 | `dockpipe package catalog --remote <HTTPS manifest URL>` | Return the current execution platform's remote packages and resolved store manifest as JSON. Inside Flatpak this includes its runtime ID/branch; native processes retain OS/architecture selection. Accepts a latest pointer, release catalog, or explicit platform store. |
-| `dockpipe package install --remote <URL> --kind core\|workflow\|resolver --name <name> [--sha256 <digest>]` | Verify and install one package into the user store. A digest pins the selected catalog entry. The declared dependency closure is verified from the same catalog before dependencies and then the requested package are published to the store; package scripts are not executed. |
-| `dockpipe package uninstall --path <absolute archive path>` | Remove one optional user-store archive. Core, external stores, directories, and symlinks are protected; package data and settings are retained. |
+| `dockpipe package install --remote <URL> --kind core\|workflow\|resolver --name <name> [--sha256 <digest>] [--expected-catalog-sha256 <digest>]` | Verify and install one package into the user store. The archive digest pins the selected entry. The catalog digest pins the platform catalog used for dependency resolution. The declared dependency closure is verified from the same catalog before dependencies and then the requested package are published to the store; package scripts are not executed. |
+| `dockpipe package uninstall --path <absolute archive path> [--expected-sha256 <digest>]` | Remove one optional user-store archive. Core, external stores, directories, and symlinks are protected. The optional digest verifies the archive before removal. Package data and settings are retained. |
 | `dockpipe package images [--workdir <path>]` | Merge planned image artifacts from compiled workflow tarballs with materialized/cached receipts under **`bin/.dockpipe/internal/images/by-fingerprint/`**; print **fingerprint**, **status**, **state**, **source**, **image_ref**, **workflow**, **package**, **step_id**, **image_key** (tab-separated). Status can show **`ready`**, **`missing`**, **`stale`**, **`planned`**, **`referenced`**, or **`docker-error`**. |
 | `dockpipe package manifest` | Print an example **`package.yml`** (schema: **name**, **version**, **title**, **description**, **author**, **website**, **license**, optional **kind**). |
 | `dockpipe package test [--workdir <path>] [--only <package>]` | Run package-owned tests for packages in the current source checkout that declare **`test.script`** in **`package.yml`**. |

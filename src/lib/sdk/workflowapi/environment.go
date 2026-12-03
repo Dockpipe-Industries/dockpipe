@@ -16,6 +16,12 @@ type EnvironmentSource struct {
 	YAML string `json:"yaml"`
 }
 
+type EnvironmentDraft struct {
+	Definition managedenvironment.Definition `json:"definition"`
+	YAML       string                        `json:"yaml"`
+	SHA256     string                        `json:"sha256"`
+}
+
 type EnvironmentSave struct {
 	Reference EnvironmentReference `json:"reference"`
 	YAML      string               `json:"yaml"`
@@ -52,6 +58,12 @@ func (client *Client) EnvironmentPresets(ctx context.Context) (EnvironmentPreset
 	return result, err
 }
 
+func (client *Client) GenerateEnvironment(ctx context.Context, input managedenvironment.GenerateRequest) (EnvironmentDraft, error) {
+	var result EnvironmentDraft
+	err := client.environmentCapability(ctx, "generate", input, &result)
+	return result, err
+}
+
 func (client *Client) ValidateEnvironment(ctx context.Context, input EnvironmentSource) (managedenvironment.Definition, error) {
 	var result managedenvironment.Definition
 	err := client.environmentCapability(ctx, "validate", input, &result)
@@ -79,6 +91,12 @@ func (client *Client) SaveEnvironment(ctx context.Context, input EnvironmentSave
 func (client *Client) PrepareEnvironmentApply(ctx context.Context, input EnvironmentApply) (Validation, error) {
 	var result Validation
 	err := client.environmentCapability(ctx, "prepare_apply", input, &result)
+	return result, err
+}
+
+func (client *Client) ApplyEnvironment(ctx context.Context, input StartRequest) (Run, error) {
+	var result Run
+	err := client.call(ctx, http.MethodPost, "/environment-applies", input, &result)
 	return result, err
 }
 

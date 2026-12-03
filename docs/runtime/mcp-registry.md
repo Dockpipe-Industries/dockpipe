@@ -343,7 +343,8 @@ client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and
 result independently of any client connection. An MCP client can disconnect
 while a run continues. For local workflows and approved local CLI operations,
 Dockpipe provisions a private broker and same-host worker inside the service
-process. Start the service without broker flags. Clients use the same MCP
+process by default. No separate broker install, process, or configuration
+is needed for same-host work. Clients use the same MCP
 tools, REST routes, and run IDs in either mode. Both modes share signed job
 submission, the job queue, worker journal, cancellation, and task monitoring.
 Approval remains tied to the reviewed operation and exact worker identity.
@@ -402,7 +403,10 @@ when using an existing broker. The run monitor routes submitted workflows
 to their configured broker and local command jobs to the embedded broker.
 Use the SDK's `MonitorRun`, `MonitorRunLog` and `CancelMonitoredRun`
 methods to read job status, stream bounded output by polling, and request
-cancellation. Each route uses the owning broker's scoped grant.
+cancellation. Each route uses the owning broker's scoped grant. Set
+`summary: true` on `dockpipe.run.monitor` or use the SDK's `MonitorRunSummary`
+to read job and result metadata with an empty log and no artifact bytes.
+Use the log and artifact routes when you need the payload.
 
 The optional `--run-store` retains REST run results across service restarts.
 Embedded broker job monitoring lasts for the service process lifetime.
@@ -413,17 +417,63 @@ Embedded broker job monitoring lasts for the service process lifetime.
 | `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` and optional `artifacts` | Caller |
 | `dockpipe.workflow.revision.get` | `GET /api/v1/workflow-revisions/{id}` | Caller or operator |
 | `dockpipe.workflow.plan` | `GET /api/v1/workflow-plans/{id}` | Caller or operator |
+| `dockpipe.approval.status` | `GET /api/v1/approval-requests/{id}` with the revision ID | Caller or operator |
 | Approve reviewed bytes | `POST /api/v1/approvals` with `revision_id` and `digest` | Operator |
 | Revoke an outstanding approval | `DELETE /api/v1/approvals/{id}` | Operator |
-| `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`), `approval_id`, and `idempotency_key` | Caller and unspent approval |
+| `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`, or `paired` for a saved-workflow delivery), `approval_id`, and `idempotency_key` | Caller and unspent approval |
 | `dockpipe.run.get` | `GET /api/v1/runs/{id}` | Caller |
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
+| `dockpipe.run.events` | `GET /api/v1/runs/{id}/events?after={sequence}` | Caller |
 | `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
 | `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.artifacts.list` | `POST /api/v1/capabilities/dockpipe.run.artifacts.list` with run `id` | Caller and the broker's scoped grant |
 | `dockpipe.run.artifacts.read` | `POST /api/v1/capabilities/dockpipe.run.artifacts.read` with run `id`, `path` and optional `offset` and `limit` | Caller and the broker's scoped grant |
+
+Poll `dockpipe.run.events` or the SDK's `ReadRunEvents` with the run ID
+and the last `next_after` cursor. Each response is bounded to the service
+lifecycle for that run. It includes acceptance, a cancellation requested
+through the run service when present, and the terminal outcome. Broker
+cancellation is reflected in the terminal event when reported by the worker.
+With `--run-store`, cursors for retained runs stay valid after restart.
+Use the broker log and artifact operations for execution output.
+
+Use the opt-in `dockpipe.workflow.workspace.validate` capability or the
+SDK's `ValidateWorkspaceWorkflow` with a path relative to the serving
+workspace. It validates the saved YAML using DockPipe's parser and schema.
+It checks imports inside the workspace and returns the digest of the source
+closure with the top-level steps. Resolver readiness remains part of native
+execution. With `workflows.run`, pass the path and source digest to
+`dockpipe.workflow.workspace.prepare_run` or `PrepareWorkspaceWorkflow`.
+Review the returned revision, get operator approval, and use the usual
+start and monitor operations. DockPipe rechecks the source and imports
+before passing the parsed workflow to the native runtime. The digest
+covers the workflow YAML, imports, and the adjacent package manifest when
+present. Runtime dependencies, external scripts, and resources retain their
+native authority and lifecycle.
+
+To deliver a saved workflow to the configured paired worker, set
+`target: paired` when preparing it and starting its approved revision.
+Preparation captures the YAML, workspace imports and adjacent package
+manifest in a sealed bundle of up to 128 KiB and 128 files. Add explicit
+workspace-relative scripts, data, or package files through `files`. Each
+file has a `path` and an optional `executable` flag. The bundle digest
+covers the selected files and their staging permissions. The retained
+revision shows the bundle bytes and digest for operator review. DockPipe
+delivers those exact bytes even if the workspace changes later. The worker
+and broker must grant that exact bundle and target before execution. The
+delivery can select output artifacts. Runtime dependencies beyond the
+selected files continue to use the worker's native package resolution.
+
+Share the validated revision ID to hand work off for operator review. The
+review status supplies the digest, exact worker, and current state. An
+approved state includes the expiration time. A consumed state points to
+the latest retained run for that revision. Review reads omit the approval
+credential. The operator issues it through the separate approval route and
+hands it to the authorized caller. Outstanding approvals and revocations
+expire with the service process. With `--run-store`, consumption can be
+recovered from retained runs after a restart.
 
 Use the SDK's `EditWorkflowDocument` to inspect or edit a YAML buffer with
 the same operation as Workflow Studio and `dockpipe workflow document`.
@@ -518,13 +568,74 @@ configuration defines the authority delegated to the caller credential:
 | --- | --- |
 | `files.read`, `files.write` | List and read files, or create, write, rename, delete, and create folders under the configured workspace. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
+| `packages.catalog` | Browse operator-configured HTTPS package sources without granting installation. |
+| `packages.install` | Discover configured source names and prepare an operator-approved installation. |
+| `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
+| `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
+| `workflows.run` | Prepare a saved workspace workflow for monitored local execution after operator approval. |
+| `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
-| `environments`, `environments.write`, `environments.apply` | Inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
+| `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
 | `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
 | `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
+| `mcp.admin.read` | Read official registry metadata, validate the workspace MCP config, and inspect a local MCPB archive. |
+
+For a same-host terminal, enable `terminal` and set `local_terminal` in
+the operator-owned capability file. Supply an absolute `executable` and
+optional `args`, such as `{"executable":"/bin/sh","args":["-i"]}`. DockPipe
+starts the terminal service under its embedded broker and grants the root
+ID `workspace`. The shell starts in the serving workspace with the DockPipe
+service account's filesystem access. This grant is for an unrestricted host
+shell. The shell starts with a limited environment that excludes the MCP
+bearer credentials. To also serve paired and container terminals, configure
+`scoped_remote_state`. Both modes use the same exact target, epoch,
+admission, cursor, and lease operations.
+
+For same-host browsing on supported Linux hosts, enable `browser` and set
+`local_browser` to an object with `chromium` (the absolute path to the
+installed renderer) and `destination` (one approved host and port, such
+as `127.0.0.1:8080`). DockPipe checks Chromium isolation at startup and
+provisions the renderer and signed network relay in the existing service
+process. Local browser sessions use the same catalog, exact target identity,
+and scoped broker connection as paired sessions. For paired targets provide
+`scoped_remote_state`. The embedded renderer and its scoped relay close
+with the MCP service.
+
+For installed packages, use `dockpipe.package.list` or the SDK's
+`ListInstalledPackages`. The result includes package paths, origin stores,
+whether the native package command can remove an archive, and inventory
+warnings. Every call reads the same stores as `dockpipe package list --format
+json`. Pass the returned `snapshot` with `next_offset` to continue. A changed
+inventory returns HTTP 409 so the caller can restart at offset zero.
+
+For catalog browsing and installation, set `package_sources` in the capability file to a map
+from source names to HTTPS catalog URLs. Use `dockpipe.package.sources` to
+discover the names. Use `dockpipe.package.catalog` or
+`BrowsePackageCatalog` to page through the serving platform's package
+catalog. Hidden packages are available through `include_hidden`. Pass the
+same filter and the returned `snapshot` and `next_offset` to continue. A
+change to the full catalog returns HTTP 409 on a subsequent page.
+
+Use `dockpipe.package.prepare_install` to prepare a
+package by source, kind, name and optional codec. Pass the browsed
+`catalog_sha256` to require that exact catalog during preparation. The review captures the
+archive SHA-256 and the fingerprint of the complete platform catalog used
+for dependencies. After operator approval, use the shared start and
+monitor operations. A changed catalog requires fresh preparation and
+review. The installer verifies package archives and dependencies before
+publishing them to the user store. The current monitored-run preview has a
+30-second execution deadline, including dependency download and verification.
+
+For removal, use `dockpipe.package.prepare_remove` or the SDK's
+`PreparePackageRemoval` with the absolute archive path from inventory.
+The prepared command captures the archive path and SHA-256. Review the
+revision, have the operator approve its digest, then call
+`dockpipe.workflow.run` or the SDK's `Start`. Retrieve the result through
+the usual run ID and monitor tools. The worker checks the archive digest
+before removal. Package data and settings stay in their existing stores.
 
 For `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated
@@ -698,6 +809,28 @@ broker and worker enforce the configured grant and lease. Terminal content
 stays in the existing bounded session buffer.
 
 
+### MCP administration reads
+
+Enable `mcp.admin.read` to use these tools through the serving process.
+Each operation posts to `/api/v1/capabilities/{name}` with the tool name.
+
+| MCP tool | REST SDK method |
+| --- | --- |
+| `dockpipe.mcp.registry.search` | `SearchMCPRegistry` |
+| `dockpipe.mcp.registry.versions` | `MCPRegistryVersions` |
+| `dockpipe.mcp.registry.show` | `MCPRegistryVersion` |
+| `dockpipe.mcp.config.validate` | `ValidateMCPConfig` |
+| `dockpipe.mcp.bundle.inspect` | `InspectMCPBundle` |
+
+Registry operations reuse the official registry client and its request and
+response bounds. The config check reads `dockpipe.config.json` within the served
+workspace and returns a count and validation status. Bundle inspection takes a
+workspace-relative `path`, expected `sha256`, `platform` and `architecture`.
+DockPipe opens the bundle inside the workspace boundary and validates the
+archive without materializing it. Bundles with operator-supplied directory
+bindings use the existing trusted CLI inspection flow. Installation and
+runtime approval remain separate operator actions.
+
 ### Remote setup readiness
 
 Enable `remote` with a scoped state directory to check setup before opening a
@@ -731,6 +864,35 @@ members and their online identities. A group preview resolves a specific
 worker and generation under the existing broker grant. Use that identity
 for review, and refresh the preview after a membership or worker change.
 These operations are read-only.
+
+### Environment drafts
+
+`dockpipe.environment.generate` and the typed SDK method
+`GenerateEnvironment` use the same preset resolution and validation as
+`dockpipe environment generate`. The capability posts to
+`/api/v1/capabilities/dockpipe.environment.generate` and returns the
+structured definition, its YAML and the SHA-256 of those bytes. It accepts VM,
+container and workflow-backed definitions. Use `environments` to enable
+generation. Saving the YAML uses the separate write capability and apply
+continues through the existing operator approval flow.
+
+To apply a saved definition, call `dockpipe.environment.prepare_apply`
+or the SDK method `PrepareEnvironmentApply` with its exact digest.
+The trusted operator reviews that environment revision and approves its
+digest. Start it with `dockpipe.environment.apply` or `ApplyEnvironment`
+at `POST /api/v1/environment-applies`. The service returns the run ID
+before execution completes. Reuse the start request and idempotency key
+to recover that ID. An environment edit after approval fails the apply
+before provisioning.
+
+For workflow-backed environments, the review includes the resolved
+workflow locator and a digest of its YAML, imported YAML, and package
+compatibility manifest when present. Apply reads those sources again and
+executes the parsed workflow only if the digest still matches. It uses
+the reviewed workspace source or installed package without compiling a
+replacement during apply. Refresh older reviews to capture the workflow
+source. Separate scripts, resolver assets, and transitive package
+dependencies still need their own immutable binding.
 
 ### Paired workflow and CLI jobs
 

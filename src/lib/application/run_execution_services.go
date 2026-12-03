@@ -11,6 +11,7 @@ import (
 // Legacy package seams remain composition adapters for compatibility tests;
 // running sessions and their nested steps use their captured dependencies.
 type runExecutionServices struct {
+	loadWorkflow        func(string) (*domain.Workflow, error)
 	sourceScriptContext func(context.Context, string, []string) (map[string]string, error)
 	admission           infrastructure.NativeExecutionAdmission
 	sourceScript        func(string, []string) (map[string]string, error)
@@ -25,6 +26,7 @@ type runExecutionServices struct {
 
 func snapshotRunExecutionServices() runExecutionServices {
 	return runExecutionServices{
+		loadWorkflow:        loadWorkflowAppFn,
 		sourceScriptContext: sourceHostScriptAppFn,
 		sourceScript:        sourceHostScriptWithoutContext(sourceHostScriptAppFn),
 		hostScript:          runHostScriptAppFn,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/domain/workflowdocument"
 	"dockpipe/src/lib/infrastructure"
 	api "dockpipe/src/lib/sdk/workflowapi"
@@ -61,18 +62,29 @@ func (service *Service) workflowPlan(id string) (api.WorkflowPlan, *api.APIError
 		return api.WorkflowPlan{}, problem(http.StatusUnprocessableEntity, "a workflow revision is required")
 	}
 
-	workflow, err := infrastructure.ValidateInlineWorkflow([]byte(revision.YAML))
+	var workflow *domain.Workflow
+	var err error
+	if revision.WorkspaceDelivery != nil {
+		workflow, err = infrastructure.ParseWorkspaceWorkflowBundle(revision.WorkspaceDelivery.Bundle)
+	} else {
+		workflow, err = infrastructure.ValidateInlineWorkflow([]byte(revision.YAML))
+	}
 	if err != nil {
 		return api.WorkflowPlan{}, problem(http.StatusUnprocessableEntity, "the retained revision no longer validates")
 	}
 	plan := api.WorkflowPlan{
 		RevisionID: revision.ID, Digest: revision.Digest, Name: workflow.Name, Worker: revision.Worker,
-		Steps: make([]api.WorkflowPlanStep, 0, len(workflow.Steps)), Artifacts: revision.Artifacts,
+		Steps: WorkflowPlanSteps(workflow), Artifacts: revision.Artifacts,
 	}
+	return plan, nil
+}
+
+func WorkflowPlanSteps(workflow *domain.Workflow) []api.WorkflowPlanStep {
+	steps := make([]api.WorkflowPlanStep, 0, len(workflow.Steps))
 	for index, step := range workflow.Steps {
-		plan.Steps = append(plan.Steps, api.WorkflowPlanStep{
+		steps = append(steps, api.WorkflowPlanStep{
 			Position: index + 1, ID: step.ID, Name: step.DisplayName(index), Kind: step.Kind,
 		})
 	}
-	return plan, nil
+	return steps
 }

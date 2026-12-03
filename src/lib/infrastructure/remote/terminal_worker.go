@@ -71,7 +71,11 @@ type terminalWorkerService struct {
 
 // runTerminalWorker is independent of durable feature reconciliation and workflow
 // jobs. It never creates a journal and never restores a session after restart.
-func runTerminalWorker(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string) (runErr error) {
+func runTerminalWorker(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string) error {
+	return runTerminalWorkerWithEnvironment(ctx, root, config, client, instance, nil)
+}
+
+func runTerminalWorkerWithEnvironment(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string, environment []string) (runErr error) {
 	if !config.Features || client == nil || client.Identity == nil || client.BrokerKey == "" || client.Identity.PublicKey != config.MachineKey || !validMachineNonce(instance) {
 		return errors.New("terminal worker requires opt-in and paired identities")
 	}
@@ -80,8 +84,11 @@ func runTerminalWorker(ctx context.Context, root string, config contract.WorkerC
 		return err
 	}
 	defer unlock()
+	if environment == nil {
+		environment = os.Environ()
+	}
 	service := &terminalWorkerService{root: root, client: client, config: config, instance: instance,
-		records: map[string]*terminalWorkerRecord{}, environment: os.Environ(), wake: make(chan struct{}, 1)}
+		records: map[string]*terminalWorkerRecord{}, environment: environment, wake: make(chan struct{}, 1)}
 	if terminalSupported() {
 		platform, err := osauth.New()
 		if err != nil {

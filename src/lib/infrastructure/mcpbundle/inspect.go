@@ -12,8 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path"
 	"strings"
+
+	mcpmodel "dockpipe/src/lib/model/mcp"
 )
 
 // Match the existing packagecatalog archive/expansion/member budgets. Metadata
@@ -23,21 +27,7 @@ const maxExpandedBytes uint64 = 2 << 30
 const maxMembers = 100000
 const maxMetadataBytes = 8 << 20
 
-type Inspection struct {
-	WorkspaceRoot       string   `json:"workspace_root,omitempty"`
-	ConfigurationDigest string   `json:"configuration_sha256,omitempty"`
-	Schema              string   `json:"schema"`
-	SHA256              string   `json:"sha256"`
-	Name                string   `json:"name"`
-	Version             string   `json:"version"`
-	Platform            string   `json:"platform"`
-	Architecture        string   `json:"architecture"`
-	EntryPoint          string   `json:"entry_point"`
-	Arguments           []string `json:"arguments"`
-	Files               int      `json:"files"`
-	ExpandedBytes       uint64   `json:"expanded_bytes"`
-	Executed            bool     `json:"executed"`
-}
+type Inspection = mcpmodel.BundleInspection
 
 type manifest struct {
 	ManifestVersion string `json:"manifest_version"`
@@ -71,16 +61,43 @@ func Inspect(ctx context.Context, filename, expected, platform, arch string) (In
 }
 
 func InspectConfigured(ctx context.Context, filename, expected, platform, arch string, bindings Bindings) (Inspection, error) {
-	var result Inspection
-	digest, err := hex.DecodeString(expected)
-	if err != nil || len(digest) != sha256.Size {
-		return result, fmt.Errorf("expected SHA-256 must contain 64 hex digits")
+	if !validExpectedDigest(expected) {
+		return Inspection{}, fmt.Errorf("expected SHA-256 must contain 64 hex digits")
 	}
 	file, err := openRegular(filename)
 	if err != nil {
-		return result, err
+		return Inspection{}, err
 	}
 	defer file.Close()
+	return inspectOpenFile(ctx, file, expected, platform, arch, bindings)
+}
+
+// InspectWorkspace checks an inert archive through a pinned workspace directory.
+func InspectWorkspace(ctx context.Context, workspace string, input mcpmodel.BundleInspectRequest) (Inspection, error) {
+	if !fs.ValidPath(input.Path) || input.Path == "." || strings.Contains(input.Path, "\\") || !validExpectedDigest(input.SHA256) {
+		return Inspection{}, fmt.Errorf("bundle inspection requires a relative archive path and an exact SHA-256")
+	}
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		return Inspection{}, err
+	}
+	defer root.Close()
+	file, err := openRegularInRoot(root, input.Path)
+	if err != nil {
+		return Inspection{}, err
+	}
+	defer file.Close()
+	return inspectOpenFile(ctx, file, input.SHA256, input.Platform, input.Architecture, Bindings{})
+}
+
+func validExpectedDigest(expected string) bool {
+	digest, err := hex.DecodeString(expected)
+	return err == nil && len(digest) == sha256.Size
+}
+
+func inspectOpenFile(ctx context.Context, file *os.File, expected, platform, arch string, bindings Bindings) (Inspection, error) {
+	var result Inspection
+	digest, _ := hex.DecodeString(expected)
 	stat, err := file.Stat()
 	if err != nil {
 		return result, err

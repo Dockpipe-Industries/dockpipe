@@ -118,27 +118,73 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 			return err
 		}
 	}
+	browserEnabled := slices.Contains(config.Enable, "browser")
+	var localFeatures remote.LocalWorkerFeatures
+	if browserEnabled {
+		if config.LocalBrowser != nil {
+			var err error
+			localFeatures.Browser, err = startMCPLocalBrowser(runContext, *config.LocalBrowser)
+			if err != nil {
+				return err
+			}
+		} else if config.ScopedState == "" {
+			return errors.New("browser requires local_browser or scoped_remote_state")
+		}
+	}
+	terminalEnabled := slices.Contains(config.Enable, "terminal")
+	if terminalEnabled {
+		if config.LocalTerminal != nil {
+			localFeatures.Terminal, err = mcpLocalTerminal(root, *config.LocalTerminal)
+			if err != nil {
+				return err
+			}
+		} else if config.ScopedState == "" {
+			return errors.New("terminal requires local_terminal or scoped_remote_state")
+		}
+	}
 	var executeWorkflow workflowapi.Execute
 	var artifactReader mcpArtifactReader
 	var configuredState string
 	var monitor *remote.LocalWorkflowMonitor
 	var commandWorker api.WorkflowWorker
+	packageInstall := slices.Contains(config.Enable, "packages.install")
+	packageRemoval := slices.Contains(config.Enable, "packages.remove")
 	environmentApply := slices.Contains(config.Enable, "environments.apply")
+	workspaceWorkflowRun := slices.Contains(config.Enable, "workflows.run")
 	configuredBroker := *workerState != "" || worker != (api.WorkflowWorker{})
-	if !configuredBroker || *allowCommands || environmentApply || len(commandProfiles) != 0 {
+	localCommandExecutor := *allowCommands || environmentApply || packageInstall || packageRemoval || workspaceWorkflowRun
+	if !configuredBroker || localCommandExecutor || localFeatures.Browser != nil || localFeatures.Terminal != nil || len(commandProfiles) != 0 {
 		var executable string
-		if *allowCommands || environmentApply {
+		if localCommandExecutor {
 			executable, err = os.Executable()
 			if err != nil {
 				return err
 			}
 		}
-		monitor, err = embeddedMCPWorkflow(ctx, root, executable, commandProfiles)
+		monitor, err = embeddedMCPWorkflow(runContext, root, executable, commandProfiles, localFeatures)
 		if err != nil {
 			return err
 		}
 		defer monitor.Close()
 		commandWorker = api.WorkflowWorker{Node: monitor.Target.Node, Fingerprint: monitor.Target.Fingerprint, Generation: monitor.Target.Generation}
+	}
+	if browserEnabled {
+		var localClient *remote.Client
+		if localFeatures.Browser != nil {
+			localClient = monitor.Client
+		}
+		if err := registerMCPBrowser(runContext, capabilities, config.ScopedState, localClient); err != nil {
+			return err
+		}
+	}
+	if terminalEnabled {
+		var local *remote.LocalWorkflowMonitor
+		if localFeatures.Terminal != nil {
+			local = monitor
+		}
+		if err := registerMCPTerminals(capabilities, config.ScopedState, local); err != nil {
+			return err
+		}
 	}
 	if len(commandProfiles) != 0 {
 		if err := registerMCPCommandProfiles(capabilities, monitor, commandProfiles); err != nil {
@@ -176,10 +222,27 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}
 	if *allowCommands {
 		workflowService.EnableCommands(executeCommand, workflowCommandHelp(), commandWorker)
-	} else if environmentApply {
+	} else if localCommandExecutor {
 		workflowService.UseCommandExecutor(executeCommand, commandWorker)
 	}
+	packageCatalog := slices.Contains(config.Enable, "packages.catalog")
+	if packageCatalog || packageInstall {
+		if err := registerMCPPackageSources(capabilities, workflowService, config.PackageSources, packageCatalog, packageInstall); err != nil {
+			return err
+		}
+	}
+	if workspaceWorkflowRun {
+		if err := registerMCPWorkspaceWorkflowRun(capabilities, root, workflowService, configuredBroker); err != nil {
+			return err
+		}
+	}
+	if packageRemoval {
+		if err := registerMCPPackageRemoval(capabilities, workflowService); err != nil {
+			return err
+		}
+	}
 	if environmentApply {
+		workflowService.EnableEnvironmentApply()
 		if err := registerMCPEnvironmentApply(capabilities, root, workflowService); err != nil {
 			return err
 		}

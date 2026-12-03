@@ -57,6 +57,14 @@ func TestRunStoreRestoresResultsAndDeduplication(t *testing.T) {
 	if failure != nil || result.Status != "succeeded" || result.Output != "some workflow" {
 		t.Fatalf("expected retained result, got %+v, %v", result, failure)
 	}
+	consumed, failure := service.ApprovalStatus(validation.RevisionID)
+	if failure != nil || consumed.Status != "consumed" || consumed.RunID != started.ID {
+		t.Fatalf("expected retained consumption, got %+v, %v", consumed, failure)
+	}
+	pending, failure := service.ApprovalStatus(unspent.RevisionID)
+	if failure != nil || pending.Status != "pending" || !pending.ExpiresAt.IsZero() {
+		t.Fatalf("expected outstanding approval to require review again, got %+v, %v", pending, failure)
+	}
 
 	paths, _, failure := service.ArtifactResult(started.ID)
 	if failure != nil || !slices.Equal(paths, revision.Artifacts) {
@@ -116,6 +124,10 @@ func TestRunStoreMarksActiveRecordInterruptedAndRefusesOtherWorkspace(t *testing
 	if failure != nil || restored.ID != "previous" || restored.Status != "interrupted" ||
 		restored.FinishedAt == nil || restored.FailureReason == "" || executions.Load() != 0 {
 		t.Fatalf("unknown outcome was replayed or misreported: %+v, %v", restored, failure)
+	}
+	events, failure := service.RunEvents(api.RunEventsRequest{RunID: restored.ID, After: 1})
+	if failure != nil || !events.Terminal || events.NextAfter != 2 || len(events.Events) != 1 || events.Events[0].Status != "interrupted" {
+		t.Fatalf("restoring a legacy active record did not report its interrupted outcome: %+v, %v", events, failure)
 	}
 }
 

@@ -35,7 +35,17 @@ type localWorkflowGrant struct {
 	expiresAt  time.Time
 }
 
-func StartLocalWorkflowMonitor(ctx context.Context, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
+type LocalBrowserNetwork struct {
+	Renderer    string
+	Destination string
+}
+
+type LocalWorkerFeatures struct {
+	Browser  *LocalBrowserNetwork
+	Terminal *LocalTerminal
+}
+
+func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
 	root, err := os.MkdirTemp("", "dockpipe-workflow-monitor-")
 	if err != nil {
 		return nil, err
@@ -47,9 +57,23 @@ func StartLocalWorkflowMonitor(ctx context.Context, execute func(context.Context
 		}
 	}()
 
-	broker, worker, caller, err := provisionLocalWorkflowBroker(root)
+	browser, terminal := features.Browser, features.Terminal
+	broker, worker, caller, err := provisionLocalWorkflowBroker(root, features)
 	if err != nil {
 		return nil, err
+	}
+	workerRoot := filepath.Join(root, "worker")
+	if browser != nil {
+		if err := writeLocalBrowserNetwork(workerRoot, *browser); err != nil {
+			return nil, err
+		}
+	}
+	var terminalEnvironment []string
+	if terminal != nil {
+		if err := writeLocalTerminal(workerRoot, *terminal); err != nil {
+			return nil, err
+		}
+		terminalEnvironment = terminal.Environment
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -68,12 +92,32 @@ func StartLocalWorkflowMonitor(ctx context.Context, execute func(context.Context
 	caller.Endpoint = worker.Endpoint
 	go func() {
 		defer close(workerDone)
-		_ = runWorker(workerContext, filepath.Join(root, "worker"), "", worker, false, nil, execute)
+		_ = runWorker(workerContext, workerRoot, "", worker, terminal != nil, nil,
+			localWorkerOptions{execute: execute, terminalEnvironment: terminalEnvironment})
 	}()
+
+	networkDone := make(chan struct{})
+	if browser == nil {
+		close(networkDone)
+	} else {
+		go func() {
+			defer close(networkDone)
+			client, err := NewWorkerClient(worker)
+			if err != nil {
+				return
+			}
+			defer client.HTTP.CloseIdleConnections()
+			// Headless egress is authorized by the fixed service grant and
+			// shares its lifetime. It has no native desktop access.
+			_ = runNetworkWorkerWithFence(workerContext, workerRoot, worker, client, nil,
+				func(ctx context.Context) error { return ctx.Err() }, nil)
+		}()
+	}
 
 	closeMonitor := func() {
 		stopWorker()
 		<-workerDone
+		<-networkDone
 		_ = server.Close()
 		<-serverDone
 		_ = os.RemoveAll(root)
@@ -100,7 +144,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, execute func(context.Context
 			broker.localWorkflowGrants = &localWorkflowGrants{client: caller.MachineKey, target: catalog.Target, pending: make(map[string]localWorkflowGrant)}
 		}
 		broker.mutex.Unlock()
-		if ready && catalog.WorkflowDelivery {
+		if ready && catalog.WorkflowDelivery && localBrowserReady(startup, client, browser) && localTerminalReady(startup, client, terminal) {
 			started = true
 			return &LocalWorkflowMonitor{Client: client, Target: catalog.Target, broker: broker, close: closeMonitor}, nil
 		}
@@ -110,10 +154,10 @@ func StartLocalWorkflowMonitor(ctx context.Context, execute func(context.Context
 	}
 	client.HTTP.CloseIdleConnections()
 	closeMonitor()
-	return nil, errors.New("local workflow worker did not publish its delivery catalog")
+	return nil, errors.New("local worker did not publish its configured capability catalogs")
 }
 
-func provisionLocalWorkflowBroker(root string) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
+func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
 	const workerNode = "local-workflow-worker"
 	const callerNode = "local-mcp-caller"
 	worker, err := newLocalWorkflowIdentity(workerNode)
@@ -132,6 +176,15 @@ func provisionLocalWorkflowBroker(root string) (*Broker, contract.WorkerConfig, 
 	if err != nil {
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
+	// The worker advertises no installed profiles. This grant allows scoped
+	// sign-in before the operator reviews the first workflow bundle.
+	grants := []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{"no-installed-profile"}}}
+	if browser := features.Browser; browser != nil {
+		grants = append(grants, contract.AccessGrant{Feature: "browser.connect", Scope: "limit", Addresses: []string{browser.Renderer, browser.Destination}})
+	}
+	if features.Terminal != nil {
+		grants = append(grants, contract.AccessGrant{Feature: "terminal.host", Roots: []string{localTerminalRootID}})
+	}
 	state := BrokerState{
 		Schema: contract.Version, AdminHash: Hash(owner), Jobs: make(map[string]contract.Job),
 		Nodes: map[string]Enrollment{
@@ -142,9 +195,7 @@ func provisionLocalWorkflowBroker(root string) (*Broker, contract.WorkerConfig, 
 			Source:      contract.ConnectionMember{Node: callerNode, Fingerprint: remoteidentity.Fingerprint(source.MachineKey)},
 			Destination: contract.ConnectionMember{Node: workerNode, Fingerprint: remoteidentity.Fingerprint(worker.MachineKey)},
 			ClientKey:   caller.MachineKey, ClientTokenHash: Hash(caller.Token),
-			// The worker advertises no installed profiles. This initial grant
-			// permits sign-in before the operator reviews the first bundle.
-			Grants: []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{"no-installed-profile"}}},
+			Grants: grants,
 		}}},
 	}
 	if err := WritePrivate(filepath.Join(root, "broker.json"), state); err != nil {
@@ -155,6 +206,7 @@ func provisionLocalWorkflowBroker(root string) (*Broker, contract.WorkerConfig, 
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
 	worker.BrokerKey = broker.state.Identity.PublicKey
+	worker.Features = features.Terminal != nil
 	worker.Delivery = &contract.DeliveryPermission{TimeoutSeconds: 30}
 	caller.BrokerKey = worker.BrokerKey
 	return broker, worker, caller, nil

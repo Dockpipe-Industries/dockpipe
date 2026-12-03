@@ -4,9 +4,12 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +26,16 @@ func TestMCPEnvironmentDefinitionReviewAndSave(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	workspace := t.TempDir()
+	workflowDir := filepath.Join(workspace, "workflows", "harmless")
+	if err := os.MkdirAll(workflowDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "dockpipe.config.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workflowDir, "config.yml"), []byte("name: harmless\nsteps: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	config := filepath.Join(t.TempDir(), "capabilities.json")
 	if err := os.WriteFile(config, []byte(`{"enable":["environments","environments.write","environments.apply"]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -53,9 +66,16 @@ func TestMCPEnvironmentDefinitionReviewAndSave(t *testing.T) {
 		t.Fatalf("could not prepare reviewed environment: %+v, %v", review, err)
 	}
 	operatorView, err := operator.Revision(ctx, review.RevisionID)
-	if err != nil || operatorView.YAML != source || operatorView.Kind != "dockpipe-environment-apply" || operatorView.Command == nil || operatorView.Worker.Node == "" {
+	if err != nil || operatorView.YAML != source || operatorView.Kind != "dockpipe-environment-apply" || operatorView.Command == nil || operatorView.Worker.Node == "" ||
+		operatorView.ProvisioningWorkflow == nil || operatorView.ProvisioningWorkflow.Locator != filepath.Join(workflowDir, "config.yml") {
 		t.Fatalf("operator could not review the exact environment and worker: %+v, %v", operatorView, err)
 	}
+	workflow, err := caller.Validate(ctx, api.ValidateRequest{YAML: workflowMCPFixture})
+	if err != nil || workflow.RevisionID == "" {
+		t.Fatalf("ordinary workflow validation failed: %+v, %v", workflow, err)
+	}
+	_, err = caller.ApplyEnvironment(ctx, api.StartRequest{RevisionID: workflow.RevisionID, Target: "local", IdempotencyKey: "wrong-kind"})
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
 	_, err = caller.PrepareCommand(ctx, api.CommandRequest{Arguments: []string{"doctor"}})
 	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
 
@@ -92,4 +112,81 @@ func TestMCPEnvironmentDefinitionReviewAndSave(t *testing.T) {
 	}
 	_, err = operator.Approve(ctx, api.ApprovalRequest{RevisionID: retained.ID, Digest: retained.Digest})
 	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+}
+
+func TestMCPEnvironmentDraftMatchesCLIGenerator(t *testing.T) {
+	const token = "fixture-environment-draft-000000000000"
+	t.Setenv("DOCKPIPE_MCP_TOKEN", token)
+	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-draft-operator-000000000000000")
+	workspace := t.TempDir()
+	config := filepath.Join(t.TempDir(), "capabilities.json")
+	if err := os.WriteFile(config, []byte(`{"enable":["environments"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", config)
+	sdk := api.NewClient(base, token, nil)
+	session := connectWorkflowMCP(t, ctx, base, token)
+	defer session.Close()
+
+	cpus := uint(6)
+	for _, fixture := range []struct {
+		name  string
+		input managedenvironment.GenerateRequest
+		args  []string
+	}{
+		{
+			name:  "VM preset with CPU override",
+			input: managedenvironment.GenerateRequest{Name: "fixture-vm", Kind: "vm", Preset: "ubuntu", VM: &managedenvironment.VMOptions{CPUs: &cpus}},
+			args:  []string{"--name", "fixture-vm", "--kind", "vm", "--preset", "ubuntu", "--cpus", "6"},
+		},
+		{
+			name: "container preset with explicit startup",
+			input: managedenvironment.GenerateRequest{
+				Name: "fixture-container", Kind: "container", Preset: "ubuntu",
+				Container: &managedenvironment.Container{Startup: "image", ReadOnly: true},
+			},
+			args: []string{"--name", "fixture-container", "--kind", "container", "--preset", "ubuntu", "--startup", "image", "--read-only"},
+		},
+		{
+			name: "workflow-backed VM",
+			input: managedenvironment.GenerateRequest{
+				Name: "fixture-workflow", Kind: "vm", StorageProfile: "demo-storage",
+				Provision: &managedenvironment.Workflow{Workflow: "fixture-build", Package: "fixture-tools"},
+			},
+			args: []string{"--name", "fixture-workflow", "--kind", "vm", "--workflow", "fixture-build", "--package", "fixture-tools", "--storage-profile", "demo-storage"},
+		},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			yaml, err := captureStdout(t, func() error {
+				return cmdEnvironment(append([]string{"generate"}, fixture.args...), nil)
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			draft, err := sdk.GenerateEnvironment(ctx, fixture.input)
+			digest := sha256.Sum256([]byte(draft.YAML))
+			if err != nil || strings.TrimSpace(draft.YAML) != yaml || draft.SHA256 != hex.EncodeToString(digest[:]) {
+				t.Fatalf("REST draft differs from CLI: %+v, %v\nCLI: %s", draft, err, yaml)
+			}
+			fromMCP := callWorkflowMCP[struct{ Result api.EnvironmentDraft }](t, ctx, session, "dockpipe.environment.generate", fixture.input).Result
+			if !reflect.DeepEqual(fromMCP, draft) {
+				t.Fatalf("MCP draft differs from REST: %+v", fromMCP)
+			}
+			if got, err := sdk.ValidateEnvironment(ctx, api.EnvironmentSource{YAML: draft.YAML}); err != nil || !reflect.DeepEqual(got, draft.Definition) {
+				t.Fatalf("generated definition could not round-trip: %+v, %v", got, err)
+			}
+		})
+	}
+
+	zero := uint(0)
+	_, err := sdk.GenerateEnvironment(ctx, managedenvironment.GenerateRequest{
+		Name: "invalid", Kind: "vm", Preset: "ubuntu", VM: &managedenvironment.VMOptions{CPUs: &zero},
+	})
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	entries, err := os.ReadDir(workspace)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("generation wrote to the configured workspace: %v, %v", entries, err)
+	}
 }

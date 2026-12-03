@@ -20,6 +20,13 @@ type Bundle struct {
 	Artifacts    []string     `json:"artifacts,omitempty"`
 }
 
+// BundleFileSelection names a source and its staging permission before bytes
+// are captured. The bundle digest covers the resulting bytes and mode.
+type BundleFileSelection struct {
+	Path       string `json:"path" jsonschema:"Regular file path relative to the serving workspace"`
+	Executable bool   `json:"executable,omitempty" jsonschema:"Stage the reviewed file with execute permission"`
+}
+
 type BundleFile struct {
 	Path       string `json:"path"`
 	Data       []byte `json:"data"`

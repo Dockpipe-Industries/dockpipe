@@ -20,7 +20,7 @@ import (
 
 const tarWorkflowSep = "##"
 
-func loadWorkflowFromTarball(tarPath, entry string) (*domain.Workflow, error) {
+func loadWorkflowFromTarball(tarPath, entry string, observe func(string, []byte) error) (*domain.Workflow, error) {
 	if !validTarWorkflowMember(entry) {
 		return nil, fmt.Errorf("invalid contained workflow archive member")
 	}
@@ -31,19 +31,31 @@ func loadWorkflowFromTarball(tarPath, entry string) (*domain.Workflow, error) {
 		return nil, err
 	}
 	if err == nil {
+		if observe != nil {
+			if err := observe(manifestPath, metadata); err != nil {
+				return nil, err
+			}
+		}
 		if err := checkPackageEngineManifest(metadata, engineversion.Current()); err != nil {
 			return nil, err
 		}
 	}
-	data, err := packagebuild.ReadFileFromTarGz(tarPath, entry)
+	readFile := func(p string) ([]byte, error) {
+		name := filepath.ToSlash(filepath.Clean(p))
+		if observe == nil {
+			return packagebuild.ReadFileFromTarGz(tarPath, name)
+		}
+		data, err := packagebuild.ReadFileFromTarGzLimit(tarPath, name, maxReviewedWorkflowFileBytes)
+		if err == nil {
+			err = observe(name, data)
+		}
+		return data, err
+	}
+	data, err := readFile(entry)
 	if err != nil {
 		return nil, err
 	}
-	baseDir := filepath.ToSlash(filepath.Dir(entry))
-	readFile := func(p string) ([]byte, error) {
-		return packagebuild.ReadFileFromTarGz(tarPath, filepath.ToSlash(filepath.Clean(p)))
-	}
-	return domain.ParseWorkflowFromDisk(data, baseDir, readFile)
+	return domain.ParseWorkflowFromDisk(data, filepath.ToSlash(filepath.Dir(entry)), readFile)
 }
 
 // tryResolveWorkflowTarballURI returns a tar workflow URI when no on-disk config exists but a
