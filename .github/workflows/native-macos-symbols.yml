@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       dockpipe_m6:
-        description: Run macOS ARM64 qualification on the Dockpipe M6 runner
+        description: Prefer an available Dockpipe M6 runner for Apple Silicon qualification
         type: boolean
-        default: false
+        default: true
   pull_request:
     branches: [dev, staging, master]
 permissions:
@@ -26,8 +26,34 @@ jobs:
     with:
       qualification: native
 
+  m6-capacity:
+    name: Check M6 runner availability
+    if: >-
+      ${{ github.repository == 'Dockpipe-Industries/dockpipe' &&
+      github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6 &&
+      github.ref == 'refs/heads/dev' && github.ref_protected &&
+      vars.DOCKPIPE_M6_RUNNER_GROUP_ID != '' }}
+    runs-on: ubuntu-24.04
+    environment: dockpipe-m6-capacity
+    timeout-minutes: 2
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      available: ${{ steps.capacity.outputs.available }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select an idle runner from the approved group
+        id: capacity
+        env:
+          DOCKPIPE_M6_RUNNER_GROUP_ID: ${{ vars.DOCKPIPE_M6_RUNNER_GROUP_ID }}
+          GH_TOKEN: ${{ secrets.DOCKPIPE_M6_RUNNER_STATUS_TOKEN }}
+        run: python3 workflows/qualify/native-desktop/assets/scripts/select-m6.py
+
   owned-symbols:
-    needs: [host-version, tree-scope]
+    needs: [host-version, tree-scope, m6-capacity]
     if: >-
       ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
     strategy:
@@ -39,7 +65,8 @@ jobs:
       github.repository == 'Dockpipe-Industries/dockpipe' &&
       github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6 &&
       github.ref == 'refs/heads/dev' && github.ref_protected &&
-      fromJSON('["self-hosted", "macOS", "ARM64", "dockpipe-m6-arm64"]') || matrix.runner }}
+      needs.m6-capacity.result == 'success' && needs.m6-capacity.outputs.available == 'true' &&
+      fromJSON('{"group":"dockpipe-m6","labels":["self-hosted","macOS","ARM64","dockpipe-m6-arm64"]}') || matrix.runner }}
     timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 50 || 30 }}
     steps:
       - uses: actions/checkout@v7

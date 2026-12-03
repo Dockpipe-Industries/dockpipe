@@ -187,12 +187,24 @@ routing, including any effect on the critical path.
 
 ## M6 macOS runner
 
-The **Native desktop qualification** workflow can run its macOS ARM64 job on
-the same M6 runner label as PipeLang. The organization runner group must first
-allow `Dockpipe-Industries/dockpipe/.github/workflows/native-macos-symbols.yml@refs/heads/dev`.
-Once that workflow lands on protected `dev` and has group access, dispatch it
-on `dev` and enable **Run macOS ARM64 qualification on the Dockpipe M6 runner**.
-Regular PRs and the Intel job use GitHub-hosted runners.
+A manual **Native desktop qualification** run on protected `dev` prefers M6
+for Apple Silicon when the eligibility check confirms an online, idle slot.
+Busy runners, offline runners, missing configuration, and an unavailable or
+unapproved runner group select GitHub-hosted `macos-15`. If the hosted pool
+has no capacity, GitHub queues the job there. The eligibility check is a
+snapshot. If another job takes the M6 slot before GitHub assigns the selected
+job, GitHub queues the job in the M6 pool. Leave the dispatch preference off
+to select hosted capacity explicitly. PRs and Intel macOS always use hosted
+runners.
+
+To enable the preference, add
+`Dockpipe-Industries/dockpipe/.github/workflows/native-macos-symbols.yml@refs/heads/dev`
+to the selected workflows of the `dockpipe-m6` group. Set the repository
+variable `DOCKPIPE_M6_RUNNER_GROUP_ID` to that group's numeric ID. Store a
+credential with only organization **Self-hosted runners: read** access as
+`DOCKPIPE_M6_RUNNER_STATUS_TOKEN` in the `dockpipe-m6-capacity` environment.
+Restrict that environment's deployment branch to `dev`. The probe runs on a
+hosted runner and passes only an availability boolean to the dispatch job.
 
 ## Extending the change scope and build reuse
 

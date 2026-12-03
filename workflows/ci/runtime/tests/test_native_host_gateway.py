@@ -98,12 +98,12 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertIn('workspace-git.py $Jobs', script)
         self.assertIn('go build -p $Jobs', script)
 
-    def test_m6_routing_requires_an_explicit_dispatch_from_protected_dev(self):
+    def test_m6_routing_requires_verified_capacity_and_a_protected_dev_dispatch(self):
         document = workflow()
         events = document.get('on', document.get(True))
         option = events['workflow_dispatch']['inputs']['dockpipe_m6']
         self.assertEqual('boolean', option['type'])
-        self.assertFalse(option['default'])
+        self.assertTrue(option['default'])
 
         runner = document['jobs']['owned-symbols']['runs-on']
         for guard in ("matrix.runner == 'macos-15'",
@@ -111,7 +111,18 @@ class NativeHostGatewayTests(unittest.TestCase):
                       "github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6",
                       "github.ref == 'refs/heads/dev' && github.ref_protected"):
             self.assertIn(guard, runner)
-        self.assertIn('["self-hosted", "macOS", "ARM64", "dockpipe-m6-arm64"]', runner)
+        probe = document['jobs']['m6-capacity']
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6", probe['if'])
+        self.assertIn("github.ref == 'refs/heads/dev' && github.ref_protected", probe['if'])
+        self.assertEqual('dockpipe-m6-capacity', probe['environment'])
+        self.assertIs(probe['continue-on-error'], True)
+        self.assertEqual({'contents': 'read'}, probe['permissions'])
+        self.assertEqual("${{ secrets.DOCKPIPE_M6_RUNNER_STATUS_TOKEN }}", probe['steps'][-1]['env']['GH_TOKEN'])
+        self.assertIn('m6-capacity', document['jobs']['owned-symbols']['needs'])
+        self.assertNotIn('m6-capacity', document['jobs']['required-host']['needs'])
+        self.assertIn("needs.m6-capacity.result == 'success' && needs.m6-capacity.outputs.available == 'true'", runner)
+        self.assertIn('"group":"dockpipe-m6"', runner)
+        self.assertIn('["self-hosted","macOS","ARM64","dockpipe-m6-arm64"]', runner)
         self.assertTrue(runner.endswith('|| matrix.runner }}'))
 
     def test_gateway_executes_and_rejects_each_failed_skipped_cancelled_or_missing_dependency(self):
@@ -147,7 +158,10 @@ class NativeHostGatewayTests(unittest.TestCase):
         for name in ('owned-symbols', 'windows-terminal', 'flatpak-host'):
             job = jobs[name]
             self.assertIn("github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs'", job['if'])
-            self.assertEqual(['host-version', 'tree-scope'], job['needs'])
+            expected_needs = ['host-version', 'tree-scope']
+            if name == 'owned-symbols':
+                expected_needs.append('m6-capacity')
+            self.assertEqual(expected_needs, job['needs'])
             self.assertIn("needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true'",
                           job['if'])
             self.assertFalse(job.get('continue-on-error', False))
