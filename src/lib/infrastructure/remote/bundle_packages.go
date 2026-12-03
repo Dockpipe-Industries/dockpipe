@@ -2,6 +2,7 @@ package remote
 
 import (
 	"fmt"
+	"path"
 	"strings"
 
 	"dockpipe/src/lib/domain"
@@ -58,7 +59,42 @@ func validateBundlePackages(bundle contract.Bundle) error {
 			}
 		}
 	}
+	if len(bundle.PackageDependencyDigests) != 0 {
+		return validateReviewedDependencyClosure(bundle, manifests)
+	}
 	return nil
+}
+
+func validateReviewedDependencyClosure(bundle contract.Bundle, manifests map[string]domain.PackageManifest) error {
+	entry := strings.SplitN(bundle.WorkflowFile, "/", 3)
+	if len(entry) != 3 {
+		return fmt.Errorf("reviewed dependencies require a primary package workflow")
+	}
+	mainPath := path.Join(entry[0], entry[1], "package.yml")
+	var main domain.PackageManifest
+	for _, file := range bundle.Files {
+		if file.Path == mainPath {
+			if err := yaml.Unmarshal(file.Data, &main); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	if err := domain.ValidatePackageManifest(&main); err != nil || main.Kind != "workflow" {
+		return fmt.Errorf("invalid primary workflow package manifest")
+	}
+	if len(manifests) != len(bundle.PackageDependencyDigests) {
+		return fmt.Errorf("delivered dependency files and reviewed archive identities must match")
+	}
+
+	graph := make(map[string][]string, len(manifests))
+	for name, manifest := range manifests {
+		if bundle.PackageDependencyDigests[name] == "" {
+			return fmt.Errorf("delivered dependency %q is missing its reviewed archive digest", name)
+		}
+		graph[name] = manifest.Depends
+	}
+	return contract.ValidatePackageDependencyClosure(main.Name, main.Depends, graph)
 }
 
 func safePackageName(name string) bool {

@@ -864,10 +864,15 @@ the exact worker. Start that revision with `target: paired`. The worker receives
 the captured files through the signed broker, including when the original
 archive changes after review. Generated workflow and step runtime and image
 manifests for the selected package are retained as non-executable files and
-covered by the same digest. Compiled deliveries require a worker that supports
-the signed `package_runtime_artifacts` bundle field. Existing signed workflow
-delivery limits still apply. Transitive dependencies and physical second-host
-execution remain to be qualified.
+covered by the same digest. To supply a workflow's declared package
+dependencies, pass the complete transitive closure in `dependencies` using
+the installed user-store archive paths. You may also supply a `sha256` for
+each selection to detect a changed archive. The review binds each
+dependency's archive digest and includes its captured files. DockPipe checks
+the closure before approval and again before staging on the worker.
+Compiled manifests and dependency digests require a worker that supports
+those signed bundle fields. Existing signed workflow delivery limits still
+apply. Physical second-host execution remains to be qualified.
 
 ### Paired apps
 

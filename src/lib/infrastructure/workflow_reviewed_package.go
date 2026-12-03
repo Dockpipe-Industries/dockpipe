@@ -42,7 +42,7 @@ func WithReviewedUserPackageWorkflow(ctx context.Context, archivePath, entry, ex
 	defer os.RemoveAll(temporary)
 
 	snapshot := filepath.Join(temporary, filepath.Base(archivePath))
-	digest, err := snapshotUserWorkflowArchive(ctx, archivePath, snapshot)
+	digest, err := snapshotUserPackageArchive(ctx, archivePath, snapshot, "workflow", maxReviewedPackageArchiveBytes)
 	if err != nil {
 		return err
 	}
@@ -70,10 +70,17 @@ func WithReviewedUserPackageWorkflow(ctx context.Context, archivePath, entry, ex
 	return use(extracted, config, digest, workflow)
 }
 
-func snapshotUserWorkflowArchive(ctx context.Context, source, snapshot string) (digest string, err error) {
-	err = withUserPackageArchive(source, func(_ *os.Root, relative string, file *os.File) error {
-		if filepath.Dir(relative) != "workflows" {
+func snapshotUserPackageArchive(ctx context.Context, source, snapshot, expectedKind string, limit int64) (digest string, err error) {
+	err = withUserPackageArchiveFile(source, func(_ *os.Root, relative string, file *os.File) error {
+		if expectedKind != "" && filepath.Dir(relative) != expectedKind+"s" {
 			return errors.New("select a workflow archive in the installed user package store")
+		}
+		info, err := file.Stat()
+		if err != nil {
+			return err
+		}
+		if info.Size() > limit {
+			return errors.New("package archive exceeds the review size limit")
 		}
 		if _, err := file.Seek(0, io.SeekStart); err != nil {
 			return err
@@ -84,12 +91,12 @@ func snapshotUserWorkflowArchive(ctx context.Context, source, snapshot string) (
 			return err
 		}
 		hash := sha256.New()
-		reader := io.LimitReader(reviewedArchiveReader{ctx: ctx, file: file}, maxReviewedPackageArchiveBytes+1)
+		reader := io.LimitReader(reviewedArchiveReader{ctx: ctx, file: file}, limit+1)
 		size, copyErr := io.Copy(io.MultiWriter(copyFile, hash), reader)
 		if err := errors.Join(copyErr, copyFile.Close()); err != nil {
 			return err
 		}
-		if size > maxReviewedPackageArchiveBytes {
+		if size > limit {
 			return errors.New("package archive exceeds the review size limit")
 		}
 
@@ -103,11 +110,11 @@ func snapshotUserWorkflowArchive(ctx context.Context, source, snapshot string) (
 	if err != nil {
 		return "", err
 	}
-	kind, inspectErr := validateUserPackageArchiveIdentity(file, snapshot)
+	kind, inspectErr := validateUserPackageArchiveIdentityBounded(file, snapshot, limit)
 	if err := errors.Join(inspectErr, file.Close()); err != nil {
 		return "", err
 	}
-	if kind != "workflow" {
+	if expectedKind != "" && kind != expectedKind {
 		return "", errors.New("select an installed workflow archive")
 	}
 	return digest, nil

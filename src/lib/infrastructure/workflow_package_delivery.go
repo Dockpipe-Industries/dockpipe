@@ -5,24 +5,49 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 
+	"dockpipe/src/lib/domain"
 	contract "dockpipe/src/lib/domain/remote"
 )
 
 // CaptureReviewedPackageDelivery retains an extracted package as a signed
 // workflow delivery. The caller owns the private reviewed extraction.
-func CaptureReviewedPackageDelivery(ctx context.Context, root, entry string, artifacts []string) (contract.Bundle, error) {
+func CaptureReviewedPackageDelivery(ctx context.Context, root, entry string, artifacts []string, selections []contract.PackageArchiveSelection) (contract.Bundle, error) {
+	if !ValidReviewedPackageWorkflowEntry(entry) || !contract.SafeBundlePath(entry) {
+		return contract.Bundle{}, fmt.Errorf("select a safe package workflow entry")
+	}
 	bundle := contract.Bundle{WorkflowFile: entry, Artifacts: slices.Clone(artifacts)}
-	source, err := os.OpenRoot(root)
+	packageRoot := filepath.Join(root, filepath.FromSlash(strings.Join(strings.SplitN(entry, "/", 3)[:2], "/")))
+	manifest, err := domain.ParsePackageManifest(filepath.Join(packageRoot, PackageManifestFilename))
 	if err != nil {
 		return contract.Bundle{}, err
 	}
-	defer source.Close()
 
 	total := 0
-	err = fs.WalkDir(source.FS(), ".", func(name string, file fs.DirEntry, err error) error {
+	if err := captureReviewedPackageFiles(ctx, root, "", &bundle, &total); err != nil {
+		return contract.Bundle{}, err
+	}
+	if err := captureReviewedPackageDependencies(ctx, manifest, selections, &bundle, &total); err != nil {
+		return contract.Bundle{}, err
+	}
+	if err := bundle.Validate(); err != nil {
+		return contract.Bundle{}, err
+	}
+	return bundle, nil
+}
+
+func captureReviewedPackageFiles(ctx context.Context, root, destination string, bundle *contract.Bundle, total *int) error {
+	source, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer source.Close()
+
+	return fs.WalkDir(source.FS(), ".", func(name string, file fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -32,8 +57,13 @@ func CaptureReviewedPackageDelivery(ctx context.Context, root, entry string, art
 		if file.IsDir() {
 			return nil
 		}
-		runtimeArtifact := contract.IsPackageRuntimeArtifact(entry, name)
-		if !contract.SafeBundlePath(name) && !runtimeArtifact {
+
+		if destination == "" && (name == "store" || strings.HasPrefix(name, "store/")) {
+			return fmt.Errorf("the signed dependency store is reserved for selected archives")
+		}
+		deliveryPath := path.Join(destination, name)
+		runtimeArtifact := bundle.IsPackageRuntimeArtifact(deliveryPath)
+		if !contract.SafeBundlePath(deliveryPath) && !runtimeArtifact {
 			return fmt.Errorf("package contains a path outside the signed workflow delivery contract")
 		}
 		if !file.Type().IsRegular() || len(bundle.Files) >= MaxWorkspaceDeliveryFiles {
@@ -44,20 +74,13 @@ func CaptureReviewedPackageDelivery(ctx context.Context, root, entry string, art
 		if err != nil {
 			return err
 		}
-		data, err := readBoundedReviewedWorkflowFile(source, filepath.Join(root, filepath.FromSlash(name)), MaxWorkspaceDeliveryBytes-total)
+		data, err := readBoundedReviewedWorkflowFile(source, filepath.Join(root, filepath.FromSlash(name)), MaxWorkspaceDeliveryBytes-*total)
 		if err != nil {
 			return fmt.Errorf("package file could not be captured within the signed workflow delivery bounds: %w", err)
 		}
-		total += len(data)
+		*total += len(data)
 		bundle.PackageRuntimeArtifacts = bundle.PackageRuntimeArtifacts || runtimeArtifact
-		bundle.Files = append(bundle.Files, contract.BundleFile{Path: name, Data: data, Executable: info.Mode().Perm()&0o111 != 0})
+		bundle.Files = append(bundle.Files, contract.BundleFile{Path: deliveryPath, Data: data, Executable: info.Mode().Perm()&0o111 != 0})
 		return nil
 	})
-	if err != nil {
-		return contract.Bundle{}, err
-	}
-	if err := bundle.Validate(); err != nil {
-		return contract.Bundle{}, err
-	}
-	return bundle, nil
 }

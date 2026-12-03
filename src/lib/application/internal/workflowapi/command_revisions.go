@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"maps"
 	"slices"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -101,6 +102,7 @@ func copyRevision(revision api.Revision) api.Revision {
 	if revision.WorkspaceDelivery != nil {
 		copy := *revision.WorkspaceDelivery
 		copy.Bundle.Artifacts = slices.Clone(copy.Bundle.Artifacts)
+		copy.Bundle.PackageDependencyDigests = maps.Clone(copy.Bundle.PackageDependencyDigests)
 		copy.Bundle.Files = slices.Clone(copy.Bundle.Files)
 		for index := range copy.Bundle.Files {
 			copy.Bundle.Files[index].Data = slices.Clone(copy.Bundle.Files[index].Data)

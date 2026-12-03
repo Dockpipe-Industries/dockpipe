@@ -130,6 +130,15 @@ func packageRemovalDigest(file *os.File) (string, error) {
 }
 
 func withUserPackageArchive(filename string, use func(*os.Root, string, *os.File) error) error {
+	return withUserPackageArchiveFile(filename, func(root *os.Root, relative string, file *os.File) error {
+		if _, err := validateUserPackageArchiveIdentity(file, filename); err != nil {
+			return err
+		}
+		return use(root, relative, file)
+	})
+}
+
+func withUserPackageArchiveFile(filename string, use func(*os.Root, string, *os.File) error) error {
 	store, err := GlobalPackagesRoot()
 	if err != nil {
 		return err
@@ -162,14 +171,15 @@ func withUserPackageArchive(filename string, use func(*os.Root, string, *os.File
 		return err
 	}
 	defer file.Close()
-	if _, err := validateUserPackageArchiveIdentity(file, filename); err != nil {
-		return err
-	}
 	return use(root, relative, file)
 }
 
 func validateUserPackageArchiveIdentity(reader io.Reader, filename string) (string, error) {
-	manifest, err := inventoryArchiveManifestReader(reader, filename)
+	return validateUserPackageArchiveIdentityBounded(reader, filename, maxReviewedPackageArchiveBytes)
+}
+
+func validateUserPackageArchiveIdentityBounded(reader io.Reader, filename string, limit int64) (string, error) {
+	manifest, err := inventoryArchiveManifestReaderBounded(reader, filename, limit)
 	if err != nil {
 		return "", err
 	}

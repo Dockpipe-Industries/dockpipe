@@ -8,6 +8,7 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
@@ -27,19 +28,31 @@ func registerMCPPackageWorkflow(registry workflowapi.Capabilities, workspace str
 					return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "no paired workflow worker is configured"}
 				}
 			case "", "host":
-				if len(input.Artifacts) != 0 {
-					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "local package runs do not accept delivery artifact selection"}
+				if len(input.Artifacts) != 0 || len(input.Dependencies) != 0 {
+					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "local package runs do not accept paired delivery selections"}
 				}
 			default:
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "target must be host or paired"}
+			}
+			if len(input.Dependencies) > contract.MaxBundlePackageDependencies {
+				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "too many package dependency selections"}
+			}
+			for _, dependency := range input.Dependencies {
+				if !filepath.IsAbs(dependency.Archive) || len(dependency.Archive) > 4096 ||
+					dependency.SHA256 != "" && !validReviewedWorkspaceWorkflowDigest(dependency.SHA256) {
+					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "select each dependency by installed archive and optional exact SHA-256 digest"}
+				}
 			}
 
 			var prepared api.Validation
 			err := infrastructure.WithReviewedUserPackageWorkflow(ctx, input.Archive, input.Entry, input.ArchiveSHA256,
 				func(root, _ string, digest string, _ *domain.Workflow) error {
 					if input.Target == "paired" {
-						bundle, err := infrastructure.CaptureReviewedPackageDelivery(ctx, root, input.Entry, input.Artifacts)
+						bundle, err := infrastructure.CaptureReviewedPackageDelivery(ctx, root, input.Entry, input.Artifacts, input.Dependencies)
 						if err != nil {
+							if errors.Is(err, infrastructure.ErrReviewedPackageChanged) {
+								return err
+							}
 							return &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
 						}
 						bundleDigest, err := bundle.Digest()

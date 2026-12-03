@@ -133,6 +133,46 @@ func TestReceiverRejectsMissingOrForgedPackageManifests(t *testing.T) {
 	}
 }
 
+func TestBundleWorkerChecksReviewedPackageDependencyClosure(t *testing.T) {
+	const entry = "workflows/main/config.yml"
+	for _, test := range []struct {
+		name          string
+		declarations  string
+		reviewedName  string
+		expectedError string
+	}{
+		{"missing archive digest", "depends: [helper]\n", "other", "missing its reviewed archive digest"},
+		{"unrelated archive", "", "helper", "outside the declared closure"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bundle := contract.Bundle{
+				WorkflowFile: entry,
+				PackageDependencyDigests: map[string]string{
+					test.reviewedName: strings.Repeat("0", 64),
+				},
+				Files: []contract.BundleFile{
+					{Path: entry, Data: []byte("name: main\nsteps: []\n")},
+					{Path: "workflows/main/package.yml", Data: []byte("name: main\nkind: workflow\n" + test.declarations)},
+					{Path: "store/workflows/helper/package.yml", Data: []byte("name: helper\nkind: workflow\n")},
+				},
+			}
+			digest, err := bundle.Digest()
+			if err != nil {
+				t.Fatal(err)
+			}
+			root := t.TempDir()
+			submission := contract.Submission{ID: "job", Node: "node", BundleHash: digest}
+			_, err = StageBundle(t.Context(), root, submission, bundle, 30)
+			if err == nil || !strings.Contains(err.Error(), test.expectedError) {
+				t.Fatalf("worker did not reject the invalid reviewed closure: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(root, "deliveries")); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("worker staged files for an invalid reviewed closure: %v", err)
+			}
+		})
+	}
+}
+
 func TestSenderRejectsOversizedDependencyManifest(t *testing.T) {
 	source := t.TempDir()
 	sourceFile(t, source, "work/config.yml", "name: work\nsteps: []\n")

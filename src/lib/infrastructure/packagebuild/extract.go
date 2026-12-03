@@ -22,7 +22,12 @@ func ExtractTarGzToDir(tarGzPath, destDir string) error {
 	return ExtractTarGzToDirContext(context.Background(), tarGzPath, destDir)
 }
 
-func ExtractTarGzToDirContext(ctx context.Context, tarGzPath, destDir string) (err error) {
+func ExtractTarGzToDirContext(ctx context.Context, tarGzPath, destDir string) error {
+	return ExtractPackageArchiveBounded(ctx, tarGzPath, destDir, maxPackageArchiveDecodedBytes)
+}
+
+// ExtractPackageArchiveBounded extracts a package with a caller-provided decoded byte limit.
+func ExtractPackageArchiveBounded(ctx context.Context, tarGzPath, destDir string, decodedLimit int64) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -36,7 +41,7 @@ func ExtractTarGzToDirContext(ctx context.Context, tarGzPath, destDir string) (e
 	defer func() {
 		err = errors.Join(err, root.Close())
 	}()
-	decoded, err := archivecodec.OpenFile(ctx, tarGzPath, maxPackageArchiveDecodedBytes)
+	decoded, err := archivecodec.OpenFile(ctx, tarGzPath, decodedLimit)
 	if err != nil {
 		return err
 	}
