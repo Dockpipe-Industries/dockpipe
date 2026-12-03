@@ -374,7 +374,7 @@ def verify_reviewed_cli(origin, root, env):
     guide, _ = client.request("GET", "/api/v1/cli/commands", "REST CLI command guide")
     require(help_output == guide and guide["sections"], "the MCP and REST CLI guides differed")
 
-    arguments = ["--version"]
+    arguments = ["init", "--gitignore"]
     revision = client.tool("dockpipe.cli.prepare", {"arguments": arguments})
     request = {
         "revision_id": revision["revision_id"], "target": "local",
@@ -401,6 +401,11 @@ def verify_reviewed_cli(origin, root, env):
             monitor = client.tool("dockpipe.run.monitor", {"run_id": run["id"], "summary": True})["result"]
             require(monitor["id"] == run["id"] and monitor["status"] == "success",
                     "the CLI run was missing from the signed monitor")
+            workspace = root / "workspace"
+            starter = workspace / "workflows" / "example" / "config.yml"
+            require((workspace / "dockpipe.config.json").is_file() and (workspace / ".gitignore").is_file()
+                    and "Hello from Dockpipe" in starter.read_text(encoding="utf-8"),
+                    "the approved init did not create its project in the configured workspace")
             return
         time.sleep(0.1)
     raise RuntimeError("the harmless CLI run did not finish")
