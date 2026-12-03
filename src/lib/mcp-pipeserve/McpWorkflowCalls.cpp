@@ -32,7 +32,8 @@ bool standardStreamablePost(const pipeserve::HttpRequest& request) {
 }
 
 bool mutation(Operation operation) {
-    return operation == Operation::StartRun || operation == Operation::CancelRun;
+    return operation == Operation::StartRun || operation == Operation::CancelRun ||
+           operation == Operation::ValidateWorkflow;
 }
 
 std::string scalarString(json::Reader& reader, json::NodeHandle value) {
@@ -80,14 +81,14 @@ std::optional<pipeserve::HttpResponse> writeReply(const McpWorkflowCall& call, c
         return std::nullopt;
     try {
         json::Reader reader;
-        json::ReadLimits limits{responseLimit, 256, 16, responseLimit, 4096, 1 << 20};
+        json::ReadLimits limits{responseLimit, 2048, 16, responseLimit, 4096, 1 << 20};
         const auto document = reader.begin(limits);
         reader.append(document, reply.body.values());
         const auto result = reader.complete(document);
         if (reader.kind(result) != json::Kind::Object)
             return std::nullopt;
 
-        const int successStatus = mutation(call.operation) ? 202 : 200;
+        const int successStatus = call.operation == Operation::StartRun || call.operation == Operation::CancelRun ? 202 : 200;
         if (reply.status != successStatus) {
             const auto failure = reader.find(result, "error");
             if (reply.status < 400 || reply.status >= 600 || reader.count(result) != 1 ||
@@ -96,17 +97,25 @@ std::optional<pipeserve::HttpResponse> writeReply(const McpWorkflowCall& call, c
             return writeEnvelope(reader, call, scalarString(reader, *failure), std::nullopt);
         }
 
-        const char* identityField = "id";
-        std::string_view identity = call.runId;
-        if (call.operation == Operation::StartRun) {
-            identityField = "revision_id";
-            identity = call.start.revisionId;
-        } else if (call.operation == Operation::ReadRunEvents) {
-            identityField = "run_id";
+        if (call.operation == Operation::ValidateWorkflow || call.operation == Operation::ListRuns) {
+            const auto entries = reader.find(result, call.operation == Operation::ListRuns ? "runs" : "diagnostics");
+            if (!entries || reader.kind(*entries) != json::Kind::Array)
+                return std::nullopt;
+        } else {
+            const char* identityField = "id";
+            std::string_view identity = call.resource;
+            if (call.operation == Operation::StartRun) {
+                identityField = "revision_id";
+                identity = call.payload.revisionId;
+            } else if (call.operation == Operation::ReadRunEvents) {
+                identityField = "run_id";
+            } else if (call.operation == Operation::PlanWorkflow || call.operation == Operation::ReadApproval) {
+                identityField = "revision_id";
+            }
+            const auto returned = reader.find(result, identityField);
+            if (!returned || reader.kind(*returned) != json::Kind::String || scalarString(reader, *returned) != identity)
+                return std::nullopt;
         }
-        const auto returned = reader.find(result, identityField);
-        if (!returned || reader.kind(*returned) != json::Kind::String || scalarString(reader, *returned) != identity)
-            return std::nullopt;
         std::string text = reply.body.decodeUtf8();
         if (!text.empty() && text.back() == '\n')
             text.pop_back();
@@ -133,6 +142,24 @@ ByteBuffer startBody(const WorkflowMutation& start) {
     return ByteBuffer(output.finish());
 }
 
+ByteBuffer validationBody(const WorkflowMutation& input) {
+    json::Reader reader;
+    json::DocumentValueWriter output(reader, 16384);
+    auto& writer = output.writer();
+    writer.beginObject();
+    writer.name("yaml");
+    writer.text(input.yaml);
+    if (input.artifacts.count() != 0) {
+        writer.name("artifacts");
+        writer.beginArray();
+        for (std::int64_t index = 0; index < input.artifacts.count(); ++index)
+            writer.text(input.artifacts.at(index));
+        writer.endArray();
+    }
+    writer.endObject();
+    return ByteBuffer(output.finish());
+}
+
 pipeserve::HttpRequest restRequest(const McpWorkflowCall& call, const pipeserve::HttpRequest& incoming, const Route& route) {
     pipeserve::HttpRequest rest;
     rest.method = mutation(call.operation) ? "POST" : "GET";
@@ -140,15 +167,36 @@ pipeserve::HttpRequest restRequest(const McpWorkflowCall& call, const pipeserve:
     rest.peerFingerprint = incoming.peerFingerprint;
     rest.headers.add("accept", "application/json");
 
-    if (call.operation == Operation::StartRun) {
-        rest.body = startBody(call.start);
-        rest.headers.add("content-type", "application/json");
-    } else {
-        rest.path += "/" + call.runId;
-        if (call.operation == Operation::ReadRunEvents)
-            rest.path += "/events?" + route.query;
-        else if (call.operation == Operation::CancelRun)
-            rest.path += "/cancel";
+    switch (call.operation) {
+        case Operation::StartRun:
+            rest.body = startBody(call.payload);
+            rest.headers.add("content-type", "application/json");
+            break;
+        case Operation::ValidateWorkflow:
+            rest.path = "/api/v1/workflow-revisions";
+            rest.body = validationBody(call.payload);
+            rest.headers.add("content-type", "application/json");
+            break;
+        case Operation::ReadRevision:
+            rest.path = "/api/v1/workflow-revisions/" + call.resource;
+            break;
+        case Operation::PlanWorkflow:
+            rest.path = "/api/v1/workflow-plans/" + call.resource;
+            break;
+        case Operation::ReadApproval:
+            rest.path = "/api/v1/approval-requests/" + call.resource;
+            break;
+        case Operation::ReadRun:
+            rest.path += "/" + call.resource;
+            break;
+        case Operation::ReadRunEvents:
+            rest.path += "/" + call.resource + "/events?" + route.query;
+            break;
+        case Operation::CancelRun:
+            rest.path += "/" + call.resource + "/cancel";
+            break;
+        default:
+            break;
     }
     return rest;
 }
@@ -166,16 +214,16 @@ std::optional<pipeserve::HttpResponse> tryMcpWorkflowCall(
 
     const auto& call = decoded.value();
     const auto query = call.operation == Operation::ReadRunEvents ? "after=" + std::to_string(call.after) : "";
-    const Route route{call.operation, Audience::Caller, call.runId, query};
+    const Route route{call.operation, Audience::Caller, call.resource, query};
     pipeserve::HttpRequest rest;
     try {
         rest = restRequest(call, request, route);
     } catch (const json::ReadFailure&) {
         return std::nullopt;
     }
-    const auto start = call.operation == Operation::StartRun
-        ? std::optional<WorkflowMutation>(call.start) : std::nullopt;
-    const auto result = dispatch(route, role, start, rest);
+    const auto payload = call.operation == Operation::StartRun || call.operation == Operation::ValidateWorkflow
+        ? std::optional<WorkflowMutation>(call.payload) : std::nullopt;
+    const auto result = dispatch(route, role, payload, rest);
     if (result.is_success()) {
         auto reply = writeReply(call, result.value());
         if (reply)
@@ -184,7 +232,7 @@ std::optional<pipeserve::HttpResponse> tryMcpWorkflowCall(
     if (!mutation(call.operation))
         return std::nullopt;
 
-    // The backend might have committed a start or cancellation before the
+    // The backend might have committed a mutation before the
     // reply became unavailable. Give the caller an error without replaying it.
     json::Reader reader;
     return writeEnvelope(reader, call, "workflow REST service is unavailable", std::nullopt);

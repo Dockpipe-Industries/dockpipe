@@ -2,9 +2,9 @@ module Dockpipe.Mcp.Http;
 
 public Record McpWorkflowCall {
     public Operation operation = Operation.Unknown;
-    public string runId = "";
+    public string resource = "";
     public int after = 0;
-    public WorkflowMutation start = new WorkflowMutation {};
+    public WorkflowMutation payload = new WorkflowMutation {};
     public string textId = "";
     public int numberId = 0;
     public bool integerId = false;

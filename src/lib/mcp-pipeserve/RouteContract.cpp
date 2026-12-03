@@ -131,8 +131,7 @@ void serveRoute() {
             ++calls;
             require(request.peerFingerprint == transport->fingerprint &&
                     !request.headers.containsKey("authorization") &&
-                    (route.operation == Operation::ReadRun || route.operation == Operation::ReadRunEvents ||
-                     route.operation == Operation::CancelRun || request.body.length() > 0),
+                    (request.method == "GET" || route.operation == Operation::CancelRun || request.body.length() > 0),
                     "the dispatcher did not receive a sanitized request");
             switch (route.operation) {
                 case Operation::Approve:
@@ -164,10 +163,18 @@ void serveRoute() {
                             "typed start lost exact worker intent or idempotency key");
                     break;
                 case Operation::ValidateWorkflow:
-                    require(decoded.has_value() && decoded->yaml == "name: sample\n" &&
-                            decoded->artifacts.count() == 1 && decoded->artifacts.at(0) == "out.txt",
-                            "typed validation lost workflow source or artifact selection");
-                    break;
+                    require(decoded.has_value() && request.method == "POST" && request.path == "/api/v1/workflow-revisions",
+                            "typed validation did not use the workflow REST route");
+                    if (decoded->yaml.size() == 15 * 1024) {
+                        require(decoded->yaml == std::string(15 * 1024, 'x') && decoded->artifacts.count() == 0,
+                                "the near-limit workflow source changed during validation");
+                    } else {
+                        require(decoded->yaml == "name: sample\n" && decoded->artifacts.count() == 1 &&
+                                decoded->artifacts.at(0) == "out.txt", "typed validation lost workflow source or artifact selection");
+                    }
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"revision_id\":\"fixture-revision\",\"diagnostics\":[]}\n"),
+                    });
                 case Operation::ReadRun:
                     require(role == BearerRole::Caller && !decoded.has_value() && request.method == "GET" &&
                             request.body.length() == 0 && request.path == "/api/v1/runs/" + route.resource,
@@ -198,9 +205,29 @@ void serveRoute() {
                     require(role == BearerRole::Caller, "operator reached the caller-only MCP operation");
                     break;
                 case Operation::ReadApproval:
-                    require(route.resource == "fixture-revision", "approval request lost its revision");
+                    require(route.resource == "fixture-revision" && request.path == "/api/v1/approval-requests/fixture-revision",
+                            "approval request lost its revision");
                     require(role == BearerRole::Caller || role == BearerRole::Operator, "review audience was lost");
-                    break;
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"revision_id\":\"fixture-revision\",\"status\":\"pending\"}\n"),
+                    });
+                case Operation::ReadRevision:
+                    require(request.method == "GET" && request.path == "/api/v1/workflow-revisions/fixture-revision",
+                            "revision read did not preserve its scope");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"id\":\"fixture-revision\",\"digest\":\"digest\"}\n"),
+                    });
+                case Operation::PlanWorkflow:
+                    require(request.method == "GET" && request.path == "/api/v1/workflow-plans/fixture-revision",
+                            "plan read did not preserve its scope");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"revision_id\":\"fixture-revision\",\"steps\":[]}\n"),
+                    });
+                case Operation::ListRuns:
+                    require(request.method == "GET" && request.path == "/api/v1/runs", "run listing changed the REST route");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"runs\":[]}\n"),
+                    });
                 default:
                     throw std::runtime_error("unexpected dispatch");
             }
@@ -306,8 +333,33 @@ void serveRoute() {
             transport->output.decodeUtf8().find("\"isError\":true") != std::string::npos,
             "the adapter replayed a mutation after losing the backend reply");
 
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"dockpipe.workflow.validate","arguments":{"yaml":"name: sample\n","artifacts":["out.txt"]}}})",
+                    protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"structuredContent\":{\"diagnostics\":[]") != std::string::npos,
+            "MCP validation did not use the typed REST result");
+
+    const std::string nearLimit = "{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"tools/call\",\"params\":{"
+        "\"name\":\"dockpipe.workflow.validate\",\"arguments\":{\"yaml\":\"" + std::string(15 * 1024, 'x') + "\"}}}";
+    require(request("POST", "/mcp", caller, "", "fixture", nearLimit, protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"structuredContent\":{\"diagnostics\":[]") != std::string::npos,
+            "near-limit MCP workflow validation did not use the typed path");
+
+    for (const auto* tool : {"dockpipe.workflow.revision.get", "dockpipe.workflow.plan", "dockpipe.approval.status"}) {
+        const std::string input = "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"" +
+            std::string(tool) + "\",\"arguments\":{\"revision_id\":\"fixture-revision\"}}}";
+        require(request("POST", "/mcp", caller, "", "fixture", input, protocolHeaders) == 200 &&
+                transport->output.decodeUtf8().find("\"structuredContent\":{") != std::string::npos,
+                "MCP review did not return a typed REST result");
+    }
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"dockpipe.run.list","arguments":{}}})",
+                    protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"structuredContent\":{\"runs\":[]}") != std::string::npos,
+            "MCP list lost its run inventory");
+
     transport->fingerprint = std::string(64, 'b');
-    require(request("POST", "/mcp", caller) == 403 && calls == 13 && transport->closes == 27,
+    require(request("POST", "/mcp", caller) == 403 && calls == 19 && transport->closes == 33,
             "denied requests did not stop before dispatch or release the connection");
 }
 
