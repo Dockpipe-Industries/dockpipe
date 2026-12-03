@@ -78,7 +78,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 	var state savedWorkflowState
 	if err := infrastructure.ReadPrivateJSON(store.path, maxRunStoreBytes, &state); err != nil {
 		if os.IsNotExist(err) {
-			if err := store.sweepArtifacts(service.runs); err != nil {
+			if err := store.sweepRunFiles(service.runs); err != nil {
 				return err
 			}
 			if service.saveState() {
@@ -146,6 +146,13 @@ func (service *Service) RestoreState(store *RunStore) error {
 
 		kind := entry.Kind
 		revision := service.revisions[run.RevisionID].revision
+		var monitor *contract.Job
+		if entry.Run.Status != "running" && now.Before(entry.ExpiresAt) {
+			monitor, err = store.readMonitor(run.ID, revision)
+			if err != nil {
+				return err
+			}
+		}
 		if kind == "" {
 			kind = revision.Kind
 		}
@@ -160,7 +167,8 @@ func (service *Service) RestoreState(store *RunStore) error {
 		}
 		service.runs[run.ID] = runRecord{
 			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
-			command: entry.Command || revision.Command != nil, kind: kind, profileBroker: entry.ProfileBroker, cancelRequestedAt: entry.CancelRequestedAt,
+			command: entry.Command || revision.Command != nil, kind: kind, profileBroker: entry.ProfileBroker,
+			cancelRequestedAt: entry.CancelRequestedAt, monitor: monitor,
 		}
 		service.keys[entry.Key] = run.ID
 	}
@@ -169,7 +177,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 	if service.storeErr != nil {
 		return service.storeErr
 	}
-	if err := store.sweepArtifacts(service.runs); err != nil {
+	if err := store.sweepRunFiles(service.runs); err != nil {
 		return err
 	}
 	if !service.saveState() {

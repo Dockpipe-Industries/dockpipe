@@ -139,6 +139,10 @@ func (store *RunStore) removeArtifacts(id string) error {
 	if err != nil {
 		return err
 	}
+	return removeRunFile(path)
+}
+
+func removeRunFile(path string) error {
 	if err := infrastructure.ValidatePrivatePath(filepath.Dir(path), true); err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -151,8 +155,14 @@ func (store *RunStore) removeArtifacts(id string) error {
 	return nil
 }
 
-func (store *RunStore) sweepArtifacts(runs map[string]runRecord) error {
-	directory := store.artifactDirectory()
+func (store *RunStore) sweepRunFiles(runs map[string]runRecord) error {
+	if err := sweepRunFiles(store.artifactDirectory(), func(id string) bool { return runs[id].artifactDigest != "" }); err != nil {
+		return err
+	}
+	return sweepRunFiles(store.monitorDirectory(), func(id string) bool { return runs[id].monitor != nil })
+}
+
+func sweepRunFiles(directory string, keep func(string) bool) error {
 	if err := infrastructure.ValidatePrivatePath(directory, true); err != nil {
 		if os.IsNotExist(err) {
 			return nil
@@ -175,8 +185,8 @@ func (store *RunStore) sweepArtifacts(runs map[string]runRecord) error {
 			continue
 		}
 		id, recognized := strings.CutSuffix(name, ".json")
-		if recognized && contract.ValidID(id) && runs[id].artifactDigest == "" {
-			if err := store.removeArtifacts(id); err != nil {
+		if recognized && contract.ValidID(id) && filepath.IsLocal(id) && !keep(id) {
+			if err := removeRunFile(filepath.Join(directory, name)); err != nil {
 				return err
 			}
 		}

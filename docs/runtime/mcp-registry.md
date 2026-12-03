@@ -408,8 +408,11 @@ cancellation. Each route uses the owning broker's scoped grant. Set
 to read job and result metadata with an empty log and no artifact bytes.
 Use the log and artifact routes when you need the payload.
 
-The optional `--run-store` retains REST run results across service restarts.
-Embedded broker job monitoring lasts for the service process lifetime.
+The optional `--run-store` retains run results and embedded terminal monitor
+summaries across service restarts. The summary retains the exact worker,
+submitter, bundle digest and terminal state recorded by the signed broker.
+Live broker logs are available during the embedded broker's lifetime. Read
+the retained run for its final output after restart.
 
 | Operation | REST route | Authority |
 | --- | --- | --- |
@@ -425,7 +428,7 @@ Embedded broker job monitoring lasts for the service process lifetime.
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
 | `dockpipe.run.events` | `GET /api/v1/runs/{id}/events?after={sequence}` | Caller |
 | `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
-| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the owning broker's scoped grant |
+| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` and optional `summary` | Caller and the owning broker's scoped grant, or caller with an embedded summary retained from that grant |
 | `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.artifacts.list` | `POST /api/v1/capabilities/dockpipe.run.artifacts.list` with run `id` | Caller and the broker's scoped grant |

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -113,6 +114,9 @@ cat "$DOCKPIPE_WORKDIR/report.txt"
 	if err != nil || job.Target.Fingerprint != revision.Worker.Fingerprint || job.BundleHash != revision.WorkspaceDelivery.BundleDigest || job.RequestedBy == "" {
 		t.Fatalf("embedded package run did not reach the signed shared monitor: %+v, %v", job, err)
 	}
+	if job.Result == nil || job.Result.Log != "" || len(job.Result.Artifacts) != 0 || job.ResultHash == "" {
+		t.Fatalf("signed monitor summary lost result identity or included result payload: %+v", job)
+	}
 	if _, err := os.Stat(filepath.Join(workspace, "report.txt")); !os.IsNotExist(err) {
 		t.Fatalf("staged package output appeared in the live workspace: %v", err)
 	}
@@ -123,6 +127,17 @@ cat "$DOCKPIPE_WORKDIR/report.txt"
 	replayed, err := second.Start(ctx, start)
 	if err != nil || replayed.ID != run.ID || replayed.Status != "succeeded" {
 		t.Fatalf("listener restart changed the completed run: %+v, %v", replayed, err)
+	}
+	restored, err := second.MonitorRunSummary(ctx, run.ID)
+	if err != nil || !reflect.DeepEqual(restored, job) {
+		t.Fatalf("listener restart changed the signed monitor summary: %+v, %v", restored, err)
+	}
+	reconnected := connectWorkflowMCP(t, ctx, restarted, callerToken)
+	defer reconnected.Close()
+	summary := callWorkflowMCP[struct{ Result contract.Job }](t, ctx, reconnected, "dockpipe.run.monitor",
+		api.MonitorRunRequest{RunID: run.ID, Summary: true}).Result
+	if !reflect.DeepEqual(summary, job) {
+		t.Fatalf("MCP returned a different retained monitor summary: %+v", summary)
 	}
 	artifact, err := second.ReadRunArtifact(ctx, api.RemoteArtifactRequest{ID: run.ID, Path: "report.txt"})
 	if err != nil || !artifact.Done || string(artifact.Data) != "embedded-reviewed-package\n" {

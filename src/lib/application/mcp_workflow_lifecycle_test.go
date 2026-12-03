@@ -209,6 +209,10 @@ steps:
 	if cancelled.Status != "cancelled" || !cancelled.CancelRequested || cancelled.FinishedAt == nil {
 		t.Fatalf("run did not report terminal cancellation: %+v", cancelled)
 	}
+	cancelledJob, err := caller.MonitorRunSummary(ctx, cancelled.ID)
+	if err != nil || cancelledJob.Status != "cancelled" || !cancelledJob.CancelRequested {
+		t.Fatalf("signed monitor did not record cancellation: %+v, %v", cancelledJob, err)
+	}
 	eventRequest.After = acceptedEvents.NextAfter
 	remaining := callWorkflowMCP[api.RunEventsPage](t, ctx, other, "dockpipe.run.events", eventRequest)
 	if !remaining.Terminal || remaining.NextAfter != 3 || len(remaining.Events) != 2 ||
@@ -234,6 +238,10 @@ steps:
 	if err := os.WriteFile(orphan, []byte(`{"report.txt":"b3JwaGFu"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	orphanMonitor := filepath.Join(runStore, "workflow-monitors", "interrupted-publication.json")
+	if err := os.WriteFile(orphanMonitor, []byte(`{"status":"success"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	restarted, _ := startWorkflowMCPTestServer(t, ctx, args...)
 	reconnected := connectWorkflowMCP(t, ctx, restarted, callerToken)
 	defer reconnected.Close()
@@ -249,11 +257,18 @@ steps:
 	if _, err := os.Stat(orphan); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("uncommitted artifact file was not swept on restore: %v", err)
 	}
+	if _, err := os.Stat(orphanMonitor); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("uncommitted monitor file was not swept on restore: %v", err)
+	}
 	restoredManifest := callWorkflowMCP[struct{ Result []api.RemoteArtifact }](t, ctx, reconnected, "dockpipe.run.artifacts.list", api.RemoteJobReference{ID: completed.ID}).Result
 	if !reflect.DeepEqual(restoredManifest, manifest) {
 		t.Fatalf("artifact manifest changed on restart: %+v", restoredManifest)
 	}
 	restartedSDK := api.NewClient(restarted, callerToken, nil)
+	restoredJob, err := restartedSDK.MonitorRunSummary(ctx, cancelled.ID)
+	if err != nil || !reflect.DeepEqual(restoredJob, cancelledJob) {
+		t.Fatalf("signed cancellation summary changed after restart: %+v, %v", restoredJob, err)
+	}
 	restoredEvents, err := restartedSDK.ReadRunEvents(ctx, eventRequest)
 	if err != nil || !reflect.DeepEqual(restoredEvents, remaining) {
 		t.Fatalf("event cursor or history changed after restart: %+v, %v", restoredEvents, err)

@@ -19,6 +19,7 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
@@ -304,6 +305,12 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 			if configuredBroker {
 				retainFor = workflowapi.IsEmbeddedDelivery
 			}
+			workflowService.RetainMonitorSummaries(func(ctx context.Context, id string) (contract.Job, error) {
+				return readMCPRemoteJob(ctx, monitor.Client, "/v1/job", mcpRemoteJobRef{ID: id})
+			}, func(revision api.Revision) bool {
+				return revision.PairedProfile == nil &&
+					(!configuredBroker || revision.Command != nil || workflowapi.IsEmbeddedDelivery(revision))
+			})
 			workflowService.RetainArtifacts(func(ctx context.Context, id string) (map[string][]byte, error) {
 				return embeddedArtifacts(ctx, api.RemoteJobReference{ID: id})
 			}, retainFor)
