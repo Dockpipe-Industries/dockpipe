@@ -196,6 +196,59 @@ access:
     client.request("GET", "/api/v1/capabilities/dockpipe.not.enabled", "REST disabled capability", expected_status=404)
 
 
+def verify_git_conflict_review(origin, root, env):
+    workspace = root / "workspace"
+
+    def git(*arguments, expected=0):
+        command_env = dict(env, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        result = subprocess.run(["git", *arguments], cwd=workspace, env=command_env,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=5)
+        require(result.returncode == expected, f"Git fixture failed for {arguments}: {result.stdout!r}")
+        return result.stdout.decode().strip()
+
+    git("init", "--initial-branch=main")
+    git("config", "user.name", "DockPipe Git Fixture")
+    git("config", "user.email", "fixture@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    path = "git-conflict-fixture.txt"
+
+    def commit(value):
+        (workspace / path).write_text(value + "\n", encoding="utf-8")
+        git("add", "--", path)
+        git("commit", "-m", value)
+        return git("rev-parse", "HEAD")
+
+    commit("base")
+    git("switch", "-c", "source")
+    incoming = commit("source")
+    git("switch", "main")
+    initial = commit("destination")
+    git("cherry-pick", incoming, expected=1)
+
+    tls = ssl.create_default_context(cafile=root / "ca.crt")
+    tls.load_cert_chain(root / "client.crt", root / "client.key")
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, True)
+    client.connect()
+    read_tool = "dockpipe.git.read"
+    review, _ = client.request("POST", f"/api/v1/capabilities/{read_tool}", "REST pending Git operation", {"action": "status"})
+    require(review["operation"]["current"] == incoming and review["operation"]["conflicts"] == [path],
+            "the REST Git review lost the active conflict")
+    request = {"action": "compare", "comparison": "combined", "paths": [path], "snapshot": review["snapshot"]}
+    compared = client.tool(read_tool, request)["result"]
+    require(compared["snapshot"] == review["snapshot"] and compared["review"]["conflict"]
+            and compared["review"]["path"] == path, "MCP did not retain the conflict from the REST Git review")
+
+    write_tool = "dockpipe.git.write"
+    stale_request = {"action": "operation-abort", "confirm": True, "snapshot": "stale-review"}
+    rejected, _ = client.call("tools/call", {"name": write_tool, "arguments": stale_request}, "MCP stale Git review")
+    require(rejected.get("isError") and "the project changed since review; refresh before continuing" in json.dumps(rejected),
+            "MCP did not explain how to recover from a stale Git review")
+    client.request("POST", f"/api/v1/capabilities/{write_tool}", "REST stale Git review", stale_request, expected_status=422)
+    aborted = client.tool(write_tool, {"action": "operation-abort", "confirm": True, "snapshot": compared["snapshot"]})["result"]
+    require(aborted["head"] == initial and "operation" not in aborted and git("show", f"HEAD:{path}") == "destination",
+            "MCP did not restore the original Git state after abort")
+
+
 class BrowserFixturePage(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/dense":
@@ -468,6 +521,7 @@ def run(dockpipe, host, root, chromium, page, full_media):
                 )
             verify_reviewed_cli(origin, root, env)
             verify_registered_capability(origin, root, env)
+            verify_git_conflict_review(origin, root, env)
             if chromium:
                 verify_browser(origin, backend_origin, page, root, env, full_media)
 

@@ -19,6 +19,9 @@ import (
 
 const workspaceGitBytes = 8 * 1024 * 1024 // Maximum review and command output, in bytes.
 
+// ErrSnapshotChanged is safe to return to callers that need to refresh Git review.
+var ErrSnapshotChanged = errors.New("the project changed since review; refresh before continuing")
+
 type workspaceGitBuffer struct{ bytes.Buffer }
 
 func (buffer *workspaceGitBuffer) Write(data []byte) (int, error) {
@@ -74,7 +77,7 @@ func executeWorkspaceGit(ctx context.Context, request WorkspaceGitRequest) (*Wor
 		return readWorkspaceGitExtended(ctx, current, request)
 	}
 	if request.Snapshot == "" || request.Snapshot != current.Snapshot {
-		return nil, errors.New("the project changed since review; refresh before continuing")
+		return nil, ErrSnapshotChanged
 	}
 	if current.Operation != nil && request.Action != "compare" && request.Action != "diff" && request.Action != "stage" && !strings.HasPrefix(request.Action, "operation-") && !strings.HasPrefix(request.Action, "resolve-") {
 		return nil, errors.New("finish or abort the active Git operation before another write")

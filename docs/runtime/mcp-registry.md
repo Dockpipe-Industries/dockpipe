@@ -852,7 +852,9 @@ names and review snapshots as these capabilities. The REST SDK exposes typed
 Local operations use the configured repository root. Submit the latest
 `snapshot` for mutations and `confirm` for actions that require confirmation
 in the Git workspace. The Git backend validates both before applying changes.
-GitHub device sign-in uses the existing operator flow.
+If it reports that the project changed since review, read the current status
+and review the new snapshot before retrying. GitHub device sign-in uses the
+existing operator flow.
 
 For a paired repository, enable `remote` and discover the exact worker and
 root ID with `dockpipe.remote.catalog`. Use `dockpipe.git.remote.prepare`
@@ -861,6 +863,13 @@ returned intent with `dockpipe.remote.submit` or `SubmitRemoteFeature`. Poll
 or cancel the original intent through `dockpipe.remote.status` or
 `dockpipe.remote.cancel`. The broker and worker enforce their Git grants when
 admitting and executing the operation.
+
+When a cherry-pick stops, the Git snapshot includes the current commit, the
+remaining queue, and unresolved paths. Read and save the selected file through
+the granted Files capability, then refresh Git status because editing the file
+changes its Git snapshot. Pass the refreshed snapshot and `confirm: true` to
+`resolve-stage`. Use the returned snapshot with `operation-continue` once the
+operation reports `can_continue`.
 
 ### Native desktop viewer
 

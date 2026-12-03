@@ -131,6 +131,9 @@ func executeFeature(ctx context.Context, permissions FeaturePermissions, request
 		if errors.Is(err, workspacefiles.ErrChanged) {
 			return contract.FeatureResult{Status: "failure", Error: workspacefiles.ErrChanged.Error()}
 		}
+		if errors.Is(err, workspacegit.ErrSnapshotChanged) {
+			return contract.FeatureResult{Status: "failure", Error: workspacegit.ErrSnapshotChanged.Error()}
+		}
 		return contract.FeatureResult{Status: "failure", Error: "Native feature operation rejected or failed; refresh the selected resource."}
 	}
 	payload, err := json.Marshal(value)
