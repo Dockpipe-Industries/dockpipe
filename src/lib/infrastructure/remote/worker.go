@@ -209,7 +209,8 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 					result := executeWithHeartbeatUsing(ctx, client, job.ID, job.Session, func(runCtx context.Context, log *boundedLog) contract.Result {
 						executionContext, cancel := context.WithTimeout(runCtx, time.Duration(profile.TimeoutSeconds)*time.Second)
 						defer cancel()
-						return localExecute(executionContext, profile, job.ID, log)
+						result := localExecute(executionContext, profile, job.ID, log)
+						return completeWorkflowArtifacts(result, profile)
 					})
 					journal.Result = &result
 				} else {

@@ -50,7 +50,10 @@ name: draft
 steps:
   - id: first
     kind: host
-    cmd: printf 'first\n'
+    cmd: |
+      printf 'first\n'
+      printf 'reviewed report' > "$DOCKPIPE_ARTIFACT_ROOT/report.txt"
+      printf 'private file' > "$DOCKPIPE_ARTIFACT_ROOT/private.txt"
   - id: second
     kind: host
     cmd: printf 'second\n'
@@ -71,14 +74,15 @@ steps:
 	}
 	_, err = caller.EditWorkflowDocument(ctx, workflowdocument.WorkflowDocumentRequest{Source: "value: .inf\n"})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
-	accepted := callWorkflowMCP[api.Validation](t, ctx, session, "dockpipe.workflow.validate", api.ValidateRequest{YAML: document.Source})
+	accepted := callWorkflowMCP[api.Validation](t, ctx, session, "dockpipe.workflow.validate", api.ValidateRequest{YAML: document.Source, Artifacts: []string{"report.txt"}})
 	plan := callWorkflowMCP[api.WorkflowPlan](t, ctx, session, "dockpipe.workflow.plan", api.RevisionRequest{RevisionID: accepted.RevisionID})
 	expectedSteps := []api.WorkflowPlanStep{
 		{Position: 1, ID: "first", Name: "first", Kind: "host"},
 		{Position: 2, ID: "second", Name: "second", Kind: "host"},
 	}
 	if plan.Name != "submitted" || plan.Digest != accepted.Digest || plan.RevisionID != accepted.RevisionID ||
-		plan.Worker.Fingerprint == "" || !reflect.DeepEqual(plan.Steps, expectedSteps) {
+		plan.Worker.Fingerprint == "" || !reflect.DeepEqual(plan.Steps, expectedSteps) ||
+		!reflect.DeepEqual(plan.Artifacts, []string{"report.txt"}) {
 		t.Fatalf("unexpected workflow plan: %+v", plan)
 	}
 	operatorPlan, err := operator.WorkflowPlan(ctx, accepted.RevisionID)
@@ -94,11 +98,12 @@ steps:
 		t.Fatalf("editing or planning created a run: %+v, %v", runs, err)
 	}
 	reviewed, err := operator.Revision(ctx, accepted.RevisionID)
-	if err != nil || reviewed.YAML != document.Source || reviewed.Worker != plan.Worker || reviewed.Digest != accepted.Digest {
+	if err != nil || reviewed.YAML != document.Source || reviewed.Worker != plan.Worker || reviewed.Digest != accepted.Digest ||
+		!reflect.DeepEqual(reviewed.Artifacts, plan.Artifacts) {
 		t.Fatalf("operator read a different revision: %+v, %v", reviewed, err)
 	}
 	clientRevision := callWorkflowMCP[api.Revision](t, ctx, session, "dockpipe.workflow.revision.get", api.RevisionRequest{RevisionID: reviewed.ID})
-	if clientRevision != reviewed {
+	if !reflect.DeepEqual(clientRevision, reviewed) {
 		t.Fatalf("MCP revision differs from REST: %+v", clientRevision)
 	}
 	_, err = operator.Approve(ctx, api.ApprovalRequest{RevisionID: reviewed.ID})
@@ -125,6 +130,18 @@ steps:
 	wrongRevision.RevisionID = pending.RevisionID
 	_, err = caller.Start(ctx, wrongRevision)
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+
+	changedArtifacts, err := caller.Validate(ctx, api.ValidateRequest{YAML: document.Source, Artifacts: []string{"private.txt"}})
+	if err != nil || changedArtifacts.RevisionID == "" || changedArtifacts.Digest == reviewed.Digest {
+		t.Fatalf("changing the artifact selection did not create its own revision: %+v, %v", changedArtifacts, err)
+	}
+	wrongRevision.RevisionID = changedArtifacts.RevisionID
+	_, err = caller.Start(ctx, wrongRevision)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	unsafe, err := caller.Validate(ctx, api.ValidateRequest{YAML: document.Source, Artifacts: []string{"../report.txt"}})
+	if err != nil || unsafe.RevisionID != "" || len(unsafe.Diagnostics) == 0 {
+		t.Fatalf("unsafe artifact selection was accepted: %+v, %v", unsafe, err)
+	}
 
 	started := callWorkflowMCP[api.Run](t, ctx, session, "dockpipe.workflow.run", request)
 	completed := waitMCPRun(t, ctx, caller, started.ID)
@@ -159,6 +176,16 @@ steps:
 	waitMCPStepStart(t, ctx, filepath.Join(workspace, "running"))
 	other := connectWorkflowMCP(t, ctx, base, callerToken)
 	defer other.Close()
+	manifest := callWorkflowMCP[struct{ Result []api.RemoteArtifact }](t, ctx, other, "dockpipe.run.artifacts.list", api.RemoteJobReference{ID: completed.ID}).Result
+	if len(manifest) != 1 || manifest[0].Path != "report.txt" || manifest[0].Size != len("reviewed report") {
+		t.Fatalf("artifact manifest after reconnect: %+v", manifest)
+	}
+	chunk, err := caller.ReadRunArtifact(ctx, api.RemoteArtifactRequest{ID: completed.ID, Path: "report.txt"})
+	if err != nil || string(chunk.Data) != "reviewed report" || !chunk.Done {
+		t.Fatalf("read approved artifact: %+v, %v", chunk, err)
+	}
+	_, err = caller.ReadRunArtifact(ctx, api.RemoteArtifactRequest{ID: completed.ID, Path: "private.txt"})
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
 	list := callWorkflowMCP[api.RunList](t, ctx, other, "dockpipe.run.list", struct{}{})
 	if len(list.Runs) != 2 || list.Runs[0].ID != running.ID || list.Runs[0].Status != "running" || list.Runs[1].Output != "" {
 		t.Fatalf("unexpected run summaries: %+v", list)

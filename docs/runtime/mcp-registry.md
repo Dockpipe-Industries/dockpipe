@@ -404,7 +404,7 @@ workflow YAML is sent to an existing broker.
 | Operation | REST route | Authority |
 | --- | --- | --- |
 | `dockpipe.workflow.document.edit` | `POST /api/v1/workflow-documents` with `source` and optional `edits` | Caller |
-| `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` | Caller |
+| `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` and optional `artifacts` | Caller |
 | `dockpipe.workflow.revision.get` | `GET /api/v1/workflow-revisions/{id}` | Caller or operator |
 | `dockpipe.workflow.plan` | `GET /api/v1/workflow-plans/{id}` | Caller or operator |
 | Approve reviewed bytes | `POST /api/v1/approvals` with `revision_id` and `digest` | Operator |
@@ -416,6 +416,8 @@ workflow YAML is sent to an existing broker.
 | `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the private broker's scoped grant |
 | `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the private broker's scoped grant |
 | `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the private broker's scoped grant |
+| `dockpipe.run.artifacts.list` | `POST /api/v1/capabilities/dockpipe.run.artifacts.list` with run `id` | Caller and the broker's scoped grant |
+| `dockpipe.run.artifacts.read` | `POST /api/v1/capabilities/dockpipe.run.artifacts.read` with run `id`, `path` and optional `offset` and `limit` | Caller and the broker's scoped grant |
 
 Use the SDK's `EditWorkflowDocument` to inspect or edit a YAML buffer with
 the same operation as Workflow Studio and `dockpipe workflow document`.
@@ -429,6 +431,20 @@ its digest, exact worker, and ordered inline host steps. Planning does
 not save a document, issue an approval, or create a run. Use the revision
 route to review the exact commands. Full resolver and container plans
 remain part of workflow parity.
+
+Declare up to 32 exact relative output paths in the validation request's
+`artifacts` array. The revision, plan and approval digest include that
+selection. On the embedded worker, a workflow that declares artifacts
+writes them under `DOCKPIPE_ARTIFACT_ROOT` in its private staged directory.
+Configured workers collect paths relative to their delivered workdir,
+using their existing CLI execution environment. Both workers collect the
+selected regular files on success and publish them with the broker job.
+
+Use `RunArtifacts` and `ReadRunArtifact` with the original run ID from
+another client. They use the same manifest and chunk format as paired job
+artifacts. The embedded broker retains artifact bytes during the service
+process lifetime. The optional run store retains run metadata and approved
+paths across restarts.
 
 The operator reads the exact immutable YAML, worker identity and digest before
 approving a run. Fixed-file mode takes the candidate bytes from the operator's

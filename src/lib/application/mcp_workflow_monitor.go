@@ -109,7 +109,11 @@ func executeEmbeddedMCPJob(ctx context.Context, workspace, executable string, pr
 	if err != nil {
 		return api.Run{Status: "failed", FailureReason: "could not open the staged workflow"}
 	}
-	return executeMCPWorkflow(ctx, workspace, source, id, output)
+	artifactRoot := ""
+	if len(profile.Artifacts) != 0 {
+		artifactRoot = profile.Workdir
+	}
+	return executeMCPWorkflow(ctx, workspace, source, id, artifactRoot, output)
 }
 
 func runEmbeddedMCPBundle(ctx context.Context, monitor *remote.LocalWorkflowMonitor, bundle contract.Bundle, id string) api.Run {
@@ -146,40 +150,44 @@ func runEmbeddedMCPCommand(ctx context.Context, monitor *remote.LocalWorkflowMon
 	return runEmbeddedMCPBundle(ctx, monitor, bundle, id)
 }
 
-func inlineMCPBundle(source string) contract.Bundle {
-	return contract.Bundle{WorkflowFile: "config.yml", Files: []contract.BundleFile{{Path: "config.yml", Data: []byte(source)}}}
+func inlineMCPBundle(revision api.Revision) contract.Bundle {
+	return contract.Bundle{
+		WorkflowFile: "config.yml",
+		Files:        []contract.BundleFile{{Path: "config.yml", Data: []byte(revision.YAML)}},
+		Artifacts:    revision.Artifacts,
+	}
 }
 
-func monitoredMCPWorkflow(workspace, state string, target api.WorkflowWorker) (workflowapi.Execute, error) {
+func monitoredMCPWorkflow(workspace, state string, target api.WorkflowWorker) (workflowapi.Execute, mcpArtifactReader, error) {
 	if !filepath.IsAbs(state) {
-		return nil, errors.New("monitored workflows require an absolute scoped broker state path")
+		return nil, mcpArtifactReader{}, errors.New("monitored workflows require an absolute scoped broker state path")
 	}
 	state, err := mcpPathOutsideWorkspace(workspace, state)
 	if err != nil {
-		return nil, err
+		return nil, mcpArtifactReader{}, err
 	}
 	worker := contract.FeatureTarget{Node: target.Node, Fingerprint: target.Fingerprint, Generation: target.Generation}
 	if worker.Validate() != nil || target.Root != "" && !contract.ValidID(target.Root) {
-		return nil, errors.New("monitored workflows require an exact worker identity and a valid optional root grant")
+		return nil, mcpArtifactReader{}, errors.New("monitored workflows require an exact worker identity and a valid optional root grant")
 	}
 	client, err := remotecmd.OpenScopedClient(state)
 	if err != nil {
-		return nil, err
+		return nil, mcpArtifactReader{}, err
 	}
 	client.HTTP.CloseIdleConnections()
 
-	return func(ctx context.Context, source, id string) api.Run {
+	return func(ctx context.Context, revision api.Revision, id string) api.Run {
 		client, err := remotecmd.OpenScopedClient(state)
 		if err != nil {
 			return api.Run{Status: "failed", FailureReason: "could not open the scoped broker session"}
 		}
 		defer client.HTTP.CloseIdleConnections()
-		return runMonitoredMCPWorkflow(ctx, client, source, id, worker, target.Root)
-	}, nil
+		return runMonitoredMCPWorkflow(ctx, client, revision, id, worker, target.Root)
+	}, scopedMCPArtifactReader(state), nil
 }
 
-func runMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, source, id string, target contract.FeatureTarget, root string) api.Run {
-	bundle := inlineMCPBundle(source)
+func runMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, revision api.Revision, id string, target contract.FeatureTarget, root string) api.Run {
+	bundle := inlineMCPBundle(revision)
 	digest, err := bundle.Digest()
 	if err != nil {
 		return api.Run{Status: "failed", FailureReason: "could not build the reviewed workflow bundle"}

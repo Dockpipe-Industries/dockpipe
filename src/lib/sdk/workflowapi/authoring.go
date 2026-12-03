@@ -14,6 +14,7 @@ type WorkflowPlan struct {
 	Name       string             `json:"name,omitempty"`
 	Worker     WorkflowWorker     `json:"worker,omitzero"`
 	Steps      []WorkflowPlanStep `json:"steps"`
+	Artifacts  []string           `json:"artifacts,omitempty"`
 }
 
 type WorkflowPlanStep struct {

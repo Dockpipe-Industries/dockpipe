@@ -15,7 +15,9 @@ import (
 )
 
 const runStoreVersion = 1
-const maxRunStoreBytes = 12 << 20
+
+// Allow for JSON escaping of bounded revisions, output, and artifact paths.
+const maxRunStoreBytes = 32 << 20
 
 type RunStore struct {
 	path    string
@@ -37,6 +39,7 @@ type savedRevision struct {
 
 type savedRun struct {
 	Run                api.Run   `json:"run"`
+	Artifacts          []string  `json:"artifacts,omitempty"`
 	Key                string    `json:"idempotency_key"`
 	RequestFingerprint string    `json:"request_fingerprint"`
 	ExpiresAt          time.Time `json:"expires_at,omitzero"`
@@ -99,7 +102,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 		digest, err := hex.DecodeString(entry.RequestFingerprint)
 		if duplicateRun || duplicateKey || err != nil || len(digest) != sha256.Size ||
 			run.ID == "" || len(run.ID) > 128 || run.RevisionID == "" || len(run.RevisionID) != 64 ||
-			len(entry.Key) == 0 || len(entry.Key) > 128 || run.StartedAt.IsZero() || len(run.Output) > MaxOutputBytes {
+			len(entry.Key) == 0 || len(entry.Key) > 128 || run.StartedAt.IsZero() || len(run.Output) > MaxOutputBytes || !validWorkflowArtifacts(entry.Artifacts) {
 			return errors.New("invalid saved workflow run")
 		}
 
@@ -118,7 +121,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 		}
 
 		service.runs[run.ID] = runRecord{
-			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt,
+			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts,
 		}
 		service.keys[entry.Key] = run.ID
 	}
@@ -134,6 +137,9 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 	if revision.ID == "" || revision.ID != revision.Digest {
 		return false
 	}
+	if !validWorkflowArtifacts(revision.Artifacts) || revision.Command != nil && len(revision.Artifacts) != 0 {
+		return false
+	}
 	if revision.Command != nil {
 		if revision.Kind == environmentApplyRevisionKind {
 			return validEnvironmentReviewSource(revision.YAML) && validateCommandArguments(revision.Command.Arguments) == nil && revision.ID == environmentApplyFingerprint(revision)
@@ -146,7 +152,7 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 		service.fixedSource != "" && revision.YAML != service.fixedSource {
 		return false
 	}
-	return revision.ID == workflowFingerprint(revision.YAML, revision.Worker)
+	return revision.ID == workflowFingerprint(revision)
 }
 
 // saveState runs under the service lock, except during startup. A write
@@ -164,7 +170,7 @@ func (service *Service) saveState() bool {
 	}
 	for _, record := range service.runs {
 		state.Runs = append(state.Runs, savedRun{
-			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt,
+			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt, Artifacts: record.artifacts,
 		})
 	}
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })

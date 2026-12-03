@@ -6,8 +6,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"slices"
 	"sort"
 
+	"dockpipe/src/lib/application/internal/remotecmd"
 	"dockpipe/src/lib/application/internal/workflowapi"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
@@ -16,17 +18,63 @@ import (
 
 const maxMCPArtifactChunk = 256 << 10
 
-func registerMCPRemoteArtifacts(registry workflowapi.Capabilities, state string) error {
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.artifacts.list",
-		"List the paths, sizes, and SHA-256 digests published by an authorized paired job.", listMCPRemoteArtifacts); err != nil {
-		return err
-	}
-	return registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.artifacts.read",
-		"Read up to 256 KiB from an exact published paired job artifact. Continue at next_offset until done.", readMCPRemoteArtifact)
+type mcpArtifactReader struct {
+	load func(context.Context, api.RemoteJobReference) (map[string][]byte, error)
 }
 
-func listMCPRemoteArtifacts(client *remote.Client, ctx context.Context, input api.RemoteJobReference) ([]api.RemoteArtifact, error) {
-	artifacts, err := pairedWorkflowArtifacts(ctx, client, input)
+func registerMCPRemoteArtifacts(registry workflowapi.Capabilities, state string) error {
+	return registerMCPArtifactReader(registry, "dockpipe.remote.workflow", scopedMCPArtifactReader(state))
+}
+
+func scopedMCPArtifactReader(state string) mcpArtifactReader {
+	return mcpArtifactReader{load: func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
+		client, err := remotecmd.OpenScopedClient(state)
+		if err != nil {
+			return nil, err
+		}
+		defer client.HTTP.CloseIdleConnections()
+		return monitoredWorkflowArtifacts(ctx, client, input)
+	}}
+}
+
+func registerMCPRunArtifacts(registry workflowapi.Capabilities, reader mcpArtifactReader, service *workflowapi.Service) error {
+	return registerMCPArtifactReader(registry, "dockpipe.run", mcpArtifactReader{
+		load: func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
+			selection, failure := service.ArtifactSelection(input.ID)
+			if failure != nil {
+				return nil, failure
+			}
+			if len(selection) == 0 {
+				return nil, nil
+			}
+			artifacts, err := reader.load(ctx, input)
+			if err != nil {
+				return nil, err
+			}
+			if len(artifacts) != len(selection) {
+				return nil, errors.New("broker returned an incomplete artifact selection")
+			}
+			for name := range artifacts {
+				if !slices.Contains(selection, name) {
+					return nil, errors.New("broker returned an artifact outside the approved selection")
+				}
+			}
+			return artifacts, nil
+		},
+	})
+}
+
+func registerMCPArtifactReader(registry workflowapi.Capabilities, prefix string, reader mcpArtifactReader) error {
+	if err := workflowapi.Register(registry, prefix+".artifacts.list",
+		"List the paths, sizes, and SHA-256 digests published by an authorized workflow run.", reader.list); err != nil {
+		return err
+	}
+	return workflowapi.Register(registry, prefix+".artifacts.read",
+		"Read up to 256 KiB from an exact published workflow artifact. Continue at next_offset until done.", reader.read)
+}
+
+func (reader mcpArtifactReader) list(ctx context.Context, input api.RemoteJobReference) ([]api.RemoteArtifact, error) {
+	artifacts, err := reader.load(ctx, input)
 	if err != nil {
 		return nil, err
 	}
@@ -39,11 +87,11 @@ func listMCPRemoteArtifacts(client *remote.Client, ctx context.Context, input ap
 	return result, nil
 }
 
-func readMCPRemoteArtifact(client *remote.Client, ctx context.Context, input api.RemoteArtifactRequest) (api.RemoteArtifactChunk, error) {
+func (reader mcpArtifactReader) read(ctx context.Context, input api.RemoteArtifactRequest) (api.RemoteArtifactChunk, error) {
 	if !contract.SafeRelative(input.Path) || input.Offset < 0 || input.Limit < 0 || input.Limit > maxMCPArtifactChunk {
 		return api.RemoteArtifactChunk{}, &api.APIError{Status: http.StatusBadRequest, Message: "invalid artifact path or byte range"}
 	}
-	artifacts, err := pairedWorkflowArtifacts(ctx, client, api.RemoteJobReference{ID: input.ID})
+	artifacts, err := reader.load(ctx, api.RemoteJobReference{ID: input.ID})
 	if err != nil {
 		return api.RemoteArtifactChunk{}, err
 	}
@@ -65,7 +113,7 @@ func readMCPRemoteArtifact(client *remote.Client, ctx context.Context, input api
 	}, nil
 }
 
-func pairedWorkflowArtifacts(ctx context.Context, client *remote.Client, input api.RemoteJobReference) (map[string][]byte, error) {
+func monitoredWorkflowArtifacts(ctx context.Context, client *remote.Client, input api.RemoteJobReference) (map[string][]byte, error) {
 	job, err := readMCPRemoteJob(ctx, client, "/v1/job", input)
 	if err != nil {
 		return nil, err

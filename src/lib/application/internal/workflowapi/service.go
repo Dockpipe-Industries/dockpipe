@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -21,12 +22,13 @@ const (
 	runDeadline      = 30 * time.Second
 )
 
-type Execute func(ctx context.Context, source, runID string) api.Run
+type Execute func(ctx context.Context, revision api.Revision, runID string) api.Run
 
 type runRecord struct {
 	key                string
 	requestFingerprint string
 	run                api.Run
+	artifacts          []string
 	expiresAt          time.Time
 	cancel             context.CancelFunc
 }
@@ -115,7 +117,7 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 
 	ctx, cancel := context.WithTimeout(service.ctx, runDeadline)
 	run := api.Run{ID: id, RevisionID: input.RevisionID, Status: "running", StartedAt: now}
-	service.runs[id] = runRecord{key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel}
+	service.runs[id] = runRecord{key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel, artifacts: revision.revision.Artifacts}
 	service.keys[input.IdempotencyKey] = id
 	if !service.saveState() {
 		cancel()
@@ -137,7 +139,7 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 func (service *Service) run(ctx context.Context, id string, revision api.Revision) {
 	var result api.Run
 	if revision.Command == nil {
-		result = service.execute(ctx, revision.YAML, id)
+		result = service.execute(ctx, revision, id)
 	} else {
 		result = service.executeCommand(ctx, revision.Command.Arguments, id)
 	}
@@ -170,6 +172,24 @@ func (service *Service) Get(id string) (api.Run, *api.APIError) {
 		return api.Run{}, problem(http.StatusNotFound, "run not found")
 	}
 	return record.run, nil
+}
+
+func (service *Service) ArtifactSelection(id string) ([]string, *api.APIError) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	service.prune(time.Now())
+	record, found := service.runs[id]
+	if !found {
+		return nil, problem(http.StatusNotFound, "run not found")
+	}
+	if record.run.FinishedAt == nil {
+		return nil, problem(http.StatusConflict, "run artifacts are available after the run completes")
+	}
+	if record.run.Status != "succeeded" {
+		return nil, nil
+	}
+	return slices.Clone(record.artifacts), nil
 }
 
 func (service *Service) List() []api.Run {

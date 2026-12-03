@@ -67,7 +67,7 @@ func (service *Service) workflowPlan(id string) (api.WorkflowPlan, *api.APIError
 	}
 	plan := api.WorkflowPlan{
 		RevisionID: revision.ID, Digest: revision.Digest, Name: workflow.Name, Worker: revision.Worker,
-		Steps: make([]api.WorkflowPlanStep, 0, len(workflow.Steps)),
+		Steps: make([]api.WorkflowPlanStep, 0, len(workflow.Steps)), Artifacts: revision.Artifacts,
 	}
 	for index, step := range workflow.Steps {
 		plan.Steps = append(plan.Steps, api.WorkflowPlanStep{
