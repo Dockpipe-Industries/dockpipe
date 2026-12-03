@@ -118,6 +118,19 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 			return err
 		}
 	}
+	browserEnabled := slices.Contains(config.Enable, "browser")
+	var browserNetwork *remote.LocalBrowserNetwork
+	if browserEnabled {
+		if config.LocalBrowser != nil {
+			var err error
+			browserNetwork, err = startMCPLocalBrowser(runContext, *config.LocalBrowser)
+			if err != nil {
+				return err
+			}
+		} else if config.ScopedState == "" {
+			return errors.New("browser requires local_browser or scoped_remote_state")
+		}
+	}
 	var executeWorkflow workflowapi.Execute
 	var artifactReader mcpArtifactReader
 	var configuredState string
@@ -128,7 +141,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	environmentApply := slices.Contains(config.Enable, "environments.apply")
 	configuredBroker := *workerState != "" || worker != (api.WorkflowWorker{})
 	localCommandExecutor := *allowCommands || environmentApply || packageInstall || packageRemoval
-	if !configuredBroker || localCommandExecutor || len(commandProfiles) != 0 {
+	if !configuredBroker || localCommandExecutor || browserNetwork != nil || len(commandProfiles) != 0 {
 		var executable string
 		if localCommandExecutor {
 			executable, err = os.Executable()
@@ -136,12 +149,21 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 				return err
 			}
 		}
-		monitor, err = embeddedMCPWorkflow(ctx, root, executable, commandProfiles)
+		monitor, err = embeddedMCPWorkflow(runContext, root, executable, commandProfiles, browserNetwork)
 		if err != nil {
 			return err
 		}
 		defer monitor.Close()
 		commandWorker = api.WorkflowWorker{Node: monitor.Target.Node, Fingerprint: monitor.Target.Fingerprint, Generation: monitor.Target.Generation}
+	}
+	if browserEnabled {
+		var localClient *remote.Client
+		if browserNetwork != nil {
+			localClient = monitor.Client
+		}
+		if err := registerMCPBrowser(runContext, capabilities, config.ScopedState, localClient); err != nil {
+			return err
+		}
 	}
 	if len(commandProfiles) != 0 {
 		if err := registerMCPCommandProfiles(capabilities, monitor, commandProfiles); err != nil {

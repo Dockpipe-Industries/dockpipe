@@ -19,6 +19,7 @@ import (
 type mcpBrowserService struct {
 	parent     context.Context
 	state      string
+	local      *remote.Client
 	mu         sync.Mutex
 	id         string
 	active     *browserrender.Session
@@ -28,9 +29,9 @@ type mcpBrowserService struct {
 
 type mcpBrowserRef = api.BrowserReference
 
-func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, state string) error {
-	service := &mcpBrowserService{parent: ctx, state: state}
-	if err := registerMCPRemoteCatalog(registry, state, "dockpipe.browser.catalog", "List granted worker browser renderers and network identities.", (*remote.Client).BrowserNetworkCatalog); err != nil {
+func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, state string, local *remote.Client) error {
+	service := &mcpBrowserService{parent: ctx, state: state, local: local}
+	if err := workflowapi.Register(registry, "dockpipe.browser.catalog", "List granted worker browser renderers and network identities.", service.catalog); err != nil {
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.browser.open", "Open an isolated browser on the granted worker network.", service.open); err != nil {
@@ -53,26 +54,11 @@ func (service *mcpBrowserService) open(ctx context.Context, target contract.Feat
 		return mcpBrowserRef{}, err
 	}
 
-	client, err := remotecmd.OpenScopedClient(service.state)
+	client, renderer, err := service.resolveTarget(ctx, target)
 	if err != nil {
 		return mcpBrowserRef{}, err
 	}
 	defer client.HTTP.CloseIdleConnections()
-	catalog, err := client.BrowserNetworkCatalog(ctx)
-	if err != nil {
-		return mcpBrowserRef{}, err
-	}
-
-	var renderer string
-	for _, entry := range catalog {
-		if entry.Target == target && entry.Enabled {
-			renderer = entry.BrowserRenderer
-			break
-		}
-	}
-	if renderer == "" {
-		return mcpBrowserRef{}, errors.New("browser renderer unavailable for the exact granted target")
-	}
 	id, err := infrastructure.NewWorkflowRunID()
 	if err != nil {
 		return mcpBrowserRef{}, err
@@ -98,6 +84,70 @@ func (service *mcpBrowserService) open(ctx context.Context, target contract.Feat
 	return mcpBrowserRef{ID: id}, nil
 }
 
+func (service *mcpBrowserService) catalog(ctx context.Context, _ mcpNoArguments) ([]contract.NetworkCatalog, error) {
+	catalogs := make([]contract.NetworkCatalog, 0)
+	if service.local != nil {
+		local, err := service.local.BrowserNetworkCatalog(ctx)
+		if err != nil {
+			return nil, err
+		}
+		catalogs = append(catalogs, local...)
+	}
+	if service.state != "" {
+		client, err := remotecmd.OpenScopedClient(service.state)
+		if err != nil {
+			return nil, err
+		}
+		defer client.HTTP.CloseIdleConnections()
+		paired, err := client.BrowserNetworkCatalog(ctx)
+		if err != nil {
+			return nil, err
+		}
+		catalogs = append(catalogs, paired...)
+	}
+	return catalogs, nil
+}
+
+func (service *mcpBrowserService) resolveTarget(ctx context.Context, target contract.FeatureTarget) (*remote.Client, string, error) {
+	if service.local != nil {
+		renderer, err := browserRendererForTarget(ctx, service.local, target)
+		if err != nil {
+			return nil, "", err
+		}
+		if renderer != "" {
+			return service.local, renderer, nil
+		}
+	}
+	if service.state != "" {
+		client, err := remotecmd.OpenScopedClient(service.state)
+		if err != nil {
+			return nil, "", err
+		}
+		renderer, err := browserRendererForTarget(ctx, client, target)
+		if err == nil && renderer != "" {
+			return client, renderer, nil
+		}
+		client.HTTP.CloseIdleConnections()
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	return nil, "", errors.New("browser renderer unavailable for the exact granted target")
+}
+
+func browserRendererForTarget(ctx context.Context, client *remote.Client, target contract.FeatureTarget) (string, error) {
+	catalog, err := client.BrowserNetworkCatalog(ctx)
+	if err != nil {
+		return "", err
+	}
+	for _, entry := range catalog {
+		if entry.Target == target && entry.Enabled {
+			return entry.BrowserRenderer, nil
+		}
+	}
+	return "", nil
+}
+
 type mcpBrowserAction = api.BrowserRequest
 
 func (service *mcpBrowserService) action(ctx context.Context, input mcpBrowserAction) (browserrender.View, error) {
@@ -108,9 +158,11 @@ func (service *mcpBrowserService) action(ctx context.Context, input mcpBrowserAc
 	}
 	session, check := service.active, service.checkScope
 	service.mu.Unlock()
-	if err := check(); err != nil {
-		_ = service.closeSession(input.ID)
-		return browserrender.View{}, err
+	if check != nil {
+		if err := check(); err != nil {
+			_ = service.closeSession(input.ID)
+			return browserrender.View{}, err
+		}
 	}
 
 	view, err := session.Run(ctx, input.Command)

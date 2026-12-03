@@ -31,6 +31,10 @@ func RunNetworkWorker(parent context.Context, root string, config contract.Worke
 }
 
 func runNetworkWorkerWithPlatform(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, platform DesktopSessionSnapshot) error {
+	return runNetworkWorkerWithFence(parent, root, config, client, ready, NewDesktopSessionFence(platform).Check, platform)
+}
+
+func runNetworkWorkerWithFence(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, checkSession func(context.Context) error, platform DesktopSessionSnapshot) error {
 	if client == nil || client.Identity == nil {
 		return errors.New("network worker requires paired machine identity")
 	}
@@ -43,15 +47,14 @@ func runNetworkWorkerWithPlatform(parent context.Context, root string, config co
 	if err != nil {
 		return fmt.Errorf("%w: %w", errNetworkGrantUnavailable, err)
 	}
-	if frozen.Validate() != nil || !frozen.Enabled {
+	if frozen.Validate() != nil || !frozen.Enabled || (frozen.ShareTLSTrust && platform == nil) {
 		return errNetworkGrantUnavailable
 	}
 	instance, err := Secret()
 	if err != nil {
 		return err
 	}
-	fence := NewDesktopSessionFence(platform)
-	if err = fence.Check(parent); err != nil {
+	if err = checkSession(parent); err != nil {
 		return fmt.Errorf("%w: %w", errNetworkSessionUnavailable, err)
 	}
 	target := contract.FeatureTarget{Node: config.Node, Fingerprint: remoteidentity.Fingerprint(config.MachineKey), Generation: Hash(instance)}
@@ -125,7 +128,7 @@ func runNetworkWorkerWithPlatform(parent context.Context, root string, config co
 					cancel(errNetworkGrantUnavailable)
 					return
 				}
-				if fence.Check(ctx) != nil {
+				if checkSession(ctx) != nil {
 					cancel(errNetworkSessionUnavailable)
 					return
 				}

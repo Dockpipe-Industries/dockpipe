@@ -545,6 +545,16 @@ configuration defines the authority delegated to the caller credential:
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 | `mcp.admin.read` | Read official registry metadata, validate the workspace MCP config, and inspect a local MCPB archive. |
 
+For same-host browsing on supported Linux hosts, enable `browser` and set
+`local_browser` to an object with `chromium` (the absolute path to the
+installed renderer) and `destination` (one approved host and port, such
+as `127.0.0.1:8080`). DockPipe checks Chromium isolation at startup and
+provisions the renderer and signed network relay in the existing service
+process. Local browser sessions use the same catalog, exact target identity,
+and scoped broker connection as paired sessions. For paired targets provide
+`scoped_remote_state`. The embedded renderer and its scoped relay close
+with the MCP service.
+
 For installed packages, use `dockpipe.package.list` or the SDK's
 `ListInstalledPackages`. The result includes package paths, origin stores,
 whether the native package command can remove an archive, and inventory

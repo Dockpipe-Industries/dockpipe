@@ -4,6 +4,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -25,6 +26,15 @@ import (
 )
 
 func TestMCPPairedBrowserLifecycle(t *testing.T) {
+	testMCPBrowserLifecycle(t, true)
+}
+
+func TestMCPEmbeddedBrowserLifecycle(t *testing.T) {
+	testMCPBrowserLifecycle(t, false)
+}
+
+func testMCPBrowserLifecycle(t *testing.T, paired bool) {
+	t.Helper()
 	chromium := os.Getenv("DOCKPIPE_TEST_CHROMIUM")
 	if chromium == "" {
 		t.Skip("set DOCKPIPE_TEST_CHROMIUM to an installed Chromium executable")
@@ -52,6 +62,103 @@ func TestMCPPairedBrowserLifecycle(t *testing.T) {
 	}))
 	t.Cleanup(origin.Close)
 
+	originAddress := strings.TrimPrefix(origin.URL, "http://")
+	config := mcpCapabilityConfig{Enable: []string{"browser"}}
+	var renderer string
+	if paired {
+		config.ScopedState, renderer = startMCPPairedBrowserFixture(t, ctx, chromium, originAddress)
+	} else {
+		config.LocalBrowser = &mcpLocalBrowserConfig{Chromium: chromium, Destination: originAddress}
+	}
+	workspace := t.TempDir()
+	capabilities := filepath.Join(workspace, "capabilities.json")
+	encoded, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(capabilities, encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	endpoint, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", capabilities)
+	sdk := api.NewClient(endpoint, callerToken, nil)
+	mcp := connectWorkflowMCP(t, ctx, endpoint, callerToken)
+	defer mcp.Close()
+
+	var catalogs []contract.NetworkCatalog
+	for len(catalogs) == 0 {
+		catalogs, err = sdk.BrowserCatalog(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(catalogs) == 0 {
+			select {
+			case <-ctx.Done():
+				t.Fatal("the renderer did not publish its catalog")
+			case <-time.After(40 * time.Millisecond):
+			}
+		}
+	}
+	if len(catalogs) != 1 || !contract.ValidBrowserRenderer(catalogs[0].BrowserRenderer) ||
+		(renderer != "" && catalogs[0].BrowserRenderer != renderer) {
+		t.Fatalf("unexpected renderer catalog: %+v", catalogs)
+	}
+
+	target := catalogs[0].Target
+	stale := target
+	stale.Generation = remote.Hash("stale browser generation")
+	_, err = sdk.OpenBrowser(ctx, stale)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	session, err := sdk.OpenBrowser(ctx, target)
+	if err != nil || session.ID == "" {
+		t.Fatalf("open browser: %+v, %v", session, err)
+	}
+
+	view := callMCPBrowserAction(t, ctx, mcp, session.ID, browser.Command{Kind: "navigate", Address: origin.URL})
+	if !view.Ready {
+		t.Fatalf("navigate to worker fixture: %s", view.Message)
+	}
+	if err := mcp.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second := connectWorkflowMCP(t, ctx, endpoint, callerToken)
+	defer second.Close()
+
+	capture, err := sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
+	if err != nil || !capture.Ready || len(capture.Image) == 0 {
+		t.Fatalf("capture through the REST SDK: ready=%t, bytes=%d, error=%v", capture.Ready, len(capture.Image), err)
+	}
+	snapshotID, note := waitMCPBrowserElement(t, ctx, second, session.ID, "textbox", "Note")
+	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
+		Kind: "element-type", SnapshotID: snapshotID, ElementRef: note, Text: "DockPipe MCP fixture",
+	})
+	if !view.Ready {
+		t.Fatalf("type through MCP: %s", view.Message)
+	}
+	snapshotID, save := waitMCPBrowserElement(t, ctx, second, session.ID, "button", "Save note")
+	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
+		Kind: "element-click", SnapshotID: snapshotID, ElementRef: save,
+	})
+	if !view.Ready {
+		t.Fatalf("click through MCP: %s", view.Message)
+	}
+	select {
+	case note := <-submitted:
+		if note != "DockPipe MCP fixture" {
+			t.Fatalf("unexpected submitted note: %q", note)
+		}
+	case <-ctx.Done():
+		t.Fatal("the fixture did not receive the form submission")
+	}
+	closed, err := sdk.CloseBrowser(ctx, session)
+	if err != nil || closed != session {
+		t.Fatalf("close browser: %+v, %v", closed, err)
+	}
+	_, err = sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+}
+
+func startMCPPairedBrowserFixture(t *testing.T, ctx context.Context, chromium, originAddress string) (string, string) {
+	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +181,6 @@ func TestMCPPairedBrowserLifecycle(t *testing.T) {
 		}
 	})
 
-	originAddress := strings.TrimPrefix(origin.URL, "http://")
 	permission := contract.NetworkPermissions{
 		Schema: contract.NetworkVersion, Enabled: true,
 		BrowserRenderer: renderer, LoopbackDestination: originAddress,
@@ -84,81 +190,7 @@ func TestMCPPairedBrowserLifecycle(t *testing.T) {
 		return runMCPBrowserRelayFixture(ctx, worker, permission)
 	})
 
-	workspace := t.TempDir()
-	capabilities := filepath.Join(workspace, "capabilities.json")
-	config := `{"enable":["browser"],"scoped_remote_state":"` + scoped + `"}`
-	if err := os.WriteFile(capabilities, []byte(config), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	endpoint, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", capabilities)
-	sdk := api.NewClient(endpoint, callerToken, nil)
-	mcp := connectWorkflowMCP(t, ctx, endpoint, callerToken)
-	defer mcp.Close()
-
-	var catalogs []contract.NetworkCatalog
-	for len(catalogs) == 0 {
-		catalogs, err = sdk.BrowserCatalog(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(catalogs) == 0 {
-			select {
-			case <-ctx.Done():
-				t.Fatal("the paired renderer did not publish its catalog")
-			case <-time.After(40 * time.Millisecond):
-			}
-		}
-	}
-	if len(catalogs) != 1 || catalogs[0].BrowserRenderer != renderer {
-		t.Fatalf("unexpected renderer catalog: %+v", catalogs)
-	}
-
-	target := catalogs[0].Target
-	stale := target
-	stale.Generation = remote.Hash("stale browser generation")
-	_, err = sdk.OpenBrowser(ctx, stale)
-	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
-	session, err := sdk.OpenBrowser(ctx, target)
-	if err != nil || session.ID == "" {
-		t.Fatalf("open paired browser: %+v, %v", session, err)
-	}
-
-	view := callMCPBrowserAction(t, ctx, mcp, session.ID, browser.Command{Kind: "navigate", Address: origin.URL})
-	if !view.Ready {
-		t.Fatalf("navigate to worker fixture: %s", view.Message)
-	}
-	capture, err := sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
-	if err != nil || !capture.Ready || len(capture.Image) == 0 {
-		t.Fatalf("capture through the REST SDK: ready=%t, bytes=%d, error=%v", capture.Ready, len(capture.Image), err)
-	}
-	snapshotID, note := waitMCPBrowserElement(t, ctx, mcp, session.ID, "textbox", "Note")
-	view = callMCPBrowserAction(t, ctx, mcp, session.ID, browser.Command{
-		Kind: "element-type", SnapshotID: snapshotID, ElementRef: note, Text: "paired MCP fixture",
-	})
-	if !view.Ready {
-		t.Fatalf("type through MCP: %s", view.Message)
-	}
-	snapshotID, save := waitMCPBrowserElement(t, ctx, mcp, session.ID, "button", "Save note")
-	view = callMCPBrowserAction(t, ctx, mcp, session.ID, browser.Command{
-		Kind: "element-click", SnapshotID: snapshotID, ElementRef: save,
-	})
-	if !view.Ready {
-		t.Fatalf("click through MCP: %s", view.Message)
-	}
-	select {
-	case note := <-submitted:
-		if note != "paired MCP fixture" {
-			t.Fatalf("unexpected submitted note: %q", note)
-		}
-	case <-ctx.Done():
-		t.Fatal("the fixture did not receive the form submission")
-	}
-	closed, err := sdk.CloseBrowser(ctx, session)
-	if err != nil || closed != session {
-		t.Fatalf("close paired browser: %+v, %v", closed, err)
-	}
-	_, err = sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
-	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	return scoped, renderer
 }
 
 func runMCPBrowserRelayFixture(ctx context.Context, worker contract.WorkerConfig, permission contract.NetworkPermissions) error {
