@@ -112,23 +112,33 @@ func uninstallUserPackage(filename, expectedDigest string, reviewed bool) error 
 	})
 }
 
+const maxReviewedPackageArchiveBytes = 2 << 30
+
 func packageRemovalDigest(file *os.File) (string, error) {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return "", err
 	}
 	hash := sha256.New()
-	const maxArchiveBytes = 2 << 30
-	size, err := io.Copy(hash, io.LimitReader(file, maxArchiveBytes+1))
+	size, err := io.Copy(hash, io.LimitReader(file, maxReviewedPackageArchiveBytes+1))
 	if err != nil {
 		return "", err
 	}
-	if size > maxArchiveBytes {
+	if size > maxReviewedPackageArchiveBytes {
 		return "", fmt.Errorf("package archive exceeds the review size limit")
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 func withUserPackageArchive(filename string, use func(*os.Root, string, *os.File) error) error {
+	return withUserPackageArchiveFile(filename, func(root *os.Root, relative string, file *os.File) error {
+		if _, err := validateUserPackageArchiveIdentity(file, filename); err != nil {
+			return err
+		}
+		return use(root, relative, file)
+	})
+}
+
+func withUserPackageArchiveFile(filename string, use func(*os.Root, string, *os.File) error) error {
 	store, err := GlobalPackagesRoot()
 	if err != nil {
 		return err
@@ -161,17 +171,25 @@ func withUserPackageArchive(filename string, use func(*os.Root, string, *os.File
 		return err
 	}
 	defer file.Close()
-	manifest, err := inventoryArchiveManifestReader(file, filename)
+	return use(root, relative, file)
+}
+
+func validateUserPackageArchiveIdentity(reader io.Reader, filename string) (string, error) {
+	return validateUserPackageArchiveIdentityBounded(reader, filename, maxReviewedPackageArchiveBytes)
+}
+
+func validateUserPackageArchiveIdentityBounded(reader io.Reader, filename string, limit int64) (string, error) {
+	manifest, err := inventoryArchiveManifestReaderBounded(reader, filename, limit)
 	if err != nil {
-		return err
+		return "", err
 	}
 	if manifest.Kind != "workflow" && manifest.Kind != "resolver" {
-		return fmt.Errorf("core packages cannot be uninstalled")
+		return "", fmt.Errorf("core packages cannot be uninstalled")
 	}
-	stem, ok := archivecodec.StripExtension(filepath.Base(relative))
+	stem, ok := archivecodec.StripExtension(filepath.Base(filename))
 	expectedStem := "dockpipe-" + manifest.Kind + "-" + packagebuild.SafeTarballToken(manifest.Name) + "-" + manifest.Version
 	if !ok || stem != expectedStem {
-		return fmt.Errorf("package identity does not match its archive path")
+		return "", fmt.Errorf("package identity does not match its archive path")
 	}
-	return use(root, relative, file)
+	return manifest.Kind, nil
 }

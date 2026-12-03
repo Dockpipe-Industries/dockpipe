@@ -27,7 +27,10 @@ type mcpDesktopViewers struct {
 
 type mcpDesktopViewerSession struct {
 	*desktopviewer.Viewer
-	export mcpDesktopFrameExport
+	provider   contract.DesktopProvider
+	mode       string
+	checkScope func() error
+	export     mcpDesktopFrameExport
 }
 
 func registerMCPDesktopViewer(ctx context.Context, registry workflowapi.Capabilities, state string) error {
@@ -36,6 +39,10 @@ func registerMCPDesktopViewer(ctx context.Context, registry workflowapi.Capabili
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.status", "Read the state of the exact native desktop viewer.", service.status); err != nil {
+		return err
+	}
+	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.list",
+		"List active native desktop viewers for reconnect under the current desktop grants.", service.list); err != nil {
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.snapshot", "Read a new PNG frame from the verified native desktop stream. Use after and optional wait_ms to wait for the next frame.", service.snapshot, "png"); err != nil {
@@ -105,7 +112,7 @@ func (service *mcpDesktopViewers) open(ctx context.Context, input api.DesktopVie
 	if err != nil {
 		return api.DesktopViewerStatus{}, err
 	}
-	viewer := &mcpDesktopViewerSession{Viewer: native}
+	viewer := &mcpDesktopViewerSession{Viewer: native, provider: targets[selected].Provider, mode: mode, checkScope: client.CheckScopedSession}
 	service.viewers[viewer.Reference().ID] = viewer
 	owned = true
 	go func() {

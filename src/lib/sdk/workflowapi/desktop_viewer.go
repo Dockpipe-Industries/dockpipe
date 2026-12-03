@@ -21,6 +21,22 @@ type DesktopViewerStatus struct {
 	Control   bool                      `json:"control"`
 }
 
+type DesktopViewerListRequest struct {
+	After string `json:"after,omitempty" jsonschema:"Resume after next_after from the previous page"`
+	Limit int    `json:"limit,omitempty" jsonschema:"Maximum viewers up to 16; defaults to 16"`
+}
+
+type DesktopViewerSession struct {
+	DesktopViewerStatus
+	Provider contract.DesktopProvider `json:"provider"`
+	Mode     string                   `json:"mode"`
+}
+
+type DesktopViewerPage struct {
+	Viewers   []DesktopViewerSession `json:"viewers"`
+	NextAfter string                 `json:"next_after,omitempty"`
+}
+
 type DesktopViewerRead struct {
 	Reference contract.DesktopReference `json:"reference"`
 	After     uint64                    `json:"after,omitempty"`
@@ -42,6 +58,12 @@ type DesktopViewerInput struct {
 
 func (client *Client) OpenDesktopViewer(ctx context.Context, input DesktopViewerOpen) (DesktopViewerStatus, error) {
 	return client.desktopViewerCapability(ctx, "open", input)
+}
+
+func (client *Client) ListDesktopViewers(ctx context.Context, input DesktopViewerListRequest) (DesktopViewerPage, error) {
+	var page DesktopViewerPage
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.desktop.viewer.list", input, &page)
+	return page, err
 }
 
 func (client *Client) DesktopViewerStatus(ctx context.Context, input contract.DesktopReference) (DesktopViewerStatus, error) {

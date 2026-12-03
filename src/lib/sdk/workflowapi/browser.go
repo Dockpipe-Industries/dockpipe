@@ -3,6 +3,7 @@ package workflowapi
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"dockpipe/src/lib/domain/browser"
 	contract "dockpipe/src/lib/domain/remote"
@@ -10,6 +11,12 @@ import (
 
 type BrowserReference struct {
 	ID string `json:"id"`
+}
+
+type BrowserSession struct {
+	BrowserReference
+	Target    contract.FeatureTarget `json:"target"`
+	ExpiresAt time.Time              `json:"expires_at"`
 }
 
 type BrowserRequest struct {
@@ -27,6 +34,12 @@ func (client *Client) OpenBrowser(ctx context.Context, target contract.FeatureTa
 	var reference BrowserReference
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.browser.open", target, &reference)
 	return reference, err
+}
+
+func (client *Client) ListBrowserSessions(ctx context.Context) ([]BrowserSession, error) {
+	var sessions []BrowserSession
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.browser.sessions", struct{}{}, &sessions)
+	return sessions, err
 }
 
 func (client *Client) BrowserAction(ctx context.Context, request BrowserRequest) (browser.View, error) {
@@ -100,6 +113,22 @@ func (client *Client) ReloadBrowser(ctx context.Context, session BrowserReferenc
 	return client.browserNavigation(ctx, session, "navigation-reload")
 }
 
+func (client *Client) StopBrowserLoading(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation-stop")
+}
+
+func (client *Client) NavigateBrowser(ctx context.Context, session BrowserReference, address string) (browser.NavigationStart, error) {
+	command := browser.Command{Kind: "navigation-go", Address: address}
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: command})
+	if err != nil {
+		return browser.NavigationStart{}, err
+	}
+	if !view.Ready || view.NavigationStart == nil {
+		return browser.NavigationStart{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.NavigationStart, nil
+}
+
 func (client *Client) browserNavigation(ctx context.Context, session BrowserReference, kind string) (browser.NavigationState, error) {
 	request := BrowserRequest{ID: session.ID, Command: browser.Command{Kind: kind}}
 	view, err := client.BrowserAction(ctx, request)
@@ -129,6 +158,18 @@ func (client *Client) browserViewport(ctx context.Context, session BrowserRefere
 		return browser.Viewport{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
 	}
 	return *view.Viewport, nil
+}
+
+func (client *Client) BrowserSnapshot(ctx context.Context, session BrowserReference, filter *browser.SnapshotFilter) (browser.SemanticSnapshot, error) {
+	command := browser.Command{Kind: "snapshot-controls", SnapshotFilter: filter}
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: command})
+	if err != nil {
+		return browser.SemanticSnapshot{}, err
+	}
+	if !view.Ready || view.Snapshot == nil {
+		return browser.SemanticSnapshot{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.Snapshot, nil
 }
 
 func (client *Client) FindBrowserText(ctx context.Context, session BrowserReference, options browser.FindOptions) (browser.FindResult, error) {

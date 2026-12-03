@@ -169,13 +169,16 @@ certificate and bearer identities, and runs the small and preview-bounded
 wire fixtures against the public HTTPS address. It also exercises a
 reviewed `--version` invocation through CLI preparation and approval,
 then checks its signed monitor result from a new client. It also compares
-a scoped workspace file read over MCP and REST and checks the advertised
-browser image field. With `--chromium /absolute/installed/chromium`, the
+a staged package revision prepared through MCP and REST, replaces an installed
+resolver, and retrieves the reviewed resolver script's output through a second
+client. The fixture verifies parity for a scoped file read and checks the
+advertised browser image field. With `--chromium /absolute/installed/chromium`, the
 runner starts a disposable local page and uses the embedded browser grant to
 compare viewport resize and read over MCP and REST. It verifies that a real
 capture arrives as MCP PNG content without duplicating the image in structured
-metadata. A second MCP client uses a semantic snapshot to activate a control
-in the same browser session, and the first client observes the changed page.
+metadata. A second client discovers the authorized browser through the MCP
+and REST session lists, then uses a semantic snapshot to activate a control.
+The first client observes the changed page.
 The fixture also reconstructs the large capture byte-for-byte through
 `capture-export` and bounded `capture-read` calls over mTLS. It starts
 readback through MCP and continues across REST using the same digest.

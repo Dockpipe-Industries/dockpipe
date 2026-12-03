@@ -46,7 +46,7 @@ type LocalWorkerFeatures struct {
 	Terminal *LocalTerminal
 }
 
-func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
+func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures, executable string, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
 	root, err := os.MkdirTemp("", "dockpipe-workflow-monitor-")
 	if err != nil {
 		return nil, err
@@ -118,7 +118,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	caller.Endpoint = worker.Endpoint
 	go func() {
 		defer close(workerDone)
-		_ = runWorker(workerContext, workerRoot, "", worker, terminal != nil, nil,
+		_ = runWorker(workerContext, workerRoot, executable, worker, terminal != nil, nil,
 			localWorkerOptions{execute: execute, terminalEnvironment: terminalEnvironment, containerEnvironment: containerEnvironment})
 	}()
 

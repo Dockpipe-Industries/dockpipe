@@ -45,6 +45,13 @@ candidate before changing the default. Cover operator approval for the exact
 workflow and target, reconnect by stable run ID, cancellation after live
 worker output, and equivalent monitoring with the embedded and configured brokers. Include
 scoped paired operations and their denial paths as each service ports.
+Verify that completed embedded monitor summaries survive a listener restart
+with the original worker and bundle identity.
+Preserve the signed delivery digest for ordinary bundles. For compiled package
+deliveries, verify that the reviewed digest includes the generated runtime
+metadata and that the paired worker loads that policy before executing.
+Verify that selecting declared package dependencies binds their archive
+digests and that embedded and paired workers stage the same reviewed closure.
 DockPipe owns authorization, execution and state in both hosts.
 See the [wire fixture and measured PipeServe limits](../../../runtime/mcp-pipeserve-contract.md)
 for the shared acceptance command and current transport gaps.

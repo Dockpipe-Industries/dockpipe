@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -105,6 +106,14 @@ func (service *Service) Run(ctx context.Context, request Request) (Result, error
 		}
 		owned := input
 		owned.Content = append([]byte(nil), input.Content...)
+		owned.Patches = slices.Clone(input.Patches)
+		for index := range owned.Patches {
+			owned.Patches[index].Content = slices.Clone(owned.Patches[index].Content)
+		}
+		if input.Search != nil {
+			search := *input.Search
+			owned.Search = &search
+		}
 		digest := ""
 		if service.authorize != nil || service.target.Kind == invocation.Remote {
 			canonical, err := json.Marshal(struct {
@@ -139,12 +148,41 @@ func (service *Service) execute(ctx context.Context, request Request) (Result, e
 	switch request.Action {
 	case "list":
 		return list(ctx, root, request)
-	case "read":
+	case "read", "stat", "read-chunk", "find":
 		content, _, err := read(ctx, root, request.Path)
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{Schema: Schema, Path: request.Path, Content: content, Revision: revision(content)}, nil
+		result := Result{Schema: Schema, Path: request.Path, Revision: revision(content)}
+		switch request.Action {
+		case "stat":
+			result.Metadata = &FileMetadata{Size: len(content)}
+		case "find":
+			if request.Revision != result.Revision {
+				return Result{}, ErrChanged
+			}
+			return findText(ctx, content, *request.Search, result)
+		case "read-chunk":
+			if request.Revision != result.Revision {
+				return Result{}, ErrChanged
+			}
+			if request.Offset > len(content) {
+				return Result{}, ErrInvalidRequest
+			}
+
+			limit := request.Limit
+			if limit == 0 {
+				limit = ReadChunkBytes
+			}
+			end := min(len(content), request.Offset+limit)
+			result.Metadata = &FileMetadata{Size: len(content)}
+			result.Range = &ReadRange{Offset: request.Offset, NextOffset: end, Done: end == len(content)}
+			result.Content = content[request.Offset:end]
+		default:
+			result.Content = content
+		}
+
+		return result, nil
 	default:
 		unlock := lockWorkspaceMutation(service.rootPath)
 		defer unlock()

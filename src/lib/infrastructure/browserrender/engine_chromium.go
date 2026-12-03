@@ -255,6 +255,8 @@ func (engine *chromiumEngine) Input(ctx context.Context, action Action) error {
 			return engine.request(ctx, "Input.insertText", map[string]string{"text": action.Text}, nil)
 		case "reload":
 			return engine.request(ctx, "Page.reload", nil, nil)
+		case "stop":
+			return engine.request(ctx, "Page.stopLoading", nil, nil)
 		case "back":
 			return engine.moveHistory(ctx, -1)
 		case "forward":
@@ -389,7 +391,7 @@ func (engine *chromiumEngine) validateAction(action Action) error {
 		if action.Text == "" || len(action.Text) > 4096 || !utf8.ValidString(action.Text) {
 			return errors.New("browser text input must be valid UTF-8 with 1 to 4096 bytes")
 		}
-	case "back", "forward", "reload":
+	case "back", "forward", "reload", "stop":
 	default:
 		return errors.New("browser input action is unsupported")
 	}

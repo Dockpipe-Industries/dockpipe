@@ -141,7 +141,10 @@ func StageBundle(ctx context.Context, root string, submission contract.Submissio
 			CLIArguments: []string{"workflow", "test-delivered", "--workdir", directory, "--path", bundle.WorkflowFile, "--script", bundle.TestScript},
 		}, nil
 	}
-	return contract.Profile{Workdir: directory, WorkflowFile: filepath.Join(directory, bundle.WorkflowFile), TimeoutSeconds: timeout, Artifacts: bundle.Artifacts}, nil
+	return contract.Profile{
+		Workdir: directory, WorkflowFile: filepath.Join(directory, bundle.WorkflowFile),
+		TimeoutSeconds: timeout, Artifacts: bundle.Artifacts, StagedPackage: bundle.HasPackageWorkflowManifest(),
+	}, nil
 }
 
 func createDeliveryDirectory(parent, jobID, operatingSystem string) (string, error) {

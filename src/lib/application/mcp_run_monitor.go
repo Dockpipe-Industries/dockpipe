@@ -30,16 +30,17 @@ func registerMCPRunMonitor(registry workflowapi.Capabilities, service *workflowa
 }
 
 func (monitor mcpRunMonitor) status(ctx context.Context, input api.MonitorRunRequest) (contract.Job, error) {
+	if input.Summary {
+		if retained, found := monitor.service.RetainedMonitorSummary(input.RunID); found {
+			return retained, nil
+		}
+	}
 	job, err := callMCPRunMonitor[contract.Job](ctx, monitor, "/v1/job", api.RunRequest{RunID: input.RunID})
 	if err != nil || !input.Summary || job.Result == nil {
 		return job, err
 	}
 
-	result := *job.Result
-	result.Log = ""
-	result.Artifacts = nil
-	job.Result = &result
-	return job, nil
+	return workflowapi.MonitorSummary(job), nil
 }
 
 func (monitor mcpRunMonitor) cancel(ctx context.Context, input api.RunRequest) (contract.Job, error) {

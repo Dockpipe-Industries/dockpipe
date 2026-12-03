@@ -137,13 +137,24 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		session.Close()
 		return View{}, errors.New("browser renderer returned an oversized or invalid view")
 	}
-	if view.Snapshot != nil && (command.Kind != "snapshot" && command.Kind != "snapshot-controls" || !view.Ready || !view.Snapshot.Valid()) {
+	if view.Snapshot != nil && (command.Kind != "snapshot" && command.Kind != "snapshot-controls" || !view.Ready || !validSemanticSnapshot(command, *view.Snapshot)) {
 		session.Close()
 		return View{}, errors.New("browser renderer returned an invalid semantic snapshot")
 	}
 	if (command.Kind == "snapshot" || command.Kind == "snapshot-controls") && view.Ready && view.Snapshot == nil {
 		session.Close()
 		return View{}, errors.New("browser renderer omitted its semantic snapshot")
+	}
+	startRequested := command.Kind == "navigation-go"
+	if view.NavigationStart != nil {
+		if !startRequested || !view.Ready || view.NavigationStart.RequestedAddress != command.Address ||
+			!validAddress(view.NavigationStart.RequestedAddress) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned an invalid navigation start")
+		}
+	} else if startRequested && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its navigation start")
 	}
 	_, navigation := navigationAction(command.Kind)
 	if view.Navigation != nil {
@@ -203,6 +214,25 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		return View{}, ctx.Err()
 	}
 	return view, nil
+}
+
+func validSemanticSnapshot(command Command, snapshot SemanticSnapshot) bool {
+	if !snapshot.Valid() {
+		return false
+	}
+	filter := command.SnapshotFilter
+	if filter == nil {
+		return true
+	}
+	if !filter.Valid() || len(snapshot.Elements) > filter.ResultLimit() {
+		return false
+	}
+	for _, element := range snapshot.Elements {
+		if !filter.Matches(element) {
+			return false
+		}
+	}
+	return true
 }
 
 func (session *Session) OnClose(close func()) {

@@ -8,6 +8,8 @@ import (
 	"math"
 	"strings"
 	"unicode/utf8"
+
+	"dockpipe/src/lib/domain/browser"
 )
 
 type chromiumSemanticState struct {
@@ -75,7 +77,7 @@ func (engine *chromiumEngine) document(ctx context.Context) (chromiumDocument, e
 	return document, nil
 }
 
-func (engine *chromiumEngine) Snapshot(ctx context.Context) (SemanticSnapshot, error) {
+func (engine *chromiumEngine) Snapshot(ctx context.Context, filter *browser.SnapshotFilter) (SemanticSnapshot, error) {
 	var snapshot SemanticSnapshot
 	err := engine.operate(ctx, func(ctx context.Context) error {
 		engine.semantic.elements = nil
@@ -98,21 +100,27 @@ func (engine *chromiumEngine) Snapshot(ctx context.Context) (SemanticSnapshot, e
 		engine.semantic.id++
 		snapshot = SemanticSnapshot{ID: engine.semantic.id, Elements: make([]SemanticElement, 0)}
 		references := make(map[int]chromiumAXNode)
+		limit := maxSemanticNodes
+		if filter != nil {
+			limit = filter.ResultLimit()
+		}
 		for _, node := range tree.Nodes {
 			role, _ := node.Role.Value.(string)
 			if node.Ignored || role == "" || node.Frame != "" && node.Frame != document.Frame ||
 				node.property("hidden") == true {
 				continue
 			}
-			if len(snapshot.Elements) == maxSemanticNodes {
-				snapshot.Truncated = true
-				break
-			}
-
 			name, _ := node.Name.Value.(string)
 			element := SemanticElement{
 				Role: semanticLabel(role, maxSemanticRole), Name: semanticLabel(name, maxSemanticName),
 				Editable: node.editable(), Disabled: node.disabled(), Checked: node.checked(), Selected: node.property("selected") == true,
+			}
+			if filter != nil && !filter.Matches(element) {
+				continue
+			}
+			if len(snapshot.Elements) == limit {
+				snapshot.Truncated = true
+				break
 			}
 			focusable := node.property("focusable") == true
 			if node.BackendID > 0 && !element.Disabled && (focusable || element.Editable) {
@@ -262,6 +270,21 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 		return err
 	}
 
+	var layout struct {
+		VisualViewport *struct {
+			PageX float64 `json:"pageX"`
+			PageY float64 `json:"pageY"`
+			Scale float64 `json:"scale"`
+		} `json:"cssVisualViewport"`
+	}
+	if err := engine.request(ctx, "Page.getLayoutMetrics", nil, &layout); err != nil {
+		return err
+	}
+	viewport := layout.VisualViewport
+	if viewport == nil || viewport.Scale <= 0 {
+		return errSemanticStale
+	}
+
 	for _, quad := range reply.Quads {
 		if len(quad) != 8 {
 			continue
@@ -274,8 +297,14 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 		var hit struct {
 			BackendID int `json:"backendNodeId"`
 		}
-		point := map[string]int{"x": int(x), "y": int(y)}
-		if err := engine.request(ctx, "DOM.getNodeForLocation", point, &hit); err != nil {
+		pointerX, pointerY := int(x), int(y)
+		// Chromium hit-tests document CSS coordinates, while its pointer
+		// events and content quads use the visible viewport.
+		documentPoint := map[string]int{
+			"x": int(math.Floor(viewport.PageX + float64(pointerX)/viewport.Scale)),
+			"y": int(math.Floor(viewport.PageY + float64(pointerY)/viewport.Scale)),
+		}
+		if err := engine.request(ctx, "DOM.getNodeForLocation", documentPoint, &hit); err != nil {
 			return err
 		}
 		within, err := engine.clickHitWithinNode(ctx, node.BackendID, hit.BackendID)
@@ -283,7 +312,7 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 			return err
 		}
 		if within {
-			params := map[string]any{"x": point["x"], "y": point["y"], "button": "left", "clickCount": 1}
+			params := map[string]any{"x": pointerX, "y": pointerY, "button": "left", "clickCount": 1}
 			return engine.pressAndRelease(ctx, "Input.dispatchMouseEvent", params, "mousePressed", "mouseReleased")
 		}
 	}

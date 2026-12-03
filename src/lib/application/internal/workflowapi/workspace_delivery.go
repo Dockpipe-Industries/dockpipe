@@ -12,10 +12,15 @@ import (
 const (
 	workspaceDeliveryRevisionKind     = "dockpipe-workspace-delivery"
 	embeddedWorkspaceTestRevisionKind = "dockpipe-embedded-workspace-test"
+	embeddedPackageRevisionKind       = "dockpipe-embedded-package"
 )
 
-func IsEmbeddedWorkspaceTest(revision api.Revision) bool {
-	return revision.Kind == embeddedWorkspaceTestRevisionKind && revision.WorkspaceDelivery != nil
+func IsEmbeddedDelivery(revision api.Revision) bool {
+	return revision.WorkspaceDelivery != nil && isEmbeddedDeliveryKind(revision.Kind)
+}
+
+func isEmbeddedDeliveryKind(kind string) bool {
+	return kind == embeddedWorkspaceTestRevisionKind || kind == embeddedPackageRevisionKind
 }
 
 func (service *Service) PrepareWorkspaceDelivery(delivery api.WorkspaceWorkflowDelivery) api.Validation {
@@ -24,6 +29,10 @@ func (service *Service) PrepareWorkspaceDelivery(delivery api.WorkspaceWorkflowD
 
 func (service *Service) PrepareEmbeddedWorkspaceTest(delivery api.WorkspaceWorkflowDelivery) api.Validation {
 	return service.prepareWorkspaceDelivery(delivery, service.commandWorker, embeddedWorkspaceTestRevisionKind)
+}
+
+func (service *Service) PrepareEmbeddedPackage(delivery api.WorkspaceWorkflowDelivery) api.Validation {
+	return service.prepareWorkspaceDelivery(delivery, service.commandWorker, embeddedPackageRevisionKind)
 }
 
 func (service *Service) prepareWorkspaceDelivery(delivery api.WorkspaceWorkflowDelivery, worker api.WorkflowWorker, kind string) api.Validation {
@@ -44,6 +53,10 @@ func validWorkspaceDeliveryRevision(revision api.Revision) bool {
 	case workspaceDeliveryRevisionKind:
 	case embeddedWorkspaceTestRevisionKind:
 		if delivery.Bundle.TestScript == "" {
+			return false
+		}
+	case embeddedPackageRevisionKind:
+		if delivery.Bundle.TestScript != "" || !delivery.Bundle.HasPackageWorkflowManifest() {
 			return false
 		}
 	default:

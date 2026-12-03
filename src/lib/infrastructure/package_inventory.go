@@ -129,11 +129,15 @@ func inventoryArchiveManifest(filename string) (*domain.PackageManifest, error) 
 }
 
 func inventoryArchiveManifestReader(reader io.Reader, filename string) (result *domain.PackageManifest, err error) {
+	return inventoryArchiveManifestReaderBounded(reader, filename, maxReviewedPackageArchiveBytes)
+}
+
+func inventoryArchiveManifestReaderBounded(reader io.Reader, filename string, limit int64) (result *domain.PackageManifest, err error) {
 	codec, err := archivecodec.CodecForPath(filename)
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := archivecodec.Open(context.Background(), reader, codec, 2<<30)
+	decoded, err := archivecodec.Open(context.Background(), reader, codec, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -151,7 +155,7 @@ func inventoryArchiveManifestReader(reader io.Reader, filename string) (result *
 		if !isManifest || header.Typeflag != tar.TypeReg {
 			continue
 		}
-		if header.Size > 8<<20 {
+		if header.Size > min(8<<20, limit) {
 			return nil, fmt.Errorf("package metadata exceeds size limit")
 		}
 		data, err := io.ReadAll(archive)

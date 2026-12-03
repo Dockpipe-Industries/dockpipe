@@ -32,6 +32,9 @@ func registerMCPGit(registry workflowapi.Capabilities, workspace, grant string) 
 			if errors.Is(err, workspacegit.ErrGrantedRepositoryRoot) {
 				return nil, &api.APIError{Status: http.StatusBadRequest, Message: "Git capability requires the configured workspace to be the repository root"}
 			}
+			if errors.Is(err, workspacegit.ErrSnapshotChanged) {
+				return nil, &api.APIError{Status: http.StatusUnprocessableEntity, Message: workspacegit.ErrSnapshotChanged.Error()}
+			}
 			return snapshot, err
 		})
 }

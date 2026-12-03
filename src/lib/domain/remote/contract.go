@@ -93,6 +93,9 @@ type Profile struct {
 	CLIArguments   []string         `json:"cli_arguments,omitempty"`
 	TimeoutSeconds int              `json:"timeout_seconds"`
 	Artifacts      []string         `json:"artifacts,omitempty"`
+
+	// Staging sets this for native package execution on embedded workers.
+	StagedPackage bool `json:"-"`
 }
 
 // InstalledCLIArgumentsDigest binds the order and byte representation of argv.

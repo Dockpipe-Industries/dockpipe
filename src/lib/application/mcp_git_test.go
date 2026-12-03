@@ -5,6 +5,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -15,6 +16,7 @@ import (
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
+	"dockpipe/src/lib/infrastructure/workspacegit"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -89,6 +91,10 @@ func TestMCPWorkspaceGitPermissions(t *testing.T) {
 	}).Result
 	_, err = caller.GitWrite(ctx, api.GitRequest{Action: "commit-index", Snapshot: read.Snapshot, Message: "Stale commit", Confirm: true})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	var stale *api.APIError
+	if !errors.As(err, &stale) || stale.Message != workspacegit.ErrSnapshotChanged.Error() {
+		t.Fatalf("stale Git review did not explain how to recover: %v", err)
+	}
 	_, err = caller.GitWrite(ctx, api.GitRequest{Action: "commit-index", Snapshot: staged.Snapshot, Message: "No confirmation"})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	committed, err := caller.GitWrite(ctx, api.GitRequest{Action: "commit-index", Snapshot: staged.Snapshot, Message: "Reviewed change", Confirm: true})

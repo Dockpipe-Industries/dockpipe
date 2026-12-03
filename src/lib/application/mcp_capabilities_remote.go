@@ -1,6 +1,7 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -49,6 +50,9 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 			return err
 		}
 		if err := registerMCPRemoteObservability(registry, state); err != nil {
+			return err
+		}
+		if err := registerMCPRemoteApps(registry, state); err != nil {
 			return err
 		}
 		return registerMCPRemoteWorkflows(registry, state)
@@ -102,8 +106,10 @@ func newMCPFeatureRequest(target contract.FeatureTarget, rootID, action string, 
 	if err != nil {
 		return contract.FeatureRequest{}, err
 	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(encoded, &fields); err != nil {
+	var fields map[string]any
+	decoder := json.NewDecoder(bytes.NewReader(encoded))
+	decoder.UseNumber()
+	if err := decoder.Decode(&fields); err != nil {
 		return contract.FeatureRequest{}, err
 	}
 	return remote.NewFeatureRequest(target, rootID, action, fields, time.Now().Add(time.Minute))

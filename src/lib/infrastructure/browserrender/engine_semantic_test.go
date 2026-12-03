@@ -30,9 +30,10 @@ func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
 		{method: "DOM.getContentQuads", result: map[string]any{"quads": [][]float64{{0, 0, 10, 0, 10, 8, 0, 8}}}},
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getPartialAXTree", result: map[string]any{"nodes": []chromiumAXNode{button}}},
-		{method: "DOM.getNodeForLocation", params: map[string]any{"x": float64(5), "y": float64(4)}, result: map[string]int{"backendNodeId": 17}},
-		{method: "Input.dispatchMouseEvent", params: map[string]any{"type": "mousePressed"}},
-		{method: "Input.dispatchMouseEvent", params: map[string]any{"type": "mouseReleased"}},
+		{method: "Page.getLayoutMetrics", result: semanticTestViewport(30, 900)},
+		{method: "DOM.getNodeForLocation", params: map[string]any{"x": float64(35), "y": float64(904)}, result: map[string]int{"backendNodeId": 17}},
+		{method: "Input.dispatchMouseEvent", params: map[string]any{"type": "mousePressed", "x": float64(5), "y": float64(4)}},
+		{method: "Input.dispatchMouseEvent", params: map[string]any{"type": "mouseReleased", "x": float64(5), "y": float64(4)}},
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getFullAXTree", result: map[string]any{"nodes": []chromiumAXNode{field}}},
 		{method: "Page.getFrameTree", result: document},
@@ -50,7 +51,7 @@ func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	snapshot, err := engine.Snapshot(ctx)
+	snapshot, err := engine.Snapshot(ctx, nil)
 	if err != nil || len(snapshot.Elements) != 2 ||
 		snapshot.Elements[0] != (SemanticElement{Ref: 1, Role: "button", Name: "Submit"}) ||
 		!snapshot.Elements[1].Editable {
@@ -65,7 +66,7 @@ func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
 		t.Fatalf("replayed click error = %v", err)
 	}
 
-	fresh, err := engine.Snapshot(ctx)
+	fresh, err := engine.Snapshot(ctx, nil)
 	if err != nil || fresh.ID == snapshot.ID {
 		t.Fatalf("expected a new snapshot: %+v, %v", fresh, err)
 	}
@@ -95,6 +96,7 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 		{method: "DOM.getContentQuads", result: map[string]any{"quads": [][]float64{{0, 0, 10, 0, 10, 8, 0, 8}}}},
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getPartialAXTree", result: tree},
+		{method: "Page.getLayoutMetrics", result: semanticTestViewport(0, 0)},
 		{method: "DOM.getNodeForLocation", result: map[string]int{"backendNodeId": 18}},
 		{method: "DOM.describeNode", result: map[string]any{"node": chromiumClickNode{BackendID: 17, Name: "BUTTON"}}},
 	})
@@ -102,7 +104,7 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 	defer cancel()
 
 	for _, scenario := range []string{"changed document", "occluded element"} {
-		snapshot, err := engine.Snapshot(ctx)
+		snapshot, err := engine.Snapshot(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -115,6 +117,12 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 	}
 	if err := <-wire; err != nil {
 		t.Fatal(err)
+	}
+}
+
+func semanticTestViewport(x, y int) map[string]any {
+	return map[string]any{
+		"cssVisualViewport": map[string]int{"pageX": x, "pageY": y, "scale": 1},
 	}
 }
 

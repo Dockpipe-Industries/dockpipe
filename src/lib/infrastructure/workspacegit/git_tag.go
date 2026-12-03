@@ -26,7 +26,7 @@ func publishWorkspaceGitTagWithCommand(ctx context.Context, current *WorkspaceGi
 		return nil, errors.New("tag publication requires explicit confirmation")
 	}
 	if request.Snapshot == "" || request.Snapshot != current.Snapshot {
-		return nil, errors.New("the project changed since review; refresh before continuing")
+		return nil, ErrSnapshotChanged
 	}
 	if len(current.Changes) != 0 || current.Operation != nil {
 		return nil, errors.New("tag publication requires a clean project with no active Git operation")

@@ -423,7 +423,7 @@ func mobileDesktopFixture(t *testing.T, ctx context.Context, allowControl bool) 
 	return desktopFixture(t, ctx, allowControl, "")
 }
 
-func desktopFixture(t *testing.T, ctx context.Context, allowControl bool, scopedState string) (*remote.Client, *remote.Client, contract.DesktopCatalog) {
+func desktopFixture(t *testing.T, ctx context.Context, allowControl bool, scopedState string, extraGrants ...contract.AccessGrant) (*remote.Client, *remote.Client, contract.DesktopCatalog) {
 	t.Helper()
 	brokerIdentity := testIdentity(t)
 	phoneIdentity := testIdentity(t)
@@ -435,6 +435,7 @@ func desktopFixture(t *testing.T, ctx context.Context, allowControl bool, scoped
 	workerMember := contract.ConnectionMember{Node: "worker", Fingerprint: fingerprint}
 	otherMember := contract.ConnectionMember{Node: "desktop-without-grant", Fingerprint: otherFingerprint}
 	grants := []contract.AccessGrant{{Feature: "desktop.view"}}
+	grants = append(grants, extraGrants...)
 	if allowControl {
 		grants = append(grants, contract.AccessGrant{Feature: "desktop.control"})
 	}

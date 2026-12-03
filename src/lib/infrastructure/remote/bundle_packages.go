@@ -12,7 +12,7 @@ import (
 // Validate the declared package closure again on the receiving side; protocol
 // clients need not have used BuildBundle. Package code stays opaque to core.
 func validateBundlePackages(bundle contract.Bundle) error {
-	manifests := map[string]domain.PackageManifest{}
+	manifests := map[string]*domain.PackageManifest{}
 	roots := map[string]bool{}
 	manifestRoots := map[string]bool{}
 	for _, file := range bundle.Files {
@@ -42,7 +42,7 @@ func validateBundlePackages(bundle contract.Bundle) error {
 		if _, exists := manifests[manifest.Name]; exists {
 			return fmt.Errorf("duplicate delivered package identity")
 		}
-		manifests[manifest.Name] = manifest
+		manifests[manifest.Name] = &manifest
 		manifestRoots[root] = true
 	}
 	for root := range roots {
@@ -58,7 +58,39 @@ func validateBundlePackages(bundle contract.Bundle) error {
 			}
 		}
 	}
+	if len(bundle.PackageDependencyDigests) != 0 {
+		return validateReviewedDependencyClosure(bundle, manifests)
+	}
 	return nil
+}
+
+func validateReviewedDependencyClosure(bundle contract.Bundle, manifests map[string]*domain.PackageManifest) error {
+	mainPath := bundle.PackageWorkflowManifestPath()
+	if mainPath == "" {
+		return fmt.Errorf("reviewed dependencies require a primary package workflow")
+	}
+	var main domain.PackageManifest
+	for _, file := range bundle.Files {
+		if file.Path == mainPath {
+			if err := yaml.Unmarshal(file.Data, &main); err != nil {
+				return err
+			}
+			break
+		}
+	}
+	if err := domain.ValidatePackageManifest(&main); err != nil || main.Kind != "workflow" {
+		return fmt.Errorf("invalid primary workflow package manifest")
+	}
+	if len(manifests) != len(bundle.PackageDependencyDigests) {
+		return fmt.Errorf("delivered dependency files and reviewed archive identities must match")
+	}
+
+	for name := range manifests {
+		if bundle.PackageDependencyDigests[name] == "" {
+			return fmt.Errorf("delivered dependency %q is missing its reviewed archive digest", name)
+		}
+	}
+	return contract.ValidatePackageDependencyClosure(&main, manifests)
 }
 
 func safePackageName(name string) bool {

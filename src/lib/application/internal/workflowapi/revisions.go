@@ -69,7 +69,7 @@ func workflowFingerprint(revision api.Revision) string {
 		identity := api.Revision{WorkspaceDelivery: &api.WorkspaceWorkflowDelivery{
 			SourceDigest: delivery.SourceDigest, BundleDigest: delivery.BundleDigest,
 		}, Worker: revision.Worker}
-		if IsEmbeddedWorkspaceTest(revision) {
+		if IsEmbeddedDelivery(revision) {
 			identity.Kind = revision.Kind
 		}
 		data, _ := json.Marshal(identity)

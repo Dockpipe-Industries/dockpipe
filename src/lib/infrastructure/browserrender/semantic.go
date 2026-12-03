@@ -45,7 +45,7 @@ func (action SemanticAction) valid() bool {
 // semanticEngine is optional so existing renderer providers retain their
 // viewport contract and report unsupported on semantic requests.
 type semanticEngine interface {
-	Snapshot(context.Context) (SemanticSnapshot, error)
+	Snapshot(context.Context, *browsercontract.SnapshotFilter) (SemanticSnapshot, error)
 	ApplySemanticAction(context.Context, SemanticAction) error
 }
 
@@ -57,7 +57,11 @@ func renderSemanticCommand(ctx context.Context, engine Engine, request Command) 
 		return View{Message: "This browser renderer does not support semantic actions."}
 	}
 	if request.Kind == "snapshot" || request.Kind == "snapshot-controls" {
-		snapshot, err := semantic.Snapshot(ctx)
+		filter := request.SnapshotFilter
+		if filter != nil && !filter.Valid() {
+			return View{Message: "Supply a role, a name substring, or a limit between 1 and 32."}
+		}
+		snapshot, err := semantic.Snapshot(ctx, filter)
 		if err != nil || !snapshot.Valid() {
 			return View{Message: "The browser could not capture a semantic snapshot."}
 		}

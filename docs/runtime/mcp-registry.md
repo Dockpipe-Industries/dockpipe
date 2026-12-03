@@ -408,8 +408,11 @@ cancellation. Each route uses the owning broker's scoped grant. Set
 to read job and result metadata with an empty log and no artifact bytes.
 Use the log and artifact routes when you need the payload.
 
-The optional `--run-store` retains REST run results across service restarts.
-Embedded broker job monitoring lasts for the service process lifetime.
+The optional `--run-store` retains run results and embedded terminal monitor
+summaries across service restarts. The summary retains the exact worker,
+submitter, bundle digest and terminal state recorded by the signed broker.
+Live broker logs are available during the embedded broker's lifetime. Read
+the retained run for its final output after restart.
 
 | Operation | REST route | Authority |
 | --- | --- | --- |
@@ -425,7 +428,7 @@ Embedded broker job monitoring lasts for the service process lifetime.
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
 | `dockpipe.run.events` | `GET /api/v1/runs/{id}/events?after={sequence}` | Caller |
 | `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
-| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the owning broker's scoped grant |
+| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` and optional `summary` | Caller and the owning broker's scoped grant, or caller with an embedded summary retained from that grant |
 | `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.artifacts.list` | `POST /api/v1/capabilities/dockpipe.run.artifacts.list` with run `id` | Caller and the broker's scoped grant |
@@ -572,7 +575,7 @@ configuration defines the authority delegated to the caller credential:
 | `packages.install` | Discover configured source names and prepare an operator-approved installation. |
 | `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
-| `workflows.run` | Prepare a saved workspace workflow for monitored local execution after operator approval. |
+| `workflows.run` | Prepare a saved workspace workflow or installed user package archive for monitored execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `scope.read` | Inspect the serving process workflow scope and resolve relative paths within a built-in, custom or named workflow artifact scope. Package scope preparation and resolver auth/config paths require the local CLI. |
 | `activity.read` | Read retained desktop execution activity and sanitized operation event summaries for the serving workspace. |
@@ -580,10 +583,11 @@ configuration defines the authority delegated to the caller credential:
 | `workspaces.read` | Read the canonical serving workspace root through `dockpipe.workspace.current`. When `scoped_remote_state` is configured, `dockpipe.workspace.paired` lists granted roots by exact worker identity. Local discovery works with the embedded broker and when a configured paired broker is unavailable. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
+| `environments.access.preview` | Inspect Access Matrix grants and preview edits against a reviewed policy revision. |
 | `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
-| `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. Use the `navigation` action to read the active tab address and back/forward availability. `navigation-back`, `navigation-forward`, and `navigation-reload` return navigation state without waiting for an image. Use `navigation-history` or the SDK’s `BrowserHistory` method for up to 16 entries from the active isolated tab. Pass the returned `before` or `after` cursor as `history_cursor`, or call the SDK’s `BrowserHistoryPage` method. Offsets are relative to the current entry. After navigation or a tab switch, start a new read if the cursor is rejected. Internal pages and addresses with user credentials are omitted. Poll `navigation` or take a semantic snapshot to observe a page that is still loading. The `viewport` action reports the current pixel dimensions. Send `viewport-resize` with width and height to set them without taking a screenshot. The actions reuse the active renderer and its egress grants. |
+| `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. Use the `navigation` action to read the active tab address and back/forward availability. `navigation-go` (SDK `NavigateBrowser`) accepts an HTTP or HTTPS address and returns the accepted destination without capturing an image or waiting for navigation state. `navigation-back`, `navigation-forward`, and `navigation-reload` return navigation state without waiting for an image. Use `navigation-history` or the SDK’s `BrowserHistory` method for up to 16 entries from the active isolated tab. Pass the returned `before` or `after` cursor as `history_cursor`, or call the SDK’s `BrowserHistoryPage` method. Offsets are relative to the current entry. After navigation or a tab switch, start a new read if the cursor is rejected. Internal pages and addresses with user credentials are omitted. Poll `navigation` or take a semantic snapshot to observe a page that is still loading. Use `navigation-stop` or the SDK’s `StopBrowserLoading` method to stop pending loads in the selected tab and return its navigation state. The `viewport` action reports the current pixel dimensions. Send `viewport-resize` with width and height to set them without taking a screenshot. The actions reuse the active renderer and its egress grants. |
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 | `mcp.admin.read` | Read official registry metadata, validate the workspace MCP config, and inspect a local MCPB archive. |
 
@@ -777,8 +781,8 @@ workspace-relative paths. Directory lists use the returned `after` cursor and
 
 | MCP tool | REST SDK method | Actions |
 | --- | --- | --- |
-| `dockpipe.files.read` | `FilesRead` | `list`, `read` |
-| `dockpipe.files.write` | `FilesWrite` | `create`, `write`, `rename`, `delete`, `mkdir` |
+| `dockpipe.files.read` | `FilesRead`, `FindWorkspaceFile` | `list`, `read`, `stat`, `read-chunk`, `find` |
+| `dockpipe.files.write` | `FilesWrite` | `create`, `write`, `patch`, `rename`, `delete`, `mkdir` |
 | `dockpipe.files.remote.prepare` | `PrepareRemoteFile` | Prepare any granted action for an exact paired worker and root. |
 
 Each method posts to `/api/v1/capabilities/{name}` using the MCP tool name.
@@ -788,6 +792,14 @@ refresh the file before preparing another mutation. For paired roots, enable
 and prepare the exact file request. Submit it through `SubmitRemoteFeature`,
 then use the original intent with `RemoteFeatureStatus` or `CancelRemoteFeature`.
 The worker owns the file operation and the broker owns its receipt and result.
+
+For paired binary files, `DownloadRemoteWorkspaceFile` reads metadata and
+reconstructs the file in 16 KiB chunks against one SHA-256 revision. The SDK
+returns the bytes after verifying the digest. Use `StatRemoteWorkspaceFile`
+and `ReadRemoteWorkspaceFileChunk` to read individual ranges. A changed file
+revision returns a conflict. `PrepareRemoteFilePatch` binds byte edits to a
+worker, root and reviewed revision. Retain the returned intent for explicit
+submission and status lookup.
 
 ### Managed environments
 
@@ -821,6 +833,78 @@ or runtime. The separate `environments.apply` grant allows this flow without
 exposing arbitrary CLI tools. Blue/green membership, broker access policies,
 and administrator input continue through their existing operator flows.
 
+### Environment Access Matrix
+
+Enable `environments.access.preview` to use
+`dockpipe.environment.access.inspect` and `dockpipe.environment.access.preview`.
+The REST SDK exposes `InspectEnvironmentAccess` and
+`PreviewEnvironmentAccess`. Both use the standard versioned capability route.
+
+Inspect a saved access-policy definition for its SHA-256 digest and rule indexes.
+Submit that digest and the full replacement grants for each edited rule. The
+preview returns the projected Access Matrix and the digest of the YAML the
+native renderer would produce. The policy stays on disk at the original
+revision. Rule and group membership changes and broker policy application use
+the existing native operator flow.
+
+### Run an installed package workflow
+
+With `workflows.run` enabled, select an installed user-store archive from
+package inventory. Send its absolute `archive` path and `entry` member to
+`dockpipe.workflow.package.prepare_run` or `PreparePackageWorkflow`. You can
+also pass `archive_sha256` when you already have the reviewed digest.
+
+The operator review binds the archive, member, digest, workspace and worker.
+Start the approved revision with `dockpipe.workflow.run` or `Start` and retain
+its run ID. DockPipe verifies the digest and executes the config, imports and
+assets from a private extraction of the verified archive. The archive can
+include its own tools.
+
+Pass `target: paired` to stage the package on the configured paired worker.
+A local preparation with `dependencies` or `artifacts` uses the same signed
+staging and execution path through the embedded worker. Start it with
+`target: local`. Outputs from staged runs are written to the per-run staging
+directory. Request output paths in `artifacts` to retrieve them by run ID.
+Local packages without declared dependencies or requested artifacts can run
+in the serving workspace.
+
+For package manifest declarations in `depends` and `requires_resolvers`,
+pass the complete transitive closure in `dependencies` using installed
+user-store archive paths. A `requires_resolvers` entry must select a resolver
+package. An optional
+`sha256` on each selection detects a changed archive. The review includes
+the archive digests, captured file bytes and executable modes, bundle digest
+and exact worker. DockPipe checks the closure before approval and before
+staging. Approved runs use the captured files even if the installed archives
+change. The digest also covers generated workflow and step runtime and image
+manifests, which stage without execute permission.
+Compiled manifests and dependency digests require a worker that supports
+those signed bundle fields. Existing signed workflow delivery limits still
+apply. Physical second-host execution remains to be qualified.
+
+### Paired apps
+
+Use `dockpipe.remote.catalog` to discover a worker. Pass its exact `target`
+to `dockpipe.remote.app.list` or the SDK's `RemoteApps` method to page through
+that worker's granted apps. Entries include the installed profile, title,
+presentation kind and the web address when available.
+
+To launch an app, send the captured target, installed profile and a stable
+`job_id` to `dockpipe.remote.app.start` or `StartRemoteApp`. The broker admits
+the installed profile under its existing `workflows.run` grant. Use the same
+job ID with `RemoteWorkflowStatus`, `RemoteWorkflowLog`, and
+`CancelRemoteWorkflow` or the corresponding MCP tools. For a web presentation,
+call `dockpipe.remote.app.browser` or `ResolveRemoteAppBrowser` with the app
+worker target and profile. Use its returned browser target with
+`dockpipe.browser.open` and navigate to the returned address. The browser
+target has its own generation and the existing browser grant governs
+navigation. For a desktop presentation, use `dockpipe.remote.app.desktop`
+or `ResolveRemoteAppDesktop` with the app worker target and profile. It defaults
+to view. Pass `mode: control` when you need input and the caller has that grant.
+The returned target, provider and epoch can be passed directly to
+`dockpipe.desktop.viewer.open` or `OpenDesktopViewer`. The viewer opens the
+worker's desktop session where the app runs.
+
 ### Workspace Git operations
 
 The desktop Git workspace and `dockpipe git --request` use the same operation
@@ -837,7 +921,9 @@ names and review snapshots as these capabilities. The REST SDK exposes typed
 Local operations use the configured repository root. Submit the latest
 `snapshot` for mutations and `confirm` for actions that require confirmation
 in the Git workspace. The Git backend validates both before applying changes.
-GitHub device sign-in uses the existing operator flow.
+If it reports that the project changed since review, read the current status
+and review the new snapshot before retrying. GitHub device sign-in uses the
+existing operator flow.
 
 For a paired repository, enable `remote` and discover the exact worker and
 root ID with `dockpipe.remote.catalog`. Use `dockpipe.git.remote.prepare`
@@ -846,6 +932,13 @@ returned intent with `dockpipe.remote.submit` or `SubmitRemoteFeature`. Poll
 or cancel the original intent through `dockpipe.remote.status` or
 `dockpipe.remote.cancel`. The broker and worker enforce their Git grants when
 admitting and executing the operation.
+
+When a cherry-pick stops, the Git snapshot includes the current commit, the
+remaining queue, and unresolved paths. Read and save the selected file through
+the granted Files capability, then refresh Git status because editing the file
+changes its Git snapshot. Pass the refreshed snapshot and `confirm: true` to
+`resolve-stage`. Use the returned snapshot with `operation-continue` once the
+operation reports `can_continue`.
 
 ### Native desktop viewer
 
@@ -879,6 +972,7 @@ The service owns the viewer, so a client can reconnect using the same reference.
 | MCP tool | REST SDK method |
 | --- | --- |
 | `dockpipe.desktop.viewer.open` | `OpenDesktopViewer` |
+| `dockpipe.desktop.viewer.list` | `ListDesktopViewers` |
 | `dockpipe.desktop.viewer.status` | `DesktopViewerStatus` |
 | `dockpipe.desktop.viewer.snapshot` | `DesktopViewerSnapshot` |
 | `dockpipe.desktop.viewer.input` | `SendDesktopViewerInput` |
@@ -886,6 +980,11 @@ The service owns the viewer, so a client can reconnect using the same reference.
 | `dockpipe.desktop.viewer.close` | `CloseDesktopViewer` |
 
 Each method uses `POST /api/v1/capabilities/{name}` with the MCP tool name.
+After reconnecting, list this listener's active viewers to recover their
+references, provider identities and view or control modes. DockPipe checks
+the current provider and grants before returning a viewer. Pass `next_after`
+as `after` to continue. A page contains up to 16 viewers.
+
 Read snapshots with the last `sequence` as `after`. Set `wait_ms` to wait up
 to 5000 milliseconds for a newer frame and use zero for an immediate read.
 A timeout or closed viewer returns state without pixels. Canceling a read
@@ -1016,6 +1115,37 @@ replacement during apply. Refresh older reviews to capture the workflow
 source. Separate scripts, resolver assets, and transitive package
 dependencies still need their own immutable binding.
 
+### Revision-bound file ranges
+
+For a large file, call `dockpipe.files.read` with `action: stat` and its
+workspace-relative path. The result gives the byte size and SHA-256 revision
+without the file content. Then send `action: read-chunk` with that path,
+revision and a zero-based byte offset. Each read returns up to 16 KiB.
+Use `range.next_offset` until `range.done` is true. A changed file rejects
+the old revision. The 1 MiB file editor limit still applies.
+
+The SDK exposes `StatWorkspaceFile` and `ReadWorkspaceFileChunk`.
+`DownloadWorkspaceFile` verifies the exact bytes against the initial
+revision. For paired roots, use the same actions through
+`dockpipe.files.remote.prepare` and the signed feature submission path.
+
+To find literal text in a saved UTF-8 file, send `action: find` with the
+path, revision and `search.query`. Matching is case-insensitive by default.
+Set `search.case_sensitive` for exact case. Results contain non-overlapping
+byte offsets and lengths. Pass `range.next_offset` as `search.offset` for
+the next page and keep the query and revision unchanged. Each page returns
+up to 64 matches. Use `FindWorkspaceFile` locally or
+`FindRemoteWorkspaceFile` with the paired worker and root's read grant.
+
+To edit part of an existing file, use `dockpipe.files.write` with
+`action: patch`, the original revision, and a list of `patches`. Each patch
+contains a byte `offset`, the byte count to `delete`, and optional base64
+`content` to insert. Offsets refer to the original file. Supply ranges in
+ascending order with no overlap. A request can insert up to 8 KiB across up
+to 32 ranges. DockPipe applies all ranges together and returns the new revision.
+`PatchWorkspaceFile` exposes the same operation in the SDK. Paired patches
+require the exact root's existing write grant.
+
 ### System process inspection
 
 Enable `system` for `dockpipe.system.processes.list` and
@@ -1131,12 +1261,15 @@ retained job result, so later changes to the worker's files have no effect.
 | --- | --- |
 | `dockpipe.browser.catalog` | `BrowserCatalog` |
 | `dockpipe.browser.open` | `OpenBrowser` |
+| `dockpipe.browser.sessions` | `ListBrowserSessions` |
 | `dockpipe.browser.action` | `BrowserAction` |
 | `dockpipe.browser.close` | `CloseBrowser` |
 
 Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
 name. Open a session with an authorized renderer target, then send actions
-with the returned session ID. The broker checks the exact worker identity
+with the returned session ID. The listener permits two simultaneous sessions.
+Each has its own tabs and page state. A new client can list active session IDs,
+exact worker identities and expiry times. The broker checks the exact worker identity
 and destination grants for the renderer and site traffic. The session ends
 when closed, when its service lifetime expires, or when the scoped lease
 is revoked.
@@ -1165,7 +1298,7 @@ and `element_ref` with an element action.
 
 | Command kind | Behavior |
 | --- | --- |
-| `element-click` | Click the resolved element. |
+| `element-click` | Scroll the resolved element into view and click it if it is still the hit target. |
 | `element-type` | Type the supplied `text` into the resolved field. |
 | `element-clear` | Clear the resolved editable field. |
 | `element-select` | Select the unique enabled option with the exact `option` label in a native single-select. |
@@ -1181,6 +1314,13 @@ operate on the selected tab. Take a fresh semantic snapshot after selecting
 another tab. Close the browser session to close its final tab.
 
 Use `snapshot-controls` to include available checked and selected states.
+Both snapshot kinds accept `snapshot_filter` with an exact `role` or a literal
+`name_contains` substring, both case-insensitive. The renderer applies the
+filter before capping the response. Set `limit` to return 1–32 matching
+elements. A filtered request defaults to 32. The REST SDK exposes
+`BrowserSnapshot` over the same capability. For example, set
+`"snapshot_filter":{"role":"button","name_contains":"save","limit":4}`
+to look for up to four matching controls on the active document.
 Both snapshot kinds provide references for the same actions. References are
 consumed on a dispatch attempt. Refresh after actions,
 navigation, or a stale result. DockPipe rejects clicks obstructed by other

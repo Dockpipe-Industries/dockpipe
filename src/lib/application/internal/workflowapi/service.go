@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	contract "dockpipe/src/lib/domain/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -32,6 +33,7 @@ type runRecord struct {
 	kind               string
 	profileBroker      string
 	artifactDigest     string
+	monitor            *contract.Job
 	expiresAt          time.Time
 	cancelRequestedAt  time.Time
 	cancel             context.CancelFunc
@@ -61,6 +63,8 @@ type Service struct {
 	storeErr              error
 	loadArtifacts         ArtifactLoader
 	retainArtifactsFor    func(api.Revision) bool
+	loadMonitor           MonitorLoader
+	retainMonitorFor      func(api.Revision) bool
 }
 
 // UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.
@@ -119,7 +123,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 	if profile != nil && !service.pairedProfilesEnabled {
 		return api.Run{}, problem(http.StatusForbidden, "paired profile revisions are disabled")
 	}
-	paired := profile != nil || revision.revision.WorkspaceDelivery != nil && !IsEmbeddedWorkspaceTest(revision.revision)
+	paired := profile != nil || revision.revision.WorkspaceDelivery != nil && !IsEmbeddedDelivery(revision.revision)
 	if (input.Target == "paired") != paired {
 		return api.Run{}, problem(http.StatusBadRequest, "execution target differs from the reviewed revision")
 	}
@@ -180,6 +184,7 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	} else {
 		result = service.executeCommand(ctx, revision.Command.Arguments, id)
 	}
+	monitor := service.retainMonitor(id, revision)
 	var artifactDigest string
 	if result.Status == "succeeded" && service.loadArtifacts != nil && len(revision.Artifacts) != 0 &&
 		(service.retainArtifactsFor == nil || service.retainArtifactsFor(revision)) {
@@ -204,6 +209,7 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	result.CancelRequested = result.CancelRequested || record.run.CancelRequested
 	record.run = result
 	record.artifactDigest = artifactDigest
+	record.monitor = monitor
 	record.expiresAt = finishedAt.Add(retention)
 	record.cancel = nil
 	service.runs[id] = record
@@ -230,7 +236,7 @@ func (service *Service) UsesConfiguredWorker(id string) bool {
 
 	service.prune(time.Now())
 	record, found := service.runs[id]
-	return found && !record.command && record.kind != embeddedWorkspaceTestRevisionKind && record.kind != pairedProfileRevisionKind
+	return found && !record.command && !isEmbeddedDeliveryKind(record.kind) && record.kind != pairedProfileRevisionKind
 }
 
 func (service *Service) EnablePairedProfiles() {
@@ -300,6 +306,11 @@ func (service *Service) prune(now time.Time) {
 		if !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
 			if record.artifactDigest != "" {
 				if err := service.store.removeArtifacts(id); err != nil {
+					service.storeErr = err
+				}
+			}
+			if record.monitor != nil {
+				if err := removeRunFile(service.store.monitorPath(id)); err != nil {
 					service.storeErr = err
 				}
 			}

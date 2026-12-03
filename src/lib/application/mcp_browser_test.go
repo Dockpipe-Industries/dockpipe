@@ -54,6 +54,8 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	submitted := make(chan string, 1)
+	slowLoadStarted := make(chan string, 2)
+	slowLoadCancelled := make(chan string, 2)
 	var navigationRequests atomic.Int32
 	var printImage bytes.Buffer
 	pixels := image.NewRGBA(image.Rect(0, 0, 128, 128))
@@ -73,7 +75,42 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 			_, _ = w.Write(printImage.Bytes())
 			return
 		}
+		if r.URL.Path == "/slow-browser-script" {
+			phase := r.URL.Query().Get("phase")
+			select {
+			case slowLoadStarted <- phase:
+			case <-ctx.Done():
+				return
+			}
+			select {
+			case <-r.Context().Done():
+				select {
+				case slowLoadCancelled <- phase:
+				case <-ctx.Done():
+				}
+			case <-ctx.Done():
+			}
+			return
+		}
 		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/slow-browser-page" {
+			phase := r.URL.Query().Get("phase")
+			if phase != "mcp" && phase != "sdk" {
+				http.Error(w, "invalid fixture phase", http.StatusBadRequest)
+				return
+			}
+			_, _ = fmt.Fprintf(w, `<!doctype html><title>Slow fixture</title><script src="/slow-browser-script?phase=%s"></script>`, phase)
+			return
+		}
+		if r.URL.Path == "/semantic-fixture" {
+			_, _ = io.WriteString(w, "<!doctype html>")
+			for index := 0; index < browser.MaxSemanticNodes+4; index++ {
+				_, _ = fmt.Fprintf(w, "<button>Fixture control %d</button>", index)
+			}
+			_, _ = io.WriteString(w, `<button onclick="this.textContent = 'Late action complete'">Late action target</button>
+				<button>Late action other</button>`)
+			return
+		}
 		if r.URL.Path == "/print-fixture" {
 			_, _ = io.WriteString(w, `<img src="/print-image.png" onload="this.insertAdjacentHTML('afterend','<button>Print ready</button>')">`)
 			return
@@ -147,6 +184,10 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	}
 
 	target := catalogs[0].Target
+	empty, err := sdk.ListBrowserSessions(ctx)
+	if err != nil || empty == nil || len(empty) != 0 {
+		t.Fatalf("new service should have no active browser sessions: %+v, %v", empty, err)
+	}
 	stale := target
 	stale.Generation = remote.Hash("stale browser generation")
 	_, err = sdk.OpenBrowser(ctx, stale)
@@ -172,6 +213,48 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	}
 	second := connectWorkflowMCP(t, ctx, endpoint, callerToken)
 	defer second.Close()
+	reconnected := api.NewClient(endpoint, callerToken, nil)
+	operator := api.NewClient(endpoint, "fixture-operator-token-000000000000000", nil)
+	_, err = operator.ListBrowserSessions(ctx)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnauthorized)
+	existing, err := reconnected.ListBrowserSessions(ctx)
+	if err != nil || len(existing) != 1 || existing[0].BrowserReference != session ||
+		existing[0].Target != target || !existing[0].ExpiresAt.After(time.Now()) {
+		t.Fatalf("a new client could not discover the exact live browser: %+v, %v", existing, err)
+	}
+	independent := callWorkflowMCP[struct{ Result api.BrowserReference }](t, ctx, second, "dockpipe.browser.open", target).Result
+	if independent.ID == "" || independent.ID == session.ID {
+		t.Fatalf("working browser sessions share a reference: %+v", independent)
+	}
+	_, err = reconnected.OpenBrowser(ctx, target)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	listed, err := reconnected.ListBrowserSessions(ctx)
+	fromMCP := callWorkflowMCP[struct{ Result []api.BrowserSession }](t, ctx, second, "dockpipe.browser.sessions", struct{}{}).Result
+	if err != nil || len(listed) != 2 || !slices.Equal(listed, fromMCP) ||
+		!slices.ContainsFunc(listed, func(item api.BrowserSession) bool {
+			return item.BrowserReference == independent && item.Target == target
+		}) {
+		t.Fatalf("MCP and REST did not report both browser sessions: %+v / %+v, %v", fromMCP, listed, err)
+	}
+	independentHistory, err := reconnected.BrowserHistory(ctx, independent)
+	if err != nil || len(independentHistory.Entries) != 0 {
+		t.Fatalf("a fresh session inherited another session's navigation: %+v, %v", independentHistory, err)
+	}
+	independentTabs, err := reconnected.OpenBrowserTab(ctx, independent)
+	if err != nil || len(independentTabs.Tabs) != 2 {
+		t.Fatalf("open a second tab in the fresh browser: %+v, %v", independentTabs, err)
+	}
+	originalTabs, err := reconnected.ListBrowserTabs(ctx, session)
+	if err != nil || len(originalTabs.Tabs) != 1 {
+		t.Fatalf("changing the fresh browser's tabs affected the original: %+v, %v", originalTabs, err)
+	}
+	if _, err := reconnected.CloseBrowser(ctx, independent); err != nil {
+		t.Fatal(err)
+	}
+	remaining, err := reconnected.ListBrowserSessions(ctx)
+	if err != nil || len(remaining) != 1 || remaining[0] != existing[0] {
+		t.Fatalf("closing one browser affected the other: %+v, %v", remaining, err)
+	}
 
 	match, err := sdk.FindBrowserText(ctx, session, browser.FindOptions{Text: "Save note", Backwards: true, CaseSensitive: true})
 	if err != nil || !match.Matched {
@@ -200,9 +283,11 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	testMCPBrowserTabs(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserNavigation(t, ctx, sdk, second, session, origin.URL, &navigationRequests)
+	testMCPBrowserStopLoading(t, ctx, sdk, second, session, origin.URL, slowLoadStarted, slowLoadCancelled)
 	testMCPBrowserHistoryPages(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserViewport(t, ctx, sdk, second, session)
 	testMCPBrowserPrint(t, ctx, sdk, second, session, origin.URL)
+	testMCPBrowserSnapshotFilter(t, ctx, sdk, second, session, origin.URL)
 	snapshotID, note := waitMCPBrowserElement(t, ctx, second, session.ID, "textbox", "Note")
 	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
 		Kind: "element-type", SnapshotID: snapshotID, ElementRef: note, Text: "DockPipe MCP fixture",
@@ -231,6 +316,137 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	}
 	_, err = sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+}
+
+func testMCPBrowserStopLoading(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string, started, cancelled <-chan string) {
+	t.Helper()
+	_, err := sdk.NavigateBrowser(ctx, session, "file:///fixture.txt")
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+
+	tab, err := sdk.OpenBrowserTab(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	awaitPhase := func(events <-chan string, phase, operation string) {
+		t.Helper()
+		timer := time.NewTimer(4 * time.Second)
+		defer timer.Stop()
+		select {
+		case actual := <-events:
+			if actual != phase {
+				t.Fatalf("%s the wrong fixture request: got %q, want %q", operation, actual, phase)
+			}
+		case <-timer.C:
+			t.Fatalf("the browser did not %s the %s fixture request", operation, phase)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+
+	for _, phase := range []string{"mcp", "sdk"} {
+		address := origin + "/slow-browser-page?phase=" + phase
+		if phase == "mcp" {
+			command := browser.Command{Kind: "navigation-go", Address: address}
+			view := callMCPBrowserAction(t, ctx, client, session.ID, command)
+			if !view.Ready || view.NavigationStart == nil || view.NavigationStart.RequestedAddress != address || len(view.Image) != 0 {
+				t.Fatalf("start slow browser fixture without taking a screenshot: %+v", view)
+			}
+		} else {
+			start, err := sdk.NavigateBrowser(ctx, session, address)
+			if err != nil || start.RequestedAddress != address {
+				t.Fatalf("REST SDK did not accept the requested address: %+v, %v", start, err)
+			}
+		}
+		awaitPhase(started, phase, "start")
+
+		var state browser.NavigationState
+		if phase == "mcp" {
+			view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigation-stop"})
+			if !view.Ready || view.Navigation == nil || len(view.Image) != 0 {
+				t.Fatalf("MCP stop did not return navigation state without an image: %+v", view)
+			}
+			state = *view.Navigation
+		} else {
+			state, err = sdk.StopBrowserLoading(ctx, session)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		awaitPhase(cancelled, phase, "cancel")
+		if state.Address != address {
+			t.Fatalf("stopping the load changed the committed address: %+v", state)
+		}
+	}
+
+	remaining, err := sdk.CloseBrowserTab(ctx, session, tab.ActiveTabID)
+	if err != nil || len(remaining.Tabs) != 1 {
+		t.Fatalf("stop loading changed the session's tab lifecycle: %+v, %v", remaining, err)
+	}
+}
+
+func testMCPBrowserSnapshotFilter(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string) {
+	t.Helper()
+	tab, err := sdk.OpenBrowserTab(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	navigate := browser.Command{Kind: "navigate", Address: origin + "/semantic-fixture"}
+	if view := callMCPBrowserAction(t, ctx, client, session.ID, navigate); !view.Ready {
+		t.Fatalf("open semantic fixture: %s", view.Message)
+	}
+
+	for {
+		first, err := sdk.BrowserSnapshot(ctx, session, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first.Truncated {
+			if len(first.Elements) != browser.MaxSemanticNodes {
+				t.Fatalf("unexpected size for the unfiltered snapshot: %d", len(first.Elements))
+			}
+			for _, element := range first.Elements {
+				if strings.Contains(element.Name, "Late action") {
+					t.Fatal("the late control was already visible in the unfiltered snapshot")
+				}
+			}
+			break
+		}
+		waitForMCPFixture(t, ctx)
+	}
+
+	filter := browser.SnapshotFilter{Role: "BUTTON", NameContains: "LATE action", Limit: 1}
+	view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "snapshot-controls", SnapshotFilter: &filter})
+	if !view.Ready || view.Snapshot == nil || !view.Snapshot.Truncated || len(view.Snapshot.Elements) != 1 {
+		t.Fatalf("MCP did not apply the role, name and result limit: %+v", view)
+	}
+	element := view.Snapshot.Elements[0]
+	if element.Name != "Late action target" || element.Role != "button" || element.Ref == 0 {
+		t.Fatalf("MCP did not find the actionable control beyond the normal response limit: %+v", element)
+	}
+
+	invalid := browser.SnapshotFilter{Limit: browser.MaxFilteredSemanticNodes + 1}
+	_, err = sdk.BrowserSnapshot(ctx, session, &invalid)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+
+	snapshot, err := sdk.BrowserSnapshot(ctx, session, &filter)
+	if err != nil || !snapshot.Truncated || snapshot.ID == view.Snapshot.ID || !slices.Equal(snapshot.Elements, view.Snapshot.Elements) {
+		t.Fatalf("REST SDK filter did not match MCP: %+v, %v", snapshot, err)
+	}
+	stale := browser.Command{Kind: "element-click", SnapshotID: view.Snapshot.ID, ElementRef: element.Ref}
+	if result := callMCPBrowserAction(t, ctx, client, session.ID, stale); result.Ready {
+		t.Fatal("a filtered snapshot reference stayed valid after a refresh")
+	}
+	click := browser.Command{Kind: "element-click", SnapshotID: snapshot.ID, ElementRef: element.Ref}
+	if result := callMCPBrowserAction(t, ctx, client, session.ID, click); !result.Ready {
+		t.Fatalf("click the control from the REST snapshot through MCP: %s", result.Message)
+	}
+	completed, err := sdk.BrowserSnapshot(ctx, session, &browser.SnapshotFilter{Role: "button", NameContains: "Late action complete"})
+	if err != nil || len(completed.Elements) != 1 || completed.Truncated {
+		t.Fatalf("filtered control did not activate: %+v, %v", completed, err)
+	}
+	if _, err := sdk.CloseBrowserTab(ctx, session, tab.ActiveTabID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func testMCPBrowserTabs(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string) {
@@ -480,6 +696,20 @@ func testMCPBrowserNavigation(t *testing.T, ctx context.Context, sdk *api.Client
 
 func startMCPPairedBrowserFixture(t *testing.T, ctx context.Context, chromium, originAddress string) (string, string) {
 	t.Helper()
+	renderer := startMCPBrowserRendererFixture(t, ctx, chromium)
+	permission := contract.NetworkPermissions{
+		Schema: contract.NetworkVersion, Enabled: true,
+		BrowserRenderer: renderer, LoopbackDestination: originAddress,
+	}
+	grants := []contract.AccessGrant{{Feature: "browser.connect", Scope: "limit", Addresses: []string{renderer, originAddress}}}
+	scoped := startMCPPairedFixture(t, ctx, contract.WorkerConfig{}, grants, func(ctx context.Context, worker contract.WorkerConfig) error {
+		return runMCPBrowserRelayFixture(ctx, worker, permission)
+	})
+	return scoped, renderer
+}
+
+func startMCPBrowserRendererFixture(t *testing.T, ctx context.Context, chromium string) string {
+	t.Helper()
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -502,16 +732,7 @@ func startMCPPairedBrowserFixture(t *testing.T, ctx context.Context, chromium, o
 		}
 	})
 
-	permission := contract.NetworkPermissions{
-		Schema: contract.NetworkVersion, Enabled: true,
-		BrowserRenderer: renderer, LoopbackDestination: originAddress,
-	}
-	grants := []contract.AccessGrant{{Feature: "browser.connect", Scope: "limit", Addresses: []string{renderer, originAddress}}}
-	scoped := startMCPPairedFixture(t, ctx, contract.WorkerConfig{}, grants, func(ctx context.Context, worker contract.WorkerConfig) error {
-		return runMCPBrowserRelayFixture(ctx, worker, permission)
-	})
-
-	return scoped, renderer
+	return renderer
 }
 
 func runMCPBrowserRelayFixture(ctx context.Context, worker contract.WorkerConfig, permission contract.NetworkPermissions) error {
