@@ -378,13 +378,24 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	if _, err := client.ReleaseDesktopViewerInput(ctx, ref); err != nil {
 		t.Fatal(err)
 	}
-	for index, expected := range []string{
+	if err := provider.SetReadDeadline(time.Now().Add(4 * time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	sequence := uint64(4)
+	for _, expected := range []string{
 		`{"down":true,"hid_usage":4,"kind":"key","sequence":1}`,
 		`{"down":false,"hid_usage":4,"kind":"key","sequence":2}`,
 	} {
-		kind, record, err := readDesktopEnvelope(provider, uint64(4+index), 4096)
-		if err != nil || kind != desktopInput || string(record) != expected {
-			t.Fatalf("provider input record: %d, %s, %v", kind, record, err)
+		for {
+			kind, record, err := readDesktopEnvelope(provider, sequence, 4096)
+			sequence++
+			if kind == desktopHeartbeat && len(record) == 0 && err == nil {
+				continue
+			}
+			if err != nil || kind != desktopInput || string(record) != expected {
+				t.Fatalf("provider input record: %d, %s, %v", kind, record, err)
+			}
+			break
 		}
 	}
 	if err := brokerCaller.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {

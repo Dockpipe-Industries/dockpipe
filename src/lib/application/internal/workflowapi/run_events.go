@@ -19,7 +19,10 @@ func (service *Service) RunEvents(input api.RunEventsRequest) (api.RunEventsPage
 		return api.RunEventsPage{}, problem(http.StatusNotFound, "run not found")
 	}
 
-	run := record.run
+	run, failure := service.readRun(input.RunID, record)
+	if failure != nil {
+		return api.RunEventsPage{}, failure
+	}
 	events := []api.RunEvent{{Sequence: 1, Type: "accepted", At: run.StartedAt}}
 	if !record.cancelRequestedAt.IsZero() {
 		events = append(events, api.RunEvent{

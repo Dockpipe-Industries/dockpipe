@@ -27,10 +27,23 @@ const insertBoundTextFunction = `function (text, clear) {
 	if (plain) {
 		const start = clear ? 0 : field.selectionStart;
 		const end = clear ? field.value.length : field.selectionEnd;
-		if (start === null || end === null) return false;
 		const prototype = field instanceof HTMLInputElement
 			? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
-		prototype.setRangeText.call(field, text, start, end, "end");
+		if (field.selectionStart === null) {
+			// Email and number inputs lack the Selection API. Use their
+			// native setter with deterministic append and clear semantics.
+			if (field.type !== "email" && field.type !== "number") return false;
+			const setValue = Object.getOwnPropertyDescriptor(prototype, "value").set;
+			const previous = field.value;
+			const next = clear ? "" : previous + text;
+			setValue.call(field, next);
+			if (field.value !== next) {
+				setValue.call(field, previous);
+				return false;
+			}
+		} else {
+			prototype.setRangeText.call(field, text, start, end, "end");
+		}
 	} else {
 		const doc = field.ownerDocument;
 		const selection = doc.getSelection();
@@ -50,6 +63,24 @@ const insertBoundTextFunction = `function (text, clear) {
 	}
 
 	field.dispatchEvent(new InputEvent("input", eventOptions));
+	return true;
+}`
+
+// Check the hit and dispatch activation in the same browser task. Native
+// coordinate input remains available through the separate pointer action.
+const clickBoundElementFunction = `function (x, y) {
+	const field = this;
+	if (!field.isConnected || field.matches(":disabled")) return false;
+	const root = field.getRootNode();
+	const hit = root.elementFromPoint(x, y);
+	if (!hit || !field.contains(hit)) return false;
+	if (hit instanceof HTMLElement) {
+		HTMLElement.prototype.click.call(hit);
+	} else {
+		hit.dispatchEvent(new MouseEvent("click", {
+			bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y
+		}));
+	}
 	return true;
 }`
 

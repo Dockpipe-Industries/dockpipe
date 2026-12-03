@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -75,7 +76,11 @@ steps:
 	}}
 	state := startMCPPairedWorkerFixture(t, ctx, filepath.Join(t.TempDir(), "worker"), pairedCLIWorkerExecutable(t), worker, grants)
 	capabilities := filepath.Join(workspace, "capabilities.json")
-	if err := os.WriteFile(capabilities, []byte(`{"enable":["remote","desktop"],"scoped_remote_state":"`+state+`"}`), 0o600); err != nil {
+	scopedStateJSON, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(capabilities, []byte(`{"enable":["remote","desktop"],"scoped_remote_state":`+string(scopedStateJSON)+`}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", capabilities)
@@ -197,8 +202,8 @@ func verifyMCPPairedWorkflowArtifacts(t *testing.T, ctx context.Context, session
 			t.Fatal(err)
 		}
 		if job.Resolved() {
-			if job.Status != "success" {
-				t.Fatalf("paired report job failed: %+v", job.Result)
+			if job.Status != "success" || job.Result == nil || len(job.Result.Artifacts) != 0 {
+				t.Fatalf("paired report status did not return the bounded result: status=%s", job.Status)
 			}
 			break
 		}

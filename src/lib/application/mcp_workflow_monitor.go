@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"dockpipe/src/lib/application/internal/remotecmd"
 	"dockpipe/src/lib/application/internal/workflowapi"
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
@@ -23,6 +25,21 @@ const localProfileWorkflow = "mcp-profile.yml"
 const localProfileReference = "profile.json"
 
 func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile, features remote.LocalWorkerFeatures) (*remote.LocalWorkflowMonitor, error) {
+	tempRoot, err := mcpPathOutsideWorkspace(workspace, os.TempDir())
+	if err != nil {
+		cacheRoot, cacheErr := os.UserCacheDir()
+		if cacheErr != nil {
+			return nil, errors.New("could not locate temporary monitor state outside the served workspace")
+		}
+		tempRoot, err = mcpPathOutsideWorkspace(workspace, filepath.Join(cacheRoot, "dockpipe", "workflow-monitors"))
+		if err != nil {
+			return nil, fmt.Errorf("select private monitor state outside the served workspace: %w", err)
+		}
+		if err := infrastructure.PreparePrivateDirectory(tempRoot); err != nil {
+			return nil, err
+		}
+	}
+	features.TempDirectory = tempRoot
 	return remote.StartLocalWorkflowMonitor(ctx, features, executable, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
 		var output workflowOutput
 		started := time.Now()
@@ -163,45 +180,90 @@ func monitoredMCPWorkflow(workspace, state string, target api.WorkflowWorker) (w
 }
 
 func runMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, revision api.Revision, id string, target contract.FeatureTarget, root string) api.Run {
+	request, err := monitoredMCPWorkflowRequest(revision, id, target, root)
+	if err != nil {
+		return api.Run{Status: "failed", FailureReason: "could not build the reviewed workflow bundle"}
+	}
+	return runMonitoredMCPBundle(ctx, client, request)
+}
+
+func monitoredMCPWorkflowRequest(revision api.Revision, id string, target contract.FeatureTarget, root string) (contract.SubmitRequest, error) {
 	bundle := inlineMCPBundle(revision)
 	if revision.WorkspaceDelivery != nil {
 		bundle = revision.WorkspaceDelivery.Bundle
 	}
 	digest, err := bundle.Digest()
 	if err != nil {
-		return api.Run{Status: "failed", FailureReason: "could not build the reviewed workflow bundle"}
+		return contract.SubmitRequest{}, err
 	}
 	submission := contract.Submission{ID: id, Node: target.Node, Target: target, Root: root, BundleHash: digest}
-	return runMonitoredMCPBundle(ctx, client, contract.SubmitRequest{Submission: submission, Bundle: &bundle})
+	return contract.SubmitRequest{Submission: submission, Bundle: &bundle}, nil
 }
+
+func reconcileMCPBrokerRun(ctx context.Context, configuredState, profileState string, revision api.Revision, id string) (api.Run, bool) {
+	var client *remote.Client
+	var request contract.SubmitRequest
+	var err error
+	if revision.PairedProfile != nil {
+		request = mcpPairedProfileRequest(*revision.PairedProfile, id)
+		client, err = openMCPPairedProfileBroker(profileState, revision.PairedProfile.BrokerFingerprint)
+	} else {
+		worker := revision.Worker
+		target := contract.FeatureTarget{Node: worker.Node, Fingerprint: worker.Fingerprint, Generation: worker.Generation}
+		request, err = monitoredMCPWorkflowRequest(revision, id, target, worker.Root)
+		if err == nil {
+			client, err = remotecmd.OpenScopedClient(configuredState)
+		}
+	}
+	if err != nil {
+		return api.Run{}, false
+	}
+	defer client.HTTP.CloseIdleConnections()
+	job, err := readMCPRemoteJob(ctx, client, "/v1/job", mcpRemoteJobRef{ID: id})
+	if err != nil || job.Submission != request.Submission || job.Status == "unknown" {
+		return api.Run{}, false
+	}
+	return observedMCPResult(ctx, job)
+}
+
+var errUnconfirmedMCPSubmission = errors.New("broker submission could not be confirmed")
 
 func submitMonitoredMCPJob(ctx context.Context, client *remote.Client, request contract.SubmitRequest) (contract.Job, error) {
 	var job contract.Job
 	err := client.Call(ctx, "/v1/submit", request, &job)
+	if err == nil {
+		if job.Submission != request.Submission {
+			return contract.Job{}, errUnconfirmedMCPSubmission
+		}
+		return job, nil
+	}
 	if remote.IsAccessDenied(err) {
 		return contract.Job{}, err
 	}
-	if err != nil {
-		if ctx.Err() != nil {
-			return contract.Job{}, ctx.Err()
-		}
 
-		// Read the original ID after an ambiguous reply. This includes
-		// broker errors during persistence, which may follow admission.
-		observed, lookupErr := readMCPRemoteJob(ctx, client, "/v1/job", mcpRemoteJobRef{ID: request.ID})
+	// A lost reply can follow successful admission. Reconcile the original
+	// signed submission by ID without sending another write.
+	lookup, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	ticker := time.NewTicker(100 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		observed, lookupErr := readMCPRemoteJob(lookup, client, "/v1/job", mcpRemoteJobRef{ID: request.ID})
 		if lookupErr == nil && observed.Submission == request.Submission {
 			return observed, nil
 		}
 		if remote.IsAuthenticatedRejection(err) {
 			return contract.Job{}, err
 		}
-
-		return contract.Job{}, errors.New("broker submission could not be confirmed")
+		if lookupErr == nil {
+			return contract.Job{}, errUnconfirmedMCPSubmission
+		}
+		select {
+		case <-lookup.Done():
+			return contract.Job{}, errUnconfirmedMCPSubmission
+		case <-ticker.C:
+		}
 	}
-	if job.Submission != request.Submission {
-		return contract.Job{}, errors.New("broker returned a different submission")
-	}
-	return job, nil
 }
 
 func runMonitoredMCPBundle(ctx context.Context, client *remote.Client, request contract.SubmitRequest) api.Run {
@@ -210,6 +272,9 @@ func runMonitoredMCPBundle(ctx context.Context, client *remote.Client, request c
 	job, err := submitMonitoredMCPJob(ctx, client, request)
 	if remote.IsAccessDenied(err) {
 		return api.Run{Status: "failed", FailureReason: "broker denied the workflow grant"}
+	}
+	if remote.IsAuthenticatedRejection(err) {
+		return api.Run{Status: "failed", FailureReason: "broker rejected the reviewed workflow submission"}
 	}
 	if err != nil && ctx.Err() == nil {
 		return api.Run{Status: "unknown", FailureReason: err.Error()}

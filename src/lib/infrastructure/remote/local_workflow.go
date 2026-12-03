@@ -2,7 +2,9 @@ package remote
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net"
@@ -20,16 +22,18 @@ import (
 // LocalWorkflowMonitor provisions a private broker and worker for an operator
 // who has no external broker. Jobs still use normal signed broker requests.
 type LocalWorkflowMonitor struct {
-	Client *Client
-	Target contract.FeatureTarget
-	broker *Broker
-	close  func()
+	Client     *Client
+	Target     contract.FeatureTarget
+	broker     *Broker
+	close      func()
+	workerDone <-chan struct{}
 }
 
 type localWorkflowGrants struct {
-	client  string
-	target  contract.FeatureTarget
-	pending map[string]localWorkflowGrant
+	workerDone <-chan struct{}
+	client     string
+	target     contract.FeatureTarget
+	pending    map[string]localWorkflowGrant
 }
 
 type localWorkflowGrant struct {
@@ -43,12 +47,13 @@ type LocalBrowserNetwork struct {
 }
 
 type LocalWorkerFeatures struct {
-	Browser  *LocalBrowserNetwork
-	Terminal *LocalTerminal
+	TempDirectory string
+	Browser       *LocalBrowserNetwork
+	Terminal      *LocalTerminal
 }
 
 func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures, executable string, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
-	root, err := infrastructure.MakePrivateTempDirectory("", "dockpipe-workflow-monitor-")
+	root, err := infrastructure.MakePrivateTempDirectory(features.TempDirectory, "dockpipe-workflow-monitor-")
 	if err != nil {
 		return nil, err
 	}
@@ -102,6 +107,10 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 			containerEnvironment = localTerminalDockerEnvironment()
 		}
 	}
+	tlsConfig, roots, err := localWorkflowTLS()
+	if err != nil {
+		return nil, err
+	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
 		return nil, err
@@ -110,17 +119,22 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	serverDone := make(chan struct{})
 	go func() {
 		defer close(serverDone)
-		_ = server.Serve(listener)
+		_ = server.Serve(tls.NewListener(listener, tlsConfig))
 	}()
 
 	workerContext, stopWorker := context.WithCancel(ctx)
 	workerDone := make(chan struct{})
-	worker.Endpoint = "http://" + listener.Addr().String()
+	var workerFailed bool
+	worker.Endpoint = "https://" + listener.Addr().String()
 	caller.Endpoint = worker.Endpoint
 	go func() {
 		defer close(workerDone)
-		_ = runWorker(workerContext, workerRoot, executable, worker, terminal != nil, nil,
-			localWorkerOptions{execute: execute, terminalEnvironment: terminalEnvironment, containerEnvironment: containerEnvironment})
+		err := runWorker(workerContext, workerRoot, executable, worker, terminal != nil, nil,
+			localWorkerOptions{execute: execute, roots: roots, terminalEnvironment: terminalEnvironment, containerEnvironment: containerEnvironment})
+		if err != nil && (workerContext.Err() == nil || !errors.Is(err, workerContext.Err())) {
+			workerFailed = true
+			fmt.Fprintf(os.Stderr, "DockPipe workflow monitor stopped; inspect its private journal at %s\n", workerRoot)
+		}
 	}()
 
 	networkDone := make(chan struct{})
@@ -129,7 +143,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	} else {
 		go func() {
 			defer close(networkDone)
-			client, err := NewWorkerClient(worker)
+			client, err := newLocalWorkflowClient(worker, roots)
 			if err != nil {
 				return
 			}
@@ -141,20 +155,27 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 		}()
 	}
 
-	closeMonitor := func() {
+	closeMonitor := sync.OnceFunc(func() {
 		stopWorker()
 		<-workerDone
 		<-networkDone
-		_ = server.Close()
+		shutdown, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		drainErr := server.Shutdown(shutdown)
+		if drainErr != nil {
+			_ = server.Close()
+		}
 		<-serverDone
 		if releaseTerminalState != nil {
 			releaseTerminalState()
 		}
-		_ = os.RemoveAll(root)
-	}
+		if drainErr == nil && !workerFailed {
+			_ = os.RemoveAll(root)
+		}
+	})
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	client, err := NewWorkerClient(caller)
+	client, err := newLocalWorkflowClient(caller, roots)
 	if err != nil {
 		closeMonitor()
 		return nil, err
@@ -171,12 +192,22 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 		broker.mutex.Lock()
 		catalog, ready := broker.features.catalogs[worker.Node]
 		if ready && catalog.WorkflowDelivery {
-			broker.localWorkflowGrants = &localWorkflowGrants{client: caller.MachineKey, target: catalog.Target, pending: make(map[string]localWorkflowGrant)}
+			broker.localWorkflowGrants = &localWorkflowGrants{
+				workerDone: workerDone, client: caller.MachineKey, target: catalog.Target,
+				pending: make(map[string]localWorkflowGrant),
+			}
 		}
 		broker.mutex.Unlock()
 		if ready && catalog.WorkflowDelivery && localBrowserReady(startup, client, browser) && localTerminalReady(startup, client, terminal) {
 			started = true
-			return &LocalWorkflowMonitor{Client: client, Target: catalog.Target, broker: broker, close: closeMonitor}, nil
+			return &LocalWorkflowMonitor{Client: client, Target: catalog.Target, broker: broker, close: closeMonitor, workerDone: workerDone}, nil
+		}
+		select {
+		case <-workerDone:
+			cancel()
+		case <-serverDone:
+			cancel()
+		default:
 		}
 		if !pause(startup, 20*time.Millisecond) {
 			break
@@ -273,6 +304,11 @@ func newLocalWorkflowIdentity(node string, existing *remoteidentity.Identity) (c
 // AuthorizeSubmission binds the operator's approval to a single exact delivery.
 // A committed broker job becomes the record of that approval for future reads.
 func (monitor *LocalWorkflowMonitor) AuthorizeSubmission(submission contract.Submission) error {
+	select {
+	case <-monitor.workerDone:
+		return errors.New("local workflow worker has stopped; inspect the private journal before restarting DockPipe")
+	default:
+	}
 	if submission.Validate() != nil || submission.Target != monitor.Target || submission.Root != "" || submission.BundleHash == "" {
 		return errors.New("invalid local workflow authorization")
 	}
@@ -309,6 +345,11 @@ func (b *Broker) localWorkflowAllows(client string, submission contract.Submissi
 	grants := b.localWorkflowGrants
 	if grants == nil || grants.client != client || grants.target != submission.Target || grants.target.Fingerprint != fingerprint {
 		return false
+	}
+	select {
+	case <-grants.workerDone:
+		return false
+	default:
 	}
 	if grant, exists := grants.pending[submission.ID]; exists && grant.submission == submission && time.Now().Before(grant.expiresAt) {
 		return true

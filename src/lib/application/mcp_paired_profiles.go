@@ -85,6 +85,10 @@ func runMCPPairedProfile(ctx context.Context, state string, review api.PairedPro
 	}
 	defer client.HTTP.CloseIdleConnections()
 
+	return runMonitoredMCPBundle(ctx, client, mcpPairedProfileRequest(review, id))
+}
+
+func mcpPairedProfileRequest(review api.PairedProfileReview, id string) contract.SubmitRequest {
 	submission := contract.Submission{
 		ID: id, Node: review.Target.Node, Target: review.Target, Profile: review.Profile, ProfileArgvSHA256: review.ProfileArgvSHA256,
 	}
@@ -94,5 +98,5 @@ func runMCPPairedProfile(ctx context.Context, state string, review api.PairedPro
 		request.Bundle = &contract.Bundle{CLIArguments: review.Arguments}
 	}
 
-	return runMonitoredMCPBundle(ctx, client, request)
+	return request
 }

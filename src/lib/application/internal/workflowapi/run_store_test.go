@@ -180,3 +180,136 @@ func openWorkflowTestStore(t *testing.T, root, workspace string, execute Execute
 	}
 	return store, service
 }
+
+func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "owner-state")
+	workspace := t.TempDir()
+	request := api.StartRequest{Target: "local", IdempotencyKey: "broker-run"}
+	original, stop := context.WithCancel(t.Context())
+	defer stop()
+	store, err := OpenRunStore(root, workspace, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	executing := make(chan struct{})
+	service := NewService(original, "", func(string) error { return nil }, func(ctx context.Context, _ api.Revision, _ string) api.Run {
+		close(executing)
+		<-ctx.Done()
+		return api.Run{Status: "unknown"}
+	}, infrastructure.NewWorkflowRunID)
+	owns := func(api.Revision) bool { return true }
+	service.ReconcileBrokerRuns(owns, func(context.Context, api.Revision, string) (api.Run, bool) {
+		return api.Run{}, false
+	})
+	if err := service.RestoreState(store); err != nil {
+		t.Fatal(err)
+	}
+	review := service.Validate(api.ValidateRequest{YAML: "original"})
+	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	request.RevisionID, request.ApprovalID = review.RevisionID, approval.ID
+	started, failure := service.Start(request)
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	<-executing
+	stop()
+	service.Wait()
+	store.Close()
+
+	store, err = OpenRunStore(root, workspace, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var executions atomic.Int32
+	service = NewService(t.Context(), "", func(string) error { return nil }, func(context.Context, api.Revision, string) api.Run {
+		executions.Add(1)
+		return api.Run{Status: "failed"}
+	}, infrastructure.NewWorkflowRunID)
+	resolve := make(chan struct{})
+	service.ReconcileBrokerRuns(owns, func(ctx context.Context, revision api.Revision, id string) (api.Run, bool) {
+		if id != started.ID || revision.ID != request.RevisionID {
+			return api.Run{}, false
+		}
+		select {
+		case <-ctx.Done():
+			return api.Run{}, false
+		case <-resolve:
+			return api.Run{Status: "succeeded", Output: "broker result"}, true
+		}
+	})
+	if err := service.RestoreState(store); err != nil {
+		t.Fatal(err)
+	}
+	service.ResumeBrokerRuns()
+
+	held, failure := service.Start(request)
+	if failure != nil || held.ID != started.ID || held.Status != "running" {
+		t.Fatalf("lost the active run during recovery: %+v, %v", held, failure)
+	}
+	other := service.Validate(api.ValidateRequest{YAML: "another workflow"})
+	next, failure := service.Approve(api.ApprovalRequest{RevisionID: other.RevisionID, Digest: other.Digest})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	_, failure = service.Start(api.StartRequest{
+		Target: "local", RevisionID: other.RevisionID, ApprovalID: next.ID, IdempotencyKey: "another-run",
+	})
+	if failure == nil || failure.Status != http.StatusServiceUnavailable {
+		t.Fatalf("admitted another run while broker recovery was pending: %v", failure)
+	}
+
+	close(resolve)
+	service.Wait()
+	result, failure := service.Get(started.ID)
+	if failure != nil || result.Status != "succeeded" || result.Output != "broker result" || executions.Load() != 0 {
+		t.Fatalf("did not recover the original result: %+v, %v; executions %d", result, failure, executions.Load())
+	}
+}
+
+func TestRunStoreDoesNotExposeUnrecordedTerminalResult(t *testing.T) {
+	finish := make(chan struct{})
+	store, service := openWorkflowTestStore(t, filepath.Join(t.TempDir(), "owner-state"), t.TempDir(),
+		func(context.Context, api.Revision, string) api.Run {
+			<-finish
+			return api.Run{Status: "succeeded", Output: "retained output"}
+		})
+	defer store.Close()
+
+	review := service.Validate(api.ValidateRequest{YAML: "reviewed workflow"})
+	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	started, failure := service.Start(api.StartRequest{
+		Target: "local", RevisionID: review.RevisionID, ApprovalID: approval.ID, IdempotencyKey: "terminal-result",
+	})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	if err := os.Remove(store.path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(store.path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, failure := service.Cancel(started.ID); failure == nil || failure.Status != http.StatusServiceUnavailable {
+		t.Fatalf("acknowledged cancellation without durable state: %v", failure)
+	}
+	close(finish)
+	service.Wait()
+
+	if result, failure := service.Get(started.ID); failure == nil || failure.Status != http.StatusServiceUnavailable || result.ID != "" {
+		t.Fatalf("exposed an undurable result: %+v, %v", result, failure)
+	}
+	if err := os.Remove(store.path); err != nil {
+		t.Fatal(err)
+	}
+	result, failure := service.Get(started.ID)
+	if failure != nil || result.Status != "succeeded" || result.Output != "retained output" || result.CancelRequested {
+		t.Fatalf("did not republish the terminal run after storage recovered: %+v, %v", result, failure)
+	}
+}

@@ -312,8 +312,7 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 			return err
 		}
 		if within {
-			params := map[string]any{"x": pointerX, "y": pointerY, "button": "left", "clickCount": 1}
-			return engine.pressAndRelease(ctx, "Input.dispatchMouseEvent", params, "mousePressed", "mouseReleased")
+			return engine.callBoundElement(ctx, node, clickBoundElementFunction, pointerX, pointerY)
 		}
 	}
 	return errSemanticStale

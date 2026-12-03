@@ -26,8 +26,8 @@ func createPrivateTempDirectory(directory, pattern string) (string, error) {
 	return os.MkdirTemp(directory, pattern)
 }
 
-func openPrivateReadFile(path string) (*os.File, error) {
-	return os.Open(path)
+func OpenUnlinkedReadFile(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 }
 
 func durableFileIdentity(path string) (string, error) {

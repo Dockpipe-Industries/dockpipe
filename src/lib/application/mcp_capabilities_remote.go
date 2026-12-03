@@ -152,9 +152,17 @@ func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string)
 	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.start", "Run a granted installed workflow or CLI profile on a captured worker identity.", startMCPRemoteInstalledWorkflow); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.status", "Retrieve an authorized remote workflow job by ID.",
+	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.status", "Retrieve authorized remote workflow status and result metadata by job ID. Fetch artifact bytes through the artifact read capability.",
 		func(client *remote.Client, ctx context.Context, request mcpRemoteJobRef) (contract.Job, error) {
-			return readMCPRemoteJob(ctx, client, "/v1/job", request)
+			job, err := readMCPRemoteJob(ctx, client, "/v1/job", request)
+			if err == nil && job.Result != nil {
+				job.Result.Artifacts = nil
+				if len(job.Result.Log) > workflowapi.MaxOutputBytes {
+					job.Result.Log = job.Result.Log[:workflowapi.MaxOutputBytes]
+					job.Result.LogTruncated = true
+				}
+			}
+			return job, err
 		}); err != nil {
 		return err
 	}

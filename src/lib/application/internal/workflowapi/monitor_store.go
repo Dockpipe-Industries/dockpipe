@@ -101,7 +101,7 @@ func (service *Service) RetainedMonitorSummary(id string) (contract.Job, bool) {
 
 	service.prune(time.Now())
 	record, found := service.runs[id]
-	if !found || record.monitor == nil {
+	if !found || record.monitor == nil || record.pendingTerminal {
 		return contract.Job{}, false
 	}
 	return MonitorSummary(*record.monitor), true

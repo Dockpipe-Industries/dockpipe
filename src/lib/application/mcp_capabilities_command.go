@@ -92,6 +92,8 @@ func registerMCPCommandProfiles(registry workflowapi.Capabilities, monitor *remo
 			}
 			key := sha256.Sum256([]byte(input.IdempotencyKey))
 			id := "profile-" + hex.EncodeToString(key[:16])
+			ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+			defer cancel()
 			return startMCPCommandProfile(ctx, monitor, profiles, input.Profile, id)
 		}); err != nil {
 		return err
@@ -103,6 +105,8 @@ func registerMCPCommandProfiles(registry workflowapi.Capabilities, monitor *remo
 			if err != nil {
 				return mcpCommandResult{}, err
 			}
+			ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+			defer cancel()
 			job, err := startMCPCommandProfile(ctx, monitor, profiles, input.Profile, id)
 			if err != nil {
 				return mcpCommandResult{}, err
@@ -128,34 +132,48 @@ func startMCPCommandProfile(ctx context.Context, monitor *remote.LocalWorkflowMo
 	if err != nil {
 		return contract.Job{}, err
 	}
-	return submitMonitoredMCPJob(ctx, monitor.Client, request)
+	job, err := submitMonitoredMCPJob(ctx, monitor.Client, request)
+	if errors.Is(err, errUnconfirmedMCPSubmission) {
+		return contract.Job{}, commandProfileStatusError(id, "command profile submission is unconfirmed")
+	}
+	return job, err
 }
 
-func waitMCPCommandProfile(ctx context.Context, client *remote.Client, job contract.Job) (mcpCommandResult, error) {
+func waitMCPCommandProfile(parent context.Context, client *remote.Client, job contract.Job) (mcpCommandResult, error) {
+	// Return a resumable response before the adapter's request budget expires.
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	defer cancel()
 	ref := mcpRemoteJobRef{ID: job.ID}
 	submission := job.Submission
 	ticker := time.NewTicker(200 * time.Millisecond)
 	defer ticker.Stop()
 	for {
 		if job.Submission != submission {
-			return mcpCommandResult{}, errors.New("the broker returned a different command profile job")
+			return mcpCommandResult{}, commandProfileStatusError(ref.ID, "command profile identity could not be confirmed")
 		}
 		if run, done := monitoredMCPResult(job); done {
 			if run.ExitCode == nil || run.Status != "succeeded" && run.Status != "failed" {
-				return mcpCommandResult{}, errors.New("the command profile did not produce an exit code")
+				return mcpCommandResult{}, commandProfileStatusError(ref.ID, "command profile ended without an exit code")
 			}
-			return mcpCommandResult{RunID: job.ID, ExitCode: *run.ExitCode, Output: run.Output, Truncated: run.Truncated}, nil
+			return mcpCommandResult{RunID: ref.ID, ExitCode: *run.ExitCode, Output: run.Output, Truncated: run.Truncated}, nil
 		}
 		select {
 		case <-ctx.Done():
-			return mcpCommandResult{}, ctx.Err()
+			return mcpCommandResult{}, commandProfileStatusError(ref.ID, "command profile completion is unconfirmed")
 		case <-ticker.C:
-			var err error
-			job, err = readMCPRemoteJob(ctx, client, "/v1/job", ref)
-			if err != nil {
-				return mcpCommandResult{}, err
+			observed, err := readMCPRemoteJob(ctx, client, "/v1/job", ref)
+			if err == nil {
+				job = observed
 			}
 		}
+	}
+}
+
+func commandProfileStatusError(id, message string) *api.APIError {
+	return &api.APIError{
+		Status:  http.StatusServiceUnavailable,
+		Message: message + "; inspect the DockPipe job by run ID " + id,
+		RunID:   id,
 	}
 }
 

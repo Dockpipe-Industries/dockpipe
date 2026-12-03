@@ -220,6 +220,12 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		return err
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
 	workflowService.UseWorkflowWorker(worker)
+	workflowService.ReconcileBrokerRuns(func(revision api.Revision) bool {
+		return revision.PairedProfile != nil ||
+			configuredBroker && revision.Command == nil && !workflowapi.IsEmbeddedDelivery(revision)
+	}, func(ctx context.Context, revision api.Revision, id string) (api.Run, bool) {
+		return reconcileMCPBrokerRun(ctx, configuredState, profileState, revision, id)
+	})
 	if profileState != "" {
 		workflowService.EnablePairedProfiles()
 		if err := registerMCPPairedProfileReview(capabilities, profileState, workflowService); err != nil {
@@ -317,6 +323,11 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 				return embeddedArtifacts(ctx, api.RemoteJobReference{ID: id})
 			}, retainFor)
 		}
+		workflowService.ResumeBrokerRuns()
+		defer func() {
+			stopRuns()
+			workflowService.Wait()
+		}()
 	}
 	var handler http.Handler
 	if *restOnly {
@@ -336,7 +347,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		MaxHeaderBytes: 8 << 10,
 	}
 
-	fmt.Fprintln(output, baseURL)
+	if _, err := fmt.Fprintln(output, baseURL); err != nil {
+		return fmt.Errorf("announce workflow listener: %w", err)
+	}
 	serverDone := make(chan error, 1)
 	go func() { serverDone <- server.Serve(listener) }()
 
@@ -379,13 +392,13 @@ func readMCPWorkflowFile(path string) (string, error) {
 		return "", errors.New("workflow fixture must be a regular file")
 	}
 
-	file, err := os.Open(path)
+	file, err := infrastructure.OpenUnlinkedReadFile(path)
 	if err != nil {
 		return "", err
 	}
 	defer file.Close()
 	opened, err := file.Stat()
-	if err != nil || !os.SameFile(info, opened) {
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
 		return "", errors.New("workflow fixture changed while opening")
 	}
 

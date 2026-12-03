@@ -168,7 +168,7 @@ func readPrivateFileLimited(root, path string, maximum int64) ([]byte, error) {
 	if err := makePrivatePath(path, false); err != nil {
 		return nil, err
 	}
-	file, err := openPrivateReadFile(path)
+	file, err := OpenUnlinkedReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -176,6 +176,9 @@ func readPrivateFileLimited(root, path string, maximum int64) ([]byte, error) {
 	opened, err := file.Stat()
 	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
 		return nil, errors.New("durable metadata changed while being opened")
+	}
+	if maximum > 0 && opened.Size() > maximum {
+		return nil, errors.New("durable metadata exceeds the byte limit")
 	}
 	var reader io.Reader = file
 	if maximum > 0 {
@@ -186,6 +189,9 @@ func readPrivateFileLimited(root, path string, maximum int64) ([]byte, error) {
 		return nil, err
 	}
 	final, err := file.Stat()
+	if err == nil && maximum > 0 && final.Size() > maximum {
+		return nil, errors.New("durable metadata exceeds the byte limit")
+	}
 	if err != nil || !os.SameFile(opened, final) || int64(len(raw)) != final.Size() {
 		return nil, errors.New("durable metadata changed while being read")
 	}
@@ -193,16 +199,19 @@ func readPrivateFileLimited(root, path string, maximum int64) ([]byte, error) {
 }
 
 func writePrivateJSONAtomic(root, path string, value any) error {
-	return writePrivateJSONPublication(root, path, value, false)
+	return writePrivateJSONPublication(root, path, value, false, 0)
 }
 
-func writePrivateJSONPublication(root, path string, value any, exclusive bool) error {
+func writePrivateJSONPublication(root, path string, value any, exclusive bool, maximum int64) error {
 	if err := validatePrivatePublicationPath(root, path); err != nil {
 		return err
 	}
 	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
 		return err
+	}
+	if maximum > 0 && int64(len(raw)) >= maximum {
+		return errors.New("durable metadata exceeds the byte limit")
 	}
 	raw = append(raw, '\n')
 	return publishPrivateBytes(path, raw, exclusive)
@@ -361,6 +370,18 @@ func WritePrivateJSON(path string, value any) error {
 	return writePrivateJSONAtomic(root, path, value)
 }
 
+// WritePrivateJSONLimited applies the reader's byte limit before publishing.
+func WritePrivateJSONLimited(path string, maximum int64, value any) error {
+	if maximum <= 0 {
+		return errors.New("private state writes require a positive byte limit")
+	}
+	root := filepath.Dir(path)
+	if err := PreparePrivateDirectory(root); err != nil {
+		return err
+	}
+	return writePrivateJSONPublication(root, path, value, false, maximum)
+}
+
 // WritePrivateJSONExclusive publishes a flushed private record without replacing
 // an existing identity. It retains the same directory durability and ACL policy
 // as WritePrivateJSON; an existing destination is reported as os.ErrExist.
@@ -369,7 +390,7 @@ func WritePrivateJSONExclusive(path string, value any) error {
 	if err := PreparePrivateDirectory(root); err != nil {
 		return err
 	}
-	return writePrivateJSONPublication(root, path, value, true)
+	return writePrivateJSONPublication(root, path, value, true, 0)
 }
 
 // WritePrivateBytesExclusive publishes already-encoded bytes with the same

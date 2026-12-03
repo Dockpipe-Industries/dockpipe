@@ -4,6 +4,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -175,7 +176,11 @@ func startMCPRemoteSetupFixture(t *testing.T, ctx context.Context, state string)
 	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-setup-operator-00000000000000")
 	workspace := t.TempDir()
 	config := filepath.Join(workspace, "capabilities.json")
-	if err := os.WriteFile(config, []byte(`{"enable":["remote","desktop"],"scoped_remote_state":"`+state+`"}`), 0o600); err != nil {
+	scopedStateJSON, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(config, []byte(`{"enable":["remote","desktop"],"scoped_remote_state":`+string(scopedStateJSON)+`}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", config)

@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -38,6 +39,7 @@ func RunWorkflowWorkerWithReadiness(ctx context.Context, root, executable string
 type localWorkflowExecutor func(context.Context, contract.Profile, string, io.Writer) contract.Result
 
 type localWorkerOptions struct {
+	roots                *x509.CertPool
 	execute              localWorkflowExecutor
 	terminalEnvironment  []string
 	containerEnvironment []string
@@ -70,7 +72,13 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 		return err
 	}
 	defer unlock()
-	client, err := NewWorkerClient(config)
+	newClient := NewWorkerClient
+	if local.roots != nil {
+		newClient = func(config contract.WorkerConfig) (*Client, error) {
+			return newLocalWorkflowClient(config, local.roots)
+		}
+	}
+	client, err := newClient(config)
 	if err != nil {
 		return err
 	}
@@ -233,7 +241,16 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			return err
 		}
 		request := map[string]any{"id": job.ID, "session": journal.Session, "result": journal.Result}
-		if err := client.callWithRetry(ctx, "/v1/result", request, nil); err != nil {
+		delivery := ctx
+		cancelDelivery := func() {}
+		if local.roots != nil {
+			// Embedded shutdown cancels execution first and keeps the broker
+			// alive for one bounded attempt to deliver the journaled result.
+			delivery, cancelDelivery = context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		}
+		err = client.callWithRetry(delivery, "/v1/result", request, nil)
+		cancelDelivery()
+		if err != nil {
 			return err
 		}
 	}

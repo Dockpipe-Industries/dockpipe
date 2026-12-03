@@ -401,29 +401,30 @@ func closeMobileDesktop(parent context.Context, client *remote.Client, reference
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 4*time.Second)
 	defer cancel()
 
-	call, stop := context.WithTimeout(ctx, desktopBrokerTimeout)
-	view, err := client.CloseDesktop(call, reference)
-	stop()
-	if err == nil && view.State == "closed" {
-		return true
-	}
-
 	ticker := time.NewTicker(250 * time.Millisecond)
 	defer ticker.Stop()
+	closeAccepted := false
 	for {
+		call, stop := context.WithTimeout(ctx, desktopBrokerTimeout)
+		var view contract.DesktopView
+		var err error
+		if closeAccepted {
+			view, err = client.DesktopStatus(call, contract.DesktopRead{Reference: reference, MetadataOnly: true})
+		} else {
+			view, err = client.CloseDesktop(call, reference)
+			closeAccepted = err == nil
+		}
+		stop()
+		if err == nil && view.State == "closed" {
+			return true
+		}
+		if remote.IsAccessDenied(err) || remote.IsAuthenticatedRejection(err) {
+			return false
+		}
 		select {
 		case <-ctx.Done():
 			return false
 		case <-ticker.C:
-			call, stop := context.WithTimeout(ctx, desktopBrokerTimeout)
-			view, err := client.DesktopStatus(call, contract.DesktopRead{Reference: reference, MetadataOnly: true})
-			stop()
-			if err != nil {
-				return false
-			}
-			if view.State == "closed" {
-				return true
-			}
 		}
 	}
 }

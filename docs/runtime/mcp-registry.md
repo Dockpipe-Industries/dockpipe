@@ -530,11 +530,13 @@ bundle digest. Pass `--run-store /absolute/private/run-state` to retain workflow
 revisions, run results, and start deduplication across restarts. Keep the
 owner-only state directory outside the served workspace. A single process
 owns the store at a time, and it is bound to the configured workspace and
-workflow mode. Restarting expires unspent approvals. A previously active run
-returns `interrupted` with an unknown result and is never executed again
-automatically. Listing returns
-status and timing summaries. A cancellation request signals the DockPipe
-executor and records the request. Poll the run until the executor reports
+workflow mode. Restarting expires unspent approvals. DockPipe reconciles a
+previously active external broker run by its exact submission and keeps new
+starts fenced until the broker confirms a terminal result. It never resubmits
+that run. Use `dockpipe.run.monitor.cancel` to cancel a recovering broker run.
+A local run interrupted by a service restart reports `interrupted`. Listing
+returns status and timing summaries. DockPipe records a cancellation request
+before signalling an active executor. Poll the run until the executor reports
 its terminal status and bounded combined process output.
 
 
@@ -1345,8 +1347,10 @@ to look for up to four matching controls on the active document.
 Both snapshot kinds provide references for the same actions. References are
 consumed on a dispatch attempt. Refresh after actions,
 navigation, or a stale result. DockPipe rejects clicks obstructed by other
-elements and inserts text into the resolved element in an isolated browser
-world. The action stops if the field loses focus. It emits DOM input events.
+elements. An element click dispatches DOM activation in the isolated browser
+world after rechecking the hit. Use viewport pointer input for pages that
+require trusted pointer events. DockPipe inserts text into the resolved element
+and stops if the field loses focus. It emits DOM input events.
 Snapshots omit the accessibility field-value property. The existing viewport
 actions are available when a renderer or element cannot provide these semantics.
 

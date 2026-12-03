@@ -4,6 +4,7 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -98,7 +99,11 @@ func writeMCPParityCapabilitiesFixture(t *testing.T, workspace string) string {
 	t.Helper()
 	state := t.TempDir()
 	config := filepath.Join(workspace, "capabilities.json")
-	options := `{"scoped_remote_state":"` + state + `",
+	scopedStateJSON, err := json.Marshal(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	options := `{"scoped_remote_state":` + string(scopedStateJSON) + `,
 		"enable":["activity.read","scope.read","sessions.read","workspaces.read","catalog","workflows.read","workflows.run","packages.read","packages.catalog","packages.install","packages.remove","packages.clone","dependencies.review","commands","files.read","files.write","git.read","git.write","git.publish",
 			"environments","environments.write","environments.apply","environments.access.preview","system","containers.read",
 			"containers.control","remote","desktop","terminal","browser","mcp.admin.read"],

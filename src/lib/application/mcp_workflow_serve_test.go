@@ -41,7 +41,11 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	ctx, stop := context.WithTimeout(context.Background(), 16*time.Second)
 	defer stop()
 	capabilities := filepath.Join(workspace, "capabilities.json")
-	config := `{"enable":["files.read","files.write","git.read","catalog","environments","system","containers.read","containers.control","remote","desktop","terminal","browser","commands"],"scoped_remote_state":"` + t.TempDir() + `","command_profiles":{"probe":{"executable":"/bin/echo","arguments":["profile-marker"]},"hold":{"executable":"/bin/sh","arguments":["-c","printf 'ready\\n'; sleep 20"]}}}`
+	scopedStateJSON, err := json.Marshal(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := `{"enable":["files.read","files.write","git.read","catalog","environments","system","containers.read","containers.control","remote","desktop","terminal","browser","commands"],"scoped_remote_state":` + string(scopedStateJSON) + `,"command_profiles":{"probe":{"executable":"/bin/echo","arguments":["profile-marker"]},"hold":{"executable":"/bin/sh","arguments":["-c","printf 'ready\\n'; sleep 20"]}}}`
 	if err := os.WriteFile(capabilities, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}

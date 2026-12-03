@@ -114,6 +114,7 @@ type Approval struct {
 type APIError struct {
 	Status  int    `json:"-"`
 	Message string `json:"error"`
+	RunID   string `json:"run_id,omitempty"`
 }
 
 func (err *APIError) Error() string {

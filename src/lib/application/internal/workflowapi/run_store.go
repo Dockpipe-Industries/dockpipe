@@ -20,6 +20,9 @@ const runStoreVersion = 1
 // Allow for JSON escaping of bounded revisions, output, and artifact paths.
 const maxRunStoreBytes = 32 << 20
 
+// Reserve room for the active run's escaped output and completion metadata.
+const runCompletionReserve = 64 << 10
+
 type RunStore struct {
 	path    string
 	scope   string
@@ -49,6 +52,7 @@ type savedRun struct {
 	ExpiresAt          time.Time `json:"expires_at,omitzero"`
 	CancelRequestedAt  time.Time `json:"cancel_requested_at,omitzero"`
 	ProfileBroker      string    `json:"profile_broker,omitempty"`
+	BrokerOwned        bool      `json:"broker_owned,omitempty"`
 }
 
 func OpenRunStore(root, workspace, fixedSource string) (*RunStore, error) {
@@ -71,8 +75,8 @@ func (store *RunStore) Close() {
 	store.release()
 }
 
-// RestoreState runs before the service starts accepting requests. A previously
-// running record has an unknown outcome and is never dispatched on restore.
+// RestoreState runs before accepting requests. Broker-owned work is reconciled
+// by ID. The service never dispatches a previously running record again.
 func (service *Service) RestoreState(store *RunStore) error {
 	service.store = store
 	var state savedWorkflowState
@@ -95,6 +99,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 	}
 
 	now := time.Now()
+	recovering := false
 	for _, entry := range state.Revisions {
 		revision := entry.Revision
 		_, duplicate := service.revisions[revision.ID]
@@ -130,12 +135,22 @@ func (service *Service) RestoreState(store *RunStore) error {
 			}
 		}
 
+		revision := service.revisions[run.RevisionID].revision
+		entry.BrokerOwned = entry.BrokerOwned || revision.ID != "" &&
+			service.brokerOwnsExecution != nil && service.brokerOwnsExecution(revision)
 		switch run.Status {
 		case "running":
-			run.Status = "interrupted"
-			run.FailureReason = "execution outcome unknown after the service restarted"
-			run.FinishedAt = &now
-			entry.ExpiresAt = now.Add(retention)
+			if entry.BrokerOwned {
+				if service.reconcile == nil || revision.ID == "" || recovering {
+					return errors.New("cannot safely reconcile the saved broker run")
+				}
+				recovering = true
+			} else {
+				run.Status = "interrupted"
+				run.FailureReason = "execution outcome unknown after the service restarted"
+				run.FinishedAt = &now
+				entry.ExpiresAt = now.Add(retention)
+			}
 		case "succeeded", "failed", "cancelled", "interrupted", "unknown":
 			if run.FinishedAt == nil || entry.ExpiresAt.IsZero() {
 				return errors.New("saved terminal workflow run lacks retention metadata")
@@ -145,7 +160,6 @@ func (service *Service) RestoreState(store *RunStore) error {
 		}
 
 		kind := entry.Kind
-		revision := service.revisions[run.RevisionID].revision
 		var monitor *contract.Job
 		if entry.Run.Status != "running" && now.Before(entry.ExpiresAt) {
 			monitor, err = store.readMonitor(run.ID, revision)
@@ -168,7 +182,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 		service.runs[run.ID] = runRecord{
 			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
 			command: entry.Command || revision.Command != nil, kind: kind, profileBroker: entry.ProfileBroker,
-			cancelRequestedAt: entry.CancelRequestedAt, monitor: monitor,
+			cancelRequestedAt: entry.CancelRequestedAt, monitor: monitor, brokerOwned: entry.BrokerOwned,
 		}
 		service.keys[entry.Key] = run.ID
 	}
@@ -183,7 +197,25 @@ func (service *Service) RestoreState(store *RunStore) error {
 	if !service.saveState() {
 		return service.storeErr
 	}
+	service.active = recovering
 	return nil
+}
+
+// ResumeBrokerRuns starts read-only recovery after the run store and retention
+// readers have been configured, before the server accepts requests.
+func (service *Service) ResumeBrokerRuns() {
+	if !service.active {
+		return
+	}
+	for id, record := range service.runs {
+		if record.brokerOwned && record.run.Status == "running" {
+			revision := service.revisions[record.run.RevisionID].revision
+			service.workers.Go(func() {
+				service.reconcileRun(id, revision)
+			})
+			return
+		}
+	}
 }
 
 func (service *Service) validRetainedRevision(revision api.Revision) bool {
@@ -227,16 +259,20 @@ func (service *Service) saveState() bool {
 			Revision: revision.revision, ExpiresAt: revision.expiresAt,
 		})
 	}
+	writeLimit := int64(maxRunStoreBytes)
 	for _, record := range service.runs {
+		if record.run.Status == "running" {
+			writeLimit = maxRunStoreBytes - runCompletionReserve
+		}
 		state.Runs = append(state.Runs, savedRun{
 			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt,
 			Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind, ProfileBroker: record.profileBroker,
-			CancelRequestedAt: record.cancelRequestedAt,
+			CancelRequestedAt: record.cancelRequestedAt, BrokerOwned: record.brokerOwned,
 		})
 	}
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })
 	sort.Slice(state.Runs, func(i, j int) bool { return state.Runs[i].Run.ID < state.Runs[j].Run.ID })
-	if err := infrastructure.WritePrivateJSON(service.store.path, state); err != nil {
+	if err := infrastructure.WritePrivateJSONLimited(service.store.path, writeLimit, state); err != nil {
 		service.storeErr = err
 		return false
 	}

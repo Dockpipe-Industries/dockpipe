@@ -23,6 +23,7 @@ const (
 )
 
 type Execute func(ctx context.Context, revision api.Revision, runID string) api.Run
+type Reconcile func(ctx context.Context, revision api.Revision, runID string) (api.Run, bool)
 
 type runRecord struct {
 	key                string
@@ -37,6 +38,8 @@ type runRecord struct {
 	expiresAt          time.Time
 	cancelRequestedAt  time.Time
 	cancel             context.CancelFunc
+	pendingTerminal    bool
+	brokerOwned        bool
 }
 
 type Service struct {
@@ -65,12 +68,21 @@ type Service struct {
 	retainArtifactsFor    func(api.Revision) bool
 	loadMonitor           MonitorLoader
 	retainMonitorFor      func(api.Revision) bool
+	brokerOwnsExecution   func(api.Revision) bool
+	reconcile             Reconcile
 }
 
 // UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.
 // Configure it before restoring state or accepting requests.
 func (service *Service) UseWorkflowWorker(worker api.WorkflowWorker) {
 	service.worker = worker
+}
+
+// ReconcileBrokerRuns keeps admission fenced while an external run's outcome
+// is uncertain. Configure it before restoring state or accepting requests.
+func (service *Service) ReconcileBrokerRuns(owns func(api.Revision) bool, reconcile Reconcile) {
+	service.brokerOwnsExecution = owns
+	service.reconcile = reconcile
 }
 
 func NewService(ctx context.Context, fixedSource string, validate func(string) error, execute Execute, newRunID func() (string, error)) *Service {
@@ -106,7 +118,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 		if requiredKind != "" && record.kind != requiredKind {
 			return api.Run{}, problem(http.StatusBadRequest, "an environment apply revision is required")
 		}
-		return record.run, nil
+		return service.readRun(id, record)
 	}
 
 	if service.storeErr != nil {
@@ -158,6 +170,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 	service.runs[id] = runRecord{
 		key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel,
 		artifacts: revision.revision.Artifacts, command: revision.revision.Command != nil, kind: revision.revision.Kind, profileBroker: profileBroker,
+		brokerOwned: service.brokerOwnsExecution != nil && service.brokerOwnsExecution(revision.revision),
 	}
 	service.keys[input.IdempotencyKey] = id
 	if !service.saveState() {
@@ -186,7 +199,37 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	} else {
 		result = service.executeCommand(ctx, revision.Command.Arguments, id)
 	}
-	monitor := service.retainMonitor(id, revision, observation.job)
+	if result.Status == "unknown" && service.brokerOwnsExecution != nil && service.brokerOwnsExecution(revision) {
+		service.reconcileRun(id, revision)
+		return
+	}
+	service.finishRun(id, revision, result, observation.job)
+}
+
+func (service *Service) reconcileRun(id string, revision api.Revision) {
+	ticker := time.NewTicker(time.Second)
+	defer ticker.Stop()
+	for service.ctx.Err() == nil {
+		attempt, cancel := context.WithTimeout(service.ctx, 3*time.Second)
+		var observation monitorObservation
+		attempt = context.WithValue(attempt, monitorObservationKey{}, &observation)
+		result, confirmed := service.reconcile(attempt, revision, id)
+		cancel()
+		if confirmed {
+			service.finishRun(id, revision, result, observation.job)
+			return
+		}
+		select {
+		case <-service.ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
+	// Leave the original durable record available for reconciliation after restart.
+}
+
+func (service *Service) finishRun(id string, revision api.Revision, result api.Run, job *contract.Job) {
+	monitor := service.retainMonitor(id, revision, job)
 	var artifactDigest string
 	if result.Status == "succeeded" && service.loadArtifacts != nil && len(revision.Artifacts) != 0 &&
 		(service.retainArtifactsFor == nil || service.retainArtifactsFor(revision)) {
@@ -216,7 +259,21 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	record.cancel = nil
 	service.runs[id] = record
 	service.active = false
-	service.saveState()
+	if !service.saveState() {
+		record.pendingTerminal = true
+		service.runs[id] = record
+	}
+}
+
+func (service *Service) readRun(id string, record runRecord) (api.Run, *api.APIError) {
+	if record.pendingTerminal {
+		if !service.saveState() {
+			return api.Run{}, problem(http.StatusServiceUnavailable, "workflow result could not be recorded")
+		}
+		record.pendingTerminal = false
+		service.runs[id] = record
+	}
+	return record.run, nil
 }
 
 func (service *Service) Get(id string) (api.Run, *api.APIError) {
@@ -228,7 +285,7 @@ func (service *Service) Get(id string) (api.Run, *api.APIError) {
 	if !ok {
 		return api.Run{}, problem(http.StatusNotFound, "run not found")
 	}
-	return record.run, nil
+	return service.readRun(id, record)
 }
 
 // UsesConfiguredWorker identifies runs routed to configured broker state when present.
@@ -263,6 +320,12 @@ func (service *Service) List() []api.Run {
 	for _, record := range service.runs {
 		summary := record.run
 		summary.Output = ""
+		if record.pendingTerminal {
+			summary.Status = "unknown"
+			summary.ExitCode = nil
+			summary.FinishedAt = nil
+			summary.FailureReason = "workflow result could not be recorded"
+		}
 		result = append(result, summary)
 	}
 	sort.Slice(result, func(i, j int) bool {
@@ -284,16 +347,22 @@ func (service *Service) Cancel(id string) (api.Run, *api.APIError) {
 	if !found {
 		return api.Run{}, problem(http.StatusNotFound, "run not found")
 	}
-	if record.cancel != nil && !record.run.CancelRequested {
-		record.run.CancelRequested = true
-		record.cancelRequestedAt = now
-		service.runs[id] = record
-		record.cancel()
-		if !service.saveState() {
-			return api.Run{}, problem(http.StatusServiceUnavailable, "cancellation requested; workflow state could not record it")
-		}
+	if record.brokerOwned && record.cancel == nil && record.run.Status == "running" {
+		return api.Run{}, problem(http.StatusConflict, "use the run monitor to cancel a recovering broker job")
 	}
-	return record.run, nil
+	if record.cancel != nil && !record.run.CancelRequested {
+		requested := record
+		requested.run.CancelRequested = true
+		requested.cancelRequestedAt = now
+		service.runs[id] = requested
+		if !service.saveState() {
+			service.runs[id] = record
+			return api.Run{}, problem(http.StatusServiceUnavailable, "workflow state could not record the cancellation request")
+		}
+		requested.cancel()
+		record = requested
+	}
+	return service.readRun(id, record)
 }
 
 func (service *Service) Wait() {
@@ -305,7 +374,7 @@ func (service *Service) Wait() {
 
 func (service *Service) prune(now time.Time) {
 	for id, record := range service.runs {
-		if !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
+		if !record.pendingTerminal && !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
 			if record.artifactDigest != "" {
 				if err := service.store.removeArtifacts(id); err != nil {
 					service.storeErr = err
@@ -321,7 +390,17 @@ func (service *Service) prune(now time.Time) {
 		}
 	}
 	for id, revision := range service.revisions {
-		if !now.Before(revision.expiresAt) && !now.Before(revision.approval.expiresAt) {
+		if now.Before(revision.expiresAt) || now.Before(revision.approval.expiresAt) {
+			continue
+		}
+		inUse := false
+		for _, record := range service.runs {
+			if record.run.RevisionID == id && record.run.Status == "running" {
+				inUse = true
+				break
+			}
+		}
+		if !inUse {
 			delete(service.revisions, id)
 		}
 	}

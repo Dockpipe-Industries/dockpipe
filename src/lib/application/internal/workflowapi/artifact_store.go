@@ -65,6 +65,9 @@ func (service *Service) ArtifactResult(id string) ([]string, map[string][]byte, 
 	if !found {
 		return nil, nil, problem(http.StatusNotFound, "run not found")
 	}
+	if _, failure := service.readRun(id, record); failure != nil {
+		return nil, nil, failure
+	}
 	if record.run.FinishedAt == nil {
 		return nil, nil, problem(http.StatusConflict, "run artifacts are available after the run completes")
 	}
