@@ -145,6 +145,17 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		session.Close()
 		return View{}, errors.New("browser renderer omitted its semantic snapshot")
 	}
+	startRequested := command.Kind == "navigation-go"
+	if view.NavigationStart != nil {
+		if !startRequested || !view.Ready || view.NavigationStart.RequestedAddress != command.Address ||
+			!validAddress(view.NavigationStart.RequestedAddress) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned an invalid navigation start")
+		}
+	} else if startRequested && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its navigation start")
+	}
 	_, navigation := navigationAction(command.Kind)
 	if view.Navigation != nil {
 		if !navigation || !view.Ready || view.Navigation.Address != "" && !validAddress(view.Navigation.Address) {

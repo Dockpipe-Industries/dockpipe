@@ -262,6 +262,8 @@ func renderCommand(ctx context.Context, engine Engine, request Command, width, h
 
 	var err error
 	switch request.Kind {
+	case "navigation-go":
+		return renderNavigationStart(ctx, engine, request.Address)
 	case "navigation-history":
 		return renderNavigationHistory(ctx, engine, request.HistoryCursor)
 	case "find":

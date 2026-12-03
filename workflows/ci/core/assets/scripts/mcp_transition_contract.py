@@ -268,6 +268,10 @@ def verify_browser(origin, backend_origin, page, root, env, full_media):
         require(resized == observed and observed["viewport"] == {"width": 640, "height": 480},
                 "MCP and REST disagreed on the real browser viewport")
 
+        arguments["command"] = {"kind": "navigation-go", "address": f"http://{page}/no-capture"}
+        navigated = client.tool("dockpipe.browser.action", arguments)["result"]
+        require(navigated.get("ready") and navigated.get("navigation_start") == {"requested_address": f"http://{page}/no-capture"}
+                and "image" not in navigated, "navigation-go did not return the accepted address without capturing an image")
         arguments["command"] = {"kind": "navigate", "address": f"http://{page}"}
         captured, _ = client.call("tools/call", {"name": "dockpipe.browser.action", "arguments": arguments})
         require(not captured.get("isError"), "the fixture browser returned a tool error")
@@ -296,6 +300,12 @@ def verify_browser(origin, backend_origin, page, root, env, full_media):
         match = second.tool("dockpipe.browser.action", find_request)["result"]
         require(match.get("find") == {"matched": True} and "image" not in match,
                 "the PipeServe browser did not find text after reconnect")
+        stop_request = {"id": browser["id"], "command": {"kind": "navigation-stop"}}
+        stopped = second.tool("dockpipe.browser.action", stop_request)["result"]
+        rest_stopped, _ = client.request("POST", "/api/v1/capabilities/dockpipe.browser.action",
+                                         "REST stop loading", stop_request)
+        require(stopped == rest_stopped and stopped["navigation"]["address"] == f"http://{page}/"
+                and "image" not in stopped, "MCP and REST disagreed on the active tab after stopping its load")
         baseline = ServiceClient(backend_origin, env["DOCKPIPE_MCP_TOKEN"], None, {}, False)
         expected, png = baseline_large_browser_capture(baseline, page, browser["id"])
         verify_browser_screenshot_chunks(client, second, browser["id"], expected, png)

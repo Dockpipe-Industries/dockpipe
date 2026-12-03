@@ -36,6 +36,7 @@ type View struct {
 	PDFChunk        *PDFChunk          `json:"pdf_chunk,omitempty"`
 	Viewport        *Viewport          `json:"viewport,omitempty"`
 	History         *NavigationHistory `json:"history,omitempty"`
+	NavigationStart *NavigationStart   `json:"navigation_start,omitempty"`
 	Navigation      *NavigationState   `json:"navigation,omitempty"`
 	TabState        *TabState          `json:"tab_state,omitempty"`
 	Snapshot        *SemanticSnapshot  `json:"snapshot,omitempty"`
@@ -62,6 +63,11 @@ type FindResult struct {
 type Viewport struct {
 	Width  int `json:"width"`
 	Height int `json:"height"`
+}
+
+// NavigationStart records the accepted destination without waiting for the document.
+type NavigationStart struct {
+	RequestedAddress string `json:"requested_address"`
 }
 
 // NavigationState describes the selected tab without disclosing its history.

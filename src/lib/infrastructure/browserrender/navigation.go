@@ -24,6 +24,8 @@ func navigationAction(kind string) (string, bool) {
 		return "forward", true
 	case "navigation-reload":
 		return "reload", true
+	case "navigation-stop":
+		return "stop", true
 	default:
 		return "", false
 	}
@@ -40,11 +42,22 @@ func renderNavigation(ctx context.Context, engine Engine, action string) View {
 			return View{Message: "The browser could not complete that navigation action."}
 		}
 	}
+
 	state, err := navigation.Navigation(ctx)
 	if err != nil {
 		return View{Message: "The browser could not read the current tab navigation state."}
 	}
 	return View{Ready: true, Navigation: &state}
+}
+
+func renderNavigationStart(ctx context.Context, engine Engine, address string) View {
+	if !validAddress(address) {
+		return View{Message: "Enter an HTTP or HTTPS address without credentials."}
+	}
+	if err := engine.Navigate(ctx, address); err != nil {
+		return View{Message: "The browser could not start that navigation."}
+	}
+	return View{Ready: true, NavigationStart: &browser.NavigationStart{RequestedAddress: address}}
 }
 
 type navigationHistoryEngine interface {
