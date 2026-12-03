@@ -159,14 +159,3 @@ func TestMCPPackageWorkflowWithInstalledCLI(t *testing.T) {
 		t.Fatalf("the workflow did not use its bundled asset in the configured workspace: %q, %v", content, err)
 	}
 }
-
-func writeMCPPackageWorkflowFile(t *testing.T, root, path, content string) {
-	t.Helper()
-	filename := filepath.Join(root, path)
-	if err := os.MkdirAll(filepath.Dir(filename), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filename, []byte(content), 0o600); err != nil {
-		t.Fatal(err)
-	}
-}

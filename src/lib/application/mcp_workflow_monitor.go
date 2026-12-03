@@ -219,7 +219,7 @@ func runMonitoredMCPBundle(ctx context.Context, client *remote.Client, request c
 	defer ticker.Stop()
 	for {
 		if job.Submission == submission {
-			if result, done := monitoredMCPResult(job); done {
+			if result, done := observedMCPResult(ctx, job); done {
 				return result
 			}
 		} else if job.ID != "" {
@@ -245,7 +245,7 @@ func cancelMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, subm
 	if err != nil || job.Submission != submission {
 		return api.Run{}, false
 	}
-	if result, done := monitoredMCPResult(job); done {
+	if result, done := observedMCPResult(ctx, job); done {
 		return result, true
 	}
 	job, err = readMCPRemoteJob(ctx, client, "/v1/cancel", reference)
@@ -253,7 +253,7 @@ func cancelMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, subm
 		return api.Run{}, false
 	}
 	for {
-		if result, done := monitoredMCPResult(job); done {
+		if result, done := observedMCPResult(ctx, job); done {
 			return result, true
 		}
 		select {
@@ -266,6 +266,14 @@ func cancelMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, subm
 			}
 		}
 	}
+}
+
+func observedMCPResult(ctx context.Context, job contract.Job) (api.Run, bool) {
+	result, done := monitoredMCPResult(job)
+	if done {
+		workflowapi.ObserveTerminalJob(ctx, job)
+	}
+	return result, done
 }
 
 func monitoredMCPResult(job contract.Job) (api.Run, bool) {

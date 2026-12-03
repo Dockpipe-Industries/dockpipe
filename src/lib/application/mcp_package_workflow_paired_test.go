@@ -303,20 +303,3 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 		t.Fatalf("package did not run through the exact signed worker monitor: %+v, %v", job, err)
 	}
 }
-
-func writeReviewedWorkflowArchive(t *testing.T, global, source, name string) contract.PackageArchiveSelection {
-	return writeReviewedFixtureArchive(t, global, source, "workflow", name)
-}
-
-func writeReviewedFixtureArchive(t *testing.T, global, source, kind, name string) contract.PackageArchiveSelection {
-	t.Helper()
-	archive := filepath.Join(global, "packages", kind+"s", "dockpipe-"+kind+"-"+name+"-1.0.0.tar.gz")
-	if err := os.MkdirAll(filepath.Dir(archive), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	digest, err := packagebuild.WriteDirTarGzWithPrefix(source, archive, kind+"s/"+name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return contract.PackageArchiveSelection{Archive: archive, SHA256: digest}
-}

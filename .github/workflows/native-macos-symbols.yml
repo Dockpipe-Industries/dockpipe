@@ -57,11 +57,19 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
-      - name: Verify local MCP approval, reconnect, cancellation, and durable results
+      - name: Verify native MCP workflow lifecycle and reviewed package cloning
         shell: bash
-        run: >-
-          python3 workflows/shared/launch.py workflows/ci/runtime/config.yml --
-          -count=1 -v -run '^TestMCPPortableWorkflow(Lifecycle|HostOutput)$' ./src/lib/application
+        run: |
+          set -euo pipefail
+          fixture_dir=$(mktemp -d)
+          trap 'rm -rf -- "$fixture_dir"' EXIT
+          cli="$fixture_dir/dockpipe"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cli=$(cygpath -am "$cli.exe")
+          fi
+          python3 workflows/shared/launch.py workflows/build/cli/config.yml -- --output "$cli"
+          DOCKPIPE_TEST_CLI="$cli" python3 workflows/shared/launch.py workflows/ci/runtime/config.yml -- \
+            -count=1 -v -run '^TestMCP(PortableWorkflow(Lifecycle|HostOutput)|PackageCloneUsesReviewedArchive)$' ./src/lib/application
 
   m6-capacity:
     name: Check M6 runner availability
