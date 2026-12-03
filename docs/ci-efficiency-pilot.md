@@ -199,8 +199,11 @@ runners.
 
 To enable the preference, add
 `Dockpipe-Industries/dockpipe/.github/workflows/native-macos-symbols.yml@refs/heads/dev`
-to the selected workflows of the `dockpipe-m6` group. Set the repository
-variable `DOCKPIPE_M6_RUNNER_GROUP_ID` to that group's numeric ID. Store a
+to the selected workflows of the `dockpipe-m6` group. Add the custom label
+`dockpipe-m6-arm64` to each eligible slot alongside its default
+`self-hosted`, `macOS`, and `ARM64` labels. The capacity check and the job
+both require these labels. Set the repository variable
+`DOCKPIPE_M6_RUNNER_GROUP_ID` to that group's numeric ID. Store a
 credential with only organization **Self-hosted runners: read** access as
 `DOCKPIPE_M6_RUNNER_STATUS_TOKEN` in the `dockpipe-m6-capacity` environment.
 Restrict that environment's deployment branch to `dev`. The probe runs on a
