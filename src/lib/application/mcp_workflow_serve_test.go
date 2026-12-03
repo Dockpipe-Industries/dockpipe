@@ -26,9 +26,9 @@ const workflowMCPFixture = `name: mcp-fixture
 steps:
   - kind: host
     cmd: |
-      while [ ! -f release ]; do sleep 0.05; done
+      test -n "$DOCKPIPE_RUN_ID" && test -n "$DOCKPIPE_RUN_FILE" || exit 10
+      while [ ! -f release ] || [ ! -f "$DOCKPIPE_RUN_FILE" ]; do sleep 0.05; done
       test -z "$DOCKPIPE_MCP_TOKEN$DOCKPIPE_MCP_OPERATOR_TOKEN" || exit 9
-      test -n "$DOCKPIPE_RUN_ID" && test -f "$DOCKPIPE_RUN_FILE" || exit 10
       printf 'dockpipe-mcp-marker\n'
 `
 
