@@ -1,0 +1,404 @@
+#!/usr/bin/env python3
+"""Run the DockPipe wire contract through the PipeServe migration host."""
+
+import argparse
+import base64
+import contextlib
+import hashlib
+import http.client
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import secrets
+import select
+import ssl
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+
+from mcp_contract import ContractFailure, PIPESERVE_RESPONSE_BYTES, ServiceClient, require
+
+WIRE_FIXTURE = Path(__file__).with_name("mcp_contract.py")
+CAPABILITIES = [
+    "activity.read", "scope.read", "sessions.read", "workspaces.read", "catalog", "workflows.read", "workflows.run",
+    "packages.read", "packages.catalog", "packages.install", "packages.remove",
+    "files.read", "files.write", "git.read", "git.write", "git.publish",
+    "environments", "environments.write", "environments.apply", "system",
+    "containers.read", "containers.control", "remote", "desktop", "terminal",
+    "browser", "mcp.admin.read",
+]
+
+
+def openssl(root, *args):
+    return subprocess.run(
+        ["openssl", *args], cwd=root, check=True, stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL, timeout=10,
+    ).stdout
+
+
+def create_certificates(root):
+    openssl(
+        root, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+        "-subj", "/CN=DockPipeFixture", "-keyout", "ca.key", "-out", "ca.crt",
+    )
+    for name, extensions in (
+        ("server", "subjectAltName=IP:127.0.0.1\nextendedKeyUsage=serverAuth\n"),
+        ("client", "extendedKeyUsage=clientAuth\n"),
+    ):
+        (root / f"{name}.ext").write_text(extensions, encoding="utf-8")
+        openssl(
+            root, "req", "-newkey", "rsa:2048", "-nodes", "-subj", f"/CN={name}",
+            "-keyout", f"{name}.key", "-out", f"{name}.csr",
+        )
+        openssl(
+            root, "x509", "-req", "-days", "1", "-in", f"{name}.csr",
+            "-CA", "ca.crt", "-CAkey", "ca.key", "-CAcreateserial",
+            "-extfile", f"{name}.ext", "-out", f"{name}.crt",
+        )
+    certificate = openssl(root, "x509", "-in", "client.crt", "-outform", "DER")
+    return hashlib.sha256(certificate).hexdigest()
+
+
+@contextlib.contextmanager
+def listener(root, env, name, args, scheme):
+    diagnostics = root / f"{name}.stderr"
+    with diagnostics.open("w+", encoding="utf-8") as log:
+        process = subprocess.Popen(
+            args, cwd=root, env=env, stdout=subprocess.PIPE, stderr=log, text=True,
+        )
+        try:
+            ready, _, _ = select.select([process.stdout], [], [], 12)
+            address = process.stdout.readline().strip() if ready else ""
+            url = urllib.parse.urlsplit(address)
+            if url.scheme != scheme or url.hostname != "127.0.0.1" or not url.port:
+                log.seek(0)
+                raise RuntimeError(f"{name} did not start a loopback listener\n{log.read()}")
+            yield address, url.port
+        finally:
+            if process.poll() is None:
+                process.terminate()
+            try:
+                process.wait(timeout=8)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+            process.stdout.close()
+
+
+def verify_certificate_required(port, ca):
+    client = http.client.HTTPSConnection(
+        "127.0.0.1", port, context=ssl.create_default_context(cafile=ca), timeout=5,
+    )
+    try:
+        client.request("GET", "/api/v1/capabilities")
+        response = client.getresponse()
+        raise RuntimeError(f"client without a certificate got HTTP {response.status}")
+    except (ssl.SSLError, ConnectionError):
+        pass
+    finally:
+        client.close()
+
+
+def verify_registered_capability(origin, root, env):
+    tls = ssl.create_default_context(cafile=root / "ca.crt")
+    tls.load_cert_chain(root / "client.crt", root / "client.key")
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, True)
+    client.connect()
+    path = "/api/v1/capabilities/dockpipe.files.read"
+    descriptor, _ = client.request("GET", path, "REST enabled file capability")
+    require(descriptor["name"] == "dockpipe.files.read" and descriptor["input_schema"], "enabled capability lost its schema")
+    arguments = {"action": "read", "path": "adapter-fixture.txt"}
+    mcp = client.tool("dockpipe.files.read", arguments)["result"]
+    rest, _ = client.request("POST", path, "REST adapter fixture read", arguments)
+    require(mcp == rest and base64.b64decode(rest["content"], validate=True) == b"registry adapter fixture\n",
+            "the registry-based MCP adapter changed the scoped file read")
+    page = client.tool("dockpipe.system.processes.list", {"limit": 1})["result"]
+    require(page["processes"], "the serving host process page is empty")
+    identity = {name: page["processes"][0][name] for name in ("pid", "start_token")}
+    process, _ = client.request("POST", "/api/v1/capabilities/dockpipe.system.processes.inspect",
+                                "REST process identity", identity)
+    require(all(process[name] == value for name, value in identity.items()),
+            "REST did not find the process identity from MCP")
+    activity = client.tool("dockpipe.activity.list", {})["result"]
+    rest_activity, _ = client.request("POST", "/api/v1/capabilities/dockpipe.activity.list", "REST Activity page", {})
+    require(activity == rest_activity, "MCP and REST disagreed on the Activity page")
+    sessions = client.tool("dockpipe.session.list", {})["result"]
+    require(sessions == {"sessions": []}, "the empty scoped session inventory changed through the REST adapter")
+    media, _ = client.request("GET", "/api/v1/capabilities/dockpipe.browser.action", "REST image capability")
+    require(media.get("mcp_image_field") == "image", "browser image projection was not advertised")
+    client.request("GET", "/api/v1/capabilities/dockpipe.not.enabled", "REST disabled capability", expected_status=404)
+
+
+class BrowserFixturePage(BaseHTTPRequestHandler):
+    def do_GET(self):
+        if self.path == "/dense":
+            body = b"""<!doctype html><title>DockPipe media fixture</title>
+                <canvas width="620" height="440"></canvas>
+                <script>
+                    const canvas = document.querySelector("canvas");
+                    const context = canvas.getContext("2d");
+                    const pixels = context.createImageData(canvas.width, canvas.height);
+                    let sample = 7347;
+                    for (let index = 0; index < pixels.data.length; ++index) {
+                        sample ^= sample << 13;
+                        sample ^= sample >>> 17;
+                        sample ^= sample << 5;
+                        pixels.data[index] = index % 4 === 3 ? 255 : sample & 255;
+                    }
+                    context.putImageData(pixels, 0, 0);
+                </script>"""
+        else:
+            body = b"""<!doctype html><title>DockPipe fixture</title>
+                <button onclick="this.textContent = 'Fixture activated'">Fixture control</button>"""
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+@contextlib.contextmanager
+def browser_fixture_page():
+    with ThreadingHTTPServer(("127.0.0.1", 0), BrowserFixturePage) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def browser_control(client, session_id, name):
+    arguments = {"id": session_id, "command": {"kind": "snapshot-controls"}}
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        view = client.tool("dockpipe.browser.action", arguments)["result"]
+        snapshot = view.get("snapshot", {})
+        for element in snapshot.get("elements", []):
+            if element["role"] == "button" and element.get("name") == name and element.get("ref"):
+                return snapshot["id"], element["ref"]
+        time.sleep(0.05)
+    raise ContractFailure(f"the browser snapshot did not contain {name!r}")
+
+
+def verify_browser(origin, backend_origin, page, root, env, full_media):
+    tls = ssl.create_default_context(cafile=root / "ca.crt")
+    tls.load_cert_chain(root / "client.crt", root / "client.key")
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, not full_media)
+    client.connect()
+    catalog = client.tool("dockpipe.browser.catalog", {})["result"]
+    require(len(catalog) == 1, "the embedded browser did not advertise its fixture grant")
+    browser = client.tool("dockpipe.browser.open", catalog[0]["target"])["result"]
+    try:
+        arguments = {"id": browser["id"], "command": {"kind": "viewport-resize", "width": 640, "height": 480}}
+        resized = client.tool("dockpipe.browser.action", arguments)["result"]
+        arguments["command"] = {"kind": "viewport"}
+        observed, _ = client.request("POST", "/api/v1/capabilities/dockpipe.browser.action", "REST browser viewport", arguments)
+        require(resized == observed and observed["viewport"] == {"width": 640, "height": 480},
+                "MCP and REST disagreed on the real browser viewport")
+
+        arguments["command"] = {"kind": "navigate", "address": f"http://{page}"}
+        captured, _ = client.call("tools/call", {"name": "dockpipe.browser.action", "arguments": arguments})
+        require(not captured.get("isError"), "the fixture browser returned a tool error")
+        frame = next((item for item in captured["content"] if item["type"] == "image"), None)
+        require(frame and frame["mimeType"] == "image/png" and base64.b64decode(frame["data"], validate=True)[:4] == b"\x89PNG",
+                "the browser did not return a PNG through the public MCP listener")
+        require("image" not in captured["structuredContent"]["result"], "MCP duplicated the PNG in browser metadata")
+        second = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, not full_media)
+        second.connect()
+        snapshot_id, element = browser_control(second, browser["id"], "Fixture control")
+        click = {"kind": "element-click", "snapshot_id": snapshot_id, "element_ref": element}
+        result = second.tool("dockpipe.browser.action", {"id": browser["id"], "command": click})["result"]
+        require(result.get("ready"), "the second MCP client could not activate the browser control")
+        browser_control(client, browser["id"], "Fixture activated")
+        find_request = {"id": browser["id"], "command": {"kind": "find", "find": {"text": "Fixture activated"}}}
+        match = second.tool("dockpipe.browser.action", find_request)["result"]
+        require(match.get("find") == {"matched": True} and "image" not in match,
+                "the PipeServe browser did not find text after reconnect")
+        baseline = ServiceClient(backend_origin, env["DOCKPIPE_MCP_TOKEN"], None, {}, False)
+        expected, png = baseline_large_browser_capture(baseline, page, browser["id"])
+        verify_browser_screenshot_chunks(client, second, browser["id"], expected, png)
+        if full_media:
+            verify_full_browser_media(client, browser["id"], expected, png)
+    finally:
+        client.tool("dockpipe.browser.close", browser)
+    print("Chromium viewport parity, MCP PNG framing, and cross-client semantic action passed", file=sys.stderr)
+
+
+def baseline_large_browser_capture(baseline, page, session_id):
+    path = "/api/v1/capabilities/dockpipe.browser.action"
+    arguments = {"id": session_id, "command": {"kind": "navigate", "address": f"http://{page}/dense"}}
+    baseline.request("POST", path, "Loopback navigation to dense media fixture", arguments)
+    arguments["command"] = {"kind": "capture"}
+    expected, _ = baseline.request("POST", path, "Loopback full browser capture", arguments)
+    png = base64.b64decode(expected["image"], validate=True)
+    baseline_size = baseline.measurements["Loopback full browser capture"]["response_body_bytes"]
+    require(baseline_size > PIPESERVE_RESPONSE_BYTES,
+            f"the loopback full browser capture was only {baseline_size} bytes")
+    print(f"Loopback capture is {len(png)} PNG bytes in {baseline_size} REST bytes", file=sys.stderr)
+
+    return expected, png
+
+
+def verify_browser_screenshot_chunks(first, second, session_id, expected, png):
+    arguments = {"id": session_id, "command": {"kind": "capture-export"}}
+    capture = first.tool("dockpipe.browser.action", arguments)["result"]
+    metadata = capture["screenshot"]
+    require("image" not in capture and metadata["size"] == len(png) and metadata["width"] == expected["width"]
+            and metadata["height"] == expected["height"], "screenshot manifest changed the full PNG")
+    require(metadata["sha256"] == hashlib.sha256(png).hexdigest(), "screenshot manifest changed the PNG digest")
+
+    received = bytearray()
+    while len(received) < metadata["size"]:
+        offset = len(received)
+        arguments["command"] = {"kind": "capture-read", "read_screenshot": {"sha256": metadata["sha256"], "offset": offset}}
+        if not received:
+            result = second.tool("dockpipe.browser.action", arguments)["result"]
+        else:
+            result, _ = second.request("POST", "/api/v1/capabilities/dockpipe.browser.action", "REST screenshot page", arguments)
+        chunk = result["screenshot_chunk"]
+        require(chunk["offset"] == offset and all(chunk[key] == value for key, value in metadata.items()),
+                "screenshot page changed identity during readback")
+        data = base64.b64decode(chunk["data"], validate=True)
+        require(len(data) == min(16 << 10, metadata["size"] - offset), "screenshot page returned the wrong size")
+        received.extend(data)
+    require(received == png, "paged screenshot changed the original PNG bytes")
+    print(f"Reconstructed all {len(received)} PNG bytes across MCP and REST over mTLS", file=sys.stderr)
+
+
+def verify_full_browser_media(candidate, session_id, expected, png):
+    path = "/api/v1/capabilities/dockpipe.browser.action"
+    arguments = {"id": session_id, "command": {"kind": "capture"}}
+    failures = []
+    try:
+        rest, _ = candidate.request("POST", path, "mTLS REST full browser capture", arguments)
+        require(rest == expected, "the mTLS REST capture changed the PNG or its metadata")
+    except ContractFailure as failure:
+        failures.append(str(failure))
+    try:
+        mcp, _ = candidate.call("tools/call", {"name": "dockpipe.browser.action", "arguments": arguments},
+                                "mTLS MCP full browser capture")
+        require(not mcp.get("isError"), "mTLS MCP full browser capture returned a tool error")
+        images = [item for item in mcp["content"] if item["type"] == "image"]
+        require(len(images) == 1 and images[0]["mimeType"] == "image/png"
+                and base64.b64decode(images[0]["data"], validate=True) == png,
+                "the mTLS MCP capture changed the PNG")
+        expected_metadata = {key: value for key, value in expected.items() if key != "image"}
+        require(mcp["structuredContent"]["result"] == expected_metadata,
+                "the mTLS MCP capture changed browser metadata")
+    except ContractFailure as failure:
+        failures.append(str(failure))
+    require(not failures, "\n".join(failures))
+
+
+def verify_reviewed_cli(origin, root, env):
+    tls = ssl.create_default_context(cafile=root / "ca.crt")
+    tls.load_cert_chain(root / "client.crt", root / "client.key")
+    measured = {}
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, measured, True)
+    operator = ServiceClient(origin, env["DOCKPIPE_MCP_OPERATOR_TOKEN"], tls, measured, True)
+    client.connect()
+
+    help_output = client.tool("dockpipe.cli.commands", {})
+    guide, _ = client.request("GET", "/api/v1/cli/commands", "REST CLI command guide")
+    require(help_output == guide and guide["sections"], "the MCP and REST CLI guides differed")
+
+    arguments = ["--version"]
+    revision = client.tool("dockpipe.cli.prepare", {"arguments": arguments})
+    request = {
+        "revision_id": revision["revision_id"], "target": "local",
+        "approval_id": "", "idempotency_key": secrets.token_hex(16),
+    }
+    denied, _ = client.call("tools/call", {"name": "dockpipe.cli.run", "arguments": request}, "MCP unapproved CLI")
+    require(denied.get("isError"), "an unapproved CLI revision was accepted")
+    details, _ = operator.request("GET", "/api/v1/workflow-revisions/" + revision["revision_id"], "REST CLI revision")
+    require(details["command"]["arguments"] == arguments, "the operator did not review the exact CLI argv")
+    approved, _ = operator.request("POST", "/api/v1/approvals", "REST CLI approval", {
+        "revision_id": revision["revision_id"], "digest": revision["digest"],
+    }, expected_status=201)
+    request["approval_id"] = approved["id"]
+    started = client.tool("dockpipe.cli.run", request)
+
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, measured, True)
+    client.connect()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        run = client.tool("dockpipe.run.get", {"run_id": started["id"]})
+        if run["status"] != "running":
+            require(run["status"] == "succeeded" and run["exit_code"] == 0 and run["output"],
+                    "the harmless approved CLI invocation failed")
+            monitor = client.tool("dockpipe.run.monitor", {"run_id": run["id"], "summary": True})["result"]
+            require(monitor["id"] == run["id"] and monitor["status"] == "success",
+                    "the CLI run was missing from the signed monitor")
+            return
+        time.sleep(0.1)
+    raise RuntimeError("the harmless CLI run did not finish")
+
+
+def run(dockpipe, host, root, chromium, page, full_media):
+    env = dict(os.environ, DOCKPIPE_GLOBAL_ROOT=str(root / "global"))
+    env["DOCKPIPE_MCP_TOKEN"] = secrets.token_hex(24)
+    env["DOCKPIPE_MCP_OPERATOR_TOKEN"] = secrets.token_hex(24)
+    fingerprint = create_certificates(root)
+    workspace = root / "workspace"
+    workspace.mkdir()
+    (workspace / "adapter-fixture.txt").write_text("registry adapter fixture\n", encoding="utf-8")
+    config = root / "capabilities.json"
+    settings = {"enable": CAPABILITIES, "scoped_remote_state": str(root / "scoped")}
+    if chromium:
+        settings = {
+            "enable": [name for name in CAPABILITIES if name not in {"remote", "desktop", "terminal"}],
+            "local_browser": {"chromium": chromium, "destination": page},
+        }
+    config.write_text(json.dumps(settings), encoding="utf-8")
+    backend = [
+        dockpipe, "mcp", "serve", "--workdir", str(workspace),
+        "--capabilities-file", str(config), "--run-store", str(root / "run-store"),
+        "--allow-submitted-workflows", "--allow-cli-invocations",
+    ]
+    tls = [str(root / name) for name in ("server.crt", "server.key", "ca.crt")]
+    with listener(root, env, "dockpipe", backend, "http") as (backend_origin, port):
+        with listener(root, env, "pipeserve", [host, *tls, fingerprint, str(port)], "https") as (origin, tls_port):
+            verify_certificate_required(tls_port, str(root / "ca.crt"))
+            for mode in ([], ["--preview-bounds"]):
+                subprocess.run(
+                    [
+                        sys.executable, str(WIRE_FIXTURE), origin, *mode,
+                        "--require-discovery-pagination", "--ca-file", tls[2],
+                        "--client-cert", str(root / "client.crt"),
+                        "--client-key", str(root / "client.key"),
+                    ],
+                    env=env, check=True, timeout=55,
+                )
+            verify_reviewed_cli(origin, root, env)
+            verify_registered_capability(origin, root, env)
+            if chromium:
+                verify_browser(origin, backend_origin, page, root, env, full_media)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dockpipe", required=True, type=Path)
+    parser.add_argument("--host", required=True, type=Path)
+    parser.add_argument("--chromium", type=Path, help="also exercise an installed Chromium against an isolated local page")
+    parser.add_argument("--require-full-browser-media", action="store_true",
+                        help="require unchanged browser PNG responses larger than the preview limit on REST and MCP")
+    args = parser.parse_args()
+    if args.require_full_browser_media and not args.chromium:
+        parser.error("--require-full-browser-media requires --chromium")
+    with tempfile.TemporaryDirectory(prefix="dockpipe-pipeserve-contract-") as directory:
+        with browser_fixture_page() if args.chromium else contextlib.nullcontext() as page:
+            run(str(args.dockpipe.resolve(strict=True)), str(args.host.resolve(strict=True)), Path(directory),
+                str(args.chromium.resolve(strict=True)) if args.chromium else None, page, args.require_full_browser_media)
+
+
+if __name__ == "__main__":
+    main()

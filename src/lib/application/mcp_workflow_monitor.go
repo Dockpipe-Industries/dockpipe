@@ -182,12 +182,21 @@ func submitMonitoredMCPJob(ctx context.Context, client *remote.Client, request c
 		return contract.Job{}, err
 	}
 	if err != nil {
-		// Read the original ID after an ambiguous reply. The broker may
-		// have committed the job before the connection failed.
-		job, err = readMCPRemoteJob(ctx, client, "/v1/job", mcpRemoteJobRef{ID: request.ID})
-		if err != nil {
-			return contract.Job{}, errors.New("broker submission could not be confirmed")
+		if ctx.Err() != nil {
+			return contract.Job{}, ctx.Err()
 		}
+
+		// Read the original ID after an ambiguous reply. This includes
+		// broker errors during persistence, which may follow admission.
+		observed, lookupErr := readMCPRemoteJob(ctx, client, "/v1/job", mcpRemoteJobRef{ID: request.ID})
+		if lookupErr == nil && observed.Submission == request.Submission {
+			return observed, nil
+		}
+		if remote.IsAuthenticatedRejection(err) {
+			return contract.Job{}, err
+		}
+
+		return contract.Job{}, errors.New("broker submission could not be confirmed")
 	}
 	if job.Submission != request.Submission {
 		return contract.Job{}, errors.New("broker returned a different submission")

@@ -448,6 +448,28 @@ On the worker, choose a name and explicitly grant workflow delivery authority:
 dockpipe remote pair --endpoint https://your-broker.example.com --node mac-mini --allow-delivery
 ```
 
+To enable delivery of reviewed DockPipe argv on this worker, add the
+worker-local absolute directory during online pairing:
+
+```bash
+dockpipe remote pair --endpoint https://your-broker.example.com --node mac-mini \
+  --allow-delivery --cli-delivery-workdir /absolute/worker-project
+```
+
+The directory must exist and have no symlink components. Pairing retries
+preserve this directory along with the rest of the saved worker authority.
+The broker operator can independently calculate the exact bundle grant
+without contacting the worker or executing the command:
+
+```bash
+dockpipe remote cli-delivery-digest -- get workdir
+```
+
+Add the resulting `bundle_digest` to the intended client's `workflows.run`
+bundle list. New argv also needs per-run approval. The
+[paired CLI contract](mcp-registry.md#paired-workflow-and-cli-jobs) describes
+preparation in MCP and the REST SDK.
+
 The worker prints a verification code and waits. On the broker, list requests and
 approve only after comparing the code and both machine fingerprints on your intended worker:
 

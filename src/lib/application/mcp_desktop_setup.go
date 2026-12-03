@@ -27,6 +27,14 @@ func readMCPDesktopSetup(ctx context.Context, state string, input api.DesktopSet
 		return api.DesktopSetupReadiness{}, &api.APIError{Status: http.StatusBadRequest, Message: "desktop readiness requires an exact worker identity"}
 	}
 
+	if input.Provider != nil || input.Epoch != "" {
+		if input.Target == nil || input.Provider == nil || input.Provider.Validate() != nil || !contract.ValidDesktopEpoch(input.Epoch) {
+			return api.DesktopSetupReadiness{}, &api.APIError{
+				Status: http.StatusBadRequest, Message: "desktop provider readiness requires an exact target, provider and epoch",
+			}
+		}
+	}
+
 	broker := contract.SetupReadiness{State: contract.ScopedSetupRequired, OperatorAction: "configure_scoped_client"}
 	if state != "" {
 		broker = remotecmd.ScopedSetupReadiness(ctx, state)
@@ -65,6 +73,10 @@ func desktopProviderReadiness(result api.DesktopSetupReadiness, input api.Deskto
 		if !provider.View || input.Target != nil && provider.Target != *input.Target {
 			continue
 		}
+		if input.Provider != nil && (provider.Provider != *input.Provider || provider.Epoch != input.Epoch) {
+			continue
+		}
+
 		viewAvailable = true
 		if input.Mode != "control" || provider.Input {
 			result.Providers = append(result.Providers, provider)

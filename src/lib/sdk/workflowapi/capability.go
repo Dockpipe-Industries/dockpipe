@@ -19,6 +19,18 @@ func (client *Client) Capabilities(ctx context.Context) ([]Capability, error) {
 	return result, err
 }
 
+type CapabilityContract struct {
+	Capability
+	MCPImageField string `json:"mcp_image_field,omitempty"`
+}
+
+// Capability reads the contract of one enabled capability.
+func (client *Client) Capability(ctx context.Context, name string) (CapabilityContract, error) {
+	var result CapabilityContract
+	err := client.call(ctx, http.MethodGet, "/capabilities/"+url.PathEscape(name), nil, &result)
+	return result, err
+}
+
 // Invoke calls a capability using its published JSON input schema. A client
 // may unmarshal the result into the owning service's versioned response type.
 func (client *Client) Invoke(ctx context.Context, capability string, input json.RawMessage) (json.RawMessage, error) {

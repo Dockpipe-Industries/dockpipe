@@ -1,0 +1,107 @@
+module Dockpipe.Mcp.Http;
+
+public model Class Router {
+    public pure bool Allows(Audience audience, BearerRole role) {
+        if (audience == Audience.Caller)
+            return role == BearerRole.Caller;
+        if (audience == Audience.Operator)
+            return role == BearerRole.Operator;
+        return audience == Audience.CallerOrOperator
+            && (role == BearerRole.Caller || role == BearerRole.Operator);
+    }
+
+    private pure bool Read(string method) => method == "GET" || method == "HEAD";
+
+    private pure Route Select(bool matches, Operation operation, Audience audience,
+                              string resource, string query) {
+        if (!matches)
+            return new Route { operation = Operation.MethodNotAllowed };
+        return new Route {
+            operation = operation, audience = audience, resource = resource, query = query
+        };
+    }
+
+    private pure string Resource(string path, string prefix) {
+        int start = string.Utf8Length(prefix);
+        int last = string.Utf8Length(path);
+        if (last <= start || !string.StartsWith(path, prefix))
+            return "";
+        string resource = string.Utf8Slice(path, start, last - start);
+        if (string.Utf8IndexOf(resource, "/", 0) >= 0)
+            return "";
+        return resource;
+    }
+
+    public pure Route Match(string method, string target) {
+        string path = target;
+        string query = "";
+        int queryAt = string.Utf8IndexOf(target, "?", 0);
+        if (queryAt >= 0) {
+            path = string.Utf8Slice(target, 0, queryAt);
+            query = string.Utf8Slice(target, queryAt + 1, string.Utf8Length(target) - queryAt - 1);
+        }
+        bool read = Read(method);
+        bool post = method == "POST";
+        if (path == "/mcp")
+            return Select(true, Operation.Mcp, Audience.Caller, "", query);
+        if (path == "/api/v1/capabilities")
+            return Select(read, Operation.ListCapabilities, Audience.Caller, "", query);
+        if (path == "/api/v1/workflow-revisions")
+            return Select(post, Operation.ValidateWorkflow, Audience.Caller, "", query);
+        if (path == "/api/v1/workflow-documents")
+            return Select(post, Operation.EditDocument, Audience.Caller, "", query);
+        if (path == "/api/v1/runs") {
+            if (post)
+                return Select(true, Operation.StartRun, Audience.Caller, "", query);
+            return Select(read, Operation.ListRuns, Audience.Caller, "", query);
+        }
+        if (path == "/api/v1/approvals")
+            return Select(post, Operation.Approve, Audience.Operator, "", query);
+        if (path == "/api/v1/cli/commands")
+            return Select(read, Operation.ListCommands, Audience.Caller, "", query);
+        if (path == "/api/v1/command-revisions")
+            return Select(post, Operation.PrepareCommand, Audience.Caller, "", query);
+        if (path == "/api/v1/environment-applies")
+            return Select(post, Operation.StartEnvironmentApply, Audience.Caller, "", query);
+
+        string resource = Resource(path, "/api/v1/capabilities/");
+        if (resource != "") {
+            if (post)
+                return Select(true, Operation.InvokeCapability, Audience.Caller, resource, query);
+            return Select(read, Operation.ReadCapability, Audience.Caller, resource, query);
+        }
+        resource = Resource(path, "/api/v1/workflow-revisions/");
+        if (resource != "")
+            return Select(read, Operation.ReadRevision, Audience.CallerOrOperator, resource, query);
+        resource = Resource(path, "/api/v1/workflow-plans/");
+        if (resource != "")
+            return Select(read, Operation.PlanWorkflow, Audience.CallerOrOperator, resource, query);
+        resource = Resource(path, "/api/v1/approval-requests/");
+        if (resource != "")
+            return Select(read, Operation.ReadApproval, Audience.CallerOrOperator, resource, query);
+        resource = Resource(path, "/api/v1/approvals/");
+        if (resource != "")
+            return Select(method == "DELETE", Operation.RevokeApproval, Audience.Operator, resource, query);
+        return MatchRun(method, path, query);
+    }
+
+    private pure Route MatchRun(string method, string path, string query) {
+        string prefix = "/api/v1/runs/";
+        string resource = Resource(path, prefix);
+        if (resource != "")
+            return Select(Read(method), Operation.ReadRun, Audience.Caller, resource, query);
+        int start = string.Utf8Length(prefix);
+        if (!string.StartsWith(path, prefix) || string.Utf8Length(path) <= start)
+            return new Route { operation = Operation.Unknown };
+        int split = string.Utf8IndexOf(path, "/", start);
+        if (split <= start)
+            return new Route { operation = Operation.Unknown };
+        string action = string.Utf8Slice(path, split, string.Utf8Length(path) - split);
+        resource = string.Utf8Slice(path, start, split - start);
+        if (action == "/events")
+            return Select(Read(method), Operation.ReadRunEvents, Audience.Caller, resource, query);
+        if (action == "/cancel")
+            return Select(method == "POST", Operation.CancelRun, Audience.Caller, resource, query);
+        return new Route { operation = Operation.Unknown };
+    }
+}

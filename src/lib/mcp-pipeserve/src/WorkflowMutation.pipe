@@ -1,0 +1,11 @@
+module Dockpipe.Mcp.Http;
+
+public Record WorkflowMutation {
+    public string revisionId = "";
+    public string target = "";
+    public string approvalId = "";
+    public string idempotencyKey = "";
+    public string digest = "";
+    public string yaml = "";
+    public List<string> artifacts = List<string>.Empty();
+}

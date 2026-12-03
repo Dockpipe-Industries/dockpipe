@@ -58,7 +58,7 @@ func (service *Service) workflowPlan(id string) (api.WorkflowPlan, *api.APIError
 	if failure != nil {
 		return api.WorkflowPlan{}, failure
 	}
-	if revision.Command != nil {
+	if revision.Command != nil || revision.PairedProfile != nil {
 		return api.WorkflowPlan{}, problem(http.StatusUnprocessableEntity, "a workflow revision is required")
 	}
 

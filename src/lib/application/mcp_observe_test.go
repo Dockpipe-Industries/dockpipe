@@ -59,6 +59,23 @@ func TestMCPSystemAndContainerScopes(t *testing.T) {
 	if err != nil || local.Schema == "" || local.Machine == "" {
 		t.Fatalf("unexpected local system snapshot: %+v, %v", local, err)
 	}
+	localPage := callWorkflowMCP[struct{ Result api.ProcessPage }](t, ctx, session, "dockpipe.system.processes.list",
+		api.ProcessPageRequest{AfterPID: os.Getpid() - 1, Limit: 1}).Result
+	if len(localPage.Processes) != 1 || localPage.Processes[0].PID != os.Getpid() || localPage.Processes[0].StartToken == "" {
+		t.Fatalf("local process page missed the fixture: %+v", localPage)
+	}
+	identity := localPage.Processes[0].ProcessIdentity
+	process, err := caller.InspectSystemProcess(ctx, identity)
+	if err != nil || process.ProcessIdentity != identity || process.Name != localPage.Processes[0].Name {
+		t.Fatalf("REST process identity disagrees with MCP: %+v, %v", process, err)
+	}
+	stale := identity
+	stale.StartToken += "-stale"
+	_, err = caller.InspectSystemProcess(ctx, stale)
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
+	_, err = caller.SystemProcesses(ctx, api.ProcessPageRequest{Limit: processPageSize + 1})
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+
 	inventory, err := caller.ContainerInventory(ctx)
 	if err != nil || !inventory.Available || len(inventory.Containers) != 2 {
 		t.Fatalf("local inventory did not return both fixture containers: %+v, %v", inventory, err)
@@ -86,6 +103,22 @@ func TestMCPSystemAndContainerScopes(t *testing.T) {
 		}
 		waitForMCPFixture(t, ctx)
 	}
+	remotePage, err := caller.RemoteSystemProcesses(ctx, api.RemoteProcessPageRequest{
+		Target: request, ProcessPageRequest: api.ProcessPageRequest{AfterPID: os.Getpid() - 1, Limit: 1},
+	})
+	if err != nil || remotePage.State != "live" || len(remotePage.Processes) != 1 ||
+		remotePage.Processes[0].ProcessIdentity != identity {
+		t.Fatalf("signed paired process page did not preserve identity: %+v, %v", remotePage, err)
+	}
+	selected := api.RemoteProcessInspectRequest{Target: request, Process: identity}
+	paired := callWorkflowMCP[struct{ Result telemetry.Process }](t, ctx, session, "dockpipe.system.remote.processes.inspect", selected).Result
+	if paired.ProcessIdentity != identity || paired.Name != process.Name {
+		t.Fatalf("paired MCP process detail disagreed with the signed REST sample: %+v", paired)
+	}
+	selected.Process = stale
+	_, err = caller.InspectRemoteSystemProcess(ctx, selected)
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
+
 	_, err = caller.RemoteSystemSnapshot(ctx, contract.MonitoringRequest{Node: request.Node, Fingerprint: other})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 

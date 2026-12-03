@@ -1,0 +1,128 @@
+module Dockpipe.Mcp.Http;
+import PipeLang.Json;
+
+public model Class WorkflowRequestDecoder {
+    private JsonReader reader;
+
+    public WorkflowRequestDecoder(JsonReader reader) {
+        this.reader = reader;
+    }
+
+    private Result<string,string> ReadString(JsonNode node) {
+        JsonKind kind = try reader.Kind(node);
+        if (kind == JsonKind.Null)
+            return Result<string,string>.Success("");
+        if (kind != JsonKind.String)
+            return Result<string,string>.Failure("workflow.invalid_request");
+        int size = try reader.ScalarLength(node);
+        ByteBuffer bytes = try reader.ScalarSlice(node, 0, size);
+        return Result<string,string>.Success(bytes.DecodeUtf8());
+    }
+
+    private Result<List<string>,string> ReadArtifacts(JsonNode node) {
+        List<string> artifacts = List<string>.Empty();
+        JsonKind kind = try reader.Kind(node);
+        if (kind == JsonKind.Null)
+            return Result<List<string>,string>.Success(artifacts);
+        if (kind != JsonKind.Array)
+            return Result<List<string>,string>.Failure("workflow.invalid_request");
+        int count = try reader.Count(node);
+        for (int index = 0; index < count; index = index + 1) {
+            JsonNode item = try reader.At(node, index);
+            string value = try ReadString(item);
+            artifacts.Add(value);
+        }
+        return Result<List<string>,string>.Success(artifacts);
+    }
+
+    private pure string LowerAscii(string input) {
+        string upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+        string lower = "abcdefghijklmnopqrstuvwxyz";
+        string result = "";
+        for (int index = 0; index < string.Utf8Length(input); index = index + 1) {
+            string character = string.Utf8Slice(input, index, 1);
+            int matched = string.Utf8IndexOf(upper, character, 0);
+            if (matched >= 0)
+                character = string.Utf8Slice(lower, matched, 1);
+            result = result + character;
+        }
+        return result;
+    }
+
+    private Result<WorkflowMutation,string> DecodeObject(Operation operation, JsonNode root) {
+        WorkflowMutation request = new WorkflowMutation {};
+        JsonKind kind = try reader.Kind(root);
+        if (kind == JsonKind.Null)
+            return Result<WorkflowMutation,string>.Success(request);
+        if (kind != JsonKind.Object)
+            return Result<WorkflowMutation,string>.Failure("workflow.invalid_request");
+        int count = try reader.Count(root);
+        for (int index = 0; index < count; index = index + 1) {
+            JsonNode field = try reader.At(root, index);
+            int length = try reader.NameLength(field);
+            ByteBuffer bytes = try reader.NameSlice(field, 0, length);
+            for (int byte = 0; byte < bytes.Length; byte = byte + 1) {
+                if (bytes.At(byte) > 127u)
+                    return Result<WorkflowMutation,string>.Failure("workflow.legacy_json");
+            }
+            if (length > 15)
+                return Result<WorkflowMutation,string>.Failure("workflow.invalid_request");
+            string key = LowerAscii(bytes.DecodeUtf8());
+            JsonKind fieldKind = try reader.Kind(field);
+            if (operation == Operation.ValidateWorkflow) {
+                if (key == "yaml") {
+                    if (fieldKind != JsonKind.Null)
+                        request.yaml = try ReadString(field);
+                } else if (key == "artifacts") {
+                    request.artifacts = try ReadArtifacts(field);
+                } else {
+                    return Result<WorkflowMutation,string>.Failure("workflow.invalid_request");
+                }
+            } else if (operation == Operation.Approve) {
+                if (key == "revision_id") {
+                    if (fieldKind != JsonKind.Null)
+                        request.revisionId = try ReadString(field);
+                } else if (key == "digest") {
+                    if (fieldKind != JsonKind.Null)
+                        request.digest = try ReadString(field);
+                } else {
+                    return Result<WorkflowMutation,string>.Failure("workflow.invalid_request");
+                }
+            } else if (key == "revision_id") {
+                if (fieldKind != JsonKind.Null)
+                    request.revisionId = try ReadString(field);
+            } else if (key == "target") {
+                if (fieldKind != JsonKind.Null)
+                    request.target = try ReadString(field);
+            } else if (key == "approval_id") {
+                if (fieldKind != JsonKind.Null)
+                    request.approvalId = try ReadString(field);
+            } else if (key == "idempotency_key") {
+                if (fieldKind != JsonKind.Null)
+                    request.idempotencyKey = try ReadString(field);
+            } else {
+                return Result<WorkflowMutation,string>.Failure("workflow.invalid_request");
+            }
+        }
+        return Result<WorkflowMutation,string>.Success(request);
+    }
+
+    public Result<WorkflowMutation,string> Decode(Operation operation, ByteBuffer body, CancellationToken token) {
+        JsonReadLimits limits = new JsonReadLimits {
+            inputBytes = 16384, nodes = 8192, depth = 16, decodedBytes = 16384,
+            nameBytes = 16384, retainedBytes = 1048576
+        };
+        int document = try reader.BeginDocument(limits);
+        try {
+            Result<void,string> appended = reader.AppendDocument(document, body);
+            if (!appended.IsSuccess)
+                return Result<WorkflowMutation,string>.Failure(appended.Error);
+            JsonNode root = try reader.CompleteDocument(document, token);
+            return DecodeObject(operation, root);
+        } finally {
+            Result<void,string> closed = reader.CloseDocument(document);
+            if (!closed.IsSuccess)
+                throw Error("workflow.json_cleanup_failed");
+        }
+    }
+}

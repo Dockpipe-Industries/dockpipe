@@ -54,6 +54,11 @@ func (service *Service) ApprovalStatus(revisionID string) (api.ApprovalStatus, *
 }
 
 func (service *Service) approvalWorker(revision api.Revision) api.WorkflowWorker {
+	if revision.PairedProfile != nil {
+		// Paired profiles select a worker at preparation time. The signed
+		// broker checks that exact worker and profile again at dispatch.
+		return revision.Worker
+	}
 	if revision.Command != nil || IsEmbeddedWorkspaceTest(revision) {
 		return service.commandWorker
 	}

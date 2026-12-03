@@ -15,10 +15,11 @@ type mcpRunMonitor struct {
 	service         *workflowapi.Service
 	embedded        *remote.LocalWorkflowMonitor
 	configuredState string
+	profileState    string
 }
 
-func registerMCPRunMonitor(registry workflowapi.Capabilities, service *workflowapi.Service, embedded *remote.LocalWorkflowMonitor, configuredState string) error {
-	monitor := mcpRunMonitor{service: service, embedded: embedded, configuredState: configuredState}
+func registerMCPRunMonitor(registry workflowapi.Capabilities, service *workflowapi.Service, embedded *remote.LocalWorkflowMonitor, configuredState, profileState string) error {
+	monitor := mcpRunMonitor{service: service, embedded: embedded, configuredState: configuredState, profileState: profileState}
 	if err := workflowapi.Register(registry, "dockpipe.run.monitor", "Read the broker job and exact worker identity for a DockPipe run. Set summary to omit logs and artifact bytes.", monitor.status); err != nil {
 		return err
 	}
@@ -56,7 +57,14 @@ func callMCPRunMonitor[Output any](ctx context.Context, monitor mcpRunMonitor, r
 	}
 
 	var client *remote.Client
-	if monitor.configuredState != "" && monitor.service.UsesConfiguredWorker(input.RunID) {
+	if fingerprint, paired := monitor.service.PairedProfileBroker(input.RunID); paired {
+		scoped, err := openMCPPairedProfileBroker(monitor.profileState, fingerprint)
+		if err != nil {
+			return result, err
+		}
+		defer scoped.HTTP.CloseIdleConnections()
+		client = scoped
+	} else if monitor.configuredState != "" && monitor.service.UsesConfiguredWorker(input.RunID) {
 		configured, err := remotecmd.OpenScopedClient(monitor.configuredState)
 		if err != nil {
 			return result, err

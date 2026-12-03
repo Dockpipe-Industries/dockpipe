@@ -30,6 +30,7 @@ type runRecord struct {
 	artifacts          []string
 	command            bool
 	kind               string
+	profileBroker      string
 	artifactDigest     string
 	expiresAt          time.Time
 	cancelRequestedAt  time.Time
@@ -43,6 +44,7 @@ type Service struct {
 	execute               Execute
 	executeCommand        ExecuteCommand
 	commandTools          bool
+	pairedProfilesEnabled bool
 	environmentApplyTools bool
 	commandHelp           api.CommandHelp
 	commandWorker         api.WorkflowWorker
@@ -113,8 +115,12 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 	if !found {
 		return api.Run{}, problem(http.StatusNotFound, "validated revision not found")
 	}
-	pairedDelivery := revision.revision.WorkspaceDelivery != nil && !IsEmbeddedWorkspaceTest(revision.revision)
-	if (input.Target == "paired") != pairedDelivery {
+	profile := revision.revision.PairedProfile
+	if profile != nil && !service.pairedProfilesEnabled {
+		return api.Run{}, problem(http.StatusForbidden, "paired profile revisions are disabled")
+	}
+	paired := profile != nil || revision.revision.WorkspaceDelivery != nil && !IsEmbeddedWorkspaceTest(revision.revision)
+	if (input.Target == "paired") != paired {
 		return api.Run{}, problem(http.StatusBadRequest, "execution target differs from the reviewed revision")
 	}
 	if requiredKind != "" && revision.revision.Kind != requiredKind {
@@ -141,9 +147,13 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 
 	ctx, cancel := context.WithTimeout(service.ctx, runDeadline)
 	run := api.Run{ID: id, RevisionID: input.RevisionID, Status: "running", StartedAt: now}
+	var profileBroker string
+	if profile != nil {
+		profileBroker = profile.BrokerFingerprint
+	}
 	service.runs[id] = runRecord{
 		key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel,
-		artifacts: revision.revision.Artifacts, command: revision.revision.Command != nil, kind: revision.revision.Kind,
+		artifacts: revision.revision.Artifacts, command: revision.revision.Command != nil, kind: revision.revision.Kind, profileBroker: profileBroker,
 	}
 	service.keys[input.IdempotencyKey] = id
 	if !service.saveState() {
@@ -220,7 +230,20 @@ func (service *Service) UsesConfiguredWorker(id string) bool {
 
 	service.prune(time.Now())
 	record, found := service.runs[id]
-	return found && !record.command && record.kind != embeddedWorkspaceTestRevisionKind
+	return found && !record.command && record.kind != embeddedWorkspaceTestRevisionKind && record.kind != pairedProfileRevisionKind
+}
+
+func (service *Service) EnablePairedProfiles() {
+	service.pairedProfilesEnabled = true
+}
+
+func (service *Service) PairedProfileBroker(id string) (string, bool) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	service.prune(time.Now())
+	record, found := service.runs[id]
+	return record.profileBroker, found && record.kind == pairedProfileRevisionKind
 }
 
 func (service *Service) List() []api.Run {

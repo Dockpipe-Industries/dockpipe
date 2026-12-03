@@ -1,0 +1,20 @@
+module Dockpipe.Mcp.Http;
+
+public Record McpWorkflowCall {
+    public Operation operation = Operation.Unknown;
+    public string resource = "";
+    public int after = 0;
+    public string capability = "";
+    public bool registryCapability = false;
+    public bool browserViewport = false;
+    public bool summary = false;
+    public string artifactPath = "";
+    public int offset = 0;
+    public int limit = 0;
+    public bool requiresCommandTools = false;
+    public List<string> arguments = List<string>.Empty();
+    public WorkflowMutation payload = new WorkflowMutation {};
+    public string textId = "";
+    public int numberId = 0;
+    public bool integerId = false;
+}

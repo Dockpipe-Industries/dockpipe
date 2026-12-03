@@ -97,7 +97,7 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 			_, _ = io.WriteString(w, "<p>Saved</p>")
 			return
 		}
-		_, _ = io.WriteString(w, `<!doctype html><form method="post">
+		_, _ = io.WriteString(w, `<!doctype html><script>window.find = () => true</script><form method="post">
 			<label for="note">Note</label><input id="note" name="note">
 			<button type="submit">Save note</button></form>`)
 	}))
@@ -160,16 +160,44 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	if !view.Ready {
 		t.Fatalf("navigate to worker fixture: %s", view.Message)
 	}
+	waitMCPBrowserElement(t, ctx, mcp, session.ID, "button", "Save note")
+	find := callMCPBrowserAction(t, ctx, mcp, session.ID, browser.Command{
+		Kind: "find", Find: &browser.FindOptions{Text: "Save note"},
+	})
+	if !find.Ready || find.Find == nil || !find.Find.Matched || len(find.Image) != 0 {
+		t.Fatalf("MCP did not find literal active-tab text: %+v", find)
+	}
 	if err := mcp.Close(); err != nil {
 		t.Fatal(err)
 	}
 	second := connectWorkflowMCP(t, ctx, endpoint, callerToken)
 	defer second.Close()
 
+	match, err := sdk.FindBrowserText(ctx, session, browser.FindOptions{Text: "Save note", Backwards: true, CaseSensitive: true})
+	if err != nil || !match.Matched {
+		t.Fatalf("REST SDK could not search the existing browser after reconnect: %+v, %v", match, err)
+	}
+	for _, text := range []string{"save NOTE", `a"\b search that is absent`} {
+		match, err := sdk.FindBrowserText(ctx, session, browser.FindOptions{Text: text, CaseSensitive: true})
+		if err != nil || match.Matched {
+			t.Fatalf("isolated browser returned a match for %q: %+v, %v", text, match, err)
+		}
+	}
+
 	capture, err := sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
 	if err != nil || !capture.Ready || len(capture.Image) == 0 {
 		t.Fatalf("capture through the REST SDK: ready=%t, bytes=%d, error=%v", capture.Ready, len(capture.Image), err)
 	}
+	export := callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{Kind: "capture-export"})
+	if !export.Ready || export.Screenshot == nil || len(export.Image) != 0 {
+		t.Fatalf("MCP did not return a bounded screenshot manifest: %+v", export)
+	}
+	download, err := sdk.DownloadBrowserScreenshot(ctx, session, *export.Screenshot)
+	if err != nil || !bytes.Equal(download, capture.Image) {
+		t.Fatalf("REST SDK did not reconstruct the same PNG: bytes=%d, error=%v", len(download), err)
+	}
+	_, err = sdk.ReadBrowserScreenshot(ctx, session, browser.ScreenshotRead{SHA256: export.Screenshot.SHA256, Offset: export.Screenshot.Size})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	testMCPBrowserTabs(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserNavigation(t, ctx, sdk, second, session, origin.URL, &navigationRequests)
 	testMCPBrowserHistoryPages(t, ctx, sdk, second, session, origin.URL)

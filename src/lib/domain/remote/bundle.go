@@ -12,13 +12,14 @@ import (
 const MaxBundleBytes = 8 << 20
 const MaxBundleFiles = 1024
 
-// Bundle carries only selected source files. It has no archive entries, links,
-// ownership metadata, environment, executable override, or worker-side paths.
+// Bundle carries either selected workflow source files or reviewed Dockpipe argv.
+// It carries no archive entries, environment, executable override or staging metadata.
 type Bundle struct {
 	WorkflowFile string       `json:"workflow_file"`
 	TestScript   string       `json:"test_script,omitempty"`
 	Files        []BundleFile `json:"files"`
 	Artifacts    []string     `json:"artifacts,omitempty"`
+	CLIArguments []string     `json:"cli_arguments,omitempty"`
 }
 
 // BundleFileSelection names a source and its staging permission before bytes
@@ -43,10 +44,17 @@ type SubmitRequest struct {
 // DeliveryPermission is worker-local authority to execute operator-supplied
 // code as the worker user. It is deliberately separate from installed profiles.
 type DeliveryPermission struct {
-	TimeoutSeconds int `json:"timeout_seconds"`
+	TimeoutSeconds int    `json:"timeout_seconds"`
+	CLIWorkdir     string `json:"cli_workdir,omitempty"`
 }
 
 func (b Bundle) Validate() error {
+	if len(b.CLIArguments) != 0 {
+		if b.WorkflowFile != "" || b.TestScript != "" || len(b.Files) != 0 || len(b.Artifacts) != 0 {
+			return errors.New("CLI deliveries cannot include workflows, files or artifacts")
+		}
+		return ValidateReviewedCLIArguments(b.CLIArguments)
+	}
 	if !SafeBundlePath(b.WorkflowFile) || len(b.Files) == 0 || len(b.Files) > MaxBundleFiles || len(b.Artifacts) > 32 {
 		return errors.New("invalid delivery manifest bounds")
 	}

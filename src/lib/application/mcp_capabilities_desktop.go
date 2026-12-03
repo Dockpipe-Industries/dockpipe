@@ -22,11 +22,16 @@ type mcpDesktopViewers struct {
 	ctx     context.Context
 	state   string
 	mutex   sync.Mutex
-	viewers map[string]*desktopviewer.Viewer
+	viewers map[string]*mcpDesktopViewerSession
+}
+
+type mcpDesktopViewerSession struct {
+	*desktopviewer.Viewer
+	export mcpDesktopFrameExport
 }
 
 func registerMCPDesktopViewer(ctx context.Context, registry workflowapi.Capabilities, state string) error {
-	service := &mcpDesktopViewers{ctx: ctx, state: state, viewers: make(map[string]*desktopviewer.Viewer)}
+	service := &mcpDesktopViewers{ctx: ctx, state: state, viewers: make(map[string]*mcpDesktopViewerSession)}
 	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.open", "Open a granted native desktop for view or control using the captured provider and epoch.", service.open); err != nil {
 		return err
 	}
@@ -34,6 +39,14 @@ func registerMCPDesktopViewer(ctx context.Context, registry workflowapi.Capabili
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.snapshot", "Read a new PNG frame from the verified native desktop stream. Use after and optional wait_ms to wait for the next frame.", service.snapshot, "png"); err != nil {
+		return err
+	}
+	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.snapshot.export",
+		"Retain one native desktop PNG and return its sequence, size and digest.", service.exportFrame); err != nil {
+		return err
+	}
+	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.snapshot.read",
+		"Read a bounded chunk of an exported frame from the exact live desktop viewer.", service.readFrame); err != nil {
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.input", "Send an ordered input batch to a granted desktop control session.", service.input); err != nil {
@@ -88,20 +101,24 @@ func (service *mcpDesktopViewers) open(ctx context.Context, input api.DesktopVie
 	if len(service.viewers) >= contract.MaxDesktopSessions || service.ctx.Err() != nil {
 		return api.DesktopViewerStatus{}, &api.APIError{Status: http.StatusServiceUnavailable, Message: "desktop viewer service is unavailable"}
 	}
-	viewer, err := desktopviewer.Start(service.ctx, client, targets[selected], mode, time.Time{})
+	native, err := desktopviewer.Start(service.ctx, client, targets[selected], mode, time.Time{})
 	if err != nil {
 		return api.DesktopViewerStatus{}, err
 	}
+	viewer := &mcpDesktopViewerSession{Viewer: native}
 	service.viewers[viewer.Reference().ID] = viewer
 	owned = true
 	go func() {
 		<-viewer.Done()
+		service.mutex.Lock()
+		viewer.export = mcpDesktopFrameExport{}
+		service.mutex.Unlock()
 		client.HTTP.CloseIdleConnections()
 	}()
 	return mcpDesktopViewerStatus(viewer), nil
 }
 
-func (service *mcpDesktopViewers) lookup(reference contract.DesktopReference) (*desktopviewer.Viewer, error) {
+func (service *mcpDesktopViewers) lookup(reference contract.DesktopReference) (*mcpDesktopViewerSession, error) {
 	service.mutex.Lock()
 	viewer := service.viewers[reference.ID]
 	service.mutex.Unlock()
@@ -111,7 +128,7 @@ func (service *mcpDesktopViewers) lookup(reference contract.DesktopReference) (*
 	return viewer, nil
 }
 
-func mcpDesktopViewerStatus(viewer *desktopviewer.Viewer) api.DesktopViewerStatus {
+func mcpDesktopViewerStatus(viewer *mcpDesktopViewerSession) api.DesktopViewerStatus {
 	status := viewer.Status()
 	return api.DesktopViewerStatus{Reference: viewer.Reference(), State: status.State, Message: status.Message, Control: status.Control}
 }

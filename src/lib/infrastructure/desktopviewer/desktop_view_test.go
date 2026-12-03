@@ -660,11 +660,15 @@ func startDesktopFixtureChannel(ctx context.Context, relay *remote.DesktopRelay,
 }
 
 func desktopFixtureFrame(pixels []byte) []byte {
+	return desktopFixtureSizedFrame(pixels, 2, 2, 1)
+}
+
+func desktopFixtureSizedFrame(pixels []byte, width, height uint32, sequence uint64) []byte {
 	var header [32]byte
 	copy(header[:], "DNP\x01\x01\x01")
-	binary.BigEndian.PutUint32(header[8:12], 2)
-	binary.BigEndian.PutUint32(header[12:16], 2)
-	binary.BigEndian.PutUint64(header[24:32], 1)
+	binary.BigEndian.PutUint32(header[8:12], width)
+	binary.BigEndian.PutUint32(header[12:16], height)
+	binary.BigEndian.PutUint64(header[24:32], sequence)
 	var output bytes.Buffer
 	output.Write(header[:])
 	encoder := zlib.NewWriter(&output)
