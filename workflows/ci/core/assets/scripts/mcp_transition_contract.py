@@ -482,19 +482,29 @@ def verify_reviewed_cli(origin, root, env):
             member = tarfile.TarInfo(f"workflows/fixture/{name}")
             member.size = len(content)
             package.addfile(member, io.BytesIO(content))
-    locator = f"tar://{archive}##workflows/fixture/config.yml"
-    run = start_reviewed_cli(client, operator, reconnect, ["--workflow-file", locator, "--workdir", str(workspace)])
+    entry = "workflows/fixture/config.yml"
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    selection = {"archive": str(archive), "entry": entry, "archive_sha256": digest}
+    package_tool = "dockpipe.workflow.package.prepare_run"
+    package_review = client.tool(package_tool, selection)["result"]
+    rest_review, _ = client.request("POST", f"/api/v1/capabilities/{package_tool}", "REST package workflow review", selection)
+    require(package_review == rest_review and package_review["revision_id"],
+            "MCP and REST disagreed on the installed package revision")
+    arguments = ["workflow", "run-package-reviewed", "--archive", str(archive), "--entry", entry,
+                 "--workdir", str(workspace), "--expected-sha256", digest]
+    run = start_reviewed_cli(client, operator, reconnect, arguments, package_review, "dockpipe.workflow.run")
     require("PipeServe installed package fixture" in run["output"],
             "the monitored archive did not execute its imported step and packaged asset")
 
 
-def start_reviewed_cli(client, operator, reconnect, arguments):
-    revision = client.tool("dockpipe.cli.prepare", {"arguments": arguments})
+def start_reviewed_cli(client, operator, reconnect, arguments, revision=None, start_tool="dockpipe.cli.run"):
+    if revision is None:
+        revision = client.tool("dockpipe.cli.prepare", {"arguments": arguments})
     request = {
         "revision_id": revision["revision_id"], "target": "local",
         "approval_id": "", "idempotency_key": secrets.token_hex(16),
     }
-    denied, _ = client.call("tools/call", {"name": "dockpipe.cli.run", "arguments": request}, "MCP unapproved CLI")
+    denied, _ = client.call("tools/call", {"name": start_tool, "arguments": request}, "MCP unapproved CLI")
     require(denied.get("isError"), "an unapproved CLI revision was accepted")
     details, _ = operator.request("GET", "/api/v1/workflow-revisions/" + revision["revision_id"], "REST CLI revision")
     require(details["command"]["arguments"] == arguments, "the operator did not review the exact CLI argv")
@@ -502,7 +512,7 @@ def start_reviewed_cli(client, operator, reconnect, arguments):
         "revision_id": revision["revision_id"], "digest": revision["digest"],
     }, expected_status=201)
     request["approval_id"] = approved["id"]
-    started = client.tool("dockpipe.cli.run", request)
+    started = client.tool(start_tool, request)
 
     client = reconnect()
     deadline = time.monotonic() + 10

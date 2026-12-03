@@ -572,7 +572,7 @@ configuration defines the authority delegated to the caller credential:
 | `packages.install` | Discover configured source names and prepare an operator-approved installation. |
 | `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
-| `workflows.run` | Prepare a saved workspace workflow for monitored local execution after operator approval. |
+| `workflows.run` | Prepare a saved workspace workflow or installed user package archive for monitored execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `scope.read` | Inspect the serving process workflow scope and resolve relative paths within a built-in, custom or named workflow artifact scope. Package scope preparation and resolver auth/config paths require the local CLI. |
 | `activity.read` | Read retained desktop execution activity and sanitized operation event summaries for the serving workspace. |
@@ -846,13 +846,17 @@ the existing native operator flow.
 
 ### Run an installed package workflow
 
-Where the operator enabled CLI invocation, use installed package inventory to
-select the archive. Prepare `--workflow-file` with the exact
-`tar://<absolute archive path>##<member path>` locator and the serving workspace.
-The approved CLI path uses the native package loader, including imports and
-assets, and returns a monitored run ID. The approval binds the command
-arguments and worker identity. Archive-byte and transitive dependency pinning
-for this path remain open.
+With `workflows.run` enabled, select an installed user-store archive from
+package inventory. Send its absolute `archive` path and `entry` member to
+`dockpipe.workflow.package.prepare_run` or `PreparePackageWorkflow`. You can
+also pass `archive_sha256` when you already have the reviewed digest.
+
+The operator review binds the archive, member, digest, workspace and worker.
+Start the approved revision with `dockpipe.workflow.run` or `Start` and retain
+its run ID. DockPipe verifies the digest and executes the config, imports and
+assets from a private extraction of the verified archive. The archive can
+include its own tools. Separately installed dependencies and paired execution
+remain to be qualified.
 
 ### Paired apps
 

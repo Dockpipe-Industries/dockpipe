@@ -47,17 +47,23 @@ func TestMCPPackageWorkflowWithInstalledCLI(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(archive), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := packagebuild.WriteDirTarGzWithPrefix(source, archive, "workflows/fixture"); err != nil {
-		t.Fatal(err)
+	buildArchive := func() string {
+		t.Helper()
+		digest, err := packagebuild.WriteDirTarGzWithPrefix(source, archive, "workflows/fixture")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return digest
 	}
-	writeMCPPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["packages.read"]}`)
+	digest := buildArchive()
+	writeMCPPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["packages.read","workflows.run"]}`)
 	writeMCPPackageWorkflowFile(t, workspace, "dockpipe.config.json", "{}")
 	writeMCPPackageWorkflowFile(t, workspace, "workflows/fixture/config.yml",
 		"steps: [{kind: host, cmd: 'echo the project copy did not come from the package'}]\n")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	base, _ := runMCPFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), "--allow-cli-invocations")
+	base, _ := runMCPFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	first := connectWorkflowMCP(t, ctx, base, callerToken)
@@ -71,33 +77,68 @@ func TestMCPPackageWorkflowWithInstalledCLI(t *testing.T) {
 	if selected.Path != archive || selected.Kind != "workflow" || selected.Name != "fixture" || selected.Version != "1.0.0" {
 		t.Fatalf("SDK discovered a different installed archive: %+v", selected)
 	}
-	locator := infrastructure.FormatTarWorkflowURI(selected.Path, "workflows/fixture/config.yml")
-	command := api.CommandRequest{Arguments: []string{"--workflow-file", locator, "--workdir", workspace}}
-
-	prepared := callWorkflowMCP[api.Validation](t, ctx, first, "dockpipe.cli.prepare", command)
-	sdkPrepared, err := caller.PrepareCommand(ctx, command)
+	const entry = "workflows/fixture/config.yml"
+	selection := api.PackageWorkflowRunRequest{Archive: selected.Path, Entry: entry, ArchiveSHA256: digest}
+	prepared := callWorkflowMCP[struct{ Result api.Validation }](t, ctx, first, "dockpipe.workflow.package.prepare_run", selection).Result
+	sdkPrepared, err := caller.PreparePackageWorkflow(ctx, selection)
 	if err != nil || prepared.RevisionID == "" || sdkPrepared.RevisionID != prepared.RevisionID || sdkPrepared.Digest != prepared.Digest {
 		t.Fatalf("MCP and REST prepared different package commands: %+v / %+v, %v", prepared, sdkPrepared, err)
 	}
+	_, err = caller.PrepareCommand(ctx, api.CommandRequest{Arguments: []string{"get", "workdir"}})
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
 	reviewed, err := operator.Revision(ctx, prepared.RevisionID)
-	if err != nil || reviewed.Command == nil || !slices.Equal(reviewed.Command.Arguments, command.Arguments) || reviewed.Worker.Fingerprint == "" {
-		t.Fatalf("operator review omitted the installed archive locator or exact worker: %+v, %v", reviewed, err)
+	arguments := []string{"workflow", "run-package-reviewed", "--archive", archive, "--entry", entry,
+		"--workdir", workspace, "--expected-sha256", digest}
+	if err != nil || reviewed.Command == nil || !slices.Equal(reviewed.Command.Arguments, arguments) || reviewed.Worker.Fingerprint == "" {
+		t.Fatalf("operator review omitted the installed archive digest, entry or exact worker: %+v, %v", reviewed, err)
 	}
 
-	request := api.StartRequest{RevisionID: prepared.RevisionID, Target: "local", IdempotencyKey: "installed-package"}
-	_, err = caller.Start(ctx, request)
-	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
-	receipt := filepath.Join(workspace, "receipt.txt")
-	if _, err := os.Stat(receipt); !os.IsNotExist(err) {
-		t.Fatalf("unapproved package produced a receipt: %v", err)
+	startRequest := func(review api.Validation, key string) api.StartRequest {
+		t.Helper()
+		approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return api.StartRequest{RevisionID: review.RevisionID, Target: "local", ApprovalID: approval.ID, IdempotencyKey: key}
 	}
-	approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: prepared.RevisionID, Digest: prepared.Digest})
+	_, err = caller.Start(ctx, api.StartRequest{RevisionID: prepared.RevisionID, Target: "local", IdempotencyKey: "unapproved"})
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	stale := startRequest(prepared, "stale-archive")
+	const replacement = "content from the replacement archive\n"
+	writeMCPPackageWorkflowFile(t, source, "assets/message.txt", replacement)
+	replacementDigest := buildArchive()
+	if replacementDigest == digest {
+		t.Fatal("the replacement did not change the archive digest")
+	}
+
+	_, err = caller.PreparePackageWorkflow(ctx, selection)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+	rejected, err := caller.Start(ctx, stale)
 	if err != nil {
 		t.Fatal(err)
 	}
-	request.ApprovalID = approval.ID
+	if result := waitMCPRun(t, ctx, caller, rejected.ID); result.Status != "failed" ||
+		!strings.Contains(result.Output, infrastructure.ErrReviewedPackageChanged.Error()) {
+		t.Fatalf("approved run did not reject changed archive bytes: %+v", result)
+	}
+	receipt := filepath.Join(workspace, "receipt.txt")
+	if _, err := os.Stat(receipt); !os.IsNotExist(err) {
+		t.Fatalf("unapproved archive content produced a receipt: %v", err)
+	}
 
-	started := callWorkflowMCP[api.Run](t, ctx, first, "dockpipe.cli.run", request)
+	cached, err := infrastructure.WorkflowConfigOnDiskPath(workspace, infrastructure.FormatTarWorkflowURI(archive, entry))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeMCPPackageWorkflowFile(t, filepath.Dir(cached), "assets/message.txt", "content from a modified cache")
+	selection.ArchiveSHA256 = replacementDigest
+	replacementReview, err := caller.PreparePackageWorkflow(ctx, selection)
+	if err != nil || replacementReview.RevisionID == "" || replacementReview.RevisionID == prepared.RevisionID {
+		t.Fatalf("new archive bytes did not get a new revision: %+v, %v", replacementReview, err)
+	}
+
+	request := startRequest(replacementReview, "installed-package")
+	started := callWorkflowMCP[api.Run](t, ctx, first, "dockpipe.workflow.run", request)
 	if started.ID == "" {
 		t.Fatal("the approved package command did not return a run ID")
 	}
@@ -107,14 +148,14 @@ func TestMCPPackageWorkflowWithInstalledCLI(t *testing.T) {
 	second := api.NewClient(base, callerToken, nil)
 	result := waitMCPRun(t, ctx, second, started.ID)
 	if result.Status != "succeeded" || result.ExitCode == nil || *result.ExitCode != 0 ||
-		!strings.Contains(result.Output, expected) {
+		!strings.Contains(result.Output, replacement) {
 		t.Fatalf("the package workflow did not return its imported step output after reconnect: %+v", result)
 	}
 	job, err := second.MonitorRunSummary(ctx, started.ID)
 	if err != nil || job.ID != started.ID || job.Status != "success" || job.Target.Fingerprint != reviewed.Worker.Fingerprint {
 		t.Fatalf("the approved package run did not use the shared exact worker monitor: %+v, %v", job, err)
 	}
-	if content, err := os.ReadFile(receipt); err != nil || string(content) != expected {
+	if content, err := os.ReadFile(receipt); err != nil || string(content) != replacement {
 		t.Fatalf("the workflow did not use its bundled asset in the configured workspace: %q, %v", content, err)
 	}
 }

@@ -18,7 +18,14 @@ import (
 // ExtractTarGzToDir extracts all regular files from a supported package archive into destDir.
 // Member paths must be local and canonical; links and special files are rejected.
 // On failure, files already extracted into destDir remain owned by the caller.
-func ExtractTarGzToDir(tarGzPath, destDir string) (err error) {
+func ExtractTarGzToDir(tarGzPath, destDir string) error {
+	return ExtractTarGzToDirContext(context.Background(), tarGzPath, destDir)
+}
+
+func ExtractTarGzToDirContext(ctx context.Context, tarGzPath, destDir string) (err error) {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return err
 	}
@@ -29,7 +36,7 @@ func ExtractTarGzToDir(tarGzPath, destDir string) (err error) {
 	defer func() {
 		err = errors.Join(err, root.Close())
 	}()
-	decoded, err := archivecodec.OpenFile(context.Background(), tarGzPath, maxPackageArchiveDecodedBytes)
+	decoded, err := archivecodec.OpenFile(ctx, tarGzPath, maxPackageArchiveDecodedBytes)
 	if err != nil {
 		return err
 	}

@@ -39,6 +39,7 @@ func cmdWorkflow(args []string, baseEnviron []string) error {
 		return usageError(`usage: dockpipe workflow build-control <config.yml> --sdk <prefix> --sdk-sha256 <digest>
        dockpipe workflow validate [path]
        dockpipe workflow run-reviewed --path <workspace-relative YAML> --workdir <path> --expected-sha256 <digest>
+       dockpipe workflow run-package-reviewed --archive <file> --entry <member> --workdir <path> --expected-sha256 <digest>
        dockpipe workflow test [--workdir <path>] [--only <workflow>]
        dockpipe workflow list [--workdir <path>] [--format json|text]
        dockpipe workflow clone <workflow-id> [--workdir <path>] [--name <name>] [--format json|text]
@@ -55,6 +56,8 @@ func cmdWorkflow(args []string, baseEnviron []string) error {
 		return workflowdocumentcmd.Run(args[1:])
 	case "run-reviewed":
 		return cmdWorkflowRunReviewed(args[1:], baseEnviron)
+	case "run-package-reviewed":
+		return cmdWorkflowRunReviewedPackage(args[1:], baseEnviron)
 	case "validate":
 		path := ""
 		if len(args) > 1 {
