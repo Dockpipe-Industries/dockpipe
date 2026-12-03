@@ -593,6 +593,12 @@ Each result contains up to 16 KiB. The renderer retains one export up to 2 MiB
 in memory until the next successful print or until the browser session closes.
 The REST SDK methods are `PrintBrowser` and `ReadBrowserPDF`.
 
+With `workflows.read`, `dockpipe.workflow.workspace.tests` lists local test
+entrypoints by workflow name, workflow YAML path, and test script path.
+Use `only` for an exact name and `after` to continue a page. The resolver uses
+configured workflow roots within the served workspace. Use the separate
+approval-backed CLI invocation to run tests.
+
 For a same-host terminal, enable `terminal` and set `local_terminal` in
 the operator-owned capability file. Supply an absolute `executable` and
 optional `args`, such as `{"executable":"/bin/sh","args":["-i"]}`. DockPipe

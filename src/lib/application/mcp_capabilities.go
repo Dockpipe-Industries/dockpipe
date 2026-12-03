@@ -184,7 +184,10 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 	case "workflows.run":
 		return nil // Listener composition supplies the approval-backed executor.
 	case "workflows.read":
-		return registerMCPWorkspaceWorkflowValidation(registry, workspace)
+		if err := registerMCPWorkspaceWorkflowValidation(registry, workspace); err != nil {
+			return err
+		}
+		return registerMCPWorkspaceWorkflowTests(registry, workspace)
 	case "scope.read":
 		return registerMCPScope(registry, workspace)
 	case "workspaces.read":

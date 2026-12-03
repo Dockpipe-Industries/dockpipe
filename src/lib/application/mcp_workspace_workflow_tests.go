@@ -1,0 +1,129 @@
+package application
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"dockpipe/src/lib/application/internal/workflowapi"
+	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/infrastructure/workspacefiles"
+	api "dockpipe/src/lib/sdk/workflowapi"
+)
+
+func registerMCPWorkspaceWorkflowTests(registry workflowapi.Capabilities, workspace string) error {
+	return workflowapi.Register(registry, "dockpipe.workflow.workspace.tests",
+		"List test entrypoints discovered in configured workflow roots inside the serving workspace.",
+		func(ctx context.Context, input api.WorkspaceWorkflowTestsRequest) (api.WorkspaceWorkflowTests, error) {
+			return listMCPWorkspaceWorkflowTests(ctx, workspace, input)
+		})
+}
+
+func listMCPWorkspaceWorkflowTests(ctx context.Context, workspace string, input api.WorkspaceWorkflowTestsRequest) (api.WorkspaceWorkflowTests, error) {
+	if input.Limit < 0 || input.Limit > 32 || !validWorkflowTestFilter(input.Only) || !validWorkflowTestFilter(input.After) {
+		return api.WorkspaceWorkflowTests{}, &api.APIError{Status: http.StatusBadRequest, Message: "invalid workflow test filter or page size"}
+	}
+	limit := input.Limit
+	if limit == 0 {
+		limit = 16
+	}
+	targets, err := discoverMCPWorkspaceWorkflowTests(ctx, workspace, input.Only)
+	if err != nil {
+		if ctx.Err() != nil {
+			return api.WorkspaceWorkflowTests{}, ctx.Err()
+		}
+		return api.WorkspaceWorkflowTests{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "could not discover tests within the workspace scan bounds"}
+	}
+	result := api.WorkspaceWorkflowTests{Tests: []api.WorkspaceWorkflowTest{}}
+	for _, target := range targets {
+		if target.Name <= input.After || !validWorkflowTestFilter(target.Name) {
+			continue
+		}
+		config, configErr := filepath.Rel(workspace, target.ConfigPath)
+		script, scriptErr := filepath.Rel(workspace, target.ScriptAbs)
+		config, script = filepath.ToSlash(config), filepath.ToSlash(script)
+		if configErr != nil || scriptErr != nil || !validMCPWorkspaceWorkflowPath(config) || !validMCPWorkspaceWorkflowPath(script) {
+			continue
+		}
+		if len(result.Tests) == limit {
+			result.After = result.Tests[len(result.Tests)-1].Name
+			break
+		}
+		result.Tests = append(result.Tests, api.WorkspaceWorkflowTest{Name: target.Name, Workflow: config, Script: script})
+	}
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		return api.WorkspaceWorkflowTests{}, err
+	}
+	if len(encoded) > maxWorkspaceWorkflowPreviewBytes {
+		return api.WorkspaceWorkflowTests{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "workflow test page exceeds the response limit"}
+	}
+	return result, nil
+}
+
+func validWorkflowTestFilter(value string) bool {
+	return value == "" || (len(value) <= 255 && !strings.ContainsAny(value, "/\\:") &&
+		strings.TrimSpace(value) == value && validMCPWorkspaceWorkflowPath(value))
+}
+
+func discoverMCPWorkspaceWorkflowTests(ctx context.Context, workspace, only string) ([]workflowTestTarget, error) {
+	file, err := runMCPWorkspaceFile(ctx, workspace, workspacefiles.Request{Action: "read", Path: domain.DockpipeProjectConfigFileName})
+	paths := []string{"workflows"}
+	if err == nil {
+		config, err := domain.ParseDockpipeProjectConfig(domain.DockpipeProjectConfigFileName, file.Content)
+		if err != nil {
+			return nil, err
+		}
+		if config.Compile.Workflows != nil {
+			paths = *config.Compile.Workflows
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
+	}
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
+	discovery := workflowTestDiscovery{only: only, seen: make(map[string]struct{}), visitLimit: 50_000}
+	for _, configured := range paths {
+		configured = strings.TrimSpace(configured)
+		if configured == "" {
+			continue
+		}
+		absolute := filepath.Clean(configured)
+		if !filepath.IsAbs(absolute) {
+			absolute = filepath.Join(workspace, absolute)
+		}
+		relative, err := filepath.Rel(workspace, absolute)
+		if err != nil || !filepath.IsLocal(relative) {
+			continue
+		}
+		relative = filepath.ToSlash(relative)
+		if workflowTestRootIncludesGit(relative) {
+			continue
+		}
+		info, err := root.Stat(relative)
+		if err != nil || !info.IsDir() {
+			continue
+		}
+		if err := discovery.scan(ctx, root.FS(), relative, workspace); err != nil {
+			return nil, err
+		}
+	}
+	return discovery.sorted(), nil
+}
+
+func workflowTestRootIncludesGit(path string) bool {
+	for component := range strings.SplitSeq(path, "/") {
+		if strings.EqualFold(component, ".git") {
+			return true
+		}
+	}
+	return false
+}
