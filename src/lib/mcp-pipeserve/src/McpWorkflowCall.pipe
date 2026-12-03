@@ -4,6 +4,11 @@ public Record McpWorkflowCall {
     public Operation operation = Operation.Unknown;
     public string resource = "";
     public int after = 0;
+    public string capability = "";
+    public bool summary = false;
+    public string artifactPath = "";
+    public int offset = 0;
+    public int limit = 0;
     public WorkflowMutation payload = new WorkflowMutation {};
     public string textId = "";
     public int numberId = 0;

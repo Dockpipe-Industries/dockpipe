@@ -201,6 +201,37 @@ void serveRoute() {
                     return Result<HttpResponse>::Success(HttpResponse{
                         202, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"cancel_requested\":true}\n"),
                     });
+                case Operation::InvokeCapability: {
+                    require(role == BearerRole::Caller && !decoded.has_value() && request.method == "POST" &&
+                            request.path == "/api/v1/capabilities/" + route.resource, "MCP capability changed its REST operation");
+                    const auto body = request.body.decodeUtf8();
+                    require(body.find("existing-run") != std::string::npos, "MCP capability changed its run scope");
+                    if (route.resource == "dockpipe.run.monitor") {
+                        require(body.find("\"summary\":true") != std::string::npos, "monitor lost its bounded summary flag");
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            200, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"status\":\"success\"}\n"),
+                        });
+                    }
+                    if (route.resource == "dockpipe.run.monitor.log")
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            200, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"log\":{\"data\":\"b2s=\"}}\n"),
+                        });
+                    if (route.resource == "dockpipe.run.monitor.cancel")
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            200, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"cancel_requested\":true}\n"),
+                        });
+                    if (route.resource == "dockpipe.run.artifacts.list")
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            200, "application/json", ByteBuffer::FromUtf8("[{\"path\":\"result.txt\",\"size\":51}]\n"),
+                        });
+                    require(route.resource == "dockpipe.run.artifacts.read" &&
+                            body.find("\"path\":\"result.txt\"") != std::string::npos &&
+                            body.find("\"offset\":32") != std::string::npos && body.find("\"limit\":16") != std::string::npos,
+                            "artifact read lost its file identity or byte range");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"path\":\"result.txt\",\"offset\":32,\"next_offset\":48,\"data\":\"b2s=\"}\n"),
+                    });
+                }
                 case Operation::Mcp:
                     require(role == BearerRole::Caller, "operator reached the caller-only MCP operation");
                     break;
@@ -358,8 +389,30 @@ void serveRoute() {
             transport->output.decodeUtf8().find("\"structuredContent\":{\"runs\":[]}") != std::string::npos,
             "MCP list lost its run inventory");
 
+    struct CapabilityCase {
+        const char* name;
+        const char* arguments;
+        const char* result;
+    };
+    const CapabilityCase capabilities[] = {
+        {"dockpipe.run.monitor", R"({"run_id":"existing-run","summary":true})", R"("status":"success")"},
+        {"dockpipe.run.monitor.log", R"({"run_id":"existing-run"})", R"("data":"b2s=")"},
+        {"dockpipe.run.monitor.cancel", R"({"run_id":"existing-run"})", R"("cancel_requested":true)"},
+        {"dockpipe.run.artifacts.list", R"({"id":"existing-run"})", R"("result":[{"path":"result.txt","size":51}])"},
+        {"dockpipe.run.artifacts.read", R"({"id":"existing-run","path":"result.txt","offset":32,"limit":16})", R"("next_offset":48)"},
+    };
+    for (const auto& capability : capabilities) {
+        const std::string input = "{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"tools/call\",\"params\":{\"name\":\"" +
+            std::string(capability.name) + "\",\"arguments\":" + capability.arguments + "}}";
+        require(request("POST", "/mcp", caller, "", "fixture", input, protocolHeaders) == 200,
+                "native monitor or artifact capability did not complete");
+        const auto wire = transport->output.decodeUtf8();
+        require(wire.find("\"structuredContent\":{\"result\":") != std::string::npos &&
+                wire.find(capability.result) != std::string::npos, capability.name);
+    }
+
     transport->fingerprint = std::string(64, 'b');
-    require(request("POST", "/mcp", caller) == 403 && calls == 19 && transport->closes == 33,
+    require(request("POST", "/mcp", caller) == 403 && calls == 24 && transport->closes == 38,
             "denied requests did not stop before dispatch or release the connection");
 }
 

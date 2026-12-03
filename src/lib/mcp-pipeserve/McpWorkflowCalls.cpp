@@ -31,9 +31,9 @@ bool standardStreamablePost(const pipeserve::HttpRequest& request) {
            !request.headers.containsKey("mcp-session-id");
 }
 
-bool mutation(Operation operation) {
-    return operation == Operation::StartRun || operation == Operation::CancelRun ||
-           operation == Operation::ValidateWorkflow;
+bool mutation(const McpWorkflowCall& call) {
+    return call.operation == Operation::StartRun || call.operation == Operation::CancelRun ||
+           call.operation == Operation::ValidateWorkflow || call.capability == "dockpipe.run.monitor.cancel";
 }
 
 std::string scalarString(json::Reader& reader, json::NodeHandle value) {
@@ -66,7 +66,14 @@ pipeserve::HttpResponse writeEnvelope(json::Reader& reader, const McpWorkflowCal
     writer.endArray();
     if (result) {
         writer.name("structuredContent");
-        writer.borrowed(*result);
+        if (call.operation == Operation::InvokeCapability) {
+            writer.beginObject();
+            writer.name("result");
+            writer.borrowed(*result);
+            writer.endObject();
+        } else {
+            writer.borrowed(*result);
+        }
     } else {
         writer.name("isError");
         writer.boolean(true);
@@ -85,23 +92,25 @@ std::optional<pipeserve::HttpResponse> writeReply(const McpWorkflowCall& call, c
         const auto document = reader.begin(limits);
         reader.append(document, reply.body.values());
         const auto result = reader.complete(document);
-        if (reader.kind(result) != json::Kind::Object)
-            return std::nullopt;
-
         const int successStatus = call.operation == Operation::StartRun || call.operation == Operation::CancelRun ? 202 : 200;
         if (reply.status != successStatus) {
+            if (reader.kind(result) != json::Kind::Object || reply.status < 400 || reply.status >= 600)
+                return std::nullopt;
             const auto failure = reader.find(result, "error");
-            if (reply.status < 400 || reply.status >= 600 || reader.count(result) != 1 ||
-                !failure || reader.kind(*failure) != json::Kind::String)
+            if (reader.count(result) != 1 || !failure || reader.kind(*failure) != json::Kind::String)
                 return std::nullopt;
             return writeEnvelope(reader, call, scalarString(reader, *failure), std::nullopt);
         }
+
+        const bool artifactList = call.capability == "dockpipe.run.artifacts.list";
+        if (reader.kind(result) != (artifactList ? json::Kind::Array : json::Kind::Object))
+            return std::nullopt;
 
         if (call.operation == Operation::ValidateWorkflow || call.operation == Operation::ListRuns) {
             const auto entries = reader.find(result, call.operation == Operation::ListRuns ? "runs" : "diagnostics");
             if (!entries || reader.kind(*entries) != json::Kind::Array)
                 return std::nullopt;
-        } else {
+        } else if (!artifactList) {
             const char* identityField = "id";
             std::string_view identity = call.resource;
             if (call.operation == Operation::StartRun) {
@@ -111,6 +120,12 @@ std::optional<pipeserve::HttpResponse> writeReply(const McpWorkflowCall& call, c
                 identityField = "run_id";
             } else if (call.operation == Operation::PlanWorkflow || call.operation == Operation::ReadApproval) {
                 identityField = "revision_id";
+            } else if (call.capability == "dockpipe.run.artifacts.read") {
+                identityField = "path";
+                identity = call.artifactPath;
+                const auto offset = reader.find(result, "offset");
+                if (!offset || reader.kind(*offset) != json::Kind::Number || reader.integer(*offset) != call.offset)
+                    return std::nullopt;
             }
             const auto returned = reader.find(result, identityField);
             if (!returned || reader.kind(*returned) != json::Kind::String || scalarString(reader, *returned) != identity)
@@ -160,14 +175,48 @@ ByteBuffer validationBody(const WorkflowMutation& input) {
     return ByteBuffer(output.finish());
 }
 
+ByteBuffer capabilityBody(const McpWorkflowCall& call) {
+    json::Reader reader;
+    json::DocumentValueWriter output(reader, 16384);
+    auto& writer = output.writer();
+    writer.beginObject();
+    const bool artifact = call.capability == "dockpipe.run.artifacts.list" ||
+                          call.capability == "dockpipe.run.artifacts.read";
+    writer.name(artifact ? "id" : "run_id");
+    writer.text(call.resource);
+    if (call.summary) {
+        writer.name("summary");
+        writer.boolean(true);
+    }
+    if (call.capability == "dockpipe.run.artifacts.read") {
+        writer.name("path");
+        writer.text(call.artifactPath);
+        if (call.offset != 0) {
+            writer.name("offset");
+            writer.integer(call.offset);
+        }
+        if (call.limit != 0) {
+            writer.name("limit");
+            writer.integer(call.limit);
+        }
+    }
+    writer.endObject();
+    return ByteBuffer(output.finish());
+}
+
 pipeserve::HttpRequest restRequest(const McpWorkflowCall& call, const pipeserve::HttpRequest& incoming, const Route& route) {
     pipeserve::HttpRequest rest;
-    rest.method = mutation(call.operation) ? "POST" : "GET";
+    rest.method = mutation(call) || !call.capability.empty() ? "POST" : "GET";
     rest.path = "/api/v1/runs";
     rest.peerFingerprint = incoming.peerFingerprint;
     rest.headers.add("accept", "application/json");
 
     switch (call.operation) {
+        case Operation::InvokeCapability:
+            rest.path = "/api/v1/capabilities/" + call.capability;
+            rest.body = capabilityBody(call);
+            rest.headers.add("content-type", "application/json");
+            break;
         case Operation::StartRun:
             rest.body = startBody(call.payload);
             rest.headers.add("content-type", "application/json");
@@ -214,7 +263,7 @@ std::optional<pipeserve::HttpResponse> tryMcpWorkflowCall(
 
     const auto& call = decoded.value();
     const auto query = call.operation == Operation::ReadRunEvents ? "after=" + std::to_string(call.after) : "";
-    const Route route{call.operation, Audience::Caller, call.resource, query};
+    const Route route{call.operation, Audience::Caller, call.capability.empty() ? call.resource : call.capability, query};
     pipeserve::HttpRequest rest;
     try {
         rest = restRequest(call, request, route);
@@ -229,7 +278,7 @@ std::optional<pipeserve::HttpResponse> tryMcpWorkflowCall(
         if (reply)
             return reply;
     }
-    if (!mutation(call.operation))
+    if (!mutation(call))
         return std::nullopt;
 
     // The backend might have committed a mutation before the

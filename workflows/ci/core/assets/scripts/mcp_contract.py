@@ -385,6 +385,10 @@ def check_large_artifact(client, run_id):
         "POST", "/api/v1/capabilities/dockpipe.run.artifacts.list",
         "REST artifact manifest", {"id": run_id},
     )
+    mcp_manifest = client.tool(
+        "dockpipe.run.artifacts.list", {"id": run_id}, "MCP artifact manifest",
+    )["result"]
+    require(mcp_manifest == manifest, "REST and MCP artifact manifests differed")
     require(len(manifest) == 1 and manifest[0]["size"] == LARGE_ARTIFACT_BYTES, "fixture artifact size changed")
     expected = hashlib.sha256(bytes(LARGE_ARTIFACT_BYTES)).hexdigest()
     require(expected == manifest[0]["sha256"], "fixture artifact manifest digest changed")
