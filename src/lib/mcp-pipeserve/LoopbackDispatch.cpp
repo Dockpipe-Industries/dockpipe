@@ -116,7 +116,9 @@ LoopbackDispatch::LoopbackDispatch(std::uint16_t servicePort, std::string caller
         throw std::invalid_argument("a loopback DockPipe service port is required");
 }
 
-Response LoopbackDispatch::operator()(const Route&, BearerRole role, const pipeserve::HttpRequest& request) const {
+Response LoopbackDispatch::operator()(const Route&, BearerRole role,
+                                      const std::optional<WorkflowMutation>&,
+                                      const pipeserve::HttpRequest& request) const {
     if (role != BearerRole::Caller && role != BearerRole::Operator)
         return Response::Failure("a verified DockPipe bearer role is required");
 

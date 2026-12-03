@@ -17,6 +17,7 @@ using dockpipe::mcp_http::BearerRole;
 using dockpipe::mcp_http::Operation;
 using dockpipe::mcp_http::Route;
 using dockpipe::mcp_http::Router;
+using dockpipe::mcp_http::WorkflowMutation;
 using namespace pipeserve;
 using namespace pipelang::model;
 
@@ -123,16 +124,34 @@ void serveRoute() {
 
     auto transport = std::make_shared<FixtureTransport>();
     int calls = 0;
+    int legacyCalls = 0;
     auto app = std::make_shared<Application>("fixture", BearerCredentials(callerToken, operatorToken),
-        [&](const Route& route, BearerRole role, const HttpRequest& request) {
+        [&](const Route& route, BearerRole role, const std::optional<WorkflowMutation>& decoded,
+            const HttpRequest& request) {
             ++calls;
             require(request.peerFingerprint == transport->fingerprint &&
-                    !request.headers.containsKey("authorization") && request.body.decodeUtf8() == "{}",
+                    !request.headers.containsKey("authorization") && request.body.length() > 0,
                     "the dispatcher did not receive a sanitized request");
             switch (route.operation) {
                 case Operation::Approve:
-                    require(role == BearerRole::Operator, "caller reached the operator operation");
+                    require(role == BearerRole::Operator, "approval did not reach dispatch as an operator request");
+                    if (!decoded.has_value()) {
+                        ++legacyCalls;
+                    } else {
+                        require(decoded->revisionId == "rev" && decoded->digest == "digest",
+                                "typed approval did not retain its revision and digest");
+                    }
                     return Result<HttpResponse>::Success(HttpResponse{201, "application/json", request.body});
+                case Operation::StartRun:
+                    require(decoded.has_value() && decoded->revisionId == "rev" && decoded->target == "local" &&
+                            decoded->approvalId == "approval" && decoded->idempotencyKey == "key",
+                            "typed start lost exact worker intent or idempotency key");
+                    break;
+                case Operation::ValidateWorkflow:
+                    require(decoded.has_value() && decoded->yaml == "name: sample\n" &&
+                            decoded->artifacts.count() == 1 && decoded->artifacts.at(0) == "out.txt",
+                            "typed validation lost workflow source or artifact selection");
+                    break;
                 case Operation::Mcp:
                     require(role == BearerRole::Caller, "operator reached the caller-only MCP operation");
                     break;
@@ -149,20 +168,35 @@ void serveRoute() {
     allowed.add(transport->fingerprint);
     Server server(transport, app, allowed);
     const auto request = [&](std::string method, const std::string& path, const std::string& header,
-                             std::string origin = "", std::string host = "fixture") {
+                             std::string origin = "", std::string host = "fixture", std::string body = "{}") {
         std::string raw = std::move(method) + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\n";
         if (!header.empty())
             raw += "Authorization: " + header + "\r\n";
         if (!origin.empty())
             raw += "Origin: " + origin + "\r\n";
-        raw += "Content-Length: 2\r\n\r\n{}";
+        raw += "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
         transport->input = ByteBuffer::FromUtf8(raw);
         return send(server);
     };
     const auto caller = "Bearer " + callerToken;
     const auto operatorBearer = "Bearer " + operatorToken;
-    require(request("POST", "/api/v1/approvals", operatorBearer) == 201 &&
-            transport->output.decodeUtf8().ends_with("\r\n\r\n{}"), "operator approval did not reach the service");
+    require(request("POST", "/api/v1/approvals", operatorBearer, "", "fixture",
+                    R"({"Revision_ID":"rev","digest":"digest"})") == 201, "typed approval did not reach the service");
+    require(request("POST", "/api/v1/runs", caller, "", "fixture",
+                    R"({"revision_id":"rev","target":"local","approval_id":"approval","idempotency_key":"key"})") == 200,
+            "typed start did not reach the service");
+    require(request("POST", "/api/v1/workflow-revisions", caller, "", "fixture",
+                    R"({"yaml":"name: sample\n","artifacts":["out.txt"]})") == 200,
+            "typed workflow validation did not reach the service");
+    require(request("POST", "/api/v1/approvals", operatorBearer, "", "fixture",
+                    R"({"revision_id":"one","revision_id":"two"})") == 201 && legacyCalls == 1,
+            "duplicate fields no longer reach the compatibility backend");
+    require(request("POST", "/api/v1/approvals", operatorBearer, "", "fixture", R"({"extra":"value"})") == 400 &&
+            transport->output.decodeUtf8().ends_with("{\"error\":\"expected one bounded JSON request\"}\n"),
+            "unknown approval fields were dispatched or changed the error shape");
+    require(request("POST", "/api/v1/runs", caller, "", "fixture", R"({"target":true})") == 400 &&
+            request("POST", "/api/v1/workflow-revisions", caller, "", "fixture", R"({"yaml":"text"} {})") == 400,
+            "malformed workflow request was dispatched");
     require(request("POST", "/mcp", caller, "https://fixture") == 200, "caller MCP request did not reach the service");
     require(request("GET", "/api/v1/approval-requests/fixture-revision", caller) == 200 &&
             request("GET", "/api/v1/approval-requests/fixture-revision", operatorBearer) == 200,
@@ -189,7 +223,7 @@ void serveRoute() {
             transport->output.decodeUtf8().ends_with("invalid Host\n"), "unexpected Host reached dispatch");
 
     transport->fingerprint = std::string(64, 'b');
-    require(request("POST", "/mcp", caller) == 403 && calls == 4 && transport->closes == 15,
+    require(request("POST", "/mcp", caller) == 403 && calls == 7 && transport->closes == 21,
             "denied requests did not stop before dispatch or release the connection");
 }
 

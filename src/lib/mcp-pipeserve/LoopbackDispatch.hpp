@@ -15,7 +15,8 @@ public:
     LoopbackDispatch(std::uint16_t servicePort, std::string callerToken, std::string operatorToken);
 
     pipelang::model::Result<pipeserve::HttpResponse> operator()(
-        const Route& route, BearerRole role, const pipeserve::HttpRequest& request) const;
+        const Route& route, BearerRole role, const std::optional<WorkflowMutation>& decoded,
+        const pipeserve::HttpRequest& request) const;
 
 private:
     std::string baseUrl_;

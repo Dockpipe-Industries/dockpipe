@@ -101,8 +101,13 @@ operations and authorization roles. The C++ adapter implements PipeServe's
 and any Origin header. It checks caller and operator bearer credentials
 against the route's PipeLang policy. The dispatcher receives the typed
 operation, admitted role, peer fingerprint, raw resource and query, and
-request with the bearer header removed. Deployment-specific capability
-checks, payload decoding, and retained run execution belong to the dispatcher.
+request with the bearer header removed. The PipeLang decoder uses the
+installed SDK JSON reader for REST workflow validation, approval, run
+admission, and environment apply requests. It rejects malformed fields
+before dispatch and supplies the typed values on success. The transition
+backend still handles MCP JSON-RPC and preserves the Go decoder behavior
+for legacy duplicate or non-ASCII field names. The retained-run service
+owns workflow validation, authorization of a revision to run, and execution.
 
 Build and test the adapter against explicit installed PipeLang SDK and
 PipeServe prefixes and the OpenSSL Crypto development files. The adapter

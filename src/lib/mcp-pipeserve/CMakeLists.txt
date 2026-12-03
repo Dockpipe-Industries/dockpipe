@@ -25,15 +25,23 @@ endif()
 find_package(PipeLangModel 0.1.0 EXACT CONFIG REQUIRED PATHS "${PIPELANG_SDK_PREFIX}" NO_DEFAULT_PATH)
 find_package(PipeServe 0.1.0 EXACT CONFIG REQUIRED PATHS "${PIPESERVE_PREFIX}" NO_DEFAULT_PATH)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
+set(json_library "${PipeLangModel_SOURCE_LIBRARY_DIRECTORY}/json")
+file(SHA256 "${json_library}/library.json" json_library_hash)
+string(REPLACE "\\" "\\\\" json_library_path "${json_library}")
+string(REPLACE [=["]=] [=[\"]=] json_library_path "${json_library_path}")
+set(source_references "${CMAKE_CURRENT_BINARY_DIR}/source-libraries.json")
+file(WRITE "${source_references}"
+    "{\"protocol\":\"pipelang.source-library-references.v1\",\"libraries\":[{\"root\":\"${json_library_path}\",\"descriptor\":\"library.json\",\"sha256\":\"${json_library_hash}\"}]}")
 pipelang_add_model(dockpipe_mcp_routes
     PROJECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
     SOURCE_ROOT src
     ENTRY Router.pipe
     NAMESPACE dockpipe_mcp_routes
+    SOURCE_LIBRARIES "${source_references}"
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
 add_library(dockpipe_mcp_pipeserve STATIC Application.cpp BearerCredentials.cpp)
-target_link_libraries(dockpipe_mcp_pipeserve PUBLIC dockpipe_mcp_routes PipeServe::PipeServe PRIVATE OpenSSL::Crypto)
+target_link_libraries(dockpipe_mcp_pipeserve PUBLIC dockpipe_mcp_routes PipeServe::PipeServe PRIVATE OpenSSL::Crypto PipeLang::JsonReader)
 target_include_directories(dockpipe_mcp_pipeserve PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(dockpipe_mcp_pipeserve PUBLIC cxx_std_20)
 

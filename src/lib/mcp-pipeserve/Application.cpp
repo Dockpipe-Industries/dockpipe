@@ -1,14 +1,30 @@
 // Copyright DockPipe contributors. SPDX-License-Identifier: Apache-2.0
 #include "Application.hpp"
 
+#include <pipelang/json/ReaderAdapter.hpp>
+
+#include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace dockpipe::mcp_http {
 namespace {
 
 using pipelang::model::ByteBuffer;
+using dockpipe_mcp_routes::source::Dockpipe::Mcp::Http::WorkflowRequestDecoder;
+namespace json = dockpipe_mcp_routes::source::PipeLang::Json;
+using Reader = pipelang::json::ReaderAdapter<json::JsonReader, json::JsonReadLimits, json::JsonNode, json::JsonKind>;
+
+bool needsWorkflowPayload(Operation operation) {
+    return operation == Operation::ValidateWorkflow || operation == Operation::Approve ||
+           operation == Operation::StartRun || operation == Operation::StartEnvironmentApply;
+}
+
+bool legacyDecode(std::string_view error) {
+    return error == "workflow.legacy_json" || error == "json.duplicate_key" || error == "json.encoding";
+}
 
 pipeserve::HttpResponse textResponse(int status, const char* body) {
     return pipeserve::HttpResponse{status, "text/plain; charset=utf-8", ByteBuffer::FromUtf8(body)};
@@ -71,8 +87,21 @@ pipelang::model::Result<pipeserve::HttpResponse> Application::Handle(pipeserve::
     if (!router_.Allows(route.audience, role))
         return Response::Success(unauthorized());
 
+    std::optional<WorkflowMutation> decoded;
+    if (needsWorkflowPayload(route.operation)) {
+        WorkflowRequestDecoder decoder(std::make_shared<Reader>());
+        const auto result = decoder.Decode(route.operation, request.body, {});
+        if (result.is_success()) {
+            decoded = result.value();
+        } else if (!legacyDecode(result.error())) {
+            return Response::Success(pipeserve::HttpResponse{
+                400, "application/json", ByteBuffer::FromUtf8("{\"error\":\"expected one bounded JSON request\"}\n"),
+            });
+        }
+    }
+
     request.headers.remove("authorization");
-    return dispatch_(route, role, request);
+    return dispatch_(route, role, decoded, request);
 }
 
 } // namespace dockpipe::mcp_http
