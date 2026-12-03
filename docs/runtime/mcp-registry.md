@@ -532,6 +532,7 @@ configuration defines the authority delegated to the caller credential:
 | --- | --- |
 | `files.read`, `files.write` | List and read files, or create, write, rename, delete, and create folders under the configured workspace. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
+| `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
 | `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |
@@ -540,6 +541,13 @@ configuration defines the authority delegated to the caller credential:
 | `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 | `mcp.admin.read` | Read official registry metadata, validate the workspace MCP config, and inspect a local MCPB archive. |
+
+For installed packages, use `dockpipe.package.list` or the SDK's
+`ListInstalledPackages`. The result includes package paths, origin stores,
+whether the native package command can remove an archive, and inventory
+warnings. Every call reads the same stores as `dockpipe package list --format
+json`. Pass the returned `snapshot` with `next_offset` to continue. A changed
+inventory returns HTTP 409 so the caller can restart at offset zero.
 
 For `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated

@@ -112,6 +112,8 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 		return registerMCPFiles(registry, workspace, name)
 	case "git.read", "git.write", "git.publish":
 		return registerMCPGit(registry, workspace, name)
+	case "packages.read":
+		return registerMCPPackageInventory(registry, workspace)
 	case "catalog":
 		return workflowapi.Register(registry, "dockpipe.catalog.list", "List workflows and runtime profiles in the configured workspace.",
 			func(_ context.Context, _ mcpNoArguments) (catalogListOutput, error) {
