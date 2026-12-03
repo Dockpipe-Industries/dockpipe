@@ -474,7 +474,8 @@ configuration defines the authority delegated to the caller credential:
 | Enable entry | Operations |
 | --- | --- |
 | `files.read`, `files.write` | Read/list, or create/update/rename/delete under the configured workspace. Writes use the existing revision contract. |
-| `git.read`, `catalog`, `environments` | Git inspection in the configured repository, workspace catalog, and the service account's saved environment definitions. |
+| `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
+| `catalog`, `environments` | Workspace workflow catalog and the service account's saved environment definitions. |
 | `system`, `containers.read`, `containers.control` | Host snapshots, container inventory, bounded inspection/logs, and explicit container controls. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
@@ -503,6 +504,32 @@ the broker job immediately. Repeat the same inputs to recover its ID. Use
 `dockpipe.run.monitor.cancel` with that ID after reconnecting.
 Native capability tools call their owning services directly. To allow separately
 reviewed arbitrary CLI argument vectors, use the command revision flow above.
+
+### Workspace Git operations
+
+The desktop Git workspace and `dockpipe git --request` use the same operation
+names and review snapshots as these capabilities. The REST SDK exposes typed
+`GitRead`, `GitWrite`, and `GitPublish` methods. Each posts to
+`/api/v1/capabilities/{name}` using the matching MCP tool name.
+
+| Tool and configured grant | Git actions |
+| --- | --- |
+| `dockpipe.git.read` | `status`, `review-status`, `catalog`, `history`, `commit-review`, `stash-list`, `compare`, `diff` |
+| `dockpipe.git.write` | `stage`, `unstage`, `discard`, `commit`, `commit-index`, `branch-create`, `branch-switch`, `branch-delete`, `fetch`, `pull`, `merge`, `stash-save`, `stash-apply`, `stash-pop`, `stash-drop`, `revert`, `cherry-pick`, `operation-continue`, `operation-skip`, `operation-abort`, `resolve-stage`, `resolve-ours`, `resolve-theirs`, `resolve-delete` |
+| `dockpipe.git.publish` | `push`, `tag-publish` |
+
+Local operations use the configured repository root. Submit the latest
+`snapshot` for mutations and `confirm` for actions that require confirmation
+in the Git workspace. The Git backend validates both before applying changes.
+GitHub device sign-in uses the existing operator flow.
+
+For a paired repository, enable `remote` and discover the exact worker and
+root ID with `dockpipe.remote.catalog`. Use `dockpipe.git.remote.prepare`
+or `PrepareRemoteGit` with that target, root and Git request. Submit the
+returned intent with `dockpipe.remote.submit` or `SubmitRemoteFeature`. Poll
+or cancel the original intent through `dockpipe.remote.status` or
+`dockpipe.remote.cancel`. The broker and worker enforce their Git grants when
+admitting and executing the operation.
 
 ### Native desktop viewer
 

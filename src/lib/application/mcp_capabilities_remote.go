@@ -31,6 +31,9 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 		if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.cancel", "Request cancellation of an exact remote feature operation.", (*remote.Client).CancelFeatureIntent); err != nil {
 			return err
 		}
+		if err := registerMCPRemoteCall(registry, state, "dockpipe.git.remote.prepare", "Prepare Git work for an exact granted worker and repository.", prepareMCPRemoteGit); err != nil {
+			return err
+		}
 		return registerMCPRemoteWorkflows(registry, state)
 	case "desktop":
 		if err := registerMCPRemoteCatalog(registry, state, "dockpipe.desktop.catalog", "List authorized remote desktop providers and readiness.", (*remote.Client).DesktopCatalog); err != nil {

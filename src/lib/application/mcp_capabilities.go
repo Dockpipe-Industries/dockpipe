@@ -13,7 +13,6 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
-	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/nativeinvocation"
 	"dockpipe/src/lib/infrastructure/workspacefiles"
 	api "dockpipe/src/lib/sdk/workflowapi"
@@ -110,8 +109,8 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 	switch name {
 	case "files.read", "files.write":
 		return registerMCPFiles(registry, workspace, name)
-	case "git.read":
-		return registerMCPGit(registry, workspace)
+	case "git.read", "git.write", "git.publish":
+		return registerMCPGit(registry, workspace, name)
 	case "catalog":
 		return workflowapi.Register(registry, "dockpipe.catalog.list", "List workflows and runtime profiles in the configured workspace.",
 			func(_ context.Context, _ mcpNoArguments) (catalogListOutput, error) {
@@ -155,23 +154,5 @@ func registerMCPFiles(registry workflowapi.Capabilities, root, grant string) err
 
 			request.Schema = workspacefiles.Schema
 			return service.Run(ctx, request)
-		})
-}
-
-func registerMCPGit(registry workflowapi.Capabilities, workspace string) error {
-	return workflowapi.Register(registry, "dockpipe.git.read", "Read Git status, diffs, history or reviewed state in the configured repository.",
-		func(ctx context.Context, request infrastructure.WorkspaceGitRequest) (*infrastructure.WorkspaceGitSnapshot, error) {
-			switch request.Action {
-			case "status", "review-status", "catalog", "history", "commit-review", "stash-list", "compare", "diff":
-			default:
-				return nil, deniedMCPAction()
-			}
-
-			root, err := infrastructure.GitTopLevel(workspace)
-			if err != nil || root != workspace {
-				return nil, &api.APIError{Status: http.StatusBadRequest, Message: "Git capability requires the configured workspace to be the repository root"}
-			}
-			request.Workdir = root
-			return infrastructure.RunWorkspaceGit(ctx, request)
 		})
 }
