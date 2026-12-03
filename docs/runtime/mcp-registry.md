@@ -780,8 +780,10 @@ The service owns the viewer, so a client can reconnect using the same reference.
 | `dockpipe.desktop.viewer.close` | `CloseDesktopViewer` |
 
 Each method uses `POST /api/v1/capabilities/{name}` with the MCP tool name.
-Poll snapshots with the last `sequence` as `after`. While opening or waiting
-for a newer frame, the snapshot response carries viewer state. MCP returns a
+Read snapshots with the last `sequence` as `after`. Set `wait_ms` to wait up
+to 5000 milliseconds for a newer frame and use zero for an immediate read.
+A timeout or closed viewer returns state without pixels. Canceling a read
+leaves the viewer open, and waiting does not renew its lease. MCP returns a
 new snapshot as image content and the REST SDK returns the PNG bytes. Input uses
 normalized coordinates and HID key usages. The provider keeps its existing
 input authority and lease checks. Provider installation, OS consent, and

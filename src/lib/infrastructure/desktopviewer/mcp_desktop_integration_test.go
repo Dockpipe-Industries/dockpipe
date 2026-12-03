@@ -6,7 +6,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"image/png"
 	"net"
 	"net/http"
@@ -105,23 +107,13 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	}
 	client := api.NewClient(endpoint, callerToken, nil)
 	ref := start.Result.Reference
-	for {
-		frame, err := client.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref})
-		if err != nil || frame.State == "closed" {
-			t.Fatalf("REST snapshot: %+v, %v", frame.DesktopViewerStatus, err)
-		}
-		if len(frame.PNG) != 0 {
-			decoded, err := png.Decode(bytes.NewReader(frame.PNG))
-			if err != nil || !frame.Control || frame.Sequence != 1 || decoded.Bounds().Dx() != 2 || decoded.Bounds().Dy() != 2 {
-				t.Fatalf("snapshot did not preserve the provider frame: %+v, %v", frame, err)
-			}
-			break
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-time.After(60 * time.Millisecond):
-		}
+	frame, err := client.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref, WaitMS: 4000})
+	if err != nil || frame.State != "running" || !frame.Control || frame.Sequence != 1 {
+		t.Fatalf("REST wait did not receive the first frame: %+v, %v", frame.DesktopViewerStatus, err)
+	}
+	decoded, err := png.Decode(bytes.NewReader(frame.PNG))
+	if err != nil || decoded.Bounds().Dx() != 2 || decoded.Bounds().Dy() != 2 {
+		t.Fatalf("snapshot did not preserve provider frame dimensions: %v", err)
 	}
 	reconnected := connect()
 	defer reconnected.Close()
@@ -132,17 +124,66 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	if image, ok := snapshot.Content[0].(*mcp.ImageContent); !ok || image.MIMEType != "image/png" || len(image.Data) == 0 {
 		t.Fatalf("MCP snapshot did not return PNG image content: %+v", snapshot.Content)
 	}
-	if _, err := client.SendDesktopViewerInput(ctx, api.DesktopViewerInput{Reference: ref, Events: []contract.DesktopInputEvent{{Kind: "key", HIDUsage: 4, Down: true}}}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := client.ReleaseDesktopViewerInput(ctx, ref); err != nil {
-		t.Fatal(err)
-	}
 	var provider net.Conn
 	select {
 	case provider = <-providerChannel:
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+	// Release a second provider frame while the reconnected MCP client is waiting.
+	sent := make(chan error, 1)
+	go func() {
+		timer := time.NewTimer(75 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-ctx.Done():
+			sent <- ctx.Err()
+		case <-timer.C:
+			payload := desktopFixtureFrame(bytes.Repeat([]byte{30, 50, 70, 255}, 4))
+			binary.BigEndian.PutUint64(payload[24:32], 2)
+			sent <- writeDesktopEnvelope(provider, 5, desktopVideo, payload)
+		}
+	}()
+	next, err := reconnected.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.snapshot",
+		Arguments: api.DesktopViewerRead{Reference: ref, After: frame.Sequence, WaitMS: 4000}})
+	if err != nil || next.IsError || len(next.Content) == 0 {
+		t.Fatalf("MCP wait for next frame failed: %+v, %v", next, err)
+	}
+	if err := <-sent; err != nil {
+		t.Fatal(err)
+	}
+	structured, err = json.Marshal(next.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var newer struct{ Result api.DesktopViewerFrame }
+	image, isImage := next.Content[0].(*mcp.ImageContent)
+	if err := json.Unmarshal(structured, &newer); err != nil || !isImage || len(image.Data) == 0 || newer.Result.Sequence != 2 {
+		t.Fatalf("MCP wait did not return the newer frame: %+v, %v", newer.Result.DesktopViewerStatus, err)
+	}
+
+	started := time.Now()
+	empty, err := client.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref, After: 2, WaitMS: 100})
+	if err != nil || time.Since(started) < 100*time.Millisecond || empty.Sequence != 0 || empty.State != "running" {
+		t.Fatalf("REST wait did not time out with status only: %+v, %v", empty, err)
+	}
+	_, err = client.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref, After: 2, WaitMS: 5001})
+	var failure *api.APIError
+	if !errors.As(err, &failure) || failure.Status != http.StatusBadRequest {
+		t.Fatalf("expected out-of-range wait to be rejected: %v", err)
+	}
+	readCtx, cancelRead := context.WithTimeout(ctx, 100*time.Millisecond)
+	_, err = client.DesktopViewerSnapshot(readCtx, api.DesktopViewerRead{Reference: ref, After: 2, WaitMS: 4000})
+	cancelRead()
+	if err == nil {
+		t.Fatal("expected the client to cancel its pending read")
+	}
+
+	if _, err := client.SendDesktopViewerInput(ctx, api.DesktopViewerInput{Reference: ref, Events: []contract.DesktopInputEvent{{Kind: "key", HIDUsage: 4, Down: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.ReleaseDesktopViewerInput(ctx, ref); err != nil {
+		t.Fatal(err)
 	}
 	for index, expected := range []string{
 		`{"down":true,"hid_usage":4,"kind":"key","sequence":1}`,
@@ -155,6 +196,12 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	}
 	if _, err := client.CloseDesktopViewer(ctx, ref); err != nil {
 		t.Fatal(err)
+	}
+	closedCtx, cancelClosed := context.WithTimeout(ctx, time.Second)
+	defer cancelClosed()
+	closed, err := client.DesktopViewerSnapshot(closedCtx, api.DesktopViewerRead{Reference: ref, After: 2, WaitMS: 4000})
+	if err != nil || closed.Sequence != 0 || (closed.State != "closing" && closed.State != "closed") {
+		t.Fatalf("closed viewer retained a frame or waited on the stream: %+v, %v", closed, err)
 	}
 	select {
 	case err := <-workerDone:
