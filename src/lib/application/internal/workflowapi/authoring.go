@@ -13,7 +13,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func registerWorkflowAuthoring(server *mcp.Server, mux *http.ServeMux, sdk *api.Client, service *Service, callerToken, operatorToken string) {
+func registerMCPWorkflowAuthoring(server *mcp.Server, sdk *api.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "dockpipe.workflow.plan", Description: "Preview the ordered steps and exact worker of a validated inline host workflow revision.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RevisionRequest) (*mcp.CallToolResult, api.WorkflowPlan, error) {
@@ -32,6 +32,9 @@ func registerWorkflowAuthoring(server *mcp.Server, mux *http.ServeMux, sdk *api.
 		return nil, result, toolError(err)
 	})
 
+}
+
+func registerWorkflowAuthoringRoutes(mux *http.ServeMux, service *Service, callerToken, operatorToken string) {
 	mux.Handle("GET /api/v1/workflow-plans/{id}", authenticatedTokens(
 		identifiedOperation(http.StatusOK, service.workflowPlan), callerToken, operatorToken,
 	))

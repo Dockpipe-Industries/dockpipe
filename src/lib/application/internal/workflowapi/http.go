@@ -22,6 +22,17 @@ const (
 )
 
 func Handler(service *Service, sdk *api.Client, address, callerToken, operatorToken string, capabilities Capabilities) http.Handler {
+	mux := restMux(service, callerToken, operatorToken, capabilities)
+	registerMCP(mux, service, sdk, callerToken, capabilities)
+	return protectListener(mux, address)
+}
+
+// RESTHandler exposes DockPipe's application routes without an MCP server.
+func RESTHandler(service *Service, address, callerToken, operatorToken string, capabilities Capabilities) http.Handler {
+	return protectListener(restMux(service, callerToken, operatorToken, capabilities), address)
+}
+
+func registerMCP(mux *http.ServeMux, service *Service, sdk *api.Client, callerToken string, capabilities Capabilities) {
 	server := mcp.NewServer(&mcp.Implementation{Name: "dockpipe", Version: "1"}, &mcp.ServerOptions{PageSize: toolDiscoveryPageSize})
 
 	mcp.AddTool(server, &mcp.Tool{
@@ -74,10 +85,9 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 		return nil, result, toolError(err)
 	})
 
-	mux := http.NewServeMux()
-	registerWorkflowAuthoring(server, mux, sdk, service, callerToken, operatorToken)
+	registerMCPWorkflowAuthoring(server, sdk)
 	if service.commandTools {
-		registerCommandTools(server, mux, sdk, service, callerToken)
+		registerCommandTools(server, sdk)
 	}
 	if service.environmentApplyTools {
 		mcp.AddTool(server, &mcp.Tool{
@@ -86,13 +96,24 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 			result, err := sdk.ApplyEnvironment(ctx, input)
 			return nil, result, toolError(err)
 		})
-		mux.Handle("POST /api/v1/environment-applies", authenticated(callerToken, operation(http.StatusAccepted, service.StartEnvironmentApply)))
 	}
-	registerCapabilities(server, mux, sdk, callerToken, capabilities)
+	registerMCPCapabilities(server, sdk, capabilities)
 	mux.Handle("/mcp", authenticated(callerToken, mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },
 		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
 	)))
+}
+
+func restMux(service *Service, callerToken, operatorToken string, capabilities Capabilities) *http.ServeMux {
+	mux := http.NewServeMux()
+	registerWorkflowAuthoringRoutes(mux, service, callerToken, operatorToken)
+	registerCapabilityRoutes(mux, callerToken, capabilities)
+	if service.commandTools {
+		registerCommandRoutes(mux, service, callerToken)
+	}
+	if service.environmentApplyTools {
+		mux.Handle("POST /api/v1/environment-applies", authenticated(callerToken, operation(http.StatusAccepted, service.StartEnvironmentApply)))
+	}
 	mux.Handle("POST /api/v1/workflow-revisions", authenticated(callerToken, operation(
 		http.StatusOK, func(input api.ValidateRequest) (api.Validation, *api.APIError) {
 			return service.Validate(input), nil
@@ -114,6 +135,10 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	mux.Handle("POST /api/v1/approvals", authenticated(operatorToken, operation(http.StatusCreated, service.Approve)))
 	mux.Handle("DELETE /api/v1/approvals/{id}", authenticated(operatorToken, identifiedOperation(http.StatusOK, service.RevokeApproval)))
 
+	return mux
+}
+
+func protectListener(mux *http.ServeMux, address string) http.Handler {
 	_, port, _ := net.SplitHostPort(address)
 	localhost := net.JoinHostPort("localhost", port)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -133,7 +158,7 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	})
 }
 
-func registerCommandTools(server *mcp.Server, mux *http.ServeMux, sdk *api.Client, service *Service, token string) {
+func registerCommandTools(server *mcp.Server, sdk *api.Client) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "dockpipe.cli.prepare", Description: "Create an immutable Dockpipe argument revision for operator approval.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.CommandRequest) (*mcp.CallToolResult, api.Validation, error) {
@@ -153,6 +178,9 @@ func registerCommandTools(server *mcp.Server, mux *http.ServeMux, sdk *api.Clien
 		result, err := sdk.CommandHelp(ctx)
 		return nil, result, toolError(err)
 	})
+}
+
+func registerCommandRoutes(mux *http.ServeMux, service *Service, token string) {
 	mux.Handle("GET /api/v1/cli/commands", authenticated(token, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeResult(w, http.StatusOK, service.commandHelp, nil)
 	})))

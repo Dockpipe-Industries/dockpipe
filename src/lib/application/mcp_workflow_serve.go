@@ -33,6 +33,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 
 	flags := flag.NewFlagSet("dockpipe mcp serve", flag.ContinueOnError)
 	flags.SetOutput(output)
+	restOnly := flags.Bool("rest-only", false, "serve the versioned REST API without the embedded MCP endpoint")
 	port := flags.Uint("port", 0, "loopback port (0 selects an available port)")
 	workspace := flags.String("workdir", "", "absolute execution workspace")
 	statePath := flags.String("run-store", "", "optional owner-only run state directory outside the served workspace")
@@ -96,11 +97,6 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 
 	address := listener.Addr().String()
 	baseURL := "http://" + address
-	transport := &http.Transport{DisableCompression: true}
-	defer transport.CloseIdleConnections()
-	sdk := api.NewClient(baseURL, callerToken, &http.Client{
-		Transport: transport, Timeout: 26 * time.Second,
-	})
 
 	runContext, stopRuns := context.WithCancel(ctx)
 	defer stopRuns()
@@ -322,8 +318,19 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 			}, retainFor)
 		}
 	}
+	var handler http.Handler
+	if *restOnly {
+		handler = workflowapi.RESTHandler(workflowService, address, callerToken, operatorToken, capabilities)
+	} else {
+		transport := &http.Transport{DisableCompression: true}
+		defer transport.CloseIdleConnections()
+		sdk := api.NewClient(baseURL, callerToken, &http.Client{
+			Transport: transport, Timeout: 26 * time.Second,
+		})
+		handler = workflowapi.Handler(workflowService, sdk, address, callerToken, operatorToken, capabilities)
+	}
 	server := &http.Server{
-		Handler:           workflowapi.Handler(workflowService, sdk, address, callerToken, operatorToken, capabilities),
+		Handler:           handler,
 		ReadHeaderTimeout: 3 * time.Second, ReadTimeout: 8 * time.Second,
 		WriteTimeout: 28 * time.Second, IdleTimeout: 20 * time.Second,
 		MaxHeaderBytes: 8 << 10,

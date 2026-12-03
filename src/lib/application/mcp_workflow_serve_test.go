@@ -301,3 +301,55 @@ func TestMCPCapabilitiesRejectScopedStateInsideWorkspace(t *testing.T) {
 		t.Fatalf("expected a credentials scope failure, got %v", err)
 	}
 }
+
+func TestWorkflowRESTListenerOmitsMCP(t *testing.T) {
+	const caller = "fixture-caller-token-000000000000000"
+	const operator = "fixture-operator-token-000000000000000"
+	t.Setenv("DOCKPIPE_MCP_TOKEN", caller)
+	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", operator)
+	workspace := t.TempDir()
+	baseURL, _ := startWorkflowMCPTestServer(t, t.Context(), "--workdir", workspace,
+		"--allow-submitted-workflows", "--rest-only")
+	request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, baseURL+"/mcp", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+caller)
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotFound {
+		t.Fatalf("REST-only listener registered MCP: HTTP %d", response.StatusCode)
+	}
+
+	client := api.NewClient(baseURL, caller, nil)
+	validation, err := client.Validate(t.Context(), api.ValidateRequest{YAML: "name: rest-only\nsteps:\n  - kind: host\n    cmd: 'printf rest-only'\n"})
+	if err != nil || validation.RevisionID == "" {
+		t.Fatalf("REST validation failed: %+v, %v", validation, err)
+	}
+	start := api.StartRequest{RevisionID: validation.RevisionID, Target: "local", IdempotencyKey: "rest-only"}
+	_, err = client.Start(t.Context(), start)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+
+	reviewer := api.NewClient(baseURL, operator, nil)
+	approval, err := reviewer.Approve(t.Context(), api.ApprovalRequest{RevisionID: validation.RevisionID, Digest: validation.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start.ApprovalID = approval.ID
+	run, err := client.Start(t.Context(), start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := api.NewClient(baseURL, caller, nil)
+	completed := waitMCPRun(t, t.Context(), second, run.ID)
+	if completed.Status != "succeeded" || !strings.Contains(completed.Output, "rest-only") {
+		t.Fatalf("fresh REST client could not retrieve the result: %+v", completed)
+	}
+	job, err := second.MonitorRunSummary(t.Context(), run.ID)
+	if err != nil || job.ID != run.ID {
+		t.Fatalf("REST-only run did not use the embedded monitor: %+v, %v", job, err)
+	}
+}
