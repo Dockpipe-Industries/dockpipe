@@ -3,6 +3,7 @@ package browser
 import "unicode/utf8"
 
 type Command struct {
+	TabID      uint64  `json:"tab_id,omitempty"`
 	SnapshotID uint64  `json:"snapshot_id,omitempty"`
 	ElementRef int     `json:"element_ref,omitempty"`
 	Kind       string  `json:"kind"`
@@ -19,6 +20,7 @@ type Command struct {
 }
 
 type View struct {
+	TabState *TabState         `json:"tab_state,omitempty"`
 	Snapshot *SemanticSnapshot `json:"snapshot,omitempty"`
 	Ready    bool              `json:"ready,omitempty"`
 	Image    []byte            `json:"image,omitempty"`
@@ -28,6 +30,19 @@ type View struct {
 	Message  string            `json:"message,omitempty"`
 	Adaptive bool              `json:"adaptive,omitempty"`
 	Editor   string            `json:"editor,omitempty"`
+}
+
+const MaxTabs = 8
+
+type Tab struct {
+	ID      uint64 `json:"id"`
+	Address string `json:"address,omitempty"`
+	Title   string `json:"title,omitempty"`
+}
+
+type TabState struct {
+	ActiveTabID uint64 `json:"active_tab_id"`
+	Tabs        []Tab  `json:"tabs"`
 }
 
 const (

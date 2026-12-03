@@ -40,3 +40,30 @@ func (client *Client) CloseBrowser(ctx context.Context, input BrowserReference) 
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.browser.close", input, &reference)
 	return reference, err
 }
+
+func (client *Client) ListBrowserTabs(ctx context.Context, session BrowserReference) (browser.TabState, error) {
+	return client.browserTabs(ctx, session, browser.Command{Kind: "tab-list"})
+}
+
+func (client *Client) OpenBrowserTab(ctx context.Context, session BrowserReference) (browser.TabState, error) {
+	return client.browserTabs(ctx, session, browser.Command{Kind: "tab-open"})
+}
+
+func (client *Client) SelectBrowserTab(ctx context.Context, session BrowserReference, tabID uint64) (browser.TabState, error) {
+	return client.browserTabs(ctx, session, browser.Command{Kind: "tab-select", TabID: tabID})
+}
+
+func (client *Client) CloseBrowserTab(ctx context.Context, session BrowserReference, tabID uint64) (browser.TabState, error) {
+	return client.browserTabs(ctx, session, browser.Command{Kind: "tab-close", TabID: tabID})
+}
+
+func (client *Client) browserTabs(ctx context.Context, session BrowserReference, command browser.Command) (browser.TabState, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: command})
+	if err != nil {
+		return browser.TabState{}, err
+	}
+	if !view.Ready || view.TabState == nil {
+		return browser.TabState{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.TabState, nil
+}

@@ -958,6 +958,14 @@ and `element_ref` with an element action.
 | `element-check` / `element-uncheck` | Set the checked state of a native checkbox. |
 | `element-scroll` | Scroll the resolved element into view. |
 
+The renderer's `tab-list`, `tab-open`, `tab-select`, and `tab-close`
+actions manage up to eight tabs within one browser session. The SDK exposes
+`ListBrowserTabs`, `OpenBrowserTab`, `SelectBrowserTab`, and
+`CloseBrowserTab` over the same REST capability. An open starts a blank tab.
+Pass `tab_id` when selecting or closing one. Navigation, capture and input
+operate on the selected tab. Take a fresh semantic snapshot after selecting
+another tab. Close the browser session to close its final tab.
+
 Use `snapshot-controls` to include available checked and selected states.
 Both snapshot kinds provide references for the same actions. References are
 consumed on a dispatch attempt. Refresh after actions,

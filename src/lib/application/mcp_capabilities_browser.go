@@ -37,7 +37,7 @@ func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, 
 	if err := workflowapi.Register(registry, "dockpipe.browser.open", "Open an isolated browser on the granted worker network.", service.open); err != nil {
 		return err
 	}
-	if err := workflowapi.Register(registry, "dockpipe.browser.action", "Navigate, capture, or use snapshot-controls to inspect roles and form state. Element click, scroll, type, clear, select, check, and uncheck require the latest snapshot_id and element_ref.", service.action, "image"); err != nil {
+	if err := workflowapi.Register(registry, "dockpipe.browser.action", "Navigate, capture, or use tab-list, tab-open, tab-select, and tab-close. Use snapshot-controls to inspect roles and form state. Element click, scroll, type, clear, select, check, and uncheck require the latest snapshot_id and element_ref.", service.action, "image"); err != nil {
 		return err
 	}
 	return workflowapi.Register(registry, "dockpipe.browser.close", "Close the isolated browser session.", service.close)

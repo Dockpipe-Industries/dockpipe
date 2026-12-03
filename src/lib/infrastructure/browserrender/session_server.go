@@ -236,6 +236,8 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 func renderCommand(ctx context.Context, engine Engine, request Command, width, height int) View {
 	var err error
 	switch request.Kind {
+	case "tab-list", "tab-open", "tab-select", "tab-close":
+		return renderTabCommand(ctx, engine, request)
 	case "snapshot", "snapshot-controls", "element-click", "element-type", "element-clear", "element-select", "element-check", "element-uncheck", "element-scroll":
 		return renderSemanticCommand(ctx, engine, request)
 	case "navigate":

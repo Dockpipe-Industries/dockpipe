@@ -129,6 +129,7 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	if err != nil || !capture.Ready || len(capture.Image) == 0 {
 		t.Fatalf("capture through the REST SDK: ready=%t, bytes=%d, error=%v", capture.Ready, len(capture.Image), err)
 	}
+	testMCPBrowserTabs(t, ctx, sdk, second, session, origin.URL)
 	snapshotID, note := waitMCPBrowserElement(t, ctx, second, session.ID, "textbox", "Note")
 	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
 		Kind: "element-type", SnapshotID: snapshotID, ElementRef: note, Text: "DockPipe MCP fixture",
@@ -156,6 +157,46 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 		t.Fatalf("close browser: %+v, %v", closed, err)
 	}
 	_, err = sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+}
+
+func testMCPBrowserTabs(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string) {
+	t.Helper()
+	initial, err := sdk.ListBrowserTabs(ctx, session)
+	if err != nil || len(initial.Tabs) != 1 || initial.Tabs[0].ID != initial.ActiveTabID {
+		t.Fatalf("browser started with an unexpected tab set: %+v, %v", initial, err)
+	}
+	staleID, staleRef := waitMCPBrowserElement(t, ctx, client, session.ID, "textbox", "Note")
+	opened, err := sdk.OpenBrowserTab(ctx, session)
+	if err != nil || len(opened.Tabs) != 2 || opened.ActiveTabID == initial.ActiveTabID {
+		t.Fatalf("could not open a second isolated browser tab: %+v, %v", opened, err)
+	}
+	other := opened.ActiveTabID
+	view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigate", Address: origin + "/second"})
+	if !view.Ready {
+		t.Fatalf("could not navigate the second tab: %+v", view)
+	}
+	freshID, _ := waitMCPBrowserElement(t, ctx, client, session.ID, "textbox", "Note")
+	if freshID <= staleID {
+		t.Fatal("the second tab reused an old snapshot ID")
+	}
+	stale := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{
+		Kind: "element-type", SnapshotID: staleID, ElementRef: staleRef, Text: "stale",
+	})
+	if stale.Ready {
+		t.Fatal("the second tab accepted a previous tab's element reference")
+	}
+	selected := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "tab-select", TabID: initial.ActiveTabID})
+	if !selected.Ready || selected.TabState == nil || selected.TabState.ActiveTabID != initial.ActiveTabID {
+		t.Fatalf("MCP could not reselect the original tab: %+v", selected)
+	}
+	closed, err := sdk.CloseBrowserTab(ctx, session, other)
+	if err != nil || len(closed.Tabs) != 1 || closed.ActiveTabID != initial.ActiveTabID {
+		t.Fatalf("closing the second tab changed the original session: %+v, %v", closed, err)
+	}
+	_, err = sdk.SelectBrowserTab(ctx, session, other)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	_, err = sdk.CloseBrowserTab(ctx, session, initial.ActiveTabID)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 }
 

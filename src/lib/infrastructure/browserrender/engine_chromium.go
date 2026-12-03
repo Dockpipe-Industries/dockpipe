@@ -18,6 +18,9 @@ import (
 type chromiumEngine struct {
 	control   *engineCDP
 	sessionID string
+	tabs      []chromiumTab
+	activeTab uint64
+	nextTab   uint64
 	semantic  chromiumSemanticState
 	width     int
 	height    int
@@ -34,37 +37,21 @@ func (engine *chromiumEngine) initialize(ctx context.Context) error {
 		return err
 	}
 
-	var target struct {
-		ID string `json:"targetId"`
-	}
-	if err := engine.control.request(ctx, "", "Target.createTarget", map[string]string{
-		"url": "about:blank",
-	}, &target); err != nil {
+	tab, err := engine.createTab(ctx)
+	if err != nil {
 		return err
 	}
-	if target.ID == "" {
-		return errors.New("no renderer target was created by Chromium")
-	}
-
-	var attachment struct {
-		SessionID string `json:"sessionId"`
-	}
-	if err := engine.control.request(ctx, "", "Target.attachToTarget", map[string]any{
-		"targetId": target.ID,
-		"flatten":  true,
-	}, &attachment); err != nil {
-		return err
-	}
-	if attachment.SessionID == "" {
-		return errors.New("no renderer session was attached by Chromium")
-	}
-	engine.sessionID = attachment.SessionID
-
-	return engine.setViewport(ctx, engine.width, engine.height)
+	engine.tabs = append(engine.tabs, tab)
+	engine.activeTab, engine.sessionID = tab.id, tab.session
+	return nil
 }
 
 func (engine *chromiumEngine) setViewport(ctx context.Context, width, height int) error {
-	return engine.request(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{
+	return engine.setTabViewport(ctx, engine.sessionID, width, height)
+}
+
+func (engine *chromiumEngine) setTabViewport(ctx context.Context, session string, width, height int) error {
+	return engine.control.request(ctx, session, "Emulation.setDeviceMetricsOverride", map[string]any{
 		"width":             width,
 		"height":            height,
 		"deviceScaleFactor": 1,
