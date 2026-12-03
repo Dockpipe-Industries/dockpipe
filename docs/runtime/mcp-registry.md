@@ -575,6 +575,7 @@ configuration defines the authority delegated to the caller credential:
 | `workflows.run` | Prepare a saved workspace workflow for monitored local execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `scope.read` | Inspect the serving process workflow scope and resolve relative paths within a built-in, custom or named workflow artifact scope. Package scope preparation and resolver auth/config paths require the local CLI. |
+| `activity.read` | Read retained desktop execution activity and sanitized operation event summaries for the serving workspace. |
 | `sessions.read` | Read repository session records with `dockpipe.session.list` and `dockpipe.session.inspect`. |
 | `workspaces.read` | Read the canonical serving workspace root through `dockpipe.workspace.current`. When `scoped_remote_state` is configured, `dockpipe.workspace.paired` lists granted roots by exact worker identity. Local discovery works with the embedded broker and when a configured paired broker is unavailable. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
@@ -1004,6 +1005,22 @@ the reviewed workspace source or installed package without compiling a
 replacement during apply. Refresh older reviews to capture the workflow
 source. Separate scripts, resolver assets, and transitive package
 dependencies still need their own immutable binding.
+
+### Retained execution activity
+
+Enable `activity.read` for `dockpipe.activity.list` (`Activity` in the REST
+SDK) and `dockpipe.activity.inspect` (`InspectActivity`). List uses the same
+workspace history as `dockpipe runs observe` and the desktop Execution
+Explorer. Pass `next_after` back as `after` to resume a page. If an execution
+used as the cursor rotates out of retained history, refresh the list.
+
+Inspect takes an exact execution ID and includes up to 32 recent operation
+summaries. Each summary gives the unit, status, timestamp and duration.
+A notice identifies shared workflow history or an unavailable log. The
+listener reads operation references inside the configured workspace and
+omits raw output, internal paths and process start identities. Service run
+and signed broker status remain available through their existing monitor
+methods.
 
 ### Runtime Git sessions
 

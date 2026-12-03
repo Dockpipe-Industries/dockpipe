@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	contract "dockpipe/src/lib/domain/telemetry"
 )
@@ -28,7 +29,44 @@ func ReadOperationSummaries(path string) ([]OperationSummary, error) {
 		return nil, err
 	}
 	defer file.Close()
-	offset := max(int64(0), info.Size()-operationSummaryBytes)
+
+	return readOperationSummaryTail(file, info.Size())
+}
+
+// ReadScopedOperationSummaries uses the same sanitized view as the CLI and
+// confines the stored log reference to the workspace selected by the listener.
+func ReadScopedOperationSummaries(workspace, log string) ([]OperationSummary, error) {
+	path, err := filepath.Rel(workspace, log)
+	if err != nil || !filepath.IsLocal(path) {
+		return nil, fmt.Errorf("operation log is outside the workspace")
+	}
+
+	root, err := os.OpenRoot(workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
+	info, err := root.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("operation log is unavailable")
+	}
+	file, err := root.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer file.Close()
+
+	opened, err := file.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return nil, fmt.Errorf("operation log changed while opening")
+	}
+
+	return readOperationSummaryTail(file, opened.Size())
+}
+
+func readOperationSummaryTail(file *os.File, size int64) ([]OperationSummary, error) {
+	offset := max(int64(0), size-operationSummaryBytes)
 	if _, err := file.Seek(offset, io.SeekStart); err != nil {
 		return nil, err
 	}

@@ -188,6 +188,8 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 			return err
 		}
 		return registerMCPWorkspaceWorkflowTests(registry, workspace)
+	case "activity.read":
+		return registerMCPActivity(registry, workspace)
 	case "sessions.read":
 		return registerMCPSessions(registry, workspace)
 	case "scope.read":
