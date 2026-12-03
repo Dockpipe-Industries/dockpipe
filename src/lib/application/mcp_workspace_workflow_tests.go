@@ -132,10 +132,23 @@ func workflowTestRootIncludesGit(path string) bool {
 
 func registerMCPWorkspaceWorkflowTestRun(registry workflowapi.Capabilities, workspace string, service *workflowapi.Service, paired bool) error {
 	return workflowapi.Register(registry, "dockpipe.workflow.workspace.prepare_test",
-		"Prepare the selected workflow-local test, its captured source, and reviewed supporting files for a paired worker.",
+		"Prepare the selected workflow-local test, its captured source, and reviewed supporting files for a local or paired worker.",
 		func(ctx context.Context, input api.WorkspaceWorkflowTestRunRequest) (api.Validation, error) {
-			if !paired {
-				return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "no paired workflow worker is configured"}
+			target := input.Target
+			if target == "" {
+				target = "local"
+				if paired {
+					target = "paired"
+				}
+			}
+			switch target {
+			case "local":
+			case "paired":
+				if !paired {
+					return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "no paired workflow worker is configured"}
+				}
+			default:
+				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "test target must be local or paired"}
 			}
 			if input.Name == "" || !validWorkflowTestFilter(input.Name) || !validReviewedWorkspaceWorkflowDigest(input.Digest) {
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "an exact test name and validated workflow digest are required"}
@@ -147,11 +160,11 @@ func registerMCPWorkspaceWorkflowTestRun(registry workflowapi.Capabilities, work
 			if len(targets) != 1 {
 				return api.Validation{}, &api.APIError{Status: http.StatusNotFound, Message: "workflow test entrypoint not found"}
 			}
-			return preparePairedWorkspaceWorkflowTest(workspace, service, targets[0], input)
+			return prepareReviewedWorkspaceWorkflowTest(workspace, service, targets[0], input, target == "local")
 		})
 }
 
-func preparePairedWorkspaceWorkflowTest(workspace string, service *workflowapi.Service, target workflowTestTarget, input api.WorkspaceWorkflowTestRunRequest) (api.Validation, error) {
+func prepareReviewedWorkspaceWorkflowTest(workspace string, service *workflowapi.Service, target workflowTestTarget, input api.WorkspaceWorkflowTestRunRequest, local bool) (api.Validation, error) {
 	config, configErr := filepath.Rel(workspace, target.ConfigPath)
 	script, scriptErr := filepath.Rel(workspace, target.ScriptAbs)
 	config, script = filepath.ToSlash(config), filepath.ToSlash(script)
@@ -175,7 +188,9 @@ func preparePairedWorkspaceWorkflowTest(workspace string, service *workflowapi.S
 	if err != nil {
 		return api.Validation{}, err
 	}
-	return service.PrepareWorkspaceDelivery(api.WorkspaceWorkflowDelivery{
-		SourceDigest: sourceDigest, BundleDigest: bundleDigest, Bundle: bundle,
-	}), nil
+	delivery := api.WorkspaceWorkflowDelivery{SourceDigest: sourceDigest, BundleDigest: bundleDigest, Bundle: bundle}
+	if local {
+		return service.PrepareEmbeddedWorkspaceTest(delivery), nil
+	}
+	return service.PrepareWorkspaceDelivery(delivery), nil
 }

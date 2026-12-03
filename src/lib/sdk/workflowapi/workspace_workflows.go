@@ -73,10 +73,11 @@ func (client *Client) ListWorkspaceWorkflowTests(ctx context.Context, request Wo
 }
 
 type WorkspaceWorkflowTestRunRequest struct {
+	Target    string                         `json:"target,omitempty" jsonschema:"Use local or paired. Defaults to the configured worker route"`
 	Name      string                         `json:"name" jsonschema:"Exact workflow name returned by test discovery"`
 	Digest    string                         `json:"digest" jsonschema:"Current source digest returned by workspace workflow validation"`
 	Files     []contract.BundleFileSelection `json:"files,omitempty" jsonschema:"Additional reviewed files to stage with the test"`
-	Artifacts []string                       `json:"artifacts,omitempty" jsonschema:"Output paths to retain from the paired test"`
+	Artifacts []string                       `json:"artifacts,omitempty" jsonschema:"Output paths to retain from the test"`
 }
 
 func (client *Client) PrepareWorkspaceWorkflowTest(ctx context.Context, request WorkspaceWorkflowTestRunRequest) (Validation, error) {

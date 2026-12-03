@@ -598,12 +598,14 @@ entrypoints by workflow name, workflow YAML path, and test script path.
 Use `only` for an exact name and `after` to continue a page. The resolver uses
 configured workflow roots within the served workspace. Use the separate
 approval-backed CLI invocation to run tests in the live local workspace.
-For a paired workflow-test run, validate the workflow, then call
+For a source-bound workflow test, validate the workflow, then call
 `dockpipe.workflow.workspace.prepare_test` with the workflow name, source
-digest, and any supporting files and artifacts. The revision captures
-the selected test script and delivery bundle. After operator approval,
-start it with target `paired`. The worker stages the retained files and
-runs the script from its staged workflow directory.
+digest, target, and any supporting files and artifacts. Choose `local`
+for the embedded worker or `paired` for the configured worker. The
+default follows the listener's configured workflow route. After operator
+approval, start with the same target. DockPipe stages the captured files
+and runs the reviewed script from its staged workflow directory. A listener
+with both routes can monitor local and paired runs by their original IDs.
 
 For a same-host terminal, enable `terminal` and set `local_terminal` in
 the operator-owned capability file. Supply an absolute `executable` and

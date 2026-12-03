@@ -52,6 +52,12 @@ func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, prof
 }
 
 func executeEmbeddedMCPJob(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile, profile contract.Profile, id string, output io.Writer) api.Run {
+	if len(profile.CLIArguments) >= 2 && profile.CLIArguments[0] == "workflow" && profile.CLIArguments[1] == "test-delivered" {
+		if executable == "" {
+			return api.Run{Status: "failed", FailureReason: "the embedded workflow test worker is unavailable"}
+		}
+		return executeMonitoredMCPCommand(ctx, profile.Workdir, mcpCommandProfile{Executable: executable, Arguments: profile.CLIArguments}, output)
+	}
 	switch filepath.Base(profile.WorkflowFile) {
 	case localCommandWorkflow:
 		if executable == "" {

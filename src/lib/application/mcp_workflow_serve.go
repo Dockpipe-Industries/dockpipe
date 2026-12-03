@@ -142,8 +142,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 			return errors.New("terminal requires a local terminal grant or scoped_remote_state")
 		}
 	}
-	var executeWorkflow workflowapi.Execute
-	var artifactReader mcpArtifactReader
+	var executeConfigured workflowapi.Execute
 	var configuredState string
 	var monitor *remote.LocalWorkflowMonitor
 	var commandWorker api.WorkflowWorker
@@ -192,25 +191,43 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		}
 	}
 	if configuredBroker {
-		executeWorkflow, configuredState, err = monitoredMCPWorkflow(root, *workerState, worker)
+		executeConfigured, configuredState, err = monitoredMCPWorkflow(root, *workerState, worker)
 		if err != nil {
 			return err
 		}
-		artifactReader = scopedMCPArtifactReader(configuredState)
 	} else {
 		worker = commandWorker
-		executeWorkflow = func(ctx context.Context, revision api.Revision, id string) api.Run {
-			return runEmbeddedMCPBundle(ctx, monitor, inlineMCPBundle(revision), id)
+	}
+	executeWorkflow := func(ctx context.Context, revision api.Revision, id string) api.Run {
+		if workflowapi.IsEmbeddedWorkspaceTest(revision) {
+			if monitor == nil {
+				return api.Run{Status: "failed", FailureReason: "the embedded workflow test worker is unavailable"}
+			}
+			return runEmbeddedMCPBundle(ctx, monitor, revision.WorkspaceDelivery.Bundle, id)
 		}
-		artifactReader = mcpArtifactReader{load: func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
-			return monitoredWorkflowArtifacts(ctx, monitor.Client, input)
-		}}
+		if executeConfigured != nil {
+			return executeConfigured(ctx, revision, id)
+		}
+		return runEmbeddedMCPBundle(ctx, monitor, inlineMCPBundle(revision), id)
 	}
 	workflowService := workflowapi.NewService(runContext, source, func(input string) error {
 		_, err := validateMCPWorkflow(input)
 		return err
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
 	workflowService.UseWorkflowWorker(worker)
+	configuredArtifacts := scopedMCPArtifactReader(configuredState)
+	embeddedArtifacts := func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
+		if monitor == nil {
+			return nil, errors.New("the embedded workflow worker is unavailable")
+		}
+		return monitoredWorkflowArtifacts(ctx, monitor.Client, input)
+	}
+	artifactReader := mcpArtifactReader{load: func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
+		if configuredBroker && workflowService.UsesConfiguredWorker(input.ID) {
+			return configuredArtifacts.load(ctx, input)
+		}
+		return embeddedArtifacts(ctx, input)
+	}}
 	if err := registerMCPRunMonitor(capabilities, workflowService, monitor, configuredState); err != nil {
 		return err
 	}
@@ -266,10 +283,14 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		if err := workflowService.RestoreState(store); err != nil {
 			return fmt.Errorf("restore run store: %w", err)
 		}
-		if !configuredBroker {
+		if monitor != nil {
+			var retainFor func(api.Revision) bool
+			if configuredBroker {
+				retainFor = workflowapi.IsEmbeddedWorkspaceTest
+			}
 			workflowService.RetainArtifacts(func(ctx context.Context, id string) (map[string][]byte, error) {
-				return artifactReader.load(ctx, api.RemoteJobReference{ID: id})
-			})
+				return embeddedArtifacts(ctx, api.RemoteJobReference{ID: id})
+			}, retainFor)
 		}
 	}
 	server := &http.Server{
