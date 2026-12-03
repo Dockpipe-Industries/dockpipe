@@ -33,4 +33,4 @@ steps:
       output_dir="$(dockpipe scope artifacts mcp-registry-cli)"
       mkdir -p "$output_dir"
       go build -o "$output_dir/" ./src/cmd &&
-      DOCKPIPE_TEST_CLI="$output_dir/cmd$(go env GOEXE)" go test ./src/lib/application -run '^TestMCPWorkflowTestsWithInstalledCLI$' -count=1
+      DOCKPIPE_TEST_CLI="$output_dir/cmd$(go env GOEXE)" go test ./src/lib/application -run '^TestMCP(WorkflowTests|PackageInstall)WithInstalledCLI$' -count=1

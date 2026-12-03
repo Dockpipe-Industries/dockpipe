@@ -2,10 +2,13 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/http"
 	"sort"
+	"strings"
 	"time"
 
 	"dockpipe/src/lib/application/internal/workflowapi"
@@ -49,13 +52,19 @@ func registerMCPPackageSources(registry workflowapi.Capabilities, service *workf
 		return nil
 	}
 	return workflowapi.Register(registry, "dockpipe.package.prepare_install",
-		"Prepare a package and its platform catalog for operator-approved installation from a configured source.",
+		"Prepare an operator-approved installation from a configured source. Pass the version and archive digest to select the exact Marketplace entry.",
 		func(ctx context.Context, input api.PackageInstallRequest) (api.Validation, error) {
 			if input.Kind != "workflow" && input.Kind != "resolver" && input.Kind != "core" {
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "invalid package kind"}
 			}
-			if input.Name == "" || len(input.Name) > 256 || len(input.Codec) > 128 {
-				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "invalid package name or codec"}
+			if input.Name == "" || len(input.Name) > 256 || len(input.Version) > 256 || len(input.Codec) > 128 {
+				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "invalid package name, version or codec"}
+			}
+			if input.ArchiveSHA256 != "" {
+				decoded, err := hex.DecodeString(input.ArchiveSHA256)
+				if err != nil || len(decoded) != sha256.Size {
+					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "archive_sha256 must be a SHA-256 digest"}
+				}
 			}
 			catalog, err := sourceCatalog.load(ctx, input.Source)
 			if err != nil {
@@ -98,9 +107,15 @@ func prepareMCPPackageInstall(service *workflowapi.Service, input api.PackageIns
 		if entry.Kind != input.Kind || entry.Name != input.Name {
 			continue
 		}
+		if input.Version != "" && input.Version != entry.Version {
+			return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "package version changed; refresh the selected catalog entry"}
+		}
 		selected, err := packagecatalog.SelectArchive(entry, codec)
 		if err != nil {
 			return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
+		}
+		if input.ArchiveSHA256 != "" && !strings.EqualFold(input.ArchiveSHA256, selected.SHA256) {
+			return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "package archive changed; refresh the selected catalog entry"}
 		}
 		arguments := []string{"package", "install", "--remote", manifest, "--kind", entry.Kind, "--name", entry.Name,
 			"--codec", codec, "--sha256", selected.SHA256, "--expected-catalog-sha256", digest}

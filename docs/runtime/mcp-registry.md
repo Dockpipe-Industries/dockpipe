@@ -622,8 +622,10 @@ same filter and the returned `snapshot` and `next_offset` to continue. A
 change to the full catalog returns HTTP 409 on a subsequent page.
 
 Use `dockpipe.package.prepare_install` to prepare a
-package by source, kind, name and optional codec. Pass the browsed
-`catalog_sha256` to require that exact catalog during preparation. The review captures the
+package by source, kind, name and optional codec. To install the exact
+Marketplace selection, pass its `version` and `archive_sha256` for the chosen
+codec. This is also how to install a newer version of an installed package.
+Pass the browsed `catalog_sha256` to require that exact catalog during preparation. The review captures the
 archive SHA-256 and the fingerprint of the complete platform catalog used
 for dependencies. After operator approval, use the shared start and
 monitor operations. A changed catalog requires fresh preparation and
