@@ -11,6 +11,8 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/workspacefiles"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
@@ -126,4 +128,54 @@ func workflowTestRootIncludesGit(path string) bool {
 		}
 	}
 	return false
+}
+
+func registerMCPWorkspaceWorkflowTestRun(registry workflowapi.Capabilities, workspace string, service *workflowapi.Service, paired bool) error {
+	return workflowapi.Register(registry, "dockpipe.workflow.workspace.prepare_test",
+		"Prepare the selected workflow-local test, its captured source, and reviewed supporting files for a paired worker.",
+		func(ctx context.Context, input api.WorkspaceWorkflowTestRunRequest) (api.Validation, error) {
+			if !paired {
+				return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "no paired workflow worker is configured"}
+			}
+			if input.Name == "" || !validWorkflowTestFilter(input.Name) || !validReviewedWorkspaceWorkflowDigest(input.Digest) {
+				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "an exact test name and validated workflow digest are required"}
+			}
+			targets, err := discoverMCPWorkspaceWorkflowTests(ctx, workspace, input.Name)
+			if err != nil {
+				return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "could not discover the requested workflow test"}
+			}
+			if len(targets) != 1 {
+				return api.Validation{}, &api.APIError{Status: http.StatusNotFound, Message: "workflow test entrypoint not found"}
+			}
+			return preparePairedWorkspaceWorkflowTest(workspace, service, targets[0], input)
+		})
+}
+
+func preparePairedWorkspaceWorkflowTest(workspace string, service *workflowapi.Service, target workflowTestTarget, input api.WorkspaceWorkflowTestRunRequest) (api.Validation, error) {
+	config, configErr := filepath.Rel(workspace, target.ConfigPath)
+	script, scriptErr := filepath.Rel(workspace, target.ScriptAbs)
+	config, script = filepath.ToSlash(config), filepath.ToSlash(script)
+	if configErr != nil || scriptErr != nil || !contract.IsWorkflowTestScript(config, script) {
+		return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "test entrypoint cannot be staged in a reviewed delivery"}
+	}
+	files := make([]contract.BundleFileSelection, 0, len(input.Files)+1)
+	files = append(files, contract.BundleFileSelection{Path: script})
+	files = append(files, input.Files...)
+	bundle, sourceDigest, err := infrastructure.CaptureWorkspaceWorkflowBundle(workspace, config, infrastructure.WorkspaceDeliverySelection{
+		Files: files, Artifacts: input.Artifacts,
+	})
+	if err != nil {
+		return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
+	}
+	if sourceDigest != input.Digest {
+		return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "saved workflow changed; validate it again before requesting approval"}
+	}
+	bundle.TestScript = script
+	bundleDigest, err := bundle.Digest()
+	if err != nil {
+		return api.Validation{}, err
+	}
+	return service.PrepareWorkspaceDelivery(api.WorkspaceWorkflowDelivery{
+		SourceDigest: sourceDigest, BundleDigest: bundleDigest, Bundle: bundle,
+	}), nil
 }

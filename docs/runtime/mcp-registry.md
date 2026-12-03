@@ -597,7 +597,13 @@ With `workflows.read`, `dockpipe.workflow.workspace.tests` lists local test
 entrypoints by workflow name, workflow YAML path, and test script path.
 Use `only` for an exact name and `after` to continue a page. The resolver uses
 configured workflow roots within the served workspace. Use the separate
-approval-backed CLI invocation to run tests.
+approval-backed CLI invocation to run tests in the live local workspace.
+For a paired workflow-test run, validate the workflow, then call
+`dockpipe.workflow.workspace.prepare_test` with the workflow name, source
+digest, and any supporting files and artifacts. The revision captures
+the selected test script and delivery bundle. After operator approval,
+start it with target `paired`. The worker stages the retained files and
+runs the script from its staged workflow directory.
 
 For a same-host terminal, enable `terminal` and set `local_terminal` in
 the operator-owned capability file. Supply an absolute `executable` and

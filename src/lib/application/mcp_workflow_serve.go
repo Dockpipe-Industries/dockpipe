@@ -235,6 +235,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		if err := registerMCPWorkspaceWorkflowRun(capabilities, root, workflowService, configuredBroker); err != nil {
 			return err
 		}
+		if err := registerMCPWorkspaceWorkflowTestRun(capabilities, root, workflowService, configuredBroker); err != nil {
+			return err
+		}
 	}
 	if packageRemoval {
 		if err := registerMCPPackageRemoval(capabilities, workflowService); err != nil {

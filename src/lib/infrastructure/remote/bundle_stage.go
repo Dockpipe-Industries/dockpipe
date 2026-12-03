@@ -108,6 +108,11 @@ func StageBundle(ctx context.Context, root string, submission contract.Submissio
 			}
 		}
 	}
+	if bundle.TestScript != "" {
+		return contract.Profile{Workdir: directory, TimeoutSeconds: timeout, Artifacts: bundle.Artifacts,
+			CLIArguments: []string{"workflow", "test-delivered", "--workdir", directory, "--path", bundle.WorkflowFile, "--script", bundle.TestScript},
+		}, nil
+	}
 	return contract.Profile{Workdir: directory, WorkflowFile: filepath.Join(directory, bundle.WorkflowFile), TimeoutSeconds: timeout, Artifacts: bundle.Artifacts}, nil
 }
 

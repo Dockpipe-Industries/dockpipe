@@ -74,7 +74,13 @@ func (service *Service) workflowPlan(id string) (api.WorkflowPlan, *api.APIError
 	}
 	plan := api.WorkflowPlan{
 		RevisionID: revision.ID, Digest: revision.Digest, Name: workflow.Name, Worker: revision.Worker,
-		Steps: WorkflowPlanSteps(workflow), Artifacts: revision.Artifacts,
+		Artifacts: revision.Artifacts,
+	}
+	if revision.WorkspaceDelivery != nil && revision.WorkspaceDelivery.Bundle.TestScript != "" {
+		plan.TestScript = revision.WorkspaceDelivery.Bundle.TestScript
+		plan.Steps = []api.WorkflowPlanStep{}
+	} else {
+		plan.Steps = WorkflowPlanSteps(workflow)
 	}
 	return plan, nil
 }

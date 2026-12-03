@@ -121,6 +121,8 @@ Print the workflow catalog resolved by Dockpipe for the given project/workdir.
 		}
 	case "test":
 		return cmdWorkflowTest(args[1:])
+	case "test-delivered":
+		return cmdWorkflowTestDelivered(args[1:])
 	default:
 		return fmt.Errorf("unknown workflow subcommand %q (try: build-control, validate, run-reviewed, test, list, clone, or document)", args[0])
 	}

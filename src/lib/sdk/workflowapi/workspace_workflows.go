@@ -71,3 +71,16 @@ func (client *Client) ListWorkspaceWorkflowTests(ctx context.Context, request Wo
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.workflow.workspace.tests", request, &result)
 	return result, err
 }
+
+type WorkspaceWorkflowTestRunRequest struct {
+	Name      string                         `json:"name" jsonschema:"Exact workflow name returned by test discovery"`
+	Digest    string                         `json:"digest" jsonschema:"Current source digest returned by workspace workflow validation"`
+	Files     []contract.BundleFileSelection `json:"files,omitempty" jsonschema:"Additional reviewed files to stage with the test"`
+	Artifacts []string                       `json:"artifacts,omitempty" jsonschema:"Output paths to retain from the paired test"`
+}
+
+func (client *Client) PrepareWorkspaceWorkflowTest(ctx context.Context, request WorkspaceWorkflowTestRunRequest) (Validation, error) {
+	var result Validation
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.workflow.workspace.prepare_test", request, &result)
+	return result, err
+}

@@ -14,6 +14,7 @@ import (
 
 	"dockpipe/src/lib/application/internal/compileconfig"
 	"dockpipe/src/lib/domain"
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure"
 )
 
@@ -182,7 +183,7 @@ func (discovery *workflowTestDiscovery) scan(ctx context.Context, filesystem fs.
 				return nil
 			}
 		}
-		for _, script := range []string{"tests/run.sh", "tests/run.ps1", "tests/run.cmd", "tests/run.bat"} {
+		for _, script := range contract.WorkflowTestScripts() {
 			candidate := path.Join(directory, script)
 			info, err := fs.Stat(filesystem, candidate)
 			if err != nil || info.IsDir() || (discovery.visitLimit != 0 && !info.Mode().IsRegular()) {
