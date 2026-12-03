@@ -403,7 +403,10 @@ when using an existing broker. The run monitor routes submitted workflows
 to their configured broker and local command jobs to the embedded broker.
 Use the SDK's `MonitorRun`, `MonitorRunLog` and `CancelMonitoredRun`
 methods to read job status, stream bounded output by polling, and request
-cancellation. Each route uses the owning broker's scoped grant.
+cancellation. Each route uses the owning broker's scoped grant. Set
+`summary: true` on `dockpipe.run.monitor` or use the SDK's `MonitorRunSummary`
+to read job and result metadata with an empty log and no artifact bytes.
+Use the log and artifact routes when you need the payload.
 
 The optional `--run-store` retains REST run results across service restarts.
 Embedded broker job monitoring lasts for the service process lifetime.

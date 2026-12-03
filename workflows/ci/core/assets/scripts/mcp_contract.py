@@ -25,6 +25,8 @@ steps:
 MARKER = "dockpipe-transport-contract\n"
 LARGE_SOURCE_BYTES = 16 << 10
 LARGE_ARTIFACT_BYTES = 256 << 10
+PORTABLE_ARTIFACT_CHUNK_BYTES = 16 << 10
+PIPESERVE_RESPONSE_BYTES = 64 << 10
 ARTIFACT_PATH = "wire.bin"
 
 
@@ -223,6 +225,14 @@ def check_broker_job(client, unauthorized, run_id, worker):
     require(job["status"] == "success", "broker reported a different run outcome")
     require(job["result"]["log"] == MARKER, "broker output differed from the retained result")
 
+    reference["summary"] = True
+    summary = client.tool(name, reference, "MCP broker job summary")["result"]
+    rest_summary, _ = client.request("POST", path, "REST broker job summary", reference)
+    expected = dict(job)
+    expected["result"] = dict(job["result"], log="")
+    expected["result"].pop("artifacts", None)
+    require(summary == rest_summary == expected, "broker summary changed job identity or outcome")
+
 
 def check_large_artifact(client, run_id):
     reference = {"id": run_id, "path": ARTIFACT_PATH}
@@ -240,6 +250,27 @@ def check_large_artifact(client, run_id):
     payload = base64.b64decode(rest["data"], validate=True)
     expected = hashlib.sha256(bytes(LARGE_ARTIFACT_BYTES)).hexdigest()
     require(hashlib.sha256(payload).hexdigest() == expected == manifest[0]["sha256"], "fixture artifact content changed")
+
+    digest = hashlib.sha256()
+    for offset in range(0, LARGE_ARTIFACT_BYTES, PORTABLE_ARTIFACT_CHUNK_BYTES):
+        end = offset + PORTABLE_ARTIFACT_CHUNK_BYTES
+        page_request = dict(reference, offset=offset, limit=PORTABLE_ARTIFACT_CHUNK_BYTES)
+        page_label = f"portable artifact chunk at {offset}"
+        rest_page, _ = client.request(
+            "POST", "/api/v1/capabilities/dockpipe.run.artifacts.read",
+            "REST " + page_label, page_request,
+        )
+        mcp_page = client.tool("dockpipe.run.artifacts.read", page_request, "MCP " + page_label)["result"]
+        require(rest_page == mcp_page, "REST and MCP artifact pages differed")
+        require(rest_page["offset"] == offset and rest_page["next_offset"] == end, "artifact cursor did not advance")
+        require(rest_page["done"] == (end == LARGE_ARTIFACT_BYTES), "artifact page had unexpected completion state")
+        chunk = base64.b64decode(rest_page["data"], validate=True)
+        require(len(chunk) == PORTABLE_ARTIFACT_CHUNK_BYTES, "artifact page had unexpected byte length")
+        digest.update(chunk)
+    require(digest.hexdigest() == expected, "bounded reads did not reconstruct the artifact")
+    for label, receipt in client.measurements.items():
+        if "portable artifact chunk" in label or "broker job summary" in label:
+            require(receipt["response_body_bytes"] <= PIPESERVE_RESPONSE_BYTES, f"{label} exceeded the preview response limit")
 
 
 def main():

@@ -7,7 +7,8 @@ operator-only approval, approval-bound execution, a second client's read while
 the run is active, an idempotent retry, and the retained result. It also checks
 that MCP and REST expose the same broker job under the public run ID, with
 the worker identity shown in the reviewed plan. An optional
-mode adds a 16 KiB workflow source and a 256 KiB artifact chunk. The fixture
+mode adds a 16 KiB workflow source and a 256 KiB artifact. It checks both the
+full artifact read and reconstruction using 16 KiB chunks. The fixture
 reads TLS trust and client credentials when supplied. It never treats a run
 ID as a credential.
 
@@ -51,6 +52,14 @@ broker without broker flags. The body counts below are uncompressed JSON bytes.
 | REST response for a 256 KiB artifact chunk | 349,602 bytes | 65,536 bytes |
 | MCP response for the same chunk | 699,322 bytes | 65,536 bytes |
 
+The current Go fixture also exercises `summary: true` and 16 KiB artifact
+paging. For the same large run, the metadata-only read used 954 REST bytes
+and 2,094 MCP bytes. The final 16 KiB artifact chunk used 21,927 REST bytes
+and 43,972 MCP bytes. The fixture checks every page against the 65,536-byte
+response limit and verifies the reconstructed artifact's SHA-256 digest.
+Clients can use the summary and bounded reads with the same run ID and grants.
+
+
 The current PipeServe checkout at
 `2cd0de087bd585ad0cdd62b09f3cb4f0c0ecdd06` provides synchronous HTTP/1.1
 application dispatch and verified mTLS peer identity. The transport processes
@@ -60,10 +69,10 @@ The existing TLS echo fixture uses `/mcp` as a URL. A DockPipe MCP dispatcher
 and retained-run service still need to be implemented and exercised on that
 host. [PipeServe transport contract](https://github.com/Dockpipe-Industries/pipeserve/blob/2cd0de087bd585ad0cdd62b09f3cb4f0c0ecdd06/README.md#supported-http-subset-and-bounds)
 
-The small fixture fits the current body limits. The large fixture establishes
-where the current wire contract exceeds them. Before selecting the port,
-qualify a transport with sufficient bounds or agree on compatible pagination
-and payload transfer for existing clients. For the port acceptance, run both
+The small fixture fits the current body limits. The large submitted workflow
+and the existing full monitor and artifact responses still exceed them.
+Before selecting the port, qualify a transport with sufficient bounds or
+agree on compatible submission and response handling for existing clients. For the port acceptance, run both
 modes, verify both authorization roles, process runs independently of the
 HTTP handler, and compare typed SDK behavior against the
 [operation inventory](mcp-parity.md). PipeServe application and

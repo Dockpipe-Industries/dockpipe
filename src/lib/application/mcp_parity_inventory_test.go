@@ -76,9 +76,11 @@ func TestMCPParityInventoryMatchesPublicRoutes(t *testing.T) {
 		}
 		tool := strings.Trim(fields[1], " `")
 		route := strings.Trim(fields[2], " `")
-		method := strings.Trim(fields[3], " `")
-		if _, found := reflect.TypeFor[*api.Client]().MethodByName(method); !found {
-			t.Errorf("route %s names missing SDK method %s", route, method)
+		for methodName := range strings.SplitSeq(fields[3], ",") {
+			method := strings.Trim(methodName, " `")
+			if _, found := reflect.TypeFor[*api.Client]().MethodByName(method); !found {
+				t.Errorf("route %s names missing SDK method %s", route, method)
+			}
 		}
 		if tool != "—" {
 			if !mcp[tool] {

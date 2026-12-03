@@ -29,7 +29,7 @@ credential. The MCP listener uses the caller credential.
 | — | `POST /approvals` | `Approve` | Operator issues approval for the reviewed digest. |
 | — | `DELETE /approvals/{id}` | `RevokeApproval` | Operator revokes an unused approval. |
 | — | `GET /capabilities` | `Capabilities` | List the enabled capability schemas. MCP exposes its corresponding tools through tools/list. |
-| `dockpipe.run.monitor` | Capability | `MonitorRun` | Read the job and worker identity from its owning broker. |
+| `dockpipe.run.monitor` | Capability | `MonitorRun`, `MonitorRunSummary` | Read the job and worker identity from its owning broker, with an option to omit logs and artifact bytes. |
 | `dockpipe.run.monitor.log` | Capability | `MonitorRunLog` | Poll bounded live output from that broker. |
 | `dockpipe.run.monitor.cancel` | Capability | `CancelMonitoredRun` | Request cancellation at the owning broker. |
 | `dockpipe.run.artifacts.list` | Capability | `RunArtifacts` | List approved output paths, byte counts and digests by run ID. |
