@@ -860,8 +860,12 @@ call `dockpipe.remote.app.browser` or `ResolveRemoteAppBrowser` with the app
 worker target and profile. Use its returned browser target with
 `dockpipe.browser.open` and navigate to the returned address. The browser
 target has its own generation and the existing browser grant governs
-navigation. Open a desktop presentation through its own scoped Remote Desktop
-session when available.
+navigation. For a desktop presentation, use `dockpipe.remote.app.desktop`
+or `ResolveRemoteAppDesktop` with the app worker target and profile. It defaults
+to view. Pass `mode: control` when you need input and the caller has that grant.
+The returned target, provider and epoch can be passed directly to
+`dockpipe.desktop.viewer.open` or `OpenDesktopViewer`. The viewer opens the
+worker's desktop session where the app runs.
 
 ### Workspace Git operations
 

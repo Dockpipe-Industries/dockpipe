@@ -33,10 +33,25 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	state := filepath.Join(t.TempDir(), "scoped")
-	_, worker, catalog := desktopFixture(t, ctx, true, state)
+	appGrant := contract.AccessGrant{Feature: "workflows.run", Profiles: []string{"report", "background"}}
+	_, worker, catalog := desktopFixture(t, ctx, true, state, appGrant)
+	appTarget := catalog.Target
+	appTarget.Generation = strings.Repeat("2", 64)
+	apps := contract.FeatureCatalog{
+		Schema: contract.FeatureVersion, Target: appTarget, WorkflowOnly: true,
+		WorkflowProfiles: []string{"report", "background", "private"},
+		Apps: []contract.RemoteApp{
+			{Profile: "report", AppPresentation: contract.AppPresentation{Title: "Desktop report", Kind: contract.AppKindDesktop}},
+			{Profile: "background", AppPresentation: contract.AppPresentation{Title: "Background report", Kind: contract.AppKindBackground}},
+			{Profile: "private", AppPresentation: contract.AppPresentation{Title: "Private desktop", Kind: contract.AppKindDesktop}},
+		},
+	}
+	if err := worker.Call(ctx, "/v1/features-next", apps, nil); err != nil {
+		t.Fatal(err)
+	}
 	workspace := t.TempDir()
 	capabilities := filepath.Join(workspace, "capabilities.json")
-	data, err := json.Marshal(map[string]any{"enable": []string{"desktop"}, "scoped_remote_state": state})
+	data, err := json.Marshal(map[string]any{"enable": []string{"desktop", "remote"}, "scoped_remote_state": state})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,14 +153,50 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 		t.Fatalf("setup accepted an incomplete provider identity: %v", err)
 	}
 
+	appRequest := api.RemoteAppDesktopRequest{Target: appTarget, Profile: "report"}
+	viewOnly, err := client.ResolveRemoteAppDesktop(ctx, appRequest)
+	if err != nil || viewOnly.Mode != "view" || viewOnly.Target != catalog.Target || viewOnly.Epoch != catalog.Epoch {
+		t.Fatalf("desktop app did not resolve to the default view mode: %+v, %v", viewOnly, err)
+	}
+
+	for _, denied := range []struct {
+		profile string
+		status  int
+	}{{"private", http.StatusForbidden}, {"background", http.StatusUnprocessableEntity}} {
+		invalid := appRequest
+		invalid.Profile = denied.profile
+		_, err := client.ResolveRemoteAppDesktop(ctx, invalid)
+		var failure *api.APIError
+		if !errors.As(err, &failure) || failure.Status != denied.status {
+			t.Fatalf("desktop app resolver accepted profile %q: %v", denied.profile, err)
+		}
+	}
+
+	appRequest.Mode = "control"
+	presentation, err := client.ResolveRemoteAppDesktop(ctx, appRequest)
+	if err != nil || presentation.Target != catalog.Target || presentation.Provider != catalog.Provider ||
+		presentation.Epoch != catalog.Epoch || presentation.Mode != "control" || presentation.Target == appTarget {
+		t.Fatalf("desktop app did not resolve to its authorized provider: %+v, %v", presentation, err)
+	}
+	discovered, err := mcpSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.remote.app.desktop", Arguments: appRequest})
+	if err != nil || discovered.IsError {
+		t.Fatalf("MCP desktop app discovery failed: %+v, %v", discovered, err)
+	}
+	discoveryJSON, err := json.Marshal(discovered.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var resolved struct{ Result api.DesktopViewerOpen }
+	if err := json.Unmarshal(discoveryJSON, &resolved); err != nil || resolved.Result != presentation {
+		t.Fatalf("MCP and REST desktop app discovery disagree: %+v, %v", resolved, err)
+	}
+
 	workerDone := make(chan error, 1)
 	providerChannel := make(chan net.Conn, 1)
 	go func() {
 		workerDone <- serveDesktopFixture(ctx, worker, catalog, "control", func(connection net.Conn) { providerChannel <- connection }, nil)
 	}()
-	opened, err := mcpSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.open", Arguments: api.DesktopViewerOpen{
-		Target: catalog.Target, Provider: catalog.Provider, Epoch: catalog.Epoch, Mode: "control",
-	}})
+	opened, err := mcpSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.open", Arguments: resolved.Result})
 	if err != nil || opened.IsError {
 		t.Fatalf("MCP viewer open failed: %+v, %v", opened, err)
 	}

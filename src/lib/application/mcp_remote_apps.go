@@ -21,8 +21,12 @@ func registerMCPRemoteApps(registry workflowapi.Capabilities, state string) erro
 		"Start a granted installed app on its captured worker. Use the job ID with the existing remote workflow monitor.", startMCPRemoteApp); err != nil {
 		return err
 	}
-	return registerMCPRemoteCall(registry, state, "dockpipe.remote.app.browser",
-		"Resolve a granted web app to its address and authorized browser renderer on the same paired machine.", resolveMCPRemoteAppBrowser)
+	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.app.browser",
+		"Resolve a granted web app to its address and authorized browser renderer on the same paired machine.", resolveMCPRemoteAppBrowser); err != nil {
+		return err
+	}
+	return registerMCPRemoteCall(registry, state, "dockpipe.remote.app.desktop",
+		"Resolve a granted desktop app to an authorized native viewer on the same paired machine.", resolveMCPRemoteAppDesktop)
 }
 
 func listMCPRemoteApps(client *remote.Client, ctx context.Context, input api.RemoteAppListRequest) (api.RemoteAppPage, error) {
@@ -85,6 +89,36 @@ func resolveMCPRemoteAppBrowser(client *remote.Client, ctx context.Context, inpu
 		}
 	}
 	return api.RemoteAppBrowser{}, &api.APIError{Status: http.StatusNotFound, Message: "no authorized browser renderer is available on the app machine"}
+}
+
+func resolveMCPRemoteAppDesktop(client *remote.Client, ctx context.Context, input api.RemoteAppDesktopRequest) (api.DesktopViewerOpen, error) {
+	mode := input.Mode
+	if mode == "" {
+		mode = "view"
+	}
+	if input.Target.Validate() != nil || !contract.ValidID(input.Profile) || mode != "view" && mode != "control" {
+		return api.DesktopViewerOpen{}, &api.APIError{Status: http.StatusBadRequest, Message: "select an exact worker, installed desktop app profile, and view or control mode"}
+	}
+	app, err := mcpRemoteAppForTarget(client, ctx, input.Target, input.Profile)
+	if err != nil {
+		return api.DesktopViewerOpen{}, err
+	}
+	if app.Kind != contract.AppKindDesktop {
+		return api.DesktopViewerOpen{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "the selected app does not advertise a desktop presentation"}
+	}
+
+	catalogs, err := client.DesktopCatalog(ctx)
+	if err != nil {
+		return api.DesktopViewerOpen{}, err
+	}
+	for _, catalog := range catalogs {
+		target := catalog.Target
+		if catalog.View && (mode == "view" || catalog.Input) &&
+			target.Node == input.Target.Node && target.Fingerprint == input.Target.Fingerprint {
+			return api.DesktopViewerOpen{Target: target, Provider: catalog.Provider, Epoch: catalog.Epoch, Mode: mode}, nil
+		}
+	}
+	return api.DesktopViewerOpen{}, &api.APIError{Status: http.StatusNotFound, Message: "no authorized desktop provider supports the requested mode on the app machine"}
 }
 
 func mcpRemoteAppForTarget(client *remote.Client, ctx context.Context, target contract.FeatureTarget, profile string) (contract.RemoteApp, error) {

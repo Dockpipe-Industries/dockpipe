@@ -52,3 +52,15 @@ func (client *Client) ResolveRemoteAppBrowser(ctx context.Context, input RemoteA
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.app.browser", input, &presentation)
 	return presentation, err
 }
+
+type RemoteAppDesktopRequest struct {
+	Target  contract.FeatureTarget `json:"target" jsonschema:"Exact installed app worker identity"`
+	Profile string                 `json:"profile" jsonschema:"Installed desktop app profile"`
+	Mode    string                 `json:"mode,omitempty" jsonschema:"Select view or control; defaults to view"`
+}
+
+func (client *Client) ResolveRemoteAppDesktop(ctx context.Context, input RemoteAppDesktopRequest) (DesktopViewerOpen, error) {
+	var presentation DesktopViewerOpen
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.app.desktop", input, &presentation)
+	return presentation, err
+}

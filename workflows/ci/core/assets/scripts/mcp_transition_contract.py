@@ -111,7 +111,8 @@ def verify_registered_capability(origin, root, env, remote_enabled):
     if remote_enabled:
         for tool, required in (("dockpipe.remote.app.list", {"target"}),
                                ("dockpipe.remote.app.start", {"target", "profile", "job_id"}),
-                               ("dockpipe.remote.app.browser", {"target", "profile"})):
+                               ("dockpipe.remote.app.browser", {"target", "profile"}),
+                               ("dockpipe.remote.app.desktop", {"target", "profile"})):
             descriptor, _ = client.request("GET", f"/api/v1/capabilities/{tool}", "REST paired app capability schema")
             require(descriptor["name"] == tool and set(descriptor["input_schema"]["required"]) == required,
                     f"PipeServe changed the public schema for {tool}")
