@@ -84,10 +84,12 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	defer mcpSession.Close()
 
 	client := api.NewClient(endpoint, callerToken, nil)
-	readiness := api.DesktopSetupRequest{Target: &catalog.Target, Mode: "control"}
+	readiness := api.DesktopSetupRequest{
+		Target: &catalog.Target, Provider: &catalog.Provider, Epoch: catalog.Epoch, Mode: "control",
+	}
 	setup, err := client.DesktopSetupStatus(ctx, readiness)
 	if err != nil || setup.State != "ready" || setup.OperatorAction != "" || len(setup.Providers) != 1 ||
-		setup.Providers[0].Provider != catalog.Provider || setup.Providers[0].Target != catalog.Target {
+		setup.Providers[0].Provider != catalog.Provider || setup.Providers[0].Target != catalog.Target || setup.Providers[0].Epoch != catalog.Epoch {
 		t.Fatalf("REST desktop setup did not identify the granted provider: %+v, %v", setup, err)
 	}
 	setupTool, err := mcpSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.setup.status", Arguments: readiness})
@@ -101,7 +103,8 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	var viaMCP struct{ Result api.DesktopSetupReadiness }
 	if err := json.Unmarshal(setupJSON, &viaMCP); err != nil ||
 		viaMCP.Result.State != setup.State || viaMCP.Result.Broker != setup.Broker ||
-		len(viaMCP.Result.Providers) != 1 || viaMCP.Result.Providers[0].Target != catalog.Target {
+		len(viaMCP.Result.Providers) != 1 || viaMCP.Result.Providers[0].Target != catalog.Target ||
+		viaMCP.Result.Providers[0].Provider != catalog.Provider || viaMCP.Result.Providers[0].Epoch != catalog.Epoch {
 		t.Fatalf("MCP and REST desktop setup disagree: %+v, %v", viaMCP.Result, err)
 	}
 	stale := catalog.Target
@@ -109,6 +112,29 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	unavailable, err := client.DesktopSetupStatus(ctx, api.DesktopSetupRequest{Target: &stale})
 	if err != nil || unavailable.State != "provider_unavailable" || len(unavailable.Providers) != 0 {
 		t.Fatalf("setup exposed a stale or ungranted target: %+v, %v", unavailable, err)
+	}
+
+	staleProvider := readiness
+	staleProvider.Epoch = strings.Repeat("1", 64)
+	unavailable, err = client.DesktopSetupStatus(ctx, staleProvider)
+	if err != nil || unavailable.State != "provider_unavailable" || len(unavailable.Providers) != 0 {
+		t.Fatalf("setup substituted the current epoch for a stale request: %+v, %v", unavailable, err)
+	}
+	staleProvider.Epoch = catalog.Epoch
+	unavailableProvider := catalog.Provider
+	unavailableProvider.Version = "unavailable-fixture-version"
+	staleProvider.Provider = &unavailableProvider
+	unavailable, err = client.DesktopSetupStatus(ctx, staleProvider)
+	if err != nil || unavailable.State != "provider_unavailable" || len(unavailable.Providers) != 0 {
+		t.Fatalf("setup substituted a different provider version: %+v, %v", unavailable, err)
+	}
+
+	incomplete := readiness
+	incomplete.Epoch = ""
+	_, err = client.DesktopSetupStatus(ctx, incomplete)
+	var setupError *api.APIError
+	if !errors.As(err, &setupError) || setupError.Status != http.StatusBadRequest {
+		t.Fatalf("setup accepted an incomplete provider identity: %v", err)
 	}
 
 	workerDone := make(chan error, 1)

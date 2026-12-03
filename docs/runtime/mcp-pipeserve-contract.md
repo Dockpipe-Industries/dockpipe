@@ -206,4 +206,8 @@ mTLS MCP. With the current PipeServe release, loopback REST returned
 HTTP 502. The response also exceeds the installed PipeLang SDK's 1 MiB
 single-buffer limit. Full media parity requires a transport that can carry
 the existing response envelope across multiple buffers while preserving the
-same REST and MCP responses.
+same REST and MCP responses. The owning projects already track the shared
+transport work in [PipeServe #9](https://github.com/Dockpipe-Industries/pipeserve/issues/9)
+and the [PipeLang SDK byte-stream contract](https://github.com/Dockpipe-Industries/pipelang/issues/85).
+DockPipe's large PNG test verifies the application contract once those
+streaming primitives are available.

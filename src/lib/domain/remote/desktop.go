@@ -61,6 +61,11 @@ func desktopIdentifier(value string, maximum int) bool {
 	return true
 }
 
+// ValidDesktopEpoch checks the opaque current-instance identity advertised by a desktop provider.
+func ValidDesktopEpoch(epoch string) bool {
+	return featureDigest(epoch)
+}
+
 type DesktopCatalog struct {
 	Schema             string           `json:"schema"`
 	Target             FeatureTarget    `json:"target"`
@@ -75,7 +80,7 @@ type DesktopCatalog struct {
 
 func (catalog DesktopCatalog) Validate() error {
 	if catalog.Schema != DesktopVersion || catalog.Target.Validate() != nil || catalog.Provider.Validate() != nil || catalog.Input && !catalog.View ||
-		catalog.Epoch != "" && !featureDigest(catalog.Epoch) {
+		catalog.Epoch != "" && !ValidDesktopEpoch(catalog.Epoch) {
 		return errors.New("invalid desktop capability catalog")
 	}
 	return ValidateDesktopDisplays(catalog.View, catalog.Displays)

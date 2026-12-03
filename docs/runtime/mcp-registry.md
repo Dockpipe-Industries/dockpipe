@@ -850,8 +850,11 @@ admitting and executing the operation.
 Enable `desktop` and use `dockpipe.desktop.setup.status` or the SDK's
 `DesktopSetupStatus` to check scoped sign-in and provider availability before
 opening a viewer. Set `mode` to `view` or `control` and optionally pass an exact
-target. The result includes only the providers available for that mode and
-the current operator action when the requested capability cannot be used.
+target. To check a selection from discovery before launch, pass its `target`,
+`provider` and `epoch` together. Setup checks the selected provider version and
+epoch without substituting a replacement. The result includes only providers
+available for that mode and gives the current operator action when the
+requested capability cannot be used.
 With no `scoped_remote_state`, the service still starts and publishes the
 setup status tool. Paired desktop session tools become available when a
 scoped state directory is configured.
@@ -861,7 +864,7 @@ scoped state directory is configured.
 | `ready` | At least one scoped provider can serve the requested mode. Use its exact target, provider and epoch when opening. |
 | `scoped_access_required` | Follow the current scoped pairing or sign-in action. |
 | `discovery_unconfirmed` | Check broker and provider connectivity before retrying discovery. |
-| `provider_unavailable` | Check native provider installation, OS consent, and the scoped view grant. Unknown and stale targets return the same state. |
+| `provider_unavailable` | Check native provider installation, OS consent, and the scoped view grant. Unknown or stale target, provider version and epoch selections return the same state. |
 | `control_unavailable` | A view provider is available. Ask the operator to review the separate control grant. |
 
 Discover the provider identity and epoch with

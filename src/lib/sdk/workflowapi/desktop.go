@@ -8,8 +8,10 @@ import (
 )
 
 type DesktopSetupRequest struct {
-	Target *contract.FeatureTarget `json:"target,omitempty" jsonschema:"Optional exact paired worker to check"`
-	Mode   string                  `json:"mode,omitempty" jsonschema:"Check view or control readiness; defaults to view"`
+	Target   *contract.FeatureTarget   `json:"target,omitempty" jsonschema:"Optional exact paired worker to check"`
+	Provider *contract.DesktopProvider `json:"provider,omitempty" jsonschema:"Exact provider identity from desktop discovery; requires target and epoch"`
+	Epoch    string                    `json:"epoch,omitempty" jsonschema:"Exact provider epoch from desktop discovery; requires target and provider"`
+	Mode     string                    `json:"mode,omitempty" jsonschema:"Check view or control readiness; defaults to view"`
 }
 
 type DesktopSetupReadiness struct {
