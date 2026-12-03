@@ -14,7 +14,10 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.parse
+
+from mcp_contract import ServiceClient, require
 
 WIRE_FIXTURE = Path(__file__).with_name("mcp_contract.py")
 CAPABILITIES = [
@@ -97,6 +100,50 @@ def verify_certificate_required(port, ca):
         client.close()
 
 
+def verify_reviewed_cli(origin, root, env):
+    tls = ssl.create_default_context(cafile=root / "ca.crt")
+    tls.load_cert_chain(root / "client.crt", root / "client.key")
+    measured = {}
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, measured, True)
+    operator = ServiceClient(origin, env["DOCKPIPE_MCP_OPERATOR_TOKEN"], tls, measured, True)
+    client.connect()
+
+    help_output = client.tool("dockpipe.cli.commands", {})
+    guide, _ = client.request("GET", "/api/v1/cli/commands", "REST CLI command guide")
+    require(help_output == guide and guide["sections"], "the MCP and REST CLI guides differed")
+
+    arguments = ["--version"]
+    revision = client.tool("dockpipe.cli.prepare", {"arguments": arguments})
+    request = {
+        "revision_id": revision["revision_id"], "target": "local",
+        "approval_id": "", "idempotency_key": secrets.token_hex(16),
+    }
+    denied, _ = client.call("tools/call", {"name": "dockpipe.cli.run", "arguments": request}, "MCP unapproved CLI")
+    require(denied.get("isError"), "an unapproved CLI revision was accepted")
+    details, _ = operator.request("GET", "/api/v1/workflow-revisions/" + revision["revision_id"], "REST CLI revision")
+    require(details["command"]["arguments"] == arguments, "the operator did not review the exact CLI argv")
+    approved, _ = operator.request("POST", "/api/v1/approvals", "REST CLI approval", {
+        "revision_id": revision["revision_id"], "digest": revision["digest"],
+    }, expected_status=201)
+    request["approval_id"] = approved["id"]
+    started = client.tool("dockpipe.cli.run", request)
+
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, measured, True)
+    client.connect()
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        run = client.tool("dockpipe.run.get", {"run_id": started["id"]})
+        if run["status"] != "running":
+            require(run["status"] == "succeeded" and run["exit_code"] == 0 and run["output"],
+                    "the harmless approved CLI invocation failed")
+            monitor = client.tool("dockpipe.run.monitor", {"run_id": run["id"], "summary": True})["result"]
+            require(monitor["id"] == run["id"] and monitor["status"] == "success",
+                    "the CLI run was missing from the signed monitor")
+            return
+        time.sleep(0.1)
+    raise RuntimeError("the harmless CLI run did not finish")
+
+
 def run(dockpipe, host, root):
     env = dict(os.environ, DOCKPIPE_GLOBAL_ROOT=str(root / "global"))
     env["DOCKPIPE_MCP_TOKEN"] = secrets.token_hex(24)
@@ -128,6 +175,7 @@ def run(dockpipe, host, root):
                     ],
                     env=env, check=True, timeout=55,
                 )
+            verify_reviewed_cli(origin, root, env)
 
 
 def main():

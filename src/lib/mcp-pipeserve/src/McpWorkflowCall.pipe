@@ -9,6 +9,8 @@ public Record McpWorkflowCall {
     public string artifactPath = "";
     public int offset = 0;
     public int limit = 0;
+    public bool requiresCommandTools = false;
+    public List<string> arguments = List<string>.Empty();
     public WorkflowMutation payload = new WorkflowMutation {};
     public string textId = "";
     public int numberId = 0;

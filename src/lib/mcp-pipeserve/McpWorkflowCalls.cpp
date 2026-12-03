@@ -33,7 +33,8 @@ bool standardStreamablePost(const pipeserve::HttpRequest& request) {
 
 bool mutation(const McpWorkflowCall& call) {
     return call.operation == Operation::StartRun || call.operation == Operation::CancelRun ||
-           call.operation == Operation::ValidateWorkflow || call.capability == "dockpipe.run.monitor.cancel";
+           call.operation == Operation::ValidateWorkflow || call.operation == Operation::PrepareCommand ||
+           call.capability == "dockpipe.run.monitor.cancel";
 }
 
 std::string scalarString(json::Reader& reader, json::NodeHandle value) {
@@ -106,8 +107,15 @@ std::optional<pipeserve::HttpResponse> writeReply(const McpWorkflowCall& call, c
         if (reader.kind(result) != (artifactList ? json::Kind::Array : json::Kind::Object))
             return std::nullopt;
 
-        if (call.operation == Operation::ValidateWorkflow || call.operation == Operation::ListRuns) {
-            const auto entries = reader.find(result, call.operation == Operation::ListRuns ? "runs" : "diagnostics");
+        const char* listField = nullptr;
+        if (call.operation == Operation::ValidateWorkflow || call.operation == Operation::PrepareCommand)
+            listField = "diagnostics";
+        else if (call.operation == Operation::ListRuns)
+            listField = "runs";
+        else if (call.operation == Operation::ListCommands)
+            listField = "sections";
+        if (listField) {
+            const auto entries = reader.find(result, listField);
             if (!entries || reader.kind(*entries) != json::Kind::Array)
                 return std::nullopt;
         } else if (!artifactList) {
@@ -175,6 +183,30 @@ ByteBuffer validationBody(const WorkflowMutation& input) {
     return ByteBuffer(output.finish());
 }
 
+ByteBuffer commandBody(const McpWorkflowCall& call) {
+    json::Reader reader;
+    json::DocumentValueWriter output(reader, 16384);
+    auto& writer = output.writer();
+    writer.beginObject();
+    writer.name("arguments");
+    writer.beginArray();
+    for (std::int64_t index = 0; index < call.arguments.count(); ++index)
+        writer.text(call.arguments.at(index));
+    writer.endArray();
+    writer.endObject();
+    return ByteBuffer(output.finish());
+}
+
+bool commandToolsEnabled(const pipeserve::HttpRequest& incoming, BearerRole role, const Dispatch& dispatch) {
+    pipeserve::HttpRequest support;
+    support.method = "HEAD";
+    support.path = "/api/v1/cli/commands";
+    support.peerFingerprint = incoming.peerFingerprint;
+    const Route route{Operation::ListCommands, Audience::Caller, "", ""};
+    const auto enabled = dispatch(route, role, std::nullopt, support);
+    return enabled.is_success() && enabled.value().status == 200;
+}
+
 ByteBuffer capabilityBody(const McpWorkflowCall& call) {
     json::Reader reader;
     json::DocumentValueWriter output(reader, 16384);
@@ -226,6 +258,14 @@ pipeserve::HttpRequest restRequest(const McpWorkflowCall& call, const pipeserve:
             rest.body = validationBody(call.payload);
             rest.headers.add("content-type", "application/json");
             break;
+        case Operation::ListCommands:
+            rest.path = "/api/v1/cli/commands";
+            break;
+        case Operation::PrepareCommand:
+            rest.path = "/api/v1/command-revisions";
+            rest.body = commandBody(call);
+            rest.headers.add("content-type", "application/json");
+            break;
         case Operation::ReadRevision:
             rest.path = "/api/v1/workflow-revisions/" + call.resource;
             break;
@@ -262,6 +302,9 @@ std::optional<pipeserve::HttpResponse> tryMcpWorkflowCall(
         return std::nullopt;
 
     const auto& call = decoded.value();
+    if (call.requiresCommandTools && !commandToolsEnabled(request, role, dispatch))
+        return std::nullopt;
+
     const auto query = call.operation == Operation::ReadRunEvents ? "after=" + std::to_string(call.after) : "";
     const Route route{call.operation, Audience::Caller, call.capability.empty() ? call.resource : call.capability, query};
     pipeserve::HttpRequest rest;

@@ -125,13 +125,16 @@ void serveRoute() {
     auto transport = std::make_shared<FixtureTransport>();
     int calls = 0;
     int legacyCalls = 0;
+    int cliStarts = 0;
+    bool cliEnabled = true;
     auto app = std::make_shared<Application>("fixture", BearerCredentials(callerToken, operatorToken),
         [&](const Route& route, BearerRole role, const std::optional<WorkflowMutation>& decoded,
             const HttpRequest& request) {
             ++calls;
             require(request.peerFingerprint == transport->fingerprint &&
                     !request.headers.containsKey("authorization") &&
-                    (request.method == "GET" || route.operation == Operation::CancelRun || request.body.length() > 0),
+                    (request.method == "GET" || request.method == "HEAD" ||
+                     route.operation == Operation::CancelRun || request.body.length() > 0),
                     "the dispatcher did not receive a sanitized request");
             switch (route.operation) {
                 case Operation::Approve:
@@ -148,6 +151,14 @@ void serveRoute() {
                             "start was not routed to the exact REST endpoint");
                     if (decoded->idempotencyKey == "ambiguous") {
                         return Result<HttpResponse>::Failure("lost response after posting");
+                    }
+                    if (decoded->idempotencyKey == "cli-key") {
+                        require(cliEnabled && decoded->revisionId == "command-revision" && decoded->approvalId == "approval",
+                                "CLI admission was dispatched without the live listener grant");
+                        ++cliStarts;
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            202, "application/json", ByteBuffer::FromUtf8("{\"id\":\"cli-run\",\"revision_id\":\"command-revision\"}\n"),
+                        });
                     }
                     if (decoded->idempotencyKey == "native-key") {
                         require(decoded->revisionId == "rev" && decoded->target == "local" &&
@@ -253,6 +264,23 @@ void serveRoute() {
                             "plan read did not preserve its scope");
                     return Result<HttpResponse>::Success(HttpResponse{
                         200, "application/json", ByteBuffer::FromUtf8("{\"revision_id\":\"fixture-revision\",\"steps\":[]}\n"),
+                    });
+                case Operation::ListCommands:
+                    require(request.path == "/api/v1/cli/commands", "CLI guide changed its REST route");
+                    if (!cliEnabled)
+                        return Result<HttpResponse>::Success(HttpResponse{404, "text/plain", {}});
+                    if (request.method == "HEAD")
+                        return Result<HttpResponse>::Success(HttpResponse{200, "application/json", {}});
+                    require(request.method == "GET", "CLI guide used an unexpected method");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"sections\":[{\"title\":\"Fixture\"}]}\n"),
+                    });
+                case Operation::PrepareCommand:
+                    require(cliEnabled && request.method == "POST" && request.path == "/api/v1/command-revisions" &&
+                            request.body.decodeUtf8() == R"({"arguments":["--help","two words"]})",
+                            "CLI preparation changed the exact argument vector");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"revision_id\":\"command-revision\",\"diagnostics\":[]}\n"),
                     });
                 case Operation::ListRuns:
                     require(request.method == "GET" && request.path == "/api/v1/runs", "run listing changed the REST route");
@@ -411,8 +439,26 @@ void serveRoute() {
                 wire.find(capability.result) != std::string::npos, capability.name);
     }
 
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":17,"method":"tools/call","params":{"name":"dockpipe.cli.commands","arguments":{}}})",
+                    protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"sections\":[") != std::string::npos, "CLI guide response changed");
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":18,"method":"tools/call","params":{"name":"dockpipe.cli.prepare","arguments":{"arguments":["--help","two words"]}}})",
+                    protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"revision_id\":\"command-revision\"") != std::string::npos, "CLI revision changed");
+    const std::string cliStart =
+        R"({"jsonrpc":"2.0","id":19,"method":"tools/call","params":{"name":"dockpipe.cli.run","arguments":{"revision_id":"command-revision","target":"local","approval_id":"approval","idempotency_key":"cli-key"}}})";
+    require(request("POST", "/mcp", caller, "", "fixture", cliStart, protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"id\":\"cli-run\"") != std::string::npos && cliStarts == 1,
+            "the CLI tool did not admit the prepared command exactly once");
+
+    cliEnabled = false;
+    require(request("POST", "/mcp", caller, "", "fixture", cliStart, protocolHeaders) == 200 && cliStarts == 1,
+            "a disabled CLI tool dispatched a run mutation");
+
     transport->fingerprint = std::string(64, 'b');
-    require(request("POST", "/mcp", caller) == 403 && calls == 24 && transport->closes == 38,
+    require(request("POST", "/mcp", caller) == 403 && calls == 31 && transport->closes == 42,
             "denied requests did not stop before dispatch or release the connection");
 }
 

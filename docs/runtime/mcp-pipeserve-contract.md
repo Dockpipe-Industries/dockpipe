@@ -111,7 +111,11 @@ workflow validation, revision and plan reads, approval status, run listing,
 start, status, event reads, and cancellation decode in PipeLang and use
 their versioned REST routes. Broker status, live logs, broker cancellation,
 artifact manifests, and bounded artifact reads use the corresponding REST
-capabilities. The adapter preserves JSON-RPC IDs, revision and run
+capabilities. The CLI command guide, command revision preparation, and
+approved command start use the same versioned REST SDK routes. Before
+preparing or starting via a CLI tool, the adapter checks the running
+listener's command guide route for CLI enablement. The adapter preserves
+JSON-RPC IDs, revision and run
 identities, event cursors, artifact paths and offsets, validation
 diagnostics, and REST failure messages. After sending a mutating request, it returns a tool error if the reply is unavailable. The caller can reconcile admission by
 retrying with the same idempotency key or observing the known run ID. Other
@@ -154,8 +158,10 @@ proxy discovery are disabled.
 
 The integration runner starts both listeners once, creates disposable
 certificate and bearer identities, and runs the small and preview-bounded
-wire fixtures against the public HTTPS address. The runtime starts its
-embedded broker without broker flags.
+wire fixtures against the public HTTPS address. It also exercises a
+reviewed `--version` invocation through CLI preparation and approval,
+then checks its signed monitor result from a new client. The runtime
+starts its embedded broker without broker flags.
 
 ```sh
 python3 workflows/ci/core/assets/scripts/mcp_transition_contract.py \
