@@ -37,7 +37,7 @@ func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, 
 	if err := workflowapi.Register(registry, "dockpipe.browser.open", "Open an isolated browser on the granted worker network.", service.open); err != nil {
 		return err
 	}
-	if err := workflowapi.Register(registry, "dockpipe.browser.action", "Navigate, capture, click, scroll, or type in an isolated browser session.", service.action, "image"); err != nil {
+	if err := workflowapi.Register(registry, "dockpipe.browser.action", "Navigate, capture screenshots, or snapshot roles and names. For element-click and element-type use the latest snapshot_id and element_ref in the isolated session.", service.action, "image"); err != nil {
 		return err
 	}
 	return workflowapi.Register(registry, "dockpipe.browser.close", "Close the isolated browser session.", service.close)
@@ -92,8 +92,8 @@ func (service *mcpBrowserService) open(ctx context.Context, target contract.Feat
 	}
 
 	service.id, service.active, service.cancel, service.checkScope = id, session, cancel, client.CheckScopedSession
-	context.AfterFunc(sessionCtx, func() {
-		_, _ = service.close(context.Background(), mcpBrowserRef{ID: id})
+	session.OnClose(func() {
+		_ = service.closeSession(id)
 		client.HTTP.CloseIdleConnections()
 	})
 	return mcpBrowserRef{ID: id}, nil
@@ -113,27 +113,33 @@ func (service *mcpBrowserService) action(ctx context.Context, input mcpBrowserAc
 	session, check := service.active, service.checkScope
 	service.mu.Unlock()
 	if err := check(); err != nil {
-		_, _ = service.close(context.Background(), mcpBrowserRef{ID: input.ID})
+		_ = service.closeSession(input.ID)
 		return browserrender.View{}, err
 	}
 
 	view, err := session.Run(ctx, input.Command)
 	if err != nil {
-		_, _ = service.close(context.Background(), mcpBrowserRef{ID: input.ID})
+		_ = service.closeSession(input.ID)
 	}
 	return view, err
 }
 
 func (service *mcpBrowserService) close(_ context.Context, input mcpBrowserRef) (mcpBrowserRef, error) {
+	return input, service.closeSession(input.ID)
+}
+
+func (service *mcpBrowserService) closeSession(id string) error {
 	service.mu.Lock()
 	defer service.mu.Unlock()
 
-	if service.active == nil || input.ID != service.id {
-		return mcpBrowserRef{}, errors.New("unknown browser session")
+	if service.active == nil || id != service.id {
+		return errors.New("unknown browser session")
 	}
 	service.cancel()
 	service.active.Close()
 	service.active = nil
 	service.id = ""
-	return input, nil
+	service.cancel = nil
+	service.checkScope = nil
+	return nil
 }

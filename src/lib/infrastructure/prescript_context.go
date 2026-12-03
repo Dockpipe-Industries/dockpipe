@@ -47,10 +47,16 @@ func RunHostCommandWithOutput(ctx context.Context, command string, env []string,
 			if err != nil {
 				return err
 			}
-			prepared.Env = environment
-			return runContextSourceHostScriptProcess(ctx, path, hostCommandWithContext(ctx, prepared), environment, output)
+			command := hostCommandWithContext(ctx, prepared)
+			streams := hostScriptProcessIO{stdout: output, stderr: output}
+			return runContextCapturedHostScriptProcess(ctx, path, command, environment, streams)
 		})
 	})
+}
+
+func runContextSourceHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, output io.Writer) error {
+	streams := hostScriptProcessIO{stdout: output, stderr: output, preserveCommandEnvironment: true}
+	return runContextCapturedHostScriptProcess(ctx, path, command, env, streams)
 }
 
 func hostExecutionContext(ctx context.Context) context.Context {

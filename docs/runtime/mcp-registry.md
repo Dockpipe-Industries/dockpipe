@@ -402,7 +402,7 @@ configuration defines the authority delegated to the caller credential:
 | `system`, `containers.read`, `containers.control` | Host snapshots, container inventory, bounded inspection/logs, and explicit container controls. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover or open admitted remote sessions, read state, renew leases, send terminal input, and close. Native desktop media and input require a native provider client. |
-| `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, and send viewport input. |
+| `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
 | `commands` | List and invoke exact operator-defined command profiles with bounded combined output and an exit code. |
 
 For `remote`, `desktop`, `terminal`, or `browser`, set
@@ -421,5 +421,16 @@ executable selects the running Dockpipe binary. Profiles can wrap existing
 Dockpipe CLI commands, including explicitly configured host or remote commands.
 Use trusted executables and arguments. The caller selects the profile by name.
 Native capability tools call their owning services directly. The preview keeps
-desktop capture/control, semantic browser automation, and dynamic arbitrary
+desktop capture/control and dynamic arbitrary
 CLI arguments outside its available operations.
+
+
+For browser element automation, send `{"kind":"snapshot"}` in the browser
+action's `command`. The snapshot contains accessible roles, names, and bounded
+element references from the top-level document. Use the latest `snapshot_id`
+and `element_ref` with `element-click` or `element-type`, passing `text` for
+typing. References are consumed on a dispatch attempt. Refresh after actions,
+navigation, or a stale result. DockPipe rejects clicks obstructed by other
+elements and checks that a text target remains editable and focused before
+inserting text. Snapshots omit field values. The existing viewport actions are
+available when a renderer or element cannot provide these semantics.

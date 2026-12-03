@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"reflect"
 	"sort"
 	"time"
 
@@ -27,7 +28,12 @@ type capability struct {
 }
 
 func Register[Input, Output any](registry Capabilities, name, description string, invoke func(context.Context, Input) (Output, error), pngField ...string) error {
-	schema, err := jsonschema.For[Input](nil)
+	schema, err := jsonschema.For[Input](&jsonschema.ForOptions{
+		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
+			reflect.TypeFor[[]byte]():          {Types: []string{"string", "null"}, ContentEncoding: "base64"},
+			reflect.TypeFor[json.RawMessage](): {},
+		},
+	})
 	if err != nil {
 		return err
 	}

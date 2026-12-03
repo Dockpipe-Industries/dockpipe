@@ -236,6 +236,8 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 func renderCommand(ctx context.Context, engine Engine, request Command, width, height int) View {
 	var err error
 	switch request.Kind {
+	case "snapshot", "element-click", "element-type":
+		return renderSemanticCommand(ctx, engine, request)
 	case "navigate":
 		if !validAddress(request.Address) {
 			return View{Message: "Enter an HTTP or HTTPS address without credentials."}

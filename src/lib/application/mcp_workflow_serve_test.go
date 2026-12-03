@@ -26,6 +26,7 @@ steps:
     cmd: |
       while [ ! -f release ]; do sleep 0.05; done
       test -z "$DOCKPIPE_MCP_TOKEN$DOCKPIPE_MCP_OPERATOR_TOKEN" || exit 9
+      test -n "$DOCKPIPE_RUN_ID" && test -f "$DOCKPIPE_RUN_FILE" || exit 10
       printf 'dockpipe-mcp-marker\n'
 `
 
@@ -122,6 +123,19 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	descriptors, err := caller.Capabilities(ctx)
 	if err != nil || len(descriptors) != len(tools.Tools)-3 {
 		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
+	}
+	for _, descriptor := range descriptors {
+		if descriptor.Name == "dockpipe.files.write" {
+			var schema struct {
+				Properties map[string]struct {
+					ContentEncoding string `json:"contentEncoding"`
+				} `json:"properties"`
+			}
+			if err := json.Unmarshal(descriptor.InputSchema, &schema); err != nil ||
+				schema.Properties["content"].ContentEncoding != "base64" {
+				t.Fatalf("file content schema does not describe base64: %s", descriptor.InputSchema)
+			}
+		}
 	}
 	_, err = caller.Invoke(ctx, "dockpipe.files.read", json.RawMessage(`{"action":"delete","path":"config.yml"}`))
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
