@@ -162,10 +162,18 @@ func waitMCPCommandProfile(ctx context.Context, client *remote.Client, job contr
 type mcpCommandResult = api.CommandProfileResult
 
 func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpCommandProfile, liveLog io.Writer) (mcpCommandResult, error) {
+	environment, err := mcpHostEnvironment()
+	if err != nil {
+		return mcpCommandResult{}, err
+	}
+
 	command := exec.CommandContext(ctx, profile.Executable, profile.Arguments...)
 	command.Dir = workspace
-	command.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "GIT_TERMINAL_PROMPT=0"}
-	for _, key := range []string{"HOME", "LANG", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "DOCKPIPE_GLOBAL_ROOT", "DOCKPIPE_SYSTEM_ROOT", "SSL_CERT_FILE", "SSL_CERT_DIR"} {
+	command.Env = append(command.Env, "GIT_TERMINAL_PROMPT=0")
+	for key, value := range environment {
+		command.Env = append(command.Env, key+"="+value)
+	}
+	for _, key := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "LANG", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "DOCKPIPE_GLOBAL_ROOT", "DOCKPIPE_SYSTEM_ROOT", "SSL_CERT_FILE", "SSL_CERT_DIR"} {
 		if value, ok := os.LookupEnv(key); ok && !strings.ContainsRune(value, '\x00') {
 			command.Env = append(command.Env, key+"="+value)
 		}
@@ -175,7 +183,7 @@ func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpComm
 	var output workflowOutput
 	combined := io.MultiWriter(&output, liveLog)
 	command.Stdout, command.Stderr = combined, combined
-	err := process.RunOwnerBoundWithScope(ctx, command)
+	err = process.RunOwnerBoundWithScope(ctx, command)
 	if ctx.Err() != nil {
 		return mcpCommandResult{}, ctx.Err()
 	}

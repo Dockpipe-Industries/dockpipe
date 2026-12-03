@@ -316,6 +316,21 @@ func PreparePrivateDirectory(path string) error {
 	return ensurePrivateRootWithPolicy(path, false)
 }
 
+// MakePrivateTempDirectory creates a temporary directory with Dockpipe's
+// owner-only mode or ACL before returning the path.
+func MakePrivateTempDirectory(directory, pattern string) (string, error) {
+	if directory == "" {
+		directory = os.TempDir()
+	}
+	// The OS temp directory can be reached through a system link, such as
+	// /var on macOS. Use the actual path for subsequent private state checks.
+	canonical, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		return "", err
+	}
+	return createPrivateTempDirectory(canonical, pattern)
+}
+
 // ValidatePrivatePath checks owner-only permissions using the host's mode or ACL
 // contract, without repairing an existing file or directory.
 func ValidatePrivatePath(path string, directory bool) error {

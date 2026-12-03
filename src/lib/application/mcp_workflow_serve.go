@@ -53,8 +53,8 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		return err
 	}
 
-	if runtime.GOOS != "linux" {
-		return errors.New("the local workflow MCP preview requires Linux")
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		return errors.New("local workflow MCP hosting is unavailable on this platform")
 	}
 	if flags.NArg() != 0 || *port > 65535 || !filepath.IsAbs(*workspace) {
 		return errors.New("mcp serve requires an absolute --workdir path and a valid port")
@@ -434,11 +434,14 @@ func executeMCPWorkflow(ctx context.Context, workspace, source, id, artifactRoot
 	services.runHostCommandContext = func(ctx context.Context, cmd string, env []string, shell string) error {
 		return infrastructure.RunHostCommandWithOutput(ctx, cmd, env, shell, output)
 	}
-	environment := map[string]string{
-		"PATH": "/usr/local/bin:/usr/bin:/bin", "DOCKPIPE_WORKDIR": workspace,
-		"DOCKPIPE_SOURCE_ROOT": workspace, "DOCKPIPE_WORKFLOW_RUN_ID": id,
-		"DOCKPIPE_WORKFLOW_NAME": workflow.Name,
+	environment, err := mcpHostEnvironment()
+	if err != nil {
+		return api.Run{Status: "failed", FailureReason: "could not resolve the native host environment"}
 	}
+	environment["DOCKPIPE_WORKDIR"] = workspace
+	environment["DOCKPIPE_SOURCE_ROOT"] = workspace
+	environment["DOCKPIPE_WORKFLOW_RUN_ID"] = id
+	environment["DOCKPIPE_WORKFLOW_NAME"] = workflow.Name
 
 	if artifactRoot != "" {
 		environment["DOCKPIPE_ARTIFACT_ROOT"] = artifactRoot

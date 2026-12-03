@@ -337,8 +337,9 @@ Windows/macOS runtime, gateway or production authorization acceptance.
 See the [MCP and REST SDK parity inventory](mcp-parity.md) for the current
 operation map, operator handoffs and verification gaps.
 
-The Linux preview hosts a loopback Streamable HTTP endpoint at `/mcp` and the
-workflow REST API under `/api/v1`. The MCP adapter calls the typed Go REST
+The preview hosts a loopback Streamable HTTP endpoint at `/mcp` and the
+workflow REST API under `/api/v1`. The listener is enabled on Linux, macOS and
+Windows. Individual capabilities retain their platform requirements. The MCP adapter calls the typed Go REST
 client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and
 result independently of any client connection. An MCP client can disconnect
 while a run continues. For local workflows and approved local CLI operations,
@@ -354,7 +355,8 @@ Choose a workspace and an exact workflow file, or explicitly enable
 `--allow-submitted-workflows`. The service supports self-contained workflows
 with up to 32 inline host `cmd` steps. In fixed-file mode DockPipe captures
 the configured bytes at startup. Treat every approved revision as trusted code
-running with the service account's OS access. Example fixture:
+running with the service account's OS access. Use the host's native shell syntax
+in inline commands. POSIX example:
 
 ```yaml
 name: mcp-preview
@@ -712,7 +714,7 @@ revision, have the operator approve its digest, then call
 the usual run ID and monitor tools. The worker checks the archive digest
 before removal. Package data and settings stay in their existing stores.
 
-Enable `packages.clone` on the Linux MCP host for
+Enable `packages.clone` on the MCP host for
 `dockpipe.package.prepare_clone` or the SDK's `PreparePackageClone`. Supply
 the installed user-store archive path, workflow entry, and a new directory
 name. The revision binds the archive SHA-256, destination and local worker.
@@ -720,8 +722,8 @@ After approval, start the revision with `target: local`. DockPipe checks
 `allow_clone: true` and the archive digest, then publishes the package under
 the serving workspace's `workflows` directory. If the destination exists,
 the run fails and preserves that directory. The reviewed clone command has
-atomic no-replace implementations for Linux, macOS and Windows. The MCP
-listener remains Linux-only.
+atomic no-replace implementations for Linux, macOS and Windows. Native
+macOS and Windows end-to-end clone qualification is pending.
 
 For paired operations in `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated
