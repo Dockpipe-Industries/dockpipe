@@ -16,6 +16,7 @@ const MaxBundleFiles = 1024
 // ownership metadata, environment, executable override, or worker-side paths.
 type Bundle struct {
 	WorkflowFile string       `json:"workflow_file"`
+	TestScript   string       `json:"test_script,omitempty"`
 	Files        []BundleFile `json:"files"`
 	Artifacts    []string     `json:"artifacts,omitempty"`
 }
@@ -76,12 +77,40 @@ func (b Bundle) Validate() error {
 	if !found {
 		return errors.New("delivery is missing its selected workflow")
 	}
+	if b.TestScript != "" {
+		if !IsWorkflowTestScript(b.WorkflowFile, b.TestScript) {
+			return errors.New("delivery requires a workflow-local test entrypoint")
+		}
+		testFound := false
+		for _, file := range b.Files {
+			testFound = testFound || file.Path == b.TestScript
+		}
+		if !testFound {
+			return errors.New("delivery is missing its selected test script")
+		}
+	}
 	for _, artifact := range b.Artifacts {
 		if !SafeRelative(artifact) || len(artifact) > 512 {
 			return errors.New("invalid delivery artifact path")
 		}
 	}
 	return nil
+}
+
+func WorkflowTestScripts() [4]string {
+	return [4]string{"tests/run.sh", "tests/run.ps1", "tests/run.cmd", "tests/run.bat"}
+}
+
+func IsWorkflowTestScript(workflow, script string) bool {
+	if !SafeBundlePath(workflow) || !SafeBundlePath(script) || path.Base(workflow) != "config.yml" {
+		return false
+	}
+	for _, name := range WorkflowTestScripts() {
+		if script == path.Join(path.Dir(workflow), name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Reject private/generated paths rather than silently sending a partial tree.

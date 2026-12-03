@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"dockpipe/src/lib/domain/packagecontract"
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/packagebuild"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
@@ -40,8 +41,11 @@ func TestMCPPackageInstallWithInstalledCLI(t *testing.T) {
 
 	remote := startMCPPackageCatalogFixture(t)
 	workspace := t.TempDir()
+	if err := os.WriteFile(filepath.Join(workspace, "dockpipe.config.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	config, err := json.Marshal(mcpCapabilityConfig{
-		Enable: []string{"packages.install"}, PackageSources: map[string]string{"fixture": remote.url},
+		Enable: []string{"packages.install", "packages.catalog", "packages.read"}, PackageSources: map[string]string{"fixture": remote.url},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -50,7 +54,7 @@ func TestMCPPackageInstallWithInstalledCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, cancel := context.WithTimeout(t.Context(), 22*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
 	base, _ := runMCPFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
 	caller := api.NewClient(base, callerToken, nil)
@@ -118,44 +122,116 @@ func TestMCPPackageInstallWithInstalledCLI(t *testing.T) {
 	if _, err := os.Stat(installed); err != nil || remote.downloads.Load() != 1 {
 		t.Fatalf("installation did not publish the selected archive exactly once: %v", err)
 	}
+
+	catalogInput := api.PackageCatalogRequest{Source: "fixture"}
+	firstPage, err := caller.BrowsePackageCatalog(ctx, catalogInput)
+	if err != nil || len(firstPage.Packages) != 1 || firstPage.Packages[0].Version != "1.0.0" {
+		t.Fatalf("missing original marketplace selection: %+v, %v", firstPage, err)
+	}
+	picked := request
+	picked.Version = firstPage.Packages[0].Version
+	picked.ArchiveSHA256 = firstPage.Packages[0].SHA256
+
+	remote.updated.Store(true)
+	// Reject the stale Marketplace row even when the caller did not pin the full catalog.
+	_, err = caller.PreparePackageInstall(ctx, picked)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+	newPage := callWorkflowMCP[struct{ Result api.PackageCatalogPage }](t, ctx, session, "dockpipe.package.catalog", catalogInput).Result
+	if len(newPage.Packages) != 1 || newPage.Packages[0].Version != "2.0.0" {
+		t.Fatalf("missing replacement marketplace selection: %+v", newPage)
+	}
+	picked.Version = newPage.Packages[0].Version
+	_, err = caller.PreparePackageInstall(ctx, picked)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+
+	picked.ArchiveSHA256 = "invalid"
+	_, err = caller.PreparePackageInstall(ctx, picked)
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	picked.ArchiveSHA256 = newPage.Packages[0].SHA256
+	picked.CatalogSHA256 = newPage.CatalogSHA256
+	next := callWorkflowMCP[struct{ Result api.Validation }](t, ctx, session, "dockpipe.package.prepare_install", picked).Result
+	restNext, err := caller.PreparePackageInstall(ctx, picked)
+	if err != nil || next.RevisionID == "" || restNext.RevisionID != next.RevisionID || next.RevisionID == current.RevisionID || remote.downloads.Load() != 1 {
+		t.Fatalf("new Marketplace version did not receive a distinct approval revision: %+v, %+v, %v", next, restNext, err)
+	}
+	_, err = caller.Start(ctx, api.StartRequest{RevisionID: next.RevisionID, Target: "local", IdempotencyKey: "unapproved-update"})
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	updateRequest := approve(next, "approved-update")
+	update := callWorkflowMCP[api.Run](t, ctx, session, "dockpipe.workflow.run", updateRequest)
+	if err := session.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reconnected := connectWorkflowMCP(t, ctx, base, callerToken)
+	defer reconnected.Close()
+	if result := waitMCPRun(t, ctx, caller, update.ID); result.Status != "succeeded" {
+		t.Fatalf("approved newer version failed: %+v", result)
+	}
+	monitored := callWorkflowMCP[struct{ Result contract.Job }](t, ctx, reconnected,
+		"dockpipe.run.monitor", api.MonitorRunRequest{RunID: update.ID, Summary: true}).Result
+	if monitored.ID != update.ID || monitored.Status != "success" {
+		t.Fatalf("reconnecting caller could not read the monitored update: %+v", monitored)
+	}
+	inventory, err := caller.ListInstalledPackages(ctx, api.PackageInventoryRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions := make([]string, 0, 2)
+	for _, entry := range inventory.Packages {
+		if entry.Kind == "workflow" && entry.Name == "fixture" {
+			versions = append(versions, entry.Version)
+		}
+	}
+	slices.Sort(versions)
+	if !slices.Equal(versions, []string{"1.0.0", "2.0.0"}) || remote.downloads.Load() != 2 {
+		t.Fatalf("new version did not publish once alongside the installed version: %v, downloads=%d", versions, remote.downloads.Load())
+	}
 }
 
 type mcpPackageCatalogFixture struct {
 	url       string
 	changed   atomic.Bool
+	updated   atomic.Bool
 	downloads atomic.Int32
 }
 
 func startMCPPackageCatalogFixture(t *testing.T) *mcpPackageCatalogFixture {
 	t.Helper()
-	const name = "dockpipe-workflow-fixture-1.0.0.tar.gz"
-	archive := filepath.Join(t.TempDir(), name)
-	writeMCPPackageRemovalFixture(t, archive, "Fixture archive")
-	data, err := os.ReadFile(archive)
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := sha256.Sum256(data)
-	selection := packagebuild.StoreArtifact{
-		Name: "fixture", Version: "1.0.0", Tarball: name, SHA256: hex.EncodeToString(digest[:]), SizeBytes: int64(len(data)),
-	}
 	fixture := &mcpPackageCatalogFixture{}
 	mux := http.NewServeMux()
+	prepare := func(version string) packagebuild.StoreArtifact {
+		t.Helper()
+		name := "dockpipe-workflow-fixture-" + version + ".tar.gz"
+		archive := filepath.Join(t.TempDir(), name)
+		writeMCPPackageArchiveFixture(t, archive, version, "Fixture archive")
+		data, err := os.ReadFile(archive)
+		if err != nil {
+			t.Fatal(err)
+		}
+		digest := sha256.Sum256(data)
+		mux.HandleFunc("/"+name, func(w http.ResponseWriter, _ *http.Request) {
+			fixture.downloads.Add(1)
+			_, _ = w.Write(data)
+		})
+		return packagebuild.StoreArtifact{
+			Name: "fixture", Version: version, Tarball: name, SHA256: hex.EncodeToString(digest[:]), SizeBytes: int64(len(data)),
+		}
+	}
+	original, replacement := prepare("1.0.0"), prepare("2.0.0")
 	mux.HandleFunc("/catalog.json", func(w http.ResponseWriter, _ *http.Request) {
 		manifest := packagebuild.StoreBuildManifest{Schema: 1}
+		selection := original
+		if fixture.updated.Load() {
+			selection = replacement
+		}
 		manifest.Packages.Workflows = []packagebuild.StoreArtifact{selection}
 		if fixture.changed.Load() {
-			other := selection
+			other := original
 			other.Name = "other"
 			other.Hidden = true
 			other.Tarball = "dockpipe-workflow-other-1.0.0.tar.gz"
 			manifest.Packages.Workflows = append(manifest.Packages.Workflows, other)
 		}
 		_ = json.NewEncoder(w).Encode(manifest)
-	})
-	mux.HandleFunc("/"+name, func(w http.ResponseWriter, _ *http.Request) {
-		fixture.downloads.Add(1)
-		_, _ = w.Write(data)
 	})
 	server := httptest.NewTLSServer(mux)
 	t.Cleanup(server.Close)

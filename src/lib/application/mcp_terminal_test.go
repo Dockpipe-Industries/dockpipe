@@ -279,3 +279,72 @@ func newMCPWorkerIdentity(t *testing.T) remoteidentity.Identity {
 	}
 	return identity
 }
+
+func TestMCPEmbeddedTerminalWorkerIdentitySurvivesRestart(t *testing.T) {
+	const callerToken = "fixture-persistent-terminal-caller-000000"
+	t.Setenv("DOCKPIPE_MCP_TOKEN", callerToken)
+	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-persistent-terminal-operator-0000")
+	ctx, cancel := context.WithTimeout(t.Context(), 18*time.Second)
+	defer cancel()
+	workspace := t.TempDir()
+	state := filepath.Join(t.TempDir(), "worker-state")
+	configPath := filepath.Join(t.TempDir(), "capabilities.json")
+	writeConfig := func(statePath string) {
+		t.Helper()
+		config := mcpCapabilityConfig{
+			Enable: []string{"terminal"}, LocalTerminalState: statePath,
+			LocalTerminal: &remote.TerminalProfile{Executable: "/bin/sh", Args: []string{"-i"}},
+		}
+		data, err := json.Marshal(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(configPath, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeConfig(filepath.Join(workspace, "unsafe-state"))
+	if _, err := loadMCPCapabilities(workspace, configPath); err == nil {
+		t.Fatal("terminal state could overlap its served workspace")
+	}
+	writeConfig(state)
+
+	args := []string{"--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", configPath}
+	endpoint, shutdown := startWorkflowMCPTestServer(t, ctx, args...)
+	first := api.NewClient(endpoint, callerToken, nil)
+	initial, err := first.TerminalCatalog(ctx)
+	if err != nil || len(initial) != 1 || initial[0].Epoch == "" {
+		t.Fatalf("first embedded terminal target unavailable: %+v, %v", initial, err)
+	}
+	shutdown()
+
+	endpoint, _ = startWorkflowMCPTestServer(t, ctx, args...)
+	second := api.NewClient(endpoint, callerToken, nil)
+	restarted, err := second.TerminalCatalog(ctx)
+	if err != nil || len(restarted) != 1 || restarted[0].Target.Fingerprint != initial[0].Target.Fingerprint ||
+		restarted[0].Target.Generation == initial[0].Target.Generation || restarted[0].Epoch == initial[0].Epoch {
+		t.Fatalf("worker identity did not survive with a fresh generation and epoch: %+v, %+v, %v", initial, restarted, err)
+	}
+	_, err = second.PrepareTerminal(ctx, api.TerminalOpenInput{
+		Target: initial[0].Target, Epoch: initial[0].Epoch, Root: "workspace", Columns: 80, Rows: 24,
+	})
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+}
+
+func TestMCPEmbeddedContainerTerminalRejectsWorkspaceGrantConfiguration(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, "capabilities.json")
+	data, err := json.Marshal(mcpCapabilityConfig{
+		Enable: []string{"terminal"}, LocalContainerTerminals: []string{strings.Repeat("a", 64)},
+		LocalTerminalState: filepath.Join(t.TempDir(), "terminal-state"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadMCPCapabilities(workspace, path); err == nil {
+		t.Fatal("the served workspace was allowed to own the embedded container execute grant")
+	}
+}

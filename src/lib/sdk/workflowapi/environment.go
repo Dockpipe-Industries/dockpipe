@@ -7,6 +7,11 @@ import (
 	"dockpipe/src/lib/model/managedenvironment"
 )
 
+type EnvironmentListRequest struct {
+	Paths   []string `json:"paths,omitempty" jsonschema:"Up to 32 workspace-relative environment YAML files"`
+	Observe bool     `json:"observe,omitempty" jsonschema:"Observe containers associated with the returned definitions"`
+}
+
 type EnvironmentReference struct {
 	Name string `json:"name,omitempty"`
 	Path string `json:"path,omitempty"`
@@ -47,8 +52,12 @@ type EnvironmentApply struct {
 }
 
 func (client *Client) EnvironmentList(ctx context.Context) ([]managedenvironment.DefinitionEntry, error) {
+	return client.EnvironmentDefinitions(ctx, EnvironmentListRequest{})
+}
+
+func (client *Client) EnvironmentDefinitions(ctx context.Context, input EnvironmentListRequest) ([]managedenvironment.DefinitionEntry, error) {
 	var result []managedenvironment.DefinitionEntry
-	err := client.environmentCapability(ctx, "list", struct{}{}, &result)
+	err := client.environmentCapability(ctx, "list", input, &result)
 	return result, err
 }
 

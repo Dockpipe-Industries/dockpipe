@@ -9,6 +9,7 @@ import (
 )
 
 type WorkflowPlan struct {
+	TestScript string             `json:"test_script,omitempty"`
 	RevisionID string             `json:"revision_id"`
 	Digest     string             `json:"digest"`
 	Name       string             `json:"name,omitempty"`

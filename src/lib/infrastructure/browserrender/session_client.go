@@ -145,6 +145,43 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		session.Close()
 		return View{}, errors.New("browser renderer omitted its semantic snapshot")
 	}
+	_, navigation := navigationAction(command.Kind)
+	if view.Navigation != nil {
+		if !navigation || !view.Ready || view.Navigation.Address != "" && !validAddress(view.Navigation.Address) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned invalid navigation state")
+		}
+	} else if navigation && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its navigation state")
+	}
+	historyRequested := command.Kind == "navigation-history"
+	if view.History != nil {
+		if !historyRequested || !view.Ready || !validNavigationHistory(*view.History) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned invalid tab history")
+		}
+	} else if historyRequested && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its tab history")
+	}
+	viewportRequested := command.Kind == "viewport" || command.Kind == "viewport-resize"
+	if view.Viewport != nil {
+		viewport := view.Viewport
+		if !viewportRequested || !view.Ready || viewport.Width < 1 || viewport.Width > maxViewportWidth ||
+			viewport.Height < 1 || viewport.Height > maxViewportHeight ||
+			(command.Kind == "viewport-resize" && (viewport.Width != command.Width || viewport.Height != command.Height)) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned an invalid viewport")
+		}
+	} else if viewportRequested && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its viewport")
+	}
+	if !validPrintResult(command, view) {
+		session.Close()
+		return View{}, errors.New("browser renderer returned an invalid PDF response")
+	}
 	if view.Address != "" && !validAddress(view.Address) {
 		session.Close()
 		return View{}, errors.New("browser renderer returned an invalid address")

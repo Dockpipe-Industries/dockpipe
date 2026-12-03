@@ -38,8 +38,9 @@ func RunWorkflowWorkerWithReadiness(ctx context.Context, root, executable string
 type localWorkflowExecutor func(context.Context, contract.Profile, string, io.Writer) contract.Result
 
 type localWorkerOptions struct {
-	execute             localWorkflowExecutor
-	terminalEnvironment []string
+	execute              localWorkflowExecutor
+	terminalEnvironment  []string
+	containerEnvironment []string
 }
 
 func runWorker(ctx context.Context, root, executable string, config contract.WorkerConfig, interactive bool, onReady func(), local localWorkerOptions) error {
@@ -106,7 +107,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 		terminalsDone := make(chan struct{})
 		go func() {
 			defer close(terminalsDone)
-			if err := runTerminalWorkerWithEnvironment(featureContext, root, config, client, instance, local.terminalEnvironment); err != nil && featureContext.Err() == nil {
+			if err := runTerminalWorkerWithEnvironment(featureContext, root, config, client, instance, local.terminalEnvironment, local.containerEnvironment); err != nil && featureContext.Err() == nil {
 				fmt.Fprintln(os.Stderr, "Remote terminal service stopped; inspect worker configuration and session cleanup.")
 			}
 		}()

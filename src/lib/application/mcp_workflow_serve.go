@@ -133,17 +133,16 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}
 	terminalEnabled := slices.Contains(config.Enable, "terminal")
 	if terminalEnabled {
-		if config.LocalTerminal != nil {
-			localFeatures.Terminal, err = mcpLocalTerminal(root, *config.LocalTerminal)
+		if config.hasLocalTerminalGrants() {
+			localFeatures.Terminal, err = mcpLocalTerminal(root, config)
 			if err != nil {
 				return err
 			}
 		} else if config.ScopedState == "" {
-			return errors.New("terminal requires local_terminal or scoped_remote_state")
+			return errors.New("terminal requires a local terminal grant or scoped_remote_state")
 		}
 	}
-	var executeWorkflow workflowapi.Execute
-	var artifactReader mcpArtifactReader
+	var executeConfigured workflowapi.Execute
 	var configuredState string
 	var monitor *remote.LocalWorkflowMonitor
 	var commandWorker api.WorkflowWorker
@@ -192,25 +191,43 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		}
 	}
 	if configuredBroker {
-		executeWorkflow, configuredState, err = monitoredMCPWorkflow(root, *workerState, worker)
+		executeConfigured, configuredState, err = monitoredMCPWorkflow(root, *workerState, worker)
 		if err != nil {
 			return err
 		}
-		artifactReader = scopedMCPArtifactReader(configuredState)
 	} else {
 		worker = commandWorker
-		executeWorkflow = func(ctx context.Context, revision api.Revision, id string) api.Run {
-			return runEmbeddedMCPBundle(ctx, monitor, inlineMCPBundle(revision), id)
+	}
+	executeWorkflow := func(ctx context.Context, revision api.Revision, id string) api.Run {
+		if workflowapi.IsEmbeddedWorkspaceTest(revision) {
+			if monitor == nil {
+				return api.Run{Status: "failed", FailureReason: "the embedded workflow test worker is unavailable"}
+			}
+			return runEmbeddedMCPBundle(ctx, monitor, revision.WorkspaceDelivery.Bundle, id)
 		}
-		artifactReader = mcpArtifactReader{load: func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
-			return monitoredWorkflowArtifacts(ctx, monitor.Client, input)
-		}}
+		if executeConfigured != nil {
+			return executeConfigured(ctx, revision, id)
+		}
+		return runEmbeddedMCPBundle(ctx, monitor, inlineMCPBundle(revision), id)
 	}
 	workflowService := workflowapi.NewService(runContext, source, func(input string) error {
 		_, err := validateMCPWorkflow(input)
 		return err
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
 	workflowService.UseWorkflowWorker(worker)
+	configuredArtifacts := scopedMCPArtifactReader(configuredState)
+	embeddedArtifacts := func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
+		if monitor == nil {
+			return nil, errors.New("the embedded workflow worker is unavailable")
+		}
+		return monitoredWorkflowArtifacts(ctx, monitor.Client, input)
+	}
+	artifactReader := mcpArtifactReader{load: func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
+		if configuredBroker && workflowService.UsesConfiguredWorker(input.ID) {
+			return configuredArtifacts.load(ctx, input)
+		}
+		return embeddedArtifacts(ctx, input)
+	}}
 	if err := registerMCPRunMonitor(capabilities, workflowService, monitor, configuredState); err != nil {
 		return err
 	}
@@ -235,6 +252,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		if err := registerMCPWorkspaceWorkflowRun(capabilities, root, workflowService, configuredBroker); err != nil {
 			return err
 		}
+		if err := registerMCPWorkspaceWorkflowTestRun(capabilities, root, workflowService, configuredBroker); err != nil {
+			return err
+		}
 	}
 	if packageRemoval {
 		if err := registerMCPPackageRemoval(capabilities, workflowService); err != nil {
@@ -252,6 +272,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		if err != nil {
 			return fmt.Errorf("run store: %w", err)
 		}
+		if restricted := config.LocalRestrictedTerminal; restricted != nil && mcpPathContains(restricted.RuntimeRoot, stateRoot) {
+			return errors.New("run store must be outside the restricted terminal runtime")
+		}
 		store, err := workflowapi.OpenRunStore(stateRoot, root, source)
 		if err != nil {
 			return fmt.Errorf("run store: %w", err)
@@ -260,10 +283,14 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		if err := workflowService.RestoreState(store); err != nil {
 			return fmt.Errorf("restore run store: %w", err)
 		}
-		if !configuredBroker {
+		if monitor != nil {
+			var retainFor func(api.Revision) bool
+			if configuredBroker {
+				retainFor = workflowapi.IsEmbeddedWorkspaceTest
+			}
 			workflowService.RetainArtifacts(func(ctx context.Context, id string) (map[string][]byte, error) {
-				return artifactReader.load(ctx, api.RemoteJobReference{ID: id})
-			})
+				return embeddedArtifacts(ctx, api.RemoteJobReference{ID: id})
+			}, retainFor)
 		}
 	}
 	server := &http.Server{

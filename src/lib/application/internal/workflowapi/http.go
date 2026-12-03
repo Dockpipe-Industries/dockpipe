@@ -16,10 +16,13 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const maxRequestBytes = 2 << 20
+const (
+	maxRequestBytes       = 2 << 20
+	toolDiscoveryPageSize = 24
+)
 
 func Handler(service *Service, sdk *api.Client, address, callerToken, operatorToken string, capabilities Capabilities) http.Handler {
-	server := mcp.NewServer(&mcp.Implementation{Name: "dockpipe", Version: "1"}, nil)
+	server := mcp.NewServer(&mcp.Implementation{Name: "dockpipe", Version: "1"}, &mcp.ServerOptions{PageSize: toolDiscoveryPageSize})
 
 	mcp.AddTool(server, &mcp.Tool{
 		Name: "dockpipe.workflow.validate", Description: "Validate a self-contained Dockpipe workflow revision.",

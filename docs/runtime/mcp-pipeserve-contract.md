@@ -8,13 +8,18 @@ reconciles the consumed approval by revision ID, reads the active run and
 retries the start idempotently before retrieving the retained result and
 resuming the lifecycle event cursor. It also checks
 that MCP and REST expose the same broker job under the public run ID, with
-the worker identity shown in the reviewed plan. An optional
+the worker identity shown in the reviewed plan. It also waits for live output
+from a second run, rejects an unauthorized cancellation, and cancels from
+MCP with an idempotent REST retry. Both surfaces must return the same
+cancelled result and event cursor, and the broker must report the same
+terminal outcome. An optional
 mode adds a 16 KiB workflow source and a 256 KiB artifact. It checks both the
 full artifact read and reconstruction using 16 KiB chunks. The fixture
-reads TLS trust and client credentials when supplied. The Linux Go runtime
-suite runs both modes against a disposable DockPipe service when Python 3
-is available. It never treats a run
-ID as a credential.
+reads TLS trust and client credentials when supplied. The Linux Go suite
+exercises the small, maximum-payload, and preview-bounded modes against a
+disposable DockPipe service when Python 3 is available. The full tool inventory
+is paginated, and the wire fixture checks that every discovery page stays
+within the response budget. The bearer credentials authorize each request.
 
 ## Run against a candidate
 
@@ -30,7 +35,16 @@ The host and fixture both use `DOCKPIPE_MCP_TOKEN` and
 ```sh
 python3 workflows/ci/core/assets/scripts/mcp_contract.py http://127.0.0.1:PORT
 python3 workflows/ci/core/assets/scripts/mcp_contract.py http://127.0.0.1:PORT --exercise-large-payloads
+python3 workflows/ci/core/assets/scripts/mcp_contract.py http://127.0.0.1:PORT --preview-bounds
 ```
+
+The preview-bounded mode checks the same approval, reconnect, cancellation,
+and artifact lifecycle under the 16 KiB request and 64 KiB response ceilings.
+It uses a 15 KiB source, job summaries, and 16 KiB artifact chunks to reconstruct
+the 256 KiB artifact. The maximum-payload mode exercises existing clients'
+16 KiB source submissions and full artifact reads. Use
+`--require-discovery-pagination` when qualifying a host with enough tools
+to span multiple `tools/list` pages.
 
 For a private HTTPS candidate, supply its fixture CA with `--ca-file` and
 its granted test leaf with `--client-cert` and `--client-key` if it requires
@@ -40,7 +54,13 @@ and omits request bodies, response bodies, run IDs and credentials.
 
 ## Go baseline and PipeServe limits
 
-Both modes passed on Linux against DockPipe Go commit
+The current Go qualification exposed 107 tools over five discovery pages. The
+preview-bounded run measured a largest request of 15,512 bytes and a largest
+response of 43,974 bytes. The maximum-payload run still measured 16,536 request
+bytes and 701,271 response bytes at its peaks.
+
+
+The small and maximum-payload modes passed on Linux against DockPipe Go commit
 `e04962dd9a234f4f0336eb49f712decccedb1c59`. The minimal launch discovered
 13 tools. The large-payload launch enabled 91 tools. Both used the embedded
 broker without broker flags. The body counts below are uncompressed JSON bytes.
@@ -73,11 +93,10 @@ The existing TLS echo fixture uses `/mcp` as a URL. A DockPipe MCP dispatcher
 and retained-run service still need to be implemented and exercised on that
 host. [PipeServe transport contract](https://github.com/Dockpipe-Industries/pipeserve/blob/2cd0de087bd585ad0cdd62b09f3cb4f0c0ecdd06/README.md#supported-http-subset-and-bounds)
 
-The small fixture fits the current body limits. The large submitted workflow
-and the existing full monitor and artifact responses still exceed them.
+The small and preview-bounded fixtures fit the current body limits. Maximum-size
+inline workflow submissions and the full monitor and artifact responses exceed them.
 Before selecting the port, qualify a transport with sufficient bounds or
-agree on compatible submission and response handling for existing clients. For the port acceptance, run both
-modes, verify both authorization roles, process runs independently of the
+agree on compatible submission and response handling for existing clients. For port acceptance, run all three modes, verify both authorization roles, process runs independently of the
 HTTP handler, and compare typed SDK behavior against the
 [operation inventory](mcp-parity.md). PipeServe application and
 installed-client interoperability remain unverified.

@@ -48,3 +48,40 @@ func (client *Client) PrepareWorkspaceWorkflow(ctx context.Context, request Work
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.workflow.workspace.prepare_run", request, &result)
 	return result, err
 }
+
+type WorkspaceWorkflowTestsRequest struct {
+	Only  string `json:"only,omitempty" jsonschema:"Filter by exact workflow directory name"`
+	After string `json:"after,omitempty" jsonschema:"Continue after a returned name cursor"`
+	Limit int    `json:"limit,omitempty" jsonschema:"Maximum tests in a page, up to 32"`
+}
+
+type WorkspaceWorkflowTest struct {
+	Name     string `json:"name"`
+	Workflow string `json:"workflow"`
+	Script   string `json:"script"`
+}
+
+type WorkspaceWorkflowTests struct {
+	Tests []WorkspaceWorkflowTest `json:"tests"`
+	After string                  `json:"after,omitempty"`
+}
+
+func (client *Client) ListWorkspaceWorkflowTests(ctx context.Context, request WorkspaceWorkflowTestsRequest) (WorkspaceWorkflowTests, error) {
+	var result WorkspaceWorkflowTests
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.workflow.workspace.tests", request, &result)
+	return result, err
+}
+
+type WorkspaceWorkflowTestRunRequest struct {
+	Target    string                         `json:"target,omitempty" jsonschema:"Use local or paired. Defaults to the configured worker route"`
+	Name      string                         `json:"name" jsonschema:"Exact workflow name returned by test discovery"`
+	Digest    string                         `json:"digest" jsonschema:"Current source digest returned by workspace workflow validation"`
+	Files     []contract.BundleFileSelection `json:"files,omitempty" jsonschema:"Additional reviewed files to stage with the test"`
+	Artifacts []string                       `json:"artifacts,omitempty" jsonschema:"Output paths to retain from the test"`
+}
+
+func (client *Client) PrepareWorkspaceWorkflowTest(ctx context.Context, request WorkspaceWorkflowTestRunRequest) (Validation, error) {
+	var result Validation
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.workflow.workspace.prepare_test", request, &result)
+	return result, err
+}
