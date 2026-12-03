@@ -80,6 +80,34 @@ public model Class McpWorkflowCallDecoder {
         return Result<McpWorkflowCall,string>.Success(call);
     }
 
+    private bool IsBrowserViewport(JsonNode args, int count) {
+        if (count != 2)
+            return false;
+        Result<string,string> session = ReadText(args, "id");
+        if (!session.IsSuccess)
+            return false;
+        Result<JsonNode?,string> command = reader.FindMember(args, "command");
+        if (!command.IsSuccess || !command.Value.HasValue)
+            return false;
+        JsonNode node = command.Value.Value;
+        Result<JsonKind,string> kind = reader.Kind(node);
+        if (!kind.IsSuccess || kind.Value != JsonKind.Object)
+            return false;
+        Result<int,string> size = reader.Count(node);
+        if (!size.IsSuccess)
+            return false;
+        Result<string,string> action = ReadText(node, "kind");
+        if (!action.IsSuccess)
+            return false;
+        if (action.Value == "viewport")
+            return size.Value == 1;
+        if (action.Value != "viewport-resize" || size.Value != 3)
+            return false;
+        Result<JsonNode?,string> width = reader.FindMember(node, "width");
+        Result<JsonNode?,string> height = reader.FindMember(node, "height");
+        return width.IsSuccess && height.IsSuccess && width.Value.HasValue && height.Value.HasValue;
+    }
+
     private Result<McpWorkflowCall,string> DecodeArguments(string name, JsonNode args) {
         int count = try reader.Count(args);
         if (name == "dockpipe.run.monitor" || name == "dockpipe.run.monitor.log" || name == "dockpipe.run.monitor.cancel")
@@ -135,7 +163,8 @@ public model Class McpWorkflowCallDecoder {
             if (!CapabilityNameMatches(name))
                 return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
             return Result<McpWorkflowCall,string>.Success(new McpWorkflowCall {
-                operation = Operation.InvokeCapability, capability = name, registryCapability = true
+                operation = Operation.InvokeCapability, capability = name, registryCapability = true,
+                browserViewport = name == "dockpipe.browser.action" && IsBrowserViewport(args, count)
             });
         }
 

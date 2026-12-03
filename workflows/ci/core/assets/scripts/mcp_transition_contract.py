@@ -6,6 +6,7 @@ import base64
 import contextlib
 import hashlib
 import http.client
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 
@@ -119,6 +121,59 @@ def verify_registered_capability(origin, root, env):
     client.request("GET", "/api/v1/capabilities/dockpipe.not.enabled", "REST disabled capability", expected_status=404)
 
 
+class BrowserFixturePage(BaseHTTPRequestHandler):
+    def do_GET(self):
+        body = b"<!doctype html><title>DockPipe fixture</title><button>Fixture control</button>"
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *_args):
+        pass
+
+
+@contextlib.contextmanager
+def browser_fixture_page():
+    with ThreadingHTTPServer(("127.0.0.1", 0), BrowserFixturePage) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def verify_browser(origin, page, root, env):
+    tls = ssl.create_default_context(cafile=root / "ca.crt")
+    tls.load_cert_chain(root / "client.crt", root / "client.key")
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, True)
+    client.connect()
+    catalog = client.tool("dockpipe.browser.catalog", {})["result"]
+    require(len(catalog) == 1, "the embedded browser did not advertise its fixture grant")
+    browser = client.tool("dockpipe.browser.open", catalog[0]["target"])["result"]
+    try:
+        arguments = {"id": browser["id"], "command": {"kind": "viewport-resize", "width": 640, "height": 480}}
+        resized = client.tool("dockpipe.browser.action", arguments)["result"]
+        arguments["command"] = {"kind": "viewport"}
+        observed, _ = client.request("POST", "/api/v1/capabilities/dockpipe.browser.action", "REST browser viewport", arguments)
+        require(resized == observed and observed["viewport"] == {"width": 640, "height": 480},
+                "MCP and REST disagreed on the real browser viewport")
+
+        arguments["command"] = {"kind": "navigate", "address": f"http://{page}"}
+        captured, _ = client.call("tools/call", {"name": "dockpipe.browser.action", "arguments": arguments})
+        require(not captured.get("isError"), "the fixture browser returned a tool error")
+        frame = next((item for item in captured["content"] if item["type"] == "image"), None)
+        require(frame and frame["mimeType"] == "image/png" and base64.b64decode(frame["data"], validate=True)[:4] == b"\x89PNG",
+                "the browser did not return a PNG through the public MCP listener")
+        require("image" not in captured["structuredContent"]["result"], "MCP duplicated the PNG in browser metadata")
+    finally:
+        client.tool("dockpipe.browser.close", browser)
+    print("Chromium viewport parity and MCP PNG framing passed", file=sys.stderr)
+
+
 def verify_reviewed_cli(origin, root, env):
     tls = ssl.create_default_context(cafile=root / "ca.crt")
     tls.load_cert_chain(root / "client.crt", root / "client.key")
@@ -163,7 +218,7 @@ def verify_reviewed_cli(origin, root, env):
     raise RuntimeError("the harmless CLI run did not finish")
 
 
-def run(dockpipe, host, root):
+def run(dockpipe, host, root, chromium, page):
     env = dict(os.environ, DOCKPIPE_GLOBAL_ROOT=str(root / "global"))
     env["DOCKPIPE_MCP_TOKEN"] = secrets.token_hex(24)
     env["DOCKPIPE_MCP_OPERATOR_TOKEN"] = secrets.token_hex(24)
@@ -172,10 +227,13 @@ def run(dockpipe, host, root):
     workspace.mkdir()
     (workspace / "adapter-fixture.txt").write_text("registry adapter fixture\n", encoding="utf-8")
     config = root / "capabilities.json"
-    config.write_text(
-        json.dumps({"enable": CAPABILITIES, "scoped_remote_state": str(root / "scoped")}),
-        encoding="utf-8",
-    )
+    settings = {"enable": CAPABILITIES, "scoped_remote_state": str(root / "scoped")}
+    if chromium:
+        settings = {
+            "enable": [name for name in CAPABILITIES if name not in {"remote", "desktop", "terminal"}],
+            "local_browser": {"chromium": chromium, "destination": page},
+        }
+    config.write_text(json.dumps(settings), encoding="utf-8")
     backend = [
         dockpipe, "mcp", "serve", "--workdir", str(workspace),
         "--capabilities-file", str(config), "--run-store", str(root / "run-store"),
@@ -197,15 +255,20 @@ def run(dockpipe, host, root):
                 )
             verify_reviewed_cli(origin, root, env)
             verify_registered_capability(origin, root, env)
+            if chromium:
+                verify_browser(origin, page, root, env)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dockpipe", required=True, type=Path)
     parser.add_argument("--host", required=True, type=Path)
+    parser.add_argument("--chromium", type=Path, help="also exercise an installed Chromium against an isolated local page")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="dockpipe-pipeserve-contract-") as directory:
-        run(str(args.dockpipe.resolve(strict=True)), str(args.host.resolve(strict=True)), Path(directory))
+        with browser_fixture_page() if args.chromium else contextlib.nullcontext() as page:
+            run(str(args.dockpipe.resolve(strict=True)), str(args.host.resolve(strict=True)), Path(directory),
+                str(args.chromium.resolve(strict=True)) if args.chromium else None, page)
 
 
 if __name__ == "__main__":

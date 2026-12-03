@@ -121,8 +121,11 @@ reply is unavailable, retry with the same idempotency key to reconcile
 admission. Use the known run ID to check an uncertain cancellation.
 
 The adapter reads the exact live contract for other registered capabilities
-and forwards their original JSON arguments to REST. Image-producing
-capabilities use the Go MCP handler for image result framing. A generic call
+and forwards their original JSON arguments to REST. Browser viewport reads
+and resizes also use this path because their responses contain dimensions or
+a bounded error message. Browser captures and desktop frames use the Go MCP
+handler for image result framing and remain subject to PipeServe's 64 KiB
+HTTP response ceiling. A generic call
 that loses its reply returns a tool error without replaying the operation.
 The retained-run service owns workflow validation, authorization of a
 revision to run, and execution.
@@ -167,7 +170,11 @@ wire fixtures against the public HTTPS address. It also exercises a
 reviewed `--version` invocation through CLI preparation and approval,
 then checks its signed monitor result from a new client. It also compares
 a scoped workspace file read over MCP and REST and checks the advertised
-browser image field. The runtime starts its embedded broker without broker flags.
+browser image field. With `--chromium /absolute/installed/chromium`, the
+runner starts a disposable local page and uses the embedded browser grant to
+compare viewport resize and read over MCP and REST. It verifies that a real
+capture arrives as MCP PNG content without duplicating the image in structured
+metadata. The runtime starts its embedded broker without broker flags.
 
 ```sh
 python3 workflows/ci/core/assets/scripts/mcp_transition_contract.py \

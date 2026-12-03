@@ -238,6 +238,14 @@ void serveRoute() {
                             200, "application/json", ByteBuffer::FromUtf8(R"([{"name":"local"}])"),
                         });
                     }
+                    if (route.resource == "dockpipe.browser.action") {
+                        require(body == R"({"id":"browser-fixture","command":{"kind":"viewport"}})" ||
+                                body == R"({"id":"browser-fixture","command":{"kind":"viewport-resize","width":640,"height":480}})",
+                                "unbounded browser command reached the REST adapter");
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            200, "application/json", ByteBuffer::FromUtf8(R"({"viewport":{"width":640,"height":480},"ready":true})"),
+                        });
+                    }
                     if (route.resource == "dockpipe.environment.save")
                         return Result<HttpResponse>::Failure("lost capability mutation response");
 
@@ -504,8 +512,31 @@ void serveRoute() {
             transport->output.decodeUtf8().find("\"isError\":true") != std::string::npos,
             "generic capability was replayed after dispatch");
 
+    for (const auto* command : {
+             R"({"kind":"viewport"})",
+             R"({"kind":"viewport-resize","width":640,"height":480})",
+             R"({"kind":"viewport","Kind":"capture"})",
+         }) {
+        const std::string arguments = "{\"id\":\"browser-fixture\",\"command\":" + std::string(command) + "}";
+        const std::string input =
+            R"({"jsonrpc":"2.0","id":23,"method":"tools/call","params":{"name":"dockpipe.browser.action","arguments":)" +
+            arguments + "}}";
+        const int beforeViewport = calls;
+        require(request("POST", "/mcp", caller, "", "fixture", input, protocolHeaders) == 200 &&
+                calls == beforeViewport + 2, "browser action was dispatched more than once");
+        const auto output = transport->output.decodeUtf8();
+        if (arguments.find("capture") == std::string::npos)
+            require(output.find(R"("structuredContent":{"result":)") != std::string::npos &&
+                    output.find(R"("viewport":{"height":480,"width":640})") != std::string::npos,
+                    "bounded browser viewport did not use the REST capability: " + output);
+        else
+            require(output.ends_with(input), "alternate command spelling changed the native action classification");
+    }
+
+    const int beforeWrongPeer = calls;
+    const int closesBeforeWrongPeer = transport->closes;
     transport->fingerprint = std::string(64, 'b');
-    require(request("POST", "/mcp", caller) == 403 && calls == 39 && transport->closes == 46,
+    require(request("POST", "/mcp", caller) == 403 && calls == beforeWrongPeer && transport->closes == closesBeforeWrongPeer + 1,
             "denied requests did not stop before dispatch or release the connection");
 }
 

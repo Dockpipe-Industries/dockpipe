@@ -6,6 +6,7 @@ public Record McpWorkflowCall {
     public int after = 0;
     public string capability = "";
     public bool registryCapability = false;
+    public bool browserViewport = false;
     public bool summary = false;
     public string artifactPath = "";
     public int offset = 0;

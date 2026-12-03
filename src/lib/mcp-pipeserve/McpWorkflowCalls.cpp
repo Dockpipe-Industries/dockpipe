@@ -140,6 +140,8 @@ std::optional<pipeserve::HttpResponse> writeReply(const McpWorkflowCall& call, c
             if (!returned || reader.kind(*returned) != json::Kind::String || scalarString(reader, *returned) != identity)
                 return std::nullopt;
         }
+        if (call.browserViewport && (reader.kind(result) != json::Kind::Object || reader.find(result, "image")))
+            return std::nullopt;
         std::string text = reply.body.decodeUtf8();
         if (!text.empty() && text.back() == '\n')
             text.pop_back();
@@ -225,7 +227,11 @@ bool usesStructuredCapability(const McpWorkflowCall& call, const pipeserve::Http
         const auto document = reader.begin(limits);
         reader.append(document, found.value().body.values());
         const auto descriptor = reader.complete(document);
-        if (reader.kind(descriptor) != json::Kind::Object || reader.find(descriptor, "mcp_image_field"))
+        if (reader.kind(descriptor) != json::Kind::Object)
+            return false;
+        const auto imageField = reader.find(descriptor, "mcp_image_field");
+        if (imageField && (!call.browserViewport || reader.kind(*imageField) != json::Kind::String ||
+                           scalarString(reader, *imageField) != "image"))
             return false;
         const auto name = reader.find(descriptor, "name");
         return name && reader.kind(*name) == json::Kind::String && scalarString(reader, *name) == call.capability;
