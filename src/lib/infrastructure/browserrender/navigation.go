@@ -42,3 +42,33 @@ func renderNavigation(ctx context.Context, engine Engine, action string) View {
 	}
 	return View{Ready: true, Navigation: &state}
 }
+
+type navigationHistoryEngine interface {
+	NavigationHistory(context.Context) (browser.NavigationHistory, error)
+}
+
+func renderNavigationHistory(ctx context.Context, engine Engine) View {
+	historyEngine, ok := engine.(navigationHistoryEngine)
+	if !ok {
+		return View{Message: "This browser renderer does not report tab history."}
+	}
+	history, err := historyEngine.NavigationHistory(ctx)
+	if err != nil {
+		return View{Message: "The browser could not read the current tab history."}
+	}
+	return View{Ready: true, History: &history}
+}
+
+func validNavigationHistory(history browser.NavigationHistory) bool {
+	if history.Entries == nil || len(history.Entries) > browser.MaxNavigationHistoryEntries {
+		return false
+	}
+	previous := -browser.MaxNavigationHistoryEntries
+	for _, entry := range history.Entries {
+		if entry.Offset <= previous || entry.Offset >= browser.MaxNavigationHistoryEntries || !validAddress(entry.Address) {
+			return false
+		}
+		previous = entry.Offset
+	}
+	return true
+}

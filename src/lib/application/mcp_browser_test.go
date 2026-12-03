@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -233,6 +234,32 @@ func testMCPBrowserNavigation(t *testing.T, ctx context.Context, sdk *api.Client
 	view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigation"})
 	if !state.CanGoBack || state.CanGoForward || !view.Ready || view.Navigation == nil || *view.Navigation != state {
 		t.Fatalf("MCP and REST navigation state differ: %+v vs %+v", view.Navigation, state)
+	}
+	history, err := sdk.BrowserHistory(ctx, session)
+	if err != nil || len(history.Entries) < 2 || history.Entries[len(history.Entries)-2] != (browser.NavigationHistoryEntry{Offset: -1, Address: origin + "/"}) ||
+		history.Entries[len(history.Entries)-1] != (browser.NavigationHistoryEntry{Address: destination}) {
+		t.Fatalf("REST SDK history did not include the fixture navigation: %+v, %v", history, err)
+	}
+	historyView := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigation-history"})
+	if !historyView.Ready || historyView.History == nil || historyView.History.Truncated != history.Truncated ||
+		!slices.Equal(historyView.History.Entries, history.Entries) {
+		t.Fatalf("MCP and REST tab history differ: %+v vs %+v", historyView.History, history)
+	}
+	tabs, err := sdk.ListBrowserTabs(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := sdk.OpenBrowserTab(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	freshHistory, err := sdk.BrowserHistory(ctx, session)
+	if err != nil || len(freshHistory.Entries) != 0 {
+		t.Fatalf("the new tab exposed another tab's history: %+v, %v", freshHistory, err)
+	}
+	restored, err := sdk.CloseBrowserTab(ctx, session, fresh.ActiveTabID)
+	if err != nil || restored.ActiveTabID != tabs.ActiveTabID {
+		t.Fatalf("close fresh tab: %+v, %v", restored, err)
 	}
 	if _, err := sdk.BrowserBack(ctx, session); err != nil {
 		t.Fatalf("back through REST SDK: %v", err)

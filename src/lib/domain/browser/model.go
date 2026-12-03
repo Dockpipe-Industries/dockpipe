@@ -20,17 +20,18 @@ type Command struct {
 }
 
 type View struct {
-	Navigation *NavigationState  `json:"navigation,omitempty"`
-	TabState   *TabState         `json:"tab_state,omitempty"`
-	Snapshot   *SemanticSnapshot `json:"snapshot,omitempty"`
-	Ready      bool              `json:"ready,omitempty"`
-	Image      []byte            `json:"image,omitempty"`
-	Width      int               `json:"width,omitempty"`
-	Height     int               `json:"height,omitempty"`
-	Address    string            `json:"address,omitempty"`
-	Message    string            `json:"message,omitempty"`
-	Adaptive   bool              `json:"adaptive,omitempty"`
-	Editor     string            `json:"editor,omitempty"`
+	History    *NavigationHistory `json:"history,omitempty"`
+	Navigation *NavigationState   `json:"navigation,omitempty"`
+	TabState   *TabState          `json:"tab_state,omitempty"`
+	Snapshot   *SemanticSnapshot  `json:"snapshot,omitempty"`
+	Ready      bool               `json:"ready,omitempty"`
+	Image      []byte             `json:"image,omitempty"`
+	Width      int                `json:"width,omitempty"`
+	Height     int                `json:"height,omitempty"`
+	Address    string             `json:"address,omitempty"`
+	Message    string             `json:"message,omitempty"`
+	Adaptive   bool               `json:"adaptive,omitempty"`
+	Editor     string             `json:"editor,omitempty"`
 }
 
 // NavigationState describes the selected tab without disclosing its history.
@@ -38,6 +39,20 @@ type NavigationState struct {
 	Address      string `json:"address,omitempty"`
 	CanGoBack    bool   `json:"can_go_back"`
 	CanGoForward bool   `json:"can_go_forward"`
+}
+
+const MaxNavigationHistoryEntries = 16
+
+// NavigationHistory contains recent entries owned by the active isolated tab.
+type NavigationHistory struct {
+	Entries   []NavigationHistoryEntry `json:"entries"`
+	Truncated bool                     `json:"truncated,omitempty"`
+}
+
+type NavigationHistoryEntry struct {
+	// Offset is relative to the selected entry. Zero is the current page.
+	Offset  int    `json:"offset"`
+	Address string `json:"address"`
 }
 
 const MaxTabs = 8

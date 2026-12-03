@@ -299,6 +299,40 @@ func (engine *chromiumEngine) Navigation(ctx context.Context) (browser.Navigatio
 	return state, err
 }
 
+func (engine *chromiumEngine) NavigationHistory(ctx context.Context) (browser.NavigationHistory, error) {
+	var state browser.NavigationHistory
+	err := engine.operate(ctx, func(ctx context.Context) error {
+		history, err := engine.history(ctx)
+		if err != nil {
+			return err
+		}
+		state = history.publicHistory()
+		return nil
+	})
+	return state, err
+}
+
+func (history chromiumHistory) publicHistory() browser.NavigationHistory {
+	state := browser.NavigationHistory{Entries: []browser.NavigationHistoryEntry{}}
+	index := history.CurrentIndex
+	count := len(history.Entries)
+	if index < 0 || index >= count {
+		return state
+	}
+
+	const limit = browser.MaxNavigationHistoryEntries
+	start := min(max(0, index-limit/2), max(0, count-limit))
+	end := min(count, start+limit)
+	state.Truncated = start > 0 || end < count
+	for position := start; position < end; position++ {
+		address := history.Entries[position].URL
+		if validAddress(address) {
+			state.Entries = append(state.Entries, browser.NavigationHistoryEntry{Address: address, Offset: position - index})
+		}
+	}
+	return state
+}
+
 func (engine *chromiumEngine) Location(ctx context.Context) (string, error) {
 	state, err := engine.Navigation(ctx)
 	return state.Address, err

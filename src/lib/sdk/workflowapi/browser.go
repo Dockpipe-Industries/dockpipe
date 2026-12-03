@@ -72,6 +72,18 @@ func (client *Client) BrowserNavigation(ctx context.Context, session BrowserRefe
 	return client.browserNavigation(ctx, session, "navigation")
 }
 
+func (client *Client) BrowserHistory(ctx context.Context, session BrowserReference) (browser.NavigationHistory, error) {
+	request := BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "navigation-history"}}
+	view, err := client.BrowserAction(ctx, request)
+	if err != nil {
+		return browser.NavigationHistory{}, err
+	}
+	if !view.Ready || view.History == nil {
+		return browser.NavigationHistory{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.History, nil
+}
+
 func (client *Client) BrowserBack(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
 	return client.browserNavigation(ctx, session, "navigation-back")
 }

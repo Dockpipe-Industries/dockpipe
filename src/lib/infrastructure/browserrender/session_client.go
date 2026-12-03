@@ -155,6 +155,16 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		session.Close()
 		return View{}, errors.New("browser renderer omitted its navigation state")
 	}
+	historyRequested := command.Kind == "navigation-history"
+	if view.History != nil {
+		if !historyRequested || !view.Ready || !validNavigationHistory(*view.History) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned invalid tab history")
+		}
+	} else if historyRequested && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its tab history")
+	}
 	if view.Address != "" && !validAddress(view.Address) {
 		session.Close()
 		return View{}, errors.New("browser renderer returned an invalid address")
