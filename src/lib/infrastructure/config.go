@@ -26,7 +26,7 @@ func LoadWorkflowRevision(path, workspace string) (*domain.Workflow, string, err
 	return loadWorkflowRevision(path, workspace, nil)
 }
 
-func loadWorkflowRevision(path, workspace string, captureSource func([]byte)) (*domain.Workflow, string, error) {
+func loadWorkflowRevision(path, workspace string, captureSource func(string, []byte) error) (*domain.Workflow, string, error) {
 	digest := sha256.New()
 	encoder := json.NewEncoder(digest)
 	if err := encoder.Encode(path); err != nil {
@@ -50,8 +50,10 @@ func loadWorkflowRevision(path, workspace string, captureSource func([]byte)) (*
 		if totalBytes > 32<<20 || sourceCount > 1024 {
 			return fmt.Errorf("reviewed workflow sources exceed the aggregate limit")
 		}
-		if captureSource != nil && name == path {
-			captureSource(data)
+		if captureSource != nil {
+			if err := captureSource(name, data); err != nil {
+				return err
+			}
 		}
 		sum := sha256.Sum256(data)
 		return encoder.Encode([2]string{name, hex.EncodeToString(sum[:])})

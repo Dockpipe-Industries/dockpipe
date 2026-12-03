@@ -3,6 +3,8 @@ package workflowapi
 import (
 	"context"
 	"net/http"
+
+	contract "dockpipe/src/lib/domain/remote"
 )
 
 type WorkspaceWorkflowRequest struct {
@@ -26,8 +28,16 @@ func (client *Client) ValidateWorkspaceWorkflow(ctx context.Context, request Wor
 }
 
 type WorkspaceWorkflowRunRequest struct {
-	Path   string `json:"path" jsonschema:"Workflow YAML path relative to the serving workspace"`
-	Digest string `json:"digest" jsonschema:"Source digest returned by workspace workflow validation"`
+	Path      string   `json:"path" jsonschema:"Workflow YAML path relative to the serving workspace"`
+	Digest    string   `json:"digest" jsonschema:"Source digest returned by workspace workflow validation"`
+	Target    string   `json:"target,omitempty" jsonschema:"host or paired; defaults to host"`
+	Artifacts []string `json:"artifacts,omitempty" jsonschema:"Output paths to retain for a paired workflow"`
+}
+
+type WorkspaceWorkflowDelivery struct {
+	SourceDigest string          `json:"source_digest"`
+	BundleDigest string          `json:"bundle_digest"`
+	Bundle       contract.Bundle `json:"bundle"`
 }
 
 // PrepareWorkspaceWorkflow binds saved source and its imports to a revision.

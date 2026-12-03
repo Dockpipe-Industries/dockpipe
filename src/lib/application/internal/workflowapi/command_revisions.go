@@ -117,6 +117,15 @@ func copyRevision(revision api.Revision) api.Revision {
 		copy.Arguments = slices.Clone(copy.Arguments)
 		revision.Command = &copy
 	}
+	if revision.WorkspaceDelivery != nil {
+		copy := *revision.WorkspaceDelivery
+		copy.Bundle.Artifacts = slices.Clone(copy.Bundle.Artifacts)
+		copy.Bundle.Files = slices.Clone(copy.Bundle.Files)
+		for index := range copy.Bundle.Files {
+			copy.Bundle.Files[index].Data = slices.Clone(copy.Bundle.Files[index].Data)
+		}
+		revision.WorkspaceDelivery = &copy
+	}
 	if revision.ProvisioningWorkflow != nil {
 		copy := *revision.ProvisioningWorkflow
 		revision.ProvisioningWorkflow = &copy

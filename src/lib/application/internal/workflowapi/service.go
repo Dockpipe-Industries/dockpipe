@@ -82,8 +82,8 @@ func (service *Service) StartEnvironmentApply(input api.StartRequest) (api.Run, 
 }
 
 func (service *Service) start(input api.StartRequest, requiredKind string) (api.Run, *api.APIError) {
-	if input.Target != "local" || len(input.IdempotencyKey) == 0 || len(input.IdempotencyKey) > 128 {
-		return api.Run{}, problem(http.StatusBadRequest, "a local target and bounded idempotency key are required")
+	if (input.Target != "local" && input.Target != "paired") || len(input.IdempotencyKey) == 0 || len(input.IdempotencyKey) > 128 {
+		return api.Run{}, problem(http.StatusBadRequest, "an execution target and bounded idempotency key are required")
 	}
 
 	service.mu.Lock()
@@ -111,6 +111,9 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 	revision, found := service.revisions[input.RevisionID]
 	if !found {
 		return api.Run{}, problem(http.StatusNotFound, "validated revision not found")
+	}
+	if (input.Target == "paired") != (revision.revision.WorkspaceDelivery != nil) {
+		return api.Run{}, problem(http.StatusBadRequest, "execution target differs from the reviewed revision")
 	}
 	if requiredKind != "" && revision.revision.Kind != requiredKind {
 		return api.Run{}, problem(http.StatusBadRequest, "an environment apply revision is required")

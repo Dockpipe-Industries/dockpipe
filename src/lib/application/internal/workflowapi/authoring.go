@@ -62,7 +62,13 @@ func (service *Service) workflowPlan(id string) (api.WorkflowPlan, *api.APIError
 		return api.WorkflowPlan{}, problem(http.StatusUnprocessableEntity, "a workflow revision is required")
 	}
 
-	workflow, err := infrastructure.ValidateInlineWorkflow([]byte(revision.YAML))
+	var workflow *domain.Workflow
+	var err error
+	if revision.WorkspaceDelivery != nil {
+		workflow, err = infrastructure.ParseWorkspaceWorkflowBundle(revision.WorkspaceDelivery.Bundle)
+	} else {
+		workflow, err = infrastructure.ValidateInlineWorkflow([]byte(revision.YAML))
+	}
 	if err != nil {
 		return api.WorkflowPlan{}, problem(http.StatusUnprocessableEntity, "the retained revision no longer validates")
 	}

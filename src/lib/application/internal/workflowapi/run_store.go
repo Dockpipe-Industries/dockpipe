@@ -174,6 +174,9 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 	if !validWorkflowArtifacts(revision.Artifacts) || revision.Command != nil && len(revision.Artifacts) != 0 {
 		return false
 	}
+	if revision.WorkspaceDelivery != nil {
+		return validWorkspaceDeliveryRevision(revision)
+	}
 	if revision.Command != nil {
 		if revision.Kind == environmentApplyRevisionKind {
 			return validEnvironmentReviewSource(revision.YAML) && validateCommandArguments(revision.Command.Arguments) == nil && revision.ID == environmentApplyFingerprint(revision)

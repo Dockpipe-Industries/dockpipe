@@ -44,12 +44,25 @@ func validMCPWorkspaceWorkflowPath(path string) bool {
 	return len(path) <= 2048 && contract.SafeRelative(path)
 }
 
-func registerMCPWorkspaceWorkflowRun(registry workflowapi.Capabilities, workspace string, service *workflowapi.Service) error {
+func registerMCPWorkspaceWorkflowRun(registry workflowapi.Capabilities, workspace string, service *workflowapi.Service, paired bool) error {
 	return workflowapi.Register(registry, "dockpipe.workflow.workspace.prepare_run",
 		"Prepare a saved workflow and its exact import digest for operator approval and a monitored run.",
 		func(_ context.Context, input api.WorkspaceWorkflowRunRequest) (api.Validation, error) {
 			if !validMCPWorkspaceWorkflowPath(input.Path) || !validReviewedWorkspaceWorkflowDigest(input.Digest) {
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "a bounded workspace workflow path and digest are required"}
+			}
+			switch input.Target {
+			case "paired":
+				if !paired {
+					return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "no paired workflow worker is configured"}
+				}
+				return preparePairedWorkspaceWorkflow(workspace, service, input)
+			case "", "host":
+				if len(input.Artifacts) != 0 {
+					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "saved host workflows do not accept artifact selection"}
+				}
+			default:
+				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "target must be host or paired"}
 			}
 			_, digest, err := infrastructure.ValidateWorkspaceWorkflow(workspace, input.Path)
 			if err != nil {
@@ -61,4 +74,21 @@ func registerMCPWorkspaceWorkflowRun(registry workflowapi.Capabilities, workspac
 			arguments := []string{"workflow", "run-reviewed", "--path", input.Path, "--workdir", workspace, "--expected-sha256", digest}
 			return service.PrepareCommand(api.CommandRequest{Arguments: arguments}), nil
 		})
+}
+
+func preparePairedWorkspaceWorkflow(workspace string, service *workflowapi.Service, input api.WorkspaceWorkflowRunRequest) (api.Validation, error) {
+	bundle, sourceDigest, err := infrastructure.CaptureWorkspaceWorkflowBundle(workspace, input.Path, input.Artifacts)
+	if err != nil {
+		return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
+	}
+	if sourceDigest != input.Digest {
+		return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "saved workflow changed; validate it again before requesting approval"}
+	}
+	bundleDigest, err := bundle.Digest()
+	if err != nil {
+		return api.Validation{}, err
+	}
+	return service.PrepareWorkspaceDelivery(api.WorkspaceWorkflowDelivery{
+		SourceDigest: sourceDigest, BundleDigest: bundleDigest, Bundle: bundle,
+	}), nil
 }

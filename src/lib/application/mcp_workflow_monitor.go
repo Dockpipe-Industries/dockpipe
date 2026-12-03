@@ -158,6 +158,9 @@ func monitoredMCPWorkflow(workspace, state string, target api.WorkflowWorker) (w
 
 func runMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, revision api.Revision, id string, target contract.FeatureTarget, root string) api.Run {
 	bundle := inlineMCPBundle(revision)
+	if revision.WorkspaceDelivery != nil {
+		bundle = revision.WorkspaceDelivery.Bundle
+	}
 	digest, err := bundle.Digest()
 	if err != nil {
 		return api.Run{Status: "failed", FailureReason: "could not build the reviewed workflow bundle"}

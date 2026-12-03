@@ -28,7 +28,7 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 		return nil, result, toolError(err)
 	})
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.workflow.run", Description: "Start an approved local workflow revision.",
+		Name: "dockpipe.workflow.run", Description: "Start an approved workflow revision on its reviewed target.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.StartRequest) (*mcp.CallToolResult, api.Run, error) {
 		result, err := sdk.Start(ctx, input)
 		return nil, result, toolError(err)

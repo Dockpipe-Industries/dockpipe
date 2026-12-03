@@ -65,6 +65,13 @@ func validWorkflowArtifacts(paths []string) bool {
 }
 
 func workflowFingerprint(revision api.Revision) string {
+	if delivery := revision.WorkspaceDelivery; delivery != nil {
+		data, _ := json.Marshal(api.Revision{WorkspaceDelivery: &api.WorkspaceWorkflowDelivery{
+			SourceDigest: delivery.SourceDigest, BundleDigest: delivery.BundleDigest,
+		}, Worker: revision.Worker})
+		sum := sha256.Sum256(data)
+		return hex.EncodeToString(sum[:])
+	}
 	data := []byte(revision.YAML)
 	if revision.Worker != (api.WorkflowWorker{}) || len(revision.Artifacts) != 0 {
 		data, _ = json.Marshal(api.Revision{YAML: revision.YAML, Worker: revision.Worker, Artifacts: revision.Artifacts})

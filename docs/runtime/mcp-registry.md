@@ -420,7 +420,7 @@ Embedded broker job monitoring lasts for the service process lifetime.
 | `dockpipe.approval.status` | `GET /api/v1/approval-requests/{id}` with the revision ID | Caller or operator |
 | Approve reviewed bytes | `POST /api/v1/approvals` with `revision_id` and `digest` | Operator |
 | Revoke an outstanding approval | `DELETE /api/v1/approvals/{id}` | Operator |
-| `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`), `approval_id`, and `idempotency_key` | Caller and unspent approval |
+| `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`, or `paired` for a saved-workflow delivery), `approval_id`, and `idempotency_key` | Caller and unspent approval |
 | `dockpipe.run.get` | `GET /api/v1/runs/{id}` | Caller |
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
 | `dockpipe.run.events` | `GET /api/v1/runs/{id}/events?after={sequence}` | Caller |
@@ -451,7 +451,17 @@ start and monitor operations. DockPipe rechecks the source and imports
 before passing the parsed workflow to the native runtime. The digest
 covers the workflow YAML, imports, and the adjacent package manifest when
 present. Runtime dependencies, external scripts, and resources retain their
-native authority and lifecycle. This operation targets the serving host.
+native authority and lifecycle.
+
+To deliver a saved workflow to the configured paired worker, set
+`target: paired` when preparing it and starting its approved revision.
+Preparation captures the YAML, workspace imports and adjacent package
+manifest in a sealed bundle of up to 128 KiB and 128 files. The retained
+revision shows the bundle bytes and digest for operator review. DockPipe
+delivers those exact bytes even if the workspace changes later. The worker
+and broker must grant that exact bundle and target before execution. The
+delivery can select output artifacts. Supporting scripts and packages must
+be available through the worker's existing runtime setup.
 
 Share the validated revision ID to hand work off for operator review. The
 review status supplies the digest, exact worker, and current state. An
