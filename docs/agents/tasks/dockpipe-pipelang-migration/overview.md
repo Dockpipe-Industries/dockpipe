@@ -31,6 +31,22 @@ before more modules depend on them.
 | | **MIG-402** Retire old implementations after their consumers move. | Confirm supported callers, persisted data, and package extensions work through the replacement. Record remaining platform dependencies and remove the legacy path only after the replacement and rollback gates pass. |
 | **MIG-F05 Full product cutover** | **MIG-801–816** Port the core, CLI, runtime services, package tooling, workers, and distribution. | A full installed release passes the common service contracts and platform qualification gates. Every in-scope legacy path has a removal result or a reviewed retained-native decision. |
 
+## DockPipe MCP and REST SDK
+
+[The MCP and REST SDK story](https://github.com/Dockpipe-Industries/dockpipe-packages/issues/34)
+uses the Go service as the compatibility baseline for this port. Keep the
+versioned REST routes, MCP tool schemas, and result and error shapes in the
+[public contract](../../../runtime/mcp-registry.md). Use the CLI inventories
+in [core and CLI](core-and-cli.md) and the GUI inventories in the
+[module plan](module-plan.md) to map public operations to that contract.
+
+Run the same acceptance fixtures against the Go host and the PipeServe
+candidate before changing the default. Cover operator approval for the exact
+workflow and target, reconnect by stable run ID, status and cancellation,
+and equivalent monitoring with the embedded and configured brokers. Include
+scoped paired operations and their denial paths as each service ports.
+DockPipe owns authorization, execution and state in both hosts.
+
 ## How fixes enter a port
 
 - **Fix before porting** when a security or reliability issue affects current users and has a safe bounded repair. Carry its regression check into the new implementation.

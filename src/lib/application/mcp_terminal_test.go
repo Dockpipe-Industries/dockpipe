@@ -137,6 +137,16 @@ func startMCPPairedTerminalFixture(t *testing.T, ctx context.Context) string {
 
 func startMCPPairedWorkerFixture(t *testing.T, ctx context.Context, workerRoot, executable string, worker contract.WorkerConfig, grants []contract.AccessGrant) string {
 	t.Helper()
+	return startMCPPairedFixture(t, ctx, worker, grants, func(ctx context.Context, config contract.WorkerConfig) error {
+		if config.Features {
+			return remote.RunWorker(ctx, workerRoot, executable, config)
+		}
+		return remote.RunWorkflowWorker(ctx, workerRoot, executable, config)
+	})
+}
+
+func startMCPPairedFixture(t *testing.T, ctx context.Context, worker contract.WorkerConfig, grants []contract.AccessGrant, run func(context.Context, contract.WorkerConfig) error) string {
+	t.Helper()
 	brokerKey := newMCPWorkerIdentity(t)
 	workerKey := newMCPWorkerIdentity(t)
 	sourceKey := newMCPWorkerIdentity(t)
@@ -191,11 +201,7 @@ func startMCPPairedWorkerFixture(t *testing.T, ctx context.Context, workerRoot, 
 	workerCtx, cancelWorker := context.WithCancel(ctx)
 	workerDone := make(chan error, 1)
 	go func() {
-		if worker.Features {
-			workerDone <- remote.RunWorker(workerCtx, workerRoot, executable, worker)
-			return
-		}
-		workerDone <- remote.RunWorkflowWorker(workerCtx, workerRoot, executable, worker)
+		workerDone <- run(workerCtx, worker)
 	}()
 	t.Cleanup(func() {
 		cancelWorker()

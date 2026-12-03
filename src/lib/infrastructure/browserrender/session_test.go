@@ -114,7 +114,12 @@ func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 			return nil, errors.New("destination denied")
 		}
 		var dialer net.Dialer
-		return dialer.DialContext(ctx, "tcp", address)
+		connection, err := dialer.DialContext(ctx, "tcp", address)
+		if err == nil {
+			// A broker WebSocket relay closes when its dial context ends.
+			context.AfterFunc(ctx, func() { _ = connection.Close() })
+		}
+		return connection, err
 	})
 	if err != nil {
 		t.Fatal(err)

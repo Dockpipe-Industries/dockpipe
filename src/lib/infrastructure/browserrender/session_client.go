@@ -59,8 +59,18 @@ func OpenSession(parent context.Context, renderer string, width, height int, dia
 }
 
 func openConnection(ctx context.Context, dial DialDestination, renderer string, greeting hello, role string) (net.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
-	defer cancel()
+	// A relayed connection stays bound to its dial context. Stop the
+	// exchange timer after the handshake and keep the session as its parent.
+	ctx, cancel := context.WithCancel(ctx)
+	deadline := time.Now().Add(exchangeTimeout)
+	timer := time.AfterFunc(time.Until(deadline), cancel)
+	opened := false
+	defer func() {
+		timer.Stop()
+		if !opened {
+			cancel()
+		}
+	}()
 
 	greeting.Role = role
 	conn, err := dial(ctx, renderer)
@@ -71,7 +81,6 @@ func openConnection(ctx context.Context, dial DialDestination, renderer string, 
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 
-	deadline, _ := ctx.Deadline()
 	if err := conn.SetDeadline(deadline); err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -79,6 +88,10 @@ func openConnection(ctx context.Context, dial DialDestination, renderer string, 
 	var response View
 	if err = writeMessage(conn, maxCommand, greeting); err == nil {
 		err = readMessage(conn, maxCommand, &response)
+	}
+	if !timer.Stop() {
+		_ = conn.Close()
+		return nil, context.DeadlineExceeded
 	}
 	stop()
 	if ctx.Err() != nil {
@@ -93,6 +106,7 @@ func openConnection(ctx context.Context, dial DialDestination, renderer string, 
 		_ = conn.Close()
 		return nil, err
 	}
+	opened = true
 	return conn, nil
 }
 

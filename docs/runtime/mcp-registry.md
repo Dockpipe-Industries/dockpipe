@@ -690,7 +690,10 @@ job. The worker configuration owns the exact command arguments.
 
 Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
 name. Open a session with an authorized renderer target, then send actions
-with the returned session ID.
+with the returned session ID. The broker checks the exact worker identity
+and destination grants for the renderer and site traffic. The session ends
+when closed, when its service lifetime expires, or when the scoped lease
+is revoked.
 
 
 For browser element automation, send `{"kind":"snapshot"}` in the browser
@@ -715,3 +718,12 @@ elements and inserts text into the resolved element in an isolated browser
 world. The action stops if the field loses focus. It emits DOM input events.
 Snapshots omit the accessibility field-value property. The existing viewport
 actions are available when a renderer or element cannot provide these semantics.
+
+
+The Linux paired-browser fixture uses a signed test broker and the real
+renderer. It opens a scoped target through the REST SDK, submits a local
+form through MCP, and reads a PNG through the SDK. Set
+`DOCKPIPE_TEST_CHROMIUM` to a local Chromium executable and run
+`python3 workflows/ci/core/assets/scripts/test.py -race ./src/lib/application -run TestMCPPairedBrowserLifecycle`.
+The remote relay runs on the test machine, so this fixture does not exercise
+a second physical host or its native lock and sleep integration.
