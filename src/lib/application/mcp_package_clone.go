@@ -5,11 +5,11 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
-	"runtime"
 
 	"dockpipe/src/lib/application/internal/clonecmd"
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/infrastructure"
+	"dockpipe/src/lib/infrastructure/filepublication"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -17,7 +17,7 @@ func registerMCPPackageClone(registry workflowapi.Capabilities, workspace string
 	return workflowapi.Register(registry, "dockpipe.package.prepare_clone",
 		"Prepare an exact cloneable installed package archive and a new workflow directory for operator approval.",
 		func(ctx context.Context, input api.PackageCloneRequest) (api.Validation, error) {
-			if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+			if !filepublication.SupportsRenameNew() {
 				return api.Validation{}, &api.APIError{Status: http.StatusNotImplemented, Message: "atomic reviewed package cloning is unavailable on this host"}
 			}
 			if !filepath.IsAbs(input.Archive) || len(input.Archive) > 4096 ||

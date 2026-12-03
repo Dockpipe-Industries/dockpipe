@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 
@@ -49,7 +48,7 @@ func RunReviewed(args []string) error {
 		!SafeDestinationName(*name) || flags.NArg() != 0 {
 		return errors.New("reviewed package clone requires an exact archive, digest, workspace and new workflow name")
 	}
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+	if !filepublication.SupportsRenameNew() {
 		return filepublication.ErrRenameNewUnsupported
 	}
 
@@ -146,16 +145,14 @@ func publishWorkflow(ctx context.Context, source, workspace, name string) error 
 	if err != nil {
 		return err
 	}
-	defer staged.Close()
-	if err := treecopy.CopyIntoRoot(ctx, source, staged); err != nil {
+	stageErr := stageWorkflow(ctx, source, staged)
+	if err := errors.Join(stageErr, staged.Close()); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := staged.Chmod(".", 0o755); err != nil {
-		return err
-	}
+
 	if err := filepublication.RenameNewAt(directory, temporary, name); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return fmt.Errorf("destination exists: %s", filepath.ToSlash(filepath.Join(workflows, name)))
@@ -164,4 +161,11 @@ func publishWorkflow(ctx context.Context, source, workspace, name string) error 
 	}
 	published = true
 	return nil
+}
+
+func stageWorkflow(ctx context.Context, source string, staged *os.Root) error {
+	if err := treecopy.CopyIntoRoot(ctx, source, staged); err != nil {
+		return err
+	}
+	return staged.Chmod(".", 0o755)
 }

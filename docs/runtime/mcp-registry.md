@@ -712,14 +712,16 @@ revision, have the operator approve its digest, then call
 the usual run ID and monitor tools. The worker checks the archive digest
 before removal. Package data and settings stay in their existing stores.
 
-Enable `packages.clone` on Linux or macOS for
+Enable `packages.clone` on the Linux MCP host for
 `dockpipe.package.prepare_clone` or the SDK's `PreparePackageClone`. Supply
 the installed user-store archive path, workflow entry, and a new directory
 name. The revision binds the archive SHA-256, destination and local worker.
 After approval, start the revision with `target: local`. DockPipe checks
 `allow_clone: true` and the archive digest, then publishes the package under
 the serving workspace's `workflows` directory. If the destination exists,
-the run fails and preserves that directory.
+the run fails and preserves that directory. The reviewed clone command has
+atomic no-replace implementations for Linux, macOS and Windows. The MCP
+listener remains Linux-only.
 
 For paired operations in `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated

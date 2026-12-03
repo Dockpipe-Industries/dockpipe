@@ -4,9 +4,20 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 )
 
 var ErrRenameNewUnsupported = errors.New("atomic directory publication is unavailable on this platform")
+
+// SupportsRenameNew reports whether this build provides an atomic no-replace rename.
+func SupportsRenameNew() bool {
+	switch runtime.GOOS {
+	case "linux", "darwin", "windows":
+		return true
+	default:
+		return false
+	}
+}
 
 // RenameNewAt atomically publishes a sibling entry inside a pinned directory.
 // An existing destination is never replaced.
