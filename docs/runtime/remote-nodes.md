@@ -858,8 +858,10 @@ an update failure stops removal. Removal failures expand the command details.
 Broker service updates wait for the OS authority and local HTTP listener to
 respond before reporting completion; this readiness check does not unlock access.
 
-For an installed workflow instead, retain the narrower profile mode. Prepare its source on the Mac
-and supply a local profiles JSON:
+### Choose an installed profile
+
+For an installed workflow or fixed Dockpipe command, supply a local profiles
+JSON on the worker:
 
 ```json
 {
@@ -868,14 +870,20 @@ and supply a local profiles JSON:
     "workflow": "benchmark",
     "timeout_seconds": 3600,
     "artifacts": ["results/benchmark.json"]
+  },
+  "workspace": {
+    "workdir": "/Users/you/source/project",
+    "cli_arguments": ["get", "workdir"],
+    "timeout_seconds": 30
   }
 }
 ```
 
-Pair with `--profiles /private/path/profiles.json`, then submit with `--profile bench` in place of
-`--workflow-file`. A profile selects either a workflow name or an absolute `workflow_file`, never
-both. Profiles and delivery can be approved together at pairing. Profile submissions cannot replace
-local paths, environment, argv, or workflow definitions.
+Pair with `--profiles /private/path/profiles.json`, then submit with `--profile bench` or select
+the installed `workspace` command profile. A profile selects exactly one of `workflow`, an absolute
+`workflow_file`, or `cli_arguments`. The worker passes `cli_arguments` directly to its Dockpipe binary
+with `workdir` as the process's current directory. Profiles and delivery can be approved together at
+pairing. The worker operator controls paths, arguments, environment, and workflow definitions.
 
 A current mobile client can list installed workflow profiles through a current
 broker and launch them on a selected machine when `workflows.run` grants access.

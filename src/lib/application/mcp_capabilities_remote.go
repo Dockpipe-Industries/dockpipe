@@ -9,6 +9,7 @@ import (
 	"dockpipe/src/lib/application/internal/workflowapi"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
+	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, name, state string) error {
@@ -72,15 +73,21 @@ func registerMCPRemoteCall[Input, Output any](registry workflowapi.Capabilities,
 	})
 }
 
-type mcpRemoteJobRef struct {
-	ID string `json:"id"`
-}
+type mcpRemoteJobRef = api.RemoteJobReference
 
 func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string) error {
-	if err := registerMCPRemoteCatalog(registry, state, "dockpipe.remote.workflow.catalog", "List authorized installed workflow profiles and exact worker identities.", (*remote.Client).InstalledWorkflowCatalog); err != nil {
+	if err := registerMCPRemoteCatalog(registry, state, "dockpipe.remote.workflow.catalog", "List authorized installed workflow and CLI profiles on exact worker identities.", (*remote.Client).InstalledWorkflowCatalog); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.start", "Run a granted installed workflow on a captured worker identity.",
+	if err := registerMCPRemoteCatalog(registry, state, "dockpipe.remote.workflow.jobs", "List recent paired jobs visible to this scoped caller.",
+		func(client *remote.Client, ctx context.Context) ([]contract.Job, error) {
+			var jobs []contract.Job
+			err := client.Call(ctx, "/v1/jobs", struct{}{}, &jobs)
+			return jobs, err
+		}); err != nil {
+		return err
+	}
+	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.start", "Run a granted installed workflow or CLI profile on a captured worker identity.",
 		func(client *remote.Client, ctx context.Context, request contract.Submission) (contract.Job, error) {
 			if request.Target.Validate() != nil || request.Profile == "" || request.BundleHash != "" || request.Validate() != nil {
 				return contract.Job{}, errors.New("an exact worker and installed workflow profile are required")
@@ -94,6 +101,17 @@ func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string)
 	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.status", "Retrieve an authorized remote workflow job by ID.",
 		func(client *remote.Client, ctx context.Context, request mcpRemoteJobRef) (contract.Job, error) {
 			return readMCPRemoteJob(ctx, client, "/v1/job", request)
+		}); err != nil {
+		return err
+	}
+	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.log", "Read the bounded live log of an authorized paired job.",
+		func(client *remote.Client, ctx context.Context, request mcpRemoteJobRef) (contract.LiveLogView, error) {
+			if !contract.ValidID(request.ID) {
+				return contract.LiveLogView{}, errors.New("a bounded job ID is required")
+			}
+			var log contract.LiveLogView
+			err := client.Call(ctx, "/v1/job-log", request, &log)
+			return log, err
 		}); err != nil {
 		return err
 	}

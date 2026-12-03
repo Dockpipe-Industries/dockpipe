@@ -123,22 +123,36 @@ func awaitMCPPairedTerminal(t *testing.T, ctx context.Context, session *mcp.Clie
 
 func startMCPPairedTerminalFixture(t *testing.T, ctx context.Context) string {
 	t.Helper()
-	brokerKey := newMCPTerminalIdentity(t)
-	workerKey := newMCPTerminalIdentity(t)
-	sourceKey := newMCPTerminalIdentity(t)
-	clientKey := newMCPTerminalIdentity(t)
-	workerToken, clientToken := remote.Hash("terminal-test-worker"), remote.Hash("terminal-test-client")
-	source := contract.ConnectionMember{Node: "terminal-caller", Fingerprint: remoteidentity.Fingerprint(sourceKey.PublicKey)}
-	destination := contract.ConnectionMember{Node: "terminal-fixture", Fingerprint: remoteidentity.Fingerprint(workerKey.PublicKey)}
+	workerRoot := filepath.Join(t.TempDir(), "worker")
+	permissions := remote.FeaturePermissions{Schema: contract.FeatureVersion, TerminalProfile: &remote.TerminalProfile{Executable: "/bin/sh", Args: []string{"-i"}}, Roots: []remote.FeatureRootPermission{
+		{FeatureRoot: contract.FeatureRoot{ID: "project", Name: "Project", Terminal: true}, Path: t.TempDir()},
+		{FeatureRoot: contract.FeatureRoot{ID: "private", Name: "Private", Terminal: true}, Path: t.TempDir()},
+	}}
+	if err := remote.SaveFeaturePermissions(workerRoot, permissions); err != nil {
+		t.Fatal(err)
+	}
+	grants := []contract.AccessGrant{{Feature: "terminal.host", Roots: []string{"project"}}}
+	return startMCPPairedWorkerFixture(t, ctx, workerRoot, "", contract.WorkerConfig{Features: true}, grants)
+}
+
+func startMCPPairedWorkerFixture(t *testing.T, ctx context.Context, workerRoot, executable string, worker contract.WorkerConfig, grants []contract.AccessGrant) string {
+	t.Helper()
+	brokerKey := newMCPWorkerIdentity(t)
+	workerKey := newMCPWorkerIdentity(t)
+	sourceKey := newMCPWorkerIdentity(t)
+	clientKey := newMCPWorkerIdentity(t)
+	workerToken, clientToken := remote.Hash("paired-test-worker"), remote.Hash("paired-test-client")
+	source := contract.ConnectionMember{Node: "fixture-caller", Fingerprint: remoteidentity.Fingerprint(sourceKey.PublicKey)}
+	destination := contract.ConnectionMember{Node: "fixture-worker", Fingerprint: remoteidentity.Fingerprint(workerKey.PublicKey)}
 	state := remote.BrokerState{
 		Schema: contract.Version, Identity: &brokerKey, AdminHash: remote.Hash("terminal-test-owner"), Jobs: map[string]contract.Job{},
 		Nodes: map[string]remote.Enrollment{
 			source.Node:      {TokenHash: remote.Hash("terminal-test-source"), MachineKey: sourceKey.PublicKey},
 			destination.Node: {TokenHash: remote.Hash(workerToken), MachineKey: workerKey.PublicKey},
 		},
-		AccessPolicy: &contract.AccessPolicy{Name: "terminal-fixture", Rules: []contract.AccessRule{{
+		AccessPolicy: &contract.AccessPolicy{Name: "paired-fixture", Rules: []contract.AccessRule{{
 			Source: source, Destination: destination, ClientKey: clientKey.PublicKey, ClientTokenHash: remote.Hash(clientToken),
-			Grants: []contract.AccessGrant{{Feature: "terminal.host", Roots: []string{"project"}}},
+			Grants: grants,
 		}}},
 	}
 	root := filepath.Join(t.TempDir(), "broker")
@@ -172,19 +186,17 @@ func startMCPPairedTerminalFixture(t *testing.T, ctx context.Context) string {
 	if err := remote.WritePrivate(filepath.Join(clientState, "scoped-session.json"), session); err != nil {
 		t.Fatal(err)
 	}
-	workerRoot := filepath.Join(t.TempDir(), "worker")
-	permissions := remote.FeaturePermissions{Schema: contract.FeatureVersion, TerminalProfile: &remote.TerminalProfile{Executable: "/bin/sh", Args: []string{"-i"}}, Roots: []remote.FeatureRootPermission{
-		{FeatureRoot: contract.FeatureRoot{ID: "project", Name: "Project", Terminal: true}, Path: t.TempDir()},
-		{FeatureRoot: contract.FeatureRoot{ID: "private", Name: "Private", Terminal: true}, Path: t.TempDir()},
-	}}
-	if err := remote.SaveFeaturePermissions(workerRoot, permissions); err != nil {
-		t.Fatal(err)
-	}
-	worker := contract.WorkerConfig{Schema: contract.Version, Node: destination.Node, Endpoint: server.URL, Token: workerToken,
-		BrokerKey: brokerKey.PublicKey, MachineKey: workerKey.PublicKey, MachinePrivateKey: workerKey.PrivateKey, Features: true}
+	worker.Schema, worker.Node, worker.Endpoint, worker.Token = contract.Version, destination.Node, server.URL, workerToken
+	worker.BrokerKey, worker.MachineKey, worker.MachinePrivateKey = brokerKey.PublicKey, workerKey.PublicKey, workerKey.PrivateKey
 	workerCtx, cancelWorker := context.WithCancel(ctx)
 	workerDone := make(chan error, 1)
-	go func() { workerDone <- remote.RunWorker(workerCtx, workerRoot, "", worker) }()
+	go func() {
+		if worker.Features {
+			workerDone <- remote.RunWorker(workerCtx, workerRoot, executable, worker)
+			return
+		}
+		workerDone <- remote.RunWorkflowWorker(workerCtx, workerRoot, executable, worker)
+	}()
 	t.Cleanup(func() {
 		cancelWorker()
 		select {
@@ -193,13 +205,13 @@ func startMCPPairedTerminalFixture(t *testing.T, ctx context.Context) string {
 				t.Error(err)
 			}
 		case <-time.After(5 * time.Second):
-			t.Error("the paired terminal worker did not stop")
+			t.Error("the paired worker did not stop")
 		}
 	})
 	return clientState
 }
 
-func newMCPTerminalIdentity(t *testing.T) remoteidentity.Identity {
+func newMCPWorkerIdentity(t *testing.T) remoteidentity.Identity {
 	t.Helper()
 	identity, err := remoteidentity.New()
 	if err != nil || strings.TrimSpace(identity.PublicKey) == "" {

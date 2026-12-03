@@ -531,6 +531,29 @@ broker and worker enforce the configured grant and lease. Terminal content
 stays in the existing bounded session buffer.
 
 
+### Paired workflow and CLI jobs
+
+Enable `remote` and use `dockpipe.remote.workflow.catalog` to discover the
+installed profiles the scoped caller can run. A worker operator can configure
+an exact `cli_arguments` vector in a [worker profile](remote-nodes.md#choose-an-installed-profile).
+Use the target identity from the current catalog and a caller-chosen job ID.
+The broker owns job visibility, assignment, live logs, cancellation, and results.
+
+| MCP tool | REST SDK method |
+| --- | --- |
+| `dockpipe.remote.workflow.catalog` | `RemoteWorkflowCatalog` |
+| `dockpipe.remote.workflow.start` | `StartRemoteWorkflow` |
+| `dockpipe.remote.workflow.jobs` | `RemoteWorkflowJobs` |
+| `dockpipe.remote.workflow.status` | `RemoteWorkflowStatus` |
+| `dockpipe.remote.workflow.log` | `RemoteWorkflowLog` |
+| `dockpipe.remote.workflow.cancel` | `CancelRemoteWorkflow` |
+
+Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
+name. Retry a start with the same ID, target and profile to recover the same
+job. The worker configuration owns the exact command arguments.
+
+### Browser element automation
+
 For browser element automation, send `{"kind":"snapshot"}` in the browser
 action's `command`. The snapshot contains accessible roles, names, and bounded
 element references from the top-level document. Use the latest `snapshot_id`
