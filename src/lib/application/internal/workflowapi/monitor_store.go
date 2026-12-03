@@ -16,6 +16,22 @@ import (
 
 type MonitorLoader func(context.Context, string) (contract.Job, error)
 
+type monitorObservationKey struct{}
+
+type monitorObservation struct {
+	job *contract.Job
+}
+
+// ObserveTerminalJob carries the authenticated terminal response to retention.
+// The executor calls it synchronously before returning the corresponding run.
+func ObserveTerminalJob(ctx context.Context, job contract.Job) {
+	observation, ok := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	if ok {
+		summary := MonitorSummary(job)
+		observation.job = &summary
+	}
+}
+
 // RetainMonitorSummaries records authenticated terminal job metadata in the
 // run store. The selector limits retention to the broker owned by this service.
 func (service *Service) RetainMonitorSummaries(load MonitorLoader, retainFor func(api.Revision) bool) {
@@ -25,25 +41,30 @@ func (service *Service) RetainMonitorSummaries(load MonitorLoader, retainFor fun
 	}
 }
 
-func (service *Service) retainMonitor(id string, revision api.Revision) *contract.Job {
-	if service.loadMonitor == nil || service.retainMonitorFor != nil && !service.retainMonitorFor(revision) {
+func (service *Service) retainMonitor(id string, revision api.Revision, observed *contract.Job) *contract.Job {
+	if service.loadMonitor == nil || service.retainMonitorFor != nil && !service.retainMonitorFor(revision) || !filepath.IsLocal(id) {
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(service.ctx), 2*time.Second)
-	defer cancel()
-	job, err := service.loadMonitor(ctx, id)
-	if err != nil {
+	job := observed
+	if job == nil || !validMonitorSummary(id, revision, job) {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(service.ctx), 2*time.Second)
+		loaded, err := service.loadMonitor(ctx, id)
+		cancel()
+		if err != nil {
+			return nil
+		}
+		summary := MonitorSummary(loaded)
+		job = &summary
+		if !validMonitorSummary(id, revision, job) {
+			return nil
+		}
+	}
+
+	if err := infrastructure.WritePrivateJSONExclusive(service.store.monitorPath(id), job); err != nil {
 		return nil
 	}
-	job = MonitorSummary(job)
-	if !filepath.IsLocal(id) || !validMonitorSummary(id, revision, &job) {
-		return nil
-	}
-	if err := infrastructure.WritePrivateJSONExclusive(service.store.monitorPath(id), &job); err != nil {
-		return nil
-	}
-	return &job
+	return job
 }
 
 func (store *RunStore) readMonitor(id string, revision api.Revision) (*contract.Job, error) {

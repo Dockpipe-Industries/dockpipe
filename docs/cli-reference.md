@@ -477,7 +477,9 @@ invokes an explicitly trusted resolver's inventory workflow. `dependency assess
 <inventory.json> --dry-run` emits a non-executable content-bound review plan.
 Policy names are `manual`, `notify`, `security-only`, `compatible`, and `latest`;
 `--pin <exact-version>` adds a constraint without overriding existing locks.
-Inventory has a bounded `--timeout-seconds <5..120>` (default 60).
+Inventory has a bounded `--timeout-seconds <5..120>` (default 60). Pass
+`--report-output <absolute-path>` to save a complete private report and print
+a receipt with its path, byte count and SHA-256.
 
 Inventory/assessment plans do not mutate installations. The separate explicit
 local change lane below adds no restart, scheduler, remote target or unattended

@@ -197,6 +197,18 @@ func writePrivateJSONAtomic(root, path string, value any) error {
 }
 
 func writePrivateJSONPublication(root, path string, value any, exclusive bool) error {
+	if err := validatePrivatePublicationPath(root, path); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	raw = append(raw, '\n')
+	return publishPrivateBytes(path, raw, exclusive)
+}
+
+func validatePrivatePublicationPath(root, path string) error {
 	if !sameOrWithinDurablePath(root, path) || filepath.Clean(root) == filepath.Clean(path) {
 		return errors.New("durable metadata target escapes its root")
 	}
@@ -210,11 +222,10 @@ func writePrivateJSONPublication(root, path string, value any, exclusive bool) e
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	raw, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
-	raw = append(raw, '\n')
+	return nil
+}
+
+func publishPrivateBytes(path string, raw []byte, exclusive bool) error {
 	temporary, err := createPrivateTempFile(filepath.Dir(path), ".dockpipe-state-*.tmp")
 	if err != nil {
 		return err
@@ -316,6 +327,21 @@ func PreparePrivateDirectory(path string) error {
 	return ensurePrivateRootWithPolicy(path, false)
 }
 
+// MakePrivateTempDirectory creates a temporary directory with Dockpipe's
+// owner-only mode or ACL before returning the path.
+func MakePrivateTempDirectory(directory, pattern string) (string, error) {
+	if directory == "" {
+		directory = os.TempDir()
+	}
+	// The OS temp directory can be reached through a system link, such as
+	// /var on macOS. Use the actual path for subsequent private state checks.
+	canonical, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		return "", err
+	}
+	return createPrivateTempDirectory(canonical, pattern)
+}
+
 // ValidatePrivatePath checks owner-only permissions using the host's mode or ACL
 // contract, without repairing an existing file or directory.
 func ValidatePrivatePath(path string, directory bool) error {
@@ -344,6 +370,19 @@ func WritePrivateJSONExclusive(path string, value any) error {
 		return err
 	}
 	return writePrivateJSONPublication(root, path, value, true)
+}
+
+// WritePrivateBytesExclusive publishes already-encoded bytes with the same
+// owner-only, no-replace durability contract as WritePrivateJSONExclusive.
+func WritePrivateBytesExclusive(path string, raw []byte) error {
+	root := filepath.Dir(path)
+	if err := PreparePrivateDirectory(root); err != nil {
+		return err
+	}
+	if err := validatePrivatePublicationPath(root, path); err != nil {
+		return err
+	}
+	return publishPrivateBytes(path, raw, true)
 }
 
 // ValidateUnlinkedPath inspects each existing component rather than comparing

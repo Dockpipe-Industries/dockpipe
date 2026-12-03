@@ -27,7 +27,7 @@ from mcp_contract import ContractFailure, PIPESERVE_RESPONSE_BYTES, ServiceClien
 WIRE_FIXTURE = Path(__file__).with_name("mcp_contract.py")
 CAPABILITIES = [
     "activity.read", "scope.read", "sessions.read", "workspaces.read", "catalog", "workflows.read", "workflows.run",
-    "packages.read", "packages.catalog", "packages.install", "packages.remove",
+    "packages.read", "packages.catalog", "packages.install", "packages.remove", "packages.clone", "dependencies.review",
     "files.read", "files.write", "git.read", "git.write", "git.publish",
     "environments", "environments.write", "environments.apply", "environments.access.preview", "system",
     "containers.read", "containers.control", "remote", "desktop", "terminal",
@@ -133,6 +133,46 @@ def verify_registered_capability(origin, root, env, remote_enabled):
     require(mcp_matches == rest_matches and rest_matches["matches"] == [{"offset": 9, "length": 7}]
             and rest_matches["range"]["done"] and "content" not in rest_matches,
             "the adapter changed the literal match or returned unintended file bytes")
+    provider_root = root / "global" / "packages" / "resolvers" / "fixture.provider"
+    provider_root.mkdir(parents=True)
+    (provider_root / "profile").write_text(
+        "DOCKPIPE_DEPENDENCY_LIFECYCLE_PROTOCOL=dockpipe.dependency.inventory/v1\n"
+        "DOCKPIPE_DEPENDENCY_LIFECYCLE_WORKFLOW=inspect.yml\n", encoding="utf-8",
+    )
+    (provider_root / "package.yml").write_text(
+        "schema: 1\nkind: resolver\nname: fixture.provider\nversion: 1.0.0\n", encoding="utf-8",
+    )
+    (provider_root / "inspect.yml").write_text("name: inventory-fixture\n", encoding="utf-8")
+    provider_request = {"resolver": "fixture.provider"}
+    provider = client.tool("dockpipe.dependency.provider.inspect", provider_request)["result"]
+    rest_provider, _ = client.request("POST", "/api/v1/capabilities/dockpipe.dependency.provider.inspect",
+                                      "REST dependency provider identity", provider_request)
+    require(provider == rest_provider == {"id": "fixture.provider", "version": "1.0.0"},
+            "PipeServe changed the native inventory provider identity")
+    dependency_request = {"inventory": {
+        "schema": "dockpipe.dependency.inventory/v1",
+        "provider": {"id": "fixture", "version": "1.0.0"},
+        "machine": "local", "observed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "observations": [{
+            "id": "tool", "dependency": "tool", "location": "/fixture/tool", "method": "fixture",
+            "installed_version": "1.0.0", "active_version": "1.0.0", "active_state": "running",
+            "assessment": {"status": "affected", "advisory_url": "https://example.invalid/advisory",
+                           "fixed_version": "2.0.0", "reason": ""},
+        }],
+        "gaps": [],
+    }}
+    assessment = client.tool("dockpipe.dependency.assess", dependency_request)["result"]
+    rest_assessment, _ = client.request("POST", "/api/v1/capabilities/dockpipe.dependency.assess",
+                                        "REST dependency assessment", dependency_request)
+    require(assessment == rest_assessment and assessment["affected"] == 1,
+            "PipeServe changed dependency assessment")
+    plan_request = dict(dependency_request, pin="1.0.0")
+    plan = client.tool("dockpipe.dependency.plan", plan_request)["result"]
+    rest_plan, _ = client.request("POST", "/api/v1/capabilities/dockpipe.dependency.plan",
+                                  "REST dependency dry-run plan", plan_request)
+    require(plan == rest_plan and plan["dry_run"] and not plan["executable"]
+            and plan["steps"][0]["decision"] == "pin-conflict",
+            "PipeServe changed dependency review decisions or authority")
     page = client.tool("dockpipe.system.processes.list", {"limit": 1})["result"]
     require(page["processes"], "the serving host process page is empty")
     identity = {name: page["processes"][0][name] for name in ("pid", "start_token")}
@@ -483,7 +523,7 @@ def verify_reviewed_cli(origin, root, env):
             "the approved init did not create its project in the configured workspace")
 
     members = {
-        "package.yml": b"schema: 1\nkind: workflow\nname: fixture\nversion: 1.0.0\n",
+        "package.yml": b"schema: 1\nkind: workflow\nname: fixture\nversion: 1.0.0\nallow_clone: true\n",
         "config.yml": b"name: fixture\nimports: [steps.yml]\n",
         "steps.yml": b'steps:\n  - kind: host\n    cmd: cat "$DOCKPIPE_WORKFLOW_DIR/assets/message.txt"\n',
         "assets/message.txt": b"PipeServe installed package fixture\n",
@@ -502,6 +542,18 @@ def verify_reviewed_cli(origin, root, env):
     run = start_reviewed_cli(client, operator, reconnect, arguments, package_review, "dockpipe.workflow.run")
     require("PipeServe installed package fixture" in run["output"],
             "the monitored archive did not execute its imported step and packaged asset")
+
+    clone_tool = "dockpipe.package.prepare_clone"
+    clone_request = dict(selection, name="reviewed-clone")
+    clone_review = client.tool(clone_tool, clone_request)["result"]
+    rest_clone, _ = client.request("POST", f"/api/v1/capabilities/{clone_tool}", "REST package clone review", clone_request)
+    require(clone_review == rest_clone and clone_review["revision_id"], "MCP and REST disagreed on the clone revision")
+    clone_arguments = ["workflow", "clone-package-reviewed", "--archive", str(archive), "--entry", entry,
+                       "--expected-sha256", digest, "--workdir", str(workspace), "--name", clone_request["name"]]
+    start_reviewed_cli(client, operator, reconnect, clone_arguments, clone_review, "dockpipe.workflow.run")
+    cloned = workspace / "workflows" / clone_request["name"]
+    require((cloned / "assets/message.txt").read_bytes() == members["assets/message.txt"],
+            "the approved clone did not publish the reviewed asset")
 
     child_members = {
         "package.yml": b"kind: resolver\nname: dependency\nversion: 1.0.0\n",

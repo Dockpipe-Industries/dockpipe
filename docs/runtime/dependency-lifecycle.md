@@ -14,6 +14,14 @@ dockpipe dependency assess --report inventory.json
 dockpipe dependency plan --report inventory.json --dry-run --policy security-only --pin 1.2.3
 ```
 
+Pass `--report-output /absolute/private/inventory.json` to publish the full
+inventory in a new file and print a JSON receipt with its path, byte count and
+SHA-256. DockPipe requires an owner-only destination directory and preserves
+existing reports. Without this option, the inventory document goes to stdout.
+An operator-approved DockPipe CLI run through MCP can use a destination inside
+the serving workspace. With the Files read grant, a second REST client can
+download that report in revision-checked chunks and compare it with the receipt.
+
 Inventory accepts a 5–120 second deadline through `--timeout-seconds` (default
 60). The resolver must be explicitly selected from existing installed stores or
 declared authoring roots. There is no automatic provider selection or fallback.

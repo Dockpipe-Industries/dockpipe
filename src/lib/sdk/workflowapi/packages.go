@@ -30,6 +30,19 @@ type PackageRemovalRequest struct {
 	Path string `json:"path" jsonschema:"Absolute path of a removable user-store archive from the package inventory"`
 }
 
+type PackageCloneRequest struct {
+	Archive       string `json:"archive" jsonschema:"Absolute installed user workflow archive path"`
+	Entry         string `json:"entry" jsonschema:"Workflow config.yml member inside the installed archive"`
+	ArchiveSHA256 string `json:"archive_sha256,omitempty" jsonschema:"Optional exact digest of the selected archive"`
+	Name          string `json:"name" jsonschema:"New directory name inside the serving workspace's workflows directory"`
+}
+
+func (client *Client) PreparePackageClone(ctx context.Context, input PackageCloneRequest) (Validation, error) {
+	var result Validation
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.package.prepare_clone", input, &result)
+	return result, err
+}
+
 func (client *Client) PreparePackageRemoval(ctx context.Context, input PackageRemovalRequest) (Validation, error) {
 	var result Validation
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.package.prepare_remove", input, &result)

@@ -289,28 +289,6 @@ steps:
 	requireWorkflowHTTPStatus(t, err, http.StatusServiceUnavailable)
 }
 
-func waitMCPRun(t *testing.T, ctx context.Context, client *api.Client, id string) api.Run {
-	t.Helper()
-	ticker := time.NewTicker(20 * time.Millisecond)
-	defer ticker.Stop()
-
-	for {
-		run, err := client.Get(ctx, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if run.Status != "running" {
-			return run
-		}
-
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-ticker.C:
-		}
-	}
-}
-
 func waitMCPStepStart(t *testing.T, ctx context.Context, path string) {
 	t.Helper()
 	ticker := time.NewTicker(20 * time.Millisecond)

@@ -178,13 +178,15 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 }
 
 func (service *Service) run(ctx context.Context, id string, revision api.Revision) {
+	var observation monitorObservation
+	ctx = context.WithValue(ctx, monitorObservationKey{}, &observation)
 	var result api.Run
 	if revision.Command == nil {
 		result = service.execute(ctx, revision, id)
 	} else {
 		result = service.executeCommand(ctx, revision.Command.Arguments, id)
 	}
-	monitor := service.retainMonitor(id, revision)
+	monitor := service.retainMonitor(id, revision, observation.job)
 	var artifactDigest string
 	if result.Status == "succeeded" && service.loadArtifacts != nil && len(revision.Artifacts) != 0 &&
 		(service.retainArtifactsFor == nil || service.retainArtifactsFor(revision)) {

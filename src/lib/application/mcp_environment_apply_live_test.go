@@ -3,14 +3,11 @@
 package application
 
 import (
-	"bufio"
 	"context"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -168,35 +165,4 @@ func approveMCPEnvironmentFixture(t *testing.T, ctx context.Context, caller, ope
 		t.Fatal(err)
 	}
 	return api.StartRequest{RevisionID: review.RevisionID, Target: "local", ApprovalID: approval.ID, IdempotencyKey: key}
-}
-
-func runMCPFixtureCLI(t *testing.T, parent context.Context, executable, workspace, state string, options ...string) (string, func()) {
-	t.Helper()
-	ctx, stop := context.WithCancel(parent)
-	args := []string{"mcp", "serve", "--workdir", workspace,
-		"--allow-submitted-workflows", "--run-store", state, "--capabilities-file", filepath.Join(workspace, "capabilities.json")}
-	command := exec.CommandContext(ctx, executable, append(args, options...)...)
-	command.Dir = workspace
-	command.Cancel = func() error { return command.Process.Signal(os.Interrupt) }
-	command.WaitDelay = 2 * time.Second
-	command.Stderr = os.Stderr
-	stdout, err := command.StdoutPipe()
-	if err != nil {
-		stop()
-		t.Fatal(err)
-	}
-	if err := command.Start(); err != nil {
-		stop()
-		t.Fatal(err)
-	}
-	shutdown := sync.OnceFunc(func() {
-		stop()
-		_ = command.Wait()
-	})
-	t.Cleanup(shutdown)
-	line, err := bufio.NewReader(stdout).ReadString('\n')
-	if err != nil || !strings.HasPrefix(line, "http://127.0.0.1:") {
-		t.Fatalf("could not read the CLI MCP listener address: %q, %v", line, err)
-	}
-	return strings.TrimSpace(line), shutdown
 }

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
@@ -47,7 +48,7 @@ type LocalWorkerFeatures struct {
 }
 
 func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures, executable string, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
-	root, err := os.MkdirTemp("", "dockpipe-workflow-monitor-")
+	root, err := infrastructure.MakePrivateTempDirectory("", "dockpipe-workflow-monitor-")
 	if err != nil {
 		return nil, err
 	}
