@@ -12,14 +12,15 @@ import (
 const MaxBundleBytes = 8 << 20
 const MaxBundleFiles = 1024
 
-// Bundle carries either selected workflow source files or reviewed Dockpipe argv.
+// Bundle carries selected workflow files or reviewed Dockpipe argv.
 // It carries no archive entries, environment, executable override or staging metadata.
 type Bundle struct {
-	WorkflowFile string       `json:"workflow_file"`
-	TestScript   string       `json:"test_script,omitempty"`
-	Files        []BundleFile `json:"files"`
-	Artifacts    []string     `json:"artifacts,omitempty"`
-	CLIArguments []string     `json:"cli_arguments,omitempty"`
+	WorkflowFile            string       `json:"workflow_file"`
+	TestScript              string       `json:"test_script,omitempty"`
+	Files                   []BundleFile `json:"files"`
+	Artifacts               []string     `json:"artifacts,omitempty"`
+	CLIArguments            []string     `json:"cli_arguments,omitempty"`
+	PackageRuntimeArtifacts bool         `json:"package_runtime_artifacts,omitempty"`
 }
 
 // BundleFileSelection names a source and its staging permission before bytes
@@ -50,7 +51,7 @@ type DeliveryPermission struct {
 
 func (b Bundle) Validate() error {
 	if len(b.CLIArguments) != 0 {
-		if b.WorkflowFile != "" || b.TestScript != "" || len(b.Files) != 0 || len(b.Artifacts) != 0 {
+		if b.WorkflowFile != "" || b.TestScript != "" || len(b.Files) != 0 || len(b.Artifacts) != 0 || b.PackageRuntimeArtifacts {
 			return errors.New("CLI deliveries cannot include workflows, files or artifacts")
 		}
 		return ValidateReviewedCLIArguments(b.CLIArguments)
@@ -60,16 +61,22 @@ func (b Bundle) Validate() error {
 	}
 	seen := map[string]bool{}
 	total := 0
+	foundRuntimeArtifact := false
 	for _, file := range b.Files {
 		key := strings.ToLower(file.Path)
-		if !SafeBundlePath(file.Path) || seen[key] {
+		runtimeArtifact := b.PackageRuntimeArtifacts && !file.Executable && IsPackageRuntimeArtifact(b.WorkflowFile, file.Path)
+		if (!SafeBundlePath(file.Path) && !runtimeArtifact) || seen[key] {
 			return errors.New("unsafe or duplicate delivery file")
 		}
+		foundRuntimeArtifact = foundRuntimeArtifact || runtimeArtifact
 		seen[key] = true
 		total += len(file.Data)
 		if total > MaxBundleBytes {
 			return errors.New("delivery exceeds 8 MiB")
 		}
+	}
+	if b.PackageRuntimeArtifacts && (!foundRuntimeArtifact || b.TestScript != "") {
+		return errors.New("compiled runtime artifacts require a package workflow delivery")
 	}
 	for _, file := range b.Files {
 		for parent := path.Dir(file.Path); parent != "."; parent = path.Dir(parent) {

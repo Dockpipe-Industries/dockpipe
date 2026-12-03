@@ -1,6 +1,10 @@
 package remote
 
-import "testing"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"testing"
+)
 
 func TestBundleRejectsUnsafePathsAndBounds(t *testing.T) {
 	for _, name := range []string{"../escape", "/absolute", "a/../b", "a\\b", "a/.env", ".ssh/id_rsa", "cert.pem", "credentials.json", "dockpipe.config.json", "x\x00y", "a/ending.", "a/é"} {
@@ -65,5 +69,60 @@ func TestBundleTestEntrypointIsBoundToSelectedWorkflow(t *testing.T) {
 		if err := bundle.Validate(); err == nil {
 			t.Fatalf("accepted invalid test entrypoint %q", invalid)
 		}
+	}
+}
+
+func TestBundleCompiledPackageMetadataScope(t *testing.T) {
+	const entry = "workflows/demo/config.yml"
+	const metadata = "workflows/demo/.dockpipe/"
+	bundle := Bundle{
+		WorkflowFile: entry,
+		Files: []BundleFile{
+			{Path: entry},
+			{Path: metadata + "runtime.effective.json", Data: []byte("compiled policy")},
+			{Path: metadata + "image-artifact.json"},
+			{Path: metadata + "steps/sample_step.runtime.effective.json"},
+			{Path: metadata + "steps/sample_step.image-artifact.json"},
+		},
+	}
+	if err := bundle.Validate(); err == nil {
+		t.Fatal("ordinary bundle accepted private runtime metadata")
+	}
+
+	bundle.PackageRuntimeArtifacts = true
+	original, err := bundle.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle.Files[1].Data = []byte("replacement policy")
+	changed, err := bundle.Digest()
+	if err != nil || changed == original {
+		t.Fatalf("compiled metadata did not change the signed digest: %v", err)
+	}
+
+	for _, file := range []BundleFile{
+		{Path: metadata + "credentials.json"},
+		{Path: metadata + "runtime.effective.json", Executable: true},
+		{Path: metadata + "steps/.env"},
+		{Path: metadata + "steps/Sample.runtime.effective.json"},
+		{Path: metadata + "steps/nested/sample.runtime.effective.json"},
+		{Path: "workflows/other/.dockpipe/runtime.effective.json"},
+	} {
+		invalid := Bundle{
+			WorkflowFile: entry, PackageRuntimeArtifacts: true,
+			Files: []BundleFile{{Path: entry}, file},
+		}
+		if err := invalid.Validate(); err == nil {
+			t.Fatalf("compiled bundle accepted an out-of-scope member: %+v", file)
+		}
+	}
+}
+
+func TestBundleOrdinaryDeliveryDigestIsWireCompatible(t *testing.T) {
+	bundle := Bundle{WorkflowFile: "config.yml", Files: []BundleFile{{Path: "config.yml", Data: []byte("first")}}}
+	before := sha256.Sum256([]byte(`{"workflow_file":"config.yml","files":[{"path":"config.yml","data":"Zmlyc3Q="}]}`))
+	digest, err := bundle.Digest()
+	if err != nil || digest != hex.EncodeToString(before[:]) {
+		t.Fatalf("ordinary bundle digest changed: %q, %v", digest, err)
 	}
 }

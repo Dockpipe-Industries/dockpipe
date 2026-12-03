@@ -4,8 +4,11 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -20,6 +23,16 @@ import (
 )
 
 func TestMCPPairedPackageWorkflowRetainsReviewedArchive(t *testing.T) {
+	t.Run("source imports", func(t *testing.T) {
+		verifyMCPPairedPackageWorkflow(t, false)
+	})
+	t.Run("compiled runtime policy", func(t *testing.T) {
+		verifyMCPPairedPackageWorkflow(t, true)
+	})
+}
+
+func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage bool) {
+	t.Helper()
 	const callerToken = "fixture-paired-package-caller-000000000"
 	const operatorToken = "fixture-paired-package-operator-0000000"
 	global := t.TempDir()
@@ -30,13 +43,19 @@ func TestMCPPairedPackageWorkflowRetainsReviewedArchive(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 
-	source := t.TempDir()
+	project := t.TempDir()
+	source := filepath.Join(project, "workflows", "fixture")
 	writeMCPPackageWorkflowFile(t, source, "package.yml", "schema: 1\nkind: workflow\nname: fixture\nversion: 1.0.0\n")
-	writeMCPPackageWorkflowFile(t, source, "config.yml", "name: paired-package\nimports: [steps.yml]\n")
-	writeMCPPackageWorkflowFile(t, source, "steps.yml", `steps:
+	const steps = `steps:
   - kind: host
     cmd: '"$DOCKPIPE_WORKFLOW_DIR/assets/scripts/report.sh"'
-`)
+`
+	if compiledPackage {
+		writeMCPPackageWorkflowFile(t, source, "config.yml", "name: fixture\n"+steps)
+	} else {
+		writeMCPPackageWorkflowFile(t, source, "config.yml", "name: paired-package\nimports: [steps.yml]\n")
+		writeMCPPackageWorkflowFile(t, source, "steps.yml", steps)
+	}
 	const script = "assets/scripts/report.sh"
 	const original = "#!/bin/sh\ncat \"$DOCKPIPE_WORKFLOW_DIR/assets/message.txt\" > \"$DOCKPIPE_WORKDIR/report.txt\"\ncat \"$DOCKPIPE_WORKDIR/report.txt\"\n"
 	writeMCPPackageWorkflowFile(t, source, script, original)
@@ -48,14 +67,39 @@ func TestMCPPairedPackageWorkflowRetainsReviewedArchive(t *testing.T) {
 	}
 	build := func() string {
 		t.Helper()
-		digest, err := packagebuild.WriteDirTarGzWithPrefix(source, archive, "workflows/fixture")
+		if !compiledPackage {
+			digest, err := packagebuild.WriteDirTarGzWithPrefix(source, archive, "workflows/fixture")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return digest
+		}
+
+		if err := cmdPackage([]string{"compile", "workflow", "--workdir", project, "--from", source, "--force"}); err != nil {
+			t.Fatal(err)
+		}
+		compiled := filepath.Join(project, infrastructure.DockpipeDirRel, "internal", "packages", "workflows", filepath.Base(archive))
+		data, err := os.ReadFile(compiled)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return digest
+		if err := os.WriteFile(archive, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(data)
+		return hex.EncodeToString(sum[:])
 	}
 	digest := build()
 	const entry = "workflows/fixture/config.yml"
+	manifestPath := path.Join(path.Dir(entry), domain.RuntimeManifestDirName, domain.RuntimeManifestFileName)
+	var manifest []byte
+	if compiledPackage {
+		var err error
+		manifest, err = packagebuild.ReadFileFromTarGz(archive, manifestPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	artifacts := []string{"report.txt"}
 	var bundleDigest string
 	err := infrastructure.WithReviewedUserPackageWorkflow(ctx, archive, entry, digest, func(root, _, _ string, _ *domain.Workflow) error {
@@ -111,10 +155,17 @@ func TestMCPPairedPackageWorkflowRetainsReviewedArchive(t *testing.T) {
 		stored.WorkspaceDelivery.BundleDigest != bundleDigest || stored.Worker.Fingerprint != target.Fingerprint {
 		t.Fatalf("operator review omitted the archive, bundle, or exact target: %+v, %v", stored, err)
 	}
+	retainedManifest := false
 	for _, file := range stored.WorkspaceDelivery.Bundle.Files {
 		if file.Path == "workflows/fixture/"+script && (!file.Executable || string(file.Data) != original) {
 			t.Fatalf("review lost the packaged script or its executable mode: %+v", file)
 		}
+		if file.Path == manifestPath {
+			retainedManifest = !file.Executable && string(file.Data) == string(manifest)
+		}
+	}
+	if stored.WorkspaceDelivery.Bundle.PackageRuntimeArtifacts != compiledPackage || retainedManifest != compiledPackage {
+		t.Fatal("operator review did not match the presence of a generated policy manifest")
 	}
 
 	approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
@@ -136,6 +187,9 @@ func TestMCPPairedPackageWorkflowRetainsReviewedArchive(t *testing.T) {
 	result := waitMCPRun(t, ctx, second, run.ID)
 	if result.Status != "succeeded" || !strings.Contains(result.Output, "reviewed package asset") || strings.Contains(result.Output, "replacement package asset") {
 		t.Fatalf("paired worker did not execute the retained archive bytes: %+v", result)
+	}
+	if compiledPackage && !strings.Contains(result.Output, "policy source:") {
+		t.Fatalf("paired worker did not load the compiled workflow policy: %+v", result)
 	}
 	artifact, err := second.ReadRunArtifact(ctx, api.RemoteArtifactRequest{ID: run.ID, Path: "report.txt"})
 	if err != nil || !artifact.Done || string(artifact.Data) != "reviewed package asset" {

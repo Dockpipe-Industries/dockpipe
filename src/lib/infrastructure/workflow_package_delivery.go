@@ -29,14 +29,12 @@ func CaptureReviewedPackageDelivery(ctx context.Context, root, entry string, art
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if name == "." {
-			return nil
-		}
-		if !contract.SafeBundlePath(name) {
-			return fmt.Errorf("package contains a path outside the signed workflow delivery contract")
-		}
 		if file.IsDir() {
 			return nil
+		}
+		runtimeArtifact := contract.IsPackageRuntimeArtifact(entry, name)
+		if !contract.SafeBundlePath(name) && !runtimeArtifact {
+			return fmt.Errorf("package contains a path outside the signed workflow delivery contract")
 		}
 		if !file.Type().IsRegular() || len(bundle.Files) >= MaxWorkspaceDeliveryFiles {
 			return fmt.Errorf("package exceeds the signed workflow delivery file bounds")
@@ -51,6 +49,7 @@ func CaptureReviewedPackageDelivery(ctx context.Context, root, entry string, art
 			return fmt.Errorf("package file could not be captured within the signed workflow delivery bounds: %w", err)
 		}
 		total += len(data)
+		bundle.PackageRuntimeArtifacts = bundle.PackageRuntimeArtifacts || runtimeArtifact
 		bundle.Files = append(bundle.Files, contract.BundleFile{Path: name, Data: data, Executable: info.Mode().Perm()&0o111 != 0})
 		return nil
 	})

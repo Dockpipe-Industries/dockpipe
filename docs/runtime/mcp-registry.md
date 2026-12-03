@@ -862,10 +862,12 @@ You can request output `artifacts` to retain. The review includes the archive
 digest, the captured file bytes and executable modes, the bundle digest and
 the exact worker. Start that revision with `target: paired`. The worker receives
 the captured files through the signed broker, including when the original
-archive changes after review. Existing signed workflow delivery limits apply.
-Packages that require private paths or compiled metadata outside the signed
-file contract need a separate delivery path. Transitive dependencies and
-physical second-host execution remain to be qualified.
+archive changes after review. Generated workflow and step runtime and image
+manifests for the selected package are retained as non-executable files and
+covered by the same digest. Compiled deliveries require a worker that supports
+the signed `package_runtime_artifacts` bundle field. Existing signed workflow
+delivery limits still apply. Transitive dependencies and physical second-host
+execution remain to be qualified.
 
 ### Paired apps
 
