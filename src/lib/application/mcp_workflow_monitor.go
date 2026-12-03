@@ -361,8 +361,7 @@ func monitoredMCPResult(job contract.Job) (api.Run, bool) {
 	if job.Result != nil {
 		exitCode := job.Result.ExitCode
 		run.ExitCode = &exitCode
-		run.Output = job.Result.Log[:min(len(job.Result.Log), workflowapi.MaxOutputBytes)]
-		run.Truncated = job.Result.LogTruncated || len(run.Output) != len(job.Result.Log)
+		run.Output, run.Truncated = boundedMCPResultLog(job.Result.Log, job.Result.LogTruncated)
 	} else if job.Status == "success" || job.Status == "failure" {
 		// Submission and cancellation return metadata without the result.
 		return api.Run{}, false

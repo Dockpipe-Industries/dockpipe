@@ -7,6 +7,7 @@ import (
 	"errors"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 
 	"dockpipe/src/lib/application/internal/remotecmd"
 	"dockpipe/src/lib/application/internal/workflowapi"
@@ -157,10 +158,7 @@ func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string)
 			job, err := readMCPRemoteJob(ctx, client, "/v1/job", request)
 			if err == nil && job.Result != nil {
 				job.Result.Artifacts = nil
-				if len(job.Result.Log) > workflowapi.MaxOutputBytes {
-					job.Result.Log = job.Result.Log[:workflowapi.MaxOutputBytes]
-					job.Result.LogTruncated = true
-				}
+				job.Result.Log, job.Result.LogTruncated = boundedMCPResultLog(job.Result.Log, job.Result.LogTruncated)
 			}
 			return job, err
 		}); err != nil {
@@ -207,4 +205,16 @@ func readMCPRemoteJob(ctx context.Context, client *remote.Client, route string, 
 	}
 
 	return job, nil
+}
+
+// Broker logs have already passed through JSON decoding, which produces valid UTF-8.
+func boundedMCPResultLog(log string, truncated bool) (string, bool) {
+	limit := workflowapi.MaxOutputBytes
+	if len(log) <= limit {
+		return log, truncated
+	}
+	for !utf8.RuneStart(log[limit]) {
+		limit--
+	}
+	return log[:limit], true
 }

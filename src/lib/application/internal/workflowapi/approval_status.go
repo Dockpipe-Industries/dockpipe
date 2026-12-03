@@ -13,7 +13,7 @@ func (service *Service) ApprovalStatus(revisionID string) (api.ApprovalStatus, *
 
 	now := time.Now()
 	service.prune(now)
-	if service.storeErr != nil {
+	if service.cleanupErr != nil || service.publicationErr != nil {
 		return api.ApprovalStatus{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
 	}
 	record, found := service.revisions[revisionID]

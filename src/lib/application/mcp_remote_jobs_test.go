@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"dockpipe/src/lib/application/internal/workflowapi"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -466,5 +467,15 @@ func TestMCPPairedCLIWorkerProcess(t *testing.T) {
 	}
 	if err := Run(os.Args[index+2:], nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestMCPBrokerLogUsesCompleteUTF8(t *testing.T) {
+	for _, prefixBytes := range []int{workflowapi.MaxOutputBytes - 1, workflowapi.MaxOutputBytes} {
+		prefix := strings.Repeat("x", prefixBytes)
+		log, truncated := boundedMCPResultLog(prefix+"é", false)
+		if log != prefix || !truncated {
+			t.Fatalf("bounded log has %d bytes, expected %d complete bytes and a truncation flag", len(log), prefixBytes)
+		}
 	}
 }

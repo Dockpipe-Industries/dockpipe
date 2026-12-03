@@ -300,7 +300,7 @@ func TestRunStoreDoesNotExposeUnrecordedTerminalResult(t *testing.T) {
 		t.Fatalf("acknowledged cancellation without durable state: %v", failure)
 	}
 	close(finish)
-	service.Wait()
+	service.workers.Wait()
 
 	if result, failure := service.Get(started.ID); failure == nil || failure.Status != http.StatusServiceUnavailable || result.ID != "" {
 		t.Fatalf("exposed an undurable result: %+v, %v", result, failure)
@@ -311,5 +311,86 @@ func TestRunStoreDoesNotExposeUnrecordedTerminalResult(t *testing.T) {
 	result, failure := service.Get(started.ID)
 	if failure != nil || result.Status != "succeeded" || result.Output != "retained output" || result.CancelRequested {
 		t.Fatalf("did not republish the terminal run after storage recovered: %+v, %v", result, failure)
+	}
+	next, failure := service.Approve(api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	if _, failure := service.Start(api.StartRequest{
+		Target: "local", RevisionID: review.RevisionID, ApprovalID: next.ID, IdempotencyKey: "after-storage-recovery",
+	}); failure != nil {
+		t.Fatalf("storage recovered but admission stayed blocked: %v", failure)
+	}
+	service.Wait()
+}
+
+func TestRunStorePreservesExplicitLocalOwnership(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "owner-state")
+	workspace := t.TempDir()
+	store, service := openWorkflowTestStore(t, root, workspace, nil)
+	review := service.Validate(api.ValidateRequest{YAML: "local workflow"})
+	service.runs["local-run"] = runRecord{
+		run: api.Run{ID: "local-run", RevisionID: review.RevisionID, Status: "running", StartedAt: time.Now()},
+		key: "local-request", requestFingerprint: startFingerprint(api.StartRequest{IdempotencyKey: "local-request"}),
+	}
+	if !service.saveState() {
+		t.Fatal(service.publicationErr)
+	}
+	store.Close()
+
+	store, err := OpenRunStore(root, workspace, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	service = NewService(t.Context(), "", nil, nil, nil)
+	service.ReconcileBrokerRuns(func(api.Revision) bool { return true }, nil)
+	if err := service.RestoreState(store); err != nil {
+		t.Fatal(err)
+	}
+	run, failure := service.Get("local-run")
+	if failure != nil || run.Status != "interrupted" || service.active {
+		t.Fatalf("configuration changed ownership of a persisted local run: %+v, %v", run, failure)
+	}
+}
+
+func TestReconciliationDoesNotAcknowledgeCancellationOfStoppedExecutor(t *testing.T) {
+	reconciling := make(chan struct{})
+	complete := make(chan struct{})
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	service := NewService(ctx, "", func(string) error { return nil }, func(context.Context, api.Revision, string) api.Run {
+		return api.Run{Status: "unknown"}
+	}, infrastructure.NewWorkflowRunID)
+	service.ReconcileBrokerRuns(func(api.Revision) bool { return true }, func(ctx context.Context, _ api.Revision, _ string) (api.Run, bool) {
+		close(reconciling)
+		select {
+		case <-complete:
+			return api.Run{Status: "succeeded"}, true
+		case <-ctx.Done():
+			return api.Run{}, false
+		}
+	})
+	review := service.Validate(api.ValidateRequest{YAML: "broker workflow"})
+	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	run, failure := service.Start(api.StartRequest{
+		Target: "local", RevisionID: review.RevisionID, ApprovalID: approval.ID, IdempotencyKey: "reconciling-run",
+	})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	select {
+	case <-reconciling:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	_, failure = service.Cancel(run.ID)
+	close(complete)
+	service.Wait()
+	if failure == nil || failure.Status != http.StatusConflict {
+		t.Fatalf("cancel was acknowledged without a live executor: %v", failure)
 	}
 }

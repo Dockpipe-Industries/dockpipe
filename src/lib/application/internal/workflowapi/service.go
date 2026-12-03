@@ -63,7 +63,8 @@ type Service struct {
 	keys                  map[string]string
 	workers               sync.WaitGroup
 	store                 *RunStore
-	storeErr              error
+	cleanupErr            error
+	publicationErr        error
 	loadArtifacts         ArtifactLoader
 	retainArtifactsFor    func(api.Revision) bool
 	loadMonitor           MonitorLoader
@@ -121,7 +122,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 		return service.readRun(id, record)
 	}
 
-	if service.storeErr != nil {
+	if service.cleanupErr != nil || service.publicationErr != nil {
 		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
 	}
 	if service.stopping || service.ctx.Err() != nil {
@@ -207,6 +208,12 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 }
 
 func (service *Service) reconcileRun(id string, revision api.Revision) {
+	service.mu.Lock()
+	record := service.runs[id]
+	record.cancel = nil
+	service.runs[id] = record
+	service.mu.Unlock()
+
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for service.ctx.Err() == nil {
@@ -377,12 +384,12 @@ func (service *Service) prune(now time.Time) {
 		if !record.pendingTerminal && !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
 			if record.artifactDigest != "" {
 				if err := service.store.removeArtifacts(id); err != nil {
-					service.storeErr = err
+					service.cleanupErr = err
 				}
 			}
 			if record.monitor != nil {
 				if err := removeRunFile(service.store.monitorPath(id)); err != nil {
-					service.storeErr = err
+					service.cleanupErr = err
 				}
 			}
 			delete(service.keys, record.key)

@@ -52,7 +52,7 @@ type savedRun struct {
 	ExpiresAt          time.Time `json:"expires_at,omitzero"`
 	CancelRequestedAt  time.Time `json:"cancel_requested_at,omitzero"`
 	ProfileBroker      string    `json:"profile_broker,omitempty"`
-	BrokerOwned        bool      `json:"broker_owned,omitempty"`
+	BrokerOwned        *bool     `json:"broker_owned,omitempty"`
 }
 
 func OpenRunStore(root, workspace, fixedSource string) (*RunStore, error) {
@@ -88,7 +88,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 			if service.saveState() {
 				return nil
 			}
-			return service.storeErr
+			return service.publicationErr
 		}
 		return err
 	}
@@ -136,11 +136,15 @@ func (service *Service) RestoreState(store *RunStore) error {
 		}
 
 		revision := service.revisions[run.RevisionID].revision
-		entry.BrokerOwned = entry.BrokerOwned || revision.ID != "" &&
-			service.brokerOwnsExecution != nil && service.brokerOwnsExecution(revision)
+		brokerOwned := false
+		if entry.BrokerOwned != nil {
+			brokerOwned = *entry.BrokerOwned
+		} else if revision.ID != "" && service.brokerOwnsExecution != nil {
+			brokerOwned = service.brokerOwnsExecution(revision)
+		}
 		switch run.Status {
 		case "running":
-			if entry.BrokerOwned {
+			if brokerOwned {
 				if service.reconcile == nil || revision.ID == "" || recovering {
 					return errors.New("cannot safely reconcile the saved broker run")
 				}
@@ -182,20 +186,20 @@ func (service *Service) RestoreState(store *RunStore) error {
 		service.runs[run.ID] = runRecord{
 			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
 			command: entry.Command || revision.Command != nil, kind: kind, profileBroker: entry.ProfileBroker,
-			cancelRequestedAt: entry.CancelRequestedAt, monitor: monitor, brokerOwned: entry.BrokerOwned,
+			cancelRequestedAt: entry.CancelRequestedAt, monitor: monitor, brokerOwned: brokerOwned,
 		}
 		service.keys[entry.Key] = run.ID
 	}
 
 	service.prune(now)
-	if service.storeErr != nil {
-		return service.storeErr
+	if service.cleanupErr != nil {
+		return service.cleanupErr
 	}
 	if err := store.sweepRunFiles(service.runs); err != nil {
 		return err
 	}
 	if !service.saveState() {
-		return service.storeErr
+		return service.publicationErr
 	}
 	service.active = recovering
 	return nil
@@ -247,7 +251,7 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 }
 
 // saveState runs under the service lock, except during startup. A write
-// failure stops new execution admission until the operator restarts the service.
+// failure stops new execution admission until publication succeeds or the service restarts.
 func (service *Service) saveState() bool {
 	if service.store == nil {
 		return true
@@ -267,14 +271,11 @@ func (service *Service) saveState() bool {
 		state.Runs = append(state.Runs, savedRun{
 			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt,
 			Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind, ProfileBroker: record.profileBroker,
-			CancelRequestedAt: record.cancelRequestedAt, BrokerOwned: record.brokerOwned,
+			CancelRequestedAt: record.cancelRequestedAt, BrokerOwned: new(record.brokerOwned),
 		})
 	}
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })
 	sort.Slice(state.Runs, func(i, j int) bool { return state.Runs[i].Run.ID < state.Runs[j].Run.ID })
-	if err := infrastructure.WritePrivateJSONLimited(service.store.path, writeLimit, state); err != nil {
-		service.storeErr = err
-		return false
-	}
-	return true
+	service.publicationErr = infrastructure.WritePrivateJSONLimited(service.store.path, writeLimit, state)
+	return service.publicationErr == nil
 }
