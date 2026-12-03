@@ -164,6 +164,9 @@ func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string)
 		}); err != nil {
 		return err
 	}
+	if err := registerMCPRemoteArtifacts(registry, state); err != nil {
+		return err
+	}
 	return registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.cancel", "Request cancellation of an authorized remote workflow job by ID.",
 		func(client *remote.Client, ctx context.Context, request mcpRemoteJobRef) (contract.Job, error) {
 			return readMCPRemoteJob(ctx, client, "/v1/cancel", request)

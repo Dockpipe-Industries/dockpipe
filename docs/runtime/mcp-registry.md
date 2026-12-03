@@ -688,11 +688,23 @@ The broker owns job visibility, assignment, live logs, cancellation, and results
 | `dockpipe.remote.workflow.jobs` | `RemoteWorkflowJobs` |
 | `dockpipe.remote.workflow.status` | `RemoteWorkflowStatus` |
 | `dockpipe.remote.workflow.log` | `RemoteWorkflowLog` |
+| `dockpipe.remote.workflow.artifacts.list` | `RemoteWorkflowArtifacts` |
+| `dockpipe.remote.workflow.artifacts.read` | `ReadRemoteWorkflowArtifact` |
 | `dockpipe.remote.workflow.cancel` | `CancelRemoteWorkflow` |
 
 Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
 name. Retry a start with the same ID, target and profile to recover the same
 job. The worker configuration owns the exact command arguments.
+
+The artifact methods read the same retained result as
+`dockpipe remote result --id <job> --out <directory>` and the desktop
+**Workflows → Logs & remote jobs → Remote jobs** view. The broker first checks
+the caller's access to the job. Listing returns each published path, byte
+size and SHA-256. To download, pass the job ID and exact path to the read
+method. Start at offset zero, then use `next_offset` until `done` is true.
+Each response carries up to 256 KiB as base64 in JSON. The client can verify
+the reconstructed bytes against the manifest digest. A read refers to the
+retained job result, so later changes to the worker's files have no effect.
 
 ### Browser sessions and element automation
 

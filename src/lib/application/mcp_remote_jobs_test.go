@@ -5,6 +5,8 @@ package application
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,13 +17,15 @@ import (
 
 	contract "dockpipe/src/lib/domain/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 func TestMCPPairedCLIJobs(t *testing.T) {
 	const callerToken = "fixture-paired-cli-caller-000000000000"
 	t.Setenv("DOCKPIPE_MCP_TOKEN", callerToken)
 	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-paired-cli-operator-00000000000")
-	ctx, stop := context.WithTimeout(t.Context(), 20*time.Second)
+	ctx, stop := context.WithTimeout(t.Context(), 28*time.Second)
 	defer stop()
 
 	workspace := t.TempDir()
@@ -33,13 +37,28 @@ func TestMCPPairedCLIJobs(t *testing.T) {
 	if err := os.WriteFile(holdWorkflow, []byte("name: cli-job\nsteps:\n  - kind: host\n    cmd: |\n      printf 'paired-cli-started\\n'\n      sleep 20\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	reportWorkflow := filepath.Join(workspace, "report.yml")
+	const reportYAML = `name: report
+steps:
+  - kind: host
+    cmd: |
+      head -c 270000 /dev/zero > report.bin
+      printf 'dockpipe report' > summary.txt
+`
+	if err := os.WriteFile(reportWorkflow, []byte(reportYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	profile := contract.Profile{Workdir: workspace, TimeoutSeconds: 30, CLIArguments: []string{"get", "workdir", "--workdir", requestedPath}}
 	worker := contract.WorkerConfig{Profiles: map[string]contract.Profile{
 		"workspace": profile,
 		"private":   profile,
 		"hold":      {Workdir: workspace, TimeoutSeconds: 30, CLIArguments: []string{"--workdir", workspace, "--workflow-file", holdWorkflow}},
+		"report": {
+			Workdir: workspace, TimeoutSeconds: 30, WorkflowFile: reportWorkflow,
+			Artifacts: []string{"summary.txt", "report.bin"},
+		},
 	}}
-	grants := []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{"workspace", "hold"}}}
+	grants := []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{"workspace", "hold", "report"}}}
 	state := startMCPPairedWorkerFixture(t, ctx, filepath.Join(t.TempDir(), "worker"), pairedCLIWorkerExecutable(t), worker, grants)
 	capabilities := filepath.Join(workspace, "capabilities.json")
 	if err := os.WriteFile(capabilities, []byte(`{"enable":["remote"],"scoped_remote_state":"`+state+`"}`), 0o600); err != nil {
@@ -59,7 +78,7 @@ func TestMCPPairedCLIJobs(t *testing.T) {
 		}
 		waitForMCPFixture(t, ctx)
 	}
-	if len(catalogs) != 1 || !slices.Equal(catalogs[0].WorkflowProfiles, []string{"hold", "workspace"}) {
+	if len(catalogs) != 1 || !slices.Equal(catalogs[0].WorkflowProfiles, []string{"hold", "report", "workspace"}) {
 		t.Fatalf("catalog did not project the granted profiles: %+v", catalogs)
 	}
 	target := catalogs[0].Target
@@ -99,6 +118,9 @@ func TestMCPPairedCLIJobs(t *testing.T) {
 		t.Fatalf("unexpected scoped broker jobs: %+v, %v", jobs, err)
 	}
 
+	request.ID, request.Profile = "paired-cli-report", "report"
+	verifyMCPPairedWorkflowArtifacts(t, ctx, second, caller, workspace, request)
+
 	request.ID, request.Profile = "paired-cli-cancel", "hold"
 	if _, err := caller.StartRemoteWorkflow(ctx, request); err != nil {
 		t.Fatal(err)
@@ -131,6 +153,60 @@ func TestMCPPairedCLIJobs(t *testing.T) {
 		}
 		waitForMCPFixture(t, ctx)
 	}
+}
+
+func verifyMCPPairedWorkflowArtifacts(t *testing.T, ctx context.Context, session *mcp.ClientSession, caller *api.Client, workspace string, request contract.Submission) {
+	t.Helper()
+	if _, err := caller.StartRemoteWorkflow(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	ref := api.RemoteJobReference{ID: request.ID}
+	for {
+		job, err := caller.RemoteWorkflowStatus(ctx, ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if job.Resolved() {
+			if job.Status != "success" {
+				t.Fatalf("paired report job failed: %+v", job.Result)
+			}
+			break
+		}
+		waitForMCPFixture(t, ctx)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "report.bin"), []byte("replaced after the run"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	artifacts := callWorkflowMCP[struct{ Result []api.RemoteArtifact }](t, ctx, session, "dockpipe.remote.workflow.artifacts.list", ref).Result
+	sdkArtifacts, err := caller.RemoteWorkflowArtifacts(ctx, ref)
+	if err != nil || !slices.Equal(artifacts, sdkArtifacts) || len(artifacts) != 2 ||
+		artifacts[0].Path != "report.bin" || artifacts[0].Size != 270000 || artifacts[1].Path != "summary.txt" {
+		t.Fatalf("unexpected artifact manifest: %+v, %+v, %v", artifacts, sdkArtifacts, err)
+	}
+	read := api.RemoteArtifactRequest{ID: request.ID, Path: artifacts[0].Path}
+	first, err := caller.ReadRemoteWorkflowArtifact(ctx, read)
+	if err != nil || first.Offset != 0 || first.NextOffset != maxMCPArtifactChunk || first.Done || len(first.Data) != maxMCPArtifactChunk {
+		t.Fatalf("read first artifact chunk: offset=%d next=%d done=%t bytes=%d error=%v", first.Offset, first.NextOffset, first.Done, len(first.Data), err)
+	}
+	read.Offset = first.NextOffset
+	last := callWorkflowMCP[struct{ Result api.RemoteArtifactChunk }](t, ctx, session, "dockpipe.remote.workflow.artifacts.read", read).Result
+	if last.Offset != read.Offset || last.NextOffset != artifacts[0].Size || !last.Done {
+		t.Fatalf("read final artifact chunk: offset=%d next=%d done=%t", last.Offset, last.NextOffset, last.Done)
+	}
+	data := append(first.Data, last.Data...)
+	digest := sha256.Sum256(data)
+	if hex.EncodeToString(digest[:]) != artifacts[0].SHA256 || !bytes.Equal(data, make([]byte, artifacts[0].Size)) {
+		t.Fatal("artifact bytes did not match the retained broker result")
+	}
+	read.Offset = last.NextOffset + 1
+	_, err = caller.ReadRemoteWorkflowArtifact(ctx, read)
+	requireWorkflowHTTPStatus(t, err, http.StatusRequestedRangeNotSatisfiable)
+	read.Path, read.Offset = "../report.bin", 0
+	_, err = caller.ReadRemoteWorkflowArtifact(ctx, read)
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	read.Path = "missing.bin"
+	_, err = caller.ReadRemoteWorkflowArtifact(ctx, read)
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
 }
 
 func waitForMCPFixture(t *testing.T, ctx context.Context) {
