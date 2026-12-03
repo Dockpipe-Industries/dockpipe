@@ -207,6 +207,8 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 			})
 	case "environments":
 		return registerMCPEnvironmentReads(registry, workspace)
+	case "environments.access.preview":
+		return registerMCPEnvironmentAccessMatrix(registry, workspace)
 	case "environments.write":
 		return workflowapi.Register(registry, "dockpipe.environment.save", "Create or save a validated environment definition with revision checks.", mcpEnvironmentStore{workspace}.save)
 	case "environments.apply":

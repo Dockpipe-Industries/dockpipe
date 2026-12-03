@@ -27,7 +27,7 @@ CAPABILITIES = [
     "activity.read", "scope.read", "sessions.read", "workspaces.read", "catalog", "workflows.read", "workflows.run",
     "packages.read", "packages.catalog", "packages.install", "packages.remove",
     "files.read", "files.write", "git.read", "git.write", "git.publish",
-    "environments", "environments.write", "environments.apply", "system",
+    "environments", "environments.write", "environments.apply", "environments.access.preview", "system",
     "containers.read", "containers.control", "remote", "desktop", "terminal",
     "browser", "mcp.admin.read",
 ]
@@ -128,6 +128,37 @@ def verify_registered_capability(origin, root, env):
     require(activity == rest_activity, "MCP and REST disagreed on the Activity page")
     sessions = client.tool("dockpipe.session.list", {})["result"]
     require(sessions == {"sessions": []}, "the empty scoped session inventory changed through the REST adapter")
+    policy_file = root / "workspace" / "access-matrix-fixture.yaml"
+    client_key = base64.urlsafe_b64encode(bytes(32)).decode().rstrip("=")
+    token_hash = "c" * 64
+    policy = f"""# operator review
+schema: dockpipe.environment/v1
+kind: access-policy
+name: fixture
+access:
+  - source: {{node: workstation, fingerprint: {"a" * 64}}}
+    destination: {{node: windows, fingerprint: {"b" * 64}}}
+    client_key: {client_key}
+    client_token_hash: {token_hash}
+    grants:
+      - feature: files.read
+        roots: [documents]
+"""
+    policy_file.write_text(policy, encoding="utf-8")
+    reference = {"path": policy_file.name}
+    matrix = client.tool("dockpipe.environment.access.inspect", reference)["result"]
+    require(matrix["sha256"] == hashlib.sha256(policy.encode()).hexdigest() and token_hash not in json.dumps(matrix),
+            "Access Matrix inspection changed the digest or exposed credential material")
+    edit = {"reference": reference, "sha256": matrix["sha256"],
+            "edits": [{"index": 0, "grants": [{"feature": "files.read", "roots": ["new-root"]}]}]}
+    tool = "dockpipe.environment.access.preview"
+    preview = client.tool(tool, edit)["result"]
+    rest_preview, _ = client.request("POST", f"/api/v1/capabilities/{tool}", "REST Access Matrix preview", edit)
+    require(preview == rest_preview and preview["proposed"]["sha256"] != matrix["sha256"]
+            and preview["proposed"]["rules"][0]["grants"] == edit["edits"][0]["grants"]
+            and policy_file.read_text(encoding="utf-8") == policy,
+            "Access Matrix preview changed across the native adapter or wrote the source file")
+
     fixture = root / "workspace" / "paged-binary"
     original = bytes(range(256)) * 400
     fixture.write_bytes(original)

@@ -580,6 +580,7 @@ configuration defines the authority delegated to the caller credential:
 | `workspaces.read` | Read the canonical serving workspace root through `dockpipe.workspace.current`. When `scoped_remote_state` is configured, `dockpipe.workspace.paired` lists granted roots by exact worker identity. Local discovery works with the embedded broker and when a configured paired broker is unavailable. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
+| `environments.access.preview` | Inspect Access Matrix grants and preview edits against a reviewed policy revision. |
 | `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
@@ -820,6 +821,20 @@ CLI checks the file's exact digest before invoking a provisioning workflow
 or runtime. The separate `environments.apply` grant allows this flow without
 exposing arbitrary CLI tools. Blue/green membership, broker access policies,
 and administrator input continue through their existing operator flows.
+
+### Environment Access Matrix
+
+Enable `environments.access.preview` to use
+`dockpipe.environment.access.inspect` and `dockpipe.environment.access.preview`.
+The REST SDK exposes `InspectEnvironmentAccess` and
+`PreviewEnvironmentAccess`. Both use the standard versioned capability route.
+
+Inspect a saved access-policy definition for its SHA-256 digest and rule indexes.
+Submit that digest and the full replacement grants for each edited rule. The
+preview returns the projected Access Matrix and the digest of the YAML the
+native renderer would produce. The policy stays on disk at the original
+revision. Rule and group membership changes and broker policy application use
+the existing native operator flow.
 
 ### Workspace Git operations
 
