@@ -417,6 +417,7 @@ Embedded broker job monitoring lasts for the service process lifetime.
 | `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` and optional `artifacts` | Caller |
 | `dockpipe.workflow.revision.get` | `GET /api/v1/workflow-revisions/{id}` | Caller or operator |
 | `dockpipe.workflow.plan` | `GET /api/v1/workflow-plans/{id}` | Caller or operator |
+| `dockpipe.approval.status` | `GET /api/v1/approval-requests/{id}` with the revision ID | Caller or operator |
 | Approve reviewed bytes | `POST /api/v1/approvals` with `revision_id` and `digest` | Operator |
 | Revoke an outstanding approval | `DELETE /api/v1/approvals/{id}` | Operator |
 | `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`), `approval_id`, and `idempotency_key` | Caller and unspent approval |
@@ -428,6 +429,15 @@ Embedded broker job monitoring lasts for the service process lifetime.
 | `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.artifacts.list` | `POST /api/v1/capabilities/dockpipe.run.artifacts.list` with run `id` | Caller and the broker's scoped grant |
 | `dockpipe.run.artifacts.read` | `POST /api/v1/capabilities/dockpipe.run.artifacts.read` with run `id`, `path` and optional `offset` and `limit` | Caller and the broker's scoped grant |
+
+Share the validated revision ID to hand work off for operator review. The
+review status supplies the digest, exact worker, and current state. An
+approved state includes the expiration time. A consumed state points to
+the latest retained run for that revision. Review reads omit the approval
+credential. The operator issues it through the separate approval route and
+hands it to the authorized caller. Outstanding approvals and revocations
+expire with the service process. With `--run-store`, consumption can be
+recovered from retained runs after a restart.
 
 Use the SDK's `EditWorkflowDocument` to inspect or edit a YAML buffer with
 the same operation as Workflow Studio and `dockpipe workflow document`.

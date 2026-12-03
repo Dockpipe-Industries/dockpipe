@@ -47,6 +47,12 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 		return nil, result, toolError(err)
 	})
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.approval.status", Description: "Read the operator review state for a validated revision. Approval credentials are separate.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RevisionRequest) (*mcp.CallToolResult, api.ApprovalStatus, error) {
+		result, err := sdk.ApprovalStatus(ctx, input.RevisionID)
+		return nil, result, toolError(err)
+	})
+	mcp.AddTool(server, &mcp.Tool{
 		Name: "dockpipe.run.list", Description: "List active and retained local workflow runs.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, api.RunList, error) {
 		result, err := sdk.List(ctx)
@@ -92,6 +98,9 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	})))
 	mux.Handle("GET /api/v1/runs/{id}", authenticated(callerToken, identifiedOperation(http.StatusOK, service.Get)))
 	mux.Handle("POST /api/v1/runs/{id}/cancel", authenticated(callerToken, identifiedOperation(http.StatusAccepted, service.Cancel)))
+	mux.Handle("GET /api/v1/approval-requests/{id}", authenticatedTokens(
+		identifiedOperation(http.StatusOK, service.ApprovalStatus), callerToken, operatorToken,
+	))
 	mux.Handle("POST /api/v1/approvals", authenticated(operatorToken, operation(http.StatusCreated, service.Approve)))
 	mux.Handle("DELETE /api/v1/approvals/{id}", authenticated(operatorToken, identifiedOperation(http.StatusOK, service.RevokeApproval)))
 

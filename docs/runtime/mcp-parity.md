@@ -26,6 +26,7 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.run.get` | `GET /runs/{id}` | `Get` | Read active status or retained final result. |
 | `dockpipe.run.list` | `GET /runs` | `List` | List run summaries. |
 | `dockpipe.run.cancel` | `POST /runs/{id}/cancel` | `Cancel` | Request cancellation through the workflow service. |
+| `dockpipe.approval.status` | `GET /approval-requests/{id}` | `ApprovalStatus` | Read the review state, digest and worker for an exact revision. |
 | — | `POST /approvals` | `Approve` | Operator issues approval for the reviewed digest. |
 | — | `DELETE /approvals/{id}` | `RevokeApproval` | Operator revokes an unused approval. |
 | — | `GET /capabilities` | `Capabilities` | List the enabled capability schemas. MCP exposes its corresponding tools through tools/list. |
@@ -147,7 +148,7 @@ reference to keep the operator review tied to the exact request.
 
 | Operator-only action | Handoff |
 | --- | --- |
-| Approve or revoke a workflow, exact CLI argv or environment apply | Have the operator read the immutable revision through `GET /api/v1/workflow-revisions/{id}` and compare the digest and worker. The trusted operator client can call `POST /api/v1/approvals` or revoke the approval by ID. |
+| Approve or revoke a workflow, exact CLI argv or environment apply | Use `ApprovalStatus` or `dockpipe.approval.status` to check whether the revision awaits approval. Have the operator read the immutable revision through `GET /api/v1/workflow-revisions/{id}` and compare the digest and worker. The trusted operator client can call `POST /api/v1/approvals` or revoke the approval by ID. |
 | Register pairing keys, pair, change grants or replace a worker | Send the requested broker/worker identity and required capability to the operator. They complete the native ceremony in [remote setup](remote-nodes.md#pair-and-run) or configure the [access policy](environments.md#broker-access-policies). Refresh discovery to obtain the resulting worker identity. |
 | Unlock a scoped broker session | The operator completes native authentication through the [existing remote unlock flow](remote-nodes.md#os-authentication-and-global-remote-auto-lock). Retry discovery before sending a new operation. Preserve the original ID when reconciling an uncertain result. |
 | Grant native desktop permissions or administrator input | The operator enables the required provider permissions and completes the native consent flow described by the [desktop provider contract](../architecture/native-remote-desktop.md). Read the resulting provider readiness and identity before requesting a session. |

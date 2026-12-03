@@ -23,6 +23,7 @@ type revisionRecord struct {
 }
 
 type approvalRecord struct {
+	revoked   bool
 	id        string
 	expiresAt time.Time
 }
@@ -123,11 +124,7 @@ func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.A
 	if !found {
 		return api.Approval{}, problem(http.StatusNotFound, "validated revision not found")
 	}
-	worker := service.worker
-	if record.revision.Command != nil {
-		worker = service.commandWorker
-	}
-	if record.revision.Worker != worker {
+	if record.revision.Worker != service.approvalWorker(record.revision) {
 		return api.Approval{}, problem(http.StatusConflict, "the worker changed; validate and review the workflow again")
 	}
 	// Fixed-fixture operators already supplied the reviewed bytes. Review
@@ -155,7 +152,7 @@ func (service *Service) RevokeApproval(approvalID string) (api.Approval, *api.AP
 	service.prune(now)
 	for id, record := range service.revisions {
 		if approvalID != "" && record.approval.id == approvalID && now.Before(record.approval.expiresAt) {
-			record.approval = approvalRecord{}
+			record.approval = approvalRecord{revoked: true}
 			service.revisions[id] = record
 			return api.Approval{ID: approvalID, Revoked: true}, nil
 		}

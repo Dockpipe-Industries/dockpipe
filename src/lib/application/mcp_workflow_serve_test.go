@@ -108,7 +108,7 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 		t.Fatalf("REST SDK command profile result differed from MCP: %+v, %v", profileRun, err)
 	}
 	descriptors, err := caller.Capabilities(ctx)
-	if err != nil || len(descriptors) != len(tools.Tools)-8 {
+	if err != nil || len(descriptors) != len(tools.Tools)-9 {
 		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
 	}
 	_, err = caller.BrowserCatalog(ctx)

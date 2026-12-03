@@ -57,6 +57,14 @@ func TestRunStoreRestoresResultsAndDeduplication(t *testing.T) {
 	if failure != nil || result.Status != "succeeded" || result.Output != "some workflow" {
 		t.Fatalf("expected retained result, got %+v, %v", result, failure)
 	}
+	consumed, failure := service.ApprovalStatus(validation.RevisionID)
+	if failure != nil || consumed.Status != "consumed" || consumed.RunID != started.ID {
+		t.Fatalf("expected retained consumption, got %+v, %v", consumed, failure)
+	}
+	pending, failure := service.ApprovalStatus(unspent.RevisionID)
+	if failure != nil || pending.Status != "pending" || !pending.ExpiresAt.IsZero() {
+		t.Fatalf("expected outstanding approval to require review again, got %+v, %v", pending, failure)
+	}
 
 	paths, _, failure := service.ArtifactResult(started.ID)
 	if failure != nil || !slices.Equal(paths, revision.Artifacts) {

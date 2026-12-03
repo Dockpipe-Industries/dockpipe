@@ -153,6 +153,7 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
         "dockpipe.workflow.run",
         "dockpipe.run.get",
         "dockpipe.run.monitor",
+        "dockpipe.approval.status",
     }
     require(required_tools <= names, "missing workflow and monitoring tools in discovery")
 
@@ -169,6 +170,13 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
     plan_path = "/api/v1/workflow-plans/" + urllib.parse.quote(revision_id, safe="")
     plan, _ = first.request("GET", plan_path, "REST workflow plan")
     require(plan["digest"] == digest, "workflow plan did not match the revision under review")
+    review_path = "/api/v1/approval-requests/" + urllib.parse.quote(revision_id, safe="")
+    review_reference = {"revision_id": revision_id}
+    unauthorized.request("GET", review_path, "REST unauthorized review read", expected_status=401)
+    pending = first.tool("dockpipe.approval.status", review_reference, "MCP pending review")
+    operator_view, _ = operator.request("GET", review_path, "REST operator review read")
+    require(pending == operator_view and pending["status"] == "pending", "caller and operator disagreed on review state")
+    require(pending["digest"] == digest and pending["worker"] == plan["worker"], "review did not identify the planned revision and target")
     request = {
         "revision_id": revision_id, "target": "local",
         "approval_id": "", "idempotency_key": secrets.token_hex(16),
@@ -177,6 +185,9 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
     review = {"revision_id": revision_id, "digest": digest}
     first.request("POST", "/api/v1/approvals", "REST caller cannot approve", review, expected_status=401)
     approval, _ = operator.request("POST", "/api/v1/approvals", "REST operator approval", review, expected_status=201)
+    approved, _ = first.request("GET", review_path, "REST approved review")
+    require(approved["status"] == "approved", "review did not reflect operator approval")
+    require("approval_id" not in approved and approval["id"] not in json.dumps(approved), "review disclosed the approval credential")
     request["approval_id"] = approval["id"]
     started = first.tool("dockpipe.workflow.run", request, "MCP start")
     require(started["status"] == "running", "workflow did not return an active run ID")
@@ -186,6 +197,8 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
 
     second = ServiceClient(endpoint, caller_token, tls_context, measured)
     second.connect()
+    consumed = second.tool("dockpipe.approval.status", review_reference, "MCP consumed review")
+    require(consumed["status"] == "consumed" and consumed["run_id"] == run_id, "reconnected client could not reconcile approval consumption")
     active = second.tool("dockpipe.run.get", {"run_id": run_id}, "MCP run status")
     require(active["status"] == "running", "the independently connected client missed active status")
     unauthorized.request("GET", result_path, "REST unauthorized read", expected_status=401)
