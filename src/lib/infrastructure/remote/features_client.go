@@ -37,10 +37,11 @@ func NewFeatureRequest(target contract.FeatureTarget, root, action string, paylo
 
 func (client *Client) FeatureCatalog(ctx context.Context) ([]contract.FeatureCatalog, error) {
 	var catalogs []contract.FeatureCatalog
-	request := map[string]any{"schema": contract.FeatureVersion, "include_workflow_only": true, "include_apps": true, "include_scoped_container_controls": true, "include_restricted_terminals": true}
+	request := map[string]any{"schema": contract.FeatureVersion, "include_workflow_only": true, "include_apps": true,
+		"include_scoped_container_controls": true, "include_restricted_terminals": true, "include_scoped_container_reads": true}
 	err := client.Call(ctx, "/v1/features-catalog", request, &catalogs)
 	// Strict decoders on older brokers reject newer discovery options.
-	for _, option := range []string{"include_restricted_terminals", "include_scoped_container_controls", "include_apps", "include_workflow_only"} {
+	for _, option := range []string{"include_scoped_container_reads", "include_restricted_terminals", "include_scoped_container_controls", "include_apps", "include_workflow_only"} {
 		var status *HTTPError
 		if !errors.As(err, &status) || status.StatusCode != http.StatusConflict {
 			break

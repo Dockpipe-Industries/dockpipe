@@ -39,6 +39,9 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 		if err := registerMCPRemoteCall(registry, state, "dockpipe.files.remote.prepare", "Prepare a file operation for an exact granted worker and root.", prepareMCPRemoteFile); err != nil {
 			return err
 		}
+		if err := registerMCPRemoteObservability(registry, state); err != nil {
+			return err
+		}
 		return registerMCPRemoteWorkflows(registry, state)
 	case "desktop":
 		if err := registerMCPRemoteCatalog(registry, state, "dockpipe.desktop.catalog", "List authorized remote desktop providers and readiness.", (*remote.Client).DesktopCatalog); err != nil {
@@ -78,22 +81,25 @@ func prepareMCPRemoteWorkspace(ctx context.Context, client *remote.Client, targe
 		}
 		for _, root := range peer.Roots {
 			if root.ID == rootID && root.AllowsWorkspaceFeature(action) {
-				// MCP structured content is decoded as a JSON object. Prepare its
-				// fields in stable key order so that round trip preserves the
-				// exact bytes covered by the existing broker digest.
-				encoded, err := json.Marshal(input)
-				if err != nil {
-					return contract.FeatureRequest{}, err
-				}
-				var fields map[string]json.RawMessage
-				if err := json.Unmarshal(encoded, &fields); err != nil {
-					return contract.FeatureRequest{}, err
-				}
-				return remote.NewFeatureRequest(target, rootID, action, fields, time.Now().Add(time.Minute))
+				return newMCPFeatureRequest(target, rootID, action, input)
 			}
 		}
 	}
 	return contract.FeatureRequest{}, deniedMCPAction()
+}
+
+func newMCPFeatureRequest(target contract.FeatureTarget, rootID, action string, input any) (contract.FeatureRequest, error) {
+	// MCP structured content is decoded as a JSON object. Stable key order
+	// preserves the exact bytes covered by the broker digest on that round trip.
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		return contract.FeatureRequest{}, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		return contract.FeatureRequest{}, err
+	}
+	return remote.NewFeatureRequest(target, rootID, action, fields, time.Now().Add(time.Minute))
 }
 
 func registerMCPRemoteCatalog[Output any](registry workflowapi.Capabilities, state, name, description string, call func(*remote.Client, context.Context) (Output, error)) error {

@@ -477,7 +477,7 @@ configuration defines the authority delegated to the caller credential:
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
 | `catalog` | Workspace workflow catalog. |
 | `environments`, `environments.write`, `environments.apply` | Inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
-| `system`, `containers.read`, `containers.control` | Host snapshots, container inventory, bounded inspection/logs, and explicit container controls. |
+| `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
 | `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
@@ -505,6 +505,30 @@ the broker job immediately. Repeat the same inputs to recover its ID. Use
 `dockpipe.run.monitor.cancel` with that ID after reconnecting.
 Native capability tools call their owning services directly. To allow separately
 reviewed arbitrary CLI argument vectors, use the command revision flow above.
+
+### System and containers
+
+These MCP tools and typed REST SDK methods use the native system inspector
+and container commands. The REST route is `POST /api/v1/capabilities/{name}`
+with the listed tool name.
+
+| MCP tool | SDK method | Operation |
+| --- | --- | --- |
+| `dockpipe.system.snapshot` | `SystemSnapshot` | Read local processes, executions, and system counters. |
+| `dockpipe.system.remote.catalog` | `RemoteSystemCatalog` | List paired identities with monitoring grants. |
+| `dockpipe.system.remote.snapshot` | `RemoteSystemSnapshot` | Read the latest broker sample for the exact node and fingerprint. |
+| `dockpipe.containers.list` | `ContainerInventory` | Read local Docker inventory. |
+| `dockpipe.containers.read` | `ContainerRead` | Inspect an exact object or read a bounded container log. |
+| `dockpipe.containers.control` | `ContainerControl` | Start, stop, or restart a full container ID. |
+| `dockpipe.containers.remote.catalog` | `RemoteContainerCatalog` | Read paired Docker targets and the read/control IDs published by the broker. |
+| `dockpipe.containers.remote.prepare` | `PrepareRemoteContainer` | Prepare `snapshot`, `inspect`, `logs`, `start`, `stop`, or `restart` for an exact paired worker. |
+
+Submit a prepared paired container intent with `SubmitRemoteFeature`, then
+poll or cancel the same intent. The broker filters inventory and authorizes
+the exact object, while the worker independently checks its local grant.
+The paired system snapshot preserves the broker's freshness and category
+filtering. Use the terminal lifecycle for granted container shells.
+Container and terminal recovery actions use the existing native operator flow.
 
 ### Workspace Files operations
 

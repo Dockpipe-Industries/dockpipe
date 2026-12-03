@@ -130,6 +130,7 @@ type FeatureCatalog struct {
 	AccessContainers         []FeatureContainerChoice     `json:"access_containers,omitempty"`
 	ScopedTerminalContainers []string                     `json:"scoped_terminal_containers,omitempty"`
 	ScopedContainerControls  []string                     `json:"scoped_container_controls,omitempty"`
+	ScopedContainerReads     []string                     `json:"scoped_container_reads,omitempty"`
 	WorkflowDelivery         bool                         `json:"workflow_delivery,omitempty"`
 	WorkflowProfiles         []string                     `json:"workflow_profiles,omitempty"`
 	Schema                   string                       `json:"schema"`
@@ -225,6 +226,10 @@ func (catalog FeatureCatalog) ValidateOperatorCatalog() error {
 	if !validAccessValues(catalog.ScopedContainerControls, featureDigest) ||
 		len(catalog.ScopedContainerControls) != 0 && !catalog.DockerControl {
 		return errors.New("invalid scoped container control selection")
+	}
+	if !validAccessValues(catalog.ScopedContainerReads, featureDigest) ||
+		len(catalog.ScopedContainerReads) != 0 && !catalog.DockerRead {
+		return errors.New("invalid scoped container read selection")
 	}
 	if err := catalog.validate(); err != nil {
 		return err

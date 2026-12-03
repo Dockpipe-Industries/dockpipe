@@ -396,7 +396,7 @@ func (broker *Broker) terminalWorker(node string, raw []byte) (any, error) {
 	enrollment := broker.state.Nodes[node]
 	var exchange contract.TerminalExchange
 	if enrollment.MachineKey == "" || enrollment.Revoked || decodeFeature(raw, &exchange) != nil || exchange.Schema != contract.TerminalVersion ||
-		exchange.Catalog.Validate() != nil || len(exchange.Catalog.ScopedTerminalContainers)+len(exchange.Catalog.AccessContainers)+len(exchange.Catalog.ScopedContainerControls) != 0 || exchange.Catalog.TerminalEpoch != "" || len(exchange.Reports) > contract.MaxTerminalSessions ||
+		exchange.Catalog.Validate() != nil || len(exchange.Catalog.ScopedTerminalContainers)+len(exchange.Catalog.AccessContainers)+len(exchange.Catalog.ScopedContainerControls)+len(exchange.Catalog.ScopedContainerReads) != 0 || exchange.Catalog.TerminalEpoch != "" || len(exchange.Reports) > contract.MaxTerminalSessions ||
 		exchange.Catalog.Target.Node != node || exchange.Catalog.Target.Fingerprint != remoteidentity.Fingerprint(enrollment.MachineKey) {
 		return nil, errors.New("invalid authenticated terminal worker exchange")
 	}
