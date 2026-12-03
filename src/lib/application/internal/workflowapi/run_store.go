@@ -109,7 +109,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 			run.FailureReason = "execution outcome unknown after the service restarted"
 			run.FinishedAt = &now
 			entry.ExpiresAt = now.Add(retention)
-		case "succeeded", "failed", "cancelled", "interrupted":
+		case "succeeded", "failed", "cancelled", "interrupted", "unknown":
 			if run.FinishedAt == nil || entry.ExpiresAt.IsZero() {
 				return errors.New("saved terminal workflow run lacks retention metadata")
 			}
@@ -143,8 +143,7 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 		service.fixedSource != "" && revision.YAML != service.fixedSource {
 		return false
 	}
-	sum := sha256.Sum256([]byte(revision.YAML))
-	return revision.ID == hex.EncodeToString(sum[:])
+	return revision.ID == workflowFingerprint(revision.YAML, revision.Worker)
 }
 
 // saveState runs under the service lock, except during startup. A write

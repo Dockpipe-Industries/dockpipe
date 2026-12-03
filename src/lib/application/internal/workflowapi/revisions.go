@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"net/http"
 	"time"
 
@@ -34,9 +35,17 @@ func (service *Service) Validate(input api.ValidateRequest) api.Validation {
 		return api.Validation{Diagnostics: []string{"workflow does not match the operator-configured fixture"}}
 	}
 
-	digest := sha256.Sum256([]byte(input.YAML))
-	id := hex.EncodeToString(digest[:])
-	return service.retainRevision(api.Revision{ID: id, Digest: id, YAML: input.YAML})
+	id := workflowFingerprint(input.YAML, service.worker)
+	return service.retainRevision(api.Revision{ID: id, Digest: id, YAML: input.YAML, Worker: service.worker})
+}
+
+func workflowFingerprint(source string, worker api.WorkflowWorker) string {
+	data := []byte(source)
+	if worker != (api.WorkflowWorker{}) {
+		data, _ = json.Marshal(api.Revision{YAML: source, Worker: worker})
+	}
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:])
 }
 
 func (service *Service) retainRevision(revision api.Revision) api.Validation {
@@ -90,9 +99,12 @@ func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.A
 	if !found {
 		return api.Approval{}, problem(http.StatusNotFound, "validated revision not found")
 	}
+	if record.revision.Command == nil && record.revision.Worker != service.worker {
+		return api.Approval{}, problem(http.StatusConflict, "the worker changed; validate and review the workflow again")
+	}
 	// Fixed-fixture operators already supplied the reviewed bytes. Review
 	// submitted revisions by fetching their source and supplying its digest.
-	if (record.revision.Command != nil || service.fixedSource == "" || input.Digest != "") && input.Digest != record.revision.Digest {
+	if (record.revision.Command != nil || service.worker != (api.WorkflowWorker{}) || service.fixedSource == "" || input.Digest != "") && input.Digest != record.revision.Digest {
 		return api.Approval{}, problem(http.StatusBadRequest, "the reviewed workflow digest is required")
 	}
 

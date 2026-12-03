@@ -38,6 +38,7 @@ type Service struct {
 	execute        Execute
 	executeCommand ExecuteCommand
 	commandHelp    api.CommandHelp
+	worker         api.WorkflowWorker
 	newRunID       func() (string, error)
 	mu             sync.Mutex
 	revisions      map[string]revisionRecord
@@ -48,6 +49,12 @@ type Service struct {
 	workers        sync.WaitGroup
 	store          *RunStore
 	storeErr       error
+}
+
+// UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.
+// Configure it before restoring state or accepting requests.
+func (service *Service) UseWorkflowWorker(worker api.WorkflowWorker) {
+	service.worker = worker
 }
 
 func NewService(ctx context.Context, fixedSource string, validate func(string) error, execute Execute, newRunID func() (string, error)) *Service {

@@ -76,6 +76,14 @@ type Revision struct {
 	ID      string          `json:"id"`
 	Digest  string          `json:"digest"`
 	YAML    string          `json:"yaml,omitempty"`
+	Worker  WorkflowWorker  `json:"worker,omitzero"`
+}
+
+type WorkflowWorker struct {
+	Node        string `json:"node"`
+	Fingerprint string `json:"fingerprint"`
+	Generation  string `json:"generation"`
+	Root        string `json:"root"`
 }
 
 type RunList struct {

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	contract "dockpipe/src/lib/domain/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -138,7 +139,7 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 	_, err = caller.Approve(ctx, api.ApprovalRequest{RevisionID: valid.RevisionID})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnauthorized)
-	approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: valid.RevisionID})
+	approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: valid.RevisionID, Digest: valid.Digest})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,6 +166,28 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	active := callWorkflowMCP[api.Run](t, ctx, clientB, "dockpipe.run.get", api.RunRequest{RunID: run.ID})
 	if active.Status != "running" {
 		t.Fatalf("second client could not see active run: %+v", active)
+	}
+	var monitored contract.Job
+	ref, err := json.Marshal(api.RunRequest{RunID: run.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for ctx.Err() == nil {
+		result, err := caller.Invoke(ctx, "dockpipe.run.monitor", ref)
+		if err == nil {
+			if err := json.Unmarshal(result, &monitored); err != nil {
+				t.Fatal(err)
+			}
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(25 * time.Millisecond):
+		}
+	}
+	if monitored.ID != run.ID || monitored.RequestedBy == "" || monitored.Target.Fingerprint == "" || monitored.BundleHash == "" ||
+		(monitored.Status != "queued" && monitored.Status != "running") {
+		t.Fatalf("active run did not enter the Dockpipe job monitor: %+v", monitored)
 	}
 	retry, err := caller.Start(ctx, request)
 	if err != nil || retry.ID != run.ID {
@@ -198,6 +221,14 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 			t.Fatalf("unexpected terminal result: %+v", result)
 		}
 		break
+	}
+	observed, err := caller.Invoke(ctx, "dockpipe.run.monitor", ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(observed, &monitored); err != nil || monitored.ID != run.ID || monitored.Status != "success" ||
+		monitored.Result == nil || monitored.Result.Log != "dockpipe-mcp-marker\n" {
+		t.Fatalf("Dockpipe job monitor lost the final run: %+v, %v", monitored, err)
 	}
 }
 

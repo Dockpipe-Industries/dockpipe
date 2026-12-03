@@ -338,7 +338,10 @@ The Linux preview hosts a loopback Streamable HTTP endpoint at `/mcp` and the
 workflow REST API under `/api/v1`. The MCP adapter calls the typed Go REST
 client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and
 result independently of any client connection. An MCP client can disconnect
-while a run continues.
+while a run continues. By default Dockpipe starts and manages a private broker
+and same-host worker in the service process. The client supplies no broker
+settings. The private broker uses the same signed admission, job queue,
+worker journal, cancellation, and job monitor as a configured broker.
 
 Choose a workspace and an exact workflow file, or explicitly enable
 `--allow-submitted-workflows`. The service supports self-contained workflows
@@ -367,6 +370,33 @@ dockpipe mcp serve --port 47845 \
   --workflow-file /absolute/preview-workspace/config.yml
 ```
 
+To use an existing broker, enroll the chosen Dockpipe worker with it. Configure
+the service with the worker's current catalog identity and a scoped broker
+sign-in stored outside the served workspace:
+
+```sh
+dockpipe mcp serve --port 47845 \
+  --workdir /absolute/preview-workspace \
+  --workflow-file /absolute/preview-workspace/config.yml \
+  --workflow-broker-state /absolute/scoped-client-state \
+  --workflow-worker "$WORKER_NODE" \
+  --workflow-worker-fingerprint "$WORKER_FINGERPRINT" \
+  --workflow-worker-generation "$WORKER_GENERATION" \
+  --workflow-worker-root "$WORKER_ROOT"
+```
+
+The approval digest covers the exact workflow bytes and worker identity,
+including any root grant. For a workflow-only worker, omit
+`--workflow-worker-root` and grant the exact delivery bundle digest without a
+root. The scoped broker client and worker must both be granted the delivery.
+The worker stages the delivered YAML and supervises the job. For an existing
+broker, look up the returned run ID in Dockpipe Activity or with
+`dockpipe remote result --id <run-id>`. In the private broker mode, the
+`dockpipe.run.monitor` capability reads the same job record. The optional
+`--run-store` retains REST run results across service restarts. The private
+broker's job monitor is scoped to the current service process. Command
+revisions currently use the standalone execution path.
+
 | Operation | REST route | Authority |
 | --- | --- | --- |
 | `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` | Caller |
@@ -377,17 +407,19 @@ dockpipe mcp serve --port 47845 \
 | `dockpipe.run.get` | `GET /api/v1/runs/{id}` | Caller |
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
 | `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
+| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the private broker's scoped grant |
 
-In submitted-workflow mode the operator reads the exact immutable YAML and
-digest before approving it. In fixed-file mode the operator already supplied
-the approved candidate bytes. Approval binds one revision and is consumed when
+The operator reads the exact immutable YAML, worker identity and digest before
+approving a run. Fixed-file mode takes the candidate bytes from the operator's
+configured file at startup. Approval binds one revision and is consumed when
 the run is accepted. An unspent approval expires after five minutes and can
 be revoked independently of any running workflow.
 Use the same idempotency key and arguments to recover a lost start response.
 The preview permits one active run with a 30-second execution deadline and retains
 up to 64 revisions and 64 run records, with completed results expiring after
 one hour. Without a run store, starting a new process starts with an empty
-store. Pass `--run-store /absolute/private/run-state` to retain workflow
+store. The private broker currently accepts up to 32 distinct workflow bundle
+digests per service process. Pass `--run-store /absolute/private/run-state` to retain workflow
 revisions, run results, and start deduplication across restarts. Keep the
 owner-only state directory outside the served workspace. A single process
 owns the store at a time, and it is bound to the configured workspace and

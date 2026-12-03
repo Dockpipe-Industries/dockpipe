@@ -37,6 +37,12 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	fixture := flags.String("workflow-file", "", "absolute path to the operator-selected workflow")
 	allowCommands := flags.Bool("allow-cli-invocations", false, "allow operator-approved Dockpipe argument revisions")
 	allowSubmitted := flags.Bool("allow-submitted-workflows", false, "allow explicitly approved submitted inline host workflows")
+	workerState := flags.String("workflow-broker-state", "", "absolute scoped broker session state for monitored workflows")
+	var worker api.WorkflowWorker
+	flags.StringVar(&worker.Node, "workflow-worker", "", "exact enrolled worker node for monitored workflows")
+	flags.StringVar(&worker.Fingerprint, "workflow-worker-fingerprint", "", "exact enrolled worker fingerprint")
+	flags.StringVar(&worker.Generation, "workflow-worker-generation", "", "exact enrolled worker generation")
+	flags.StringVar(&worker.Root, "workflow-worker-root", "", "optional worker root identifier granted for bundle delivery")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -99,12 +105,25 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	if err != nil {
 		return err
 	}
+	var executeWorkflow workflowapi.Execute
+	if *workerState != "" || worker != (api.WorkflowWorker{}) {
+		executeWorkflow, err = monitoredMCPWorkflow(root, *workerState, worker)
+		if err != nil {
+			return err
+		}
+	} else {
+		var closeMonitor func()
+		worker, executeWorkflow, closeMonitor, err = embeddedMCPWorkflow(ctx, root, capabilities)
+		if err != nil {
+			return err
+		}
+		defer closeMonitor()
+	}
 	workflowService := workflowapi.NewService(runContext, source, func(input string) error {
 		_, err := validateMCPWorkflow(input)
 		return err
-	}, func(ctx context.Context, source, id string) api.Run {
-		return executeMCPWorkflow(ctx, root, source, id)
-	}, infrastructure.NewWorkflowRunID)
+	}, executeWorkflow, infrastructure.NewWorkflowRunID)
+	workflowService.UseWorkflowWorker(worker)
 	if *allowCommands {
 		executable, err := os.Executable()
 		if err != nil {
@@ -230,16 +249,15 @@ func validateMCPWorkflow(source string) (*domain.Workflow, error) {
 	return infrastructure.ValidateInlineWorkflow([]byte(source))
 }
 
-func executeMCPWorkflow(ctx context.Context, workspace, source, id string) api.Run {
+func executeMCPWorkflow(ctx context.Context, workspace, source, id string, output io.Writer) api.Run {
 	workflow, err := validateMCPWorkflow(source)
 	if err != nil {
 		return api.Run{Status: "failed", FailureReason: "workflow validation failed"}
 	}
 
-	var output workflowOutput
 	services := snapshotStepExecutionServices()
 	services.runHostCommandContext = func(ctx context.Context, cmd string, env []string, shell string) error {
-		return infrastructure.RunHostCommandWithOutput(ctx, cmd, env, shell, &output)
+		return infrastructure.RunHostCommandWithOutput(ctx, cmd, env, shell, output)
 	}
 	environment := map[string]string{
 		"PATH": "/usr/local/bin:/usr/bin:/bin", "DOCKPIPE_WORKDIR": workspace,
@@ -252,7 +270,7 @@ func executeMCPWorkflow(ctx context.Context, workspace, source, id string) api.R
 		opts: &CliOpts{Workdir: workspace}, envMap: environment,
 		services: services.withHostExecutionContext(ctx),
 	})
-	result := api.Run{Status: "succeeded", Output: string(output.data), Truncated: output.truncated}
+	result := api.Run{Status: "succeeded"}
 	if err == nil {
 		code := 0
 		result.ExitCode = &code
