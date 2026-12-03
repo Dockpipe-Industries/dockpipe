@@ -20,6 +20,54 @@ import (
 )
 
 func TestMCPPairedRestrictedTerminalLifecycle(t *testing.T) {
+	testMCPRestrictedTerminalLifecycle(t, true, false)
+}
+
+func TestMCPEmbeddedRestrictedTerminalLifecycle(t *testing.T) {
+	t.Run("read-only", func(t *testing.T) {
+		testMCPRestrictedTerminalLifecycle(t, false, false)
+	})
+	t.Run("writable", func(t *testing.T) {
+		testMCPRestrictedTerminalLifecycle(t, false, true)
+	})
+}
+
+func TestMCPEmbeddedRestrictedTerminalRejectsOverlappingAuthority(t *testing.T) {
+	workspace, runtimeRoot, owner := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, tc := range []struct {
+		name, file, runtimeRoot, state string
+		host                           bool
+	}{
+		{name: "workspace owns grants", file: filepath.Join(workspace, "capabilities.json"), runtimeRoot: runtimeRoot},
+		{name: "runtime owns grants", file: filepath.Join(runtimeRoot, "capabilities.json"), runtimeRoot: runtimeRoot},
+		{name: "runtime is editable", file: filepath.Join(owner, "capabilities.json"), runtimeRoot: filepath.Join(workspace, "runtime")},
+		{name: "state is mounted", file: filepath.Join(owner, "capabilities.json"), runtimeRoot: runtimeRoot, state: filepath.Join(runtimeRoot, "state")},
+		{name: "same root has host authority", file: filepath.Join(owner, "capabilities.json"), runtimeRoot: runtimeRoot, host: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			config := mcpCapabilityConfig{
+				Enable: []string{"terminal"}, LocalTerminalState: tc.state,
+				LocalRestrictedTerminal: &mcpRestrictedTerminalConfig{RuntimeRoot: tc.runtimeRoot},
+			}
+			if tc.host {
+				config.LocalTerminal = &remote.TerminalProfile{Executable: "/bin/sh"}
+			}
+			data, err := json.Marshal(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(tc.file, data, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadMCPCapabilities(workspace, tc.file); err == nil {
+				t.Fatal("accepted overlapping restricted terminal authority")
+			}
+		})
+	}
+}
+
+func testMCPRestrictedTerminalLifecycle(t *testing.T, paired, writable bool) {
+	t.Helper()
 	const callerToken = "fixture-restricted-terminal-caller-0000"
 	t.Setenv("DOCKPIPE_MCP_TOKEN", callerToken)
 	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-restricted-terminal-operator-0000")
@@ -27,24 +75,18 @@ func TestMCPPairedRestrictedTerminalLifecycle(t *testing.T) {
 	ctx, stop := context.WithTimeout(t.Context(), 18*time.Second)
 	defer stop()
 	runtimeRoot, project := mcpRestrictedTerminalFixture(t, ctx)
-	workerRoot := filepath.Join(t.TempDir(), "worker")
-	permissions := remote.FeaturePermissions{
-		Schema:                    contract.FeatureVersion,
-		RestrictedTerminalRuntime: runtimeRoot,
-		Roots: []remote.FeatureRootPermission{
-			{FeatureRoot: contract.FeatureRoot{ID: "project", Name: "Project", RestrictedTerminal: true}, Path: project},
-			{FeatureRoot: contract.FeatureRoot{ID: "private", Name: "Private", RestrictedTerminal: true}, Path: t.TempDir()},
-		},
+	workspace := project
+	rootID := "workspace"
+	config := mcpCapabilityConfig{Enable: []string{"terminal"}}
+	if paired {
+		workspace = t.TempDir()
+		rootID = "project"
+		config.ScopedState = startMCPPairedRestrictedFixture(t, ctx, runtimeRoot, project)
+	} else {
+		config.LocalRestrictedTerminal = &mcpRestrictedTerminalConfig{RuntimeRoot: runtimeRoot, Writable: writable}
 	}
-	if err := remote.SaveFeaturePermissions(workerRoot, permissions); err != nil {
-		t.Fatal(err)
-	}
-
-	grants := []contract.AccessGrant{{Feature: "terminal.restricted", Scope: "limit", Roots: []string{"project"}}}
-	scoped := startMCPPairedWorkerFixture(t, ctx, workerRoot, "", contract.WorkerConfig{Features: true}, grants)
-	workspace := t.TempDir()
-	capabilities := filepath.Join(workspace, "capabilities.json")
-	configuration, err := json.Marshal(mcpCapabilityConfig{Enable: []string{"terminal"}, ScopedState: scoped})
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
+	configuration, err := json.Marshal(config)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,19 +110,19 @@ func TestMCPPairedRestrictedTerminalLifecycle(t *testing.T) {
 		t.Fatalf("expected only the granted target and root: %+v", targets)
 	}
 	target := targets[0]
-	if root := target.Roots[0]; root.ID != "project" || !root.Restricted || root.Write {
-		t.Fatalf("expected the read-only restricted project root: %+v", root)
+	if root := target.Roots[0]; root.ID != rootID || !root.Restricted || root.Write != writable {
+		t.Fatalf("unexpected restricted terminal grant: %+v", root)
 	}
 
 	caller := api.NewClient(base, callerToken, nil)
-	input := api.TerminalOpenInput{Target: target.Target, Epoch: target.Epoch, Root: "project", Columns: 80, Rows: 24}
+	input := api.TerminalOpenInput{Target: target.Target, Epoch: target.Epoch, Root: rootID, Columns: 80, Rows: 24}
 	_, err = caller.PrepareTerminal(ctx, input)
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 	input.Restricted = true
 	input.Root = "private"
 	_, err = caller.PrepareTerminal(ctx, input)
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
-	input.Root = "project"
+	input.Root = rootID
 	intent, err := caller.PrepareTerminal(ctx, input)
 	if err != nil {
 		t.Fatal(err)
@@ -97,12 +139,23 @@ func TestMCPPairedRestrictedTerminalLifecycle(t *testing.T) {
 	defer second.Close()
 	awaitMCPTerminal(t, ctx, second, ref, func(view contract.TerminalView) bool { return view.State == "running" })
 
-	command := `test -t 0 && test "$PWD" = /workspace && test -r visible && test ! -e outside && ! (printf denied > rejected) && printf '__%s__\n' RESTRICTED_MCP_PTY`
+	command := `test -t 0 && test "$PWD" = /workspace && test -r visible && test ! -e outside && `
+	if writable {
+		command += "printf approved > scratch && "
+	} else {
+		command += "! (printf denied > scratch) && "
+	}
+	command += `printf '__%s__\n' RESTRICTED_MCP_PTY`
 	callMCPTerminal(t, ctx, second, "input", contract.TerminalInput{Reference: ref, Sequence: 1, Data: []byte(command + "\n")})
 	awaitMCPTerminal(t, ctx, second, ref, func(view contract.TerminalView) bool {
 		return view.AckSequence == 1 && bytes.Contains(view.Data, []byte("__RESTRICTED_MCP_PTY__\r\n"))
 	})
-	if _, err := os.Stat(filepath.Join(project, "rejected")); !os.IsNotExist(err) {
+	data, err := os.ReadFile(filepath.Join(project, "scratch"))
+	if writable {
+		if err != nil || string(data) != "approved" {
+			t.Fatalf("approved workspace write: %q, %v", data, err)
+		}
+	} else if !os.IsNotExist(err) {
 		t.Fatalf("read-only project mount changed: %v", err)
 	}
 	callMCPTerminal(t, ctx, second, "close", ref)
@@ -111,6 +164,24 @@ func TestMCPPairedRestrictedTerminalLifecycle(t *testing.T) {
 	if err != nil || released.Reference != ref || released.State != "closed" {
 		t.Fatalf("release returned an unexpected result: %+v, %v", released, err)
 	}
+}
+
+func startMCPPairedRestrictedFixture(t *testing.T, ctx context.Context, runtimeRoot, project string) string {
+	t.Helper()
+	workerRoot := filepath.Join(t.TempDir(), "worker")
+	permissions := remote.FeaturePermissions{
+		Schema:                    contract.FeatureVersion,
+		RestrictedTerminalRuntime: runtimeRoot,
+		Roots: []remote.FeatureRootPermission{
+			{FeatureRoot: contract.FeatureRoot{ID: "project", Name: "Project", RestrictedTerminal: true}, Path: project},
+			{FeatureRoot: contract.FeatureRoot{ID: "private", Name: "Private", RestrictedTerminal: true}, Path: t.TempDir()},
+		},
+	}
+	if err := remote.SaveFeaturePermissions(workerRoot, permissions); err != nil {
+		t.Fatal(err)
+	}
+	grants := []contract.AccessGrant{{Feature: "terminal.restricted", Scope: "limit", Roots: []string{"project"}}}
+	return startMCPPairedWorkerFixture(t, ctx, workerRoot, "", contract.WorkerConfig{Features: true}, grants)
 }
 
 func mcpRestrictedTerminalFixture(t *testing.T, ctx context.Context) (string, string) {

@@ -73,15 +73,15 @@ func TestLocalTerminalStateRetainsRecoveryIdentityAcrossListeners(t *testing.T) 
 func TestEmbeddedContainerTerminalRequiresDurableStateAndBlocksUncertainExec(t *testing.T) {
 	resource := containerTerminalTestReceipt()
 	options := LocalTerminal{Environment: []string{}, Containers: []string{resource.Container}}
-	if err := options.validate(); err == nil {
+	if err := options.validate(t.Context()); err == nil {
 		t.Fatal("embedded Docker exec was accepted without a durable worker")
 	}
 	options.StateRoot = t.TempDir()
-	if err := options.validate(); err != nil {
+	if err := options.validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	options.Containers = []string{resource.Container, resource.Container}
-	if err := options.validate(); err == nil {
+	if err := options.validate(t.Context()); err == nil {
 		t.Fatal("duplicate container grants were accepted")
 	}
 

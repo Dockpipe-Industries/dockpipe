@@ -133,13 +133,13 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}
 	terminalEnabled := slices.Contains(config.Enable, "terminal")
 	if terminalEnabled {
-		if config.LocalTerminal != nil || len(config.LocalContainerTerminals) != 0 {
+		if config.hasLocalTerminalGrants() {
 			localFeatures.Terminal, err = mcpLocalTerminal(root, config)
 			if err != nil {
 				return err
 			}
 		} else if config.ScopedState == "" {
-			return errors.New("terminal requires local_terminal, local_container_terminals, or scoped_remote_state")
+			return errors.New("terminal requires a local terminal grant or scoped_remote_state")
 		}
 	}
 	var executeWorkflow workflowapi.Execute
@@ -251,6 +251,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		stateRoot, err := mcpPathOutsideWorkspace(root, *statePath)
 		if err != nil {
 			return fmt.Errorf("run store: %w", err)
+		}
+		if restricted := config.LocalRestrictedTerminal; restricted != nil && mcpPathContains(restricted.RuntimeRoot, stateRoot) {
+			return errors.New("run store must be outside the restricted terminal runtime")
 		}
 		store, err := workflowapi.OpenRunStore(stateRoot, root, source)
 		if err != nil {

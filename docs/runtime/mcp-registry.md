@@ -596,6 +596,18 @@ bearer credentials. To serve terminals on paired workers, configure
 `scoped_remote_state`. Both modes use the same exact target, epoch,
 admission, cursor, and lease operations.
 
+For a restricted same-host terminal, enable `terminal` and set
+`"local_restricted_terminal":{"runtime_root":"/absolute/curated/runtime"}`
+in the operator-owned capability file. Use the existing Linux Bubblewrap
+provider and its curated shell filesystem. Keep credentials out of that
+filesystem and keep the capability file, run store, and worker state
+outside both mounted directories. The broker grants the `workspace` root
+with `restricted: true` and mounts it read-only by default. Set `writable`
+to `true` in the restricted terminal configuration to allow workspace
+writes. Choose either `local_restricted_terminal` or `local_terminal`
+for the workspace. If the Linux provider cannot verify isolation, the
+listener refuses to start with the requested restricted grant.
+
 Set `local_terminal_state` to a dedicated owner-only absolute directory
 disjoint from the served workspace to retain the embedded worker identity
 and private recovery receipts across listener restarts. Only one listener

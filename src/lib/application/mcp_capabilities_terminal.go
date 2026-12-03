@@ -132,10 +132,15 @@ func mcpLocalTerminal(workspace string, config mcpCapabilityConfig) (*remote.Loc
 			environment = append(environment, key+"="+value)
 		}
 	}
-	return &remote.LocalTerminal{
+	terminal := &remote.LocalTerminal{
 		Workspace: workspace, StateRoot: config.LocalTerminalState,
 		Profile: profile, Environment: environment, Containers: config.LocalContainerTerminals,
-	}, nil
+	}
+	if restricted := config.LocalRestrictedTerminal; restricted != nil {
+		terminal.RestrictedRuntime = restricted.RuntimeRoot
+		terminal.RestrictedWrite = restricted.Writable
+	}
+	return terminal, nil
 }
 
 func mcpTerminalCatalog(client *remote.Client, ctx context.Context) ([]api.TerminalTarget, error) {

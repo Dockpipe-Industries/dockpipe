@@ -60,7 +60,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 
 	browser, terminal := features.Browser, features.Terminal
 	if terminal != nil {
-		if err := terminal.validate(); err != nil {
+		if err := terminal.validate(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -215,6 +215,9 @@ func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures, wor
 	if terminal := features.Terminal; terminal != nil {
 		if terminal.Profile != nil {
 			grants = append(grants, contract.AccessGrant{Feature: "terminal.host", Roots: []string{localTerminalRootID}})
+		}
+		if terminal.RestrictedRuntime != "" {
+			grants = append(grants, contract.AccessGrant{Feature: "terminal.restricted", Scope: "limit", Roots: []string{localTerminalRootID}})
 		}
 		if len(terminal.Containers) != 0 {
 			grants = append(grants, contract.AccessGrant{Feature: "terminal.container", Scope: "limit", Containers: terminal.Containers})
