@@ -143,15 +143,7 @@ func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string)
 		}); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.start", "Run a granted installed workflow or CLI profile on a captured worker identity.",
-		func(client *remote.Client, ctx context.Context, request contract.Submission) (contract.Job, error) {
-			if request.Target.Validate() != nil || request.Profile == "" || request.BundleHash != "" || request.Validate() != nil {
-				return contract.Job{}, errors.New("an exact worker and installed workflow profile are required")
-			}
-			var job contract.Job
-			err := client.Call(ctx, "/v1/submit", request, &job)
-			return job, err
-		}); err != nil {
+	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.start", "Run a granted installed workflow or CLI profile on a captured worker identity.", startMCPRemoteInstalledWorkflow); err != nil {
 		return err
 	}
 	if err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.status", "Retrieve an authorized remote workflow job by ID.",
@@ -180,11 +172,25 @@ func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string)
 		})
 }
 
+func startMCPRemoteInstalledWorkflow(client *remote.Client, ctx context.Context, request contract.Submission) (contract.Job, error) {
+	if request.Target.Validate() != nil || request.Profile == "" || request.BundleHash != "" || request.ProfileArgvSHA256 != "" || request.Validate() != nil {
+		return contract.Job{}, errors.New("an exact worker and installed workflow profile are required")
+	}
+
+	return submitMonitoredMCPJob(ctx, client, contract.SubmitRequest{Submission: request})
+}
+
 func readMCPRemoteJob(ctx context.Context, client *remote.Client, route string, request mcpRemoteJobRef) (contract.Job, error) {
 	if !contract.ValidID(request.ID) {
 		return contract.Job{}, errors.New("a bounded job ID is required")
 	}
 	var job contract.Job
-	err := client.Call(ctx, route, request, &job)
-	return job, err
+	if err := client.Call(ctx, route, request, &job); err != nil {
+		return contract.Job{}, err
+	}
+	if job.ID != request.ID {
+		return contract.Job{}, errors.New("broker returned a different job ID")
+	}
+
+	return job, nil
 }

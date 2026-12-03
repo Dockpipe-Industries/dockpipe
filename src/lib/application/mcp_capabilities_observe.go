@@ -18,6 +18,9 @@ import (
 func registerMCPObservability(registry workflowapi.Capabilities, workspace, name string) error {
 	switch name {
 	case "system":
+		if err := registerMCPSystemProcesses(registry); err != nil {
+			return err
+		}
 		return workflowapi.Register(registry, "dockpipe.system.snapshot", "Inspect this host's processes and resource usage.",
 			func(ctx context.Context, _ mcpNoArguments) (telemetry.Snapshot, error) {
 				return infrastructure.ReadExecutionSnapshot(ctx, workspace, true, true)
@@ -37,6 +40,9 @@ func registerMCPObservability(registry workflowapi.Capabilities, workspace, name
 }
 
 func registerMCPRemoteObservability(registry workflowapi.Capabilities, state string) error {
+	if err := registerMCPRemoteSystemProcesses(registry, state); err != nil {
+		return err
+	}
 	if err := registerMCPRemoteCatalog(registry, state, "dockpipe.system.remote.catalog", "List paired identities with granted system or container monitoring.", remoteSystemCatalog); err != nil {
 		return err
 	}

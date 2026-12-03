@@ -86,6 +86,7 @@ type Revision struct {
 	Artifacts            []string                   `json:"artifacts,omitempty"`
 	ProvisioningWorkflow *WorkflowSourceReview      `json:"provisioning_workflow,omitempty"`
 	WorkspaceDelivery    *WorkspaceWorkflowDelivery `json:"workspace_delivery,omitempty"`
+	PairedProfile        *PairedProfileReview       `json:"paired_profile,omitempty"`
 }
 
 type WorkflowWorker struct {

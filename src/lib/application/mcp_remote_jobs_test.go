@@ -7,15 +7,20 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"dockpipe/src/lib/application/internal/remotecmd"
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -49,16 +54,25 @@ steps:
 		t.Fatal(err)
 	}
 	profile := contract.Profile{Workdir: workspace, TimeoutSeconds: 30, CLIArguments: []string{"get", "workdir", "--workdir", requestedPath}}
-	worker := contract.WorkerConfig{Profiles: map[string]contract.Profile{
-		"workspace": profile,
-		"private":   profile,
-		"hold":      {Workdir: workspace, TimeoutSeconds: 30, CLIArguments: []string{"--workdir", workspace, "--workflow-file", holdWorkflow}},
-		"report": {
-			Workdir: workspace, TimeoutSeconds: 30, WorkflowFile: reportWorkflow,
-			Artifacts: []string{"summary.txt", "report.bin"},
-		},
+	worker := contract.WorkerConfig{
+		Delivery: &contract.DeliveryPermission{TimeoutSeconds: 30, CLIWorkdir: requestedPath},
+		Profiles: map[string]contract.Profile{
+			"workspace": profile,
+			"private":   profile,
+			"hold":      {Workdir: workspace, TimeoutSeconds: 30, CLIArguments: []string{"--workdir", workspace, "--workflow-file", holdWorkflow}},
+			"report": {
+				Workdir: workspace, TimeoutSeconds: 30, WorkflowFile: reportWorkflow,
+				Artifacts: []string{"summary.txt", "report.bin"},
+			},
+		}}
+	delivery := contract.Bundle{CLIArguments: []string{"get", "workdir"}}
+	digest, err := delivery.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	grants := []contract.AccessGrant{{Feature: "workflows.run",
+		Profiles: []string{"workspace", "hold", "report"}, Bundles: []string{digest},
 	}}
-	grants := []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{"workspace", "hold", "report"}}}
 	state := startMCPPairedWorkerFixture(t, ctx, filepath.Join(t.TempDir(), "worker"), pairedCLIWorkerExecutable(t), worker, grants)
 	capabilities := filepath.Join(workspace, "capabilities.json")
 	if err := os.WriteFile(capabilities, []byte(`{"enable":["remote","desktop"],"scoped_remote_state":"`+state+`"}`), 0o600); err != nil {
@@ -125,6 +139,14 @@ steps:
 	if err != nil || len(jobs) != 1 || jobs[0].ID != request.ID || jobs[0].Result != nil {
 		t.Fatalf("unexpected scoped broker jobs: %+v, %v", jobs, err)
 	}
+
+	// A transport failure after the real broker records the job can be
+	// reconciled with the original ID without sending another submission.
+	lostReply := request
+	lostReply.ID = "paired-cli-lost-reply"
+	verifyMCPPairedCLILostReply(t, ctx, state, caller, lostReply)
+	verifyMCPReviewedPairedProfile(t, ctx, base, caller, second, target, requestedPath)
+	verifyMCPReviewedPairedDelivery(t, ctx, base, caller, second, target, digest, requestedPath)
 
 	request.ID, request.Profile = "paired-cli-report", "report"
 	verifyMCPPairedWorkflowArtifacts(t, ctx, second, caller, workspace, request)
@@ -223,6 +245,197 @@ func waitForMCPFixture(t *testing.T, ctx context.Context) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	case <-time.After(80 * time.Millisecond):
+	}
+}
+
+func verifyMCPReviewedPairedProfile(t *testing.T, ctx context.Context, base string, caller *api.Client,
+	session *mcp.ClientSession, target contract.FeatureTarget, wantedOutput string) {
+	t.Helper()
+
+	input := api.PairedProfileRequest{
+		Target: target, Profile: "workspace", Arguments: []string{"get", "workdir", "--workdir", wantedOutput},
+	}
+	validation := callWorkflowMCP[struct{ Result api.Validation }](t, ctx, session, "dockpipe.remote.workflow.prepare", input).Result
+	if validation.RevisionID == "" || validation.Digest != validation.RevisionID {
+		t.Fatalf("paired profile did not produce an immutable review: %+v", validation)
+	}
+	rest, err := caller.PreparePairedProfile(ctx, input)
+	if err != nil || rest.RevisionID != validation.RevisionID {
+		t.Fatalf("REST and MCP reviewed different paired profiles: %+v, %v", rest, err)
+	}
+	denied := input
+	denied.Profile = "private"
+	_, err = caller.PreparePairedProfile(ctx, denied)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+
+	request := api.StartRequest{RevisionID: validation.RevisionID, Target: "paired", IdempotencyKey: "reviewed-profile"}
+	_, err = caller.Start(ctx, request)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	operator := api.NewClient(base, "fixture-paired-cli-operator-00000000000", nil)
+	revision, err := operator.Revision(ctx, validation.RevisionID)
+	if err != nil || revision.PairedProfile == nil || !reflect.DeepEqual(revision.PairedProfile.PairedProfileRequest, input) ||
+		len(revision.PairedProfile.BrokerFingerprint) != 64 ||
+		revision.PairedProfile.ProfileArgvSHA256 != contract.InstalledCLIArgumentsDigest(input.Arguments) {
+		t.Fatalf("operator could not inspect the paired identity: %+v, %v", revision, err)
+	}
+	approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: revision.ID, Digest: revision.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.ApprovalID = approval.ID
+	request.Target = "local"
+	_, err = caller.Start(ctx, request)
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	request.Target = "paired"
+	run := callWorkflowMCP[api.Run](t, ctx, session, "dockpipe.workflow.run", request)
+	retry, err := caller.Start(ctx, request)
+	if err != nil || retry.ID != run.ID {
+		t.Fatalf("retry did not preserve the reviewed run ID: %+v, %v", retry, err)
+	}
+	final := waitMCPRun(t, ctx, caller, run.ID)
+	if final.Status != "succeeded" || !strings.Contains(final.Output, wantedOutput+"\n") {
+		t.Fatalf("reviewed paired profile did not preserve its installed CLI output: %+v", final)
+	}
+	broker, err := caller.MonitorRunSummary(ctx, run.ID)
+	if err != nil || broker.ID != run.ID || broker.Target != target || broker.Profile != input.Profile || broker.RequestedBy == "" ||
+		broker.ProfileArgvSHA256 != revision.PairedProfile.ProfileArgvSHA256 {
+		t.Fatalf("reviewed profile did not use the signed broker monitor: %+v, %v", broker, err)
+	}
+
+	// The selector still names the installed profile. A changed argv
+	// assertion must fail on the worker without executing that profile.
+	input.Arguments = slices.Clone(input.Arguments)
+	input.Arguments[3] += "-not-installed"
+	mismatch, err := caller.PreparePairedProfile(ctx, input)
+	if err != nil || mismatch.RevisionID == validation.RevisionID {
+		t.Fatalf("different argv did not create a distinct revision: %+v, %v", mismatch, err)
+	}
+	approvedMismatch, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: mismatch.RevisionID, Digest: mismatch.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.RevisionID, request.ApprovalID, request.IdempotencyKey = mismatch.RevisionID, approvedMismatch.ID, "mismatched-argv"
+	rejected, err := caller.Start(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejected = waitMCPRun(t, ctx, caller, rejected.ID)
+	if rejected.Status != "failed" || rejected.ExitCode == nil || *rejected.ExitCode != -1 ||
+		!strings.Contains(rejected.Output, "installed CLI argv does not match the reviewed arguments") {
+		t.Fatalf("the worker did not fail the mismatch before CLI execution: %+v", rejected)
+	}
+}
+
+func verifyMCPReviewedPairedDelivery(t *testing.T, ctx context.Context, base string, caller *api.Client,
+	session *mcp.ClientSession, target contract.FeatureTarget, digest, workdir string) {
+	t.Helper()
+
+	request := api.PairedCLIRequest{Target: target, Arguments: []string{"get", "workdir"}}
+	prepared := callWorkflowMCP[struct{ Result api.Validation }](t, ctx, session, "dockpipe.remote.cli.prepare", request).Result
+	rest, err := caller.PreparePairedCLI(ctx, request)
+	if err != nil || rest.RevisionID == "" || rest.RevisionID != prepared.RevisionID {
+		t.Fatalf("MCP and REST prepared different CLI deliveries: %+v, %v", rest, err)
+	}
+	operator := api.NewClient(base, "fixture-paired-cli-operator-00000000000", nil)
+	revision, err := operator.Revision(ctx, prepared.RevisionID)
+	if err != nil || revision.PairedProfile == nil || revision.PairedProfile.Profile != "" ||
+		revision.PairedProfile.BundleDigest != digest || !slices.Equal(revision.PairedProfile.Arguments, request.Arguments) {
+		t.Fatalf("operator review lost CLI argv or signed grant digest: %+v, %v", revision, err)
+	}
+	start := api.StartRequest{RevisionID: prepared.RevisionID, Target: "paired", IdempotencyKey: "cli-delivery"}
+	_, err = caller.Start(ctx, start)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: revision.ID, Digest: revision.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start.ApprovalID = approval.ID
+	run := callWorkflowMCP[api.Run](t, ctx, session, "dockpipe.workflow.run", start)
+	final := waitMCPRun(t, ctx, caller, run.ID)
+	if final.Status != "succeeded" || !strings.Contains(final.Output, workdir+"\n") {
+		t.Fatalf("paired worker did not run the newly supplied argv in its configured workdir: %+v", final)
+	}
+	job, err := caller.MonitorRunSummary(ctx, run.ID)
+	if err != nil || job.ID != run.ID || job.Target != target || job.Profile != "" || job.BundleHash != digest {
+		t.Fatalf("paired CLI delivery escaped the signed monitor: %+v, %v", job, err)
+	}
+
+	request.Arguments = []string{"--version"}
+	ungranted, err := caller.PreparePairedCLI(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	approval, err = operator.Approve(ctx, api.ApprovalRequest{RevisionID: ungranted.RevisionID, Digest: ungranted.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start.RevisionID, start.ApprovalID, start.IdempotencyKey = ungranted.RevisionID, approval.ID, "ungranted-cli-delivery"
+	run, err = caller.Start(ctx, start)
+	if err != nil {
+		t.Fatal(err)
+	}
+	final = waitMCPRun(t, ctx, caller, run.ID)
+	if final.Status != "failed" || !strings.Contains(final.FailureReason, "broker denied") {
+		t.Fatalf("per-run approval bypassed the broker's exact digest grant: %+v", final)
+	}
+}
+
+type pairedCLILostReplyTransport struct {
+	upstream    http.RoundTripper
+	submissions int
+	lookups     int
+}
+
+func (transport *pairedCLILostReplyTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	response, err := transport.upstream.RoundTrip(request)
+	if request.URL.Path == "/v1/job" {
+		transport.lookups++
+	}
+	if request.URL.Path != "/v1/submit" {
+		return response, err
+	}
+
+	transport.submissions++
+	if err != nil || response.StatusCode != http.StatusOK {
+		return response, err
+	}
+	_, _ = io.Copy(io.Discard, response.Body)
+	_ = response.Body.Close()
+
+	return nil, io.ErrUnexpectedEOF
+}
+
+func verifyMCPPairedCLILostReply(t *testing.T, ctx context.Context, state string, sdk *api.Client, request contract.Submission) {
+	t.Helper()
+
+	client, err := remotecmd.OpenScopedClient(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.HTTP.CloseIdleConnections()
+	upstream := client.HTTP.Transport
+	if upstream == nil {
+		upstream = http.DefaultTransport
+	}
+	transport := &pairedCLILostReplyTransport{upstream: upstream}
+	client.HTTP.Transport = transport
+
+	started, err := startMCPRemoteInstalledWorkflow(client, ctx, request)
+	if err != nil || started.Submission != request || transport.submissions != 1 || transport.lookups != 1 {
+		t.Fatalf("lost paired CLI reply was not reconciled exactly once: %+v, %v", started, err)
+	}
+	observed, err := sdk.RemoteWorkflowStatus(ctx, api.RemoteJobReference{ID: request.ID})
+	if err != nil || observed.Submission != request || !observed.CreatedAt.Equal(started.CreatedAt) {
+		t.Fatalf("REST SDK could not read the recovered job: %+v, %v", observed, err)
+	}
+
+	conflict := request
+	conflict.Profile = "hold"
+	_, err = startMCPRemoteInstalledWorkflow(client, ctx, conflict)
+	var rejection *remote.HTTPError
+	if !errors.As(err, &rejection) || rejection.StatusCode != http.StatusConflict ||
+		transport.submissions != 2 || transport.lookups != 2 {
+		t.Fatalf("recovery did not preserve the signed rejection of different work: %v", err)
 	}
 }
 

@@ -115,9 +115,13 @@ func validateWorkerDeliveryTarget(root string, config contract.WorkerConfig, ins
 		return errors.New("captured workflow target requires a live paired worker")
 	}
 	if submission.Profile != "" {
-		_, approved := config.Profiles[submission.Profile]
+		profile, approved := config.Profiles[submission.Profile]
 		if !approved {
 			return errors.New("captured workflow profile is not configured on this worker")
+		}
+		if submission.ProfileArgvSHA256 != "" &&
+			(len(profile.CLIArguments) == 0 || contract.InstalledCLIArgumentsDigest(profile.CLIArguments) != submission.ProfileArgvSHA256) {
+			return errors.New("installed CLI argv does not match the reviewed arguments")
 		}
 	}
 	if !config.Features {

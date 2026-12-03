@@ -201,6 +201,11 @@ def expect_workflow_contract(
     plan_path = "/api/v1/workflow-plans/" + urllib.parse.quote(revision_id, safe="")
     plan, _ = first.request("GET", plan_path, "REST workflow plan")
     require(plan["digest"] == digest, "workflow plan did not match the revision under review")
+    recipe = {"revision_id": revision_id}
+    require(first.tool("dockpipe.workflow.plan", recipe, "MCP workflow plan") == plan, "MCP and REST plans differed")
+    revision, _ = first.request("GET", "/api/v1/workflow-revisions/" + revision_id, "REST reviewed revision")
+    mcp_revision = first.tool("dockpipe.workflow.revision.get", recipe, "MCP reviewed revision")
+    require(mcp_revision == revision and revision["yaml"] == validation_input["yaml"], "the retained review changed the submitted source")
     review_path = "/api/v1/approval-requests/" + urllib.parse.quote(revision_id, safe="")
     review_reference = {"revision_id": revision_id}
     unauthorized.request("GET", review_path, "REST unauthorized review read", expected_status=401)
@@ -247,6 +252,9 @@ def expect_workflow_contract(
         require(result.get("output") == MARKER, "fixture output differed from the contract")
         final, _ = second.request("GET", result_path, "REST retained result")
         require(final == result, "REST and MCP returned different retained results")
+        rest_runs, _ = second.request("GET", "/api/v1/runs", "REST retained run list")
+        mcp_runs = second.tool("dockpipe.run.list", {}, "MCP retained run list")
+        require(mcp_runs == rest_runs and any(run["id"] == run_id for run in rest_runs["runs"]), "run lists did not retain the run")
         event_input = {"run_id": run_id, "after": events["next_after"]}
         event_path = f"{result_path}/events?after={events['next_after']}"
         latest_events = second.tool("dockpipe.run.events", event_input, "MCP resumed run events")
@@ -377,6 +385,10 @@ def check_large_artifact(client, run_id):
         "POST", "/api/v1/capabilities/dockpipe.run.artifacts.list",
         "REST artifact manifest", {"id": run_id},
     )
+    mcp_manifest = client.tool(
+        "dockpipe.run.artifacts.list", {"id": run_id}, "MCP artifact manifest",
+    )["result"]
+    require(mcp_manifest == manifest, "REST and MCP artifact manifests differed")
     require(len(manifest) == 1 and manifest[0]["size"] == LARGE_ARTIFACT_BYTES, "fixture artifact size changed")
     expected = hashlib.sha256(bytes(LARGE_ARTIFACT_BYTES)).hexdigest()
     require(expected == manifest[0]["sha256"], "fixture artifact manifest digest changed")

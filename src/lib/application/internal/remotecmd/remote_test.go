@@ -35,6 +35,10 @@ func TestDeliveryFlagsCannotAccidentallyAuthorizeSetup(t *testing.T) {
 		{"pair", "--dry-run", "--allow-delivery"},
 		{"setup", "--workflow-file", "config.yml"},
 		{"setup", "--allow-delivery"},
+		{"setup", "--cli-delivery-workdir", t.TempDir()},
+		{"pair", "--allow-delivery", "--cli-delivery-workdir", t.TempDir()},
+		{"pair", "--endpoint", "https://example.invalid", "--cli-delivery-workdir", t.TempDir()},
+		{"pair", "--endpoint", "https://example.invalid", "--allow-delivery", "--cli-delivery-workdir", "relative"},
 	} {
 		if err := Run(args, nil); err == nil {
 			t.Fatalf("accepted misplaced delivery flags: %v", args)

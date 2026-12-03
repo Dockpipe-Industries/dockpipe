@@ -6,10 +6,10 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"image/png"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -64,15 +64,15 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 		t.Fatalf("MCP listener did not start: %q, %v", line, err)
 	}
 	endpoint := strings.TrimSpace(line)
-	connect := func() *mcp.ClientSession {
+	connectTo := func(url string, upstream http.RoundTripper) *mcp.ClientSession {
 		t.Helper()
 		client := mcp.NewClient(&mcp.Implementation{Name: "desktop-fixture", Version: "1"}, nil)
 		session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
-			Endpoint: endpoint + "/mcp", DisableStandaloneSSE: true,
+			Endpoint: url + "/mcp", DisableStandaloneSSE: true,
 			HTTPClient: &http.Client{Transport: desktopTestTransport(func(request *http.Request) (*http.Response, error) {
 				signed := request.Clone(request.Context())
 				signed.Header.Set("Authorization", "Bearer "+callerToken)
-				return http.DefaultTransport.RoundTrip(signed)
+				return upstream.RoundTrip(signed)
 			})},
 		}, nil)
 		if err != nil {
@@ -80,14 +80,17 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 		}
 		return session
 	}
+	connect := func() *mcp.ClientSession { return connectTo(endpoint, http.DefaultTransport) }
 	mcpSession := connect()
 	defer mcpSession.Close()
 
 	client := api.NewClient(endpoint, callerToken, nil)
-	readiness := api.DesktopSetupRequest{Target: &catalog.Target, Mode: "control"}
+	readiness := api.DesktopSetupRequest{
+		Target: &catalog.Target, Provider: &catalog.Provider, Epoch: catalog.Epoch, Mode: "control",
+	}
 	setup, err := client.DesktopSetupStatus(ctx, readiness)
 	if err != nil || setup.State != "ready" || setup.OperatorAction != "" || len(setup.Providers) != 1 ||
-		setup.Providers[0].Provider != catalog.Provider || setup.Providers[0].Target != catalog.Target {
+		setup.Providers[0].Provider != catalog.Provider || setup.Providers[0].Target != catalog.Target || setup.Providers[0].Epoch != catalog.Epoch {
 		t.Fatalf("REST desktop setup did not identify the granted provider: %+v, %v", setup, err)
 	}
 	setupTool, err := mcpSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.setup.status", Arguments: readiness})
@@ -101,7 +104,8 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	var viaMCP struct{ Result api.DesktopSetupReadiness }
 	if err := json.Unmarshal(setupJSON, &viaMCP); err != nil ||
 		viaMCP.Result.State != setup.State || viaMCP.Result.Broker != setup.Broker ||
-		len(viaMCP.Result.Providers) != 1 || viaMCP.Result.Providers[0].Target != catalog.Target {
+		len(viaMCP.Result.Providers) != 1 || viaMCP.Result.Providers[0].Target != catalog.Target ||
+		viaMCP.Result.Providers[0].Provider != catalog.Provider || viaMCP.Result.Providers[0].Epoch != catalog.Epoch {
 		t.Fatalf("MCP and REST desktop setup disagree: %+v, %v", viaMCP.Result, err)
 	}
 	stale := catalog.Target
@@ -109,6 +113,29 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	unavailable, err := client.DesktopSetupStatus(ctx, api.DesktopSetupRequest{Target: &stale})
 	if err != nil || unavailable.State != "provider_unavailable" || len(unavailable.Providers) != 0 {
 		t.Fatalf("setup exposed a stale or ungranted target: %+v, %v", unavailable, err)
+	}
+
+	staleProvider := readiness
+	staleProvider.Epoch = strings.Repeat("1", 64)
+	unavailable, err = client.DesktopSetupStatus(ctx, staleProvider)
+	if err != nil || unavailable.State != "provider_unavailable" || len(unavailable.Providers) != 0 {
+		t.Fatalf("setup substituted the current epoch for a stale request: %+v, %v", unavailable, err)
+	}
+	staleProvider.Epoch = catalog.Epoch
+	unavailableProvider := catalog.Provider
+	unavailableProvider.Version = "unavailable-fixture-version"
+	staleProvider.Provider = &unavailableProvider
+	unavailable, err = client.DesktopSetupStatus(ctx, staleProvider)
+	if err != nil || unavailable.State != "provider_unavailable" || len(unavailable.Providers) != 0 {
+		t.Fatalf("setup substituted a different provider version: %+v, %v", unavailable, err)
+	}
+
+	incomplete := readiness
+	incomplete.Epoch = ""
+	_, err = client.DesktopSetupStatus(ctx, incomplete)
+	var setupError *api.APIError
+	if !errors.As(err, &setupError) || setupError.Status != http.StatusBadRequest {
+		t.Fatalf("setup accepted an incomplete provider identity: %v", err)
 	}
 
 	workerDone := make(chan error, 1)
@@ -166,8 +193,16 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 		case <-ctx.Done():
 			sent <- ctx.Err()
 		case <-timer.C:
-			payload := desktopFixtureFrame(bytes.Repeat([]byte{30, 50, 70, 255}, 4))
-			binary.BigEndian.PutUint64(payload[24:32], 2)
+			const width, height = 320, 180
+			pixels := make([]byte, width*height*4)
+			random := rand.New(rand.NewPCG(17, 48))
+			for offset := 0; offset < len(pixels); offset += 4 {
+				pixels[offset] = byte(random.Uint32())
+				pixels[offset+1] = byte(random.Uint32())
+				pixels[offset+2] = byte(random.Uint32())
+				pixels[offset+3] = 255
+			}
+			payload := desktopFixtureSizedFrame(pixels, width, height, 2)
 			sent <- writeDesktopEnvelope(provider, 5, desktopVideo, payload)
 		}
 	}()
@@ -187,6 +222,51 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	image, isImage := next.Content[0].(*mcp.ImageContent)
 	if err := json.Unmarshal(structured, &newer); err != nil || !isImage || len(image.Data) == 0 || newer.Result.Sequence != 2 {
 		t.Fatalf("MCP wait did not return the newer frame: %+v, %v", newer.Result.DesktopViewerStatus, err)
+	}
+
+	mediaEndpoint, mediaTransport := startDesktopMediaTransition(t, ctx, endpoint, command.Env)
+	mediaSession := connectTo(mediaEndpoint, mediaTransport)
+	defer mediaSession.Close()
+	mediaSDK := api.NewClient(mediaEndpoint, callerToken, &http.Client{Transport: mediaTransport})
+	exportResult, err := mediaSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.snapshot.export",
+		Arguments: api.DesktopViewerRead{Reference: ref, After: frame.Sequence}})
+	if err != nil || exportResult.IsError {
+		t.Fatalf("MCP desktop export failed: %+v, %v", exportResult, err)
+	}
+	exportJSON, err := json.Marshal(exportResult.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var exported struct{ Result api.DesktopViewerExport }
+	if err := json.Unmarshal(exportJSON, &exported); err != nil || exported.Result.Export == nil {
+		t.Fatalf("MCP desktop export had no manifest: %s, %v", exportJSON, err)
+	}
+	manifest := *exported.Result.Export
+	if manifest.Sequence != 2 || manifest.Size != len(image.Data) || manifest.Size <= 64<<10 || manifest.Width != 320 || manifest.Height != 180 {
+		t.Fatalf("fixture desktop export did not exercise large frame bounds: %+v", manifest)
+	}
+	read := api.DesktopFrameRead{Reference: ref, Sequence: manifest.Sequence, SHA256: manifest.SHA256}
+	firstChunk, err := mediaSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.snapshot.read", Arguments: read})
+	if err != nil || firstChunk.IsError {
+		t.Fatalf("MCP desktop chunk failed: %+v, %v", firstChunk, err)
+	}
+	firstChunkJSON, err := json.Marshal(firstChunk.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var page struct{ Result api.DesktopFrameChunk }
+	if err := json.Unmarshal(firstChunkJSON, &page); err != nil || page.Result.DesktopFrameExport != manifest ||
+		len(page.Result.Data) != api.DesktopFrameChunkBytes || !bytes.Equal(page.Result.Data, image.Data[:api.DesktopFrameChunkBytes]) {
+		t.Fatalf("MCP desktop chunk changed the encoded frame: %v", err)
+	}
+	pngBytes, err := mediaSDK.DownloadDesktopViewerFrame(ctx, manifest)
+	if err != nil || !bytes.Equal(pngBytes, image.Data) {
+		t.Fatalf("REST SDK did not reconstruct the exact encrypted provider PNG: %d bytes, %v", len(pngBytes), err)
+	}
+	wrong := read
+	wrong.SHA256 = strings.Repeat("0", 64)
+	if _, err := mediaSDK.ReadDesktopViewerFrame(ctx, wrong); err == nil {
+		t.Fatal("desktop export accepted a different frame digest")
 	}
 
 	started := time.Now()
@@ -223,6 +303,10 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	}
 	if _, err := client.CloseDesktopViewer(ctx, ref); err != nil {
 		t.Fatal(err)
+	}
+	_, err = mediaSDK.ReadDesktopViewerFrame(ctx, read)
+	if !errors.As(err, &failure) || failure.Status != http.StatusNotFound {
+		t.Fatalf("desktop export remained readable after the viewer closed: %v", err)
 	}
 	closedCtx, cancelClosed := context.WithTimeout(ctx, time.Second)
 	defer cancelClosed()

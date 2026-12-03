@@ -178,6 +178,10 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		session.Close()
 		return View{}, errors.New("browser renderer omitted its viewport")
 	}
+	if !validScreenshotResult(command, view) {
+		session.Close()
+		return View{}, errors.New("browser renderer returned an invalid screenshot export")
+	}
 	if !validPrintResult(command, view) {
 		session.Close()
 		return View{}, errors.New("browser renderer returned an invalid PDF response")

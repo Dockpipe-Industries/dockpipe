@@ -89,14 +89,141 @@ The current PipeServe checkout at
 application dispatch and verified mTLS peer identity. The transport processes
 one request per connection and has no SSE or streaming body support. The
 application owns endpoint routing, typed decoding, authorization and state.
-The existing TLS echo fixture uses `/mcp` as a URL. A DockPipe MCP dispatcher
-and retained-run service still need to be implemented and exercised on that
-host. [PipeServe transport contract](https://github.com/Dockpipe-Industries/pipeserve/blob/2cd0de087bd585ad0cdd62b09f3cb4f0c0ecdd06/README.md#supported-http-subset-and-bounds)
+The existing TLS echo fixture uses `/mcp` as a URL.
+[PipeServe transport contract](https://github.com/Dockpipe-Industries/pipeserve/blob/2cd0de087bd585ad0cdd62b09f3cb4f0c0ecdd06/README.md#supported-http-subset-and-bounds)
+
+## DockPipe route adapter
+
+The [DockPipe PipeLang router](../../src/lib/mcp-pipeserve/src/Router.pipe)
+classifies the public MCP entry point and versioned REST routes into typed
+operations and authorization roles. The C++ adapter implements PipeServe's
+`IHttpApplication` port. DockPipe checks the configured HTTPS authority
+and any Origin header. It checks caller and operator bearer credentials
+against the route's PipeLang policy. The dispatcher receives the typed
+operation, admitted role, peer fingerprint, raw resource and query, and
+request with the bearer header removed. The PipeLang decoder uses the
+installed SDK JSON reader for REST workflow validation, approval, run
+admission, and environment apply requests. It rejects malformed fields
+before dispatch and supplies the typed values on success. The transition
+backend preserves the Go decoder behavior for legacy duplicate or non-ASCII
+field names. For a canonical stateless Streamable HTTP request,
+workflow validation, revision and plan reads, approval status, run listing,
+start, status, event reads, and cancellation decode in PipeLang and use
+their versioned REST routes. Broker status, live logs, broker cancellation,
+artifact manifests, and bounded artifact reads use the corresponding REST
+capabilities. The CLI command guide, command revision preparation, and
+approved command start use the same versioned REST SDK routes. Before
+preparing or starting via a CLI tool, the adapter checks the running
+listener's command guide route for CLI enablement. The adapter preserves
+JSON-RPC IDs, revision and run identities, event cursors, artifact paths
+and offsets, validation diagnostics, and REST failure messages. If a start
+reply is unavailable, retry with the same idempotency key to reconcile
+admission. Use the known run ID to check an uncertain cancellation.
+
+The adapter reads the exact live contract for other registered capabilities
+and forwards their original JSON arguments to REST. Browser viewport reads
+and resizes also use this path because their responses contain dimensions or
+a bounded error message. Browser captures and desktop frames use the Go MCP
+handler for image result framing and remain subject to PipeServe's 64 KiB
+HTTP response ceiling. A generic call
+that loses its reply returns a tool error without replaying the operation.
+The retained-run service owns workflow validation, authorization of a
+revision to run, and execution.
+
+Build and test the adapter against explicit installed PipeLang SDK and
+PipeServe prefixes and the OpenSSL Crypto development files. The adapter
+uses OpenSSL for SHA-256 and fixed-length digest comparison. PipeServe
+owns the choice of TLS transport.
+
+```sh
+cmake -S src/lib/mcp-pipeserve -B /absolute/dockpipe-route-build \
+  -D PIPELANG_SDK_PREFIX=/absolute/pipelang-sdk \
+  -D PIPELANG_SDK_MANIFEST_SHA256="$pipelang_sdk_manifest_sha256" \
+  -D PIPESERVE_PREFIX=/absolute/pipeserve
+cmake --build /absolute/dockpipe-route-build
+ctest --test-dir /absolute/dockpipe-route-build --output-on-failure
+```
+
+The test runs the generated route model against the REST inventory's request
+forms and passes framed MCP and approval requests through the actual PipeServe
+connection and HTTP parser with a fixture transport. It verifies parsed peer
+identity and request body handoff, verifies the caller and operator roles,
+and checks that invalid credentials, a different Origin or Host, or an
+ungranted transport peer stop before dispatch.
+
+## Transition host
+
+Build with `-D DOCKPIPE_MCP_BUILD_TRANSITION_HOST=ON` and the libcurl
+development files to enable the opt-in Linux transition executable. Its
+public listener uses PipeServe mTLS, the PipeLang router, and DockPipe
+bearer authorization. The dispatch port forwards admitted calls to a
+single existing DockPipe runtime bound to IPv4 loopback. The Go runtime
+owns MCP operation handlers, approval, workflow execution, monitor
+jobs, and retained state during this stage. The bridge sets the trusted
+backend credential for the admitted role and forwards the MCP protocol
+headers. Its upstream destination is fixed at startup. Redirects and
+proxy discovery are disabled.
+
+The integration runner starts both listeners once, creates disposable
+certificate and bearer identities, and runs the small and preview-bounded
+wire fixtures against the public HTTPS address. It also exercises a
+reviewed `--version` invocation through CLI preparation and approval,
+then checks its signed monitor result from a new client. It also compares
+a scoped workspace file read over MCP and REST and checks the advertised
+browser image field. With `--chromium /absolute/installed/chromium`, the
+runner starts a disposable local page and uses the embedded browser grant to
+compare viewport resize and read over MCP and REST. It verifies that a real
+capture arrives as MCP PNG content without duplicating the image in structured
+metadata. A second MCP client uses a semantic snapshot to activate a control
+in the same browser session, and the first client observes the changed page.
+The fixture also reconstructs the large capture byte-for-byte through
+`capture-export` and bounded `capture-read` calls over mTLS. It starts
+readback through MCP and continues across REST using the same digest.
+The runtime starts its embedded broker without broker flags.
+
+```sh
+python3 workflows/ci/core/assets/scripts/mcp_transition_contract.py \
+  --dockpipe /absolute/dockpipe \
+  --host /absolute/dockpipe-route-build/dockpipe_mcp_transition_host
+```
+
+On Linux, the runner passed both modes over the OpenSSL mTLS listener and
+verified that a client without a certificate could not connect. It discovered
+104 tools in five pages. The preview-bounded run measured a largest request
+of 15,512 bytes and a largest response of 43,974 bytes. Reuse the same fixture
+to qualify the PipeLang dispatcher and retained-run implementation when they
+replace the Go backend.
 
 The small and preview-bounded fixtures fit the current body limits. Maximum-size
 inline workflow submissions and the full monitor and artifact responses exceed them.
 Before selecting the port, qualify a transport with sufficient bounds or
 agree on compatible submission and response handling for existing clients. For port acceptance, run all three modes, verify both authorization roles, process runs independently of the
 HTTP handler, and compare typed SDK behavior against the
-[operation inventory](mcp-parity.md). PipeServe application and
-installed-client interoperability remain unverified.
+[operation inventory](mcp-parity.md). The native PipeLang dispatcher and installed-client interoperability remain open.
+
+Pass `--require-full-browser-media` with `--chromium` to qualify the
+single-response `capture` operation above the preview limit. A deterministic local canvas produces a PNG
+whose bytes and metadata must agree across loopback REST, mTLS REST and
+mTLS MCP. With the current PipeServe release, loopback REST returned
+1,100,956 bytes for an 825,648-byte PNG, and both mTLS endpoints returned
+HTTP 502. The response also exceeds the installed PipeLang SDK's 1 MiB
+single-buffer limit. Full media parity requires a transport that can carry
+the existing response envelope across multiple buffers while preserving the
+same REST and MCP responses. The owning projects already track the shared
+transport work in [PipeServe #9](https://github.com/Dockpipe-Industries/pipeserve/issues/9)
+and the [PipeLang SDK byte-stream contract](https://github.com/Dockpipe-Industries/pipelang/issues/85).
+DockPipe's large PNG test verifies the application contract once those
+streaming primitives are available.
+
+### Native desktop frame fixture
+
+`TestMCPDesktopViewerProviderChannel` uses a signed broker and encrypted
+provider fixture to check a PNG larger than the preview response limit. Set
+`DOCKPIPE_TEST_DESKTOP_MCP_CLI` to the built DockPipe executable. To also run
+the export and reads through PipeServe, set `DOCKPIPE_TEST_DESKTOP_PIPESERVE_HOST`
+to the built transition host and `DOCKPIPE_TEST_DESKTOP_PIPESERVE_CERTIFICATES`
+to a disposable directory containing the fixture CA, server certificate and
+key, and client certificate and key. The existing transition runner's
+`create_certificates` helper generates that layout. The test compares the
+reassembled PNG with the original loopback snapshot and verifies digest
+mismatch and closure denial.

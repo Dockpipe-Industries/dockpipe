@@ -575,6 +575,8 @@ configuration defines the authority delegated to the caller credential:
 | `workflows.run` | Prepare a saved workspace workflow for monitored local execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `scope.read` | Inspect the serving process workflow scope and resolve relative paths within a built-in, custom or named workflow artifact scope. Package scope preparation and resolver auth/config paths require the local CLI. |
+| `activity.read` | Read retained desktop execution activity and sanitized operation event summaries for the serving workspace. |
+| `sessions.read` | Read repository session records with `dockpipe.session.list` and `dockpipe.session.inspect`. |
 | `workspaces.read` | Read the canonical serving workspace root through `dockpipe.workspace.current`. When `scoped_remote_state` is configured, `dockpipe.workspace.paired` lists granted roots by exact worker identity. Local discovery works with the embedded broker and when a configured paired broker is unavailable. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
@@ -850,8 +852,11 @@ admitting and executing the operation.
 Enable `desktop` and use `dockpipe.desktop.setup.status` or the SDK's
 `DesktopSetupStatus` to check scoped sign-in and provider availability before
 opening a viewer. Set `mode` to `view` or `control` and optionally pass an exact
-target. The result includes only the providers available for that mode and
-the current operator action when the requested capability cannot be used.
+target. To check a selection from discovery before launch, pass its `target`,
+`provider` and `epoch` together. Setup checks the selected provider version and
+epoch without substituting a replacement. The result includes only providers
+available for that mode and gives the current operator action when the
+requested capability cannot be used.
 With no `scoped_remote_state`, the service still starts and publishes the
 setup status tool. Paired desktop session tools become available when a
 scoped state directory is configured.
@@ -861,7 +866,7 @@ scoped state directory is configured.
 | `ready` | At least one scoped provider can serve the requested mode. Use its exact target, provider and epoch when opening. |
 | `scoped_access_required` | Follow the current scoped pairing or sign-in action. |
 | `discovery_unconfirmed` | Check broker and provider connectivity before retrying discovery. |
-| `provider_unavailable` | Check native provider installation, OS consent, and the scoped view grant. Unknown and stale targets return the same state. |
+| `provider_unavailable` | Check native provider installation, OS consent, and the scoped view grant. Unknown or stale target, provider version and epoch selections return the same state. |
 | `control_unavailable` | A view provider is available. Ask the operator to review the separate control grant. |
 
 Discover the provider identity and epoch with
@@ -889,6 +894,16 @@ new snapshot as image content and the REST SDK returns the PNG bytes. Input uses
 normalized coordinates and HID key usages. The provider keeps its existing
 input authority and lease checks. Provider installation, OS consent, and
 administrator input are handled by the native operator flow.
+
+For full native PNG frames, use `dockpipe.desktop.viewer.snapshot.export`
+(`ExportDesktopViewerFrame` in the SDK). It takes the same viewer reference,
+cursor and optional wait as the snapshot operation. A successful export contains
+the viewer reference, frame sequence, dimensions, size and SHA-256. Use
+`dockpipe.desktop.viewer.snapshot.read` with the reference, sequence, digest and
+zero-based offset to read up to 16 KiB. The SDK's `DownloadDesktopViewerFrame`
+reconstructs and verifies the PNG. A second authorized client can resume
+readback while the viewer lease is active. One frame of up to 2 MiB is retained
+per viewer, and an expired or closed viewer cannot serve it.
 
 ### Paired terminal lifecycle
 
@@ -1001,6 +1016,53 @@ replacement during apply. Refresh older reviews to capture the workflow
 source. Separate scripts, resolver assets, and transitive package
 dependencies still need their own immutable binding.
 
+### System process inspection
+
+Enable `system` for `dockpipe.system.processes.list` and
+`dockpipe.system.processes.inspect` (`SystemProcesses` and
+`InspectSystemProcess` in the REST SDK). Process pages return up to 32
+entries in PID order. Pass `next_after_pid` as `after_pid` to read the next
+page. Each page uses a fresh observation, so processes can exit or appear
+between reads. Inspect requires the sampled PID and start token together.
+
+Configured paired callers use `dockpipe.system.remote.processes.list` and
+`dockpipe.system.remote.processes.inspect` for the latest signed system
+sample. They must provide the discovered node and fingerprint and hold the
+existing system monitoring grant. The page includes the sample time and
+state. The paired inspector checks an observed process in that sample.
+Readback omits command arguments and environment values.
+
+### Retained execution activity
+
+Enable `activity.read` for `dockpipe.activity.list` (`Activity` in the REST
+SDK) and `dockpipe.activity.inspect` (`InspectActivity`). List uses the same
+workspace history as `dockpipe runs observe` and the desktop Execution
+Explorer. Pass `next_after` back as `after` to resume a page. If an execution
+used as the cursor rotates out of retained history, refresh the list.
+
+Inspect takes an exact execution ID and includes up to 32 recent operation
+summaries. Each summary gives the unit, status, timestamp and duration.
+A notice identifies shared workflow history or an unavailable log. The
+listener reads operation references inside the configured workspace and
+omits raw output, internal paths and process start identities. Service run
+and signed broker status remain available through their existing monitor
+methods.
+
+### Runtime Git sessions
+
+Enable `sessions.read` to use `dockpipe.session.list` (`Sessions` in the
+REST SDK) and `dockpipe.session.inspect` (`InspectSession`). List returns
+up to 20 sessions in ID order and a `next_after` cursor when more are visible.
+Inspect requires an exact ID. The result gives the branch, base ref, status,
+relative workspace, storage mode and operator policy. List returns an error
+if the runtime session directory has more than 1,024 entries. Inspect still
+accepts an exact session ID in that case.
+
+The serving repository root can see records stored in its own runtime state.
+A listener inside a managed worktree can read the current session record.
+Session reads omit remote URLs, event-log paths and host storage identifiers.
+Use the native operator controls to switch, checkpoint or publish a session.
+
 ### Paired workflow and CLI jobs
 
 Enable `remote` and use `dockpipe.remote.workflow.catalog` to discover the
@@ -1012,6 +1074,7 @@ The broker owns job visibility, assignment, live logs, cancellation, and results
 | MCP tool | REST SDK method |
 | --- | --- |
 | `dockpipe.remote.workflow.catalog` | `RemoteWorkflowCatalog` |
+| `dockpipe.remote.workflow.prepare` | `PreparePairedProfile` |
 | `dockpipe.remote.workflow.start` | `StartRemoteWorkflow` |
 | `dockpipe.remote.workflow.jobs` | `RemoteWorkflowJobs` |
 | `dockpipe.remote.workflow.status` | `RemoteWorkflowStatus` |
@@ -1021,8 +1084,36 @@ The broker owns job visibility, assignment, live logs, cancellation, and results
 | `dockpipe.remote.workflow.cancel` | `CancelRemoteWorkflow` |
 
 Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
-name. Retry a start with the same ID, target and profile to recover the same
-job. The worker configuration owns the exact command arguments.
+name. If the start reply is lost, DockPipe reads the original broker job and
+returns it when the target, ID and profile match. If the service cannot confirm
+admission, retry with the same ID, target and profile. The worker configuration
+owns the exact command arguments.
+
+For a per-run operator review, call `dockpipe.remote.workflow.prepare` with
+the discovered target and profile. The revision binds that profile to the
+signed broker and exact worker generation. For an installed CLI profile, pass
+`arguments` to include the exact argv in the review. The request adds an
+execution condition: the paired worker must confirm its installed argv
+matches before launch. A mismatch fails the run and leaves the installed
+profile unchanged. A worker and broker supporting the argv digest are required
+when supplying arguments. Review and approve the revision digest
+through the existing approval endpoints, then call `dockpipe.workflow.run`
+or `Start` with `target: paired`. The run ID also identifies the signed broker
+job for the shared status, log and cancel tools. The broker and worker recheck
+the profile grant at admission and execution. The direct installed-profile
+start remains available for profiles already granted by the worker operator.
+
+To submit argv for a command that has no installed profile, call
+`dockpipe.remote.cli.prepare` (`PreparePairedCLI`) with the target discovery
+identity and argument vector. The retained revision includes the exact argv
+and `paired_profile.bundle_digest`. The broker operator grants that digest in
+the scoped client's `workflows.run` bundle list. The broker operator can
+verify it with `dockpipe remote cli-delivery-digest -- <argv>`. The worker
+operator sets the working directory when pairing with
+`--allow-delivery --cli-delivery-workdir <directory>`. Both controls are required along with per-run approval.
+The worker runs its installed DockPipe executable with the reviewed argv and
+uses the configured directory as the process working directory. It rejects
+changed bytes and deliveries with mixed workflow and CLI content.
 
 The artifact methods read the same retained result as
 `dockpipe remote result --id <job> --out <directory>` and the desktop
@@ -1049,6 +1140,22 @@ with the returned session ID. The broker checks the exact worker identity
 and destination grants for the renderer and site traffic. The session ends
 when closed, when its service lifetime expires, or when the scoped lease
 is revoked.
+
+Use `capture-export` to retain a PNG and receive its size, dimensions and
+SHA-256 without embedding the image in that response. Use `capture-read`
+with `read_screenshot.sha256` and a zero-based `read_screenshot.offset`.
+Each read returns up to 16 KiB. A newly connected client can continue the read
+using the same authorized browser session. The renderer retains one
+screenshot of up to 2 MiB until it is replaced or the session closes.
+The REST SDK provides `ExportBrowserScreenshot`, `ReadBrowserScreenshot`,
+and `DownloadBrowserScreenshot` for digest-verified reconstruction.
+
+To find literal visible text in the active tab, send `dockpipe.browser.action`
+with `command.kind: find` and `command.find.text` (up to 512 UTF-8 bytes), or
+call `FindBrowserText` in the REST SDK. `case_sensitive` and `backwards`
+are optional. Repeating a search moves from the active selection and wraps
+within the active document. The action returns whether it found a match.
+The result has no page text, total match count or screenshot.
 
 
 For browser element automation, send `{"kind":"snapshot"}` in the browser

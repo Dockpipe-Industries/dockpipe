@@ -41,6 +41,8 @@ func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, 
 		"Use navigation-history for the active isolated tab history and pass before or after as history_cursor to page. " +
 		"Use navigation-back, navigation-forward or navigation-reload to move without a screenshot. " +
 		"Use viewport to read pixel dimensions and viewport-resize with width and height to set them. " +
+		"Use find with find.text to locate literal visible text in the active tab. " +
+		"Use capture-export and capture-read with read_screenshot to retrieve a PNG in bounded chunks. " +
 		"Use print to export the active tab to PDF and print-read with read_pdf to fetch chunks. " +
 		"Navigate, capture, list/open/select/close tabs, or inspect accessibility with snapshot-controls. " +
 		"Element click, scroll, type, clear, select, check, and uncheck require the latest snapshot_id and element_ref."

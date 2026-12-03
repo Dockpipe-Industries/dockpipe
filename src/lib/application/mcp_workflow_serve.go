@@ -198,7 +198,14 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	} else {
 		worker = commandWorker
 	}
+	var profileState string
+	if slices.Contains(config.Enable, "remote") {
+		profileState = config.ScopedState
+	}
 	executeWorkflow := func(ctx context.Context, revision api.Revision, id string) api.Run {
+		if revision.PairedProfile != nil {
+			return runMCPPairedProfile(ctx, profileState, *revision.PairedProfile, id)
+		}
 		if workflowapi.IsEmbeddedWorkspaceTest(revision) {
 			if monitor == nil {
 				return api.Run{Status: "failed", FailureReason: "the embedded workflow test worker is unavailable"}
@@ -215,6 +222,12 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		return err
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
 	workflowService.UseWorkflowWorker(worker)
+	if profileState != "" {
+		workflowService.EnablePairedProfiles()
+		if err := registerMCPPairedProfileReview(capabilities, profileState, workflowService); err != nil {
+			return err
+		}
+	}
 	configuredArtifacts := scopedMCPArtifactReader(configuredState)
 	embeddedArtifacts := func(ctx context.Context, input api.RemoteJobReference) (map[string][]byte, error) {
 		if monitor == nil {
@@ -228,7 +241,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		}
 		return embeddedArtifacts(ctx, input)
 	}}
-	if err := registerMCPRunMonitor(capabilities, workflowService, monitor, configuredState); err != nil {
+	if err := registerMCPRunMonitor(capabilities, workflowService, monitor, configuredState, profileState); err != nil {
 		return err
 	}
 	if err := registerMCPRunArtifacts(capabilities, artifactReader, workflowService); err != nil {
