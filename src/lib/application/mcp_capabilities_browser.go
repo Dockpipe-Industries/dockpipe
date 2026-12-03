@@ -38,7 +38,7 @@ func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, 
 		return err
 	}
 	const actionHelp = "Use navigation for the active tab address and back/forward availability. " +
-		"Use navigation-history for the recent history of the active isolated tab. " +
+		"Use navigation-history for the active isolated tab history and pass before or after as history_cursor to page. " +
 		"Use navigation-back, navigation-forward or navigation-reload to move without a screenshot. " +
 		"Use viewport to read pixel dimensions and viewport-resize with width and height to set them. " +
 		"Navigate, capture, list/open/select/close tabs, or inspect accessibility with snapshot-controls. " +

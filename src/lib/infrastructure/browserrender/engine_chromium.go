@@ -5,7 +5,9 @@ package browserrender
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image/png"
@@ -299,38 +301,67 @@ func (engine *chromiumEngine) Navigation(ctx context.Context) (browser.Navigatio
 	return state, err
 }
 
-func (engine *chromiumEngine) NavigationHistory(ctx context.Context) (browser.NavigationHistory, error) {
+func (engine *chromiumEngine) NavigationHistory(ctx context.Context, cursor string) (browser.NavigationHistory, error) {
 	var state browser.NavigationHistory
 	err := engine.operate(ctx, func(ctx context.Context) error {
 		history, err := engine.history(ctx)
 		if err != nil {
 			return err
 		}
-		state = history.publicHistory()
-		return nil
+		state, err = history.publicHistory(engine.sessionID, cursor)
+		return err
 	})
 	return state, err
 }
 
-func (history chromiumHistory) publicHistory() browser.NavigationHistory {
+func (history chromiumHistory) publicHistory(session, cursor string) (browser.NavigationHistory, error) {
 	state := browser.NavigationHistory{Entries: []browser.NavigationHistoryEntry{}}
 	index := history.CurrentIndex
 	count := len(history.Entries)
 	if index < 0 || index >= count {
-		return state
+		if cursor != "" {
+			return state, errStaleHistoryCursor
+		}
+		return state, nil
 	}
 
 	const limit = browser.MaxNavigationHistoryEntries
 	start := min(max(0, index-limit/2), max(0, count-limit))
 	end := min(count, start+limit)
-	state.Truncated = start > 0 || end < count
+	if cursor != "" || start > 0 || end < count {
+		// The renderer session ID binds the cursor to the selected tab. The
+		// complete history and current position make a changed history stale.
+		encoded, err := json.Marshal(history)
+		if err != nil {
+			return state, err
+		}
+		digest := fmt.Sprintf("%x", sha256.Sum256(append([]byte(session+"\x00"), encoded...)))
+		if cursor != "" {
+			requested, direction, boundary, ok := parseHistoryCursor(cursor)
+			if !ok || requested != digest || boundary >= count {
+				return state, errStaleHistoryCursor
+			}
+			if direction == "before" {
+				start, end = max(0, boundary-limit), boundary
+			} else {
+				start, end = boundary, min(count, boundary+limit)
+			}
+		}
+		if start > 0 {
+			state.Before = fmt.Sprintf("%s:before:%d", digest, start)
+		}
+		if end < count {
+			state.After = fmt.Sprintf("%s:after:%d", digest, end)
+		}
+	}
+	state.Truncated = state.Before != "" || state.After != ""
 	for position := start; position < end; position++ {
 		address := history.Entries[position].URL
 		if validAddress(address) {
 			state.Entries = append(state.Entries, browser.NavigationHistoryEntry{Address: address, Offset: position - index})
 		}
 	}
-	return state
+	return state, nil
 }
 
 func (engine *chromiumEngine) Location(ctx context.Context) (string, error) {

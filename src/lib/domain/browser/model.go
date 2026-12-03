@@ -3,20 +3,21 @@ package browser
 import "unicode/utf8"
 
 type Command struct {
-	TabID      uint64  `json:"tab_id,omitempty"`
-	SnapshotID uint64  `json:"snapshot_id,omitempty"`
-	ElementRef int     `json:"element_ref,omitempty"`
-	Kind       string  `json:"kind"`
-	Address    string  `json:"address,omitempty"`
-	X          float64 `json:"x,omitempty"`
-	Y          float64 `json:"y,omitempty"`
-	DeltaX     float64 `json:"delta_x,omitempty"`
-	DeltaY     float64 `json:"delta_y,omitempty"`
-	Key        string  `json:"key,omitempty"`
-	Text       string  `json:"text,omitempty"`
-	Option     string  `json:"option,omitempty"`
-	Width      int     `json:"width,omitempty"`
-	Height     int     `json:"height,omitempty"`
+	HistoryCursor string  `json:"history_cursor,omitempty"`
+	TabID         uint64  `json:"tab_id,omitempty"`
+	SnapshotID    uint64  `json:"snapshot_id,omitempty"`
+	ElementRef    int     `json:"element_ref,omitempty"`
+	Kind          string  `json:"kind"`
+	Address       string  `json:"address,omitempty"`
+	X             float64 `json:"x,omitempty"`
+	Y             float64 `json:"y,omitempty"`
+	DeltaX        float64 `json:"delta_x,omitempty"`
+	DeltaY        float64 `json:"delta_y,omitempty"`
+	Key           string  `json:"key,omitempty"`
+	Text          string  `json:"text,omitempty"`
+	Option        string  `json:"option,omitempty"`
+	Width         int     `json:"width,omitempty"`
+	Height        int     `json:"height,omitempty"`
 }
 
 type View struct {
@@ -49,9 +50,11 @@ type NavigationState struct {
 
 const MaxNavigationHistoryEntries = 16
 
-// NavigationHistory contains recent entries owned by the active isolated tab.
+// NavigationHistory contains a page of entries owned by the active isolated tab.
 type NavigationHistory struct {
 	Entries   []NavigationHistoryEntry `json:"entries"`
+	Before    string                   `json:"before,omitempty"`
+	After     string                   `json:"after,omitempty"`
 	Truncated bool                     `json:"truncated,omitempty"`
 }
 

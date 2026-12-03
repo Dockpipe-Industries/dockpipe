@@ -73,7 +73,11 @@ func (client *Client) BrowserNavigation(ctx context.Context, session BrowserRefe
 }
 
 func (client *Client) BrowserHistory(ctx context.Context, session BrowserReference) (browser.NavigationHistory, error) {
-	request := BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "navigation-history"}}
+	return client.BrowserHistoryPage(ctx, session, "")
+}
+
+func (client *Client) BrowserHistoryPage(ctx context.Context, session BrowserReference, cursor string) (browser.NavigationHistory, error) {
+	request := BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "navigation-history", HistoryCursor: cursor}}
 	view, err := client.BrowserAction(ctx, request)
 	if err != nil {
 		return browser.NavigationHistory{}, err

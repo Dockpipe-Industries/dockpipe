@@ -52,6 +52,12 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	var navigationRequests atomic.Int32
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
+		if r.Method == http.MethodGet && r.URL.Path == "/history-fixture" {
+			_, _ = io.WriteString(w, `<script>
+				for (let index = 1; index <= 22; index++) history.pushState({}, "", "#"+index);
+			</script><button>History ready</button>`)
+			return
+		}
 		if r.Method == http.MethodGet && r.URL.Path == "/navigation" {
 			w.Header().Set("Cache-Control", "no-store")
 			_, _ = fmt.Fprintf(w, "<button>Navigation ready</button><button>Navigation request %d</button>", navigationRequests.Add(1))
@@ -140,6 +146,7 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	}
 	testMCPBrowserTabs(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserNavigation(t, ctx, sdk, second, session, origin.URL, &navigationRequests)
+	testMCPBrowserHistoryPages(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserViewport(t, ctx, sdk, second, session)
 	snapshotID, note := waitMCPBrowserElement(t, ctx, second, session.ID, "textbox", "Note")
 	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
@@ -208,6 +215,56 @@ func testMCPBrowserTabs(t *testing.T, ctx context.Context, sdk *api.Client, clie
 	_, err = sdk.SelectBrowserTab(ctx, session, other)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	_, err = sdk.CloseBrowserTab(ctx, session, initial.ActiveTabID)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+}
+
+func testMCPBrowserHistoryPages(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string) {
+	t.Helper()
+	tab, err := sdk.OpenBrowserTab(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := origin + "/history-fixture"
+	view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigate", Address: address})
+	if !view.Ready {
+		t.Fatalf("open history fixture: %s", view.Message)
+	}
+	waitMCPBrowserElement(t, ctx, client, session.ID, "button", "History ready")
+	current, err := sdk.BrowserHistory(ctx, session)
+	if err != nil || current.Before == "" || current.After != "" || len(current.Entries) != browser.MaxNavigationHistoryEntries ||
+		current.Entries[len(current.Entries)-1].Address != address+"#22" {
+		t.Fatalf("read current history page: %+v, %v", current, err)
+	}
+
+	view = callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigation-history", HistoryCursor: current.Before})
+	if !view.Ready || view.History == nil || len(view.History.Entries) != 7 || view.History.Entries[0].Address != address ||
+		view.History.Before != "" || view.History.After == "" {
+		t.Fatalf("read older history page through MCP: %+v", view)
+	}
+	rest, err := sdk.BrowserHistoryPage(ctx, session, view.History.After)
+	if err != nil || !slices.Equal(rest.Entries, current.Entries) {
+		t.Fatalf("page forward through REST: %+v, %v", rest, err)
+	}
+
+	if _, err := sdk.BrowserBack(ctx, session); err != nil {
+		t.Fatal(err)
+	}
+	for {
+		state, err := sdk.BrowserNavigation(ctx, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if state.Address == address+"#21" {
+			break
+		}
+		waitForMCPFixture(t, ctx)
+	}
+	_, err = sdk.BrowserHistoryPage(ctx, session, current.Before)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	if _, err := sdk.CloseBrowserTab(ctx, session, tab.ActiveTabID); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sdk.BrowserHistoryPage(ctx, session, current.Before)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 }
 
