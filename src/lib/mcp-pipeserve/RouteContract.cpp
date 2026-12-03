@@ -130,7 +130,8 @@ void serveRoute() {
             const HttpRequest& request) {
             ++calls;
             require(request.peerFingerprint == transport->fingerprint &&
-                    !request.headers.containsKey("authorization") && request.body.length() > 0,
+                    !request.headers.containsKey("authorization") &&
+                    (route.operation == Operation::ReadRun || request.body.length() > 0),
                     "the dispatcher did not receive a sanitized request");
             switch (route.operation) {
                 case Operation::Approve:
@@ -152,6 +153,18 @@ void serveRoute() {
                             decoded->artifacts.count() == 1 && decoded->artifacts.at(0) == "out.txt",
                             "typed validation lost workflow source or artifact selection");
                     break;
+                case Operation::ReadRun:
+                    require(role == BearerRole::Caller && !decoded.has_value() && request.method == "GET" &&
+                            request.body.length() == 0 && request.path == "/api/v1/runs/" + route.resource,
+                            "MCP run lookup did not use the scoped REST endpoint");
+                    if (route.resource == "missing")
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            404, "application/json", ByteBuffer::FromUtf8("{\"error\":\"run not found\"}\n"),
+                        });
+                    require(route.resource == "existing-run", "run lookup changed the supplied run ID");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"status\":\"succeeded\"}\n"),
+                    });
                 case Operation::Mcp:
                     require(role == BearerRole::Caller, "operator reached the caller-only MCP operation");
                     break;
@@ -168,13 +181,14 @@ void serveRoute() {
     allowed.add(transport->fingerprint);
     Server server(transport, app, allowed);
     const auto request = [&](std::string method, const std::string& path, const std::string& header,
-                             std::string origin = "", std::string host = "fixture", std::string body = "{}") {
+                             std::string origin = "", std::string host = "fixture", std::string body = "{}",
+                             std::string extraHeaders = "") {
         std::string raw = std::move(method) + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\n";
         if (!header.empty())
             raw += "Authorization: " + header + "\r\n";
         if (!origin.empty())
             raw += "Origin: " + origin + "\r\n";
-        raw += "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
+        raw += extraHeaders + "Content-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body;
         transport->input = ByteBuffer::FromUtf8(raw);
         return send(server);
     };
@@ -222,8 +236,27 @@ void serveRoute() {
     require(request("POST", "/mcp", caller, "", "other.example") == 403 &&
             transport->output.decodeUtf8().ends_with("invalid Host\n"), "unexpected Host reached dispatch");
 
+    const std::string protocolHeaders =
+        "Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\n"
+        "MCP-Protocol-Version: 2025-11-25\r\n";
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"dockpipe.run.get","arguments":{"run_id":"existing-run"}}})",
+                    protocolHeaders) == 200, "native MCP run lookup did not complete");
+    const auto lookupResponse = transport->output.decodeUtf8();
+    require(lookupResponse.find("\"id\":7") != std::string::npos &&
+            lookupResponse.find("\"structuredContent\":{\"id\":\"existing-run\",\"status\":\"succeeded\"}") != std::string::npos,
+            "native MCP run lookup lost its JSON-RPC ID or structured result");
+
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":"lookup","method":"tools/call","params":{"name":"dockpipe.run.get","arguments":{"run_id":"missing"}}})",
+                    protocolHeaders) == 200, "missing run did not return an MCP tool error");
+    const auto missingResponse = transport->output.decodeUtf8();
+    require(missingResponse.find("\"id\":\"lookup\"") != std::string::npos &&
+            missingResponse.find("\"isError\":true") != std::string::npos &&
+            missingResponse.find("run not found") != std::string::npos, "native missing run changed the tool error");
+
     transport->fingerprint = std::string(64, 'b');
-    require(request("POST", "/mcp", caller) == 403 && calls == 7 && transport->closes == 21,
+    require(request("POST", "/mcp", caller) == 403 && calls == 9 && transport->closes == 23,
             "denied requests did not stop before dispatch or release the connection");
 }
 

@@ -105,8 +105,11 @@ request with the bearer header removed. The PipeLang decoder uses the
 installed SDK JSON reader for REST workflow validation, approval, run
 admission, and environment apply requests. It rejects malformed fields
 before dispatch and supplies the typed values on success. The transition
-backend still handles MCP JSON-RPC and preserves the Go decoder behavior
-for legacy duplicate or non-ASCII field names. The retained-run service
+backend preserves the Go decoder behavior for legacy duplicate or non-ASCII
+field names. For a canonical stateless Streamable HTTP request,
+`dockpipe.run.get` decodes in PipeLang and calls the versioned run lookup REST
+route. The adapter preserves the JSON-RPC ID and emits the MCP run result or
+missing-run tool error. Other MCP requests use the Go dispatcher. The retained-run service
 owns workflow validation, authorization of a revision to run, and execution.
 
 Build and test the adapter against explicit installed PipeLang SDK and
