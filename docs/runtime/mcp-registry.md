@@ -409,6 +409,8 @@ workflow YAML is sent to an existing broker.
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
 | `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
 | `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the private broker's scoped grant |
+| `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the private broker's scoped grant |
+| `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the private broker's scoped grant |
 
 The operator reads the exact immutable YAML, worker identity and digest before
 approving a run. Fixed-file mode takes the candidate bytes from the operator's
@@ -419,8 +421,8 @@ Use the same idempotency key and arguments to recover a lost start response.
 The preview permits one active run with a 30-second execution deadline and retains
 up to 64 revisions and 64 run records, with completed results expiring after
 one hour. Without a run store, starting a new process starts with an empty
-store. The private broker currently accepts up to 32 distinct workflow bundle
-digests per service process. Pass `--run-store /absolute/private/run-state` to retain workflow
+store. The private broker grants each approved delivery to its exact run ID and
+bundle digest. Pass `--run-store /absolute/private/run-state` to retain workflow
 revisions, run results, and start deduplication across restarts. Keep the
 owner-only state directory outside the served workspace. A single process
 owns the store at a time, and it is bound to the configured workspace and
@@ -477,7 +479,7 @@ configuration defines the authority delegated to the caller credential:
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover or open admitted remote sessions, read state, renew leases, send terminal input, and close. Native desktop media and input require a native provider client. |
 | `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
-| `commands` | List and invoke exact operator-defined command profiles with bounded combined output and an exit code. |
+| `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 
 For `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated
@@ -494,6 +496,11 @@ Profiles select a fixed executable and fixed argument vector. Omitting the
 executable selects the running Dockpipe binary. Profiles can wrap existing
 Dockpipe CLI commands, including explicitly configured host or remote commands.
 Use trusted executables and arguments. The caller selects the profile by name.
+`dockpipe.cli.invoke` waits for a bounded result and returns its run ID.
+`dockpipe.cli.profile.start` accepts `profile` and `idempotency_key` and returns
+the broker job immediately. Repeat the same inputs to recover its ID. Use
+`dockpipe.run.monitor`, `dockpipe.run.monitor.log`, and
+`dockpipe.run.monitor.cancel` with that ID after reconnecting.
 Native capability tools call their owning services directly. The preview keeps
 desktop capture/control outside its available operations. To allow separately
 reviewed arbitrary CLI argument vectors, use the command revision flow above.

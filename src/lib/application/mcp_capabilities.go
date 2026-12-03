@@ -27,40 +27,46 @@ type mcpCapabilityConfig struct {
 
 type mcpNoArguments struct{}
 
-func configureMCPCapabilities(ctx context.Context, workspace, path string) (workflowapi.Capabilities, error) {
-	registry := make(workflowapi.Capabilities)
+func loadMCPCapabilities(workspace, path string) (mcpCapabilityConfig, error) {
+	var config mcpCapabilityConfig
 	if path == "" {
-		return registry, nil
+		return config, nil
 	}
 	if !filepath.IsAbs(path) {
-		return nil, errors.New("capability configuration path must be absolute")
+		return config, errors.New("capability configuration path must be absolute")
 	}
 
 	source, err := readMCPWorkflowFile(path)
 	if err != nil {
-		return nil, err
+		return config, err
 	}
-	var config mcpCapabilityConfig
 	decoder := json.NewDecoder(strings.NewReader(source))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&config); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF {
-		return nil, errors.New("expected one JSON capability configuration")
+		return config, errors.New("expected one JSON capability configuration")
 	}
 
 	if config.ScopedState != "" {
 		state, err := mcpPathOutsideWorkspace(workspace, config.ScopedState)
 		if err != nil {
-			return nil, fmt.Errorf("scoped remote state: %w", err)
+			return config, fmt.Errorf("scoped remote state: %w", err)
 		}
 		config.ScopedState = state
 	}
+	return config, nil
+}
 
+func configureMCPCapabilities(ctx context.Context, workspace string, config mcpCapabilityConfig) (workflowapi.Capabilities, error) {
+	registry := make(workflowapi.Capabilities)
 	selected := make(map[string]bool)
 	for _, name := range config.Enable {
 		if selected[name] {
 			return nil, fmt.Errorf("duplicate capability %q", name)
 		}
 		selected[name] = true
+		if name == "commands" {
+			continue
+		}
 		err := registerMCPCapability(ctx, registry, workspace, name, config)
 		if err != nil {
 			return nil, fmt.Errorf("configure capability %q: %w", name, err)
@@ -124,8 +130,6 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 		return registerMCPObservability(registry, workspace, name)
 	case "remote", "desktop", "terminal", "browser":
 		return registerMCPRemote(ctx, registry, name, config.ScopedState)
-	case "commands":
-		return registerMCPCommandProfiles(registry, workspace, config.CommandProfiles)
 	default:
 		return errors.New("unknown capability")
 	}

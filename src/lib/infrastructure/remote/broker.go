@@ -70,6 +70,7 @@ type Broker struct {
 	mutex                sync.Mutex
 	path                 string
 	state                BrokerState
+	localWorkflowGrants  *localWorkflowGrants
 	poisoned             bool
 	pairingRateStart     time.Time
 	pairingRateCount     int
@@ -566,7 +567,13 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		// This new field makes older strict decoders reject migrated state. Restoring
 		// an old broker must never forget archived IDs and execute them again.
 		b.state.TerminalArchive = b.state.TerminalArchive || retired
-		return job, b.save()
+		if err := b.save(); err != nil {
+			return nil, err
+		}
+		if grants := b.localWorkflowGrants; grants != nil {
+			delete(grants.pending, job.ID)
+		}
+		return job, nil
 	case "/v1/jobs":
 		jobs := make([]contract.Job, 0, len(b.state.Jobs))
 		for _, job := range b.state.Jobs {

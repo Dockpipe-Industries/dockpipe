@@ -19,12 +19,14 @@ import (
 
 const localCommandWorkflow = "mcp-command.yml"
 const localCommandArguments = "arguments.json"
+const localProfileWorkflow = "mcp-profile.yml"
+const localProfileReference = "profile.json"
 
-func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, capabilities workflowapi.Capabilities) (*remote.LocalWorkflowMonitor, error) {
+func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile, capabilities workflowapi.Capabilities) (*remote.LocalWorkflowMonitor, error) {
 	monitor, err := remote.StartLocalWorkflowMonitor(ctx, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
 		var output workflowOutput
 		started := time.Now()
-		run := executeEmbeddedMCPJob(ctx, workspace, executable, profile, id, io.MultiWriter(liveLog, &output))
+		run := executeEmbeddedMCPJob(ctx, workspace, executable, profiles, profile, id, io.MultiWriter(liveLog, &output))
 		result := contract.Result{Status: "failure", ExitCode: -1, OS: runtime.GOOS, Architecture: runtime.GOARCH, StartedAt: started}
 		switch run.Status {
 		case "succeeded":
@@ -57,11 +59,31 @@ func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, capa
 		monitor.Close()
 		return nil, err
 	}
+	if err := workflowapi.Register(capabilities, "dockpipe.run.monitor.cancel", "Request cancellation of an exact local Dockpipe broker job.",
+		func(ctx context.Context, input api.RunRequest) (contract.Job, error) {
+			return readMCPRemoteJob(ctx, monitor.Client, "/v1/cancel", mcpRemoteJobRef{ID: input.RunID})
+		}); err != nil {
+		monitor.Close()
+		return nil, err
+	}
+	if err := workflowapi.Register(capabilities, "dockpipe.run.monitor.log", "Read bounded live output for a local Dockpipe broker job.",
+		func(ctx context.Context, input api.RunRequest) (contract.LiveLogView, error) {
+			if !contract.ValidID(input.RunID) {
+				return contract.LiveLogView{}, errors.New("a bounded job ID is required")
+			}
+			var view contract.LiveLogView
+			err := monitor.Client.Call(ctx, "/v1/job-log", mcpRemoteJobRef{ID: input.RunID}, &view)
+			return view, err
+		}); err != nil {
+		monitor.Close()
+		return nil, err
+	}
 	return monitor, nil
 }
 
-func executeEmbeddedMCPJob(ctx context.Context, workspace, executable string, profile contract.Profile, id string, output io.Writer) api.Run {
-	if filepath.Base(profile.WorkflowFile) == localCommandWorkflow {
+func executeEmbeddedMCPJob(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile, profile contract.Profile, id string, output io.Writer) api.Run {
+	switch filepath.Base(profile.WorkflowFile) {
+	case localCommandWorkflow:
 		if executable == "" {
 			return api.Run{Status: "failed", FailureReason: "command revisions are disabled"}
 		}
@@ -70,7 +92,18 @@ func executeEmbeddedMCPJob(ctx context.Context, workspace, executable string, pr
 		if err != nil || json.Unmarshal(data, &arguments) != nil || len(arguments) == 0 {
 			return api.Run{Status: "failed", FailureReason: "could not open the staged command arguments"}
 		}
-		return executeMCPCommandRevision(ctx, workspace, executable, arguments, output)
+		return executeMonitoredMCPCommand(ctx, workspace, mcpCommandProfile{Executable: executable, Arguments: arguments}, output)
+	case localProfileWorkflow:
+		data, err := os.ReadFile(filepath.Join(profile.Workdir, localProfileReference))
+		var reference mcpCommandProfileReference
+		if err != nil || json.Unmarshal(data, &reference) != nil {
+			return api.Run{Status: "failed", FailureReason: "could not read the staged command profile"}
+		}
+		command, ok := profiles[reference.Name]
+		if !ok || reference.Digest != commandProfileDigest(command) {
+			return api.Run{Status: "failed", FailureReason: "the configured command profile does not match the approved job"}
+		}
+		return executeMonitoredMCPCommand(ctx, workspace, command, output)
 	}
 	source, err := readMCPWorkflowFile(profile.WorkflowFile)
 	if err != nil {
@@ -80,14 +113,23 @@ func executeEmbeddedMCPJob(ctx context.Context, workspace, executable string, pr
 }
 
 func runEmbeddedMCPBundle(ctx context.Context, monitor *remote.LocalWorkflowMonitor, bundle contract.Bundle, id string) api.Run {
-	digest, err := bundle.Digest()
+	request, err := authorizeEmbeddedMCPBundle(monitor, bundle, id)
 	if err != nil {
-		return api.Run{Status: "failed", FailureReason: "could not build the reviewed operation bundle"}
-	}
-	if err := monitor.AllowReviewedBundle(digest); err != nil {
 		return api.Run{Status: "failed", FailureReason: "could not record the local operation grant"}
 	}
-	return runMonitoredMCPBundle(ctx, monitor.Client, bundle, digest, id, monitor.Target, "")
+	return runMonitoredMCPBundle(ctx, monitor.Client, request)
+}
+
+func authorizeEmbeddedMCPBundle(monitor *remote.LocalWorkflowMonitor, bundle contract.Bundle, id string) (contract.SubmitRequest, error) {
+	digest, err := bundle.Digest()
+	if err != nil {
+		return contract.SubmitRequest{}, err
+	}
+	submission := contract.Submission{ID: id, Node: monitor.Target.Node, Target: monitor.Target, BundleHash: digest}
+	if err := monitor.AuthorizeSubmission(submission); err != nil {
+		return contract.SubmitRequest{}, err
+	}
+	return contract.SubmitRequest{Submission: submission, Bundle: &bundle}, nil
 }
 
 func runEmbeddedMCPCommand(ctx context.Context, monitor *remote.LocalWorkflowMonitor, arguments []string, id string) api.Run {
@@ -142,24 +184,39 @@ func runMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, source,
 	if err != nil {
 		return api.Run{Status: "failed", FailureReason: "could not build the reviewed workflow bundle"}
 	}
-	return runMonitoredMCPBundle(ctx, client, bundle, digest, id, target, root)
+	submission := contract.Submission{ID: id, Node: target.Node, Target: target, Root: root, BundleHash: digest}
+	return runMonitoredMCPBundle(ctx, client, contract.SubmitRequest{Submission: submission, Bundle: &bundle})
 }
 
-func runMonitoredMCPBundle(ctx context.Context, client *remote.Client, bundle contract.Bundle, digest, id string, target contract.FeatureTarget, root string) api.Run {
-	submission := contract.Submission{ID: id, Node: target.Node, Target: target, Root: root, BundleHash: digest}
-	reference := mcpRemoteJobRef{ID: id}
+func submitMonitoredMCPJob(ctx context.Context, client *remote.Client, request contract.SubmitRequest) (contract.Job, error) {
 	var job contract.Job
-	err := client.Call(ctx, "/v1/submit", contract.SubmitRequest{Submission: submission, Bundle: &bundle}, &job)
+	err := client.Call(ctx, "/v1/submit", request, &job)
+	if remote.IsAccessDenied(err) {
+		return contract.Job{}, err
+	}
 	if err != nil {
-		if remote.IsAccessDenied(err) {
-			return api.Run{Status: "failed", FailureReason: "broker denied the workflow grant"}
+		// Read the original ID after an ambiguous reply. The broker may
+		// have committed the job before the connection failed.
+		job, err = readMCPRemoteJob(ctx, client, "/v1/job", mcpRemoteJobRef{ID: request.ID})
+		if err != nil {
+			return contract.Job{}, errors.New("broker submission could not be confirmed")
 		}
-		// The reply can be lost after the broker commits the job. Only read
-		// the known ID after an ambiguous reply. Never submit it again here.
-		job, err = readMCPRemoteJob(ctx, client, "/v1/job", reference)
-		if err != nil && ctx.Err() == nil {
-			return api.Run{Status: "unknown", FailureReason: "broker submission could not be confirmed"}
-		}
+	}
+	if job.Submission != request.Submission {
+		return contract.Job{}, errors.New("broker returned a different submission")
+	}
+	return job, nil
+}
+
+func runMonitoredMCPBundle(ctx context.Context, client *remote.Client, request contract.SubmitRequest) api.Run {
+	submission := request.Submission
+	reference := mcpRemoteJobRef{ID: submission.ID}
+	job, err := submitMonitoredMCPJob(ctx, client, request)
+	if remote.IsAccessDenied(err) {
+		return api.Run{Status: "failed", FailureReason: "broker denied the workflow grant"}
+	}
+	if err != nil && ctx.Err() == nil {
+		return api.Run{Status: "unknown", FailureReason: err.Error()}
 	}
 
 	ticker := time.NewTicker(200 * time.Millisecond)

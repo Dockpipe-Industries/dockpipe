@@ -2,8 +2,12 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +17,10 @@ import (
 	"time"
 
 	"dockpipe/src/lib/application/internal/workflowapi"
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/process"
+	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -24,33 +31,51 @@ type mcpCommandProfile struct {
 
 var mcpProfileName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 
-func registerMCPCommandProfiles(registry workflowapi.Capabilities, workspace string, profiles map[string]mcpCommandProfile) error {
+func resolveMCPCommandProfiles(profiles map[string]mcpCommandProfile) (map[string]mcpCommandProfile, error) {
 	if len(profiles) == 0 || len(profiles) > 64 {
-		return errors.New("configure between one and 64 command profiles")
+		return nil, errors.New("configure between one and 64 command profiles")
 	}
 
 	currentExecutable, err := os.Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
-	names := make([]string, 0, len(profiles))
+	resolved := make(map[string]mcpCommandProfile, len(profiles))
 	for name, profile := range profiles {
 		if !mcpProfileName.MatchString(name) || len(profile.Arguments) == 0 || len(profile.Arguments) > 64 {
-			return errors.New("invalid profile name or argument count")
+			return nil, errors.New("invalid profile name or argument count")
 		}
 		executable := profile.Executable
 		if executable == "" {
 			executable = currentExecutable
 		}
 		if !filepath.IsAbs(executable) {
-			return errors.New("profile executable paths must be absolute")
+			return nil, errors.New("profile executable paths must be absolute")
 		}
 		if executable == currentExecutable && len(profile.Arguments) > 1 &&
 			profile.Arguments[0] == "mcp" && profile.Arguments[1] == "serve" {
-			return errors.New("a command profile cannot start another MCP listener")
+			return nil, errors.New("a command profile cannot start another MCP listener")
 		}
 		profile.Executable = executable
-		profiles[name] = profile
+		resolved[name] = profile
+	}
+	return resolved, nil
+}
+
+type mcpCommandProfileReference struct {
+	Name   string `json:"name"`
+	Digest string `json:"digest"`
+}
+
+func commandProfileDigest(profile mcpCommandProfile) string {
+	data, _ := json.Marshal(profile)
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func registerMCPCommandProfiles(registry workflowapi.Capabilities, monitor *remote.LocalWorkflowMonitor, profiles map[string]mcpCommandProfile) error {
+	names := make([]string, 0, len(profiles))
+	for name := range profiles {
 		names = append(names, name)
 	}
 	sort.Strings(names)
@@ -60,20 +85,87 @@ func registerMCPCommandProfiles(registry workflowapi.Capabilities, workspace str
 		return err
 	}
 
+	if err := workflowapi.Register(registry, "dockpipe.cli.profile.start", "Queue a configured command profile and return its retained Dockpipe job ID.",
+		func(ctx context.Context, input struct {
+			Profile        string `json:"profile"`
+			IdempotencyKey string `json:"idempotency_key"`
+		}) (contract.Job, error) {
+			if input.IdempotencyKey == "" || len(input.IdempotencyKey) > 128 {
+				return contract.Job{}, &api.APIError{Status: http.StatusBadRequest, Message: "a bounded idempotency key is required"}
+			}
+			key := sha256.Sum256([]byte(input.IdempotencyKey))
+			id := "profile-" + hex.EncodeToString(key[:16])
+			return startMCPCommandProfile(ctx, monitor, profiles, input.Profile, id)
+		}); err != nil {
+		return err
+	}
+
 	return workflowapi.Register(registry, "dockpipe.cli.invoke", "Invoke an exact administrator-configured command profile.",
 		func(ctx context.Context, input struct {
 			Profile string `json:"profile"`
 		}) (mcpCommandResult, error) {
-			profile, ok := profiles[input.Profile]
-			if !ok {
-				return mcpCommandResult{}, deniedMCPAction()
+			id, err := infrastructure.NewWorkflowRunID()
+			if err != nil {
+				return mcpCommandResult{}, err
 			}
-
-			return runMCPCommandProfile(ctx, workspace, profile, io.Discard)
+			job, err := startMCPCommandProfile(ctx, monitor, profiles, input.Profile, id)
+			if err != nil {
+				return mcpCommandResult{}, err
+			}
+			return waitMCPCommandProfile(ctx, monitor.Client, job)
 		})
 }
 
+func startMCPCommandProfile(ctx context.Context, monitor *remote.LocalWorkflowMonitor, profiles map[string]mcpCommandProfile, name, id string) (contract.Job, error) {
+	profile, ok := profiles[name]
+	if !ok {
+		return contract.Job{}, deniedMCPAction()
+	}
+	reference, err := json.Marshal(mcpCommandProfileReference{Name: name, Digest: commandProfileDigest(profile)})
+	if err != nil {
+		return contract.Job{}, err
+	}
+	carrier := []byte("name: mcp-command-profile\nsteps:\n  - kind: host\n    cmd: 'exit 1'\n")
+	bundle := contract.Bundle{WorkflowFile: localProfileWorkflow, Files: []contract.BundleFile{
+		{Path: localProfileWorkflow, Data: carrier}, {Path: localProfileReference, Data: reference},
+	}}
+	request, err := authorizeEmbeddedMCPBundle(monitor, bundle, id)
+	if err != nil {
+		return contract.Job{}, err
+	}
+	return submitMonitoredMCPJob(ctx, monitor.Client, request)
+}
+
+func waitMCPCommandProfile(ctx context.Context, client *remote.Client, job contract.Job) (mcpCommandResult, error) {
+	ref := mcpRemoteJobRef{ID: job.ID}
+	submission := job.Submission
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if job.Submission != submission {
+			return mcpCommandResult{}, errors.New("the broker returned a different command profile job")
+		}
+		if run, done := monitoredMCPResult(job); done {
+			if run.ExitCode == nil || run.Status != "succeeded" && run.Status != "failed" {
+				return mcpCommandResult{}, errors.New("the command profile did not produce an exit code")
+			}
+			return mcpCommandResult{RunID: job.ID, ExitCode: *run.ExitCode, Output: run.Output, Truncated: run.Truncated}, nil
+		}
+		select {
+		case <-ctx.Done():
+			return mcpCommandResult{}, ctx.Err()
+		case <-ticker.C:
+			var err error
+			job, err = readMCPRemoteJob(ctx, client, "/v1/job", ref)
+			if err != nil {
+				return mcpCommandResult{}, err
+			}
+		}
+	}
+}
+
 type mcpCommandResult struct {
+	RunID     string `json:"run_id,omitempty"`
 	ExitCode  int    `json:"exit_code"`
 	Output    string `json:"output"`
 	Truncated bool   `json:"truncated"`
@@ -110,10 +202,8 @@ func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpComm
 	return mcpCommandResult{}, err
 }
 
-func executeMCPCommandRevision(ctx context.Context, workspace, executable string, arguments []string, output io.Writer) api.Run {
-	result, err := runMCPCommandProfile(ctx, workspace, mcpCommandProfile{
-		Executable: executable, Arguments: arguments,
-	}, output)
+func executeMonitoredMCPCommand(ctx context.Context, workspace string, profile mcpCommandProfile, output io.Writer) api.Run {
+	result, err := runMCPCommandProfile(ctx, workspace, profile, output)
 	run := api.Run{Status: "failed", Output: result.Output, Truncated: result.Truncated}
 
 	switch {

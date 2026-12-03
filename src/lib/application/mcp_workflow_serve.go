@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -102,15 +103,26 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 
 	runContext, stopRuns := context.WithCancel(ctx)
 	defer stopRuns()
-	capabilities, err := configureMCPCapabilities(runContext, root, *toolsFile)
+	config, err := loadMCPCapabilities(root, *toolsFile)
 	if err != nil {
 		return err
+	}
+	capabilities, err := configureMCPCapabilities(runContext, root, config)
+	if err != nil {
+		return err
+	}
+	var commandProfiles map[string]mcpCommandProfile
+	if slices.Contains(config.Enable, "commands") {
+		commandProfiles, err = resolveMCPCommandProfiles(config.CommandProfiles)
+		if err != nil {
+			return err
+		}
 	}
 	var executeWorkflow workflowapi.Execute
 	var monitor *remote.LocalWorkflowMonitor
 	var commandWorker api.WorkflowWorker
 	configuredBroker := *workerState != "" || worker != (api.WorkflowWorker{})
-	if !configuredBroker || *allowCommands {
+	if !configuredBroker || *allowCommands || len(commandProfiles) != 0 {
 		var executable string
 		if *allowCommands {
 			executable, err = os.Executable()
@@ -118,12 +130,17 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 				return err
 			}
 		}
-		monitor, err = embeddedMCPWorkflow(ctx, root, executable, capabilities)
+		monitor, err = embeddedMCPWorkflow(ctx, root, executable, commandProfiles, capabilities)
 		if err != nil {
 			return err
 		}
 		defer monitor.Close()
 		commandWorker = api.WorkflowWorker{Node: monitor.Target.Node, Fingerprint: monitor.Target.Fingerprint, Generation: monitor.Target.Generation}
+	}
+	if len(commandProfiles) != 0 {
+		if err := registerMCPCommandProfiles(capabilities, monitor, commandProfiles); err != nil {
+			return err
+		}
 	}
 	if configuredBroker {
 		executeWorkflow, err = monitoredMCPWorkflow(root, *workerState, worker)

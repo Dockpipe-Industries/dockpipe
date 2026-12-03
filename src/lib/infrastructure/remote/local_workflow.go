@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -22,6 +22,17 @@ type LocalWorkflowMonitor struct {
 	Target contract.FeatureTarget
 	broker *Broker
 	close  func()
+}
+
+type localWorkflowGrants struct {
+	client  string
+	target  contract.FeatureTarget
+	pending map[string]localWorkflowGrant
+}
+
+type localWorkflowGrant struct {
+	submission contract.Submission
+	expiresAt  time.Time
 }
 
 func StartLocalWorkflowMonitor(ctx context.Context, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
@@ -85,6 +96,9 @@ func StartLocalWorkflowMonitor(ctx context.Context, execute func(context.Context
 	for startup.Err() == nil {
 		broker.mutex.Lock()
 		catalog, ready := broker.features.catalogs[worker.Node]
+		if ready && catalog.WorkflowDelivery {
+			broker.localWorkflowGrants = &localWorkflowGrants{client: caller.MachineKey, target: catalog.Target, pending: make(map[string]localWorkflowGrant)}
+		}
 		broker.mutex.Unlock()
 		if ready && catalog.WorkflowDelivery {
 			started = true
@@ -159,25 +173,51 @@ func newLocalWorkflowIdentity(node string) (contract.WorkerConfig, error) {
 		MachineKey: identity.PublicKey, MachinePrivateKey: identity.PrivateKey}, nil
 }
 
-// AllowReviewedBundle is called after Dockpipe consumes the workflow approval.
-// The normal broker admission and worker checks still enforce this exact digest.
-func (monitor *LocalWorkflowMonitor) AllowReviewedBundle(digest string) error {
+// AuthorizeSubmission binds the operator's approval to a single exact delivery.
+// A committed broker job becomes the record of that approval for future reads.
+func (monitor *LocalWorkflowMonitor) AuthorizeSubmission(submission contract.Submission) error {
+	if submission.Validate() != nil || submission.Target != monitor.Target || submission.Root != "" || submission.BundleHash == "" {
+		return errors.New("invalid local workflow authorization")
+	}
 	monitor.broker.mutex.Lock()
 	defer monitor.broker.mutex.Unlock()
 
-	policy := *monitor.broker.state.AccessPolicy
-	policy.Rules = slices.Clone(policy.Rules)
-	policy.Rules[0].Grants = slices.Clone(policy.Rules[0].Grants)
-	grant := &policy.Rules[0].Grants[0]
-	if slices.Contains(grant.Bundles, digest) {
+	grants := monitor.broker.localWorkflowGrants
+	job, _, err := monitor.broker.lookupJob(submission.ID)
+	if err == nil {
+		if job.RequestedBy != grants.client || job.Submission != submission {
+			return errors.New("job ID already binds different work")
+		}
 		return nil
 	}
-	grant.Bundles = append(slices.Clone(grant.Bundles), digest)
-	if err := policy.Validate(); err != nil {
+	if !os.IsNotExist(err) {
 		return err
 	}
-	monitor.broker.installAccessPolicy(&policy)
-	return monitor.broker.save()
+	now := time.Now()
+	maps.DeleteFunc(grants.pending, func(_ string, grant localWorkflowGrant) bool { return !now.Before(grant.expiresAt) })
+	if pending, exists := grants.pending[submission.ID]; exists {
+		if pending.submission != submission {
+			return errors.New("job ID already binds different pending work")
+		}
+		return nil
+	}
+	if len(grants.pending) >= contract.MaxJobs {
+		return errors.New("local workflow approval capacity reached")
+	}
+	grants.pending[submission.ID] = localWorkflowGrant{submission: submission, expiresAt: now.Add(time.Minute)}
+	return nil
+}
+
+func (b *Broker) localWorkflowAllows(client string, submission contract.Submission, fingerprint string) bool {
+	grants := b.localWorkflowGrants
+	if grants == nil || grants.client != client || grants.target != submission.Target || grants.target.Fingerprint != fingerprint {
+		return false
+	}
+	if grant, exists := grants.pending[submission.ID]; exists && grant.submission == submission && time.Now().Before(grant.expiresAt) {
+		return true
+	}
+	job, _, err := b.lookupJob(submission.ID)
+	return err == nil && job.RequestedBy == client && job.Submission == submission
 }
 
 func (monitor *LocalWorkflowMonitor) Close() {

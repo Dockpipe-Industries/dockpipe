@@ -44,10 +44,10 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, stop := context.WithTimeout(context.Background(), 16*time.Second)
 	defer stop()
 	capabilities := filepath.Join(workspace, "capabilities.json")
-	config := `{"enable":["files.read","files.write","git.read","catalog","environments","system","containers.read","containers.control","remote","desktop","terminal","browser","commands"],"scoped_remote_state":"` + t.TempDir() + `","command_profiles":{"probe":{"executable":"/bin/echo","arguments":["profile-marker"]}}}`
+	config := `{"enable":["files.read","files.write","git.read","catalog","environments","system","containers.read","containers.control","remote","desktop","terminal","browser","commands"],"scoped_remote_state":"` + t.TempDir() + `","command_profiles":{"probe":{"executable":"/bin/echo","arguments":["profile-marker"]},"hold":{"executable":"/bin/sh","arguments":["-c","printf 'ready\\n'; sleep 20"]}}}`
 	if err := os.WriteFile(capabilities, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	probe := callWorkflowMCP[struct {
 		Result mcpCommandResult `json:"result"`
 	}](t, ctx, clientA, "dockpipe.cli.invoke", map[string]string{"profile": "probe"})
-	if probe.Result.Output != "profile-marker\n" || probe.Result.ExitCode != 0 {
+	if probe.Result.Output != "profile-marker\n" || probe.Result.ExitCode != 0 || probe.Result.RunID == "" {
 		t.Fatalf("unexpected command profile result: %+v", probe)
 	}
 
@@ -230,6 +230,51 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 		monitored.Result == nil || monitored.Result.Log != "dockpipe-mcp-marker\n" {
 		t.Fatalf("Dockpipe job monitor lost the final run: %+v, %v", monitored, err)
 	}
+
+	profileInput := map[string]string{"profile": "hold", "idempotency_key": "detached-profile-test"}
+	profile := callWorkflowMCP[struct{ Result contract.Job }](t, ctx, clientB, "dockpipe.cli.profile.start", profileInput).Result
+	if profile.ID == "" || profile.Status != "queued" || profile.RequestedBy == "" || profile.BundleHash == "" {
+		t.Fatalf("command profile did not enter the broker queue: %+v", profile)
+	}
+	if err := clientB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	clientC := connectWorkflowMCP(t, ctx, baseURL, callerToken)
+	defer clientC.Close()
+	retryProfile := callWorkflowMCP[struct{ Result contract.Job }](t, ctx, clientC, "dockpipe.cli.profile.start", profileInput).Result
+	if retryProfile.Submission != profile.Submission {
+		t.Fatalf("profile retry queued different work: %+v", retryProfile)
+	}
+	_, err = caller.Invoke(ctx, "dockpipe.cli.profile.start", json.RawMessage(`{"profile":"probe","idempotency_key":"detached-profile-test"}`))
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	var live contract.LiveLogView
+	for ctx.Err() == nil {
+		live = callWorkflowMCP[struct{ Result contract.LiveLogView }](t, ctx, clientC, "dockpipe.run.monitor.log", api.RunRequest{RunID: profile.ID}).Result
+		if len(live.Log.Data) != 0 {
+			break
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if live.ID != profile.ID || live.Status != "running" || string(live.Log.Data) != "ready\n" {
+		t.Fatalf("the broker did not capture live profile output: %+v", live)
+	}
+	cancelled := callWorkflowMCP[struct{ Result contract.Job }](t, ctx, clientC, "dockpipe.run.monitor.cancel", api.RunRequest{RunID: profile.ID}).Result
+	if cancelled.ID != profile.ID || !cancelled.CancelRequested {
+		t.Fatalf("the second client did not cancel the monitored profile: %+v", cancelled)
+	}
+	for cancelled.Status != "cancelled" && ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case <-time.After(200 * time.Millisecond):
+			cancelled = callWorkflowMCP[struct{ Result contract.Job }](t, ctx, clientC, "dockpipe.run.monitor", api.RunRequest{RunID: profile.ID}).Result
+		}
+	}
+	if cancelled.Status != "cancelled" {
+		t.Fatalf("the broker did not confirm profile cancellation: %+v", cancelled)
+	}
 }
 
 func TestMCPCapabilitiesRejectScopedStateInsideWorkspace(t *testing.T) {
@@ -243,7 +288,7 @@ func TestMCPCapabilitiesRejectScopedStateInsideWorkspace(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = configureMCPCapabilities(context.Background(), root, path)
+	_, err = loadMCPCapabilities(root, path)
 	if err == nil || !strings.Contains(err.Error(), "outside the served workspace") {
 		t.Fatalf("expected a credentials scope failure, got %v", err)
 	}
