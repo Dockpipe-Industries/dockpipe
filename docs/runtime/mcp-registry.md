@@ -694,8 +694,11 @@ ID with a POSIX shell and run
 `go test -race ./src/lib/application -run '^TestMCPDockerNativeLifecycle$' -count=1`.
 The fixture uses the local Docker socket, creates two restricted,
 network-isolated containers, and removes those exact containers on cleanup.
-The signed paired worker uses that same daemon. The fixture never pulls
-an image.
+The signed paired worker uses that same daemon for lifecycle controls and
+container terminal I/O, resize, reconnect and release. The fixture never
+pulls an image. An embedded container-terminal route still needs an
+owner-scoped execute grant and recovery receipts that survive listener
+restart. The current embedded worker directory is temporary.
 
 ### Workspace Files operations
 

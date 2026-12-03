@@ -3,6 +3,7 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -51,7 +52,7 @@ func TestMCPDockerNativeLifecycle(t *testing.T) {
 	ungranted := createMCPDockerLifecycleContainer(t, ctx, docker, socket, image)
 	workerRoot := filepath.Join(t.TempDir(), "worker")
 	err = remote.SaveFeaturePermissions(workerRoot, remote.FeaturePermissions{
-		Schema: contract.FeatureVersion, DockerRead: true, DockerControl: true,
+		Schema: contract.FeatureVersion, DockerRead: true, DockerControl: true, DockerExec: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -59,10 +60,11 @@ func TestMCPDockerNativeLifecycle(t *testing.T) {
 	grants := []contract.AccessGrant{
 		{Feature: "containers.read", Scope: "limit", Containers: []string{allowed}},
 		{Feature: "containers.control", Scope: "limit", Containers: []string{allowed}},
+		{Feature: "terminal.container", Scope: "limit", Containers: []string{allowed}},
 	}
 	state := startMCPPairedWorkerFixture(t, ctx, workerRoot, "", contract.WorkerConfig{Features: true}, grants)
 	configuration, err := json.Marshal(mcpCapabilityConfig{
-		Enable: []string{"remote", "containers.read", "containers.control"}, ScopedState: state,
+		Enable: []string{"remote", "containers.read", "containers.control", "terminal"}, ScopedState: state,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +108,7 @@ func TestMCPDockerNativeLifecycle(t *testing.T) {
 		t.Fatalf("unexpected paired Docker grant: %+v", targets)
 	}
 	target := targets[0].Target
+	qualifyMCPDockerTerminal(t, ctx, sdk, base, token, target, allowed, ungranted)
 	_, err = sdk.PrepareRemoteContainer(ctx, api.RemoteContainerRequest{Target: target, Action: "start", Container: ungranted})
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 	_, err = sdk.PrepareRemoteContainer(ctx, api.RemoteContainerRequest{Target: target, Action: "inspect", Kind: "container", Object: ungranted})
@@ -157,6 +160,73 @@ func TestMCPDockerNativeLifecycle(t *testing.T) {
 	}
 	assertMCPDockerFixtureState(t, ctx, sdk, allowed, "exited")
 	assertMCPDockerFixtureState(t, ctx, sdk, ungranted, "created")
+}
+
+func qualifyMCPDockerTerminal(t *testing.T, ctx context.Context, sdk *api.Client, endpoint, token string,
+	target contract.FeatureTarget, allowed, ungranted string) {
+	t.Helper()
+	first := connectWorkflowMCP(t, ctx, endpoint, token)
+	defer first.Close()
+	var targets []api.TerminalTarget
+	for len(targets) == 0 {
+		targets = callWorkflowMCP[struct{ Result []api.TerminalTarget }](t, ctx, first, "dockpipe.terminal.catalog", struct{}{}).Result
+		if len(targets) == 0 {
+			waitForMCPFixture(t, ctx)
+		}
+	}
+	if len(targets) != 1 || targets[0].Target != target || !targets[0].DockerExec ||
+		!slices.Equal(targets[0].Containers, []string{allowed}) {
+		t.Fatalf("paired terminal advertised an unexpected container or target: %+v", targets)
+	}
+	selection := api.TerminalOpenInput{
+		Target: target, Epoch: targets[0].Epoch, Container: ungranted, Shell: "/bin/sh", Columns: 80, Rows: 24,
+	}
+	_, err := sdk.PrepareTerminal(ctx, selection)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	selection.Container = allowed
+	intent, err := sdk.PrepareTerminal(ctx, selection)
+	if err != nil || intent.Container != allowed {
+		t.Fatalf("terminal preparation lost the allowed container: %+v, %v", intent, err)
+	}
+	opened := callMCPTerminal(t, ctx, first, "open", intent)
+	ref := opened.Reference
+	if ref != intent.Reference() || ref.Validate() != nil {
+		t.Fatalf("native terminal returned a different session identity: %+v", opened)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second := connectWorkflowMCP(t, ctx, endpoint, token)
+	defer second.Close()
+	awaitMCPTerminal(t, ctx, second, ref, func(view contract.TerminalView) bool { return view.State == "running" })
+
+	initial, err := sdk.ReadTerminal(ctx, contract.TerminalRead{Reference: ref})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sdk.ResizeTerminal(ctx, contract.TerminalResize{Reference: ref, Rows: 31, Columns: 97}); err != nil {
+		t.Fatal(err)
+	}
+	input := contract.TerminalInput{Reference: ref, Sequence: 1, Data: []byte("stty size; printf '__%s__\\n' DOCKPIPE_CONTAINER_PTY\n")}
+	callMCPTerminal(t, ctx, second, "input", input)
+	view := awaitMCPTerminal(t, ctx, second, ref, func(view contract.TerminalView) bool {
+		return view.AckSequence == 1 && bytes.Contains(view.Data, []byte("__DOCKPIPE_CONTAINER_PTY__\r\n"))
+	})
+	if !bytes.Contains(view.Data, []byte("31 97\r\n")) || view.End <= initial.End {
+		t.Fatalf("container terminal did not apply the resize and advance its cursor: %q", view.Data)
+	}
+	suffix, err := sdk.ReadTerminal(ctx, contract.TerminalRead{Reference: ref, Cursor: view.End})
+	if err != nil || bytes.Contains(suffix.Data, []byte("__DOCKPIPE_CONTAINER_PTY__\r\n")) {
+		t.Fatalf("terminal cursor replayed previously consumed output: %q, %v", suffix.Data, err)
+	}
+
+	callMCPTerminal(t, ctx, second, "close", ref)
+	awaitMCPTerminal(t, ctx, second, ref, func(view contract.TerminalView) bool { return view.State == "closed" })
+	released, err := sdk.ReleaseTerminal(ctx, ref)
+	if err != nil || released.Reference != ref || released.State != "closed" || len(released.Data) != 0 {
+		t.Fatalf("terminal did not confirm exact release and discard retained output: %+v, %v", released, err)
+	}
+	assertMCPDockerFixtureState(t, ctx, sdk, allowed, "running")
 }
 
 func verifyMCPDockerRestart(t *testing.T, ctx context.Context, session *mcp.ClientSession, intent contract.FeatureRequest, id string) {
