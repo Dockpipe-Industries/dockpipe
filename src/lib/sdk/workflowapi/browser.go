@@ -131,6 +131,18 @@ func (client *Client) browserViewport(ctx context.Context, session BrowserRefere
 	return *view.Viewport, nil
 }
 
+func (client *Client) BrowserSnapshot(ctx context.Context, session BrowserReference, filter *browser.SnapshotFilter) (browser.SemanticSnapshot, error) {
+	command := browser.Command{Kind: "snapshot-controls", SnapshotFilter: filter}
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: command})
+	if err != nil {
+		return browser.SemanticSnapshot{}, err
+	}
+	if !view.Ready || view.Snapshot == nil {
+		return browser.SemanticSnapshot{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.Snapshot, nil
+}
+
 func (client *Client) FindBrowserText(ctx context.Context, session BrowserReference, options browser.FindOptions) (browser.FindResult, error) {
 	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "find", Find: &options}})
 	if err != nil {

@@ -1219,6 +1219,13 @@ operate on the selected tab. Take a fresh semantic snapshot after selecting
 another tab. Close the browser session to close its final tab.
 
 Use `snapshot-controls` to include available checked and selected states.
+Both snapshot kinds accept `snapshot_filter` with an exact `role` or a literal
+`name_contains` substring, both case-insensitive. The renderer applies the
+filter before capping the response. Set `limit` to return 1–32 matching
+elements. A filtered request defaults to 32. The REST SDK exposes
+`BrowserSnapshot` over the same capability. For example, set
+`"snapshot_filter":{"role":"button","name_contains":"save","limit":4}`
+to look for up to four matching controls on the active document.
 Both snapshot kinds provide references for the same actions. References are
 consumed on a dispatch attempt. Refresh after actions,
 navigation, or a stale result. DockPipe rejects clicks obstructed by other

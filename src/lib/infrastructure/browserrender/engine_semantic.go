@@ -8,6 +8,8 @@ import (
 	"math"
 	"strings"
 	"unicode/utf8"
+
+	"dockpipe/src/lib/domain/browser"
 )
 
 type chromiumSemanticState struct {
@@ -75,7 +77,7 @@ func (engine *chromiumEngine) document(ctx context.Context) (chromiumDocument, e
 	return document, nil
 }
 
-func (engine *chromiumEngine) Snapshot(ctx context.Context) (SemanticSnapshot, error) {
+func (engine *chromiumEngine) Snapshot(ctx context.Context, filter *browser.SnapshotFilter) (SemanticSnapshot, error) {
 	var snapshot SemanticSnapshot
 	err := engine.operate(ctx, func(ctx context.Context) error {
 		engine.semantic.elements = nil
@@ -98,21 +100,27 @@ func (engine *chromiumEngine) Snapshot(ctx context.Context) (SemanticSnapshot, e
 		engine.semantic.id++
 		snapshot = SemanticSnapshot{ID: engine.semantic.id, Elements: make([]SemanticElement, 0)}
 		references := make(map[int]chromiumAXNode)
+		limit := maxSemanticNodes
+		if filter != nil {
+			limit = filter.ResultLimit()
+		}
 		for _, node := range tree.Nodes {
 			role, _ := node.Role.Value.(string)
 			if node.Ignored || role == "" || node.Frame != "" && node.Frame != document.Frame ||
 				node.property("hidden") == true {
 				continue
 			}
-			if len(snapshot.Elements) == maxSemanticNodes {
-				snapshot.Truncated = true
-				break
-			}
-
 			name, _ := node.Name.Value.(string)
 			element := SemanticElement{
 				Role: semanticLabel(role, maxSemanticRole), Name: semanticLabel(name, maxSemanticName),
 				Editable: node.editable(), Disabled: node.disabled(), Checked: node.checked(), Selected: node.property("selected") == true,
+			}
+			if filter != nil && !filter.Matches(element) {
+				continue
+			}
+			if len(snapshot.Elements) == limit {
+				snapshot.Truncated = true
+				break
 			}
 			focusable := node.property("focusable") == true
 			if node.BackendID > 0 && !element.Disabled && (focusable || element.Editable) {

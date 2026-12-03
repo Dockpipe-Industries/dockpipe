@@ -1,8 +1,12 @@
 package browser
 
-import "unicode/utf8"
+import (
+	"strings"
+	"unicode/utf8"
+)
 
 type Command struct {
+	SnapshotFilter *SnapshotFilter `json:"snapshot_filter,omitempty"`
 	ReadScreenshot *ScreenshotRead `json:"read_screenshot,omitempty"`
 	Print          *PrintOptions   `json:"print,omitempty"`
 	Find           *FindOptions    `json:"find,omitempty"`
@@ -102,6 +106,33 @@ const (
 	MaxSemanticRole  = 64
 	MaxSemanticText  = 2048
 )
+
+const MaxFilteredSemanticNodes = 32
+
+type SnapshotFilter struct {
+	Role         string `json:"role,omitempty" jsonschema:"Exact accessibility role, case insensitive"`
+	NameContains string `json:"name_contains,omitempty" jsonschema:"Literal substring of the accessible name, case insensitive"`
+	Limit        int    `json:"limit,omitempty" jsonschema:"Maximum returned matches between 1 and 32, defaults to 32"`
+}
+
+func (filter SnapshotFilter) Valid() bool {
+	return (filter.Role != "" || filter.NameContains != "" || filter.Limit > 0) &&
+		len(filter.Role) <= MaxSemanticRole && utf8.ValidString(filter.Role) &&
+		len(filter.NameContains) <= MaxSemanticName && utf8.ValidString(filter.NameContains) &&
+		filter.Limit >= 0 && filter.Limit <= MaxFilteredSemanticNodes
+}
+
+func (filter SnapshotFilter) ResultLimit() int {
+	if filter.Limit == 0 {
+		return MaxFilteredSemanticNodes
+	}
+	return filter.Limit
+}
+
+func (filter SnapshotFilter) Matches(element SemanticElement) bool {
+	return (filter.Role == "" || strings.EqualFold(element.Role, filter.Role)) &&
+		(filter.NameContains == "" || strings.Contains(strings.ToLower(element.Name), strings.ToLower(filter.NameContains)))
+}
 
 type SemanticSnapshot struct {
 	ID        uint64            `json:"id"`

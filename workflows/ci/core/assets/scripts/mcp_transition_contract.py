@@ -277,7 +277,17 @@ def verify_browser(origin, backend_origin, page, root, env, full_media):
         require("image" not in captured["structuredContent"]["result"], "MCP duplicated the PNG in browser metadata")
         second = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, not full_media)
         second.connect()
-        snapshot_id, element = browser_control(second, browser["id"], "Fixture control")
+        browser_control(second, browser["id"], "Fixture control")
+        filter_request = {"id": browser["id"], "command": {"kind": "snapshot-controls",
+                          "snapshot_filter": {"role": "button", "name_contains": "FIXTURE CONTROL", "limit": 1}}}
+        filtered = second.tool("dockpipe.browser.action", filter_request)["result"]["snapshot"]
+        rest_view, _ = client.request("POST", "/api/v1/capabilities/dockpipe.browser.action",
+                                      "REST filtered accessibility snapshot", filter_request)
+        rest_snapshot = rest_view["snapshot"]
+        require(len(filtered["elements"]) == 1 and filtered["elements"][0]["name"] == "Fixture control"
+                and rest_snapshot["elements"] == filtered["elements"] and rest_snapshot["id"] != filtered["id"],
+                "PipeServe MCP and REST disagreed on the filtered snapshot")
+        snapshot_id, element = rest_snapshot["id"], rest_snapshot["elements"][0]["ref"]
         click = {"kind": "element-click", "snapshot_id": snapshot_id, "element_ref": element}
         result = second.tool("dockpipe.browser.action", {"id": browser["id"], "command": click})["result"]
         require(result.get("ready"), "the second MCP client could not activate the browser control")

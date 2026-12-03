@@ -45,6 +45,7 @@ func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, 
 		"Use capture-export and capture-read with read_screenshot to retrieve a PNG in bounded chunks. " +
 		"Use print to export the active tab to PDF and print-read with read_pdf to fetch chunks. " +
 		"Navigate, capture, list/open/select/close tabs, or inspect accessibility with snapshot-controls. " +
+		"Optional snapshot_filter fields role, name_contains and limit apply before the snapshot response limit. " +
 		"Element click, scroll, type, clear, select, check, and uncheck require the latest snapshot_id and element_ref."
 	if err := workflowapi.Register(registry, "dockpipe.browser.action", actionHelp, service.action, "image"); err != nil {
 		return err

@@ -74,6 +74,15 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/semantic-fixture" {
+			_, _ = io.WriteString(w, "<!doctype html>")
+			for index := 0; index < browser.MaxSemanticNodes+4; index++ {
+				_, _ = fmt.Fprintf(w, "<button>Fixture control %d</button>", index)
+			}
+			_, _ = io.WriteString(w, `<button style="position:fixed;bottom:0;left:0" onclick="this.textContent = 'Late action complete'">Late action target</button>
+				<button>Late action other</button>`)
+			return
+		}
 		if r.URL.Path == "/print-fixture" {
 			_, _ = io.WriteString(w, `<img src="/print-image.png" onload="this.insertAdjacentHTML('afterend','<button>Print ready</button>')">`)
 			return
@@ -203,6 +212,7 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	testMCPBrowserHistoryPages(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserViewport(t, ctx, sdk, second, session)
 	testMCPBrowserPrint(t, ctx, sdk, second, session, origin.URL)
+	testMCPBrowserSnapshotFilter(t, ctx, sdk, second, session, origin.URL)
 	snapshotID, note := waitMCPBrowserElement(t, ctx, second, session.ID, "textbox", "Note")
 	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
 		Kind: "element-type", SnapshotID: snapshotID, ElementRef: note, Text: "DockPipe MCP fixture",
@@ -231,6 +241,71 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	}
 	_, err = sdk.BrowserAction(ctx, api.BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "capture"}})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+}
+
+func testMCPBrowserSnapshotFilter(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string) {
+	t.Helper()
+	tab, err := sdk.OpenBrowserTab(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	navigate := browser.Command{Kind: "navigate", Address: origin + "/semantic-fixture"}
+	if view := callMCPBrowserAction(t, ctx, client, session.ID, navigate); !view.Ready {
+		t.Fatalf("open semantic fixture: %s", view.Message)
+	}
+
+	for {
+		first, err := sdk.BrowserSnapshot(ctx, session, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if first.Truncated {
+			if len(first.Elements) != browser.MaxSemanticNodes {
+				t.Fatalf("unexpected size for the unfiltered snapshot: %d", len(first.Elements))
+			}
+			for _, element := range first.Elements {
+				if strings.Contains(element.Name, "Late action") {
+					t.Fatal("the late control was already visible in the unfiltered snapshot")
+				}
+			}
+			break
+		}
+		waitForMCPFixture(t, ctx)
+	}
+
+	filter := browser.SnapshotFilter{Role: "BUTTON", NameContains: "LATE action", Limit: 1}
+	view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "snapshot-controls", SnapshotFilter: &filter})
+	if !view.Ready || view.Snapshot == nil || !view.Snapshot.Truncated || len(view.Snapshot.Elements) != 1 {
+		t.Fatalf("MCP did not apply the role, name and result limit: %+v", view)
+	}
+	element := view.Snapshot.Elements[0]
+	if element.Name != "Late action target" || element.Role != "button" || element.Ref == 0 {
+		t.Fatalf("MCP did not find the actionable control beyond the normal response limit: %+v", element)
+	}
+
+	invalid := browser.SnapshotFilter{Limit: browser.MaxFilteredSemanticNodes + 1}
+	_, err = sdk.BrowserSnapshot(ctx, session, &invalid)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+
+	snapshot, err := sdk.BrowserSnapshot(ctx, session, &filter)
+	if err != nil || !snapshot.Truncated || snapshot.ID == view.Snapshot.ID || !slices.Equal(snapshot.Elements, view.Snapshot.Elements) {
+		t.Fatalf("REST SDK filter did not match MCP: %+v, %v", snapshot, err)
+	}
+	stale := browser.Command{Kind: "element-click", SnapshotID: view.Snapshot.ID, ElementRef: element.Ref}
+	if result := callMCPBrowserAction(t, ctx, client, session.ID, stale); result.Ready {
+		t.Fatal("a filtered snapshot reference stayed valid after a refresh")
+	}
+	click := browser.Command{Kind: "element-click", SnapshotID: snapshot.ID, ElementRef: element.Ref}
+	if result := callMCPBrowserAction(t, ctx, client, session.ID, click); !result.Ready {
+		t.Fatalf("click the control from the REST snapshot through MCP: %s", result.Message)
+	}
+	completed, err := sdk.BrowserSnapshot(ctx, session, &browser.SnapshotFilter{Role: "button", NameContains: "Late action complete"})
+	if err != nil || len(completed.Elements) != 1 || completed.Truncated {
+		t.Fatalf("filtered control did not activate: %+v, %v", completed, err)
+	}
+	if _, err := sdk.CloseBrowserTab(ctx, session, tab.ActiveTabID); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func testMCPBrowserTabs(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string) {

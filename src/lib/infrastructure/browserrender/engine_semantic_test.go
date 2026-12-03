@@ -50,7 +50,7 @@ func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	snapshot, err := engine.Snapshot(ctx)
+	snapshot, err := engine.Snapshot(ctx, nil)
 	if err != nil || len(snapshot.Elements) != 2 ||
 		snapshot.Elements[0] != (SemanticElement{Ref: 1, Role: "button", Name: "Submit"}) ||
 		!snapshot.Elements[1].Editable {
@@ -65,7 +65,7 @@ func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
 		t.Fatalf("replayed click error = %v", err)
 	}
 
-	fresh, err := engine.Snapshot(ctx)
+	fresh, err := engine.Snapshot(ctx, nil)
 	if err != nil || fresh.ID == snapshot.ID {
 		t.Fatalf("expected a new snapshot: %+v, %v", fresh, err)
 	}
@@ -102,7 +102,7 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 	defer cancel()
 
 	for _, scenario := range []string{"changed document", "occluded element"} {
-		snapshot, err := engine.Snapshot(ctx)
+		snapshot, err := engine.Snapshot(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

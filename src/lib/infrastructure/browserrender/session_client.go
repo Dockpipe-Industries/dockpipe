@@ -137,7 +137,7 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		session.Close()
 		return View{}, errors.New("browser renderer returned an oversized or invalid view")
 	}
-	if view.Snapshot != nil && (command.Kind != "snapshot" && command.Kind != "snapshot-controls" || !view.Ready || !view.Snapshot.Valid()) {
+	if view.Snapshot != nil && (command.Kind != "snapshot" && command.Kind != "snapshot-controls" || !view.Ready || !validSemanticSnapshot(command, *view.Snapshot)) {
 		session.Close()
 		return View{}, errors.New("browser renderer returned an invalid semantic snapshot")
 	}
@@ -203,6 +203,25 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		return View{}, ctx.Err()
 	}
 	return view, nil
+}
+
+func validSemanticSnapshot(command Command, snapshot SemanticSnapshot) bool {
+	if !snapshot.Valid() {
+		return false
+	}
+	filter := command.SnapshotFilter
+	if filter == nil {
+		return true
+	}
+	if !filter.Valid() || len(snapshot.Elements) > filter.ResultLimit() {
+		return false
+	}
+	for _, element := range snapshot.Elements {
+		if !filter.Matches(element) {
+			return false
+		}
+	}
+	return true
 }
 
 func (session *Session) OnClose(close func()) {
