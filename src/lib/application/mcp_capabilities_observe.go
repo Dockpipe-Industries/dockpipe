@@ -50,8 +50,8 @@ func registerMCPRemoteObservability(registry workflowapi.Capabilities, state str
 }
 
 func remoteSystemCatalog(client *remote.Client, ctx context.Context) ([]contract.NodeStatus, error) {
-	var nodes []contract.NodeStatus
-	if err := client.Call(ctx, "/v1/nodes", struct{}{}, &nodes); err != nil {
+	nodes, err := mcpRemoteNodes(client, ctx)
+	if err != nil {
 		return nil, err
 	}
 	return slices.DeleteFunc(nodes, func(node contract.NodeStatus) bool {

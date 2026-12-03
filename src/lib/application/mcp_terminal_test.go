@@ -145,7 +145,7 @@ func startMCPPairedWorkerFixture(t *testing.T, ctx context.Context, workerRoot, 
 	})
 }
 
-func startMCPPairedFixture(t *testing.T, ctx context.Context, worker contract.WorkerConfig, grants []contract.AccessGrant, run func(context.Context, contract.WorkerConfig) error) string {
+func startMCPPairedFixture(t *testing.T, ctx context.Context, worker contract.WorkerConfig, grants []contract.AccessGrant, run func(context.Context, contract.WorkerConfig) error, setup ...func(*remote.BrokerState)) string {
 	t.Helper()
 	brokerKey := newMCPWorkerIdentity(t)
 	workerKey := newMCPWorkerIdentity(t)
@@ -164,6 +164,9 @@ func startMCPPairedFixture(t *testing.T, ctx context.Context, worker contract.Wo
 			Source: source, Destination: destination, ClientKey: clientKey.PublicKey, ClientTokenHash: remote.Hash(clientToken),
 			Grants: grants,
 		}}},
+	}
+	for _, configure := range setup {
+		configure(&state)
 	}
 	root := filepath.Join(t.TempDir(), "broker")
 	if err := remote.WritePrivate(filepath.Join(root, "broker.json"), state); err != nil {

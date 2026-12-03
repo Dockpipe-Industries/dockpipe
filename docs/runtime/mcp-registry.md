@@ -698,6 +698,40 @@ broker and worker enforce the configured grant and lease. Terminal content
 stays in the existing bounded session buffer.
 
 
+### Remote setup readiness
+
+Enable `remote` with a scoped state directory to check setup before opening a
+paired capability. These operations use
+`POST /api/v1/capabilities/{name}` with the MCP tool name.
+
+| MCP tool | REST SDK method |
+| --- | --- |
+| `dockpipe.remote.setup.status` | `RemoteSetupStatus` |
+| `dockpipe.remote.nodes` | `RemoteNodes` |
+| `dockpipe.remote.groups.list` | `RemoteConnectionGroups` |
+| `dockpipe.remote.groups.preview` | `PreviewRemoteConnectionGroup` |
+
+Readiness uses the same broker session check as
+`dockpipe remote security-status`. It returns the state, optional session
+expiry and, when action is required, a stable operator handoff.
+
+| Operator action | Handoff |
+| --- | --- |
+| `configure_scoped_client` | Register the scoped client with the chosen broker. |
+| `repair_scoped_client` | Inspect the configured scoped-state directory and its registration using the trusted operator setup. |
+| `sign_in` | Complete native scoped sign-in. |
+| `confirm_sign_out` | Repeat the native Lock action to confirm revocation with the broker. |
+| `check_broker_and_sign_in` | Check the broker connection, then sign in again when reachable. |
+
+Use the existing [remote setup actions](remote-nodes.md#pair-and-run) to
+complete the handoff. A `ready` response omits `operator_action`.
+
+The nodes tool lists enrolled workers. The group list reports authorized
+members and their online identities. A group preview resolves a specific
+worker and generation under the existing broker grant. Use that identity
+for review, and refresh the preview after a membership or worker change.
+These operations are read-only.
+
 ### Paired workflow and CLI jobs
 
 Enable `remote` and use `dockpipe.remote.workflow.catalog` to discover the

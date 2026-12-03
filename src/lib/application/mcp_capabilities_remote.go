@@ -21,6 +21,9 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 
 	switch name {
 	case "remote":
+		if err := registerMCPRemoteSetup(registry, state); err != nil {
+			return err
+		}
 		if err := registerMCPRemoteCatalog(registry, state, "dockpipe.remote.catalog", "List authorized remote feature targets.", (*remote.Client).FeatureCatalog); err != nil {
 			return err
 		}

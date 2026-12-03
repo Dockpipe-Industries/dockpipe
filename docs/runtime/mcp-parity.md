@@ -41,6 +41,10 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.cli.invoke` | Capability | `InvokeCommandProfile` | Run an exact installed profile and return bounded output. |
 | `dockpipe.cli.profile.start` | Capability | `StartCommandProfile` | Queue an exact profile with a retry key. |
 | `dockpipe.catalog.list` | Capability | `Catalog` | Read the workflow and runtime profile catalog at the configured scope. |
+| `dockpipe.remote.setup.status` | Capability | `RemoteSetupStatus` | Check the scoped sign-in and return the required operator handoff. |
+| `dockpipe.remote.nodes` | Capability | `RemoteNodes` | List scoped enrolled workers. |
+| `dockpipe.remote.groups.list` | Capability | `RemoteConnectionGroups` | List authorized workflow connection groups and online members. |
+| `dockpipe.remote.groups.preview` | Capability | `PreviewRemoteConnectionGroup` | Resolve the exact worker generation for a granted group. |
 | `dockpipe.remote.catalog` | Capability | `RemoteTargetCatalog` | Discover scoped paired workers and visible targets. |
 | `dockpipe.remote.submit` | Capability | `SubmitRemoteFeature` | Admit a prepared operation with the broker. |
 | `dockpipe.remote.status` | Capability | `RemoteFeatureStatus` | Read the prepared operation's status or result. |
@@ -112,7 +116,7 @@ new interface. The Linux tests use fixtures or same-machine paired workers.
 | Operation | Desktop or CLI | Agent entry and target | Qualification or remaining work |
 | --- | --- | --- | --- |
 | Discover actions and target identity | Environment/workspace target picker and `dockpipe remote nodes` | MCP tools/list, SDK `Capabilities`, `RemoteTargetCatalog`, `Catalog`, and per-feature catalogs | Linux fixture confirms equivalent workflow and resolver catalog output through CLI, REST and MCP. Workspace identity, selection, topology and dashboards still need typed contracts. |
-| Inspect remote setup, pair, enroll, revoke and manage workers | Remote setup and [remote CLI](remote-nodes.md#pair-and-run) | Use the operator handoffs below. Paired feature catalogs report available resources after setup. | Agent setup readiness, pairing status, worker service lifecycle, policy review and connection groups remain open. |
+| Inspect remote setup, pair, enroll, revoke and manage workers | Remote setup and [remote CLI](remote-nodes.md#pair-and-run) | Use setup readiness, enrolled nodes and group list/preview, then the operator handoffs below for changes. | A signed Linux fixture exercises scoped readiness, sign-out and exact blue/green target selection. Pairing status, worker service lifecycle, policy review and group mutations remain open. |
 | Edit workflow source and review a plan | Workflow Studio, `dockpipe workflow document` and `workflow validate` | Document edit, validation, revision lookup and plan for submitted inline host steps | Linux workflow lifecycle fixture covers document edits, exact revision and approval. Resolver, container, workflow tests, imports and saved-workflow lifecycle need direct parity. |
 | Approve and start a workflow | Workflow Studio run and `dockpipe --workflow` or `--workflow-file` | Operator approval through REST, started through MCP or SDK. Embedded broker works without setup. Configured broker uses exact scoped worker identity. | Two-client fixture covers idempotent admission, reconnect, denial and exact output. Full workflow execution modes remain open. |
 | Observe, cancel and recover a run | Workflow Studio logs, Remote jobs and `remote result`, `remote cancel` | Run read/list/cancel and broker monitor. Paired jobs have a scoped catalog and read, log and cancellation tools. | Linux mixed-broker fixture covers log and cancellation routing. Cursor-based event history, detached recovery and complete Activity parity remain open. |
