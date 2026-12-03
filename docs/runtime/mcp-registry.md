@@ -972,6 +972,7 @@ The service owns the viewer, so a client can reconnect using the same reference.
 | MCP tool | REST SDK method |
 | --- | --- |
 | `dockpipe.desktop.viewer.open` | `OpenDesktopViewer` |
+| `dockpipe.desktop.viewer.list` | `ListDesktopViewers` |
 | `dockpipe.desktop.viewer.status` | `DesktopViewerStatus` |
 | `dockpipe.desktop.viewer.snapshot` | `DesktopViewerSnapshot` |
 | `dockpipe.desktop.viewer.input` | `SendDesktopViewerInput` |
@@ -979,6 +980,11 @@ The service owns the viewer, so a client can reconnect using the same reference.
 | `dockpipe.desktop.viewer.close` | `CloseDesktopViewer` |
 
 Each method uses `POST /api/v1/capabilities/{name}` with the MCP tool name.
+After reconnecting, list this listener's active viewers to recover their
+references, provider identities and view or control modes. DockPipe checks
+the current provider and grants before returning a viewer. Pass `next_after`
+as `after` to continue. A page contains up to 16 viewers.
+
 Read snapshots with the last `sequence` as `after`. Set `wait_ms` to wait up
 to 5000 milliseconds for a newer frame and use zero for an immediate read.
 A timeout or closed viewer returns state without pixels. Canceling a read

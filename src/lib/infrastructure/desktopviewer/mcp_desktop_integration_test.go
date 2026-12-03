@@ -20,6 +20,7 @@ import (
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -34,7 +35,7 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	defer cancel()
 	state := filepath.Join(t.TempDir(), "scoped")
 	appGrant := contract.AccessGrant{Feature: "workflows.run", Profiles: []string{"report", "background"}}
-	_, worker, catalog := desktopFixture(t, ctx, true, state, appGrant)
+	brokerCaller, worker, catalog := desktopFixture(t, ctx, true, state, appGrant)
 	appTarget := catalog.Target
 	appTarget.Generation = strings.Repeat("2", 64)
 	apps := contract.FeatureCatalog{
@@ -60,8 +61,9 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	}
 
 	callerToken := testSecret(t)
+	operatorToken := testSecret(t)
 	command := exec.CommandContext(ctx, executable, "mcp", "serve", "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", capabilities)
-	command.Env = append(os.Environ(), "DOCKPIPE_MCP_TOKEN="+callerToken, "DOCKPIPE_MCP_OPERATOR_TOKEN="+testSecret(t))
+	command.Env = append(os.Environ(), "DOCKPIPE_MCP_TOKEN="+callerToken, "DOCKPIPE_MCP_OPERATOR_TOKEN="+operatorToken)
 	output, err := command.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +102,10 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	defer mcpSession.Close()
 
 	client := api.NewClient(endpoint, callerToken, nil)
+	emptyViewers, err := client.ListDesktopViewers(ctx, api.DesktopViewerListRequest{})
+	if err != nil || emptyViewers.Viewers == nil || len(emptyViewers.Viewers) != 0 {
+		t.Fatalf("new listener did not return an empty desktop inventory: %+v, %v", emptyViewers, err)
+	}
 	readiness := api.DesktopSetupRequest{
 		Target: &catalog.Target, Provider: &catalog.Provider, Epoch: catalog.Epoch, Mode: "control",
 	}
@@ -279,8 +285,37 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	mediaSession := connectTo(mediaEndpoint, mediaTransport)
 	defer mediaSession.Close()
 	mediaSDK := api.NewClient(mediaEndpoint, callerToken, &http.Client{Transport: mediaTransport})
+	discovery, err := mediaSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.list", Arguments: api.DesktopViewerListRequest{}})
+	if err != nil || discovery.IsError {
+		t.Fatalf("a new MCP client could not discover the native viewer: %+v, %v", discovery, err)
+	}
+	discoveredBytes, err := json.Marshal(discovery.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viewerList struct{ Result api.DesktopViewerPage }
+	if err := json.Unmarshal(discoveredBytes, &viewerList); err != nil {
+		t.Fatal(err)
+	}
+	fromREST, err := mediaSDK.ListDesktopViewers(ctx, api.DesktopViewerListRequest{Limit: 1})
+	if err != nil || len(fromREST.Viewers) != 1 || len(viewerList.Result.Viewers) != 1 ||
+		fromREST.Viewers[0] != viewerList.Result.Viewers[0] || fromREST.NextAfter != "" ||
+		fromREST.Viewers[0].Reference != ref || !fromREST.Viewers[0].Control || fromREST.Viewers[0].Mode != "control" ||
+		fromREST.Viewers[0].Provider != catalog.Provider {
+		t.Fatalf("reconnected clients did not find the exact authorized viewer: %+v / %+v, %v", fromREST, viewerList.Result, err)
+	}
+	afterViewer, err := mediaSDK.ListDesktopViewers(ctx, api.DesktopViewerListRequest{After: ref.ID})
+	if err != nil || len(afterViewer.Viewers) != 0 {
+		t.Fatalf("desktop inventory replayed a prior viewer: %+v, %v", afterViewer, err)
+	}
+	operator := api.NewClient(mediaEndpoint, operatorToken, &http.Client{Transport: mediaTransport})
+	_, err = operator.ListDesktopViewers(ctx, api.DesktopViewerListRequest{})
+	var authorityError *api.APIError
+	if !errors.As(err, &authorityError) || authorityError.Status != http.StatusUnauthorized {
+		t.Fatalf("the operator token could read the caller's active viewers: %v", err)
+	}
 	exportResult, err := mediaSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.snapshot.export",
-		Arguments: api.DesktopViewerRead{Reference: ref, After: frame.Sequence}})
+		Arguments: api.DesktopViewerRead{Reference: fromREST.Viewers[0].Reference, After: frame.Sequence}})
 	if err != nil || exportResult.IsError {
 		t.Fatalf("MCP desktop export failed: %+v, %v", exportResult, err)
 	}
@@ -352,8 +387,19 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 			t.Fatalf("provider input record: %d, %s, %v", kind, record, err)
 		}
 	}
+	if err := brokerCaller.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
+		t.Fatalf("revoke the fixture desktop caller lease: %v", err)
+	}
+	revokedViewers, err := client.ListDesktopViewers(ctx, api.DesktopViewerListRequest{})
+	if len(revokedViewers.Viewers) != 0 || err != nil && (!errors.As(err, &failure) || failure.Status != http.StatusUnprocessableEntity) {
+		t.Fatalf("revoked desktop viewer remained visible through the listener: %+v, %v", revokedViewers, err)
+	}
 	if _, err := client.CloseDesktopViewer(ctx, ref); err != nil {
 		t.Fatal(err)
+	}
+	closedViewers, err := client.ListDesktopViewers(ctx, api.DesktopViewerListRequest{})
+	if err != nil || len(closedViewers.Viewers) != 0 {
+		t.Fatalf("closed desktop viewer remained discoverable: %+v, %v", closedViewers, err)
 	}
 	_, err = mediaSDK.ReadDesktopViewerFrame(ctx, read)
 	if !errors.As(err, &failure) || failure.Status != http.StatusNotFound {
