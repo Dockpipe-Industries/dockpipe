@@ -20,7 +20,7 @@ import threading
 import time
 import urllib.parse
 
-from mcp_contract import ServiceClient, require
+from mcp_contract import ContractFailure, PIPESERVE_RESPONSE_BYTES, ServiceClient, require
 
 WIRE_FIXTURE = Path(__file__).with_name("mcp_contract.py")
 CAPABILITIES = [
@@ -123,7 +123,25 @@ def verify_registered_capability(origin, root, env):
 
 class BrowserFixturePage(BaseHTTPRequestHandler):
     def do_GET(self):
-        body = b"<!doctype html><title>DockPipe fixture</title><button>Fixture control</button>"
+        if self.path == "/dense":
+            body = b"""<!doctype html><title>DockPipe media fixture</title>
+                <canvas width="620" height="440"></canvas>
+                <script>
+                    const canvas = document.querySelector("canvas");
+                    const context = canvas.getContext("2d");
+                    const pixels = context.createImageData(canvas.width, canvas.height);
+                    let sample = 7347;
+                    for (let index = 0; index < pixels.data.length; ++index) {
+                        sample ^= sample << 13;
+                        sample ^= sample >>> 17;
+                        sample ^= sample << 5;
+                        pixels.data[index] = index % 4 === 3 ? 255 : sample & 255;
+                    }
+                    context.putImageData(pixels, 0, 0);
+                </script>"""
+        else:
+            body = b"""<!doctype html><title>DockPipe fixture</title>
+                <button onclick="this.textContent = 'Fixture activated'">Fixture control</button>"""
         self.send_response(200)
         self.send_header("Content-Type", "text/html")
         self.send_header("Content-Length", str(len(body)))
@@ -146,10 +164,23 @@ def browser_fixture_page():
             thread.join()
 
 
-def verify_browser(origin, page, root, env):
+def browser_control(client, session_id, name):
+    arguments = {"id": session_id, "command": {"kind": "snapshot-controls"}}
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        view = client.tool("dockpipe.browser.action", arguments)["result"]
+        snapshot = view.get("snapshot", {})
+        for element in snapshot.get("elements", []):
+            if element["role"] == "button" and element.get("name") == name and element.get("ref"):
+                return snapshot["id"], element["ref"]
+        time.sleep(0.05)
+    raise ContractFailure(f"the browser snapshot did not contain {name!r}")
+
+
+def verify_browser(origin, backend_origin, page, root, env, full_media):
     tls = ssl.create_default_context(cafile=root / "ca.crt")
     tls.load_cert_chain(root / "client.crt", root / "client.key")
-    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, True)
+    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, not full_media)
     client.connect()
     catalog = client.tool("dockpipe.browser.catalog", {})["result"]
     require(len(catalog) == 1, "the embedded browser did not advertise its fixture grant")
@@ -169,9 +200,53 @@ def verify_browser(origin, page, root, env):
         require(frame and frame["mimeType"] == "image/png" and base64.b64decode(frame["data"], validate=True)[:4] == b"\x89PNG",
                 "the browser did not return a PNG through the public MCP listener")
         require("image" not in captured["structuredContent"]["result"], "MCP duplicated the PNG in browser metadata")
+        second = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, not full_media)
+        second.connect()
+        snapshot_id, element = browser_control(second, browser["id"], "Fixture control")
+        click = {"kind": "element-click", "snapshot_id": snapshot_id, "element_ref": element}
+        result = second.tool("dockpipe.browser.action", {"id": browser["id"], "command": click})["result"]
+        require(result.get("ready"), "the second MCP client could not activate the browser control")
+        browser_control(client, browser["id"], "Fixture activated")
+        if full_media:
+            baseline = ServiceClient(backend_origin, env["DOCKPIPE_MCP_TOKEN"], None, {}, False)
+            verify_full_browser_media(baseline, client, page, browser["id"])
     finally:
         client.tool("dockpipe.browser.close", browser)
-    print("Chromium viewport parity and MCP PNG framing passed", file=sys.stderr)
+    print("Chromium viewport parity, MCP PNG framing, and cross-client semantic action passed", file=sys.stderr)
+
+
+def verify_full_browser_media(baseline, candidate, page, session_id):
+    path = "/api/v1/capabilities/dockpipe.browser.action"
+    arguments = {"id": session_id, "command": {"kind": "navigate", "address": f"http://{page}/dense"}}
+    baseline.request("POST", path, "Loopback navigation to dense media fixture", arguments)
+    arguments["command"] = {"kind": "capture"}
+    expected, _ = baseline.request("POST", path, "Loopback full browser capture", arguments)
+    png = base64.b64decode(expected["image"], validate=True)
+    baseline_size = baseline.measurements["Loopback full browser capture"]["response_body_bytes"]
+    require(baseline_size > PIPESERVE_RESPONSE_BYTES,
+            f"the loopback full browser capture was only {baseline_size} bytes")
+    print(f"Loopback capture is {len(png)} PNG bytes in {baseline_size} REST bytes", file=sys.stderr)
+
+    failures = []
+    try:
+        rest, _ = candidate.request("POST", path, "mTLS REST full browser capture", arguments)
+        require(rest == expected, "the mTLS REST capture changed the PNG or its metadata")
+    except ContractFailure as failure:
+        failures.append(str(failure))
+    try:
+        mcp, _ = candidate.call("tools/call", {"name": "dockpipe.browser.action", "arguments": arguments},
+                                "mTLS MCP full browser capture")
+        require(not mcp.get("isError"), "mTLS MCP full browser capture returned a tool error")
+        images = [item for item in mcp["content"] if item["type"] == "image"]
+        require(len(images) == 1 and images[0]["mimeType"] == "image/png"
+                and base64.b64decode(images[0]["data"], validate=True) == png,
+                "the mTLS MCP capture changed the PNG")
+        expected_metadata = {key: value for key, value in expected.items() if key != "image"}
+        require(mcp["structuredContent"]["result"] == expected_metadata,
+                "the mTLS MCP capture changed browser metadata")
+    except ContractFailure as failure:
+        failures.append(str(failure))
+    require(not failures, "\n".join(failures))
 
 
 def verify_reviewed_cli(origin, root, env):
@@ -218,7 +293,7 @@ def verify_reviewed_cli(origin, root, env):
     raise RuntimeError("the harmless CLI run did not finish")
 
 
-def run(dockpipe, host, root, chromium, page):
+def run(dockpipe, host, root, chromium, page, full_media):
     env = dict(os.environ, DOCKPIPE_GLOBAL_ROOT=str(root / "global"))
     env["DOCKPIPE_MCP_TOKEN"] = secrets.token_hex(24)
     env["DOCKPIPE_MCP_OPERATOR_TOKEN"] = secrets.token_hex(24)
@@ -240,7 +315,7 @@ def run(dockpipe, host, root, chromium, page):
         "--allow-submitted-workflows", "--allow-cli-invocations",
     ]
     tls = [str(root / name) for name in ("server.crt", "server.key", "ca.crt")]
-    with listener(root, env, "dockpipe", backend, "http") as (_, port):
+    with listener(root, env, "dockpipe", backend, "http") as (backend_origin, port):
         with listener(root, env, "pipeserve", [host, *tls, fingerprint, str(port)], "https") as (origin, tls_port):
             verify_certificate_required(tls_port, str(root / "ca.crt"))
             for mode in ([], ["--preview-bounds"]):
@@ -256,7 +331,7 @@ def run(dockpipe, host, root, chromium, page):
             verify_reviewed_cli(origin, root, env)
             verify_registered_capability(origin, root, env)
             if chromium:
-                verify_browser(origin, page, root, env)
+                verify_browser(origin, backend_origin, page, root, env, full_media)
 
 
 def main():
@@ -264,11 +339,15 @@ def main():
     parser.add_argument("--dockpipe", required=True, type=Path)
     parser.add_argument("--host", required=True, type=Path)
     parser.add_argument("--chromium", type=Path, help="also exercise an installed Chromium against an isolated local page")
+    parser.add_argument("--require-full-browser-media", action="store_true",
+                        help="require unchanged browser PNG responses larger than the preview limit on REST and MCP")
     args = parser.parse_args()
+    if args.require_full_browser_media and not args.chromium:
+        parser.error("--require-full-browser-media requires --chromium")
     with tempfile.TemporaryDirectory(prefix="dockpipe-pipeserve-contract-") as directory:
         with browser_fixture_page() if args.chromium else contextlib.nullcontext() as page:
             run(str(args.dockpipe.resolve(strict=True)), str(args.host.resolve(strict=True)), Path(directory),
-                str(args.chromium.resolve(strict=True)) if args.chromium else None, page)
+                str(args.chromium.resolve(strict=True)) if args.chromium else None, page, args.require_full_browser_media)
 
 
 if __name__ == "__main__":

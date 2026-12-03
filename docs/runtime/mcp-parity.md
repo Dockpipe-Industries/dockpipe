@@ -175,5 +175,8 @@ The Go registration fixture verifies the exposed route inventory, including
 the documented typed SDK method names. The same route inventory and behavior
 fixtures are acceptance inputs for the [TASK-060 port](../agents/tasks/dockpipe-pipelang-migration/overview.md).
 The [wire fixture](mcp-pipeserve-contract.md) measures baseline payloads for the
-PipeServe cutover. PipeServe interoperability and installed GUI/CLI/SDK/MCP
-equivalence still require separate qualification.
+PipeServe cutover. Its Linux mTLS browser test covers viewport parity, a PNG
+capture within the preview bound, and a semantic action in a browser session
+opened by another client. The full-size PNG mode remains failing against the
+current PipeServe release. Full transport and installed GUI/CLI/SDK/MCP
+equivalence still require qualification.

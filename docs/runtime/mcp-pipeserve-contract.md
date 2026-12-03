@@ -174,7 +174,9 @@ browser image field. With `--chromium /absolute/installed/chromium`, the
 runner starts a disposable local page and uses the embedded browser grant to
 compare viewport resize and read over MCP and REST. It verifies that a real
 capture arrives as MCP PNG content without duplicating the image in structured
-metadata. The runtime starts its embedded broker without broker flags.
+metadata. A second MCP client uses a semantic snapshot to activate a control
+in the same browser session, and the first client observes the changed page.
+The runtime starts its embedded broker without broker flags.
 
 ```sh
 python3 workflows/ci/core/assets/scripts/mcp_transition_contract.py \
@@ -195,3 +197,13 @@ Before selecting the port, qualify a transport with sufficient bounds or
 agree on compatible submission and response handling for existing clients. For port acceptance, run all three modes, verify both authorization roles, process runs independently of the
 HTTP handler, and compare typed SDK behavior against the
 [operation inventory](mcp-parity.md). The native PipeLang dispatcher and installed-client interoperability remain open.
+
+Pass `--require-full-browser-media` with `--chromium` to qualify captures
+that exceed the preview limit. A deterministic local canvas produces a PNG
+whose bytes and metadata must agree across loopback REST, mTLS REST and
+mTLS MCP. With the current PipeServe release, loopback REST returned
+1,100,956 bytes for an 825,648-byte PNG, and both mTLS endpoints returned
+HTTP 502. The response also exceeds the installed PipeLang SDK's 1 MiB
+single-buffer limit. Full media parity requires a transport that can carry
+the existing response envelope across multiple buffers while preserving the
+same REST and MCP responses.
