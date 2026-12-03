@@ -60,7 +60,7 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	})
 
 	mux := http.NewServeMux()
-	if service.executeCommand != nil {
+	if service.commandTools {
 		registerCommandTools(server, mux, sdk, service, callerToken)
 	}
 	registerCapabilities(server, mux, sdk, callerToken, capabilities)

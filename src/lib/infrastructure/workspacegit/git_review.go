@@ -22,7 +22,9 @@ func readWorkspaceGitCatalog(ctx context.Context, snapshot *WorkspaceGitSnapshot
 	for _, row := range strings.Split(strings.TrimSpace(string(branches)), "\n") {
 		fields := strings.Split(row, "\x00")
 		if len(fields) == 4 {
-			catalog.Branches = append(catalog.Branches, WorkspaceGitBranch{fields[0], fields[1], fields[2], fields[3]})
+			catalog.Branches = append(catalog.Branches, WorkspaceGitBranch{
+				Name: fields[0], ID: fields[1], Upstream: fields[2], Divergence: fields[3],
+			})
 		}
 	}
 	remotes, err := workspaceGitCommand(ctx, snapshot.Root, "remote")

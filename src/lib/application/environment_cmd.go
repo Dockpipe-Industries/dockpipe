@@ -85,6 +85,8 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	var printPath bool
 	var workdir string
 	var approval string
+	var definitionRoot string
+	var expectedDefinition string
 	var storageProfile string
 	var workflow managedenvironment.Workflow
 	var container managedenvironment.Container
@@ -125,6 +127,8 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	}
 	if command == "apply" {
 		flags.StringVar(&approval, "approve", "", "Apply the exact reviewed broker access policy")
+		flags.StringVar(&definitionRoot, "definition-root", "", "Root of a reviewed environment definition")
+		flags.StringVar(&expectedDefinition, "expected-definition-sha256", "", "Require the exact reviewed environment YAML bytes")
 	}
 	if command == "create" || command == "apply" {
 		flags.StringVar(&workdir, "workdir", "", "Provisioning workflow working directory")
@@ -243,7 +247,14 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 			}
 		}
 		var err error
-		definition, err = readEnvironment(path)
+		if definitionRoot == "" && expectedDefinition == "" {
+			definition, err = readEnvironment(path)
+		} else {
+			if *file == "" || definitionRoot == "" || expectedDefinition == "" {
+				return errors.New("reviewed apply requires a definition root, file and digest")
+			}
+			definition, err = readReviewedEnvironment(path, definitionRoot, expectedDefinition)
+		}
 		if err != nil {
 			return err
 		}

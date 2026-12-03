@@ -121,10 +121,11 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	var executeWorkflow workflowapi.Execute
 	var monitor *remote.LocalWorkflowMonitor
 	var commandWorker api.WorkflowWorker
+	environmentApply := slices.Contains(config.Enable, "environments.apply")
 	configuredBroker := *workerState != "" || worker != (api.WorkflowWorker{})
-	if !configuredBroker || *allowCommands || len(commandProfiles) != 0 {
+	if !configuredBroker || *allowCommands || environmentApply || len(commandProfiles) != 0 {
 		var executable string
-		if *allowCommands {
+		if *allowCommands || environmentApply {
 			executable, err = os.Executable()
 			if err != nil {
 				return err
@@ -158,10 +159,18 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		return err
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
 	workflowService.UseWorkflowWorker(worker)
+	executeCommand := func(ctx context.Context, arguments []string, id string) api.Run {
+		return runEmbeddedMCPCommand(ctx, monitor, arguments, id)
+	}
 	if *allowCommands {
-		workflowService.EnableCommands(func(ctx context.Context, arguments []string, id string) api.Run {
-			return runEmbeddedMCPCommand(ctx, monitor, arguments, id)
-		}, workflowCommandHelp(), commandWorker)
+		workflowService.EnableCommands(executeCommand, workflowCommandHelp(), commandWorker)
+	} else if environmentApply {
+		workflowService.UseCommandExecutor(executeCommand, commandWorker)
+	}
+	if environmentApply {
+		if err := registerMCPEnvironmentApply(capabilities, root, workflowService); err != nil {
+			return err
+		}
 	}
 	if *statePath != "" {
 		stateRoot, err := mcpPathOutsideWorkspace(root, *statePath)

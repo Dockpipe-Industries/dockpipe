@@ -475,7 +475,8 @@ configuration defines the authority delegated to the caller credential:
 | --- | --- |
 | `files.read`, `files.write` | Read/list, or create/update/rename/delete under the configured workspace. Writes use the existing revision contract. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
-| `catalog`, `environments` | Workspace workflow catalog and the service account's saved environment definitions. |
+| `catalog` | Workspace workflow catalog. |
+| `environments`, `environments.write`, `environments.apply` | Inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
 | `system`, `containers.read`, `containers.control` | Host snapshots, container inventory, bounded inspection/logs, and explicit container controls. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
@@ -504,6 +505,31 @@ the broker job immediately. Repeat the same inputs to recover its ID. Use
 `dockpipe.run.monitor.cancel` with that ID after reconnecting.
 Native capability tools call their owning services directly. To allow separately
 reviewed arbitrary CLI argument vectors, use the command revision flow above.
+
+### Managed environments
+
+Use a personal definition `name` or a `path` relative to the configured
+workspace. The REST SDK uses the same `POST /api/v1/capabilities/{name}` routes
+as these MCP tools.
+
+| Tool | Operation |
+| --- | --- |
+| `dockpipe.environment.list` | List personal definitions and their recorded instances. |
+| `dockpipe.environment.presets` | Read the VM and container defaults used by the CLI. |
+| `dockpipe.environment.validate` | Validate the YAML with DockPipe's environment model. |
+| `dockpipe.environment.show` | Read the YAML, current file revision and SHA-256 digest. |
+| `dockpipe.environment.status` | Observe an existing VM or container using the runtime owner record. |
+| `dockpipe.environment.save` | Create a definition or pass its latest `revision` to update it. |
+| `dockpipe.environment.prepare_apply` | Prepare a runtime apply using the saved definition's SHA-256 digest. |
+
+For apply, the operator reviews the retained YAML, exact command arguments
+and worker identity, then approves the revision through the existing approval
+endpoint. Start it with `dockpipe.workflow.run` or the SDK's `Start` method.
+The embedded broker supervises the CLI apply and retains its run result. The
+CLI checks the file's exact digest before invoking a provisioning workflow
+or runtime. The separate `environments.apply` grant allows this flow without
+exposing arbitrary CLI tools. Blue/green membership, broker access policies,
+and administrator input continue through their existing operator flows.
 
 ### Workspace Git operations
 

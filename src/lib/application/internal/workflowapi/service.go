@@ -37,6 +37,7 @@ type Service struct {
 	validate       func(string) error
 	execute        Execute
 	executeCommand ExecuteCommand
+	commandTools   bool
 	commandHelp    api.CommandHelp
 	commandWorker  api.WorkflowWorker
 	worker         api.WorkflowWorker

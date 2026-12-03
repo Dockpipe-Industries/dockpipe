@@ -121,10 +121,11 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 				return buildCatalogListOutput(project, workspace)
 			})
 	case "environments":
-		return workflowapi.Register(registry, "dockpipe.environment.list", "List saved environment definitions for the service account.",
-			func(_ context.Context, _ mcpNoArguments) ([]environmentDefinitionEntry, error) {
-				return collectEnvironmentDefinitions(nil)
-			})
+		return registerMCPEnvironmentReads(registry, workspace)
+	case "environments.write":
+		return workflowapi.Register(registry, "dockpipe.environment.save", "Create or save a validated environment definition with revision checks.", mcpEnvironmentStore{workspace}.save)
+	case "environments.apply":
+		return nil // The workflow service registers the approval-backed operation.
 	case "system", "containers.read", "containers.control":
 		return registerMCPObservability(registry, workspace, name)
 	case "remote", "desktop", "terminal", "browser":

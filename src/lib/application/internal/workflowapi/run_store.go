@@ -135,6 +135,9 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 		return false
 	}
 	if revision.Command != nil {
+		if revision.Kind == environmentApplyRevisionKind {
+			return validEnvironmentReviewSource(revision.YAML) && validateCommandArguments(revision.Command.Arguments) == nil && revision.ID == environmentApplyFingerprint(revision)
+		}
 		return revision.Kind == commandRevisionKind && revision.YAML == "" &&
 			validateCommandArguments(revision.Command.Arguments) == nil &&
 			revision.ID == commandFingerprint(revision.Command.Arguments, revision.Worker)
