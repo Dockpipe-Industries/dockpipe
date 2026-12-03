@@ -51,6 +51,9 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 		if err := registerMCPRemoteObservability(registry, state); err != nil {
 			return err
 		}
+		if err := registerMCPRemoteApps(registry, state); err != nil {
+			return err
+		}
 		return registerMCPRemoteWorkflows(registry, state)
 	case "desktop":
 		if err := registerMCPRemoteCatalog(registry, state, "dockpipe.desktop.catalog", "List authorized remote desktop providers and readiness.", (*remote.Client).DesktopCatalog); err != nil {

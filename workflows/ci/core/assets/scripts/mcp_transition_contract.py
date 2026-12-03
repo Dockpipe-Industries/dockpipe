@@ -103,11 +103,17 @@ def verify_certificate_required(port, ca):
         client.close()
 
 
-def verify_registered_capability(origin, root, env):
+def verify_registered_capability(origin, root, env, remote_enabled):
     tls = ssl.create_default_context(cafile=root / "ca.crt")
     tls.load_cert_chain(root / "client.crt", root / "client.key")
     client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, {}, True)
     client.connect()
+    if remote_enabled:
+        for tool, required in (("dockpipe.remote.app.list", {"target"}),
+                               ("dockpipe.remote.app.start", {"target", "profile", "job_id"})):
+            descriptor, _ = client.request("GET", f"/api/v1/capabilities/{tool}", "REST paired app capability schema")
+            require(descriptor["name"] == tool and set(descriptor["input_schema"]["required"]) == required,
+                    f"PipeServe changed the public schema for {tool}")
     path = "/api/v1/capabilities/dockpipe.files.read"
     descriptor, _ = client.request("GET", path, "REST enabled file capability")
     require(descriptor["name"] == "dockpipe.files.read" and descriptor["input_schema"], "enabled capability lost its schema")
@@ -520,7 +526,7 @@ def run(dockpipe, host, root, chromium, page, full_media):
                     env=env, check=True, timeout=55,
                 )
             verify_reviewed_cli(origin, root, env)
-            verify_registered_capability(origin, root, env)
+            verify_registered_capability(origin, root, env, "remote" in settings["enable"])
             verify_git_conflict_review(origin, root, env)
             if chromium:
                 verify_browser(origin, backend_origin, page, root, env, full_media)

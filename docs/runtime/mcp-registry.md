@@ -844,6 +844,21 @@ native renderer would produce. The policy stays on disk at the original
 revision. Rule and group membership changes and broker policy application use
 the existing native operator flow.
 
+### Paired apps
+
+Use `dockpipe.remote.catalog` to discover a worker. Pass its exact `target`
+to `dockpipe.remote.app.list` or the SDK's `RemoteApps` method to page through
+that worker's granted apps. Entries include the installed profile, title,
+presentation kind and the web address when available.
+
+To launch an app, send the captured target, installed profile and a stable
+`job_id` to `dockpipe.remote.app.start` or `StartRemoteApp`. The broker admits
+the installed profile under its existing `workflows.run` grant. Use the same
+job ID with `RemoteWorkflowStatus`, `RemoteWorkflowLog`, and
+`CancelRemoteWorkflow` or the corresponding MCP tools. Open a web or desktop
+presentation through its own scoped Browser or Remote Desktop session when
+available.
+
 ### Workspace Git operations
 
 The desktop Git workspace and `dockpipe git --request` use the same operation
