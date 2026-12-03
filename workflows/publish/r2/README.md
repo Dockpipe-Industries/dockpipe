@@ -46,6 +46,8 @@ except `release-manifest.json`, plus APT pool files and by-hash indexes. Staging
 includes both candidate-specific and permanent APT immutable payload keys.
 The package may skip matching remote objects; conflicting existing objects fail.
 It uses bounded defaults of four objects and one multipart request each.
+The manifest queues larger immutable payloads first, preserving the order of
+equal-sized entries.
 
 The original metadata order remains: candidate or stable APT ordinary indexes,
 `Release`, `Release.gpg`, `InRelease`; release catalog; staging permanent APT

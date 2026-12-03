@@ -101,6 +101,8 @@ func TestNetworkTrustWorkerUsesApprovedAnchorsWithoutNativeProvider(t *testing.T
 }
 
 func TestNetworkTrustWorkerRemovalRetiresSocketsAndRefreshesGeneration(t *testing.T) {
+	t.Parallel()
+
 	broker, operator, worker, config, root, _, _ := featureFixture(t)
 	t.Cleanup(broker.CloseNetworkRelays)
 	platform := &networkTrustPlatformFixture{securityFixturePlatform: &securityFixturePlatform{snapshot: osauth.Snapshot{LockKnown: true, SleepKnown: true}}, anchors: networkTrustCertificates(t, 1, 0)}
@@ -128,7 +130,7 @@ func TestNetworkTrustWorkerRemovalRetiresSocketsAndRefreshesGeneration(t *testin
 	go func() {
 		defer close(done)
 		runNetworkService(ctx, root, func(ctx context.Context) error {
-			return runNetworkWorkerWithPlatform(ctx, root, config, worker, func() error { ready <- struct{}{}; return nil }, platform)
+			return runNetworkWorkerWithPlatform(ctx, root, config, worker, func() error { ready <- struct{}{}; return nil }, platform, 100*time.Millisecond)
 		})
 	}()
 	defer func() {

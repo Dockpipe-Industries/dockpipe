@@ -15,33 +15,60 @@ import yaml
 WORKFLOWS = Path(__file__).resolve().parents[4] / '.github/workflows'
 REPOSITORY = 'example/dockpipe'
 CI_JOBS = {
-    'test': ('Runtime Go tests', 'Build amd64 .deb (for test_deb_install.sh)',
+    'test': ('Runtime Go tests', 'Confirm fresh full Go runtime coverage', 'Build amd64 .deb (for test_deb_install.sh)',
              'Shell unit tests', 'Integration tests (Docker)'),
-    'test-windows': ('Pinned package-store composition on Windows', 'Runtime Go tests',
+    'test-windows': ('Pinned package-store composition on Windows', 'Runtime Go tests', 'Confirm fresh full Go runtime coverage',
                      'clone-worktree include script (bash + git)'),
 }
 
 RECEIPT_FIXTURE = """
+import builtins
 import io
 import json
 import os
+from types import SimpleNamespace
 import urllib.parse
 from unittest.mock import patch
 
 
+responses = json.loads(os.environ['RECEIPT_RESPONSES'])
+elapsed = 0
+
+
+def advance(seconds):
+    global elapsed
+    elapsed += seconds
+
+
 def respond(request, timeout):
     target = urllib.parse.urlsplit(request.full_url)
-    responses = json.loads(os.environ['RECEIPT_RESPONSES'])
+    query = urllib.parse.parse_qs(target.query)
     response = responses[target.path]
+    if 'by_event' in response:
+        response = response['by_event'][query['event'][0]]
+    if 'at_completion' in response and elapsed >= response.get('wait_seconds', 0):
+        response = response['at_completion']
     if 'query' in response:
-        assert urllib.parse.parse_qs(target.query) == response['query'], target.query
+        assert query == response['query'], target.query
     if response.get('unavailable'):
         raise OSError('Actions API unavailable')
     return io.BytesIO(json.dumps(response['body']).encode())
 
 
+# Git subprocesses use the real clock. Only receipt polling advances this fixture.
+workflow_clock = SimpleNamespace(sleep=advance, monotonic=lambda: elapsed)
+
+
+def import_workflow_module(name, *args, **kwargs):
+    if name == 'time':
+        return workflow_clock
+    return builtins.__import__(name, *args, **kwargs)
+
+
+workflow_builtins = dict(vars(builtins), __import__=import_workflow_module)
 with patch('urllib.request.urlopen', side_effect=respond):
-    exec(compile(os.environ['WORKFLOW_SCRIPT'], '<tree comparison>', 'exec'))
+    exec(compile(os.environ['WORKFLOW_SCRIPT'], '<tree comparison>', 'exec'),
+         {'__builtins__': workflow_builtins, '__name__': '__main__'})
 """
 
 
@@ -151,7 +178,7 @@ class TreeScopeTests(unittest.TestCase):
     def test_equal_tree_requires_prior_completed_jobs(self):
         runs_path = f'/repos/{REPOSITORY}/actions/workflows/ci.yml/runs'
         jobs_path = f'/repos/{REPOSITORY}/actions/runs/123/attempts/2/jobs'
-        for case in ('missing', 'cancelled', 'in_progress', 'other_sha', 'fork', 'skipped', 'unavailable'):
+        for case in ('missing', 'cancelled', 'in_progress', 'other_sha', 'fork', 'skipped', 'legacy-coverage', 'unavailable'):
             with self.subTest(case=case):
                 receipts = self.receipts()
                 runs = receipts[runs_path]['body']['workflow_runs']
@@ -167,6 +194,11 @@ class TreeScopeTests(unittest.TestCase):
                     runs[0]['head_repository']['full_name'] = 'fork/dockpipe'
                 elif case == 'skipped':
                     receipts[jobs_path]['body']['jobs'][1]['conclusion'] = 'skipped'
+                elif case == 'legacy-coverage':
+                    for job in receipts[jobs_path]['body']['jobs']:
+                        for step in job['steps']:
+                            if step['name'] == 'Confirm fresh full Go runtime coverage':
+                                step['name'] = 'Confirm full Go runtime coverage'
                 else:
                     receipts[runs_path]['unavailable'] = True
                 output, summary = self.compare('push', self.push(), receipts=receipts)
@@ -188,6 +220,122 @@ class TreeScopeTests(unittest.TestCase):
                 else:
                     self.assertEqual('unchanged=false\n', output)
                     self.assertIn('Prior base qualification could not be verified', summary)
+
+    def native_pull_receipts(self, *, pending=False, complete_within_budget=True):
+        api = f'/repos/{REPOSITORY}'
+        workflow = 'native-macos-symbols.yml'
+        jobs = ('Native desktop host qualification', 'owned-symbols (macos-15)',
+                'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop')
+        receipts = self.receipts(workflow, 'pull_request', dict.fromkeys(jobs, ()))
+        run_path = f'{api}/actions/workflows/{workflow}/runs'
+        listing = receipts[run_path]
+        run = listing['body']['workflow_runs'][0]
+        merge_sha = 'a' * 40
+        refs = [
+            {'ref': 'refs/pull/12/merge', 'sha': merge_sha,
+             'path': f'{REPOSITORY}/.github/workflows/{name}.yml@{merge_sha}'}
+            for name in ('flatpak', 'ci-tree-scope')
+        ]
+        run.update(path=f'.github/workflows/{workflow}', referenced_workflows=refs)
+        receipts[run_path] = {'by_event': {
+            'workflow_dispatch': {'body': {'total_count': 0, 'workflow_runs': []}},
+            'pull_request': listing,
+        }}
+        receipts[f'{api}/pulls/12'] = {'body': {
+            'number': 12,
+            'head': {'sha': self.base, 'ref': 'dev', 'repo': {'full_name': REPOSITORY}},
+            'base': {'sha': self.head, 'ref': 'staging', 'repo': {'full_name': REPOSITORY}},
+        }}
+        receipts[f'{api}/git/commits/{merge_sha}'] = {'body': {
+            'sha': merge_sha,
+            'tree': {'sha': self.git('rev-parse', f'{self.base}^{{tree}}')},
+            'parents': [{'sha': self.head}, {'sha': self.base}],
+        }}
+        if pending:
+            completed_run = dict(run)
+            run.update(status='in_progress', conclusion=None)
+            jobs_path = f'{api}/actions/runs/123/attempts/2/jobs'
+            completed_platforms = receipts[jobs_path]
+            initial_platforms = {
+                'body': {'jobs': [dict(job, status='completed') for job in completed_platforms['body']['jobs']]},
+                'at_completion': completed_platforms,
+                'wait_seconds': 195 if complete_within_budget else 225,
+            }
+            initial_platforms['body']['jobs'][-1].update(status='in_progress', conclusion=None)
+            receipts[jobs_path] = initial_platforms
+            receipts[f'{api}/actions/runs/123'] = {
+                'body': dict(run), 'at_completion': {'body': completed_run},
+                'wait_seconds': initial_platforms['wait_seconds'],
+            }
+        return receipts
+
+    def same_repo_pull(self):
+        event = self.pull()
+        event['pull_request']['head']['repo'] = {'full_name': REPOSITORY}
+        return event
+
+    def test_native_reuses_the_full_same_tree_promotion(self):
+        for pending in (False, True):
+            with self.subTest(pending=pending):
+                receipts = self.native_pull_receipts(pending=pending)
+                output, summary = self.compare('pull_request', self.same_repo_pull(),
+                                               receipts=receipts, CI_QUALIFICATION='native')
+                self.assertEqual('unchanged=true\n', output)
+                self.assertIn('Native run `123` attempt `2` passed all platforms', summary)
+                self.assertIn(f'Producer PR #12 qualified merge `{"a" * 40}`', summary)
+
+    def test_native_timeout_and_partial_promotion_keep_full_ci(self):
+        for case in ('time_limit', 'changed_attempt', 'superseded', 'two_running', 'skipped_platform', 'failure'):
+            with self.subTest(case=case):
+                api = f'/repos/{REPOSITORY}/actions'
+                pending = case != 'skipped_platform'
+                receipts = self.native_pull_receipts(pending=pending, complete_within_budget=case != 'time_limit')
+                jobs = receipts[f'{api}/runs/123/attempts/2/jobs']['body']['jobs']
+                if case == 'changed_attempt':
+                    receipts[f'{api}/runs/123']['at_completion']['body']['run_attempt'] = 3
+                elif case == 'superseded':
+                    runs_path = f'{api}/workflows/native-macos-symbols.yml/runs'
+                    listing = receipts[runs_path]['by_event']['pull_request']
+                    completed_run = receipts[f'{api}/runs/123']['at_completion']['body']
+                    newer = dict(completed_run, id=124, run_number=101, conclusion='failure')
+                    listing.update(wait_seconds=195, at_completion={'body': {
+                        'total_count': 2, 'workflow_runs': [completed_run, newer],
+                    }})
+                elif case == 'two_running':
+                    jobs[-2].update(status='in_progress', conclusion=None)
+                elif case == 'skipped_platform':
+                    jobs[-1]['conclusion'] = 'skipped'
+                elif case == 'failure':
+                    receipts[f'{api}/runs/123']['at_completion']['body']['conclusion'] = 'failure'
+                output, summary = self.compare('pull_request', self.same_repo_pull(),
+                                               receipts=receipts, CI_QUALIFICATION='native')
+                self.assertEqual('unchanged=false\n', output)
+                self.assertIn('Prior base qualification could not be verified', summary)
+
+    def test_native_promotion_requires_proven_merge_and_repository(self):
+        api = f'/repos/{REPOSITORY}'
+        for case in ('consumer_fork', 'producer_fork', 'workflow_sha', 'merge_tree', 'merge_parent'):
+            with self.subTest(case=case):
+                receipts = self.native_pull_receipts()
+                pull = self.same_repo_pull()
+                producer = receipts[f'{api}/pulls/12']['body']
+                merge = receipts[f'{api}/git/commits/{"a" * 40}']['body']
+                listing = receipts[f'{api}/actions/workflows/native-macos-symbols.yml/runs']
+                run = listing['by_event']['pull_request']['body']['workflow_runs'][0]
+                if case == 'consumer_fork':
+                    pull['pull_request']['head']['repo']['full_name'] = 'fork/dockpipe'
+                elif case == 'producer_fork':
+                    producer['head']['repo']['full_name'] = 'fork/dockpipe'
+                elif case == 'workflow_sha':
+                    run['referenced_workflows'][0]['sha'] = 'b' * 40
+                elif case == 'merge_tree':
+                    merge['tree']['sha'] = 'b' * 40
+                else:
+                    merge['parents'][1]['sha'] = self.head
+                output, summary = self.compare('pull_request', pull, receipts=receipts,
+                                               CI_QUALIFICATION='native')
+                self.assertEqual('unchanged=false\n', output)
+                self.assertIn('Prior base qualification could not be verified', summary)
 
     def test_stale_or_superseded_success_keeps_full_ci(self):
         runs_path = f'/repos/{REPOSITORY}/actions/workflows/ci.yml/runs'
@@ -278,7 +426,11 @@ class TreeScopeTests(unittest.TestCase):
             self.assertIn(f"|| '{name}'", job['name'])
             self.assertNotIn('unchanged', job['if'])
             gated_steps = {step['name'] for step in job['steps'] if 'unchanged' in step.get('if', '')}
-            self.assertEqual(set(CI_JOBS[name]), gated_steps)
+            self.assertEqual(set(CI_JOBS[name]) - {'Confirm fresh full Go runtime coverage'}, gated_steps)
+            receipt = next(step for step in job['steps'] if step.get('name') == 'Confirm fresh full Go runtime coverage')
+            for condition in ("steps.runtime.outcome == 'success'", "steps.scope.outputs.targets == ''",
+                              "steps.scope.outputs.go_targets == ''"):
+                self.assertIn(condition, receipt['if'])
         for name in ('govulncheck + gosec', 'Dockpipe workflow — test', 'Upload CI scan receipts'):
             step = next(step for step in ci['jobs']['test']['steps'] if step.get('name') == name)
             self.assertNotIn('unchanged', step.get('if', ''))
@@ -299,10 +451,12 @@ class TreeScopeTests(unittest.TestCase):
             (False, 'success', 'skipped', False),
             (True, 'success', 'skipped', True),
             (True, 'success', 'failure', False),
+            (True, 'failure', 'skipped', False),
         ):
             with self.subTest(decision=decision, proof=proof, result=result):
                 outcomes = {name: {'result': result} for name in required}
                 outcomes['tree-scope'] = {'result': proof}
+                outcomes['host-version'] = {'result': 'success'}
                 env = dict(os.environ, QUALIFICATION_RESULTS=json.dumps(outcomes),
                            VERIFIED_UNCHANGED=str(decision).lower())
                 run = subprocess.run(['bash', '-c', step['run']], env=env, capture_output=True, timeout=15)

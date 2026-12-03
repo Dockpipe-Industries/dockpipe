@@ -10,10 +10,17 @@ on:
         type: boolean
         default: false
       version:
-        required: true
+        description: Explicit release version. Leave empty for a qualification candidate.
         type: string
+        default: ''
+      native_host_owns_scope:
+        description: The native host caller selects this job and retains its qualification report.
+        type: boolean
+        default: false
   workflow_dispatch:
   pull_request:
+    # Protected PRs qualify through the required native desktop workflow.
+    branches-ignore: [dev, staging, master]
     paths:
       - .github/workflows/flatpak.yml
       - workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json
@@ -41,7 +48,7 @@ permissions:
 
 jobs:
   tree-scope:
-    if: ${{ github.event_name == 'pull_request' && inputs.version == '' }}
+    if: ${{ github.event_name == 'pull_request' && inputs.version == '' && !inputs.native_host_owns_scope }}
     permissions:
       contents: read
     uses: ./.github/workflows/ci-tree-scope.yml
@@ -97,8 +104,11 @@ jobs:
         run: python3 workflows/shared/launch.py workflows/build/flatpak/prepare-browser.yml
 
       - name: Build and test Flatpak desktop and generic bundled dependency
+        env:
+          DOCKPIPE_FLATPAK_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
+          DOCKPIPE_FLATPAK_TEST_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '1' }}
         shell: bash
-        run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-build.yml
+        run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-host-build.yml
 
       - name: Qualify installed Flatpak host terminals
         shell: bash
@@ -108,23 +118,25 @@ jobs:
         run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-containers.yml
 
       - name: Stage tested release artifacts
-        if: inputs.version != ''
+        if: inputs.version != '' && !inputs.native_host_owns_scope
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p release/artifacts
           cp "$RUNNER_TEMP/flatpak/"*.flatpak release/artifacts/
       - uses: actions/upload-artifact@v7
-        if: inputs.version != ''
+        if: inputs.version != '' && !inputs.native_host_owns_scope
         with:
           name: release-flatpak
+          compression-level: 0
           retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 3 || 0 }}
           path: release/artifacts/
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
-        if: inputs.version == ''
+        if: inputs.version == '' || inputs.native_host_owns_scope
         with:
           name: flatpak-host-qualification-amd64
+          compression-level: 0
           path: |
             ${{ runner.temp }}/flatpak/*.flatpak
             ${{ runner.temp }}/flatpak/*-commit.txt

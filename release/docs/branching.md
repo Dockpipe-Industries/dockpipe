@@ -37,6 +37,12 @@ Turn off **“allow administrators to bypass”** if you want **your own** chang
 4. **PR `staging` → `master`:** CI qualifies the ship PR; merging starts **Release** without a separate notes-change gate.
 5. **Release dry run:** **Actions → Release → Run workflow** → branch + **dry_run: true**.
 
+### CI change scope
+
+On `dev`, verified documentation and isolated Go or Docker test changes run the
+checks for those inputs. Promotion branches and manual full runs execute the full
+suite. See the [change scope, baseline, and build-reuse probe](../../docs/ci-efficiency-pilot.md).
+
 ### Dependabot
 
 **`.github/dependabot.yml`** runs **weekly** version updates for **`gomod`**
@@ -79,15 +85,18 @@ supply the changelog context rather than a separate per-version Markdown file.
 
 ---
 
-## One PR → one CI workflow run (three jobs)
+## CI and required checks
 
-**`.github/workflows/ci.yml`** is a single workflow named **CI**. Each trigger creates **one** run in the Actions list. Inside it, three **jobs** run in parallel:
+The **CI** workflow reports **`test`** on Ubuntu and **`test-windows`** on
+Windows. Linux covers security scans, Go, Debian packaging, and shell and Docker
+integration. Windows covers Go, the pinned package-store composition, and Git
+worktree fixtures. Go tests that run use `-count=1` and retain the compiler cache.
+Only a successful unfiltered run records the fresh full Go coverage receipt
+used to verify unchanged-tree qualification.
 
-- **`test`** (Ubuntu) — **`govulncheck`**, **`gosec`**, **`go test`**, **`make`**, **`.deb`**, shell + integration tests.
-- **`test-windows`** (Windows) — **`go test ./...`** and **`test_clone_worktree_include.sh`** (bash + git; host pre-script–like coverage). Does **not** run Docker integration tests or full **`tests/run_tests.sh`** (those stay on Linux).
-- **`codeql`** — **CodeQL** (Go, **`security-extended`** via **`.github/codeql/codeql-config.yml`**), uploads to **Security → Code scanning** when allowed.
-
-On the **weekly schedule**, only **`codeql`** runs (**`test`** and **`test-windows`** are skipped).
+The separate **CodeQL** workflow reports **CodeQL (Go)** and **CodeQL (Actions)**.
+The native desktop workflow reports **Native desktop host qualification**, which
+branch rules require on `dev` and `staging`.
 
 ---
 
@@ -95,11 +104,10 @@ On the **weekly schedule**, only **`codeql`** runs (**`test`** and **`test-windo
 
 | Event | Workflow | What it does |
 |--------|-----------|----------------|
-| **PR** → **`staging`** | **`ci.yml`** | Jobs **`test`** + **`test-windows`** + **`codeql`** |
-| **PR** → **`master`** | **`ci.yml`** | Same qualification; no source release-notes requirement |
-| **Push** **`staging`** / **`master`** | **`ci.yml`** | **`test`** + **`test-windows`** (no VERSION gate on push); staging then builds and publishes a candidate. CodeQL runs separately. |
-| **workflow_dispatch** | **`ci.yml`** | **`test`** + **`test-windows`** + **`codeql`** (no VERSION gate) |
-| **Schedule** (weekly) | **`ci.yml`** | **`codeql`** only |
+| **PR** → **`dev`**, **`staging`**, or **`master`** | **CI**, **CodeQL**, **Native desktop qualification** | All three workflows report their checks. CI can select affected tests on `dev`. |
+| **Push** to **`dev`**, **`staging`**, or **`master`** | **CI**, **CodeQL** | Both workflows run. With staging releases enabled, successful staging CI calls the release workflow. |
+| **workflow_dispatch** on **CI** | **`ci.yml`** | Full Linux and Windows tests by default. The Go SDK inputs select the SDK workflow. |
+| **Schedule** (weekly) | **`codeql.yml`** | CodeQL scans Go and Actions. |
 | **Push** **`master`** (merge) | **`release.yml`** | Full build + **GitHub Release** with generated `vX.Y.Z`; optional **dev.to** ([devto.md](devto.md)) |
 | **workflow_dispatch** on Release | **`release.yml`** | Defaults to **dry_run=true**, without deployment approval; **dry_run=false** requires **`master`** |
 
@@ -147,12 +155,13 @@ for operator settings and examples.
 
 The required `Native desktop host qualification` check runs for pull requests to
 `dev`, `staging` and `master`, and for explicit workflow dispatch. It succeeds
-only after the existing Windows native host tests, both macOS architecture jobs,
-and the standalone runtime Flatpak desktop workflow actually succeed. Failed, skipped,
-cancelled or missing qualification results fail the final always-reported gateway.
+after the existing Windows native host tests, both macOS architecture jobs, and
+the runtime Flatpak desktop workflow succeed. For a verified docs-only PR targeting
+`dev`, the required gateway accepts a successful scope check and three skipped
+platform jobs. Failed, skipped, cancelled or missing platform results fail the
+gateway on every full-coverage run.
 The generic extension, Browser, terminal, embedding and platform assertions remain
 inside those owning jobs; SDK consumer compilation alone does not replace them.
-This deliberately runs all host platforms even for documentation-only PRs.
 
 Cockpit SDK/rendering and optional Flatpak catalog integration retain independent
 strict package checks and dispatch entrypoints. They are not global prerequisites

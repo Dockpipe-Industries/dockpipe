@@ -1,46 +1,38 @@
 #!/usr/bin/env bash
-# Multi-step workflow: outputs.env feeds the next container; workflow runs go test in repo (--workdir).
+# Exercise real container isolation, workflow outputs, and a corrupt artifact.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 CLI="${REPO_ROOT}/src/bin/dockpipe"
 source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh"
 
-test_chain_outputs() {
-  local tmp mod
-  tmp="$(mktemp -d)"
-  pkg="$(cd "$REPO_ROOT" && go env GOPATH)/pkg"
-  local -a extra_args=()
-  case "${OS:-}" in
-    Windows_NT)
-      extra_args+=(--var DOCKPIPE_DOCKER_NETWORK=bridge)
-      ;;
-  esac
-  (cd "$REPO_ROOT" && go mod download)
-  (
-    cd "$tmp"
-    "$CLI" --workflow test --workdir "$REPO_ROOT" \
-        "${extra_args[@]}" \
-        --mount "${pkg}:/go/pkg:rw" \
-        2>&1 | tee "$tmp/out.log"
-    if ! grep -q "pipeline complete" "$tmp/out.log"; then
-      echo "test_chain_outputs FAIL: expected pipeline complete line in output"
-      cat "$tmp/out.log"
-      return 1
-    fi
-  )
-  rm -rf "$tmp"
-  echo "test_chain_outputs OK"
+if [[ "${OS:-}" == "Windows_NT" ]]; then
+  echo "test_chain_outputs SKIP: Linux Docker workflow fixture"
+  exit 0
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+project="$tmp/project"
+mkdir -p "$tmp/caller" "$project/workflows"
+cp -R "$REPO_ROOT/tests/integration-tests/fixtures/workflow-output-chain" "$project/workflows/"
+cd "$tmp/caller"
+
+run_chain() {
+  "$CLI" --workflow workflow-output-chain --workdir "$project" --runtime docker --no-compile-deps --no-vault "$@"
 }
 
-run_tests() {
-  case "${OS:-}" in
-    Windows_NT)
-      echo "test_chain_outputs SKIP: Windows host Git Bash path is covered by ci-emulate host pre-run; workflow test remains canonical on Linux CI"
-      return 0
-      ;;
-  esac
-  test_chain_outputs
-}
+run_chain --env DOCKPIPE_CHAIN_CORRUPT=0 | tee "$tmp/success.log"
+grep -q "workflow output chain verified" "$tmp/success.log"
 
-run_tests
+if run_chain --env DOCKPIPE_CHAIN_CORRUPT=1 > "$tmp/corrupt.log" 2>&1; then
+  echo "corrupted workflow artifact unexpectedly passed" >&2
+  exit 1
+fi
+if ! grep -q "workflow artifact checksum mismatch" "$tmp/corrupt.log" ||
+   grep -q "workflow output chain verified" "$tmp/corrupt.log"; then
+  cat "$tmp/corrupt.log" >&2
+  exit 1
+fi
+
+echo "test_chain_outputs OK"

@@ -281,15 +281,17 @@ func copyTarballArtifact(srcPath, outDir, fallback string, kind tarballKind) (*S
 func readPackageManifestMetaFromTarball(tarGzPath, fallback string, kind tarballKind) (packageManifestMeta, string, error) {
 	var out packageManifestMeta
 	out.Version = fallback
-	members, err := ListTarGzMemberPaths(tarGzPath)
+	archive, err := IndexArchiveMembers(tarGzPath, func(entry string) bool {
+		return strings.HasSuffix(entry, "/package.yml")
+	})
 	if err != nil {
 		return out, "", err
 	}
-	manifestPath, name, err := packageManifestPathForTarball(kind, members)
+	manifestPath, name, err := packageManifestPathForTarball(kind, archive.Paths)
 	if err != nil {
 		return out, "", err
 	}
-	b, err := ReadFileFromTarGz(tarGzPath, manifestPath)
+	b, err := archive.ReadFile(manifestPath)
 	if err != nil {
 		return out, "", err
 	}

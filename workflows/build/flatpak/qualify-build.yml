@@ -8,4 +8,4 @@ steps:
     scopes:
       source: repo
       artifacts: artifacts
-    cmd: bash workflows/build/flatpak/assets/scripts/qualify-build.sh
+    cmd: python3 workflows/shared/run.py bash workflows/build/flatpak/assets/scripts/qualify-build.sh

@@ -4,8 +4,16 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
 version="${1:?version}"
 out="$(realpath "${2:-$root/release/artifacts}")"
-probe="$(mktemp -d)"
-trap 'rm -rf "$probe"' EXIT
+smoke_jobs="${DOCKPIPE_LINUX_SMOKE_JOBS:-1}"
+case "$smoke_jobs" in
+  1|2|3|4) ;;
+  *) echo 'DOCKPIPE_LINUX_SMOKE_JOBS must be between 1 and 4.' >&2; exit 1 ;;
+esac
+
+scratch="$(mktemp -d)"
+trap 'rm -rf "$scratch"' EXIT
+probe="$scratch/browser"
+mkdir "$probe"
 case "$(uname -m)" in
   x86_64) distributions=(ubuntu:22.04 ubuntu:24.04 debian:12 debian:13); builder_version=22.04; qt_kit=gcc_64 ;;
   aarch64|arm64) distributions=(ubuntu:24.04); builder_version=24.04; qt_kit=gcc_arm64 ;;
@@ -26,7 +34,9 @@ if [[ "$(uname -s)" == Linux ]]; then
       make -j2
     ' bash "$qt_kit"
 fi
-for distribution in "${distributions[@]}"; do
+
+run_distribution() {
+  local distribution="$1"
   docker run --rm --env DEBIAN_FRONTEND=noninteractive \
     --mount "type=bind,source=$out,target=/artifacts,readonly" \
     --mount "type=bind,source=$root/workflows/build/desktop/assets,target=/checks,readonly" \
@@ -63,4 +73,42 @@ for distribution in "${distributions[@]}"; do
       test ! -e /usr/bin/dockpipe-launcher
       /usr/bin/dockpipe --version
     ' bash "$version"
+}
+
+if (( smoke_jobs == 1 || ${#distributions[@]} == 1 )); then
+  for distribution in "${distributions[@]}"; do
+    run_distribution "$distribution"
+  done
+  exit 0
+fi
+
+wait_for_batch() {
+  local failed=0 index distribution
+  for index in "${!pids[@]}"; do
+    distribution="${batch[$index]}"
+    if wait "${pids[$index]}"; then
+      printf '\n=== %s desktop smoke passed ===\n' "$distribution"
+    else
+      printf '\n=== %s desktop smoke failed ===\n' "$distribution" >&2
+      failed=1
+    fi
+    cat "$scratch/$distribution.log"
+  done
+  return "$failed"
+}
+
+# The container inputs are read-only. Wait for every started container before
+# releasing the shared browser probe or reporting a failed batch.
+pids=()
+batch=()
+for distribution in "${distributions[@]}"; do
+  run_distribution "$distribution" > "$scratch/$distribution.log" 2>&1 &
+  pids+=("$!")
+  batch+=("$distribution")
+  if (( ${#pids[@]} == smoke_jobs )); then
+    wait_for_batch
+    pids=()
+    batch=()
+  fi
 done
+wait_for_batch

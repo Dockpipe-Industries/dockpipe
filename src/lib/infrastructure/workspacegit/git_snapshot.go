@@ -21,15 +21,26 @@ import (
 // This supports large changes without loading every diff into the UI at once.
 func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGitSnapshot, error) {
 	grantedRoot, restricted := ctx.Value(grantedRepositoryRootKey{}).(os.FileInfo)
-	rootBytes, err := workspaceGitCommand(ctx, workdir, "rev-parse", "--show-toplevel")
-	if err != nil {
-		if restricted && ctx.Err() == nil {
-			return nil, errors.Join(ErrGrantedRepositoryRoot, err)
-		}
-		return nil, err
+	location, locationErr := workspaceGitCommand(ctx, workdir, "rev-parse", "--show-toplevel", "--absolute-git-dir")
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
 	}
 
-	root := strings.TrimSuffix(string(rootBytes), "\n")
+	root, gitDirectory, paired := strings.Cut(strings.TrimSuffix(string(location), "\n"), "\n")
+	if locationErr != nil || !paired || root == "" || gitDirectory == "" || strings.Contains(gitDirectory, "\n") {
+		// Git prints paths verbatim. A path can contain a newline on Unix, so an
+		// ambiguous pair needs the original single-value reads.
+		rootBytes, err := workspaceGitCommand(ctx, workdir, "rev-parse", "--show-toplevel")
+		if err != nil {
+			if restricted && ctx.Err() == nil {
+				return nil, errors.Join(ErrGrantedRepositoryRoot, err)
+			}
+			return nil, err
+		}
+		root = strings.TrimSuffix(string(rootBytes), "\n")
+		gitDirectory = ""
+	}
+
 	if restricted {
 		// Git may discover an ancestor. Compare directory identity before reading
 		// repository data, allowing equivalent Windows path spellings and worktrees.
@@ -39,12 +50,20 @@ func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGi
 		}
 	}
 
-	branch, err := workspaceGitCommand(ctx, root, "symbolic-ref", "--quiet", "--short", "HEAD")
-	if err != nil && !workspaceGitMissingRef(err) {
-		return nil, err
+	// Resolve Git-directory overrides from the verified worktree root, as
+	// before, if the caller supplied a different starting directory.
+	absoluteWorkdir, err := filepath.Abs(workdir)
+	if err != nil || filepath.Clean(filepath.FromSlash(root)) != absoluteWorkdir || gitDirectory == "" {
+		directory, err := workspaceGitCommand(ctx, root, "rev-parse", "--absolute-git-dir")
+		if err != nil {
+			return nil, err
+		}
+		gitDirectory = string(directory)
 	}
-	head, err := workspaceGitCommand(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD")
-	if err != nil && !workspaceGitMissingRef(err) {
+	gitDirectory = strings.TrimSpace(gitDirectory)
+
+	branch, head, err := readWorkspaceGitHead(ctx, root)
+	if err != nil {
 		return nil, err
 	}
 
@@ -73,7 +92,7 @@ func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGi
 			entries[string(parts[1])] += string(parts[0]) + "\n"
 		}
 	}
-	result := &WorkspaceGitSnapshot{Root: root, Branch: strings.TrimSpace(string(branch)), Head: strings.TrimSpace(string(head)), Changes: []WorkspaceGitChange{}}
+	result := &WorkspaceGitSnapshot{Root: root, Branch: branch, Head: head, Changes: []WorkspaceGitChange{}}
 	digest := sha256.New()
 	fmt.Fprintf(digest, "%s\x00%s\x00%s\x00%s\x00%s", root, result.Branch, result.Head, status, index)
 	remaining := int64(256 * 1024 * 1024)
@@ -110,7 +129,7 @@ func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGi
 			result.Diff += fmt.Sprintf("Binary file: %d bytes, SHA256 %s\n", size, strings.Split(content, ":")[0])
 		}
 	}
-	operation, operationIdentity, err := workspaceGitOperationState(ctx, root, result.Changes)
+	operation, operationIdentity, err := workspaceGitOperationState(ctx, root, gitDirectory, result.Changes)
 	if err != nil {
 		return nil, err
 	}
@@ -118,26 +137,90 @@ func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGi
 	// Bind actions to the branches, remote tracking refs, tags and stash they
 	// can use. Tool-private refs do not affect these actions; a malformed ref
 	// in an unrelated namespace must not disable project Git status entirely.
-	var refs, stashes []byte
-	var refsErr, stashesErr error
-	reads.Go(func() {
-		refs, refsErr = workspaceGitCommand(ctx, root, "for-each-ref", "--format=%(objectname) %(refname)",
-			"refs/heads/", "refs/remotes/", "refs/tags/", "refs/stash")
-	})
-	reads.Go(func() {
-		stashes, stashesErr = workspaceGitCommand(ctx, root, "stash", "list", "--format=%H%x00%gd")
-	})
-	reads.Wait()
-	if refsErr != nil {
-		return nil, refsErr
+	refs, err := workspaceGitCommand(ctx, root, "for-each-ref", "--format=%(objectname) %(refname)",
+		"refs/heads/", "refs/remotes/", "refs/tags/", "refs/stash")
+	if err != nil {
+		return nil, err
 	}
-	if stashesErr != nil {
-		return nil, stashesErr
+
+	// Git's stash list is empty without refs/stash. If the ref exists, keep
+	// hashing the reflog so removing an older stash invalidates the snapshot.
+	var stashes []byte
+	if bytes.Contains(refs, []byte(" refs/stash\n")) {
+		stashes, err = readWorkspaceGitStashIdentity(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 
 	fmt.Fprintf(digest, "\x00%s\x00%s\x00%s", operationIdentity, refs, stashes)
 	result.Snapshot = hex.EncodeToString(digest.Sum(nil))
 	return result, nil
+}
+
+func readWorkspaceGitHead(ctx context.Context, root string) (branch, head string, err error) {
+	// Read the full object ID, symbolic reference and its loose abbreviation
+	// together. Git's symbolic-ref --short uses the same loose abbreviation.
+	output, err := workspaceGitCommand(ctx, root, "rev-parse", "--revs-only",
+		"HEAD", "--symbolic-full-name", "HEAD", "--abbrev-ref=loose", "HEAD", "--")
+	if err == nil {
+		if branch, head, ok := parseWorkspaceGitHead(output); ok {
+			return branch, head, nil
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return "", "", err
+	}
+
+	// An unborn or unusual symbolic HEAD can resolve differently as a revision
+	// name. Let the individual Git queries handle those states.
+	branchBytes, err := workspaceGitCommand(ctx, root, "symbolic-ref", "--quiet", "--short", "HEAD")
+	if err != nil && !workspaceGitMissingRef(err) {
+		return "", "", err
+	}
+	headBytes, err := workspaceGitCommand(ctx, root, "rev-parse", "--verify", "--quiet", "HEAD")
+	if err != nil && !workspaceGitMissingRef(err) {
+		return "", "", err
+	}
+	return strings.TrimSpace(string(branchBytes)), strings.TrimSpace(string(headBytes)), nil
+}
+
+func parseWorkspaceGitHead(output []byte) (branch, head string, ok bool) {
+	fields := strings.Split(strings.TrimSuffix(string(output), "\n"), "\n")
+	if len(fields) != 3 || (len(fields[0]) != 40 && len(fields[0]) != 64) {
+		return "", "", false
+	}
+	if _, err := hex.DecodeString(fields[0]); err != nil {
+		return "", "", false
+	}
+
+	head, ref, short := fields[0], fields[1], fields[2]
+	if ref == "HEAD" && short == "HEAD" {
+		return "", head, true
+	}
+	name, isBranch := strings.CutPrefix(ref, "refs/heads/")
+	if !isBranch || name == "" || name == "HEAD" {
+		return "", "", false
+	}
+	if short != name && short != "heads/"+name && short != ref {
+		return "", "", false
+	}
+	return strings.TrimSpace(short), head, true
+}
+
+func readWorkspaceGitStashIdentity(ctx context.Context, root string) ([]byte, error) {
+	const format = "--format=%H%x00%gd"
+	// For an enumerated stash ref, walk the same reflog as git stash list.
+	output, err := workspaceGitCommand(ctx, root, "log", format, "-g", "--first-parent", "refs/stash", "--")
+	if err == nil || ctx.Err() != nil {
+		return output, err
+	}
+
+	// The ref can disappear after enumeration. Let stash list handle that case.
+	return workspaceGitCommand(ctx, root, "stash", "list", format)
 }
 
 func workspaceGitSafePath(root, path string) (string, error) {

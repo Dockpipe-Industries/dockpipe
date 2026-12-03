@@ -158,6 +158,8 @@ func TestTerminalInputWaitRechecksAuthorityAndReferenceWithoutReplaying(t *testi
 }
 
 func TestTerminalInputWaitReturnsPendingAtItsBound(t *testing.T) {
+	t.Parallel()
+
 	broker, admin, _, _, reference := terminalWaitingFixture(t)
 	started := time.Now()
 	view, err := admin.InputTerminal(context.Background(), contract.TerminalInput{Reference: reference, Sequence: 1, Data: []byte("private-input-marker")})

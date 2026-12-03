@@ -89,6 +89,58 @@ class BoundedTarInfo(tarfile.TarInfo):
         return super()._proc_member(archive)
 
 
+def read_oci_metadata(archive, members, name):
+    member = members[name]
+    if not member.isfile() or not 0 < member.size <= MAX_METADATA_BYTES:
+        raise ValueError("OCI archive metadata exceeds its size or type limit")
+    with archive.extractfile(member) as stream:
+        return stream.read(member.size)
+
+
+def single_oci_manifest(path, architecture):
+    """Return the exact manifest of a canonical single-image OCI archive, if verified."""
+    try:
+        if path.stat().st_size > MAX_ARCHIVE_BYTES:
+            return None
+        with tarfile.open(path, mode="r:", tarinfo=BoundedTarInfo) as archive:
+            members = {}
+            for member in archive:
+                name = member.name
+                directory = name in ("blobs", "blobs/sha256") and member.isdir()
+                blob = name.startswith("blobs/sha256/") and SHA256.fullmatch(name[len("blobs/sha256/"):])
+                regular = member.isfile() and (name in ("index.json", "oci-layout") or blob)
+                if name in members or member.sparse is not None or not (directory or regular):
+                    return None
+
+                members[name] = member
+
+            layout = parse_json(read_oci_metadata(archive, members, "oci-layout"), "OCI layout")
+            if layout != {"imageLayoutVersion": "1.0.0"}:
+                return None
+            index = parse_json(read_oci_metadata(archive, members, "index.json"), "OCI index")
+            if (not isinstance(index, dict) or index.get("schemaVersion") != 2
+                    or index.get("mediaType") != "application/vnd.oci.image.index.v1+json"):
+                return None
+            descriptor, = index["manifests"]
+            if (not isinstance(descriptor, dict)
+                    or descriptor.get("mediaType") != "application/vnd.oci.image.manifest.v1+json"):
+                return None
+
+            platform = descriptor.get("platform")
+            if (not isinstance(platform, dict) or platform.get("os") != "linux"
+                    or platform.get("architecture") != architecture):
+                return None
+            digest = descriptor["digest"]
+            if not IMAGE_ID.fullmatch(digest):
+                return None
+            manifest = read_oci_metadata(archive, members, "blobs/sha256/" + digest[7:])
+            if len(manifest) != descriptor.get("size") or hashlib.sha256(manifest).hexdigest() != digest[7:]:
+                return None
+            return manifest
+    except (KeyError, OSError, EOFError, TypeError, ValueError, tarfile.TarError):
+        return None
+
+
 def archive_metadata(path, config_name=None):
     members = {}
     metadata = {}
@@ -96,7 +148,7 @@ def archive_metadata(path, config_name=None):
     try:
         with gzip.open(path, "rb") as compressed:
             bounded = BoundedArchiveStream(compressed)
-            with tarfile.open(fileobj=bounded, mode="r|", tarinfo=BoundedTarInfo) as archive:
+            with tarfile.open(fileobj=bounded, mode="r|", bufsize=1024 * 1024, tarinfo=BoundedTarInfo) as archive:
                 for member in archive:
                     name = safe_member_name(member.name)
                     if name in members:
@@ -120,12 +172,17 @@ def archive_metadata(path, config_name=None):
     return members, metadata
 
 
-def validate_archive(path, receipt):
+def validate_archive_digest(path, receipt):
     path = Path(path)
     if path.stat().st_size > MAX_ARCHIVE_BYTES:
         raise ValueError("image archive exceeds compressed byte limit")
     if file_sha256(path) != receipt["archive_sha256"]:
         raise ValueError("image archive SHA-256 does not match receipt")
+
+
+def validate_archive(path, receipt):
+    path = Path(path)
+    validate_archive_digest(path, receipt)
     members, metadata = archive_metadata(path)
     manifest = parse_json(metadata.get("manifest.json", b"null"), "archive manifest")
     if not isinstance(manifest, list) or len(manifest) != 1 or not isinstance(manifest[0], dict):

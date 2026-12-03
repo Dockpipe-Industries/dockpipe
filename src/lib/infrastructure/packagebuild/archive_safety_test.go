@@ -105,6 +105,9 @@ func TestSelectedArchiveMemberRequiresValidDecoderTrailer(t *testing.T) {
 	if body, err := ReadFileFromTarGz(archivePath, "workflows/demo/config.yml"); err == nil {
 		t.Fatalf("read accepted a corrupt decoder trailer: %q", body)
 	}
+	if index, err := IndexArchiveMembers(archivePath, func(string) bool { return true }); err == nil || index != nil {
+		t.Fatalf("index accepted a corrupt decoder trailer: %v, %v", index, err)
+	}
 }
 
 func TestArchiveChecksumDestinationFailurePreservesPreviousArchive(t *testing.T) {

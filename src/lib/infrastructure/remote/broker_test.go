@@ -209,36 +209,52 @@ func TestClientRejectsUnsafeEndpointsAndBoundsLogs(t *testing.T) {
 }
 
 func TestHeartbeatFailureDiffersFromOperatorCancellation(t *testing.T) {
-	for _, rejected := range []bool{false, true} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if rejected {
-				http.Error(w, "forbidden", http.StatusForbidden)
-				return
+	t.Parallel()
+
+	for _, scenario := range []struct {
+		name     string
+		rejected bool
+	}{
+		{name: "operator-cancelled"},
+		{name: "heartbeat-rejected", rejected: true},
+	} {
+		t.Run(scenario.name, func(t *testing.T) {
+			t.Parallel()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if scenario.rejected {
+					http.Error(w, "forbidden", http.StatusForbidden)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = w.Write([]byte(`{"cancel":true}`))
+			}))
+			t.Cleanup(server.Close)
+			client, err := NewClient(server.URL, strings.Repeat("a", 64))
+			if err != nil {
+				t.Fatal(err)
 			}
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"cancel":true}`))
-		}))
-		client, err := NewClient(server.URL, strings.Repeat("a", 64))
-		if err != nil {
-			t.Fatal(err)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		checkout := t.TempDir()
-		executable := remoteTestExecutable(t, checkout, "sleep")
-		result := executeWithHeartbeat(ctx, client, executable, contract.Profile{Workdir: checkout, Workflow: "bench", TimeoutSeconds: 30}, "job", strings.Repeat("b", 64))
-		cancel()
-		client.HTTP.CloseIdleConnections()
-		server.Close()
-		expected := "cancelled"
-		if rejected {
-			expected = "failure"
-		}
-		if result.Status != expected {
-			t.Fatalf("rejected=%v: status=%s log=%s", rejected, result.Status, result.Log)
-		}
-		if rejected && !strings.Contains(result.Log, "broker heartbeat failed; execution stopped: HTTP 403") {
-			t.Fatalf("heartbeat rejection cause absent: %s", result.Log)
-		}
+			t.Cleanup(client.HTTP.CloseIdleConnections)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			checkout := t.TempDir()
+			executable := remoteTestExecutable(t, checkout, "sleep")
+			result := executeWithHeartbeat(ctx, client, executable,
+				contract.Profile{Workdir: checkout, Workflow: "bench", TimeoutSeconds: 30}, "job", strings.Repeat("b", 64))
+
+			expected := "cancelled"
+			if scenario.rejected {
+				expected = "failure"
+			} else if ctx.Err() != nil {
+				t.Fatalf("operator cancellation came from the fixture deadline: %v", ctx.Err())
+			}
+			if result.Status != expected {
+				t.Fatalf("status=%s, want %s, log=%s", result.Status, expected, result.Log)
+			}
+			if scenario.rejected && !strings.Contains(result.Log, "broker heartbeat failed; execution stopped: HTTP 403") {
+				t.Fatalf("heartbeat rejection cause absent: %s", result.Log)
+			}
+		})
 	}
 }
 

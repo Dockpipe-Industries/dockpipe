@@ -27,14 +27,18 @@ func RunNetworkWorker(parent context.Context, root string, config contract.Worke
 	if err != nil {
 		return err
 	}
-	return runNetworkWorkerWithPlatform(parent, root, config, client, ready, platform)
+	return runNetworkWorkerWithPlatform(parent, root, config, client, ready, platform, networkTrustRefresh)
 }
 
-func runNetworkWorkerWithPlatform(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, platform DesktopSessionSnapshot) error {
-	return runNetworkWorkerWithFence(parent, root, config, client, ready, NewDesktopSessionFence(platform).Check, platform)
+func runNetworkWorkerWithPlatform(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, platform DesktopSessionSnapshot, trustRefreshInterval time.Duration) error {
+	return runNetworkWorkerSession(parent, root, config, client, ready, NewDesktopSessionFence(platform).Check, platform, trustRefreshInterval)
 }
 
 func runNetworkWorkerWithFence(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, checkSession func(context.Context) error, platform DesktopSessionSnapshot) error {
+	return runNetworkWorkerSession(parent, root, config, client, ready, checkSession, platform, networkTrustRefresh)
+}
+
+func runNetworkWorkerSession(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, checkSession func(context.Context) error, platform DesktopSessionSnapshot, trustRefreshInterval time.Duration) error {
 	if client == nil || client.Identity == nil {
 		return errors.New("network worker requires paired machine identity")
 	}
@@ -94,7 +98,7 @@ func runNetworkWorkerWithFence(parent context.Context, root string, config contr
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			ticker := time.NewTicker(networkTrustRefresh)
+			ticker := time.NewTicker(trustRefreshInterval)
 			defer ticker.Stop()
 			for {
 				select {

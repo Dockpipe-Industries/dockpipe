@@ -6,6 +6,36 @@ version="${1:?numeric release version}"
 cli="$(realpath "${2:?static native CLI}")"
 store="${3:--}" # Explicit optional catalog store, or - for the standalone host.
 out="${4:?fresh output directory}"
+prepare_host=${5:-}
+case "$prepare_host" in
+  ''|--prepare-host-qualification) ;;
+  *)
+    printf '%s\n' 'Unknown Flatpak build mode.' >&2
+    exit 1
+    ;;
+esac
+
+qt_build_jobs="${DOCKPIPE_FLATPAK_BUILD_JOBS:-2}"
+case "$qt_build_jobs" in
+  1|2|3|4) ;;
+  *) echo 'DOCKPIPE_FLATPAK_BUILD_JOBS must be between 1 and 4' >&2; exit 1 ;;
+esac
+case "${DOCKPIPE_FLATPAK_TEST_JOBS:-}" in
+  ''|1|2|3|4) ;;
+  *)
+    printf '%s\n' 'DOCKPIPE_FLATPAK_TEST_JOBS must be between 1 and 4.' >&2
+    exit 1
+    ;;
+esac
+
+case "${DOCKPIPE_FLATPAK_DEFER_BUNDLE:-0}" in
+  0|1) ;;
+  *)
+    printf '%s\n' 'DOCKPIPE_FLATPAK_DEFER_BUNDLE must be 0 or 1.' >&2
+    exit 1
+    ;;
+esac
+
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'Expected numeric release version' >&2; exit 1; }
 [[ ! -e "$out" ]] || { echo 'Flatpak output directory must be new' >&2; exit 1; }
 [[ "$("$cli" --version)" == "$version" ]] || { echo 'CLI version does not match release' >&2; exit 1; }
@@ -63,6 +93,7 @@ flatpak info "org.kde.Platform//$runtime_branch" >/dev/null
 flatpak info "io.qt.qtwebengine.BaseApp//$runtime_branch" >/dev/null
 mkdir -p "$out"
 out="$(realpath "$out")"
+printf '%s\n' "$cli_sha256" > "$out/cli-sha256.txt"
 app="$out/app"
 flatpak build-init --base=io.qt.qtwebengine.BaseApp --base-version="$runtime_branch" \
   "$app" "$app_id" org.kde.Sdk org.kde.Platform "$runtime_branch"
@@ -118,8 +149,13 @@ flatpak build --filesystem="$source_dir:ro" --filesystem="$browser_sdk:ro" "${co
   -DDOCKPIPE_BROWSER_ABI_PROFILE=flatpak-kde-6.10 \
   "${cockpit_options[@]}" \
   "-DDOCKPIPE_RELEASE_VERSION=$version"
-flatpak build --filesystem="$source_dir:ro" --filesystem="$browser_sdk:ro" "${cockpit_mounts[@]}" --filesystem="$out" "$app" \
-  cmake --build "$out/qt-build" --parallel 2
+qt_build_started=$SECONDS
+# Qt embeds resource and generated translation mtimes. Use a fixed nonzero
+# epoch so identical resources do not depend on checkout or build time.
+flatpak build --filesystem="$source_dir:ro" --filesystem="$browser_sdk:ro" "${cockpit_mounts[@]}" --filesystem="$out" \
+  --env=SOURCE_DATE_EPOCH=1 "$app" \
+  cmake --build "$out/qt-build" --parallel "$qt_build_jobs"
+printf 'Flatpak desktop compilation took %s seconds with %s workers.\n' "$((SECONDS - qt_build_started))" "$qt_build_jobs"
 # Tests exercise the core's public terminal/files protocols. Stage their actual
 # adjacent providers first, then select the raw CLI explicitly in the SDK. The
 # exported shell entrypoint is tested separately in the smaller Platform.
@@ -127,24 +163,10 @@ install -m755 "$out/qt-build/dockpipe-launcher" "$app/files/libexec/dockpipe/doc
 cp -a "$out/qt-build"/libdockpipe-launcher-ui.so* "$app/files/libexec/dockpipe/"
 install -m755 "$out/qt-build/dockpipe-workspace-reader" "$app/files/libexec/dockpipe/dockpipe-workspace-reader"
 install -m755 "$out/qt-build/dockpipe-terminal-host" "$app/files/libexec/dockpipe/dockpipe-terminal-host"
-test_home="$out/sdk-test-home"
-mkdir -p "$test_home" "$out/sdk-test-config" "$out/sdk-test-data" "$out/sdk-test-state" "$out/sdk-test-cache"
-flatpak build --filesystem="$source_dir:ro" --filesystem="$out" --filesystem="$browser_sdk:ro" --env=QT_QPA_PLATFORM=offscreen \
-  --env="HOME=$test_home" --env="XDG_CONFIG_HOME=$out/sdk-test-config" \
-  --env="XDG_DATA_HOME=$out/sdk-test-data" --env="XDG_STATE_HOME=$out/sdk-test-state" \
-  --env="XDG_CACHE_HOME=$out/sdk-test-cache" --env=DOCKPIPE_BIN=/app/libexec/dockpipe/dockpipe \
-  --env=DOCKPIPE_STUDIO_TEST_CLI=/app/libexec/dockpipe/dockpipe \
-  --env=DOCKPIPE_GIT_TEST_CLI=/app/libexec/dockpipe/dockpipe \
-  --env=DOCKPIPE_TEST_CORE_CLI=/app/libexec/dockpipe/dockpipe \
-  --env="DOCKPIPE_TEST_CORE_CLI_SHA256=$cli_sha256" \
-  --env=DOCKPIPE_TERMINAL_PROVIDER=/app/libexec/dockpipe/dockpipe-terminal-host \
-  --env=QTWEBENGINEPROCESS_PATH=/app/bin/QtWebEngineProcess \
-  --env=QT_QUICK_BACKEND=software --env=QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu \
-  --env=DOCKPIPE_TEST_FLATPAK_HOST_NATIVE=0 \
-  --env=QTWEBENGINE_DISABLE_SANDBOX=1 "$app" \
-  ctest --test-dir "$out/qt-build" --output-on-failure --label-exclude installed-platform
-# BaseApp cannot spawn nested Flatpak instances during a build. The environment
-# above applies only to tests; installed browser processes retain sandboxing.
+if [[ -z "$prepare_host" ]]; then
+  bash "$root/workflows/build/flatpak/assets/scripts/qualify-sdk-tests.sh" "$out"
+fi
+
 flatpak build --env=FLATPAK_DEST=/app --env="FLATPAK_ARCH=$arch" "$app" \
   bash /app/cleanup-BaseApp.sh
 # Release compilation can still inherit private symbol/debug sections from
@@ -162,7 +184,16 @@ flatpak build "$app" bash -c '
       exit 1
     fi
   done
-'
+
+  expected_loader_path="\$ORIGIN:/app/lib:/app/lib/$1-linux-gnu"
+  for binary in /app/libexec/dockpipe/dockpipe-launcher /app/libexec/dockpipe/libdockpipe-launcher-ui.so; do
+    loader_path=$(readelf --wide --dynamic "$binary" | sed -nE "s/^.*\((RPATH|RUNPATH)\).*\[(.*)\]$/\2/p")
+    if [[ "$loader_path" != "$expected_loader_path" ]]; then
+      printf "Unexpected Flatpak loader path in %s: %s\n" "$binary" "$loader_path" >&2
+      exit 1
+    fi
+  done
+' _ "$arch"
 install -m644 "$out/qt-build/dockpipe-syntax.rcc" "$app/files/libexec/dockpipe/dockpipe-syntax.rcc"
 cp -R "$out/qt-build/syntax-licenses" "$app/files/libexec/dockpipe/"
 mkdir -p "$app/files/share/applications" "$app/files/share/icons/hicolor/256x256/apps" \
@@ -185,6 +216,7 @@ python3 "$root/workflows/build/flatpak/assets/scripts/smoke.py" "$app"
 flatpak info --show-commit "org.kde.Sdk//$runtime_branch" > "$out/sdk-commit.txt"
 flatpak info --show-commit "org.kde.Platform//$runtime_branch" > "$out/runtime-commit.txt"
 flatpak build-export "$out/repo" "$app" staging
-flatpak build-bundle --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo \
-  "$out/repo" "$out/dockpipe-desktop_${version}_linux_${goarch}.flatpak" "$app_id" staging
+if [[ -z "$prepare_host" && "${DOCKPIPE_FLATPAK_DEFER_BUNDLE:-0}" == 0 ]]; then
+  bash "$root/workflows/build/flatpak/assets/scripts/build-bundle.sh" "$out" "$version" "$goarch"
+fi
 printf 'Built %s for linux-%s-flatpak-org.kde.Platform-%s\n' "$app_id" "$goarch" "$runtime_branch"

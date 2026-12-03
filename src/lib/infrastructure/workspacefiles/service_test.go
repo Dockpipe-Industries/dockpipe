@@ -43,7 +43,15 @@ func TestReadAndMutationsPreserveBytesAndReviewedRevision(t *testing.T) {
 	root := t.TempDir()
 	service := localService(t, root)
 	original := []byte("\xef\xbb\xbfhello\r\n")
+	document := filepath.Join(root, "document.md")
 	fixtureFile(t, root, "document.md", original)
+	if runtime.GOOS != "windows" {
+		// Give the preservation check the same starting mode under any umask.
+		if err := os.Chmod(document, 0640); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	ctx := context.Background()
 	opened, err := service.Run(ctx, request("read", "document.md"))
 	if err != nil || !bytes.Equal(opened.Content, original) || opened.Revision != revision(original) {
@@ -56,12 +64,12 @@ func TestReadAndMutationsPreserveBytesAndReviewedRevision(t *testing.T) {
 	if err != nil || saved.Revision != revision(write.Content) {
 		t.Fatalf("reviewed write: %+v %v", saved, err)
 	}
-	content, err := os.ReadFile(filepath.Join(root, "document.md"))
+	content, err := os.ReadFile(document)
 	if err != nil || !bytes.Equal(content, write.Content) {
 		t.Fatalf("published bytes: %q %v", content, err)
 	}
 	if runtime.GOOS != "windows" {
-		info, err := os.Stat(filepath.Join(root, "document.md"))
+		info, err := os.Stat(document)
 		if err != nil || info.Mode().Perm() != 0640 {
 			t.Fatalf("file permissions changed: %v %v", info, err)
 		}

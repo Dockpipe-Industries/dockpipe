@@ -263,6 +263,8 @@ jobs:
         if: runner.os == 'Linux'
         env:
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
+          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
+          DOCKPIPE_NATIVE_TEST_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '2' || '1' }}
           QUALIFY_PACKAGE_DISPLAY: ${{ needs.meta.outputs.qualify_package_display }}
         shell: bash
         run: python3 workflows/shared/launch.py workflows/build/desktop/release-linux.yml
@@ -271,6 +273,8 @@ jobs:
         if: runner.os == 'macOS'
         env:
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
+          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ matrix.platform == 'darwin-amd64' && runner.environment == 'github-hosted' && !github.event.repository.private && needs.meta.outputs.diagnose_layout != 'true' && '4' || '2' }}
+          DOCKPIPE_NATIVE_TEST_JOBS: ${{ matrix.platform == 'darwin-amd64' && runner.environment == 'github-hosted' && !github.event.repository.private && needs.meta.outputs.diagnose_layout != 'true' && '2' || '1' }}
           QUALIFY_PACKAGE_DISPLAY: ${{ needs.meta.outputs.qualify_package_display }}
           DIAGNOSE_LAYOUT: ${{ needs.meta.outputs.diagnose_layout }}
           PRODUCT_SOURCE: ${{ needs.meta.outputs.diagnostic_product_source }}
@@ -283,6 +287,7 @@ jobs:
         shell: bash
         env:
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
+          DOCKPIPE_LINUX_SMOKE_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '2' || '1' }}
         run: python3 workflows/shared/launch.py workflows/build/desktop/smoke-release-linux.yml
 
       - name: Native macOS desktop installation smoke test
@@ -292,10 +297,25 @@ jobs:
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
         run: python3 workflows/shared/launch.py workflows/build/desktop/smoke-release-macos.yml
 
+      - name: Install Linux release tools
+        if: runner.os == 'Linux'
+        env:
+          RELEASE_PLATFORM: ${{ matrix.platform }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          packages=(skopeo)
+          if [[ "$RELEASE_PLATFORM" == linux-amd64 ]]; then
+            packages+=(apt-utils bubblewrap gnupg python3-pil python3-yaml ripgrep)
+          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends "${packages[@]}"
+
       - name: Package Synology desktop editions
         if: runner.os == 'Linux'
         env:
           RELEASE_VERSION: ${{ needs.meta.outputs.version }}
+          SYNOLOGY_GZIP_WORKERS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
         shell: bash
         run: |
           arch="$(dpkg --print-architecture)"
@@ -306,8 +326,10 @@ jobs:
             --cli-deb "$PWD/release/artifacts/dockpipe_${RELEASE_VERSION}_${arch}.deb" \
             --desktop-deb "$PWD/release/artifacts/dockpipe-desktop_${RELEASE_VERSION}_${arch}.deb" \
             --arch "$arch" --output-dir "$PWD/release/artifacts"
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends skopeo
+          compressor=()
+          if [[ -x /usr/bin/pigz ]]; then
+            compressor=(--pigz /usr/bin/pigz --gzip-workers "$SYNOLOGY_GZIP_WORKERS")
+          fi
           python3 workflows/shared/launch.py workflows/package/synology-desktop-spk/prebuild.yml -- \
             --version "$RELEASE_VERSION" --architecture "$arch" --source-sha "$GITHUB_SHA" \
             --repository "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dockpipe-desktop" \
@@ -315,7 +337,8 @@ jobs:
             --native-host-binary "$native_host_binary" \
             --cli-deb "$PWD/release/artifacts/dockpipe_${RELEASE_VERSION}_${arch}.deb" \
             --desktop-deb "$PWD/release/artifacts/dockpipe-desktop_${RELEASE_VERSION}_${arch}.deb" \
-            --output "$PWD/release/artifacts" --image-directory "$PWD/release/synology-images"
+            --output "$PWD/release/artifacts" --image-directory "$PWD/release/synology-images" \
+            "${compressor[@]}"
 
       - name: Retain verified Synology images for publication
         if: runner.os == 'Linux'
@@ -329,19 +352,24 @@ jobs:
         shell: bash
         run: python3 workflows/shared/launch.py workflows/ci/runtime/smoke-release-unix.yml
 
-      - name: Runtime and package regression tests
+      - name: Runtime, package and release tooling tests
         if: matrix.platform == 'linux-amd64'
-        run: python3 workflows/shared/launch.py workflows/ci/runtime/regressions-release.yml
-
-      - name: Release tooling tests
-        if: matrix.platform == 'linux-amd64'
+        env:
+          DOCKPIPE_RELEASE_PARALLEL_REGRESSIONS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private }}
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends apt-utils bubblewrap gnupg python3-pil python3-yaml
-          PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml
+          set -euo pipefail
+          if [[ "$DOCKPIPE_RELEASE_PARALLEL_REGRESSIONS" == true ]]; then
+            python3 workflows/shared/launch.py workflows/ci/runtime/regressions-release-parallel.yml
+          else
+            python3 workflows/shared/launch.py workflows/ci/runtime/regressions-release.yml
+            PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.platform }}
+          # Release packages are already compressed.
+          compression-level: ${{ needs.meta.outputs.dry_run == 'false' && '0' || '6' }}
           # Zero preserves the repository default outside staging release pushes.
           retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 3 || 0 }}
           path: release/artifacts/
@@ -416,6 +444,8 @@ jobs:
         if: needs.meta.outputs.build_msi == 'true'
         env:
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
+          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
+          DOCKPIPE_NATIVE_TEST_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '2' || '1' }}
           QUALIFY_PACKAGE_DISPLAY: ${{ needs.meta.outputs.qualify_package_display }}
         shell: pwsh
         run: python workflows/shared/launch.py workflows/build/desktop/release-windows.yml
@@ -604,6 +634,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: dockpipe-release-prepared-${{ needs.meta.outputs.version }}
+          # The prepared archive contains already-compressed release packages.
+          compression-level: 0
           # Zero preserves the repository default outside staging release pushes.
           retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 7 || 0 }}
           path: release/artifacts/
@@ -629,7 +661,7 @@ jobs:
       - name: Install repository tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends apt-utils gnupg
+          sudo apt-get install -y --no-install-recommends apt-utils gnupg skopeo
 
       - name: Verify publication configuration
         env:
@@ -666,8 +698,6 @@ jobs:
           RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends skopeo
           python3 workflows/shared/launch.py workflows/package/synology-desktop-spk/publish-images.yml -- \
             --directory "$PWD/release/synology-images" --artifacts "$PWD/release/artifacts" \
             --version "$RELEASE_VERSION" --source-sha "$GITHUB_SHA"
@@ -741,7 +771,7 @@ jobs:
       - name: Install repository tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends apt-utils gnupg
+          sudo apt-get install -y --no-install-recommends apt-utils gnupg skopeo
 
       - name: Verify publication configuration
         env:
@@ -780,8 +810,6 @@ jobs:
           RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends skopeo
           python3 workflows/shared/launch.py workflows/package/synology-desktop-spk/publish-images.yml -- \
             --directory "$PWD/release/synology-images" --artifacts "$PWD/release/artifacts" \
             --version "$RELEASE_VERSION" --source-sha "$GITHUB_SHA"
@@ -838,10 +866,6 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: dockpipe-release-prepared-${{ needs.meta.outputs.version }}
-          path: release/artifacts
 
       - name: Publish to dev.to (main PUT + optional one-time POST)
         shell: bash
