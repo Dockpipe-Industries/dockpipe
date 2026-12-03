@@ -130,3 +130,25 @@ func (client *Client) browserViewport(ctx context.Context, session BrowserRefere
 	}
 	return *view.Viewport, nil
 }
+
+func (client *Client) PrintBrowser(ctx context.Context, session BrowserReference, options browser.PrintOptions) (browser.PDFExport, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "print", Print: &options}})
+	if err != nil {
+		return browser.PDFExport{}, err
+	}
+	if !view.Ready || view.PDF == nil {
+		return browser.PDFExport{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.PDF, nil
+}
+
+func (client *Client) ReadBrowserPDF(ctx context.Context, session BrowserReference, input browser.PDFRead) (browser.PDFChunk, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "print-read", ReadPDF: &input}})
+	if err != nil {
+		return browser.PDFChunk{}, err
+	}
+	if !view.Ready || view.PDFChunk == nil {
+		return browser.PDFChunk{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.PDFChunk, nil
+}

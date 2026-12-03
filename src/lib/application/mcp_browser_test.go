@@ -3,10 +3,15 @@
 package application
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -50,8 +55,29 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	defer cancel()
 	submitted := make(chan string, 1)
 	var navigationRequests atomic.Int32
+	var printImage bytes.Buffer
+	pixels := image.NewRGBA(image.Rect(0, 0, 128, 128))
+	random := rand.New(rand.NewPCG(18, 23))
+	for index := 0; index < len(pixels.Pix); index += 4 {
+		pixels.Pix[index] = byte(random.Uint32())
+		pixels.Pix[index+1] = byte(random.Uint32())
+		pixels.Pix[index+2] = byte(random.Uint32())
+		pixels.Pix[index+3] = 255
+	}
+	if err := png.Encode(&printImage, pixels); err != nil {
+		t.Fatal(err)
+	}
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/print-image.png" {
+			w.Header().Set("Content-Type", "image/png")
+			_, _ = w.Write(printImage.Bytes())
+			return
+		}
 		w.Header().Set("Content-Type", "text/html")
+		if r.URL.Path == "/print-fixture" {
+			_, _ = io.WriteString(w, `<img src="/print-image.png" onload="this.insertAdjacentHTML('afterend','<button>Print ready</button>')">`)
+			return
+		}
 		if r.Method == http.MethodGet && r.URL.Path == "/history-fixture" {
 			_, _ = io.WriteString(w, `<script>
 				for (let index = 1; index <= 22; index++) history.pushState({}, "", "#"+index);
@@ -148,6 +174,7 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	testMCPBrowserNavigation(t, ctx, sdk, second, session, origin.URL, &navigationRequests)
 	testMCPBrowserHistoryPages(t, ctx, sdk, second, session, origin.URL)
 	testMCPBrowserViewport(t, ctx, sdk, second, session)
+	testMCPBrowserPrint(t, ctx, sdk, second, session, origin.URL)
 	snapshotID, note := waitMCPBrowserElement(t, ctx, second, session.ID, "textbox", "Note")
 	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
 		Kind: "element-type", SnapshotID: snapshotID, ElementRef: note, Text: "DockPipe MCP fixture",
@@ -215,6 +242,57 @@ func testMCPBrowserTabs(t *testing.T, ctx context.Context, sdk *api.Client, clie
 	_, err = sdk.SelectBrowserTab(ctx, session, other)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	_, err = sdk.CloseBrowserTab(ctx, session, initial.ActiveTabID)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+}
+
+func testMCPBrowserPrint(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string) {
+	t.Helper()
+	tab, err := sdk.OpenBrowserTab(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigate", Address: origin + "/print-fixture"})
+	if !view.Ready {
+		t.Fatalf("open print fixture: %s", view.Message)
+	}
+	waitMCPBrowserElement(t, ctx, client, session.ID, "button", "Print ready")
+
+	export, err := sdk.PrintBrowser(ctx, session, browser.PrintOptions{Landscape: true, Background: true})
+	if err != nil || export.Size <= browser.PDFChunkBytes || export.SHA256 == "" {
+		t.Fatalf("print export did not return a multi-chunk PDF: %+v, %v", export, err)
+	}
+	request := browser.PDFRead{SHA256: export.SHA256}
+	view = callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "print-read", ReadPDF: &request})
+	if !view.Ready || view.PDFChunk == nil || view.PDFChunk.PDFExport != export || !bytes.HasPrefix(view.PDFChunk.Data, []byte("%PDF-")) {
+		t.Fatalf("read first PDF chunk through MCP: %s, ready=%v", view.Message, view.Ready)
+	}
+	data := append([]byte(nil), view.PDFChunk.Data...)
+	for len(data) < export.Size {
+		request.Offset = len(data)
+		part, err := sdk.ReadBrowserPDF(ctx, session, request)
+		if err != nil || part.PDFExport != export || part.Offset != len(data) || len(part.Data) == 0 {
+			t.Fatalf("read remaining PDF through REST at %d: %v", request.Offset, err)
+		}
+		data = append(data, part.Data...)
+	}
+	if len(data) != export.Size || fmt.Sprintf("%x", sha256.Sum256(data)) != export.SHA256 {
+		t.Fatal("reassembled PDF did not match its signed-session export metadata")
+	}
+	request.Offset = export.Size
+	_, err = sdk.ReadBrowserPDF(ctx, session, request)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	request = browser.PDFRead{SHA256: strings.Repeat("0", 64)}
+	_, err = sdk.ReadBrowserPDF(ctx, session, request)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+
+	if _, err := sdk.CloseBrowserTab(ctx, session, tab.ActiveTabID); err != nil {
+		t.Fatal(err)
+	}
+	replacement := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "print"})
+	if !replacement.Ready || replacement.PDF == nil || replacement.PDF.SHA256 == export.SHA256 {
+		t.Fatalf("the second tab did not produce a distinct PDF: %+v", replacement.PDF)
+	}
+	_, err = sdk.ReadBrowserPDF(ctx, session, browser.PDFRead{SHA256: export.SHA256})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 }
 

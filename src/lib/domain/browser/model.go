@@ -3,24 +3,28 @@ package browser
 import "unicode/utf8"
 
 type Command struct {
-	HistoryCursor string  `json:"history_cursor,omitempty"`
-	TabID         uint64  `json:"tab_id,omitempty"`
-	SnapshotID    uint64  `json:"snapshot_id,omitempty"`
-	ElementRef    int     `json:"element_ref,omitempty"`
-	Kind          string  `json:"kind"`
-	Address       string  `json:"address,omitempty"`
-	X             float64 `json:"x,omitempty"`
-	Y             float64 `json:"y,omitempty"`
-	DeltaX        float64 `json:"delta_x,omitempty"`
-	DeltaY        float64 `json:"delta_y,omitempty"`
-	Key           string  `json:"key,omitempty"`
-	Text          string  `json:"text,omitempty"`
-	Option        string  `json:"option,omitempty"`
-	Width         int     `json:"width,omitempty"`
-	Height        int     `json:"height,omitempty"`
+	Print         *PrintOptions `json:"print,omitempty"`
+	ReadPDF       *PDFRead      `json:"read_pdf,omitempty"`
+	HistoryCursor string        `json:"history_cursor,omitempty"`
+	TabID         uint64        `json:"tab_id,omitempty"`
+	SnapshotID    uint64        `json:"snapshot_id,omitempty"`
+	ElementRef    int           `json:"element_ref,omitempty"`
+	Kind          string        `json:"kind"`
+	Address       string        `json:"address,omitempty"`
+	X             float64       `json:"x,omitempty"`
+	Y             float64       `json:"y,omitempty"`
+	DeltaX        float64       `json:"delta_x,omitempty"`
+	DeltaY        float64       `json:"delta_y,omitempty"`
+	Key           string        `json:"key,omitempty"`
+	Text          string        `json:"text,omitempty"`
+	Option        string        `json:"option,omitempty"`
+	Width         int           `json:"width,omitempty"`
+	Height        int           `json:"height,omitempty"`
 }
 
 type View struct {
+	PDF        *PDFExport         `json:"pdf,omitempty"`
+	PDFChunk   *PDFChunk          `json:"pdf_chunk,omitempty"`
 	Viewport   *Viewport          `json:"viewport,omitempty"`
 	History    *NavigationHistory `json:"history,omitempty"`
 	Navigation *NavigationState   `json:"navigation,omitempty"`

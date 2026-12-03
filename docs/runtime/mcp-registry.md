@@ -585,6 +585,14 @@ configuration defines the authority delegated to the caller credential:
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 | `mcp.admin.read` | Read official registry metadata, validate the workspace MCP config, and inspect a local MCPB archive. |
 
+To print the active isolated tab to PDF, send the browser action `print` with
+optional `print.landscape` and `print.background` booleans. Use the returned
+SHA-256 digest and size to fetch the PDF with `print-read`. Pass
+`read_pdf.sha256` and the zero-based byte offset in `read_pdf.offset`.
+Each result contains up to 16 KiB. The renderer retains one export up to 2 MiB
+in memory until the next successful print or until the browser session closes.
+The REST SDK methods are `PrintBrowser` and `ReadBrowserPDF`.
+
 For a same-host terminal, enable `terminal` and set `local_terminal` in
 the operator-owned capability file. Supply an absolute `executable` and
 optional `args`, such as `{"executable":"/bin/sh","args":["-i"]}`. DockPipe
