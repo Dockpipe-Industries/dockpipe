@@ -7,6 +7,10 @@ on:
         description: Prefer an available Dockpipe M6 runner for Apple Silicon qualification
         type: boolean
         default: true
+      mcp_macos_only:
+        description: Run only the MCP workflow lifecycle fixture on native macOS
+        type: boolean
+        default: false
   pull_request:
     branches: [dev, staging, master]
 permissions:
@@ -26,11 +30,32 @@ jobs:
     with:
       qualification: native
 
+  mcp-workflow-macos:
+    name: MCP workflow lifecycle (${{ matrix.runner }})
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mcp_macos_only }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.11'
+      - name: Verify local MCP approval, reconnect, and durable result
+        run: >-
+          python3 workflows/shared/launch.py workflows/ci/runtime/config.yml --
+          -count=1 -v -run '^TestMCPPortableWorkflowLifecycle$' ./src/lib/application
+
   m6-capacity:
     name: Check M6 runner availability
     if: >-
       ${{ github.repository == 'Dockpipe-Industries/dockpipe' &&
-      github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6 &&
+      github.event_name == 'workflow_dispatch' && !inputs.mcp_macos_only && inputs.dockpipe_m6 &&
       github.ref == 'refs/heads/dev' && github.ref_protected &&
       vars.DOCKPIPE_M6_RUNNER_GROUP_ID != '' }}
     runs-on: ubuntu-24.04
@@ -120,6 +145,7 @@ jobs:
           retention-days: 7
 
   host-version:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.mcp_macos_only }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04
@@ -167,7 +193,7 @@ jobs:
   required-host:
     name: Native desktop host qualification
     permissions: {}
-    if: ${{ always() }}
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.mcp_macos_only) }}
     needs: [host-version, tree-scope, owned-symbols, windows-terminal, flatpak-host]
     runs-on: ubuntu-24.04
     steps:
