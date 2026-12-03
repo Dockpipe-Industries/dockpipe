@@ -98,7 +98,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 		}
 		terminalEnvironment = terminal.Environment
 		if len(terminal.Containers) != 0 {
-			containerEnvironment = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "DOCKER_HOST=unix:///var/run/docker.sock"}
+			containerEnvironment = localTerminalDockerEnvironment()
 		}
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
@@ -186,10 +186,11 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	return nil, errors.New("local worker did not publish its configured capability catalogs")
 }
 
+const localWorkflowWorkerNode = "local-workflow-worker"
+
 func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures, workerIdentity *remoteidentity.Identity) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
-	const workerNode = "local-workflow-worker"
 	const callerNode = "local-mcp-caller"
-	worker, err := newLocalWorkflowIdentity(workerNode, workerIdentity)
+	worker, err := newLocalWorkflowIdentity(localWorkflowWorkerNode, workerIdentity)
 	if err != nil {
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
@@ -222,12 +223,12 @@ func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures, wor
 	state := BrokerState{
 		Schema: contract.Version, AdminHash: Hash(owner), Jobs: make(map[string]contract.Job),
 		Nodes: map[string]Enrollment{
-			workerNode: {TokenHash: Hash(worker.Token), MachineKey: worker.MachineKey},
-			callerNode: {TokenHash: Hash(source.Token), MachineKey: source.MachineKey},
+			localWorkflowWorkerNode: {TokenHash: Hash(worker.Token), MachineKey: worker.MachineKey},
+			callerNode:              {TokenHash: Hash(source.Token), MachineKey: source.MachineKey},
 		},
 		AccessPolicy: &contract.AccessPolicy{Name: "local-mcp", Rules: []contract.AccessRule{{
 			Source:      contract.ConnectionMember{Node: callerNode, Fingerprint: remoteidentity.Fingerprint(source.MachineKey)},
-			Destination: contract.ConnectionMember{Node: workerNode, Fingerprint: remoteidentity.Fingerprint(worker.MachineKey)},
+			Destination: contract.ConnectionMember{Node: localWorkflowWorkerNode, Fingerprint: remoteidentity.Fingerprint(worker.MachineKey)},
 			ClientKey:   caller.MachineKey, ClientTokenHash: Hash(caller.Token),
 			Grants: grants,
 		}}},

@@ -612,7 +612,19 @@ paired worker. A container-only configuration does not add a host terminal
 grant. List the granted IDs with `dockpipe.terminal.catalog` and prepare
 the selected container with its full ID and the supported shell path.
 If the worker retains an unresolved prior session for that container,
-it refuses a new shell until recovery is reconciled.
+it refuses a new shell until the operator verifies cleanup. Stop the
+listener, then use the same workspace and capability file with the
+operator's local CLI.
+
+```sh
+dockpipe mcp terminal-recovery list --workdir /absolute/workspace --capabilities-file /absolute/capabilities.json
+dockpipe mcp terminal-recovery reconcile --workdir /absolute/workspace --capabilities-file /absolute/capabilities.json --receipt ID --expected-sha256 SHA256
+```
+
+Review the original terminal reference, container ID, and phase from the
+list and supply its SHA-256. Reconciliation verifies the exact Docker exec
+or the durable pre-attach phase. The command leaves unconfirmed receipts
+in place. It never creates or starts an exec or stops or removes a container.
 
 For same-host browsing on supported Linux hosts, enable `browser` and set
 `local_browser` to an object with `chromium` (the absolute path to the
@@ -715,8 +727,9 @@ network-isolated containers, and removes those exact containers on cleanup.
 The signed paired worker uses that same daemon for lifecycle controls and
 container terminal I/O, resize, reconnect and release. The fixture never
 pulls an image. It also verifies the standalone embedded route against the
-same daemon without a host shell grant. Embedded operator reconciliation
-for uncertain receipts remains open.
+same daemon without a host shell grant. The local operator CLI
+reconciles receipts with authoritative closure. Exact recovery when
+Docker cannot confirm whether an attach request started remains open.
 
 ### Workspace Files operations
 

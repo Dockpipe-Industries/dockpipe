@@ -24,6 +24,10 @@ type localTerminalStateRecord struct {
 }
 
 func openLocalTerminalState(terminal LocalTerminal) (localTerminalState, func(), error) {
+	return lockLocalTerminalState(terminal, true)
+}
+
+func lockLocalTerminalState(terminal LocalTerminal, create bool) (localTerminalState, func(), error) {
 	if !filepath.IsAbs(terminal.StateRoot) || !filepath.IsAbs(terminal.Workspace) {
 		return localTerminalState{}, nil, errors.New("embedded terminal state and workspace must be absolute")
 	}
@@ -32,7 +36,11 @@ func openLocalTerminalState(terminal LocalTerminal) (localTerminalState, func(),
 	if filepath.IsLocal(stateFromWorkspace) || filepath.IsLocal(workspaceFromState) {
 		return localTerminalState{}, nil, errors.New("embedded terminal state and workspace must be disjoint")
 	}
-	if err := PrivateDirectory(terminal.StateRoot); err != nil {
+	if create {
+		if err := PrivateDirectory(terminal.StateRoot); err != nil {
+			return localTerminalState{}, nil, err
+		}
+	} else if _, err := os.Lstat(filepath.Join(terminal.StateRoot, "listener.json")); err != nil {
 		return localTerminalState{}, nil, err
 	}
 	release, err := infrastructure.TryLockPrivateState(terminal.StateRoot, "listener.lock")
@@ -41,7 +49,7 @@ func openLocalTerminalState(terminal LocalTerminal) (localTerminalState, func(),
 	}
 
 	workerRoot := filepath.Join(terminal.StateRoot, "worker")
-	record, err := loadLocalTerminalState(terminal, workerRoot)
+	record, err := loadLocalTerminalState(terminal, workerRoot, create)
 	if err != nil {
 		release()
 		return localTerminalState{}, nil, err
@@ -49,7 +57,7 @@ func openLocalTerminalState(terminal LocalTerminal) (localTerminalState, func(),
 	return localTerminalState{workerRoot: workerRoot, identity: record.Identity}, release, nil
 }
 
-func loadLocalTerminalState(terminal LocalTerminal, workerRoot string) (localTerminalStateRecord, error) {
+func loadLocalTerminalState(terminal LocalTerminal, workerRoot string, create bool) (localTerminalStateRecord, error) {
 	recordPath := filepath.Join(terminal.StateRoot, "listener.json")
 	var record localTerminalStateRecord
 	err := readPrivateBounded(recordPath, &record, 8192)
@@ -59,7 +67,7 @@ func loadLocalTerminalState(terminal LocalTerminal, workerRoot string) (localTer
 		}
 		return record, nil
 	}
-	if !errors.Is(err, os.ErrNotExist) {
+	if !create || !errors.Is(err, os.ErrNotExist) {
 		return localTerminalStateRecord{}, err
 	}
 	if _, err := os.Lstat(workerRoot); !errors.Is(err, os.ErrNotExist) {

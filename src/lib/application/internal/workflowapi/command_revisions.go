@@ -90,6 +90,9 @@ func validateCommandArguments(arguments []string) error {
 	if arguments[0] == "__state" || len(arguments) > 1 && arguments[0] == "mcp" && arguments[1] == "serve" {
 		return errors.New("internal commands and recursive listeners are unavailable")
 	}
+	if len(arguments) > 1 && arguments[0] == "mcp" && arguments[1] == "terminal-recovery" {
+		return errors.New("embedded terminal recovery requires the local operator CLI")
+	}
 
 	size := 0
 	for _, argument := range arguments {

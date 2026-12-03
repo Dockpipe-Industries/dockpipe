@@ -55,6 +55,10 @@ func writeLocalTerminal(root string, terminal LocalTerminal) error {
 	return SaveFeaturePermissions(root, permissions)
 }
 
+func localTerminalDockerEnvironment() []string {
+	return []string{"PATH=/usr/local/bin:/usr/bin:/bin", "DOCKER_HOST=unix:///var/run/docker.sock"}
+}
+
 func localTerminalReady(ctx context.Context, client *Client, terminal *LocalTerminal) bool {
 	if terminal == nil {
 		return true
