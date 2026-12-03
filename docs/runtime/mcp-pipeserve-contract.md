@@ -8,7 +8,11 @@ reconciles the consumed approval by revision ID, reads the active run and
 retries the start idempotently before retrieving the retained result and
 resuming the lifecycle event cursor. It also checks
 that MCP and REST expose the same broker job under the public run ID, with
-the worker identity shown in the reviewed plan. An optional
+the worker identity shown in the reviewed plan. It also waits for live output
+from a second run, rejects an unauthorized cancellation, and cancels from
+MCP with an idempotent REST retry. Both surfaces must return the same
+cancelled result and event cursor, and the broker must report the same
+terminal outcome. An optional
 mode adds a 16 KiB workflow source and a 256 KiB artifact. It checks both the
 full artifact read and reconstruction using 16 KiB chunks. The fixture
 reads TLS trust and client credentials when supplied. The Linux Go runtime

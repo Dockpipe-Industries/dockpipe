@@ -42,8 +42,8 @@ in [core and CLI](core-and-cli.md) and the GUI inventories in the
 
 Run the same acceptance fixtures against the Go host and the PipeServe
 candidate before changing the default. Cover operator approval for the exact
-workflow and target, reconnect by stable run ID, status and cancellation,
-and equivalent monitoring with the embedded and configured brokers. Include
+workflow and target, reconnect by stable run ID, cancellation after live
+worker output, and equivalent monitoring with the embedded and configured brokers. Include
 scoped paired operations and their denial paths as each service ports.
 DockPipe owns authorization, execution and state in both hosts.
 See the [wire fixture and measured PipeServe limits](../../../runtime/mcp-pipeserve-contract.md)

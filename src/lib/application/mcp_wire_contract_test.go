@@ -20,7 +20,7 @@ func TestMCPWorkflowWireContract(t *testing.T) {
 
 	t.Setenv("DOCKPIPE_MCP_TOKEN", "fixture-wire-contract-caller-000000000")
 	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-wire-contract-operator-0000000")
-	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 50*time.Second)
 	defer cancel()
 	endpoint, _ := startWorkflowMCPTestServer(t, ctx,
 		"--workdir", t.TempDir(), "--allow-submitted-workflows")

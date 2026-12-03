@@ -23,9 +23,20 @@ steps:
       printf 'dockpipe-transport-contract\\n'
 """
 MARKER = "dockpipe-transport-contract\n"
+CANCELLABLE_YAML = """name: transport-cancellation
+steps:
+  - kind: host
+    cmd: |
+      printf 'dockpipe-cancellation-started\\n'
+      sleep 25
+      printf 'dockpipe-cancellation-missed\\n'
+"""
+CANCEL_READY = b"dockpipe-cancellation-started\n"
+CANCEL_MISSED = "dockpipe-cancellation-missed"
 LARGE_SOURCE_BYTES = 16 << 10
 LARGE_ARTIFACT_BYTES = 256 << 10
 PORTABLE_ARTIFACT_CHUNK_BYTES = 16 << 10
+PIPESERVE_REQUEST_BYTES = 16 << 10
 PIPESERVE_RESPONSE_BYTES = 64 << 10
 ARTIFACT_PATH = "wire.bin"
 
@@ -152,6 +163,8 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
         "dockpipe.workflow.validate",
         "dockpipe.workflow.run",
         "dockpipe.run.get",
+        "dockpipe.run.cancel",
+        "dockpipe.run.monitor.log",
         "dockpipe.run.monitor",
         "dockpipe.run.events",
         "dockpipe.approval.status",
@@ -228,8 +241,85 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
         check_broker_job(second, unauthorized, run_id, plan["worker"])
         if exercise_large_payloads:
             check_large_artifact(second, run_id)
+        check_cancellation(second, operator, unauthorized)
         return {"discovered_tools": len(names), "operations": list(measured.values())}
     raise ContractFailure("fixture did not reach a terminal state")
+
+
+def check_cancellation(client, operator, unauthorized):
+    previous = set(client.measurements)
+    validation = client.tool(
+        "dockpipe.workflow.validate", {"yaml": CANCELLABLE_YAML}, "MCP validate cancellable workflow"
+    )
+    revision_id = validation["revision_id"]
+    approved, _ = operator.request(
+        "POST", "/api/v1/approvals", "REST approve cancellable workflow",
+        {"revision_id": revision_id, "digest": validation["digest"]}, expected_status=201,
+    )
+    start = {
+        "revision_id": revision_id, "target": "local",
+        "approval_id": approved["id"], "idempotency_key": secrets.token_hex(16),
+    }
+    accepted, _ = client.request(
+        "POST", "/api/v1/runs", "REST start cancellable workflow", start, expected_status=202,
+    )
+    require(accepted["status"] == "running", "cancellable workflow was not accepted")
+    run_id = accepted["id"]
+    reference = {"run_id": run_id}
+    run_path = "/api/v1/runs/" + urllib.parse.quote(run_id, safe="")
+    cancel_path = run_path + "/cancel"
+
+    # Wait for evidence from the executing worker, so the fixture exercises
+    # cancellation of a running step as well as reconciliation of the run ID.
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        live = client.tool("dockpipe.run.monitor.log", reference, "MCP cancellable workflow live log")["result"]
+        require(live["id"] == run_id, "live output changed the cancellable run identity")
+        decoded = base64.b64decode(live["log"].get("data", ""), validate=True)
+        if live["status"] == "running" and CANCEL_READY in decoded:
+            break
+        time.sleep(0.1)
+    else:
+        raise ContractFailure("the worker did not report an active cancellable step")
+
+    unauthorized.request("POST", cancel_path, "REST unauthorized cancellation", expected_status=401)
+    active, _ = client.request("GET", run_path, "REST cancellable run before cancellation")
+    require(active["status"] == "running" and not active.get("cancel_requested"), "unauthorized cancellation affected the run")
+    requested = client.tool("dockpipe.run.cancel", reference, "MCP request cancellation")
+    require(requested["id"] == run_id and requested.get("cancel_requested"), "MCP did not record cancellation")
+    retried, _ = client.request("POST", cancel_path, "REST repeat cancellation", expected_status=202)
+    require(retried["id"] == run_id and retried.get("cancel_requested"), "REST retry changed cancellation identity")
+
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        result = client.tool("dockpipe.run.get", reference, "MCP cancelled run status")
+        if result["status"] != "running":
+            break
+        time.sleep(0.1)
+    else:
+        raise ContractFailure("cancelled workflow did not settle")
+    retained, _ = client.request("GET", run_path, "REST retained cancelled run")
+    require(
+        result == retained and result["status"] == "cancelled" and result.get("cancel_requested"),
+        "REST and MCP did not retain the same cancelled run",
+    )
+    require(result.get("finished_at") and CANCEL_MISSED not in result.get("output", ""), "cancelled step reached its final command")
+
+    event_reference = dict(reference, after=1)
+    resumed = client.tool("dockpipe.run.events", event_reference, "MCP resume cancellation events")
+    rest_events, _ = client.request("GET", run_path + "/events?after=1", "REST resume cancellation events")
+    require(resumed == rest_events and resumed["terminal"] and resumed["next_after"] == 3, "cancellation cursor did not reconcile")
+    events = resumed["events"]
+    expected = [(2, "cancellation_requested"), (3, "finished")]
+    require([(event["sequence"], event["type"]) for event in events] == expected, "cancellation was recorded more than once or out of order")
+    require(events[-1]["status"] == "cancelled", "the final lifecycle event lost the cancellation")
+
+    summary = client.tool("dockpipe.run.monitor", dict(reference, summary=True), "MCP cancelled broker summary")["result"]
+    require(summary["id"] == run_id and summary["status"] == "cancelled", "broker disagreed with the cancelled run")
+    for label in client.measurements.keys() - previous:
+        receipt = client.measurements[label]
+        require(receipt["request_body_bytes"] <= PIPESERVE_REQUEST_BYTES, f"{label} exceeded the preview request limit")
+        require(receipt["response_body_bytes"] <= PIPESERVE_RESPONSE_BYTES, f"{label} exceeded the preview response limit")
 
 
 def check_broker_job(client, unauthorized, run_id, worker):
