@@ -1,0 +1,5 @@
+module Dockpipe.Mcp.Http;
+
+public Enum Audience {
+    None, Caller, Operator, CallerOrOperator
+}

@@ -1,0 +1,8 @@
+module Dockpipe.Mcp.Http;
+
+public Record Route {
+    public Operation operation = Operation.Unknown;
+    public Audience audience = Audience.None;
+    public string resource = "";
+    public string query = "";
+}

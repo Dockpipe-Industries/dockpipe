@@ -89,9 +89,38 @@ The current PipeServe checkout at
 application dispatch and verified mTLS peer identity. The transport processes
 one request per connection and has no SSE or streaming body support. The
 application owns endpoint routing, typed decoding, authorization and state.
-The existing TLS echo fixture uses `/mcp` as a URL. A DockPipe MCP dispatcher
-and retained-run service still need to be implemented and exercised on that
-host. [PipeServe transport contract](https://github.com/Dockpipe-Industries/pipeserve/blob/2cd0de087bd585ad0cdd62b09f3cb4f0c0ecdd06/README.md#supported-http-subset-and-bounds)
+The existing TLS echo fixture uses `/mcp` as a URL.
+[PipeServe transport contract](https://github.com/Dockpipe-Industries/pipeserve/blob/2cd0de087bd585ad0cdd62b09f3cb4f0c0ecdd06/README.md#supported-http-subset-and-bounds)
+
+## DockPipe route adapter
+
+The [DockPipe PipeLang router](../../src/lib/mcp-pipeserve/src/Router.pipe)
+classifies the public MCP entry point and versioned REST routes into typed
+operations and authorization roles. The C++ adapter implements PipeServe's
+`IHttpApplication` port and supplies the typed operation, raw resource and
+query, and original request to the DockPipe dispatcher. Deployment-specific
+capability checks, bearer authorization, payload decoding, and retained run
+execution belong to that dispatcher.
+
+Build and test the adapter against explicit installed PipeLang SDK and
+PipeServe prefixes.
+
+```sh
+cmake -S src/lib/mcp-pipeserve -B /absolute/dockpipe-route-build \
+  -D PIPELANG_SDK_PREFIX=/absolute/pipelang-sdk \
+  -D PIPELANG_SDK_MANIFEST_SHA256="$pipelang_sdk_manifest_sha256" \
+  -D PIPESERVE_PREFIX=/absolute/pipeserve
+cmake --build /absolute/dockpipe-route-build
+ctest --test-dir /absolute/dockpipe-route-build --output-on-failure
+```
+
+The test runs the generated route model against the REST inventory's request
+forms and passes framed MCP and approval requests through the actual PipeServe
+connection and HTTP parser with a fixture transport. It verifies parsed peer
+identity, bearer header and request body handoff, and transport rejection of
+an ungranted peer. The complete DockPipe dispatcher and retained-run service
+still need to run through this adapter before the wire fixture can qualify a
+PipeServe host.
 
 The small and preview-bounded fixtures fit the current body limits. Maximum-size
 inline workflow submissions and the full monitor and artifact responses exceed them.
