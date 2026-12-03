@@ -7,6 +7,7 @@ import contextlib
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import select
 import ssl
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
@@ -455,7 +457,38 @@ def verify_reviewed_cli(origin, root, env):
     guide, _ = client.request("GET", "/api/v1/cli/commands", "REST CLI command guide")
     require(help_output == guide and guide["sections"], "the MCP and REST CLI guides differed")
 
-    arguments = ["init", "--gitignore"]
+    def reconnect():
+        restored = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, measured, True)
+        restored.connect()
+        return restored
+
+    start_reviewed_cli(client, operator, reconnect, ["init", "--gitignore"])
+    workspace = root / "workspace"
+    starter = workspace / "workflows" / "example" / "config.yml"
+    require((workspace / "dockpipe.config.json").is_file() and (workspace / ".gitignore").is_file()
+            and "Hello from Dockpipe" in starter.read_text(encoding="utf-8"),
+            "the approved init did not create its project in the configured workspace")
+
+    archive = root / "global" / "packages" / "workflows" / "dockpipe-workflow-fixture-1.0.0.tar.gz"
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    members = {
+        "package.yml": b"schema: 1\nkind: workflow\nname: fixture\nversion: 1.0.0\n",
+        "config.yml": b"name: fixture\nimports: [steps.yml]\n",
+        "steps.yml": b'steps:\n  - kind: host\n    cmd: cat "$DOCKPIPE_WORKFLOW_DIR/assets/message.txt"\n',
+        "assets/message.txt": b"PipeServe installed package fixture\n",
+    }
+    with tarfile.open(archive, "w:gz") as package:
+        for name, content in members.items():
+            member = tarfile.TarInfo(f"workflows/fixture/{name}")
+            member.size = len(content)
+            package.addfile(member, io.BytesIO(content))
+    locator = f"tar://{archive}##workflows/fixture/config.yml"
+    run = start_reviewed_cli(client, operator, reconnect, ["--workflow-file", locator, "--workdir", str(workspace)])
+    require("PipeServe installed package fixture" in run["output"],
+            "the monitored archive did not execute its imported step and packaged asset")
+
+
+def start_reviewed_cli(client, operator, reconnect, arguments):
     revision = client.tool("dockpipe.cli.prepare", {"arguments": arguments})
     request = {
         "revision_id": revision["revision_id"], "target": "local",
@@ -471,8 +504,7 @@ def verify_reviewed_cli(origin, root, env):
     request["approval_id"] = approved["id"]
     started = client.tool("dockpipe.cli.run", request)
 
-    client = ServiceClient(origin, env["DOCKPIPE_MCP_TOKEN"], tls, measured, True)
-    client.connect()
+    client = reconnect()
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
         run = client.tool("dockpipe.run.get", {"run_id": started["id"]})
@@ -482,12 +514,7 @@ def verify_reviewed_cli(origin, root, env):
             monitor = client.tool("dockpipe.run.monitor", {"run_id": run["id"], "summary": True})["result"]
             require(monitor["id"] == run["id"] and monitor["status"] == "success",
                     "the CLI run was missing from the signed monitor")
-            workspace = root / "workspace"
-            starter = workspace / "workflows" / "example" / "config.yml"
-            require((workspace / "dockpipe.config.json").is_file() and (workspace / ".gitignore").is_file()
-                    and "Hello from Dockpipe" in starter.read_text(encoding="utf-8"),
-                    "the approved init did not create its project in the configured workspace")
-            return
+            return run
         time.sleep(0.1)
     raise RuntimeError("the harmless CLI run did not finish")
 

@@ -36,4 +36,4 @@ steps:
       cli="$output_dir/cmd$(go env GOEXE)"
       DOCKPIPE_TEST_CLI="$cli" DOCKPIPE_TEST_DESKTOP_MCP_CLI="$cli" \
         go test ./src/lib/application ./src/lib/infrastructure/desktopviewer \
-          -run '^TestMCP((CLIScaffolds|WorkflowTests|PackageInstall)WithInstalledCLI|DesktopViewerProviderChannel)$' -count=1
+          -run '^TestMCP((CLIScaffolds|WorkflowTests|PackageInstall|PackageWorkflow)WithInstalledCLI|DesktopViewerProviderChannel)$' -count=1

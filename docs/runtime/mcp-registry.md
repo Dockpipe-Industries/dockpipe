@@ -844,6 +844,16 @@ native renderer would produce. The policy stays on disk at the original
 revision. Rule and group membership changes and broker policy application use
 the existing native operator flow.
 
+### Run an installed package workflow
+
+Where the operator enabled CLI invocation, use installed package inventory to
+select the archive. Prepare `--workflow-file` with the exact
+`tar://<absolute archive path>##<member path>` locator and the serving workspace.
+The approved CLI path uses the native package loader, including imports and
+assets, and returns a monitored run ID. The approval binds the command
+arguments and worker identity. Archive-byte and transitive dependency pinning
+for this path remain open.
+
 ### Paired apps
 
 Use `dockpipe.remote.catalog` to discover a worker. Pass its exact `target`
