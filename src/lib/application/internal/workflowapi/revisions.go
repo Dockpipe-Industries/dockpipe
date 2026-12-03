@@ -140,7 +140,7 @@ func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.A
 	}
 	// Fixed-fixture operators already supplied the reviewed bytes. Review
 	// submitted revisions by fetching their source and supplying its digest.
-	if (record.revision.Command != nil || service.worker != (api.WorkflowWorker{}) || service.fixedSource == "" || input.Digest != "") && input.Digest != record.revision.Digest {
+	if (record.revision.Command != nil || record.revision.PairedProfile != nil || service.worker != (api.WorkflowWorker{}) || service.fixedSource == "" || input.Digest != "") && input.Digest != record.revision.Digest {
 		return api.Approval{}, problem(http.StatusBadRequest, "the reviewed workflow digest is required")
 	}
 

@@ -135,6 +135,7 @@ steps:
 	lostReply := request
 	lostReply.ID = "paired-cli-lost-reply"
 	verifyMCPPairedCLILostReply(t, ctx, state, caller, lostReply)
+	verifyMCPReviewedPairedProfile(t, ctx, base, caller, second, target, requestedPath)
 
 	request.ID, request.Profile = "paired-cli-report", "report"
 	verifyMCPPairedWorkflowArtifacts(t, ctx, second, caller, workspace, request)
@@ -233,6 +234,57 @@ func waitForMCPFixture(t *testing.T, ctx context.Context) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	case <-time.After(80 * time.Millisecond):
+	}
+}
+
+func verifyMCPReviewedPairedProfile(t *testing.T, ctx context.Context, base string, caller *api.Client,
+	session *mcp.ClientSession, target contract.FeatureTarget, wantedOutput string) {
+	t.Helper()
+
+	input := api.PairedProfileRequest{Target: target, Profile: "workspace"}
+	validation := callWorkflowMCP[struct{ Result api.Validation }](t, ctx, session, "dockpipe.remote.workflow.prepare", input).Result
+	if validation.RevisionID == "" || validation.Digest != validation.RevisionID {
+		t.Fatalf("paired profile did not produce an immutable review: %+v", validation)
+	}
+	rest, err := caller.PreparePairedProfile(ctx, input)
+	if err != nil || rest.RevisionID != validation.RevisionID {
+		t.Fatalf("REST and MCP reviewed different paired profiles: %+v, %v", rest, err)
+	}
+	denied := input
+	denied.Profile = "private"
+	_, err = caller.PreparePairedProfile(ctx, denied)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+
+	request := api.StartRequest{RevisionID: validation.RevisionID, Target: "paired", IdempotencyKey: "reviewed-profile"}
+	_, err = caller.Start(ctx, request)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	operator := api.NewClient(base, "fixture-paired-cli-operator-00000000000", nil)
+	revision, err := operator.Revision(ctx, validation.RevisionID)
+	if err != nil || revision.PairedProfile == nil || revision.PairedProfile.PairedProfileRequest != input ||
+		len(revision.PairedProfile.BrokerFingerprint) != 64 {
+		t.Fatalf("operator could not inspect the paired identity: %+v, %v", revision, err)
+	}
+	approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: revision.ID, Digest: revision.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.ApprovalID = approval.ID
+	request.Target = "local"
+	_, err = caller.Start(ctx, request)
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	request.Target = "paired"
+	run := callWorkflowMCP[api.Run](t, ctx, session, "dockpipe.workflow.run", request)
+	retry, err := caller.Start(ctx, request)
+	if err != nil || retry.ID != run.ID {
+		t.Fatalf("retry did not preserve the reviewed run ID: %+v, %v", retry, err)
+	}
+	final := waitMCPRun(t, ctx, caller, run.ID)
+	if final.Status != "succeeded" || !strings.Contains(final.Output, wantedOutput+"\n") {
+		t.Fatalf("reviewed paired profile did not preserve its installed CLI output: %+v", final)
+	}
+	broker, err := caller.MonitorRunSummary(ctx, run.ID)
+	if err != nil || broker.ID != run.ID || broker.Target != target || broker.Profile != input.Profile || broker.RequestedBy == "" {
+		t.Fatalf("reviewed profile did not use the signed broker monitor: %+v, %v", broker, err)
 	}
 }
 

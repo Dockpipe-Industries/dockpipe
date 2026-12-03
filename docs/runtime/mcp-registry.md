@@ -1048,6 +1048,7 @@ The broker owns job visibility, assignment, live logs, cancellation, and results
 | MCP tool | REST SDK method |
 | --- | --- |
 | `dockpipe.remote.workflow.catalog` | `RemoteWorkflowCatalog` |
+| `dockpipe.remote.workflow.prepare` | `PreparePairedProfile` |
 | `dockpipe.remote.workflow.start` | `StartRemoteWorkflow` |
 | `dockpipe.remote.workflow.jobs` | `RemoteWorkflowJobs` |
 | `dockpipe.remote.workflow.status` | `RemoteWorkflowStatus` |
@@ -1061,6 +1062,15 @@ name. If the start reply is lost, DockPipe reads the original broker job and
 returns it when the target, ID and profile match. If the service cannot confirm
 admission, retry with the same ID, target and profile. The worker configuration
 owns the exact command arguments.
+
+For a per-run operator review, call `dockpipe.remote.workflow.prepare` with
+the discovered target and profile. The revision binds that profile to the
+signed broker and exact worker generation. Review and approve its digest
+through the existing approval endpoints, then call `dockpipe.workflow.run`
+or `Start` with `target: paired`. The run ID also identifies the signed broker
+job for the shared status, log and cancel tools. The broker and worker recheck
+the profile grant at admission and execution. The direct installed-profile
+start remains available for profiles already granted by the worker operator.
 
 The artifact methods read the same retained result as
 `dockpipe remote result --id <job> --out <directory>` and the desktop

@@ -7,6 +7,22 @@ import (
 	contract "dockpipe/src/lib/domain/remote"
 )
 
+type PairedProfileRequest struct {
+	Target  contract.FeatureTarget `json:"target"`
+	Profile string                 `json:"profile"`
+}
+
+type PairedProfileReview struct {
+	PairedProfileRequest
+	BrokerFingerprint string `json:"broker_fingerprint"`
+}
+
+func (client *Client) PreparePairedProfile(ctx context.Context, input PairedProfileRequest) (Validation, error) {
+	var validation Validation
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.workflow.prepare", input, &validation)
+	return validation, err
+}
+
 type RemoteJobReference struct {
 	ID string `json:"id"`
 }

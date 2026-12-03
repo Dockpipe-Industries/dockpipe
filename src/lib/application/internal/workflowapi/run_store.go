@@ -47,6 +47,7 @@ type savedRun struct {
 	RequestFingerprint string    `json:"request_fingerprint"`
 	ExpiresAt          time.Time `json:"expires_at,omitzero"`
 	CancelRequestedAt  time.Time `json:"cancel_requested_at,omitzero"`
+	ProfileBroker      string    `json:"profile_broker,omitempty"`
 }
 
 func OpenRunStore(root, workspace, fixedSource string) (*RunStore, error) {
@@ -147,9 +148,18 @@ func (service *Service) RestoreState(store *RunStore) error {
 		if kind == "" {
 			kind = revision.Kind
 		}
+		if kind == pairedProfileRevisionKind {
+			fingerprint, err := hex.DecodeString(entry.ProfileBroker)
+			if err != nil || len(fingerprint) != sha256.Size ||
+				revision.PairedProfile != nil && revision.PairedProfile.BrokerFingerprint != entry.ProfileBroker {
+				return errors.New("invalid saved paired profile broker")
+			}
+		} else if entry.ProfileBroker != "" {
+			return errors.New("unexpected saved paired profile broker")
+		}
 		service.runs[run.ID] = runRecord{
 			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
-			command: entry.Command || revision.Command != nil, kind: kind, cancelRequestedAt: entry.CancelRequestedAt,
+			command: entry.Command || revision.Command != nil, kind: kind, profileBroker: entry.ProfileBroker, cancelRequestedAt: entry.CancelRequestedAt,
 		}
 		service.keys[entry.Key] = run.ID
 	}
@@ -173,6 +183,9 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 	}
 	if !validWorkflowArtifacts(revision.Artifacts) || revision.Command != nil && len(revision.Artifacts) != 0 {
 		return false
+	}
+	if revision.PairedProfile != nil {
+		return validPairedProfileRevision(revision)
 	}
 	if revision.WorkspaceDelivery != nil {
 		return validWorkspaceDeliveryRevision(revision)
@@ -208,7 +221,7 @@ func (service *Service) saveState() bool {
 	for _, record := range service.runs {
 		state.Runs = append(state.Runs, savedRun{
 			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt,
-			Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind,
+			Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind, ProfileBroker: record.profileBroker,
 			CancelRequestedAt: record.cancelRequestedAt,
 		})
 	}

@@ -129,6 +129,10 @@ func copyRevision(revision api.Revision) api.Revision {
 		}
 		revision.WorkspaceDelivery = &copy
 	}
+	if revision.PairedProfile != nil {
+		copy := *revision.PairedProfile
+		revision.PairedProfile = &copy
+	}
 	if revision.ProvisioningWorkflow != nil {
 		copy := *revision.ProvisioningWorkflow
 		revision.ProvisioningWorkflow = &copy
