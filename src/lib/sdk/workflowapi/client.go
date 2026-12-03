@@ -26,7 +26,7 @@ type Validation struct {
 
 type StartRequest struct {
 	RevisionID     string `json:"revision_id" jsonschema:"Validated workflow revision"`
-	Target         string `json:"target" jsonschema:"Execution target, local for this service"`
+	Target         string `json:"target" jsonschema:"Use paired for a saved-workflow delivery, or local for other revisions"`
 	ApprovalID     string `json:"approval_id" jsonschema:"Operator-issued approval reference"`
 	IdempotencyKey string `json:"idempotency_key" jsonschema:"Unique key for this start request"`
 }
@@ -71,14 +71,21 @@ type CommandRequest struct {
 	Arguments []string `json:"arguments" jsonschema:"Exact Dockpipe argument vector for operator review"`
 }
 
+type WorkflowSourceReview struct {
+	Locator string `json:"locator"`
+	SHA256  string `json:"sha256"`
+}
+
 type Revision struct {
-	Kind      string          `json:"kind,omitempty"`
-	Command   *CommandRequest `json:"command,omitempty"`
-	ID        string          `json:"id"`
-	Digest    string          `json:"digest"`
-	YAML      string          `json:"yaml,omitempty"`
-	Worker    WorkflowWorker  `json:"worker,omitzero"`
-	Artifacts []string        `json:"artifacts,omitempty"`
+	Kind                 string                     `json:"kind,omitempty"`
+	Command              *CommandRequest            `json:"command,omitempty"`
+	ID                   string                     `json:"id"`
+	Digest               string                     `json:"digest"`
+	YAML                 string                     `json:"yaml,omitempty"`
+	Worker               WorkflowWorker             `json:"worker,omitzero"`
+	Artifacts            []string                   `json:"artifacts,omitempty"`
+	ProvisioningWorkflow *WorkflowSourceReview      `json:"provisioning_workflow,omitempty"`
+	WorkspaceDelivery    *WorkspaceWorkflowDelivery `json:"workspace_delivery,omitempty"`
 }
 
 type WorkflowWorker struct {

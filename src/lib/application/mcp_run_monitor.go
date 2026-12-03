@@ -19,7 +19,7 @@ type mcpRunMonitor struct {
 
 func registerMCPRunMonitor(registry workflowapi.Capabilities, service *workflowapi.Service, embedded *remote.LocalWorkflowMonitor, configuredState string) error {
 	monitor := mcpRunMonitor{service: service, embedded: embedded, configuredState: configuredState}
-	if err := workflowapi.Register(registry, "dockpipe.run.monitor", "Read the broker job and exact worker identity for a DockPipe run.", monitor.status); err != nil {
+	if err := workflowapi.Register(registry, "dockpipe.run.monitor", "Read the broker job and exact worker identity for a DockPipe run. Set summary to omit logs and artifact bytes.", monitor.status); err != nil {
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.run.monitor.cancel", "Request cancellation of the broker job for an exact DockPipe run.", monitor.cancel); err != nil {
@@ -28,8 +28,17 @@ func registerMCPRunMonitor(registry workflowapi.Capabilities, service *workflowa
 	return workflowapi.Register(registry, "dockpipe.run.monitor.log", "Read bounded live output from the DockPipe run's broker.", monitor.log)
 }
 
-func (monitor mcpRunMonitor) status(ctx context.Context, input api.RunRequest) (contract.Job, error) {
-	return callMCPRunMonitor[contract.Job](ctx, monitor, "/v1/job", input)
+func (monitor mcpRunMonitor) status(ctx context.Context, input api.MonitorRunRequest) (contract.Job, error) {
+	job, err := callMCPRunMonitor[contract.Job](ctx, monitor, "/v1/job", api.RunRequest{RunID: input.RunID})
+	if err != nil || !input.Summary || job.Result == nil {
+		return job, err
+	}
+
+	result := *job.Result
+	result.Log = ""
+	result.Artifacts = nil
+	job.Result = &result
+	return job, nil
 }
 
 func (monitor mcpRunMonitor) cancel(ctx context.Context, input api.RunRequest) (contract.Job, error) {

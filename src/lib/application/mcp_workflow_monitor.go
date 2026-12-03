@@ -22,8 +22,8 @@ const localCommandArguments = "arguments.json"
 const localProfileWorkflow = "mcp-profile.yml"
 const localProfileReference = "profile.json"
 
-func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile) (*remote.LocalWorkflowMonitor, error) {
-	return remote.StartLocalWorkflowMonitor(ctx, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
+func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile, features remote.LocalWorkerFeatures) (*remote.LocalWorkflowMonitor, error) {
+	return remote.StartLocalWorkflowMonitor(ctx, features, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
 		var output workflowOutput
 		started := time.Now()
 		run := executeEmbeddedMCPJob(ctx, workspace, executable, profiles, profile, id, io.MultiWriter(liveLog, &output))
@@ -158,6 +158,9 @@ func monitoredMCPWorkflow(workspace, state string, target api.WorkflowWorker) (w
 
 func runMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, revision api.Revision, id string, target contract.FeatureTarget, root string) api.Run {
 	bundle := inlineMCPBundle(revision)
+	if revision.WorkspaceDelivery != nil {
+		bundle = revision.WorkspaceDelivery.Bundle
+	}
 	digest, err := bundle.Digest()
 	if err != nil {
 		return api.Run{Status: "failed", FailureReason: "could not build the reviewed workflow bundle"}

@@ -99,12 +99,21 @@ steps:
 	if job.ID != run.ID || job.Target != target || job.BundleHash != digest || job.RequestedBy == "" {
 		t.Fatalf("configured broker job did not match the approved run: %+v", job)
 	}
+	summary, err := sdk.MonitorRunSummary(ctx, run.ID)
+	if err != nil || summary.ID != job.ID || summary.Target != job.Target || summary.Status != job.Status {
+		t.Fatalf("configured broker summary did not match the monitored job: %+v, %v", summary, err)
+	}
 	cancelled := callWorkflowMCP[struct{ Result contract.Job }](t, ctx, second, "dockpipe.run.monitor.cancel", ref).Result
 	if cancelled.ID != run.ID || !cancelled.CancelRequested {
 		t.Fatalf("monitor cancellation did not reach the configured broker: %+v", cancelled)
 	}
 	if result := waitMCPRun(t, ctx, sdk, run.ID); result.Status != "cancelled" || !result.CancelRequested {
 		t.Fatalf("configured run did not report the broker cancellation: %+v", result)
+	}
+	events := callWorkflowMCP[api.RunEventsPage](t, ctx, second, "dockpipe.run.events", api.RunEventsRequest{RunID: run.ID, After: 1})
+	if !events.Terminal || events.RunID != run.ID || len(events.Events) != 1 ||
+		events.Events[0].Status != "cancelled" || !events.Events[0].CancelRequested {
+		t.Fatalf("configured broker cancellation did not reach the resumed run events: %+v", events)
 	}
 
 	profiles, err := sdk.CommandProfiles(ctx)
@@ -126,6 +135,11 @@ steps:
 		if job.Resolved() {
 			if job.Target == target || job.Status != "success" || job.Result == nil || job.Result.Log != "embedded worker result\n" {
 				t.Fatalf("embedded job did not resolve through the same monitor: %+v", job)
+			}
+			summary, err := sdk.MonitorRunSummary(ctx, profile.ID)
+			if err != nil || summary.ID != job.ID || summary.Status != job.Status ||
+				summary.Result == nil || summary.Result.ExitCode != job.Result.ExitCode || summary.Result.Log != "" {
+				t.Fatalf("embedded broker summary did not preserve the result metadata: %+v, %v", summary, err)
 			}
 			break
 		}

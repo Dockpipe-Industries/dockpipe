@@ -63,10 +63,8 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 			return err
 		}
 		return registerMCPDesktopViewer(ctx, registry, state)
-	case "terminal":
-		return registerMCPTerminals(registry, state)
 	default:
-		return registerMCPBrowser(ctx, registry, state)
+		return errors.New("unknown scoped remote capability")
 	}
 }
 

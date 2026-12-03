@@ -96,6 +96,10 @@ func executeAdmittedWorkflowRun(argv []string, baseEnviron []string, services ru
 		infrastructure.SetWorkflowsDirForProcess(opts.WorkflowsDir)
 		defer infrastructure.SetWorkflowsDirForProcess("")
 	}
+	loadWorkflow := services.loadWorkflow
+	if loadWorkflow == nil {
+		loadWorkflow = loadWorkflowAppFn
+	}
 	selection, err := selectWorkflow(workflowSelectionRequest{
 		repoRoot:          repoRoot,
 		effectiveWorkdir:  effectiveWorkdirForWorkflowOpts(opts),
@@ -104,7 +108,7 @@ func executeAdmittedWorkflowRun(argv []string, baseEnviron []string, services ru
 		packageName:       opts.Package,
 		compileDepsWanted: compileDepsWanted(opts),
 		force:             opts.Force,
-	}, loadWorkflowAppFn)
+	}, loadWorkflow)
 	if err != nil {
 		return err
 	}

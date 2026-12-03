@@ -28,7 +28,7 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 		return nil, result, toolError(err)
 	})
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.workflow.run", Description: "Start an approved local workflow revision.",
+		Name: "dockpipe.workflow.run", Description: "Start an approved workflow revision on its reviewed target.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.StartRequest) (*mcp.CallToolResult, api.Run, error) {
 		result, err := sdk.Start(ctx, input)
 		return nil, result, toolError(err)
@@ -47,9 +47,21 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 		return nil, result, toolError(err)
 	})
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.approval.status", Description: "Read the operator review state for a validated revision. Approval credentials are separate.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RevisionRequest) (*mcp.CallToolResult, api.ApprovalStatus, error) {
+		result, err := sdk.ApprovalStatus(ctx, input.RevisionID)
+		return nil, result, toolError(err)
+	})
+	mcp.AddTool(server, &mcp.Tool{
 		Name: "dockpipe.run.list", Description: "List active and retained local workflow runs.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, api.RunList, error) {
 		result, err := sdk.List(ctx)
+		return nil, result, toolError(err)
+	})
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.run.events", Description: "Read retained workflow run lifecycle events after a run-local sequence.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RunEventsRequest) (*mcp.CallToolResult, api.RunEventsPage, error) {
+		result, err := sdk.ReadRunEvents(ctx, input)
 		return nil, result, toolError(err)
 	})
 	mcp.AddTool(server, &mcp.Tool{
@@ -63,6 +75,15 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	registerWorkflowAuthoring(server, mux, sdk, service, callerToken, operatorToken)
 	if service.commandTools {
 		registerCommandTools(server, mux, sdk, service, callerToken)
+	}
+	if service.environmentApplyTools {
+		mcp.AddTool(server, &mcp.Tool{
+			Name: "dockpipe.environment.apply", Description: "Start an approved environment apply revision and return its monitored run ID.",
+		}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.StartRequest) (*mcp.CallToolResult, api.Run, error) {
+			result, err := sdk.ApplyEnvironment(ctx, input)
+			return nil, result, toolError(err)
+		})
+		mux.Handle("POST /api/v1/environment-applies", authenticated(callerToken, operation(http.StatusAccepted, service.StartEnvironmentApply)))
 	}
 	registerCapabilities(server, mux, sdk, callerToken, capabilities)
 	mux.Handle("/mcp", authenticated(callerToken, mcp.NewStreamableHTTPHandler(
@@ -81,8 +102,12 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	mux.Handle("GET /api/v1/runs", authenticated(callerToken, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeResult(w, http.StatusOK, api.RunList{Runs: service.List()}, nil)
 	})))
+	mux.Handle("GET /api/v1/runs/{id}/events", authenticated(callerToken, runEventsHandler(service)))
 	mux.Handle("GET /api/v1/runs/{id}", authenticated(callerToken, identifiedOperation(http.StatusOK, service.Get)))
 	mux.Handle("POST /api/v1/runs/{id}/cancel", authenticated(callerToken, identifiedOperation(http.StatusAccepted, service.Cancel)))
+	mux.Handle("GET /api/v1/approval-requests/{id}", authenticatedTokens(
+		identifiedOperation(http.StatusOK, service.ApprovalStatus), callerToken, operatorToken,
+	))
 	mux.Handle("POST /api/v1/approvals", authenticated(operatorToken, operation(http.StatusCreated, service.Approve)))
 	mux.Handle("DELETE /api/v1/approvals/{id}", authenticated(operatorToken, identifiedOperation(http.StatusOK, service.RevokeApproval)))
 

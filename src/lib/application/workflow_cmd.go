@@ -34,10 +34,11 @@ func cmdWorkflowValidate(path string) error {
 	})
 }
 
-func cmdWorkflow(args []string) error {
+func cmdWorkflow(args []string, baseEnviron []string) error {
 	if len(args) == 0 {
 		return usageError(`usage: dockpipe workflow build-control <config.yml> --sdk <prefix> --sdk-sha256 <digest>
        dockpipe workflow validate [path]
+       dockpipe workflow run-reviewed --path <workspace-relative YAML> --workdir <path> --expected-sha256 <digest>
        dockpipe workflow test [--workdir <path>] [--only <workflow>]
        dockpipe workflow list [--workdir <path>] [--format json|text]
        dockpipe workflow clone <workflow-id> [--workdir <path>] [--name <name>] [--format json|text]
@@ -52,6 +53,8 @@ func cmdWorkflow(args []string) error {
 		return cmdWorkflowClone(args[1:])
 	case "document":
 		return workflowdocumentcmd.Run(args[1:])
+	case "run-reviewed":
+		return cmdWorkflowRunReviewed(args[1:], baseEnviron)
 	case "validate":
 		path := ""
 		if len(args) > 1 {
@@ -119,6 +122,6 @@ Print the workflow catalog resolved by Dockpipe for the given project/workdir.
 	case "test":
 		return cmdWorkflowTest(args[1:])
 	default:
-		return fmt.Errorf("unknown workflow subcommand %q (try: build-control, validate, test, list, clone, or document)", args[0])
+		return fmt.Errorf("unknown workflow subcommand %q (try: build-control, validate, run-reviewed, test, list, clone, or document)", args[0])
 	}
 }

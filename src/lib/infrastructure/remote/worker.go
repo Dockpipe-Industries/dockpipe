@@ -20,7 +20,7 @@ type WorkerJournal struct {
 }
 
 func RunWorker(ctx context.Context, root, executable string, config contract.WorkerConfig) error {
-	return runWorker(ctx, root, executable, config, true, nil, nil)
+	return runWorker(ctx, root, executable, config, true, nil, localWorkerOptions{})
 }
 
 // RunWorkflowWorker serves an enrollment from a noninteractive operating system
@@ -32,12 +32,17 @@ func RunWorkflowWorker(ctx context.Context, root, executable string, config cont
 // RunWorkflowWorkerWithReadiness runs a noninteractive worker.
 // onReady runs after local initialization while the worker state lock is held.
 func RunWorkflowWorkerWithReadiness(ctx context.Context, root, executable string, config contract.WorkerConfig, onReady func()) error {
-	return runWorker(ctx, root, executable, config, false, onReady, nil)
+	return runWorker(ctx, root, executable, config, false, onReady, localWorkerOptions{})
 }
 
 type localWorkflowExecutor func(context.Context, contract.Profile, string, io.Writer) contract.Result
 
-func runWorker(ctx context.Context, root, executable string, config contract.WorkerConfig, interactive bool, onReady func(), localExecute localWorkflowExecutor) error {
+type localWorkerOptions struct {
+	execute             localWorkflowExecutor
+	terminalEnvironment []string
+}
+
+func runWorker(ctx context.Context, root, executable string, config contract.WorkerConfig, interactive bool, onReady func(), local localWorkerOptions) error {
 	if config.Schema != contract.Version || !contract.ValidID(config.Node) || len(config.Token) != 64 {
 		return errors.New("invalid worker identity")
 	}
@@ -101,13 +106,13 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 		terminalsDone := make(chan struct{})
 		go func() {
 			defer close(terminalsDone)
-			if err := runTerminalWorker(featureContext, root, config, client, instance); err != nil && featureContext.Err() == nil {
+			if err := runTerminalWorkerWithEnvironment(featureContext, root, config, client, instance, local.terminalEnvironment); err != nil && featureContext.Err() == nil {
 				fmt.Fprintln(os.Stderr, "Remote terminal service stopped; inspect worker configuration and session cleanup.")
 			}
 		}()
 		defer func() { stopFeatures(); <-featuresDone; <-terminalsDone }()
 	}
-	if interactive {
+	if interactive && local.execute == nil {
 		networkContext, stopNetwork := context.WithCancel(ctx)
 		networkDone := make(chan struct{})
 		go func() {
@@ -205,11 +210,11 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			if journal.Result == nil {
 				if !approved {
 					journal.Result = &contract.Result{Status: "failure", ExitCode: -1, Log: "Workflow profile is not approved on this node."}
-				} else if localExecute != nil {
+				} else if local.execute != nil {
 					result := executeWithHeartbeatUsing(ctx, client, job.ID, job.Session, func(runCtx context.Context, log *boundedLog) contract.Result {
 						executionContext, cancel := context.WithTimeout(runCtx, time.Duration(profile.TimeoutSeconds)*time.Second)
 						defer cancel()
-						result := localExecute(executionContext, profile, job.ID, log)
+						result := local.execute(executionContext, profile, job.ID, log)
 						return completeWorkflowArtifacts(result, profile)
 					})
 					journal.Result = &result

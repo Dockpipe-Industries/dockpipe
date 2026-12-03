@@ -2,11 +2,9 @@ package application
 
 import (
 	"errors"
-	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -36,37 +34,6 @@ func printEnvironmentPresets(args []string) error {
 		return errors.New("preset kind must be vm or container")
 	}
 	return nil
-}
-
-func resolveVMPreset(flags *flag.FlagSet, presetName string, settings managedenvironment.VM) (managedenvironment.VM, error) {
-	if presetName != "" && settings.OS != "" {
-		return managedenvironment.VM{}, errors.New("choose either --os or --preset for a VM")
-	}
-	if presetName == "" {
-		presetName = settings.OS
-	}
-	presets := managedenvironment.VMPresets()
-	index := slices.IndexFunc(presets, func(preset managedenvironment.VM) bool {
-		return preset.OS == presetName
-	})
-	if index < 0 {
-		return managedenvironment.VM{}, fmt.Errorf("unknown VM preset %q; see dockpipe environment presets --kind vm", presetName)
-	}
-
-	preset := presets[index]
-	preset.Resolver = settings.Resolver
-	preset.InstallerISO = settings.InstallerISO
-	flags.Visit(func(current *flag.Flag) {
-		switch current.Name {
-		case "cpus":
-			preset.CPUs = settings.CPUs
-		case "memory-gib":
-			preset.MemoryGiB = settings.MemoryGiB
-		case "disk-gib":
-			preset.DiskGiB = settings.DiskGiB
-		}
-	})
-	return preset, nil
 }
 
 func vmEnvironmentResolver(workdir, requested string) (string, error) {

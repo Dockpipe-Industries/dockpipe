@@ -1,6 +1,7 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -32,6 +33,9 @@ func registerMCPEnvironmentReads(registry workflowapi.Capabilities, workspace st
 		func(_ context.Context, _ mcpNoArguments) (api.EnvironmentPresets, error) {
 			return api.EnvironmentPresets{VM: managedenvironment.VMPresets(), Containers: managedenvironment.ContainerPresets()}, nil
 		}); err != nil {
+		return err
+	}
+	if err := workflowapi.Register(registry, "dockpipe.environment.generate", "Generate validated VM or container YAML for review.", generateMCPEnvironment); err != nil {
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.environment.validate", "Validate a DockPipe environment YAML document without saving or applying it.",
@@ -66,9 +70,30 @@ func registerMCPEnvironmentApply(registry workflowapi.Capabilities, workspace st
 			}
 			arguments := []string{"environment", "apply", "--file", filepath.Join(root, filepath.FromSlash(path)), "--workdir", workspace,
 				"--definition-root", root, "--expected-definition-sha256", document.SHA256}
-			result := approvals.PrepareEnvironmentApply(arguments, document.YAML)
+			var provisioning *api.WorkflowSourceReview
+			if document.Definition.Provision != nil {
+				provisioning, err = reviewEnvironmentWorkflow(workspace, *document.Definition.Provision)
+				if err != nil {
+					return api.Validation{}, err
+				}
+				arguments = append(arguments, "--reviewed-workflow", provisioning.Locator, "--expected-workflow-sha256", provisioning.SHA256)
+			}
+			result := approvals.PrepareEnvironmentApply(arguments, document.YAML, provisioning)
 			return result, nil
 		})
+}
+
+func generateMCPEnvironment(_ context.Context, input managedenvironment.GenerateRequest) (api.EnvironmentDraft, error) {
+	definition, err := managedenvironment.GenerateDefinition(input)
+	if err != nil {
+		return api.EnvironmentDraft{}, &api.APIError{Status: http.StatusBadRequest, Message: err.Error()}
+	}
+	var encoded bytes.Buffer
+	if err := writeEnvironment(&encoded, definition); err != nil {
+		return api.EnvironmentDraft{}, err
+	}
+	sum := sha256.Sum256(encoded.Bytes())
+	return api.EnvironmentDraft{Definition: definition, YAML: encoded.String(), SHA256: hex.EncodeToString(sum[:])}, nil
 }
 
 func validateMCPEnvironment(source string) (managedenvironment.Definition, error) {
