@@ -1006,6 +1006,22 @@ replacement during apply. Refresh older reviews to capture the workflow
 source. Separate scripts, resolver assets, and transitive package
 dependencies still need their own immutable binding.
 
+### System process inspection
+
+Enable `system` for `dockpipe.system.processes.list` and
+`dockpipe.system.processes.inspect` (`SystemProcesses` and
+`InspectSystemProcess` in the REST SDK). Process pages return up to 32
+entries in PID order. Pass `next_after_pid` as `after_pid` to read the next
+page. Each page uses a fresh observation, so processes can exit or appear
+between reads. Inspect requires the sampled PID and start token together.
+
+Configured paired callers use `dockpipe.system.remote.processes.list` and
+`dockpipe.system.remote.processes.inspect` for the latest signed system
+sample. They must provide the discovered node and fingerprint and hold the
+existing system monitoring grant. The page includes the sample time and
+state. The paired inspector checks an observed process in that sample.
+Readback omits command arguments and environment values.
+
 ### Retained execution activity
 
 Enable `activity.read` for `dockpipe.activity.list` (`Activity` in the REST

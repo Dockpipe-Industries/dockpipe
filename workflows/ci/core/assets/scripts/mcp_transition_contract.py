@@ -116,6 +116,13 @@ def verify_registered_capability(origin, root, env):
     rest, _ = client.request("POST", path, "REST adapter fixture read", arguments)
     require(mcp == rest and base64.b64decode(rest["content"], validate=True) == b"registry adapter fixture\n",
             "the registry-based MCP adapter changed the scoped file read")
+    page = client.tool("dockpipe.system.processes.list", {"limit": 1})["result"]
+    require(page["processes"], "the serving host process page is empty")
+    identity = {name: page["processes"][0][name] for name in ("pid", "start_token")}
+    process, _ = client.request("POST", "/api/v1/capabilities/dockpipe.system.processes.inspect",
+                                "REST process identity", identity)
+    require(all(process[name] == value for name, value in identity.items()),
+            "REST did not find the process identity from MCP")
     activity = client.tool("dockpipe.activity.list", {})["result"]
     rest_activity, _ = client.request("POST", "/api/v1/capabilities/dockpipe.activity.list", "REST Activity page", {})
     require(activity == rest_activity, "MCP and REST disagreed on the Activity page")
