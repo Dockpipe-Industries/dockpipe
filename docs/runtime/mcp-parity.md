@@ -89,7 +89,7 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.environment.apply` | `POST /environment-applies` | `ApplyEnvironment` | Start an approved environment revision as a monitored run. |
 | `dockpipe.environment.prepare_apply` | Capability | `PrepareEnvironmentApply` | Prepare a saved definition as an exact approval-backed operation. |
 | `dockpipe.files.read` | Capability | `FilesRead`, `StatWorkspaceFile`, `ReadWorkspaceFileChunk`, `DownloadWorkspaceFile` | List, inspect or read revision-bound files in the configured workspace. |
-| `dockpipe.files.write` | Capability | `FilesWrite` | Apply revision-checked edits or supported path mutations. |
+| `dockpipe.files.write` | Capability | `FilesWrite`, `PatchWorkspaceFile` | Apply revision-checked edits or supported path mutations. |
 | `dockpipe.files.remote.prepare` | Capability | `PrepareRemoteFile` | Bind a file operation to a granted worker root. |
 | `dockpipe.git.read` | Capability | `GitRead` | Read status, refs, diffs and other supported read operations. |
 | `dockpipe.git.write` | Capability | `GitWrite` | Run supported local Git mutations through the configured workspace. |

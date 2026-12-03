@@ -16,6 +16,8 @@ const Schema = "dockpipe.files/v1"
 const MaxFileBytes = 1 << 20
 const MaxPageEntries = 150
 const ReadChunkBytes = 16 << 10
+const MaxPatchBytes = 8 << 10
+const MaxPatches = 32
 const MaxPathBytes = 32768
 
 var (
@@ -29,16 +31,24 @@ var (
 // Root selection is trusted composition, not a field a remote request can change.
 // Content is the exact byte representation, including BOM and line endings.
 type Request struct {
-	Schema      string `json:"schema,omitempty"`
-	Action      string `json:"action"`
-	Path        string `json:"path"`
-	Destination string `json:"destination,omitempty"`
-	Revision    string `json:"revision,omitempty"`
-	Content     []byte `json:"content,omitempty"`
-	After       string `json:"after,omitempty"`
-	Limit       int    `json:"limit,omitempty"`
-	Hidden      bool   `json:"hidden,omitempty"`
-	Offset      int    `json:"offset,omitempty"`
+	Schema      string      `json:"schema,omitempty"`
+	Action      string      `json:"action"`
+	Path        string      `json:"path"`
+	Destination string      `json:"destination,omitempty"`
+	Revision    string      `json:"revision,omitempty"`
+	Content     []byte      `json:"content,omitempty"`
+	After       string      `json:"after,omitempty"`
+	Limit       int         `json:"limit,omitempty"`
+	Hidden      bool        `json:"hidden,omitempty"`
+	Offset      int         `json:"offset,omitempty"`
+	Patches     []BytePatch `json:"patches,omitempty"`
+}
+
+// BytePatch replaces a range of bytes in the original reviewed revision.
+type BytePatch struct {
+	Offset  int    `json:"offset"`
+	Delete  int    `json:"delete"`
+	Content []byte `json:"content,omitempty"`
 }
 
 type Entry struct {
@@ -104,7 +114,7 @@ func (request Request) Validate() error {
 		return ErrInvalidRequest
 	}
 	switch request.Action {
-	case "list", "read", "stat", "read-chunk", "write", "create", "rename", "delete", "mkdir":
+	case "list", "read", "stat", "read-chunk", "write", "patch", "create", "rename", "delete", "mkdir":
 	default:
 		return ErrInvalidRequest
 	}
@@ -124,7 +134,7 @@ func (request Request) Validate() error {
 	if request.Action != "write" && request.Action != "create" && len(request.Content) != 0 {
 		return ErrInvalidRequest
 	}
-	if request.Action == "write" || request.Action == "rename" || request.Action == "delete" || request.Action == "read-chunk" {
+	if request.Action == "write" || request.Action == "patch" || request.Action == "rename" || request.Action == "delete" || request.Action == "read-chunk" {
 		if !validRevision(request.Revision) {
 			return ErrInvalidRequest
 		}
@@ -133,6 +143,13 @@ func (request Request) Validate() error {
 			return ErrInvalidRequest
 		}
 	} else if request.Revision != "" {
+		return ErrInvalidRequest
+	}
+	if request.Action == "patch" {
+		if err := validateBytePatches(request.Patches); err != nil {
+			return err
+		}
+	} else if len(request.Patches) != 0 {
 		return ErrInvalidRequest
 	}
 	if request.Offset < 0 || request.Offset > MaxFileBytes || request.Action != "read-chunk" && request.Offset != 0 {
@@ -154,5 +171,26 @@ func (request Request) Validate() error {
 	} else if request.Limit != 0 || request.After != "" || request.Hidden {
 		return ErrInvalidRequest
 	}
+	return nil
+}
+
+func validateBytePatches(patches []BytePatch) error {
+	if len(patches) == 0 || len(patches) > MaxPatches {
+		return ErrInvalidRequest
+	}
+
+	previousOffset, previousEnd, added := -1, 0, 0
+	for _, patch := range patches {
+		if patch.Offset <= previousOffset || patch.Offset < previousEnd || patch.Offset > MaxFileBytes ||
+			patch.Delete < 0 || patch.Delete > MaxFileBytes-patch.Offset ||
+			patch.Delete == 0 && len(patch.Content) == 0 ||
+			len(patch.Content) > MaxPatchBytes-added {
+			return ErrInvalidRequest
+		}
+		previousOffset = patch.Offset
+		previousEnd = patch.Offset + patch.Delete
+		added += len(patch.Content)
+	}
+
 	return nil
 }

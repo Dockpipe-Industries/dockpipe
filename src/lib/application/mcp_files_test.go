@@ -74,9 +74,23 @@ func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
 	if err != nil || !bytes.Equal(downloaded, large) {
 		t.Fatalf("SDK did not reconstruct the large binary file: bytes=%d, %v", len(downloaded), err)
 	}
-	if err := os.WriteFile(filepath.Join(workspace, "large-file"), []byte("new revision"), 0o600); err != nil {
-		t.Fatal(err)
+	ambiguous := []api.FilePatch{{Offset: 2, Delete: 3}, {Offset: 4, Content: []byte("overlap")}}
+	_, err = caller.PatchWorkspaceFile(ctx, "large-file", metadata.Revision, ambiguous)
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	patches := []api.FilePatch{{Offset: 1, Delete: 2, Content: []byte{0xFA, 0xFB}}, {Offset: len(large), Content: []byte{0x55}}}
+	patched, err := caller.PatchWorkspaceFile(ctx, "large-file", metadata.Revision, patches)
+	if err != nil || patched.Revision == metadata.Revision {
+		t.Fatalf("large file patch did not create a new revision: %+v, %v", patched, err)
 	}
+	expected := bytes.Clone(large)
+	copy(expected[1:3], patches[0].Content)
+	expected = append(expected, patches[1].Content...)
+	actual, err := caller.DownloadWorkspaceFile(ctx, "large-file")
+	if err != nil || !bytes.Equal(actual, expected) {
+		t.Fatalf("patch changed unrelated bytes in the editor-sized file: %v", err)
+	}
+	_, err = caller.PatchWorkspaceFile(ctx, "large-file", metadata.Revision, patches)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
 	_, err = caller.ReadWorkspaceFileChunk(ctx, "large-file", metadata.Revision, 0)
 	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
 
@@ -197,6 +211,27 @@ func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
 	chunk := awaitMCPFileOperation(t, ctx, second, prepared)
 	if !bytes.Equal(chunk.Content, content[2:]) || chunk.Range == nil || !chunk.Range.Done || chunk.Range.NextOffset != len(content) {
 		t.Fatalf("signed paired file chunk changed its bytes or offset: %+v", chunk)
+	}
+
+	remoteInput.Request = api.FileRequest{Action: "patch", Path: pairedCreated.Path, Revision: stat.Revision,
+		Patches: []api.FilePatch{{Offset: 2, Delete: 2, Content: []byte{0xFE}}}}
+	readOnlyPatch := remoteInput
+	readOnlyPatch.Root = "read-only"
+	_, err = second.PrepareRemoteFile(ctx, readOnlyPatch)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	intent, err := second.PrepareRemoteFile(ctx, remoteInput)
+	if err != nil || intent.Action != "files.patch" {
+		t.Fatalf("paired patch did not use the scoped write path: %+v, %v", intent, err)
+	}
+	if _, err := second.SubmitRemoteFeature(ctx, intent); err != nil {
+		t.Fatal(err)
+	}
+	pairedPatch := awaitMCPFileOperation(t, ctx, second, intent)
+	actual, err = os.ReadFile(filepath.Join(paired, pairedCreated.Path))
+	expected = append(bytes.Clone(content[:2]), 0xFE)
+	expected = append(expected, content[4:]...)
+	if err != nil || !bytes.Equal(actual, expected) || pairedPatch.Revision == stat.Revision {
+		t.Fatalf("paired patch changed unrelated bytes: %x, %v", actual, err)
 	}
 
 }

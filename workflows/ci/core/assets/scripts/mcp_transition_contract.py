@@ -149,8 +149,16 @@ def verify_registered_capability(origin, root, env):
                 "file chunk changed its revision or bounds")
         result.extend(data)
     require(result == original and part["range"]["done"], "paged read changed the original workspace file bytes")
-    fixture.write_bytes(b"updated file")
+    replacement = b"\x00DockPipe\xff"
+    patch = {"action": "patch", "path": fixture.name, "revision": stat["revision"],
+             "patches": [{"offset": 70000, "delete": 3, "content": base64.b64encode(replacement).decode()}]}
+    edited = client.tool("dockpipe.files.write", patch)["result"]
+    updated = original[:70000] + replacement + original[70003:]
+    require(edited["revision"] == hashlib.sha256(updated).hexdigest() and fixture.read_bytes() == updated,
+            "the MCP file patch changed unrelated bytes")
     client.request("POST", path, "REST stale file revision", arguments, expected_status=409)
+    client.request("POST", "/api/v1/capabilities/dockpipe.files.write",
+                   "REST stale file patch", patch, expected_status=409)
 
     media, _ = client.request("GET", "/api/v1/capabilities/dockpipe.browser.action", "REST image capability")
     require(media.get("mcp_image_field") == "image", "browser image projection was not advertised")

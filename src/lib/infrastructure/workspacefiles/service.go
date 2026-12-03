@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -105,6 +106,10 @@ func (service *Service) Run(ctx context.Context, request Request) (Result, error
 		}
 		owned := input
 		owned.Content = append([]byte(nil), input.Content...)
+		owned.Patches = slices.Clone(input.Patches)
+		for index := range owned.Patches {
+			owned.Patches[index].Content = slices.Clone(owned.Patches[index].Content)
+		}
 		digest := ""
 		if service.authorize != nil || service.target.Kind == invocation.Remote {
 			canonical, err := json.Marshal(struct {

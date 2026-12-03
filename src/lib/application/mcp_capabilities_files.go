@@ -15,7 +15,11 @@ import (
 )
 
 func registerMCPFiles(registry workflowapi.Capabilities, root, grant string) error {
-	return workflowapi.Register(registry, "dockpipe."+grant, "Operate on revision-bound files under the configured workspace.",
+	description := "List directories, read files, or use stat and read-chunk to read an exact file revision."
+	if grant == "files.write" {
+		description = "Apply revision-checked file changes. Use patch with ordered byte ranges for edits to an existing file."
+	}
+	return workflowapi.Register(registry, "dockpipe."+grant, description,
 		func(ctx context.Context, request workspacefiles.Request) (workspacefiles.Result, error) {
 			if "files."+contract.FeatureAccess("files."+request.Action) != grant {
 				return workspacefiles.Result{}, deniedMCPAction()
@@ -24,7 +28,7 @@ func registerMCPFiles(registry workflowapi.Capabilities, root, grant string) err
 			if errors.Is(err, workspacefiles.ErrReconcile) {
 				return workspacefiles.Result{}, &api.APIError{Status: http.StatusConflict, Message: workspacefiles.ErrReconcile.Error()}
 			}
-			if request.Action == "read-chunk" && errors.Is(err, workspacefiles.ErrInvalidRequest) {
+			if (request.Action == "read-chunk" || request.Action == "patch") && errors.Is(err, workspacefiles.ErrInvalidRequest) {
 				return workspacefiles.Result{}, &api.APIError{Status: http.StatusBadRequest, Message: workspacefiles.ErrInvalidRequest.Error()}
 			}
 			if errors.Is(err, workspacefiles.ErrChanged) || errors.Is(err, os.ErrExist) {

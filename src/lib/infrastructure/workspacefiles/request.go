@@ -22,3 +22,5 @@ type Result = contract.Result
 
 type FileMetadata = contract.FileMetadata
 type ReadRange = contract.ReadRange
+
+type BytePatch = contract.BytePatch

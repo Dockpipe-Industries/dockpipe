@@ -10,6 +10,7 @@ import (
 
 type FileRequest = workspacefiles.Request
 type FileResult = workspacefiles.Result
+type FilePatch = workspacefiles.BytePatch
 
 type RemoteFileRequest struct {
 	Target  contract.FeatureTarget `json:"target"`
@@ -27,6 +28,10 @@ func (client *Client) FilesWrite(ctx context.Context, input FileRequest) (FileRe
 	var result FileResult
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.files.write", input, &result)
 	return result, err
+}
+
+func (client *Client) PatchWorkspaceFile(ctx context.Context, path, revision string, patches []FilePatch) (FileResult, error) {
+	return client.FilesWrite(ctx, FileRequest{Action: "patch", Path: path, Revision: revision, Patches: patches})
 }
 
 func (client *Client) PrepareRemoteFile(ctx context.Context, input RemoteFileRequest) (contract.FeatureRequest, error) {

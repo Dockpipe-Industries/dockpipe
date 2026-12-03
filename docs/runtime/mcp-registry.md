@@ -1030,6 +1030,15 @@ The SDK exposes `StatWorkspaceFile` and `ReadWorkspaceFileChunk`.
 revision. For paired roots, use the same actions through
 `dockpipe.files.remote.prepare` and the signed feature submission path.
 
+To edit part of an existing file, use `dockpipe.files.write` with
+`action: patch`, the original revision, and a list of `patches`. Each patch
+contains a byte `offset`, the byte count to `delete`, and optional base64
+`content` to insert. Offsets refer to the original file. Supply ranges in
+ascending order with no overlap. A request can insert up to 8 KiB across up
+to 32 ranges. DockPipe applies all ranges together and returns the new revision.
+`PatchWorkspaceFile` exposes the same operation in the SDK. Paired patches
+require the exact root's existing write grant.
+
 ### System process inspection
 
 Enable `system` for `dockpipe.system.processes.list` and

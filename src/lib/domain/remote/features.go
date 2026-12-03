@@ -85,7 +85,7 @@ func FeatureAccess(action string) string {
 		return "write"
 	case "files.list", "files.read", "files.stat", "files.read-chunk", "git.status", "git.diff", "git.review-status", "git.compare", "git.catalog", "git.history", "git.commit-review", "git.stash-list", "containers.snapshot", "containers.inspect", "containers.logs":
 		return "read"
-	case "files.write", "files.create", "files.rename", "files.delete", "files.mkdir",
+	case "files.write", "files.patch", "files.create", "files.rename", "files.delete", "files.mkdir",
 		"git.commit", "git.pull", "git.stage", "git.unstage", "git.discard", "git.commit-index", "git.branch-create", "git.branch-switch", "git.branch-delete", "git.fetch", "git.merge", "git.stash-save", "git.stash-apply", "git.stash-pop", "git.stash-drop", "git.revert", "git.cherry-pick", "git.operation-continue", "git.operation-skip", "git.operation-abort", "git.resolve-stage", "git.resolve-ours", "git.resolve-theirs", "git.resolve-delete", "containers.start", "containers.stop", "containers.restart", "containers.terminal-recover":
 		return "write"
 	case "git.push", "git.tag-publish":
