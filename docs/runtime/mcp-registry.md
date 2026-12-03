@@ -855,8 +855,17 @@ The operator review binds the archive, member, digest, workspace and worker.
 Start the approved revision with `dockpipe.workflow.run` or `Start` and retain
 its run ID. DockPipe verifies the digest and executes the config, imports and
 assets from a private extraction of the verified archive. The archive can
-include its own tools. Separately installed dependencies and paired execution
-remain to be qualified.
+include its own tools.
+
+To deliver a package to the configured paired worker, pass `target: paired`.
+You can request output `artifacts` to retain. The review includes the archive
+digest, the captured file bytes and executable modes, the bundle digest and
+the exact worker. Start that revision with `target: paired`. The worker receives
+the captured files through the signed broker, including when the original
+archive changes after review. Existing signed workflow delivery limits apply.
+Packages that require private paths or compiled metadata outside the signed
+file contract need a separate delivery path. Transitive dependencies and
+physical second-host execution remain to be qualified.
 
 ### Paired apps
 

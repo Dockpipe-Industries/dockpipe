@@ -12,18 +12,45 @@ import (
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
-func registerMCPPackageWorkflow(registry workflowapi.Capabilities, workspace string, service *workflowapi.Service) error {
+func registerMCPPackageWorkflow(registry workflowapi.Capabilities, workspace string, service *workflowapi.Service, paired bool) error {
 	return workflowapi.Register(registry, "dockpipe.workflow.package.prepare_run",
-		"Prepare an installed user package workflow and bind its archive digest for approval and local monitored execution.",
+		"Prepare an installed user package workflow and bind its archive digest for approval and monitored local or paired execution.",
 		func(ctx context.Context, input api.PackageWorkflowRunRequest) (api.Validation, error) {
 			if !filepath.IsAbs(input.Archive) || len(input.Archive) > 4096 || !infrastructure.ValidReviewedPackageWorkflowEntry(input.Entry) ||
 				input.ArchiveSHA256 != "" && !validReviewedWorkspaceWorkflowDigest(input.ArchiveSHA256) {
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "select an installed archive, workflow entry and optional SHA-256 digest"}
 			}
 
+			switch input.Target {
+			case "paired":
+				if !paired {
+					return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "no paired workflow worker is configured"}
+				}
+			case "", "host":
+				if len(input.Artifacts) != 0 {
+					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "local package runs do not accept delivery artifact selection"}
+				}
+			default:
+				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "target must be host or paired"}
+			}
+
 			var prepared api.Validation
 			err := infrastructure.WithReviewedUserPackageWorkflow(ctx, input.Archive, input.Entry, input.ArchiveSHA256,
-				func(_ string, digest string, _ *domain.Workflow) error {
+				func(root, _ string, digest string, _ *domain.Workflow) error {
+					if input.Target == "paired" {
+						bundle, err := infrastructure.CaptureReviewedPackageDelivery(ctx, root, input.Entry, input.Artifacts)
+						if err != nil {
+							return &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
+						}
+						bundleDigest, err := bundle.Digest()
+						if err != nil {
+							return err
+						}
+						prepared = service.PrepareWorkspaceDelivery(api.WorkspaceWorkflowDelivery{
+							SourceDigest: digest, BundleDigest: bundleDigest, Bundle: bundle,
+						})
+						return nil
+					}
 					arguments := []string{"workflow", "run-package-reviewed", "--archive", input.Archive,
 						"--entry", input.Entry, "--workdir", workspace, "--expected-sha256", digest}
 					prepared = service.PrepareCommand(api.CommandRequest{Arguments: arguments})
@@ -33,6 +60,10 @@ func registerMCPPackageWorkflow(registry workflowapi.Capabilities, workspace str
 				return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: err.Error()}
 			}
 			if err != nil {
+				var failure *api.APIError
+				if errors.As(err, &failure) {
+					return api.Validation{}, failure
+				}
 				return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "the installed user workflow archive or its selected entry could not be reviewed"}
 			}
 			return prepared, nil

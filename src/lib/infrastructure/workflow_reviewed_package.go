@@ -27,7 +27,7 @@ func ValidReviewedPackageWorkflowEntry(entry string) bool {
 // WithReviewedUserPackageWorkflow verifies and materializes a private archive
 // snapshot for the duration of use. The public package path and extraction
 // cache are never used for the admitted workflow's config, imports, or assets.
-func WithReviewedUserPackageWorkflow(ctx context.Context, archivePath, entry, expected string, use func(string, string, *domain.Workflow) error) error {
+func WithReviewedUserPackageWorkflow(ctx context.Context, archivePath, entry, expected string, use func(string, string, string, *domain.Workflow) error) error {
 	if !ValidReviewedPackageWorkflowEntry(entry) {
 		return errors.New("select a contained workflow config.yml entry")
 	}
@@ -67,7 +67,7 @@ func WithReviewedUserPackageWorkflow(ctx context.Context, archivePath, entry, ex
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return use(config, digest, workflow)
+	return use(extracted, config, digest, workflow)
 }
 
 func snapshotUserWorkflowArchive(ctx context.Context, source, snapshot string) (digest string, err error) {

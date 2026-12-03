@@ -33,7 +33,7 @@ func cmdWorkflowRunReviewedPackage(args, baseEnviron []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	err := infrastructure.WithReviewedUserPackageWorkflow(ctx, *archive, *entry, *expected,
-		func(config, _ string, workflow *domain.Workflow) error {
+		func(_, config, _ string, workflow *domain.Workflow) error {
 			services := snapshotRunExecutionServices()
 			load := services.loadWorkflow
 			services.loadWorkflow = func(path string) (*domain.Workflow, error) {

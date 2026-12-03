@@ -262,7 +262,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		}
 	}
 	if workspaceWorkflowRun {
-		if err := registerMCPPackageWorkflow(capabilities, root, workflowService); err != nil {
+		if err := registerMCPPackageWorkflow(capabilities, root, workflowService, configuredBroker); err != nil {
 			return err
 		}
 		if err := registerMCPWorkspaceWorkflowRun(capabilities, root, workflowService, configuredBroker); err != nil {
