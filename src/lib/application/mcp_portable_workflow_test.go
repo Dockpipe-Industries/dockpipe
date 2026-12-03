@@ -33,20 +33,7 @@ func TestMCPPortableWorkflowLifecycle(t *testing.T) {
 	callerSDK := api.NewClient(address, caller, nil)
 	operatorSDK := api.NewClient(address, operator, nil)
 
-	command := `printf 'portable-started\n'
-while [ ! -f release ]; do sleep 0.05; done
-test -z "$DOCKPIPE_MCP_TOKEN$DOCKPIPE_MCP_OPERATOR_TOKEN" || exit 9
-test -n "$DOCKPIPE_RUN_ID" || exit 10
-printf 'portable-complete\n'`
-	if runtime.GOOS == "windows" {
-		command = `Write-Output 'portable-started'
-$release = Join-Path $env:DOCKPIPE_WORKDIR 'release'
-while (-not [System.IO.File]::Exists($release)) { Start-Sleep -Milliseconds 50 }
-if ($env:DOCKPIPE_MCP_TOKEN -or $env:DOCKPIPE_MCP_OPERATOR_TOKEN) { exit 9 }
-if (-not $env:DOCKPIPE_RUN_ID) { exit 10 }
-Write-Output 'portable-complete'`
-	}
-	source := "name: portable-fixture\nsteps:\n  - kind: host\n    cmd: |\n      " + strings.ReplaceAll(command, "\n", "\n      ") + "\n"
+	source := portableMCPWorkflowSource()
 	review := callWorkflowMCP[api.Validation](t, ctx, first, "dockpipe.workflow.validate", api.ValidateRequest{YAML: source})
 	if review.RevisionID == "" {
 		t.Fatalf("workflow validation failed: %+v", review)
@@ -95,21 +82,35 @@ Write-Output 'portable-complete'`
 		startup, stop := context.WithTimeout(ctx, 12*time.Second)
 		defer stop()
 
-		for {
+		var lastOutput []byte
+		var lastLogError error
+		for startup.Err() == nil {
 			output, logErr := second.MonitorRunLog(startup, id)
+			if logErr == nil {
+				lastOutput = output.Log.Data
+			}
+			lastLogError = logErr
 			if logErr == nil && strings.Contains(string(output.Log.Data), "portable-started") {
 				return
 			}
 			run, err := second.Get(startup, id)
-			if err != nil || run.Status != "running" {
-				t.Fatalf("run ended before producing live output: %+v, %v (broker output %q, %v)", run, err, output.Log.Data, logErr)
+			if err != nil && startup.Err() == nil {
+				t.Fatal(err)
+			}
+			if err == nil && run.Status != "running" {
+				t.Fatalf("run ended before producing live output: %+v (broker output %q)", run, lastOutput)
 			}
 			select {
 			case <-startup.Done():
-				t.Fatalf("native command did not produce its startup marker: status %s, broker output %q, %v", run.Status, output.Log.Data, logErr)
 			case <-ticker.C:
 			}
 		}
+
+		if runtime.GOOS == "windows" {
+			_, markerErr := os.Stat(filepath.Join(workspace, "fixture-started"))
+			t.Logf("PowerShell startup file: %v", markerErr)
+		}
+		t.Fatalf("no live startup output within %s: broker output %q, last log error %v", 12*time.Second, lastOutput, lastLogError)
 	}
 	waitForOutput(started.ID)
 	if err := os.WriteFile(filepath.Join(workspace, "release"), nil, 0o600); err != nil {
@@ -126,6 +127,11 @@ Write-Output 'portable-complete'`
 
 	if err := os.Remove(filepath.Join(workspace, "release")); err != nil {
 		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		if err := os.Remove(filepath.Join(workspace, "fixture-started")); err != nil {
+			t.Fatal(err)
+		}
 	}
 	approval, err = operatorSDK.Approve(ctx, api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
 	if err != nil {
@@ -172,4 +178,84 @@ Write-Output 'portable-complete'`
 	if err != nil || retainedCancellation.Status != cancelledJob.Status || retainedCancellation.Target != cancelledJob.Target {
 		t.Fatalf("listener restart lost the monitored cancellation: %+v, %v", retainedCancellation, err)
 	}
+}
+
+// This uses the same workflow and captured native execution as the embedded
+// worker. It independently verifies which side of the live-log boundary fails.
+func TestMCPPortableWorkflowHostOutput(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+
+	workspace := t.TempDir()
+	var output workflowOutput
+	result := make(chan api.Run, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		result <- executeMCPWorkflow(ctx, workspace, portableMCPWorkflowSource(), "portable-host", "", &output)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	startup, stop := context.WithTimeout(ctx, 12*time.Second)
+	defer stop()
+	ticker := time.NewTicker(40 * time.Millisecond)
+	defer ticker.Stop()
+	var captured string
+	for startup.Err() == nil {
+		output.mu.Lock()
+		captured = string(output.data)
+		output.mu.Unlock()
+		if strings.Contains(captured, "portable-started") {
+			break
+		}
+		select {
+		case run := <-result:
+			t.Fatalf("local native workflow ended without startup output: %+v, stdout %q", run, captured)
+		case <-startup.Done():
+		case <-ticker.C:
+		}
+	}
+	if !strings.Contains(captured, "portable-started") {
+		_, markerErr := os.Stat(filepath.Join(workspace, "fixture-started"))
+		t.Fatalf("local native workflow did not capture live stdout: output %q, startup file %v", captured, markerErr)
+	}
+
+	if err := os.WriteFile(filepath.Join(workspace, "release"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case run := <-result:
+		output.mu.Lock()
+		captured = string(output.data)
+		output.mu.Unlock()
+		if run.Status != "succeeded" || !strings.Contains(captured, "portable-complete") {
+			t.Fatalf("local native workflow failed after release: %+v, stdout %q", run, captured)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}
+
+func portableMCPWorkflowSource() string {
+	command := `printf 'portable-started\n'
+while [ ! -f release ]; do sleep 0.05; done
+test -z "$DOCKPIPE_MCP_TOKEN$DOCKPIPE_MCP_OPERATOR_TOKEN" || exit 9
+test -n "$DOCKPIPE_RUN_ID" || exit 10
+printf 'portable-complete\n'`
+	if runtime.GOOS == "windows" {
+		command = `$started = [System.IO.Path]::Combine($env:DOCKPIPE_WORKDIR, 'fixture-started')
+$release = [System.IO.Path]::Combine($env:DOCKPIPE_WORKDIR, 'release')
+[System.IO.File]::WriteAllText($started, 'started')
+[Console]::Out.WriteLine('portable-started')
+[Console]::Out.Flush()
+while (-not [System.IO.File]::Exists($release)) { [System.Threading.Thread]::Sleep(50) }
+if ($env:DOCKPIPE_MCP_TOKEN -or $env:DOCKPIPE_MCP_OPERATOR_TOKEN) { exit 9 }
+if (-not $env:DOCKPIPE_RUN_ID) { exit 10 }
+[Console]::Out.WriteLine('portable-complete')
+[Console]::Out.Flush()`
+	}
+	return "name: portable-fixture\nsteps:\n  - kind: host\n    cmd: |\n      " + strings.ReplaceAll(command, "\n", "\n      ") + "\n"
 }

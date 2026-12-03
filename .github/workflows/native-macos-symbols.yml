@@ -61,7 +61,7 @@ jobs:
         shell: bash
         run: >-
           python3 workflows/shared/launch.py workflows/ci/runtime/config.yml --
-          -count=1 -v -run '^TestMCPPortableWorkflowLifecycle$' ./src/lib/application
+          -count=1 -v -run '^TestMCPPortableWorkflow(Lifecycle|HostOutput)$' ./src/lib/application
 
   m6-capacity:
     name: Check M6 runner availability
