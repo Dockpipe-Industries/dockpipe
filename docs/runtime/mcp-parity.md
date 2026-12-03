@@ -58,6 +58,7 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.package.prepare_remove` | Capability | `PreparePackageRemoval` | Prepare exact user-store archive bytes for operator-approved and monitored removal. |
 | `dockpipe.package.prepare_clone` | Capability | `PreparePackageClone` | Bind a cloneable archive digest and new workflow directory for an approved local run. |
 | `dockpipe.package.list` | Capability | `ListInstalledPackages` | Page through installed package metadata and inventory warnings. |
+| `dockpipe.dependency.provider.inspect` | Capability | `InspectDependencyProvider` | Resolve the exact versioned local inventory provider and check its declared workflow. |
 | `dockpipe.dependency.assess` | Capability | `AssessDependencies` | Assess supplied inventory evidence with the CLI review rules. |
 | `dockpipe.dependency.plan` | Capability | `PlanDependencyChanges` | Return a dry-run review plan for supplied evidence, policy and optional pin. |
 | `dockpipe.scope.current` | Capability | `CurrentScope` | Read the native current workflow scope for the serving process. |

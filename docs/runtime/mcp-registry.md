@@ -578,7 +578,7 @@ configuration defines the authority delegated to the caller credential:
 | `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
 | `packages.clone` | Prepare an installed user-store archive for approved cloning into a new workflow directory. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
-| `dependencies.review` | Assess supplied dependency inventory and prepare a dry-run review plan. Use `dockpipe.dependency.assess` or `AssessDependencies`, and `dockpipe.dependency.plan` or `PlanDependencyChanges`. Plans grant no execution authority. |
+| `dependencies.review` | Use `dockpipe.dependency.provider.inspect` or `InspectDependencyProvider` to resolve a versioned local inventory provider. Assess supplied dependency inventory and prepare a dry-run review plan. Use `dockpipe.dependency.assess` or `AssessDependencies`, and `dockpipe.dependency.plan` or `PlanDependencyChanges`. Plans grant no execution authority. |
 | `workflows.run` | Prepare a saved workspace workflow or installed user package archive for monitored execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `scope.read` | Inspect the serving process workflow scope and resolve relative paths within a built-in, custom or named workflow artifact scope. Package scope preparation and resolver auth/config paths require the local CLI. |

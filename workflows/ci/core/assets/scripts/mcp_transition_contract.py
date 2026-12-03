@@ -133,6 +133,22 @@ def verify_registered_capability(origin, root, env, remote_enabled):
     require(mcp_matches == rest_matches and rest_matches["matches"] == [{"offset": 9, "length": 7}]
             and rest_matches["range"]["done"] and "content" not in rest_matches,
             "the adapter changed the literal match or returned unintended file bytes")
+    provider_root = root / "global" / "packages" / "resolvers" / "fixture.provider"
+    provider_root.mkdir(parents=True)
+    (provider_root / "profile").write_text(
+        "DOCKPIPE_DEPENDENCY_LIFECYCLE_PROTOCOL=dockpipe.dependency.inventory/v1\n"
+        "DOCKPIPE_DEPENDENCY_LIFECYCLE_WORKFLOW=inspect.yml\n", encoding="utf-8",
+    )
+    (provider_root / "package.yml").write_text(
+        "schema: 1\nkind: resolver\nname: fixture.provider\nversion: 1.0.0\n", encoding="utf-8",
+    )
+    (provider_root / "inspect.yml").write_text("name: inventory-fixture\n", encoding="utf-8")
+    provider_request = {"resolver": "fixture.provider"}
+    provider = client.tool("dockpipe.dependency.provider.inspect", provider_request)["result"]
+    rest_provider, _ = client.request("POST", "/api/v1/capabilities/dockpipe.dependency.provider.inspect",
+                                      "REST dependency provider identity", provider_request)
+    require(provider == rest_provider == {"id": "fixture.provider", "version": "1.0.0"},
+            "PipeServe changed the native inventory provider identity")
     dependency_request = {"inventory": {
         "schema": "dockpipe.dependency.inventory/v1",
         "provider": {"id": "fixture", "version": "1.0.0"},

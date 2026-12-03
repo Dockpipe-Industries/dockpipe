@@ -182,7 +182,7 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 	case "packages.read":
 		return registerMCPPackageInventory(registry, workspace)
 	case "dependencies.review":
-		return registerMCPDependencyReview(registry)
+		return registerMCPDependencyReview(registry, workspace)
 	case "workflows.run":
 		return nil // Listener composition supplies the approval-backed executor.
 	case "workflows.read":

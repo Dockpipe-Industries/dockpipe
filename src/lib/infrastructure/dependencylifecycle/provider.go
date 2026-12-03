@@ -34,24 +34,9 @@ func (provider WorkflowProvider) Inspect(ctx context.Context, workdir, resolver,
 	if !dependency.ValidLifecycleIdentifier(resolver) || !dependency.ValidLifecycleIdentifier(machine) {
 		return empty, errors.New("dependency resolver and machine must be bounded identifiers")
 	}
-	profilePath, err := infrastructure.ResolveResolverFilePath(workdir, resolver)
+	identity, workflow, err := resolveInventoryProvider(ctx, workdir, resolver)
 	if err != nil {
 		return empty, err
-	}
-	profile, err := infrastructure.LoadResolverFile(profilePath)
-	if err != nil {
-		return empty, err
-	}
-	if profile["DOCKPIPE_DEPENDENCY_LIFECYCLE_PROTOCOL"] != dependency.InventorySchema {
-		return empty, errors.New("resolver does not support the dependency inventory protocol")
-	}
-	workflow, err := containedWorkflow(filepath.Dir(profilePath), profile["DOCKPIPE_DEPENDENCY_LIFECYCLE_WORKFLOW"])
-	if err != nil {
-		return empty, err
-	}
-	metadata, err := infrastructure.DescribeResolver(profilePath, resolver)
-	if err != nil || metadata.Version == "" {
-		return empty, errors.New("dependency lifecycle requires versioned resolver metadata")
 	}
 	root, err := infrastructure.DurableStateRoot()
 	if err != nil {
@@ -64,7 +49,7 @@ func (provider WorkflowProvider) Inspect(ctx context.Context, workdir, resolver,
 	if err != nil {
 		return empty, err
 	}
-	runRoot, err := os.MkdirTemp(root, "inspect-")
+	runRoot, err := infrastructure.MakePrivateTempDirectory(root, "inspect-")
 	if err != nil {
 		return empty, err
 	}
@@ -103,10 +88,52 @@ func (provider WorkflowProvider) Inspect(ctx context.Context, workdir, resolver,
 	if err := inventory.Validate(time.Now()); err != nil {
 		return empty, err
 	}
-	if inventory.Provider.ID != resolver || inventory.Provider.Version != metadata.Version || inventory.Machine != machine {
+	if inventory.Provider != identity || inventory.Machine != machine {
 		return empty, errors.New("dependency receipt does not match the selected resolver, version and target")
 	}
 	return inventory, nil
+}
+
+// InspectProvider describes the resolver selected by the inventory command.
+// It validates the protocol and contained workflow through native resolver
+// discovery, without running the provider or granting later execution.
+func InspectProvider(ctx context.Context, workdir, resolver string) (dependency.ProviderIdentity, error) {
+	identity, _, err := resolveInventoryProvider(ctx, workdir, resolver)
+	return identity, err
+}
+
+func resolveInventoryProvider(ctx context.Context, workdir, resolver string) (dependency.ProviderIdentity, string, error) {
+	if err := ctx.Err(); err != nil {
+		return dependency.ProviderIdentity{}, "", err
+	}
+	if !dependency.ValidLifecycleIdentifier(resolver) {
+		return dependency.ProviderIdentity{}, "", errors.New("dependency resolver must be a bounded identifier")
+	}
+
+	profilePath, err := infrastructure.ResolveResolverFilePath(workdir, resolver)
+	if err != nil {
+		return dependency.ProviderIdentity{}, "", err
+	}
+	profile, err := infrastructure.LoadResolverFile(profilePath)
+	if err != nil {
+		return dependency.ProviderIdentity{}, "", err
+	}
+	if profile["DOCKPIPE_DEPENDENCY_LIFECYCLE_PROTOCOL"] != dependency.InventorySchema {
+		return dependency.ProviderIdentity{}, "", errors.New("resolver does not support the dependency inventory protocol")
+	}
+	workflow, err := containedWorkflow(filepath.Dir(profilePath), profile["DOCKPIPE_DEPENDENCY_LIFECYCLE_WORKFLOW"])
+	if err != nil {
+		return dependency.ProviderIdentity{}, "", err
+	}
+	metadata, err := infrastructure.DescribeResolver(profilePath, resolver)
+	if err != nil || metadata.Version == "" {
+		return dependency.ProviderIdentity{}, "", errors.New("dependency lifecycle requires versioned resolver metadata")
+	}
+	if err := ctx.Err(); err != nil {
+		return dependency.ProviderIdentity{}, "", err
+	}
+
+	return dependency.ProviderIdentity{ID: resolver, Version: metadata.Version}, workflow, nil
 }
 
 func containedWorkflow(root, relative string) (string, error) {

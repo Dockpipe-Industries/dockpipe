@@ -32,10 +32,37 @@ func TestMCPDependencyReviewMatchesCLI(t *testing.T) {
 
 	workspace := t.TempDir()
 	writeMCPPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["dependencies.review"]}`)
+	writeMCPPackageWorkflowFile(t, workspace, "dockpipe.config.json", `{"schema":1,"compile":{"workflows":["authoring"]}}`)
+	writeMCPPackageWorkflowFile(t, workspace, "authoring/fixture.provider/package.yml",
+		"schema: 1\nkind: resolver\nname: fixture.provider\nversion: 1.0.0\n")
+	const providerProfile = "authoring/fixture.provider/profile"
+	writeMCPPackageWorkflowFile(t, workspace, providerProfile,
+		"DOCKPIPE_DEPENDENCY_LIFECYCLE_PROTOCOL="+dependency.InventorySchema+"\nDOCKPIPE_DEPENDENCY_LIFECYCLE_WORKFLOW=inspect.yml\n")
+	writeMCPPackageWorkflowFile(t, workspace, "authoring/fixture.provider/inspect.yml",
+		"name: inventory-fixture\nsteps: [{kind: host, cmd: 'touch provider-executed'}]\n")
 	address, _ := runMCPFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "state"))
 	sdk := api.NewClient(address, caller, nil)
 	session := connectWorkflowMCP(t, ctx, address, caller)
 	defer session.Close()
+
+	providerRequest := api.DependencyProviderRequest{Resolver: "fixture.provider"}
+	wantProvider := dependency.ProviderIdentity{ID: providerRequest.Resolver, Version: "1.0.0"}
+	provider, err := sdk.InspectDependencyProvider(ctx, providerRequest)
+	fromMCPProvider := callWorkflowMCP[struct{ Result dependency.ProviderIdentity }](t, ctx, session,
+		"dockpipe.dependency.provider.inspect", providerRequest).Result
+	if err != nil || provider != wantProvider || fromMCPProvider != wantProvider {
+		t.Fatalf("provider inspection differed across interfaces: REST %+v, MCP %+v, error %v", provider, fromMCPProvider, err)
+	}
+	if _, err := os.Stat(filepath.Join(workspace, "provider-executed")); !os.IsNotExist(err) {
+		t.Fatalf("provider inspection ran the provider workflow: %v", err)
+	}
+	_, err = sdk.InspectDependencyProvider(ctx, api.DependencyProviderRequest{Resolver: "../fixture.provider"})
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	writeMCPPackageWorkflowFile(t, workspace, "escaped.yml", "name: escaped\n")
+	writeMCPPackageWorkflowFile(t, workspace, providerProfile,
+		"DOCKPIPE_DEPENDENCY_LIFECYCLE_PROTOCOL="+dependency.InventorySchema+"\nDOCKPIPE_DEPENDENCY_LIFECYCLE_WORKFLOW=../../escaped.yml\n")
+	_, err = sdk.InspectDependencyProvider(ctx, providerRequest)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 
 	inventory := dependency.Inventory{
 		Schema: dependency.InventorySchema, Provider: dependency.ProviderIdentity{ID: "fixture", Version: "1.0.0"},

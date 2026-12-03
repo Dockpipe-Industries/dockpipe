@@ -28,3 +28,13 @@ func (client *Client) PlanDependencyChanges(ctx context.Context, input Dependenc
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.dependency.plan", input, &plan)
 	return plan, err
 }
+
+type DependencyProviderRequest struct {
+	Resolver string `json:"resolver" jsonschema:"Exact installed or declared resolver name in the serving workspace"`
+}
+
+func (client *Client) InspectDependencyProvider(ctx context.Context, input DependencyProviderRequest) (dependency.ProviderIdentity, error) {
+	var provider dependency.ProviderIdentity
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.dependency.provider.inspect", input, &provider)
+	return provider, err
+}
