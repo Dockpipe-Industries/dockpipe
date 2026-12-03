@@ -131,6 +131,9 @@ func executeFeature(ctx context.Context, permissions FeaturePermissions, request
 		if errors.Is(err, workspacefiles.ErrChanged) {
 			return contract.FeatureResult{Status: "failure", Error: workspacefiles.ErrChanged.Error()}
 		}
+		if request.Action == "files.find" && (errors.Is(err, workspacefiles.ErrNotText) || errors.Is(err, workspacefiles.ErrInvalidRequest)) {
+			return contract.FeatureResult{Status: "failure", Error: err.Error()}
+		}
 		if errors.Is(err, workspacegit.ErrSnapshotChanged) {
 			return contract.FeatureResult{Status: "failure", Error: workspacegit.ErrSnapshotChanged.Error()}
 		}

@@ -781,7 +781,7 @@ workspace-relative paths. Directory lists use the returned `after` cursor and
 
 | MCP tool | REST SDK method | Actions |
 | --- | --- | --- |
-| `dockpipe.files.read` | `FilesRead` | `list`, `read`, `stat`, `read-chunk` |
+| `dockpipe.files.read` | `FilesRead`, `FindWorkspaceFile` | `list`, `read`, `stat`, `read-chunk`, `find` |
 | `dockpipe.files.write` | `FilesWrite` | `create`, `write`, `patch`, `rename`, `delete`, `mkdir` |
 | `dockpipe.files.remote.prepare` | `PrepareRemoteFile` | Prepare any granted action for an exact paired worker and root. |
 
@@ -1122,6 +1122,14 @@ The SDK exposes `StatWorkspaceFile` and `ReadWorkspaceFileChunk`.
 `DownloadWorkspaceFile` verifies the exact bytes against the initial
 revision. For paired roots, use the same actions through
 `dockpipe.files.remote.prepare` and the signed feature submission path.
+
+To find literal text in a saved UTF-8 file, send `action: find` with the
+path, revision and `search.query`. Matching is case-insensitive by default.
+Set `search.case_sensitive` for exact case. Results contain non-overlapping
+byte offsets and lengths. Pass `range.next_offset` as `search.offset` for
+the next page and keep the query and revision unchanged. Each page returns
+up to 64 matches. Use `FindWorkspaceFile` locally or
+`FindRemoteWorkspaceFile` with the paired worker and root's read grant.
 
 To edit part of an existing file, use `dockpipe.files.write` with
 `action: patch`, the original revision, and a list of `patches`. Each patch

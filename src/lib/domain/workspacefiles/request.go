@@ -19,11 +19,14 @@ const ReadChunkBytes = 16 << 10
 const MaxPatchBytes = 8 << 10
 const MaxPatches = 32
 const MaxPathBytes = 32768
+const MaxSearchQueryBytes = 256
+const MaxSearchMatches = 64
 
 var (
 	ErrInvalidRequest = errors.New("invalid workspace file request")
 	ErrOutsideRoot    = errors.New("workspace paths cannot traverse links, Git metadata, or another root")
 	ErrNotRegular     = errors.New("the selected item is not a regular file")
+	ErrNotText        = errors.New("file search requires UTF-8 text")
 	ErrChanged        = errors.New("the selected file or directory changed; refresh before retrying")
 	ErrLimit          = errors.New("the selected file exceeds the 1 MiB editor limit")
 )
@@ -42,6 +45,20 @@ type Request struct {
 	Hidden      bool        `json:"hidden,omitempty"`
 	Offset      int         `json:"offset,omitempty"`
 	Patches     []BytePatch `json:"patches,omitempty"`
+	Search      *TextSearch `json:"search,omitempty"`
+}
+
+type TextSearch struct {
+	Query         string `json:"query" jsonschema:"Literal UTF-8 text to find"`
+	CaseSensitive bool   `json:"case_sensitive,omitempty" jsonschema:"Match case exactly; defaults to Unicode case-insensitive matching"`
+	Offset        int    `json:"offset,omitempty" jsonschema:"Byte offset from the previous page's next_offset"`
+	Limit         int    `json:"limit,omitempty" jsonschema:"Maximum matches up to 64; defaults to 64"`
+}
+
+// TextMatch identifies a non-overlapping byte range in the reviewed file.
+type TextMatch struct {
+	Offset int `json:"offset"`
+	Length int `json:"length"`
 }
 
 // BytePatch replaces a range of bytes in the original reviewed revision.
@@ -74,6 +91,7 @@ type Result struct {
 	Path     string        `json:"path"`
 	Revision string        `json:"revision,omitempty"`
 	Content  []byte        `json:"content,omitempty"`
+	Matches  []TextMatch   `json:"matches,omitempty"`
 	Entries  []Entry       `json:"entries,omitempty"`
 	More     bool          `json:"more,omitempty"`
 	After    string        `json:"after,omitempty"`
@@ -114,7 +132,7 @@ func (request Request) Validate() error {
 		return ErrInvalidRequest
 	}
 	switch request.Action {
-	case "list", "read", "stat", "read-chunk", "write", "patch", "create", "rename", "delete", "mkdir":
+	case "list", "read", "stat", "read-chunk", "find", "write", "patch", "create", "rename", "delete", "mkdir":
 	default:
 		return ErrInvalidRequest
 	}
@@ -134,7 +152,8 @@ func (request Request) Validate() error {
 	if request.Action != "write" && request.Action != "create" && len(request.Content) != 0 {
 		return ErrInvalidRequest
 	}
-	if request.Action == "write" || request.Action == "patch" || request.Action == "rename" || request.Action == "delete" || request.Action == "read-chunk" {
+	if request.Action == "write" || request.Action == "patch" || request.Action == "rename" ||
+		request.Action == "delete" || request.Action == "read-chunk" || request.Action == "find" {
 		if !validRevision(request.Revision) {
 			return ErrInvalidRequest
 		}
@@ -143,6 +162,16 @@ func (request Request) Validate() error {
 			return ErrInvalidRequest
 		}
 	} else if request.Revision != "" {
+		return ErrInvalidRequest
+	}
+	if request.Action == "find" {
+		search := request.Search
+		if search == nil || len(search.Query) == 0 || len(search.Query) > MaxSearchQueryBytes ||
+			!utf8.ValidString(search.Query) || strings.ContainsRune(search.Query, '\x00') ||
+			search.Offset < 0 || search.Offset > MaxFileBytes || search.Limit < 0 || search.Limit > MaxSearchMatches {
+			return ErrInvalidRequest
+		}
+	} else if request.Search != nil {
 		return ErrInvalidRequest
 	}
 	if request.Action == "patch" {

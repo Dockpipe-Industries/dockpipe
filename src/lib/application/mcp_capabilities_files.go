@@ -15,7 +15,7 @@ import (
 )
 
 func registerMCPFiles(registry workflowapi.Capabilities, root, grant string) error {
-	description := "List directories, read files, or use stat and read-chunk to read an exact file revision."
+	description := "List directories, read files, or use stat, read-chunk and find with an exact file revision."
 	if grant == "files.write" {
 		description = "Apply revision-checked file changes. Use patch with ordered byte ranges for edits to an existing file."
 	}
@@ -28,8 +28,11 @@ func registerMCPFiles(registry workflowapi.Capabilities, root, grant string) err
 			if errors.Is(err, workspacefiles.ErrReconcile) {
 				return workspacefiles.Result{}, &api.APIError{Status: http.StatusConflict, Message: workspacefiles.ErrReconcile.Error()}
 			}
-			if (request.Action == "read-chunk" || request.Action == "patch") && errors.Is(err, workspacefiles.ErrInvalidRequest) {
+			if (request.Action == "read-chunk" || request.Action == "patch" || request.Action == "find") && errors.Is(err, workspacefiles.ErrInvalidRequest) {
 				return workspacefiles.Result{}, &api.APIError{Status: http.StatusBadRequest, Message: workspacefiles.ErrInvalidRequest.Error()}
+			}
+			if errors.Is(err, workspacefiles.ErrNotText) {
+				return workspacefiles.Result{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
 			}
 			if errors.Is(err, workspacefiles.ErrChanged) || errors.Is(err, os.ErrExist) {
 				return workspacefiles.Result{}, &api.APIError{Status: http.StatusConflict, Message: workspacefiles.ErrChanged.Error()}

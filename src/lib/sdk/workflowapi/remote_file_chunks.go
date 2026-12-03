@@ -68,7 +68,8 @@ func (client *Client) readRemoteWorkspaceFile(ctx context.Context, file PairedWo
 	if prepared.Validate() != nil || prepared.Target != file.Target || prepared.Root != file.Root ||
 		prepared.Action != "files."+request.Action || json.Unmarshal(prepared.Payload, &admitted) != nil ||
 		admitted.Validate() != nil || admitted.Action != request.Action || admitted.Path != request.Path ||
-		admitted.Revision != request.Revision || admitted.Offset != request.Offset || admitted.Limit != request.Limit {
+		admitted.Revision != request.Revision || admitted.Offset != request.Offset || admitted.Limit != request.Limit ||
+		!sameFileSearch(admitted.Search, request.Search) {
 		return FileResult{}, &APIError{Status: http.StatusBadGateway, Message: "invalid prepared paired file read"}
 	}
 
@@ -114,6 +115,8 @@ func remoteWorkspaceFileResult(operation contract.FeatureOperation, path string)
 		status := http.StatusUnprocessableEntity
 		if message == workspacefiles.ErrChanged.Error() {
 			status = http.StatusConflict
+		} else if message == workspacefiles.ErrInvalidRequest.Error() {
+			status = http.StatusBadRequest
 		}
 		return FileResult{}, &APIError{Status: status, Message: message}
 	}

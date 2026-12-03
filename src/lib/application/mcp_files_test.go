@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"dockpipe/src/lib/application/internal/workspacefilescmd"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/domain/workspacefiles"
 	"dockpipe/src/lib/infrastructure/remote"
@@ -238,6 +239,93 @@ func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
 	again := connectWorkflowMCP(t, ctx, base, callerToken)
 	defer again.Close()
 	testMCPPairedFileDownload(t, ctx, second, again, remoteInput.Target, paired)
+	testMCPWorkspaceFileFind(t, ctx, second, again, remoteInput.Target, workspace, readOnly)
+}
+
+func testMCPWorkspaceFileFind(t *testing.T, ctx context.Context, sdk *api.Client, mcp *mcp.ClientSession, target contract.FeatureTarget, local, paired string) {
+	t.Helper()
+	const filename = "search.txt"
+	const text = "é\r\n[Ä] then [ä]\r\n[Ä]\n"
+	for _, root := range []string{local, paired} {
+		if err := os.WriteFile(filepath.Join(root, filename), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stat, err := sdk.StatWorkspaceFile(ctx, filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	search := api.FileSearch{Query: "[Ä]", Limit: 1}
+	request := api.FileRequest{Schema: workspacefiles.Schema, Action: "find", Path: filename, Revision: stat.Revision, Search: &search}
+	direct, err := sdk.FindWorkspaceFile(ctx, filename, stat.Revision, search)
+	if err != nil || direct.Range == nil || direct.Range.Done || direct.Range.NextOffset != len("é\r\n[Ä]") ||
+		!reflect.DeepEqual(direct.Matches, []api.FileMatch{{Offset: len("é\r\n"), Length: len("[Ä]")}}) || len(direct.Content) != 0 {
+		t.Fatalf("local search did not return the first literal byte range: %+v, %v", direct, err)
+	}
+	fromMCP := callWorkflowMCP[struct{ Result api.FileResult }](t, ctx, mcp, "dockpipe.files.read", request).Result
+	if !reflect.DeepEqual(fromMCP, direct) {
+		t.Fatalf("MCP returned a different file search page: %+v", fromMCP)
+	}
+	envelope, err := json.Marshal(workspacefilescmd.Envelope{Root: local, Request: request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	requestPath := filepath.Join(t.TempDir(), "find.json")
+	if err := os.WriteFile(requestPath, envelope, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	output, err := captureStdout(t, func() error {
+		return workspacefilescmd.Run([]string{"--request", requestPath})
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fromCLI api.FileResult
+	if err := json.Unmarshal([]byte(output), &fromCLI); err != nil || !reflect.DeepEqual(fromCLI, direct) {
+		t.Fatalf("CLI returned a different file search page: %+v, %v", fromCLI, err)
+	}
+
+	file := api.PairedWorkspaceFile{Target: target, Root: "read-only", Path: filename}
+	admitted := callWorkflowMCP[struct{ Result contract.FeatureRequest }](t, ctx, mcp, "dockpipe.files.remote.prepare",
+		api.RemoteFileRequest{Target: target, Root: file.Root, Request: request}).Result
+	if admitted.Action != "files.find" || admitted.Validate() != nil {
+		t.Fatalf("paired find was admitted as a different action: %+v", admitted)
+	}
+	if _, err := sdk.SubmitRemoteFeature(ctx, admitted); err != nil {
+		t.Fatalf("submit the MCP-prepared paired file search: %v", err)
+	}
+	pairedPage := awaitMCPFileOperation(t, ctx, sdk, admitted)
+	if !reflect.DeepEqual(pairedPage, direct) {
+		t.Fatalf("paired search on the read-only grant returned different matches: %+v", pairedPage)
+	}
+	search.Offset = direct.Range.NextOffset
+	search.Limit = 0
+	next, err := sdk.FindRemoteWorkspaceFile(ctx, file, stat.Revision, search)
+	want := []api.FileMatch{{Offset: len("é\r\n[Ä] then "), Length: len("[ä]")}, {Offset: len("é\r\n[Ä] then [ä]\r\n"), Length: len("[Ä]")}}
+	if err != nil || next.Range == nil || !next.Range.Done || next.Range.NextOffset != len(text) || !reflect.DeepEqual(next.Matches, want) {
+		t.Fatalf("paired search did not resume from the reviewed byte cursor: %+v, %v", next, err)
+	}
+	search.CaseSensitive = true
+	exact, err := sdk.FindWorkspaceFile(ctx, filename, stat.Revision, search)
+	if err != nil || !reflect.DeepEqual(exact.Matches, want[1:]) {
+		t.Fatalf("case-sensitive search admitted a folded match: %+v, %v", exact, err)
+	}
+	search.Offset = 1
+	_, err = sdk.FindWorkspaceFile(ctx, filename, stat.Revision, search)
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	_, err = sdk.FindRemoteWorkspaceFile(ctx, file, stat.Revision, search)
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+
+	search.Offset = 0
+	private := file
+	private.Root = "private"
+	_, err = sdk.FindRemoteWorkspaceFile(ctx, private, stat.Revision, search)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	if err := os.WriteFile(filepath.Join(paired, filename), []byte("new revision\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sdk.FindRemoteWorkspaceFile(ctx, file, stat.Revision, search)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
 }
 
 func testMCPPairedFileDownload(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, target contract.FeatureTarget, root string) {

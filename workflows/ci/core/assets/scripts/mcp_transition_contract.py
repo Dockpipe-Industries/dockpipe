@@ -126,6 +126,13 @@ def verify_registered_capability(origin, root, env, remote_enabled):
     rest, _ = client.request("POST", path, "REST adapter fixture read", arguments)
     require(mcp == rest and base64.b64decode(rest["content"], validate=True) == b"registry adapter fixture\n",
             "the registry-based MCP adapter changed the scoped file read")
+    search = {"action": "find", "path": arguments["path"], "revision": rest["revision"],
+              "search": {"query": "ADAPTER"}}
+    mcp_matches = client.tool("dockpipe.files.read", search)["result"]
+    rest_matches, _ = client.request("POST", path, "REST adapter literal file search", search)
+    require(mcp_matches == rest_matches and rest_matches["matches"] == [{"offset": 9, "length": 7}]
+            and rest_matches["range"]["done"] and "content" not in rest_matches,
+            "the adapter changed the literal match or returned unintended file bytes")
     page = client.tool("dockpipe.system.processes.list", {"limit": 1})["result"]
     require(page["processes"], "the serving host process page is empty")
     identity = {name: page["processes"][0][name] for name in ("pid", "start_token")}

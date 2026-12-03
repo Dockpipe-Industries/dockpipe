@@ -110,6 +110,10 @@ func (service *Service) Run(ctx context.Context, request Request) (Result, error
 		for index := range owned.Patches {
 			owned.Patches[index].Content = slices.Clone(owned.Patches[index].Content)
 		}
+		if input.Search != nil {
+			search := *input.Search
+			owned.Search = &search
+		}
 		digest := ""
 		if service.authorize != nil || service.target.Kind == invocation.Remote {
 			canonical, err := json.Marshal(struct {
@@ -144,7 +148,7 @@ func (service *Service) execute(ctx context.Context, request Request) (Result, e
 	switch request.Action {
 	case "list":
 		return list(ctx, root, request)
-	case "read", "stat", "read-chunk":
+	case "read", "stat", "read-chunk", "find":
 		content, _, err := read(ctx, root, request.Path)
 		if err != nil {
 			return Result{}, err
@@ -153,6 +157,11 @@ func (service *Service) execute(ctx context.Context, request Request) (Result, e
 		switch request.Action {
 		case "stat":
 			result.Metadata = &FileMetadata{Size: len(content)}
+		case "find":
+			if request.Revision != result.Revision {
+				return Result{}, ErrChanged
+			}
+			return findText(ctx, content, *request.Search, result)
 		case "read-chunk":
 			if request.Revision != result.Revision {
 				return Result{}, ErrChanged

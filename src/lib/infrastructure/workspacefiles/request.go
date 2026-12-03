@@ -12,6 +12,7 @@ var (
 	ErrInvalidRequest = contract.ErrInvalidRequest
 	ErrOutsideRoot    = contract.ErrOutsideRoot
 	ErrNotRegular     = contract.ErrNotRegular
+	ErrNotText        = contract.ErrNotText
 	ErrChanged        = contract.ErrChanged
 	ErrLimit          = contract.ErrLimit
 )
