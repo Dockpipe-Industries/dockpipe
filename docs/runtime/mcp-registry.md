@@ -1081,9 +1081,10 @@ To submit argv for a command that has no installed profile, call
 `dockpipe.remote.cli.prepare` (`PreparePairedCLI`) with the target discovery
 identity and argument vector. The retained revision includes the exact argv
 and `paired_profile.bundle_digest`. The broker operator grants that digest in
-the scoped client's `workflows.run` bundle list. The worker operator sets
-`delivery.cli_workdir` in the private worker configuration to an absolute
-working directory. Both controls are required along with per-run approval.
+the scoped client's `workflows.run` bundle list. The broker operator can
+verify it with `dockpipe remote cli-delivery-digest -- <argv>`. The worker
+operator sets the working directory when pairing with
+`--allow-delivery --cli-delivery-workdir <directory>`. Both controls are required along with per-run approval.
 The worker runs its installed DockPipe executable with the reviewed argv and
 uses the configured directory as the process working directory. It rejects
 changed bytes and deliveries with mixed workflow and CLI content.
