@@ -69,3 +69,37 @@ func TestLocalTerminalStateRetainsRecoveryIdentityAcrossListeners(t *testing.T) 
 		t.Fatal("a new identity silently replaced an existing recovery store")
 	}
 }
+
+func TestEmbeddedContainerTerminalRequiresDurableStateAndBlocksUncertainExec(t *testing.T) {
+	resource := containerTerminalTestReceipt()
+	options := LocalTerminal{Environment: []string{}, Containers: []string{resource.Container}}
+	if err := options.validate(); err == nil {
+		t.Fatal("embedded Docker exec was accepted without a durable worker")
+	}
+	options.StateRoot = t.TempDir()
+	if err := options.validate(); err != nil {
+		t.Fatal(err)
+	}
+	options.Containers = []string{resource.Container, resource.Container}
+	if err := options.validate(); err == nil {
+		t.Fatal("duplicate container grants were accepted")
+	}
+
+	root := privateTestDirectory(t)
+	ref := containerTerminalTestReference()
+	if err := saveContainerTerminalReceipt(root,
+		containerTerminalReceipt{Schema: containerTerminalReceiptSchema, Reference: ref, Resource: resource}); err != nil {
+		t.Fatal(err)
+	}
+	service := terminalWorkerService{root: root, containerEnvironment: []string{}, records: map[string]*terminalWorkerRecord{}}
+	target := ref.Target
+	target.Generation = Hash("restarted terminal worker")
+	current := contract.TerminalOpen{ID: Hash("new intent"), Target: target, Container: resource.Container}
+	if err := service.containerCapacity(current); err == nil {
+		t.Fatal("embedded worker admitted another shell into a container with an unresolved prior-generation receipt")
+	}
+	current.Container = Hash("unaffected container")
+	if err := service.containerCapacity(current); err != nil {
+		t.Fatalf("unresolved receipt affected a different container: %v", err)
+	}
+}

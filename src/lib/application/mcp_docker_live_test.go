@@ -93,6 +93,7 @@ func TestMCPDockerNativeLifecycle(t *testing.T) {
 	}
 	assertMCPDockerFixtureState(t, ctx, sdk, allowed, "running")
 	awaitMCPDockerFixtureLogs(t, ctx, sdk, allowed, 1)
+	qualifyMCPEmbeddedDockerTerminal(t, ctx, token, allowed, ungranted)
 
 	var targets []api.RemoteContainerTarget
 	for len(targets) == 0 {
@@ -162,6 +163,35 @@ func TestMCPDockerNativeLifecycle(t *testing.T) {
 	assertMCPDockerFixtureState(t, ctx, sdk, ungranted, "created")
 }
 
+func qualifyMCPEmbeddedDockerTerminal(t *testing.T, ctx context.Context, token, allowed, ungranted string) {
+	t.Helper()
+	config := mcpCapabilityConfig{
+		Enable: []string{"terminal", "containers.read"}, LocalContainerTerminals: []string{allowed},
+		LocalTerminalState: filepath.Join(t.TempDir(), "worker-state"),
+	}
+	path := filepath.Join(t.TempDir(), "capabilities.json")
+	data, err := json.Marshal(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base, stop := startWorkflowMCPTestServer(t, ctx, "--workdir", t.TempDir(),
+		"--allow-submitted-workflows", "--capabilities-file", path)
+	defer stop()
+	sdk := api.NewClient(base, token, nil)
+	catalog, err := sdk.TerminalCatalog(ctx)
+	if err != nil || len(catalog) != 1 || len(catalog[0].Roots) != 0 {
+		t.Fatalf("embedded Docker-only config did not expose just its exact container terminal: %+v, %v", catalog, err)
+	}
+	_, err = sdk.PrepareTerminal(ctx, api.TerminalOpenInput{
+		Target: catalog[0].Target, Epoch: catalog[0].Epoch, Root: "workspace", Columns: 80, Rows: 24,
+	})
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	qualifyMCPDockerTerminal(t, ctx, sdk, base, token, catalog[0].Target, allowed, ungranted)
+}
+
 func qualifyMCPDockerTerminal(t *testing.T, ctx context.Context, sdk *api.Client, endpoint, token string,
 	target contract.FeatureTarget, allowed, ungranted string) {
 	t.Helper()
@@ -176,7 +206,7 @@ func qualifyMCPDockerTerminal(t *testing.T, ctx context.Context, sdk *api.Client
 	}
 	if len(targets) != 1 || targets[0].Target != target || !targets[0].DockerExec ||
 		!slices.Equal(targets[0].Containers, []string{allowed}) {
-		t.Fatalf("paired terminal advertised an unexpected container or target: %+v", targets)
+		t.Fatalf("terminal catalog advertised an unexpected container or target: %+v", targets)
 	}
 	selection := api.TerminalOpenInput{
 		Target: target, Epoch: targets[0].Epoch, Container: ungranted, Shell: "/bin/sh", Columns: 80, Rows: 24,
@@ -188,10 +218,19 @@ func qualifyMCPDockerTerminal(t *testing.T, ctx context.Context, sdk *api.Client
 	if err != nil || intent.Container != allowed {
 		t.Fatalf("terminal preparation lost the allowed container: %+v, %v", intent, err)
 	}
+	forged := intent
+	forged.Container = ungranted
+	forged.ID, err = forged.Digest()
+	if err != nil || forged.Validate() != nil {
+		t.Fatalf("could not construct a valid but ungranted terminal intent: %v", err)
+	}
+	if view, err := sdk.OpenTerminal(ctx, forged); err == nil {
+		t.Fatalf("broker accepted an ungranted container without preparation: %+v", view)
+	}
 	opened := callMCPTerminal(t, ctx, first, "open", intent)
 	ref := opened.Reference
 	if ref != intent.Reference() || ref.Validate() != nil {
-		t.Fatalf("native terminal returned a different session identity: %+v", opened)
+		t.Fatalf("terminal returned a different session identity: %+v", opened)
 	}
 	if err := first.Close(); err != nil {
 		t.Fatal(err)

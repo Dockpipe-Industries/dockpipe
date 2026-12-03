@@ -133,14 +133,13 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}
 	terminalEnabled := slices.Contains(config.Enable, "terminal")
 	if terminalEnabled {
-		if config.LocalTerminal != nil {
-			localFeatures.Terminal, err = mcpLocalTerminal(root, *config.LocalTerminal)
+		if config.LocalTerminal != nil || len(config.LocalContainerTerminals) != 0 {
+			localFeatures.Terminal, err = mcpLocalTerminal(root, config)
 			if err != nil {
 				return err
 			}
-			localFeatures.Terminal.StateRoot = config.LocalTerminalState
 		} else if config.ScopedState == "" {
-			return errors.New("terminal requires local_terminal or scoped_remote_state")
+			return errors.New("terminal requires local_terminal, local_container_terminals, or scoped_remote_state")
 		}
 	}
 	var executeWorkflow workflowapi.Execute

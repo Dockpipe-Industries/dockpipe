@@ -19,13 +19,14 @@ import (
 )
 
 type mcpCapabilityConfig struct {
-	Enable             []string                     `json:"enable"`
-	ScopedState        string                       `json:"scoped_remote_state,omitempty"`
-	LocalTerminal      *remote.TerminalProfile      `json:"local_terminal,omitempty"`
-	LocalTerminalState string                       `json:"local_terminal_state,omitempty"`
-	LocalBrowser       *mcpLocalBrowserConfig       `json:"local_browser,omitempty"`
-	PackageSources     map[string]string            `json:"package_sources,omitempty"`
-	CommandProfiles    map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
+	Enable                  []string                     `json:"enable"`
+	ScopedState             string                       `json:"scoped_remote_state,omitempty"`
+	LocalTerminal           *remote.TerminalProfile      `json:"local_terminal,omitempty"`
+	LocalTerminalState      string                       `json:"local_terminal_state,omitempty"`
+	LocalContainerTerminals []string                     `json:"local_container_terminals,omitempty"`
+	LocalBrowser            *mcpLocalBrowserConfig       `json:"local_browser,omitempty"`
+	PackageSources          map[string]string            `json:"package_sources,omitempty"`
+	CommandProfiles         map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
 }
 
 type mcpNoArguments struct{}
@@ -56,9 +57,17 @@ func loadMCPCapabilities(workspace, path string) (mcpCapabilityConfig, error) {
 		}
 		config.ScopedState = state
 	}
+	if len(config.LocalContainerTerminals) != 0 {
+		if config.LocalTerminalState == "" {
+			return config, errors.New("local_container_terminals requires local_terminal_state")
+		}
+		if _, err := mcpPathOutsideWorkspace(workspace, path); err != nil {
+			return config, errors.New("local_container_terminals requires a capability configuration outside the served workspace")
+		}
+	}
 	if config.LocalTerminalState != "" {
-		if config.LocalTerminal == nil {
-			return config, errors.New("local_terminal_state requires a local terminal profile")
+		if config.LocalTerminal == nil && len(config.LocalContainerTerminals) == 0 {
+			return config, errors.New("local_terminal_state requires local terminal grants")
 		}
 		state, err := mcpPathOutsideWorkspace(workspace, config.LocalTerminalState)
 		if err != nil {

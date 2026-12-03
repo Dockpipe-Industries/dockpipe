@@ -59,6 +59,11 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	}()
 
 	browser, terminal := features.Browser, features.Terminal
+	if terminal != nil {
+		if err := terminal.validate(); err != nil {
+			return nil, err
+		}
+	}
 	workerRoot := filepath.Join(root, "worker")
 	var workerIdentity *remoteidentity.Identity
 	var releaseTerminalState func()
@@ -86,12 +91,15 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 			return nil, err
 		}
 	}
-	var terminalEnvironment []string
+	var terminalEnvironment, containerEnvironment []string
 	if terminal != nil {
 		if err := writeLocalTerminal(workerRoot, *terminal); err != nil {
 			return nil, err
 		}
 		terminalEnvironment = terminal.Environment
+		if len(terminal.Containers) != 0 {
+			containerEnvironment = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "DOCKER_HOST=unix:///var/run/docker.sock"}
+		}
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -111,7 +119,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	go func() {
 		defer close(workerDone)
 		_ = runWorker(workerContext, workerRoot, "", worker, terminal != nil, nil,
-			localWorkerOptions{execute: execute, terminalEnvironment: terminalEnvironment})
+			localWorkerOptions{execute: execute, terminalEnvironment: terminalEnvironment, containerEnvironment: containerEnvironment})
 	}()
 
 	networkDone := make(chan struct{})
@@ -203,8 +211,13 @@ func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures, wor
 	if browser := features.Browser; browser != nil {
 		grants = append(grants, contract.AccessGrant{Feature: "browser.connect", Scope: "limit", Addresses: []string{browser.Renderer, browser.Destination}})
 	}
-	if features.Terminal != nil {
-		grants = append(grants, contract.AccessGrant{Feature: "terminal.host", Roots: []string{localTerminalRootID}})
+	if terminal := features.Terminal; terminal != nil {
+		if terminal.Profile != nil {
+			grants = append(grants, contract.AccessGrant{Feature: "terminal.host", Roots: []string{localTerminalRootID}})
+		}
+		if len(terminal.Containers) != 0 {
+			grants = append(grants, contract.AccessGrant{Feature: "terminal.container", Scope: "limit", Containers: terminal.Containers})
+		}
 	}
 	state := BrokerState{
 		Schema: contract.Version, AdminHash: Hash(owner), Jobs: make(map[string]contract.Job),

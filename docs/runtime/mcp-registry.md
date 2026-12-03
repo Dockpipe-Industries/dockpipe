@@ -592,7 +592,7 @@ starts the terminal service under its embedded broker and grants the root
 ID `workspace`. The shell starts in the serving workspace with the DockPipe
 service account's filesystem access. This grant is for an unrestricted host
 shell. The shell starts with a limited environment that excludes the MCP
-bearer credentials. To also serve paired and container terminals, configure
+bearer credentials. To serve terminals on paired workers, configure
 `scoped_remote_state`. Both modes use the same exact target, epoch,
 admission, cursor, and lease operations.
 
@@ -602,6 +602,17 @@ and private recovery receipts across listener restarts. Only one listener
 can use the directory at a time, and it is bound to the selected workspace.
 The listener starts a fresh worker generation and terminal epoch after
 restart. Existing terminal references require a fresh session.
+
+To grant same-host container terminals, enable `terminal` and set
+`local_container_terminals` to the exact full Docker container IDs,
+in a capability file outside the served workspace, with a dedicated
+`local_terminal_state` directory. The embedded worker
+uses the local Docker socket and the same signed terminal route as a
+paired worker. A container-only configuration does not add a host terminal
+grant. List the granted IDs with `dockpipe.terminal.catalog` and prepare
+the selected container with its full ID and the supported shell path.
+If the worker retains an unresolved prior session for that container,
+it refuses a new shell until recovery is reconciled.
 
 For same-host browsing on supported Linux hosts, enable `browser` and set
 `local_browser` to an object with `chromium` (the absolute path to the
@@ -703,10 +714,9 @@ The fixture uses the local Docker socket, creates two restricted,
 network-isolated containers, and removes those exact containers on cleanup.
 The signed paired worker uses that same daemon for lifecycle controls and
 container terminal I/O, resize, reconnect and release. The fixture never
-pulls an image. Embedded container terminals still need an owner-scoped
-execute grant and a way for the operator to reconcile the retained recovery
-receipts. The optional `local_terminal_state` retains the underlying worker
-identity and receipts across listener restart.
+pulls an image. It also verifies the standalone embedded route against the
+same daemon without a host shell grant. Embedded operator reconciliation
+for uncertain receipts remains open.
 
 ### Workspace Files operations
 

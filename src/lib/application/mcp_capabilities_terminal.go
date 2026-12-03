@@ -108,13 +108,16 @@ func registerMCPTerminalCall[Input, Output any](registry workflowapi.Capabilitie
 	})
 }
 
-func mcpLocalTerminal(workspace string, profile remote.TerminalProfile) (*remote.LocalTerminal, error) {
-	if err := profile.Validate(); err != nil {
-		return nil, err
-	}
-	file, err := os.Stat(profile.Executable)
-	if err != nil || !file.Mode().IsRegular() || (runtime.GOOS != "windows" && file.Mode().Perm()&0o111 == 0) {
-		return nil, errors.New("local_terminal.executable is not an executable file")
+func mcpLocalTerminal(workspace string, config mcpCapabilityConfig) (*remote.LocalTerminal, error) {
+	profile := config.LocalTerminal
+	if profile != nil {
+		if err := profile.Validate(); err != nil {
+			return nil, err
+		}
+		file, err := os.Stat(profile.Executable)
+		if err != nil || !file.Mode().IsRegular() || (runtime.GOOS != "windows" && file.Mode().Perm()&0o111 == 0) {
+			return nil, errors.New("local_terminal.executable is not an executable file")
+		}
 	}
 
 	environment := []string{"TERM=xterm-256color"}
@@ -129,7 +132,10 @@ func mcpLocalTerminal(workspace string, profile remote.TerminalProfile) (*remote
 			environment = append(environment, key+"="+value)
 		}
 	}
-	return &remote.LocalTerminal{Workspace: workspace, Profile: profile, Environment: environment}, nil
+	return &remote.LocalTerminal{
+		Workspace: workspace, StateRoot: config.LocalTerminalState,
+		Profile: profile, Environment: environment, Containers: config.LocalContainerTerminals,
+	}, nil
 }
 
 func mcpTerminalCatalog(client *remote.Client, ctx context.Context) ([]api.TerminalTarget, error) {

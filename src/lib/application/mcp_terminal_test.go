@@ -330,3 +330,21 @@ func TestMCPEmbeddedTerminalWorkerIdentitySurvivesRestart(t *testing.T) {
 	})
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 }
+
+func TestMCPEmbeddedContainerTerminalRejectsWorkspaceGrantConfiguration(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, "capabilities.json")
+	data, err := json.Marshal(mcpCapabilityConfig{
+		Enable: []string{"terminal"}, LocalContainerTerminals: []string{strings.Repeat("a", 64)},
+		LocalTerminalState: filepath.Join(t.TempDir(), "terminal-state"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadMCPCapabilities(workspace, path); err == nil {
+		t.Fatal("the served workspace was allowed to own the embedded container execute grant")
+	}
+}
