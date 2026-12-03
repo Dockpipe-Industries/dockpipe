@@ -22,6 +22,14 @@ func (err *HTTPError) Error() string {
 	return fmt.Sprintf("remote operation rejected (HTTP %d)", err.StatusCode)
 }
 
+// IsAuthenticatedRejection reports an operation error with a verified broker response.
+func IsAuthenticatedRejection(err error) bool {
+	var status *HTTPError
+	return errors.As(err, &status) && status.authenticated &&
+		status.StatusCode >= 400 && status.StatusCode < 500 &&
+		status.StatusCode != http.StatusRequestTimeout && status.StatusCode != http.StatusTooManyRequests
+}
+
 func retryable(err error) bool {
 	var status *HTTPError
 	if errors.As(err, &status) {

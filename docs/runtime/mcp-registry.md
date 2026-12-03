@@ -1024,8 +1024,10 @@ The broker owns job visibility, assignment, live logs, cancellation, and results
 | `dockpipe.remote.workflow.cancel` | `CancelRemoteWorkflow` |
 
 Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
-name. Retry a start with the same ID, target and profile to recover the same
-job. The worker configuration owns the exact command arguments.
+name. If the start reply is lost, DockPipe reads the original broker job and
+returns it when the target, ID and profile match. If the service cannot confirm
+admission, retry with the same ID, target and profile. The worker configuration
+owns the exact command arguments.
 
 The artifact methods read the same retained result as
 `dockpipe remote result --id <job> --out <directory>` and the desktop

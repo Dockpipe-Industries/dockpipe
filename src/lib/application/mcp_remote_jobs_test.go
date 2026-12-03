@@ -7,6 +7,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -15,7 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"dockpipe/src/lib/application/internal/remotecmd"
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -126,6 +130,12 @@ steps:
 		t.Fatalf("unexpected scoped broker jobs: %+v, %v", jobs, err)
 	}
 
+	// A transport failure after the real broker records the job can be
+	// reconciled with the original ID without sending another submission.
+	lostReply := request
+	lostReply.ID = "paired-cli-lost-reply"
+	verifyMCPPairedCLILostReply(t, ctx, state, caller, lostReply)
+
 	request.ID, request.Profile = "paired-cli-report", "report"
 	verifyMCPPairedWorkflowArtifacts(t, ctx, second, caller, workspace, request)
 
@@ -223,6 +233,65 @@ func waitForMCPFixture(t *testing.T, ctx context.Context) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	case <-time.After(80 * time.Millisecond):
+	}
+}
+
+type pairedCLILostReplyTransport struct {
+	upstream    http.RoundTripper
+	submissions int
+	lookups     int
+}
+
+func (transport *pairedCLILostReplyTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	response, err := transport.upstream.RoundTrip(request)
+	if request.URL.Path == "/v1/job" {
+		transport.lookups++
+	}
+	if request.URL.Path != "/v1/submit" {
+		return response, err
+	}
+
+	transport.submissions++
+	if err != nil || response.StatusCode != http.StatusOK {
+		return response, err
+	}
+	_, _ = io.Copy(io.Discard, response.Body)
+	_ = response.Body.Close()
+
+	return nil, io.ErrUnexpectedEOF
+}
+
+func verifyMCPPairedCLILostReply(t *testing.T, ctx context.Context, state string, sdk *api.Client, request contract.Submission) {
+	t.Helper()
+
+	client, err := remotecmd.OpenScopedClient(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.HTTP.CloseIdleConnections()
+	upstream := client.HTTP.Transport
+	if upstream == nil {
+		upstream = http.DefaultTransport
+	}
+	transport := &pairedCLILostReplyTransport{upstream: upstream}
+	client.HTTP.Transport = transport
+
+	started, err := startMCPRemoteInstalledWorkflow(client, ctx, request)
+	if err != nil || started.Submission != request || transport.submissions != 1 || transport.lookups != 1 {
+		t.Fatalf("lost paired CLI reply was not reconciled exactly once: %+v, %v", started, err)
+	}
+	observed, err := sdk.RemoteWorkflowStatus(ctx, api.RemoteJobReference{ID: request.ID})
+	if err != nil || observed.Submission != request || !observed.CreatedAt.Equal(started.CreatedAt) {
+		t.Fatalf("REST SDK could not read the recovered job: %+v, %v", observed, err)
+	}
+
+	conflict := request
+	conflict.Profile = "hold"
+	_, err = startMCPRemoteInstalledWorkflow(client, ctx, conflict)
+	var rejection *remote.HTTPError
+	if !errors.As(err, &rejection) || rejection.StatusCode != http.StatusConflict ||
+		transport.submissions != 2 || transport.lookups != 2 {
+		t.Fatalf("recovery did not preserve the signed rejection of different work: %v", err)
 	}
 }
 
