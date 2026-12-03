@@ -1115,6 +1115,13 @@ and destination grants for the renderer and site traffic. The session ends
 when closed, when its service lifetime expires, or when the scoped lease
 is revoked.
 
+To find literal visible text in the active tab, send `dockpipe.browser.action`
+with `command.kind: find` and `command.find.text` (up to 512 UTF-8 bytes), or
+call `FindBrowserText` in the REST SDK. `case_sensitive` and `backwards`
+are optional. Repeating a search moves from the active selection and wraps
+within the active document. The action returns whether it found a match.
+The result has no page text, total match count or screenshot.
+
 
 For browser element automation, send `{"kind":"snapshot"}` in the browser
 action's `command`. The snapshot contains accessible roles, names, and bounded

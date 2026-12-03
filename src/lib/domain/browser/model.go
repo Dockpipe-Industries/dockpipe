@@ -4,6 +4,7 @@ import "unicode/utf8"
 
 type Command struct {
 	Print         *PrintOptions `json:"print,omitempty"`
+	Find          *FindOptions  `json:"find,omitempty"`
 	ReadPDF       *PDFRead      `json:"read_pdf,omitempty"`
 	HistoryCursor string        `json:"history_cursor,omitempty"`
 	TabID         uint64        `json:"tab_id,omitempty"`
@@ -24,6 +25,7 @@ type Command struct {
 
 type View struct {
 	PDF        *PDFExport         `json:"pdf,omitempty"`
+	Find       *FindResult        `json:"find,omitempty"`
 	PDFChunk   *PDFChunk          `json:"pdf_chunk,omitempty"`
 	Viewport   *Viewport          `json:"viewport,omitempty"`
 	History    *NavigationHistory `json:"history,omitempty"`
@@ -38,6 +40,16 @@ type View struct {
 	Message    string             `json:"message,omitempty"`
 	Adaptive   bool               `json:"adaptive,omitempty"`
 	Editor     string             `json:"editor,omitempty"`
+}
+
+type FindOptions struct {
+	Text          string `json:"text" jsonschema:"Literal visible page text, up to 512 UTF-8 bytes"`
+	Backwards     bool   `json:"backwards,omitempty"`
+	CaseSensitive bool   `json:"case_sensitive,omitempty"`
+}
+
+type FindResult struct {
+	Matched bool `json:"matched"`
 }
 
 type Viewport struct {

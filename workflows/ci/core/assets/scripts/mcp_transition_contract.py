@@ -212,6 +212,10 @@ def verify_browser(origin, backend_origin, page, root, env, full_media):
         result = second.tool("dockpipe.browser.action", {"id": browser["id"], "command": click})["result"]
         require(result.get("ready"), "the second MCP client could not activate the browser control")
         browser_control(client, browser["id"], "Fixture activated")
+        find_request = {"id": browser["id"], "command": {"kind": "find", "find": {"text": "Fixture activated"}}}
+        match = second.tool("dockpipe.browser.action", find_request)["result"]
+        require(match.get("find") == {"matched": True} and "image" not in match,
+                "the PipeServe browser did not find text after reconnect")
         if full_media:
             baseline = ServiceClient(backend_origin, env["DOCKPIPE_MCP_TOKEN"], None, {}, False)
             verify_full_browser_media(baseline, client, page, browser["id"])

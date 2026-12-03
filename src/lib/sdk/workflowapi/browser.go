@@ -131,6 +131,17 @@ func (client *Client) browserViewport(ctx context.Context, session BrowserRefere
 	return *view.Viewport, nil
 }
 
+func (client *Client) FindBrowserText(ctx context.Context, session BrowserReference, options browser.FindOptions) (browser.FindResult, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "find", Find: &options}})
+	if err != nil {
+		return browser.FindResult{}, err
+	}
+	if !view.Ready || view.Find == nil {
+		return browser.FindResult{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.Find, nil
+}
+
 func (client *Client) PrintBrowser(ctx context.Context, session BrowserReference, options browser.PrintOptions) (browser.PDFExport, error) {
 	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "print", Print: &options}})
 	if err != nil {

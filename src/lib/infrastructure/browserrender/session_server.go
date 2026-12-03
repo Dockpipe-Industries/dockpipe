@@ -259,6 +259,8 @@ func renderCommand(ctx context.Context, engine Engine, request Command, width, h
 	switch request.Kind {
 	case "navigation-history":
 		return renderNavigationHistory(ctx, engine, request.HistoryCursor)
+	case "find":
+		return renderFindText(ctx, engine, request.Find)
 	case "tab-list", "tab-open", "tab-select", "tab-close":
 		return renderTabCommand(ctx, engine, request)
 	case "snapshot", "snapshot-controls", "element-click", "element-type", "element-clear", "element-select", "element-check", "element-uncheck", "element-scroll":
