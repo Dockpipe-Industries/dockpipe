@@ -778,8 +778,8 @@ workspace-relative paths. Directory lists use the returned `after` cursor and
 
 | MCP tool | REST SDK method | Actions |
 | --- | --- | --- |
-| `dockpipe.files.read` | `FilesRead` | `list`, `read` |
-| `dockpipe.files.write` | `FilesWrite` | `create`, `write`, `rename`, `delete`, `mkdir` |
+| `dockpipe.files.read` | `FilesRead` | `list`, `read`, `stat`, `read-chunk` |
+| `dockpipe.files.write` | `FilesWrite` | `create`, `write`, `patch`, `rename`, `delete`, `mkdir` |
 | `dockpipe.files.remote.prepare` | `PrepareRemoteFile` | Prepare any granted action for an exact paired worker and root. |
 
 Each method posts to `/api/v1/capabilities/{name}` using the MCP tool name.
@@ -789,6 +789,14 @@ refresh the file before preparing another mutation. For paired roots, enable
 and prepare the exact file request. Submit it through `SubmitRemoteFeature`,
 then use the original intent with `RemoteFeatureStatus` or `CancelRemoteFeature`.
 The worker owns the file operation and the broker owns its receipt and result.
+
+For paired binary files, `DownloadRemoteWorkspaceFile` reads metadata and
+reconstructs the file in 16 KiB chunks against one SHA-256 revision. The SDK
+returns the bytes after verifying the digest. Use `StatRemoteWorkspaceFile`
+and `ReadRemoteWorkspaceFileChunk` to read individual ranges. A changed file
+revision returns a conflict. `PrepareRemoteFilePatch` binds byte edits to a
+worker, root and reviewed revision. Retain the returned intent for explicit
+submission and status lookup.
 
 ### Managed environments
 
