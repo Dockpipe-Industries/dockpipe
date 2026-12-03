@@ -11,6 +11,11 @@ on:
         description: Run only the MCP workflow lifecycle fixture on native Windows and macOS
         type: boolean
         default: false
+      mcp_lifecycle_runner:
+        description: Select the runner for a focused MCP lifecycle run
+        type: choice
+        options: [all, windows-latest, macos-15, macos-15-intel]
+        default: all
   pull_request:
     branches: [dev, staging, master]
 permissions:
@@ -18,7 +23,10 @@ permissions:
   attestations: read
 
 concurrency:
-  group: native-macos-symbols-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    native-macos-symbols-${{ github.event.pull_request.number || github.ref }}${{
+    github.event_name == 'workflow_dispatch' && inputs.mcp_lifecycle_only &&
+    format('-mcp-{0}', inputs.mcp_lifecycle_runner) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -36,7 +44,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [windows-latest, macos-15, macos-15-intel]
+        runner: >-
+          ${{ inputs.mcp_lifecycle_runner == 'all' &&
+          fromJSON('["windows-latest", "macos-15", "macos-15-intel"]') ||
+          fromJSON(format('["{0}"]', inputs.mcp_lifecycle_runner)) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:

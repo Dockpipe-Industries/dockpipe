@@ -40,7 +40,8 @@ test -n "$DOCKPIPE_RUN_ID" || exit 10
 printf 'portable-complete\n'`
 	if runtime.GOOS == "windows" {
 		command = `Write-Output 'portable-started'
-while (-not (Test-Path -LiteralPath 'release')) { Start-Sleep -Milliseconds 50 }
+$release = Join-Path $env:DOCKPIPE_WORKDIR 'release'
+while (-not [System.IO.File]::Exists($release)) { Start-Sleep -Milliseconds 50 }
 if ($env:DOCKPIPE_MCP_TOKEN -or $env:DOCKPIPE_MCP_OPERATOR_TOKEN) { exit 9 }
 if (-not $env:DOCKPIPE_RUN_ID) { exit 10 }
 Write-Output 'portable-complete'`
@@ -89,7 +90,28 @@ Write-Output 'portable-complete'`
 			}
 		}
 	}
-	wait(started.ID, "running")
+	waitForOutput := func(id string) {
+		t.Helper()
+		startup, stop := context.WithTimeout(ctx, 12*time.Second)
+		defer stop()
+
+		for {
+			output, logErr := second.MonitorRunLog(startup, id)
+			if logErr == nil && strings.Contains(string(output.Log.Data), "portable-started") {
+				return
+			}
+			run, err := second.Get(startup, id)
+			if err != nil || run.Status != "running" {
+				t.Fatalf("run ended before producing live output: %+v, %v (broker output %q, %v)", run, err, output.Log.Data, logErr)
+			}
+			select {
+			case <-startup.Done():
+				t.Fatalf("native command did not produce its startup marker: status %s, broker output %q, %v", run.Status, output.Log.Data, logErr)
+			case <-ticker.C:
+			}
+		}
+	}
+	waitForOutput(started.ID)
 	if err := os.WriteFile(filepath.Join(workspace, "release"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -116,22 +138,7 @@ Write-Output 'portable-complete'`
 		t.Fatal(err)
 	}
 
-	// Wait for real output before cancelling so this exercises the native
-	// process supervisor as well as cancellation of the queued broker job.
-	for {
-		output, err := second.MonitorRunLog(ctx, active.ID)
-		if err == nil && strings.Contains(string(output.Log.Data), "portable-started") {
-			break
-		}
-		if run, err := second.Get(ctx, active.ID); err != nil || run.Status != "running" {
-			t.Fatalf("run ended before producing live output: %+v, %v", run, err)
-		}
-		select {
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		case <-ticker.C:
-		}
-	}
+	waitForOutput(active.ID)
 	client := connectWorkflowMCP(t, ctx, address, caller)
 	defer client.Close()
 	cancelling := callWorkflowMCP[api.Run](t, ctx, client, "dockpipe.run.cancel", api.RunRequest{RunID: active.ID})
