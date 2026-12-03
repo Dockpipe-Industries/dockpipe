@@ -14,12 +14,14 @@ import (
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/infrastructure/mcpregistry"
+	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 type mcpCapabilityConfig struct {
 	Enable          []string                     `json:"enable"`
 	ScopedState     string                       `json:"scoped_remote_state,omitempty"`
+	LocalTerminal   *remote.TerminalProfile      `json:"local_terminal,omitempty"`
 	LocalBrowser    *mcpLocalBrowserConfig       `json:"local_browser,omitempty"`
 	PackageSources  map[string]string            `json:"package_sources,omitempty"`
 	CommandProfiles map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
@@ -135,9 +137,9 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 		return nil // The workflow service registers the approval-backed operation.
 	case "system", "containers.read", "containers.control":
 		return registerMCPObservability(registry, workspace, name)
-	case "browser":
+	case "browser", "terminal":
 		return nil // Listener composition supplies local and paired targets.
-	case "remote", "desktop", "terminal":
+	case "remote", "desktop":
 		return registerMCPRemote(ctx, registry, name, config.ScopedState)
 	default:
 		return errors.New("unknown capability")

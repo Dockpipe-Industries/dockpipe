@@ -40,7 +40,12 @@ type LocalBrowserNetwork struct {
 	Destination string
 }
 
-func StartLocalWorkflowMonitor(ctx context.Context, browser *LocalBrowserNetwork, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
+type LocalWorkerFeatures struct {
+	Browser  *LocalBrowserNetwork
+	Terminal *LocalTerminal
+}
+
+func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures, execute func(context.Context, contract.Profile, string, io.Writer) contract.Result) (*LocalWorkflowMonitor, error) {
 	root, err := os.MkdirTemp("", "dockpipe-workflow-monitor-")
 	if err != nil {
 		return nil, err
@@ -52,7 +57,8 @@ func StartLocalWorkflowMonitor(ctx context.Context, browser *LocalBrowserNetwork
 		}
 	}()
 
-	broker, worker, caller, err := provisionLocalWorkflowBroker(root, browser)
+	browser, terminal := features.Browser, features.Terminal
+	broker, worker, caller, err := provisionLocalWorkflowBroker(root, features)
 	if err != nil {
 		return nil, err
 	}
@@ -61,6 +67,13 @@ func StartLocalWorkflowMonitor(ctx context.Context, browser *LocalBrowserNetwork
 		if err := writeLocalBrowserNetwork(workerRoot, *browser); err != nil {
 			return nil, err
 		}
+	}
+	var terminalEnvironment []string
+	if terminal != nil {
+		if err := writeLocalTerminal(workerRoot, *terminal); err != nil {
+			return nil, err
+		}
+		terminalEnvironment = terminal.Environment
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -79,7 +92,8 @@ func StartLocalWorkflowMonitor(ctx context.Context, browser *LocalBrowserNetwork
 	caller.Endpoint = worker.Endpoint
 	go func() {
 		defer close(workerDone)
-		_ = runWorker(workerContext, workerRoot, "", worker, false, nil, execute)
+		_ = runWorker(workerContext, workerRoot, "", worker, terminal != nil, nil,
+			localWorkerOptions{execute: execute, terminalEnvironment: terminalEnvironment})
 	}()
 
 	networkDone := make(chan struct{})
@@ -130,7 +144,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, browser *LocalBrowserNetwork
 			broker.localWorkflowGrants = &localWorkflowGrants{client: caller.MachineKey, target: catalog.Target, pending: make(map[string]localWorkflowGrant)}
 		}
 		broker.mutex.Unlock()
-		if ready && catalog.WorkflowDelivery && localBrowserReady(startup, client, browser) {
+		if ready && catalog.WorkflowDelivery && localBrowserReady(startup, client, browser) && localTerminalReady(startup, client, terminal) {
 			started = true
 			return &LocalWorkflowMonitor{Client: client, Target: catalog.Target, broker: broker, close: closeMonitor}, nil
 		}
@@ -140,10 +154,10 @@ func StartLocalWorkflowMonitor(ctx context.Context, browser *LocalBrowserNetwork
 	}
 	client.HTTP.CloseIdleConnections()
 	closeMonitor()
-	return nil, errors.New("local worker did not publish its configured workflow and browser catalogs")
+	return nil, errors.New("local worker did not publish its configured capability catalogs")
 }
 
-func provisionLocalWorkflowBroker(root string, browser *LocalBrowserNetwork) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
+func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
 	const workerNode = "local-workflow-worker"
 	const callerNode = "local-mcp-caller"
 	worker, err := newLocalWorkflowIdentity(workerNode)
@@ -165,8 +179,11 @@ func provisionLocalWorkflowBroker(root string, browser *LocalBrowserNetwork) (*B
 	// The worker advertises no installed profiles. This grant allows scoped
 	// sign-in before the operator reviews the first workflow bundle.
 	grants := []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{"no-installed-profile"}}}
-	if browser != nil {
+	if browser := features.Browser; browser != nil {
 		grants = append(grants, contract.AccessGrant{Feature: "browser.connect", Scope: "limit", Addresses: []string{browser.Renderer, browser.Destination}})
+	}
+	if features.Terminal != nil {
+		grants = append(grants, contract.AccessGrant{Feature: "terminal.host", Roots: []string{localTerminalRootID}})
 	}
 	state := BrokerState{
 		Schema: contract.Version, AdminHash: Hash(owner), Jobs: make(map[string]contract.Job),
@@ -189,6 +206,7 @@ func provisionLocalWorkflowBroker(root string, browser *LocalBrowserNetwork) (*B
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
 	worker.BrokerKey = broker.state.Identity.PublicKey
+	worker.Features = features.Terminal != nil
 	worker.Delivery = &contract.DeliveryPermission{TimeoutSeconds: 30}
 	caller.BrokerKey = worker.BrokerKey
 	return broker, worker, caller, nil

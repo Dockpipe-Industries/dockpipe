@@ -68,6 +68,8 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	if paired {
 		config.ScopedState, renderer = startMCPPairedBrowserFixture(t, ctx, chromium, originAddress)
 	} else {
+		config.Enable = append(config.Enable, "terminal")
+		config.LocalTerminal = &remote.TerminalProfile{Executable: "/bin/sh", Args: []string{"-i"}}
 		config.LocalBrowser = &mcpLocalBrowserConfig{Chromium: chromium, Destination: originAddress}
 	}
 	workspace := t.TempDir()

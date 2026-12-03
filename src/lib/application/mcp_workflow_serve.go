@@ -119,16 +119,27 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		}
 	}
 	browserEnabled := slices.Contains(config.Enable, "browser")
-	var browserNetwork *remote.LocalBrowserNetwork
+	var localFeatures remote.LocalWorkerFeatures
 	if browserEnabled {
 		if config.LocalBrowser != nil {
 			var err error
-			browserNetwork, err = startMCPLocalBrowser(runContext, *config.LocalBrowser)
+			localFeatures.Browser, err = startMCPLocalBrowser(runContext, *config.LocalBrowser)
 			if err != nil {
 				return err
 			}
 		} else if config.ScopedState == "" {
 			return errors.New("browser requires local_browser or scoped_remote_state")
+		}
+	}
+	terminalEnabled := slices.Contains(config.Enable, "terminal")
+	if terminalEnabled {
+		if config.LocalTerminal != nil {
+			localFeatures.Terminal, err = mcpLocalTerminal(root, *config.LocalTerminal)
+			if err != nil {
+				return err
+			}
+		} else if config.ScopedState == "" {
+			return errors.New("terminal requires local_terminal or scoped_remote_state")
 		}
 	}
 	var executeWorkflow workflowapi.Execute
@@ -141,7 +152,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	environmentApply := slices.Contains(config.Enable, "environments.apply")
 	configuredBroker := *workerState != "" || worker != (api.WorkflowWorker{})
 	localCommandExecutor := *allowCommands || environmentApply || packageInstall || packageRemoval
-	if !configuredBroker || localCommandExecutor || browserNetwork != nil || len(commandProfiles) != 0 {
+	if !configuredBroker || localCommandExecutor || localFeatures.Browser != nil || localFeatures.Terminal != nil || len(commandProfiles) != 0 {
 		var executable string
 		if localCommandExecutor {
 			executable, err = os.Executable()
@@ -149,7 +160,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 				return err
 			}
 		}
-		monitor, err = embeddedMCPWorkflow(runContext, root, executable, commandProfiles, browserNetwork)
+		monitor, err = embeddedMCPWorkflow(runContext, root, executable, commandProfiles, localFeatures)
 		if err != nil {
 			return err
 		}
@@ -158,10 +169,19 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}
 	if browserEnabled {
 		var localClient *remote.Client
-		if browserNetwork != nil {
+		if localFeatures.Browser != nil {
 			localClient = monitor.Client
 		}
 		if err := registerMCPBrowser(runContext, capabilities, config.ScopedState, localClient); err != nil {
+			return err
+		}
+	}
+	if terminalEnabled {
+		var local *remote.LocalWorkflowMonitor
+		if localFeatures.Terminal != nil {
+			local = monitor
+		}
+		if err := registerMCPTerminals(capabilities, config.ScopedState, local); err != nil {
 			return err
 		}
 	}

@@ -2,53 +2,134 @@ package application
 
 import (
 	"context"
+	"errors"
+	"os"
+	"runtime"
 	"slices"
+	"strings"
 	"time"
 
+	"dockpipe/src/lib/application/internal/remotecmd"
 	"dockpipe/src/lib/application/internal/workflowapi"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
-func registerMCPTerminals(registry workflowapi.Capabilities, state string) error {
-	if err := registerMCPRemoteCatalog(registry, state, "dockpipe.terminal.catalog", "List paired workers and the terminal grants available to this caller.", mcpTerminalCatalog); err != nil {
+func registerMCPTerminals(registry workflowapi.Capabilities, state string, local *remote.LocalWorkflowMonitor) error {
+	targets := mcpTerminalTargets{state: state, local: local}
+	if err := workflowapi.Register(registry, "dockpipe.terminal.catalog", "List granted host, restricted, and container terminal targets.", targets.catalog); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.prepare", "Prepare a bounded open intent for a captured terminal target and epoch.", prepareMCPTerminal); err != nil {
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.prepare", "Prepare a bounded open intent for a captured terminal target and epoch.", func(input api.TerminalOpenInput) contract.FeatureTarget { return input.Target }, prepareMCPTerminal); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.open", "Open a terminal through an explicit remote worker grant.", (*remote.Client).OpenTerminal); err != nil {
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.open", "Open a terminal through an explicit worker grant.", func(input contract.TerminalOpen) contract.FeatureTarget { return input.Target }, (*remote.Client).OpenTerminal); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.read", "Read bounded remote terminal output from a cursor without renewing the lease.",
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.read", "Read bounded terminal output from a cursor without renewing the lease.",
+		func(input contract.TerminalRead) contract.FeatureTarget { return input.Reference.Target },
 		func(client *remote.Client, ctx context.Context, input contract.TerminalRead) (contract.TerminalView, error) {
 			return client.ReadTerminal(ctx, input.Reference, input.Cursor)
 		}); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.poll", "Renew a remote terminal lease and read output from a cursor.",
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.poll", "Renew a terminal lease and read output from a cursor.",
+		func(input contract.TerminalRead) contract.FeatureTarget { return input.Reference.Target },
 		func(client *remote.Client, ctx context.Context, input contract.TerminalRead) (contract.TerminalView, error) {
 			return client.PollTerminal(ctx, input.Reference, input.Cursor)
 		}); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.input", "Send sequence-numbered input bytes to an admitted remote terminal.", (*remote.Client).InputTerminal); err != nil {
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.input", "Send sequence-numbered input bytes to an admitted terminal.", func(input contract.TerminalInput) contract.FeatureTarget { return input.Reference.Target }, (*remote.Client).InputTerminal); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.resize", "Resize the admitted terminal to the requested columns and rows.", (*remote.Client).ResizeTerminal); err != nil {
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.resize", "Resize the admitted terminal to the requested columns and rows.", func(input contract.TerminalResize) contract.FeatureTarget { return input.Reference.Target }, (*remote.Client).ResizeTerminal); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.pulse", "Renew an admitted remote terminal lease.", (*remote.Client).PulseTerminal); err != nil {
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.pulse", "Renew an admitted terminal lease.", func(input contract.TerminalReference) contract.FeatureTarget { return input.Target }, (*remote.Client).PulseTerminal); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.close", "Close an admitted remote terminal.", (*remote.Client).CloseTerminal); err != nil {
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.close", "Close an admitted terminal.", func(input contract.TerminalReference) contract.FeatureTarget { return input.Target }, (*remote.Client).CloseTerminal); err != nil {
 		return err
 	}
-	if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.release", "Release the broker reservation for a closed remote terminal.", (*remote.Client).ReleaseTerminal); err != nil {
+	if err := registerMCPTerminalCall(registry, targets, "dockpipe.terminal.release", "Release the broker reservation for a closed terminal.", func(input contract.TerminalReference) contract.FeatureTarget { return input.Target }, (*remote.Client).ReleaseTerminal); err != nil {
 		return err
 	}
-	return registerMCPRemoteCall(registry, state, "dockpipe.terminal.release_unconfirmed", "Reconcile release after an ambiguous open using the original intent.", (*remote.Client).ReleaseUnconfirmedTerminal)
+	return registerMCPTerminalCall(registry, targets, "dockpipe.terminal.release_unconfirmed", "Reconcile release after an ambiguous open using the original intent.", func(input contract.TerminalOpen) contract.FeatureTarget { return input.Target }, (*remote.Client).ReleaseUnconfirmedTerminal)
+}
+
+type mcpTerminalTargets struct {
+	state string
+	local *remote.LocalWorkflowMonitor
+}
+
+func (targets mcpTerminalTargets) catalog(ctx context.Context, _ mcpNoArguments) ([]api.TerminalTarget, error) {
+	catalog := make([]api.TerminalTarget, 0)
+	if targets.local != nil {
+		local, err := mcpTerminalCatalog(targets.local.Client, ctx)
+		if err != nil {
+			return nil, err
+		}
+		catalog = append(catalog, local...)
+	}
+	if targets.state != "" {
+		client, err := remotecmd.OpenScopedClient(targets.state)
+		if err != nil {
+			return nil, err
+		}
+		defer client.HTTP.CloseIdleConnections()
+		paired, err := mcpTerminalCatalog(client, ctx)
+		if err != nil {
+			return nil, err
+		}
+		catalog = append(catalog, paired...)
+	}
+	return catalog, nil
+}
+
+func registerMCPTerminalCall[Input, Output any](registry workflowapi.Capabilities, targets mcpTerminalTargets, name, description string,
+	targetOf func(Input) contract.FeatureTarget, call func(*remote.Client, context.Context, Input) (Output, error)) error {
+	return workflowapi.Register(registry, name, description, func(ctx context.Context, input Input) (Output, error) {
+		target := targetOf(input)
+		if targets.local != nil && targets.local.Target.Node == target.Node && targets.local.Target.Fingerprint == target.Fingerprint {
+			return call(targets.local.Client, ctx, input)
+		}
+		var empty Output
+		if targets.state == "" {
+			return empty, deniedMCPAction()
+		}
+		client, err := remotecmd.OpenScopedClient(targets.state)
+		if err != nil {
+			return empty, err
+		}
+		defer client.HTTP.CloseIdleConnections()
+		return call(client, ctx, input)
+	})
+}
+
+func mcpLocalTerminal(workspace string, profile remote.TerminalProfile) (*remote.LocalTerminal, error) {
+	if err := profile.Validate(); err != nil {
+		return nil, err
+	}
+	file, err := os.Stat(profile.Executable)
+	if err != nil || !file.Mode().IsRegular() || (runtime.GOOS != "windows" && file.Mode().Perm()&0o111 == 0) {
+		return nil, errors.New("local_terminal.executable is not an executable file")
+	}
+
+	environment := []string{"TERM=xterm-256color"}
+	keys := []string{"HOME", "LANG"}
+	if runtime.GOOS == "windows" {
+		keys = append(keys, "PATH", "SystemRoot", "WINDIR", "TEMP", "TMP", "USERPROFILE")
+	} else {
+		environment = append(environment, "PATH=/usr/local/bin:/usr/bin:/bin")
+	}
+	for _, key := range keys {
+		if value, ok := os.LookupEnv(key); ok && !strings.ContainsRune(value, '\x00') {
+			environment = append(environment, key+"="+value)
+		}
+	}
+	return &remote.LocalTerminal{Workspace: workspace, Profile: profile, Environment: environment}, nil
 }
 
 func mcpTerminalCatalog(client *remote.Client, ctx context.Context) ([]api.TerminalTarget, error) {

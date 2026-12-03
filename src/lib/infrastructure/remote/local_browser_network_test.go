@@ -36,9 +36,9 @@ func TestLocalBrowserNetworkEnforcesExactGrant(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
-	monitor, err := StartLocalWorkflowMonitor(ctx, &LocalBrowserNetwork{
+	monitor, err := StartLocalWorkflowMonitor(ctx, LocalWorkerFeatures{Browser: &LocalBrowserNetwork{
 		Renderer: renderer.Addr().String(), Destination: allowed.Addr().String(),
-	}, func(_ context.Context, _ contract.Profile, _ string, _ io.Writer) contract.Result {
+	}}, func(_ context.Context, _ contract.Profile, _ string, _ io.Writer) contract.Result {
 		t.Error("browser network should not execute a workflow")
 		return contract.Result{}
 	})

@@ -545,6 +545,17 @@ configuration defines the authority delegated to the caller credential:
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 | `mcp.admin.read` | Read official registry metadata, validate the workspace MCP config, and inspect a local MCPB archive. |
 
+For a same-host terminal, enable `terminal` and set `local_terminal` in
+the operator-owned capability file. Supply an absolute `executable` and
+optional `args`, such as `{"executable":"/bin/sh","args":["-i"]}`. DockPipe
+starts the terminal service under its embedded broker and grants the root
+ID `workspace`. The shell starts in the serving workspace with the DockPipe
+service account's filesystem access. This grant is for an unrestricted host
+shell. The shell starts with a limited environment that excludes the MCP
+bearer credentials. To also serve paired and container terminals, configure
+`scoped_remote_state`. Both modes use the same exact target, epoch,
+admission, cursor, and lease operations.
+
 For same-host browsing on supported Linux hosts, enable `browser` and set
 `local_browser` to an object with `chromium` (the absolute path to the
 installed renderer) and `destination` (one approved host and port, such
