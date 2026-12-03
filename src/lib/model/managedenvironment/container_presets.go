@@ -1,9 +1,9 @@
 package managedenvironment
 
 type ContainerPreset struct {
-	Name    string
-	Image   string
-	Startup string
+	Name    string `json:"name"`
+	Image   string `json:"image"`
+	Startup string `json:"startup"`
 }
 
 func ContainerPresets() []ContainerPreset {

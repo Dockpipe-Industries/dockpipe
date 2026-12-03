@@ -15,8 +15,25 @@ import (
 )
 
 type grantedRepositoryRootKey struct{}
+type workspaceGitEnvironmentKey struct{}
 
-var errGrantedRepositoryRoot = errors.New("remote Git grant must select the repository root")
+var ErrGrantedRepositoryRoot = errors.New("the Git grant must select the repository root")
+
+// RunWorkspaceGitAtRoot runs an authenticated local capability against the
+// operator-configured repository root and the hosting adapter's child environment.
+func RunWorkspaceGitAtRoot(ctx context.Context, root string, environment []string, request WorkspaceGitRequest) (*WorkspaceGitSnapshot, error) {
+	info, err := os.Stat(root)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, errors.New("the Git capability requires a repository directory")
+	}
+	ctx = context.WithValue(ctx, grantedRepositoryRootKey{}, info)
+	ctx = context.WithValue(ctx, workspaceGitEnvironmentKey{}, append([]string{}, environment...))
+	request.Workdir = root
+	return RunWorkspaceGit(ctx, request)
+}
 
 // RunWorkspaceGit admits local human-driven Git actions using native process
 // identity. Repository, review, confirmation and credential checks remain owned
@@ -62,7 +79,7 @@ func prepareWorkspaceGit(requireDigest, remote bool) invocation.Prepare[Workspac
 				if remote {
 					grantedRoot, err := os.Stat(request.Workdir)
 					if err != nil || !grantedRoot.IsDir() {
-						return nil, errGrantedRepositoryRoot
+						return nil, ErrGrantedRepositoryRoot
 					}
 
 					// Keep the admitted directory identity across snapshot refreshes.

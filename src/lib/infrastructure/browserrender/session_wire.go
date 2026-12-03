@@ -25,27 +25,30 @@ const sessionLimit = 25 * time.Minute
 const exchangeTimeout = 10 * time.Second
 
 type Command struct {
-	Kind    string  `json:"kind"`
-	Address string  `json:"address,omitempty"`
-	X       float64 `json:"x,omitempty"`
-	Y       float64 `json:"y,omitempty"`
-	DeltaX  float64 `json:"delta_x,omitempty"`
-	DeltaY  float64 `json:"delta_y,omitempty"`
-	Key     string  `json:"key,omitempty"`
-	Text    string  `json:"text,omitempty"`
-	Width   int     `json:"width,omitempty"`
-	Height  int     `json:"height,omitempty"`
+	SnapshotID uint64  `json:"snapshot_id,omitempty"`
+	ElementRef int     `json:"element_ref,omitempty"`
+	Kind       string  `json:"kind"`
+	Address    string  `json:"address,omitempty"`
+	X          float64 `json:"x,omitempty"`
+	Y          float64 `json:"y,omitempty"`
+	DeltaX     float64 `json:"delta_x,omitempty"`
+	DeltaY     float64 `json:"delta_y,omitempty"`
+	Key        string  `json:"key,omitempty"`
+	Text       string  `json:"text,omitempty"`
+	Width      int     `json:"width,omitempty"`
+	Height     int     `json:"height,omitempty"`
 }
 
 type View struct {
-	Ready    bool   `json:"ready,omitempty"`
-	Image    []byte `json:"image,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
-	Address  string `json:"address,omitempty"`
-	Message  string `json:"message,omitempty"`
-	Adaptive bool   `json:"adaptive,omitempty"`
-	Editor   string `json:"editor,omitempty"`
+	Snapshot *SemanticSnapshot `json:"snapshot,omitempty"`
+	Ready    bool              `json:"ready,omitempty"`
+	Image    []byte            `json:"image,omitempty"`
+	Width    int               `json:"width,omitempty"`
+	Height   int               `json:"height,omitempty"`
+	Address  string            `json:"address,omitempty"`
+	Message  string            `json:"message,omitempty"`
+	Adaptive bool              `json:"adaptive,omitempty"`
+	Editor   string            `json:"editor,omitempty"`
 }
 
 type hello struct {

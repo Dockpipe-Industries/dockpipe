@@ -83,6 +83,7 @@ type Profile struct {
 	Workdir        string           `json:"workdir"`
 	Workflow       string           `json:"workflow,omitempty"`
 	WorkflowFile   string           `json:"workflow_file,omitempty"`
+	CLIArguments   []string         `json:"cli_arguments,omitempty"`
 	TimeoutSeconds int              `json:"timeout_seconds"`
 	Artifacts      []string         `json:"artifacts,omitempty"`
 }

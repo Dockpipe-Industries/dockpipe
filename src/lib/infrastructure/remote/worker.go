@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -19,7 +20,7 @@ type WorkerJournal struct {
 }
 
 func RunWorker(ctx context.Context, root, executable string, config contract.WorkerConfig) error {
-	return runWorker(ctx, root, executable, config, true, nil)
+	return runWorker(ctx, root, executable, config, true, nil, nil)
 }
 
 // RunWorkflowWorker serves an enrollment from a noninteractive operating system
@@ -31,10 +32,12 @@ func RunWorkflowWorker(ctx context.Context, root, executable string, config cont
 // RunWorkflowWorkerWithReadiness runs a noninteractive worker.
 // onReady runs after local initialization while the worker state lock is held.
 func RunWorkflowWorkerWithReadiness(ctx context.Context, root, executable string, config contract.WorkerConfig, onReady func()) error {
-	return runWorker(ctx, root, executable, config, false, onReady)
+	return runWorker(ctx, root, executable, config, false, onReady, nil)
 }
 
-func runWorker(ctx context.Context, root, executable string, config contract.WorkerConfig, interactive bool, onReady func()) error {
+type localWorkflowExecutor func(context.Context, contract.Profile, string, io.Writer) contract.Result
+
+func runWorker(ctx context.Context, root, executable string, config contract.WorkerConfig, interactive bool, onReady func(), localExecute localWorkflowExecutor) error {
 	if config.Schema != contract.Version || !contract.ValidID(config.Node) || len(config.Token) != 64 {
 		return errors.New("invalid worker identity")
 	}
@@ -202,6 +205,13 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			if journal.Result == nil {
 				if !approved {
 					journal.Result = &contract.Result{Status: "failure", ExitCode: -1, Log: "Workflow profile is not approved on this node."}
+				} else if localExecute != nil {
+					result := executeWithHeartbeatUsing(ctx, client, job.ID, job.Session, func(runCtx context.Context, log *boundedLog) contract.Result {
+						executionContext, cancel := context.WithTimeout(runCtx, time.Duration(profile.TimeoutSeconds)*time.Second)
+						defer cancel()
+						return localExecute(executionContext, profile, job.ID, log)
+					})
+					journal.Result = &result
 				} else {
 					result := executeWithHeartbeat(ctx, client, executable, profile, job.ID, job.Session)
 					journal.Result = &result
@@ -238,6 +248,12 @@ func waitForWorkerConnection(ctx context.Context, poll func() error, wait func(c
 }
 
 func executeWithHeartbeat(ctx context.Context, client *Client, executable string, profile contract.Profile, id, session string) contract.Result {
+	return executeWithHeartbeatUsing(ctx, client, id, session, func(runCtx context.Context, log *boundedLog) contract.Result {
+		return execute(runCtx, executable, profile, log)
+	})
+}
+
+func executeWithHeartbeatUsing(ctx context.Context, client *Client, id, session string, run func(context.Context, *boundedLog) contract.Result) contract.Result {
 	runContext, cancel := context.WithCancelCause(ctx)
 	defer cancel(context.Canceled)
 	done := make(chan struct{})
@@ -269,7 +285,7 @@ func executeWithHeartbeat(ctx context.Context, client *Client, executable string
 		}()
 	}
 
-	result := execute(runContext, executable, profile, log)
+	result := run(runContext, log)
 	cancel(context.Canceled)
 	<-done
 	return result

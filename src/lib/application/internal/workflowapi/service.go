@@ -1,0 +1,244 @@
+package workflowapi
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"sort"
+	"sync"
+	"time"
+
+	api "dockpipe/src/lib/sdk/workflowapi"
+)
+
+const (
+	MaxWorkflowBytes = 16 << 10
+	MaxOutputBytes   = 8 << 10
+	maxRecords       = 64
+	retention        = time.Hour
+	runDeadline      = 30 * time.Second
+)
+
+type Execute func(ctx context.Context, source, runID string) api.Run
+
+type runRecord struct {
+	key                string
+	requestFingerprint string
+	run                api.Run
+	expiresAt          time.Time
+	cancel             context.CancelFunc
+}
+
+type Service struct {
+	ctx            context.Context
+	fixedSource    string
+	validate       func(string) error
+	execute        Execute
+	executeCommand ExecuteCommand
+	commandTools   bool
+	commandHelp    api.CommandHelp
+	commandWorker  api.WorkflowWorker
+	worker         api.WorkflowWorker
+	newRunID       func() (string, error)
+	mu             sync.Mutex
+	revisions      map[string]revisionRecord
+	active         bool
+	stopping       bool
+	runs           map[string]runRecord
+	keys           map[string]string
+	workers        sync.WaitGroup
+	store          *RunStore
+	storeErr       error
+}
+
+// UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.
+// Configure it before restoring state or accepting requests.
+func (service *Service) UseWorkflowWorker(worker api.WorkflowWorker) {
+	service.worker = worker
+}
+
+func NewService(ctx context.Context, fixedSource string, validate func(string) error, execute Execute, newRunID func() (string, error)) *Service {
+	return &Service{
+		ctx: ctx, fixedSource: fixedSource, validate: validate, execute: execute, newRunID: newRunID,
+		revisions: make(map[string]revisionRecord), runs: make(map[string]runRecord), keys: make(map[string]string),
+	}
+}
+
+func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
+	if input.Target != "local" || len(input.IdempotencyKey) == 0 || len(input.IdempotencyKey) > 128 {
+		return api.Run{}, problem(http.StatusBadRequest, "a local target and bounded idempotency key are required")
+	}
+
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	now := time.Now()
+	service.prune(now)
+	if id, exists := service.keys[input.IdempotencyKey]; exists {
+		record := service.runs[id]
+		if startFingerprint(input) != record.requestFingerprint {
+			return api.Run{}, problem(http.StatusConflict, "idempotency key already identifies a different request")
+		}
+		return record.run, nil
+	}
+
+	if service.storeErr != nil {
+		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
+	}
+	if service.stopping || service.ctx.Err() != nil {
+		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow service is stopping")
+	}
+	revision, found := service.revisions[input.RevisionID]
+	if !found {
+		return api.Run{}, problem(http.StatusNotFound, "validated revision not found")
+	}
+	if revision.revision.Command != nil && service.executeCommand == nil {
+		return api.Run{}, problem(http.StatusForbidden, "command revisions are disabled")
+	}
+	if input.ApprovalID == "" || input.ApprovalID != revision.approval.id || !now.Before(revision.approval.expiresAt) {
+		return api.Run{}, problem(http.StatusForbidden, "a current approval for this revision is required")
+	}
+	if service.active || len(service.runs) >= maxRecords {
+		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow service is at capacity")
+	}
+
+	id, err := service.newRunID()
+	if err != nil {
+		return api.Run{}, problem(http.StatusInternalServerError, "could not allocate run ID")
+	}
+
+	if _, collision := service.runs[id]; collision {
+		return api.Run{}, problem(http.StatusServiceUnavailable, "could not allocate a unique run ID")
+	}
+
+	ctx, cancel := context.WithTimeout(service.ctx, runDeadline)
+	run := api.Run{ID: id, RevisionID: input.RevisionID, Status: "running", StartedAt: now}
+	service.runs[id] = runRecord{key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel}
+	service.keys[input.IdempotencyKey] = id
+	if !service.saveState() {
+		cancel()
+		delete(service.runs, id)
+		delete(service.keys, input.IdempotencyKey)
+		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow state could not record the start")
+	}
+	revision.approval = approvalRecord{}
+	service.revisions[input.RevisionID] = revision
+	service.active = true
+	service.workers.Go(func() {
+		defer cancel()
+		service.run(ctx, id, revision.revision)
+	})
+
+	return run, nil
+}
+
+func (service *Service) run(ctx context.Context, id string, revision api.Revision) {
+	var result api.Run
+	if revision.Command == nil {
+		result = service.execute(ctx, revision.YAML, id)
+	} else {
+		result = service.executeCommand(ctx, revision.Command.Arguments, id)
+	}
+	finishedAt := time.Now()
+
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	record := service.runs[id]
+	result.ID = id
+	result.RevisionID = record.run.RevisionID
+	result.StartedAt = record.run.StartedAt
+	result.FinishedAt = &finishedAt
+	result.CancelRequested = record.run.CancelRequested
+	record.run = result
+	record.expiresAt = finishedAt.Add(retention)
+	record.cancel = nil
+	service.runs[id] = record
+	service.active = false
+	service.saveState()
+}
+
+func (service *Service) Get(id string) (api.Run, *api.APIError) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	service.prune(time.Now())
+	record, ok := service.runs[id]
+	if !ok {
+		return api.Run{}, problem(http.StatusNotFound, "run not found")
+	}
+	return record.run, nil
+}
+
+func (service *Service) List() []api.Run {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	service.prune(time.Now())
+	result := make([]api.Run, 0, len(service.runs))
+	for _, record := range service.runs {
+		summary := record.run
+		summary.Output = ""
+		result = append(result, summary)
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].StartedAt.Equal(result[j].StartedAt) {
+			return result[i].ID < result[j].ID
+		}
+		return result[i].StartedAt.After(result[j].StartedAt)
+	})
+	return result
+}
+
+func (service *Service) Cancel(id string) (api.Run, *api.APIError) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	service.prune(time.Now())
+	record, found := service.runs[id]
+	if !found {
+		return api.Run{}, problem(http.StatusNotFound, "run not found")
+	}
+	if record.cancel != nil && !record.run.CancelRequested {
+		record.run.CancelRequested = true
+		service.runs[id] = record
+		record.cancel()
+		if !service.saveState() {
+			return api.Run{}, problem(http.StatusServiceUnavailable, "cancellation requested; workflow state could not record it")
+		}
+	}
+	return record.run, nil
+}
+
+func (service *Service) Wait() {
+	service.mu.Lock()
+	service.stopping = true
+	service.mu.Unlock()
+	service.workers.Wait()
+}
+
+func (service *Service) prune(now time.Time) {
+	for id, record := range service.runs {
+		if !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
+			delete(service.keys, record.key)
+			delete(service.runs, id)
+		}
+	}
+	for id, revision := range service.revisions {
+		if !now.Before(revision.expiresAt) && !now.Before(revision.approval.expiresAt) {
+			delete(service.revisions, id)
+		}
+	}
+}
+
+func problem(status int, message string) *api.APIError {
+	return &api.APIError{Status: status, Message: message}
+}
+
+func startFingerprint(input api.StartRequest) string {
+	data, _ := json.Marshal(input)
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:])
+}

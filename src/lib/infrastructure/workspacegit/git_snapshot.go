@@ -20,6 +20,7 @@ import (
 // Content is hashed, never accumulated, with a 256 MiB aggregate read budget.
 // This supports large changes without loading every diff into the UI at once.
 func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGitSnapshot, error) {
+	grantedRoot, restricted := ctx.Value(grantedRepositoryRootKey{}).(os.FileInfo)
 	location, locationErr := workspaceGitCommand(ctx, workdir, "rev-parse", "--show-toplevel", "--absolute-git-dir")
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
@@ -31,18 +32,21 @@ func readWorkspaceGitSnapshot(ctx context.Context, workdir string) (*WorkspaceGi
 		// ambiguous pair needs the original single-value reads.
 		rootBytes, err := workspaceGitCommand(ctx, workdir, "rev-parse", "--show-toplevel")
 		if err != nil {
+			if restricted && ctx.Err() == nil {
+				return nil, errors.Join(ErrGrantedRepositoryRoot, err)
+			}
 			return nil, err
 		}
 		root = strings.TrimSuffix(string(rootBytes), "\n")
 		gitDirectory = ""
 	}
 
-	if grantedRoot, restricted := ctx.Value(grantedRepositoryRootKey{}).(os.FileInfo); restricted {
+	if restricted {
 		// Git may discover an ancestor. Compare directory identity before reading
 		// repository data, allowing equivalent Windows path spellings and worktrees.
 		actualRoot, err := os.Stat(root)
 		if err != nil || !os.SameFile(grantedRoot, actualRoot) {
-			return nil, errGrantedRepositoryRoot
+			return nil, ErrGrantedRepositoryRoot
 		}
 	}
 

@@ -20,15 +20,7 @@ import (
 const maxEnvironmentDefinitionEntries = 2048
 const environmentDefinitionsSchema = "dockpipe.environment.definitions/v1"
 
-type environmentDefinitionEntry struct {
-	Scope      string                         `json:"scope"`
-	Path       string                         `json:"path"`
-	InstanceID string                         `json:"instance_id,omitempty"`
-	Runtime    *environmentRuntimeStatus      `json:"runtime,omitempty"`
-	Definition *managedenvironment.Definition `json:"definition,omitempty"`
-	Error      string                         `json:"error,omitempty"`
-	Reason     string                         `json:"reason,omitempty"`
-}
+type environmentDefinitionEntry = managedenvironment.DefinitionEntry
 
 func cmdEnvironmentDefinitions(args []string) error {
 	flags := flag.NewFlagSet("environment definitions", flag.ContinueOnError)

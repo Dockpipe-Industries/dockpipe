@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"syscall"
 
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/infrastructure"
@@ -16,7 +17,8 @@ import (
 	mcpmodel "dockpipe/src/lib/model/mcp"
 )
 
-const mcpUsage = `dockpipe mcp registry search [--search text] [--cursor cursor] [--limit 1..100]
+const mcpUsage = `dockpipe mcp serve --workdir /absolute/workspace (--workflow-file /absolute/config.yml | --allow-submitted-workflows) [--port port] [--allow-cli-invocations]
+dockpipe mcp registry search [--search text] [--cursor cursor] [--limit 1..100]
 dockpipe mcp registry versions --name namespace/server
 dockpipe mcp registry show --name namespace/server [--version version|latest]
 dockpipe mcp config validate [--workdir path]
@@ -36,8 +38,11 @@ type mcpRegistryReader interface {
 }
 
 func cmdMCP(args []string) error {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	if len(args) > 0 && args[0] == "serve" {
+		return serveWorkflowMCP(ctx, args[1:], os.Stdout)
+	}
 	return runMCP(ctx, args, os.Stdout, mcpregistry.NewClient())
 }
 

@@ -159,6 +159,26 @@ func ValidateResolvedWorkflowYAML(absPath string) error {
 	if err := CheckWorkflowResolverScriptDependencies(projectRoot, repoRoot, wf, filepath.Dir(absPath), absPath); err != nil {
 		return err
 	}
+	return validateWorkflowSchema(data)
+}
+
+// ValidateInlineWorkflow validates a self-contained workflow without resolving
+// imports or reading files. Callers supply their own execution scope.
+func ValidateInlineWorkflow(data []byte) (*domain.Workflow, error) {
+	wf, err := domain.ParseWorkflowYAML(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := domain.ValidateLoadedWorkflow(wf); err != nil {
+		return nil, err
+	}
+	if err := validateWorkflowSchema(data); err != nil {
+		return nil, err
+	}
+	return wf, nil
+}
+
+func validateWorkflowSchema(data []byte) error {
 	var raw interface{}
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return fmt.Errorf("yaml: %w", err)
