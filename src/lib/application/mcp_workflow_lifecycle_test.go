@@ -4,13 +4,17 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
 
+	"dockpipe/src/lib/domain/workflowdocument"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -41,7 +45,8 @@ func TestMCPSubmittedWorkflowLifecycle(t *testing.T) {
 		t.Fatalf("command revision readback: %+v, %v", reviewCommand, err)
 	}
 
-	const multiStep = `name: submitted
+	const draft = `# retain this operator note
+name: draft
 steps:
   - id: first
     kind: host
@@ -50,9 +55,46 @@ steps:
     kind: host
     cmd: printf 'second\n'
 `
-	accepted := callWorkflowMCP[api.Validation](t, ctx, session, "dockpipe.workflow.validate", api.ValidateRequest{YAML: multiStep})
+	authoring := workflowdocument.WorkflowDocumentRequest{
+		Source: draft,
+		Edits: []workflowdocument.WorkflowDocumentEdit{{
+			Operation: "set", Path: []string{"name"}, Value: json.RawMessage(`"submitted"`),
+		}},
+	}
+	document := callWorkflowMCP[workflowdocument.WorkflowDocumentResult](t, ctx, session, "dockpipe.workflow.document.edit", authoring)
+	if !strings.Contains(document.Source, "# retain this operator note") || !strings.Contains(document.Source, "name: submitted") {
+		t.Fatalf("the document edit lost the comment or name: %q", document.Source)
+	}
+	sdkDocument, err := caller.EditWorkflowDocument(ctx, authoring)
+	if err != nil || sdkDocument == nil || !reflect.DeepEqual(*sdkDocument, document) {
+		t.Fatalf("REST and MCP document results differed: %+v, %v", sdkDocument, err)
+	}
+	_, err = caller.EditWorkflowDocument(ctx, workflowdocument.WorkflowDocumentRequest{Source: "value: .inf\n"})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	accepted := callWorkflowMCP[api.Validation](t, ctx, session, "dockpipe.workflow.validate", api.ValidateRequest{YAML: document.Source})
+	plan := callWorkflowMCP[api.WorkflowPlan](t, ctx, session, "dockpipe.workflow.plan", api.RevisionRequest{RevisionID: accepted.RevisionID})
+	expectedSteps := []api.WorkflowPlanStep{
+		{Position: 1, ID: "first", Name: "first", Kind: "host"},
+		{Position: 2, ID: "second", Name: "second", Kind: "host"},
+	}
+	if plan.Name != "submitted" || plan.Digest != accepted.Digest || plan.RevisionID != accepted.RevisionID ||
+		plan.Worker.Fingerprint == "" || !reflect.DeepEqual(plan.Steps, expectedSteps) {
+		t.Fatalf("unexpected workflow plan: %+v", plan)
+	}
+	operatorPlan, err := operator.WorkflowPlan(ctx, accepted.RevisionID)
+	if err != nil || !reflect.DeepEqual(operatorPlan, plan) {
+		t.Fatalf("REST and MCP plan results differed: %+v, %v", operatorPlan, err)
+	}
+	_, err = caller.WorkflowPlan(ctx, command.RevisionID)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	_, err = caller.WorkflowPlan(ctx, "missing-revision")
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
+	runs, err := caller.List(ctx)
+	if err != nil || len(runs.Runs) != 0 {
+		t.Fatalf("editing or planning created a run: %+v, %v", runs, err)
+	}
 	reviewed, err := operator.Revision(ctx, accepted.RevisionID)
-	if err != nil || reviewed.YAML != multiStep || reviewed.Digest != accepted.Digest {
+	if err != nil || reviewed.YAML != document.Source || reviewed.Worker != plan.Worker || reviewed.Digest != accepted.Digest {
 		t.Fatalf("operator read a different revision: %+v, %v", reviewed, err)
 	}
 	clientRevision := callWorkflowMCP[api.Revision](t, ctx, session, "dockpipe.workflow.revision.get", api.RevisionRequest{RevisionID: reviewed.ID})

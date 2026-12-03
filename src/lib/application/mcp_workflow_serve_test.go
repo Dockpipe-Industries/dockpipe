@@ -104,7 +104,7 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 
 	caller := api.NewClient(baseURL, callerToken, http.DefaultClient)
 	descriptors, err := caller.Capabilities(ctx)
-	if err != nil || len(descriptors) != len(tools.Tools)-6 {
+	if err != nil || len(descriptors) != len(tools.Tools)-8 {
 		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
 	}
 	_, err = caller.BrowserCatalog(ctx)

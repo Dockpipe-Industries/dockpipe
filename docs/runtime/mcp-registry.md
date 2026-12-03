@@ -403,8 +403,10 @@ workflow YAML is sent to an existing broker.
 
 | Operation | REST route | Authority |
 | --- | --- | --- |
+| `dockpipe.workflow.document.edit` | `POST /api/v1/workflow-documents` with `source` and optional `edits` | Caller |
 | `dockpipe.workflow.validate` | `POST /api/v1/workflow-revisions` with `yaml` | Caller |
 | `dockpipe.workflow.revision.get` | `GET /api/v1/workflow-revisions/{id}` | Caller or operator |
+| `dockpipe.workflow.plan` | `GET /api/v1/workflow-plans/{id}` | Caller or operator |
 | Approve reviewed bytes | `POST /api/v1/approvals` with `revision_id` and `digest` | Operator |
 | Revoke an outstanding approval | `DELETE /api/v1/approvals/{id}` | Operator |
 | `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`), `approval_id`, and `idempotency_key` | Caller and unspent approval |
@@ -414,6 +416,19 @@ workflow YAML is sent to an existing broker.
 | `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the private broker's scoped grant |
 | `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the private broker's scoped grant |
 | `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the private broker's scoped grant |
+
+Use the SDK's `EditWorkflowDocument` to inspect or edit a YAML buffer with
+the same operation as Workflow Studio and `dockpipe workflow document`.
+Edits support `set`, `append`, `remove`, and `move` with a path of YAML
+mapping keys and sequence indices. The response contains the source and
+its structured document. The caller owns the buffer and can submit it
+for validation.
+
+The SDK's `WorkflowPlan` reads a retained validation revision and returns
+its digest, exact worker, and ordered inline host steps. Planning does
+not save a document, issue an approval, or create a run. Use the revision
+route to review the exact commands. Full resolver and container plans
+remain part of workflow parity.
 
 The operator reads the exact immutable YAML, worker identity and digest before
 approving a run. Fixed-file mode takes the candidate bytes from the operator's

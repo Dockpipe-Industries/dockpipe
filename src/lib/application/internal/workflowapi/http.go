@@ -60,6 +60,7 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	})
 
 	mux := http.NewServeMux()
+	registerWorkflowAuthoring(server, mux, sdk, service, callerToken, operatorToken)
 	if service.commandTools {
 		registerCommandTools(server, mux, sdk, service, callerToken)
 	}
