@@ -410,6 +410,12 @@ cancellation. Each route uses the owning broker's scoped grant. Set
 to read job and result metadata with an empty log and no artifact bytes.
 Use the log and artifact routes when you need the payload.
 
+For a separately managed MCP adapter, start the DockPipe application
+listener with `dockpipe mcp serve --rest-only` and the same workspace and
+capability flags. This starts the versioned loopback REST service without
+registering `/mcp`. The REST service continues to enforce the caller and
+operator grants and supervises embedded or configured broker work.
+
 The optional `--run-store` retains run results and embedded terminal monitor
 summaries across service restarts. The summary retains the exact worker,
 submitter, bundle digest and terminal state recorded by the signed broker.

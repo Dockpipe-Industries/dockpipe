@@ -77,10 +77,8 @@ func Register[Input, Output any](registry Capabilities, name, description string
 	return nil
 }
 
-func registerCapabilities(server *mcp.Server, mux *http.ServeMux, sdk *api.Client, token string, registry Capabilities) {
-	index := make([]api.Capability, 0, len(registry))
+func registerMCPCapabilities(server *mcp.Server, sdk *api.Client, registry Capabilities) {
 	for name, entry := range registry {
-		index = append(index, entry.descriptor)
 		server.AddTool(&mcp.Tool{
 			Name: name, Description: entry.descriptor.Description, InputSchema: entry.descriptor.InputSchema,
 		}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
@@ -95,6 +93,13 @@ func registerCapabilities(server *mcp.Server, mux *http.ServeMux, sdk *api.Clien
 			}
 			return capabilityToolResult(result, entry.pngField)
 		})
+	}
+}
+
+func registerCapabilityRoutes(mux *http.ServeMux, token string, registry Capabilities) {
+	index := make([]api.Capability, 0, len(registry))
+	for _, entry := range registry {
+		index = append(index, entry.descriptor)
 	}
 	sort.Slice(index, func(i, j int) bool { return index[i].Name < index[j].Name })
 	mux.Handle("GET /api/v1/capabilities", authenticated(token, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
