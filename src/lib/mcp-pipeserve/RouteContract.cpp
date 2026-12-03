@@ -131,7 +131,8 @@ void serveRoute() {
             ++calls;
             require(request.peerFingerprint == transport->fingerprint &&
                     !request.headers.containsKey("authorization") &&
-                    (route.operation == Operation::ReadRun || request.body.length() > 0),
+                    (route.operation == Operation::ReadRun || route.operation == Operation::ReadRunEvents ||
+                     route.operation == Operation::CancelRun || request.body.length() > 0),
                     "the dispatcher did not receive a sanitized request");
             switch (route.operation) {
                 case Operation::Approve:
@@ -144,6 +145,20 @@ void serveRoute() {
                     }
                     return Result<HttpResponse>::Success(HttpResponse{201, "application/json", request.body});
                 case Operation::StartRun:
+                    require(request.method == "POST" && request.path == "/api/v1/runs" && decoded.has_value(),
+                            "start was not routed to the exact REST endpoint");
+                    if (decoded->idempotencyKey == "ambiguous") {
+                        return Result<HttpResponse>::Failure("lost response after posting");
+                    }
+                    if (decoded->idempotencyKey == "native-key") {
+                        require(decoded->revisionId == "rev" && decoded->target == "local" &&
+                                decoded->approvalId == "approval" &&
+                                request.body.decodeUtf8().find("\"idempotency_key\":\"native-key\"") != std::string::npos,
+                                "native MCP start changed its admitted REST payload");
+                        return Result<HttpResponse>::Success(HttpResponse{
+                            202, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"revision_id\":\"rev\"}\n"),
+                        });
+                    }
                     require(decoded.has_value() && decoded->revisionId == "rev" && decoded->target == "local" &&
                             decoded->approvalId == "approval" && decoded->idempotencyKey == "key",
                             "typed start lost exact worker intent or idempotency key");
@@ -164,6 +179,20 @@ void serveRoute() {
                     require(route.resource == "existing-run", "run lookup changed the supplied run ID");
                     return Result<HttpResponse>::Success(HttpResponse{
                         200, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"status\":\"succeeded\"}\n"),
+                    });
+                case Operation::ReadRunEvents:
+                    require(route.resource == "existing-run" && route.query == "after=1" &&
+                            request.method == "GET" && request.path == "/api/v1/runs/existing-run/events?after=1",
+                            "MCP lifecycle read changed its cursor");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        200, "application/json", ByteBuffer::FromUtf8("{\"run_id\":\"existing-run\",\"events\":[],\"next_after\":1}\n"),
+                    });
+                case Operation::CancelRun:
+                    require(route.resource == "existing-run" && request.method == "POST" &&
+                            request.path == "/api/v1/runs/existing-run/cancel" && request.body.length() == 0,
+                            "MCP cancellation changed the admitted run");
+                    return Result<HttpResponse>::Success(HttpResponse{
+                        202, "application/json", ByteBuffer::FromUtf8("{\"id\":\"existing-run\",\"cancel_requested\":true}\n"),
                     });
                 case Operation::Mcp:
                     require(role == BearerRole::Caller, "operator reached the caller-only MCP operation");
@@ -255,8 +284,30 @@ void serveRoute() {
             missingResponse.find("\"isError\":true") != std::string::npos &&
             missingResponse.find("run not found") != std::string::npos, "native missing run changed the tool error");
 
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"dockpipe.workflow.run","arguments":{"revision_id":"rev","target":"local","approval_id":"approval","idempotency_key":"native-key"}}})",
+                    protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"structuredContent\":{\"id\":\"existing-run\"") != std::string::npos,
+            "native start lost the stable run ID");
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"dockpipe.run.events","arguments":{"run_id":"existing-run","after":1}}})",
+                    protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"next_after\":1") != std::string::npos, "native event read lost its cursor");
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":10,"method":"tools/call","params":{"name":"dockpipe.run.cancel","arguments":{"run_id":"existing-run"}}})",
+                    protocolHeaders) == 200 &&
+            transport->output.decodeUtf8().find("\"cancel_requested\":true") != std::string::npos,
+            "native cancellation lost its acknowledgement");
+
+    const int beforeAmbiguousStart = calls;
+    require(request("POST", "/mcp", caller, "", "fixture",
+                    R"({"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"dockpipe.workflow.run","arguments":{"revision_id":"rev","target":"local","approval_id":"approval","idempotency_key":"ambiguous"}}})",
+                    protocolHeaders) == 200 && calls == beforeAmbiguousStart + 1 &&
+            transport->output.decodeUtf8().find("\"isError\":true") != std::string::npos,
+            "the adapter replayed a mutation after losing the backend reply");
+
     transport->fingerprint = std::string(64, 'b');
-    require(request("POST", "/mcp", caller) == 403 && calls == 9 && transport->closes == 23,
+    require(request("POST", "/mcp", caller) == 403 && calls == 13 && transport->closes == 27,
             "denied requests did not stop before dispatch or release the connection");
 }
 

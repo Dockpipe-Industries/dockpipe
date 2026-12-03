@@ -1,0 +1,127 @@
+module Dockpipe.Mcp.Http;
+import PipeLang.Json;
+
+public model Class McpWorkflowCallDecoder {
+    private JsonReader reader;
+
+    public McpWorkflowCallDecoder(JsonReader reader) {
+        this.reader = reader;
+    }
+
+    private Result<string,string> ReadText(JsonNode object, string key) {
+        JsonNode? member = try reader.FindMember(object, key);
+        if (!member.HasValue)
+            return Result<string,string>.Failure("mcp.workflow_call.not_applicable");
+        JsonKind kind = try reader.Kind(member.Value);
+        if (kind != JsonKind.String)
+            return Result<string,string>.Failure("mcp.workflow_call.not_applicable");
+        int length = try reader.ScalarLength(member.Value);
+        ByteBuffer bytes = try reader.ScalarSlice(member.Value, 0, length);
+        return Result<string,string>.Success(bytes.DecodeUtf8());
+    }
+
+    private pure bool RunIdMatches(string id) {
+        string first = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
+        string rest = first + "_-";
+        int length = string.Utf8Length(id);
+        if (length == 0 || length > 64 || string.Utf8IndexOf(first, string.Utf8Slice(id, 0, 1), 0) < 0)
+            return false;
+        for (int index = 1; index < length; index = index + 1) {
+            if (string.Utf8IndexOf(rest, string.Utf8Slice(id, index, 1), 0) < 0)
+                return false;
+        }
+        return true;
+    }
+
+    private Result<McpWorkflowCall,string> DecodeCall(JsonNode message) {
+        if (try reader.Kind(message) != JsonKind.Object || try reader.Count(message) != 4)
+            return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+        string protocol = try ReadText(message, "jsonrpc");
+        string method = try ReadText(message, "method");
+        if (protocol != "2.0" || method != "tools/call")
+            return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+
+        JsonNode? parameters = try reader.FindMember(message, "params");
+        JsonNode? id = try reader.FindMember(message, "id");
+        if (!id.HasValue || !parameters.HasValue)
+            return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+        JsonNode params = parameters.Value;
+        if (try reader.Kind(params) != JsonKind.Object || try reader.Count(params) != 2)
+            return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+        string name = try ReadText(params, "name");
+        JsonNode? arguments = try reader.FindMember(params, "arguments");
+        if (!arguments.HasValue || try reader.Kind(arguments.Value) != JsonKind.Object)
+            return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+        McpWorkflowCall call = try DecodeArguments(name, arguments.Value);
+
+        JsonKind idKind = try reader.Kind(id.Value);
+        if (idKind == JsonKind.Number) {
+            call.numberId = try reader.Int64Value(id.Value);
+            call.integerId = true;
+        } else {
+            call.textId = try ReadText(message, "id");
+        }
+        return Result<McpWorkflowCall,string>.Success(call);
+    }
+
+    private Result<McpWorkflowCall,string> DecodeArguments(string name, JsonNode args) {
+        int count = try reader.Count(args);
+        if (name == "dockpipe.workflow.run" && count == 4) {
+            string revision = try ReadText(args, "revision_id");
+            string target = try ReadText(args, "target");
+            string approval = try ReadText(args, "approval_id");
+            string key = try ReadText(args, "idempotency_key");
+            return Result<McpWorkflowCall,string>.Success(new McpWorkflowCall {
+                operation = Operation.StartRun,
+                start = new WorkflowMutation {
+                    revisionId = revision, target = target, approvalId = approval, idempotencyKey = key
+                }
+            });
+        }
+
+        Operation operation = Operation.Unknown;
+        if (name == "dockpipe.run.get" && count == 1)
+            operation = Operation.ReadRun;
+        else if (name == "dockpipe.run.cancel" && count == 1)
+            operation = Operation.CancelRun;
+        else if (name == "dockpipe.run.events" && (count == 1 || count == 2))
+            operation = Operation.ReadRunEvents;
+        if (operation == Operation.Unknown)
+            return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+
+        string runId = try ReadText(args, "run_id");
+        if (!RunIdMatches(runId))
+            return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+        int after = 0;
+        if (operation == Operation.ReadRunEvents && count == 2) {
+            JsonNode? cursor = try reader.FindMember(args, "after");
+            if (!cursor.HasValue || try reader.Kind(cursor.Value) != JsonKind.Number)
+                return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+            after = try reader.Int64Value(cursor.Value);
+            if (after < 0)
+                return Result<McpWorkflowCall,string>.Failure("mcp.workflow_call.not_applicable");
+        }
+        return Result<McpWorkflowCall,string>.Success(new McpWorkflowCall {
+            operation = operation, runId = runId, after = after
+        });
+    }
+
+    public Result<McpWorkflowCall,string> Decode(ByteBuffer body, CancellationToken token) {
+        JsonReadLimits limits = new JsonReadLimits {
+            inputBytes = 4096, nodes = 32, depth = 8, decodedBytes = 4096,
+            nameBytes = 4096, retainedBytes = 65536
+        };
+        int document = try reader.BeginDocument(limits);
+        try {
+            Result<void,string> appended = reader.AppendDocument(document, body);
+            if (!appended.IsSuccess)
+                return Result<McpWorkflowCall,string>.Failure(appended.Error);
+            JsonNode node = try reader.CompleteDocument(document, token);
+            return DecodeCall(node);
+        } finally {
+            Result<void,string> closed = reader.CloseDocument(document);
+            if (!closed.IsSuccess)
+                throw Error("mcp.workflow_call.json_cleanup_failed");
+        }
+    }
+}

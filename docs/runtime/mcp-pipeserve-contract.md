@@ -107,9 +107,13 @@ admission, and environment apply requests. It rejects malformed fields
 before dispatch and supplies the typed values on success. The transition
 backend preserves the Go decoder behavior for legacy duplicate or non-ASCII
 field names. For a canonical stateless Streamable HTTP request,
-`dockpipe.run.get` decodes in PipeLang and calls the versioned run lookup REST
-route. The adapter preserves the JSON-RPC ID and emits the MCP run result or
-missing-run tool error. Other MCP requests use the Go dispatcher. The retained-run service
+`dockpipe.workflow.run`, `dockpipe.run.get`, `dockpipe.run.events`, and
+`dockpipe.run.cancel` decode in PipeLang and use their versioned REST routes.
+The adapter preserves JSON-RPC IDs, run identities, event cursors, and REST
+failure messages. After sending a start or cancellation, it returns a tool
+error if the reply is unavailable. The caller can reconcile admission by
+retrying with the same idempotency key or observing the known run ID. Other
+MCP requests use the Go dispatcher. The retained-run service
 owns workflow validation, authorization of a revision to run, and execution.
 
 Build and test the adapter against explicit installed PipeLang SDK and
