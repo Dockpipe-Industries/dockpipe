@@ -5,6 +5,8 @@ import (
 	"path"
 	"slices"
 	"strings"
+
+	packagemodel "dockpipe/src/lib/model/package"
 )
 
 // PackageWorkflowManifestPath returns the root package manifest for a bundle
@@ -28,23 +30,32 @@ func (b Bundle) HasPackageWorkflowManifest() bool {
 
 // ValidatePackageDependencyClosure requires one delivered package for every
 // name reachable from the workflow's manifest, with no unrelated packages.
-func ValidatePackageDependencyClosure(name string, depends []string, delivered map[string][]string) error {
-	pending := slices.Clone(depends)
-	seen := make(map[string]bool, len(delivered))
+func ValidatePackageDependencyClosure(main *packagemodel.PackageManifest, delivered map[string]*packagemodel.PackageManifest) error {
+	pending := []*packagemodel.PackageManifest{main}
+	seen := map[string]bool{main.Name: true}
 	for len(pending) != 0 {
-		dependency := pending[0]
+		manifest := pending[0]
 		pending = pending[1:]
-		if seen[dependency] {
-			continue
+		for _, resolver := range manifest.RequiresResolvers {
+			selected := delivered[resolver]
+			if selected == nil || selected.Kind != "resolver" {
+				return fmt.Errorf("select an exact resolver archive for declared dependency %q", resolver)
+			}
 		}
-		children, exists := delivered[dependency]
-		if !exists || dependency == name {
-			return fmt.Errorf("select an exact archive for declared dependency %q", dependency)
+		for _, dependencies := range [][]string{manifest.Depends, manifest.RequiresResolvers} {
+			for _, name := range dependencies {
+				dependency := delivered[name]
+				if dependency == nil || name == main.Name {
+					return fmt.Errorf("select an exact archive for declared dependency %q", name)
+				}
+				if !seen[name] {
+					seen[name] = true
+					pending = append(pending, dependency)
+				}
+			}
 		}
-		seen[dependency] = true
-		pending = append(pending, children...)
 	}
-	if len(seen) != len(delivered) {
+	if len(seen)-1 != len(delivered) {
 		return fmt.Errorf("dependency selections include a package outside the declared closure")
 	}
 	return nil

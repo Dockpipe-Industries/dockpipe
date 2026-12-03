@@ -491,14 +491,15 @@ def verify_reviewed_cli(origin, root, env):
             "the monitored archive did not execute its imported step and packaged asset")
 
     child_members = {
-        "package.yml": b"kind: workflow\nname: dependency\nversion: 1.0.0\n",
-        "config.yml": (b"name: dependency\nnamespace: pipeserve-fixture\nsteps:\n  - kind: host\n"
-                       b"    cmd: 'echo reviewed-pipeserve-dependency > report.txt; cat report.txt'\n"),
+        "package.yml": b"kind: resolver\nname: dependency\nversion: 1.0.0\n",
+        "profile": b"# resolver fixture\n",
+        "assets/scripts/report.sh": (b'#!/bin/sh\necho reviewed-pipeserve-dependency > "$DOCKPIPE_WORKDIR/report.txt"\n'
+                                     b'cat "$DOCKPIPE_WORKDIR/report.txt"\n'),
     }
-    child = write_fixture_package(root, "dependency", child_members)
+    child = write_fixture_package(root, "dependency", child_members, kind="resolver")
     child_digest = hashlib.sha256(child.read_bytes()).hexdigest()
-    members["package.yml"] += b"depends: [dependency]\n"
-    members["steps.yml"] = b"steps:\n  - workflow: dependency\n    package: pipeserve-fixture\n"
+    members["package.yml"] += b"requires_resolvers: [dependency]\n"
+    members["steps.yml"] = b"steps:\n  - kind: host\n    run: scripts/dependency/report.sh\n"
     write_fixture_package(root, "fixture", members)
     staged = {"archive": str(archive), "entry": entry, "target": "host", "artifacts": ["report.txt"],
               "dependencies": [{"archive": str(child), "sha256": child_digest}]}
@@ -510,8 +511,8 @@ def verify_reviewed_cli(origin, root, env):
     require(details["workspace_delivery"]["bundle"]["package_dependency_digests"] == {"dependency": child_digest},
             "operator review omitted the dependency archive digest")
 
-    child_members["config.yml"] = b"name: dependency\nsteps: [{kind: host, cmd: 'exit 83'}]\n"
-    write_fixture_package(root, "dependency", child_members)
+    child_members["assets/scripts/report.sh"] = b"#!/bin/sh\nexit 83\n"
+    write_fixture_package(root, "dependency", child_members, kind="resolver")
     run = start_reviewed_run(client, operator, reconnect, package_review, "dockpipe.workflow.run")
     require("reviewed-pipeserve-dependency" in run["output"], "staged run lost the approved dependency")
     reader = reconnect()
@@ -521,12 +522,13 @@ def verify_reviewed_cli(origin, root, env):
             "reconnected client could not retrieve the staged artifact")
 
 
-def write_fixture_package(root, package_name, members):
-    archive = root / "global" / "packages" / "workflows" / f"dockpipe-workflow-{package_name}-1.0.0.tar.gz"
+def write_fixture_package(root, package_name, members, kind="workflow"):
+    category = f"{kind}s"
+    archive = root / "global" / "packages" / category / f"dockpipe-{kind}-{package_name}-1.0.0.tar.gz"
     archive.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive, "w:gz") as package:
         for name, content in members.items():
-            member = tarfile.TarInfo(f"workflows/{package_name}/{name}")
+            member = tarfile.TarInfo(f"{category}/{package_name}/{name}")
             member.size = len(content)
             package.addfile(member, io.BytesIO(content))
     return archive

@@ -26,7 +26,7 @@ func captureReviewedPackageDependencies(ctx context.Context, main *domain.Packag
 	if len(selections) > contract.MaxBundlePackageDependencies {
 		return fmt.Errorf("too many package dependency selections")
 	}
-	if len(selections) == 0 && len(main.Depends) == 0 {
+	if len(selections) == 0 && len(main.Depends) == 0 && len(main.RequiresResolvers) == 0 {
 		return nil
 	}
 
@@ -37,7 +37,7 @@ func captureReviewedPackageDependencies(ctx context.Context, main *domain.Packag
 	defer os.RemoveAll(temporary)
 
 	selected := make(map[string]reviewedPackageDependency, len(selections))
-	graph := make(map[string][]string, len(selections))
+	manifests := make(map[string]*domain.PackageManifest, len(selections))
 	for index, selection := range selections {
 		dependency, err := snapshotPackageDependency(ctx, filepath.Join(temporary, strconv.Itoa(index)), selection)
 		if err != nil {
@@ -48,10 +48,10 @@ func captureReviewedPackageDependencies(ctx context.Context, main *domain.Packag
 			return fmt.Errorf("select exactly one archive per dependency package")
 		}
 		selected[name] = dependency
-		graph[name] = dependency.manifest.Depends
+		manifests[name] = dependency.manifest
 	}
 
-	if err := contract.ValidatePackageDependencyClosure(main.Name, main.Depends, graph); err != nil {
+	if err := contract.ValidatePackageDependencyClosure(main, manifests); err != nil {
 		return err
 	}
 

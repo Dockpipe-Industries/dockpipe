@@ -143,6 +143,7 @@ func TestBundleWorkerChecksReviewedPackageDependencyClosure(t *testing.T) {
 	}{
 		{"missing archive digest", "depends: [helper]\n", "other", "missing its reviewed archive digest"},
 		{"unrelated archive", "", "helper", "outside the declared closure"},
+		{"workflow in place of resolver", "requires_resolvers: [helper]\n", "helper", "select an exact resolver archive"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			bundle := contract.Bundle{

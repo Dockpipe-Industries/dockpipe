@@ -41,21 +41,19 @@ func verifyEmbeddedPackageDelivery(t *testing.T, executable string, configuredBr
 	defer cancel()
 
 	parent, child := t.TempDir(), t.TempDir()
-	writeMCPPackageWorkflowFile(t, parent, "package.yml", "kind: workflow\nname: fixture\nversion: 1.0.0\ndepends: [dep-local]\n")
+	writeMCPPackageWorkflowFile(t, parent, "package.yml", "kind: workflow\nname: fixture\nversion: 1.0.0\nrequires_resolvers: [dep-local]\n")
 	writeMCPPackageWorkflowFile(t, parent, "config.yml", "name: fixture\nimports: [steps.yml]\n")
-	writeMCPPackageWorkflowFile(t, parent, "steps.yml", "steps:\n  - workflow: dep-local\n    package: fixture-local\n")
-	writeMCPPackageWorkflowFile(t, child, "package.yml", "kind: workflow\nname: dep-local\nversion: 1.0.0\n")
-	writeMCPPackageWorkflowFile(t, child, "config.yml", `name: dep-local
-namespace: fixture-local
-steps:
-  - kind: host
-    cmd: |
-      test -z "${DOCKPIPE_MCP_TOKEN:-}${DOCKPIPE_MCP_OPERATOR_TOKEN:-}"
-      echo embedded-reviewed-package > "$DOCKPIPE_WORKDIR/report.txt"
-      cat "$DOCKPIPE_WORKDIR/report.txt"
+	writeMCPPackageWorkflowFile(t, parent, "steps.yml", "steps:\n  - kind: host\n    run: scripts/dep-local/report.sh\n")
+	writeMCPPackageWorkflowFile(t, child, "package.yml", "kind: resolver\nname: dep-local\nversion: 1.0.0\n")
+	writeMCPPackageWorkflowFile(t, child, "profile", "# local fixture resolver\n")
+	writeMCPPackageWorkflowFile(t, child, "assets/scripts/report.sh", `#!/bin/sh
+set -eu
+test -z "${DOCKPIPE_MCP_TOKEN:-}${DOCKPIPE_MCP_OPERATOR_TOKEN:-}"
+echo embedded-reviewed-package > "$DOCKPIPE_WORKDIR/report.txt"
+cat "$DOCKPIPE_WORKDIR/report.txt"
 `)
 	archive := writeReviewedWorkflowArchive(t, global, parent, "fixture")
-	dependency := writeReviewedWorkflowArchive(t, global, child, "dep-local")
+	dependency := writeReviewedFixtureArchive(t, global, child, "resolver", "dep-local")
 	workspace := t.TempDir()
 	writeMCPPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["workflows.run"]}`)
 	var paired contract.FeatureTarget
@@ -98,8 +96,8 @@ steps:
 	wrongTarget.Target = "paired"
 	_, err = caller.Start(ctx, wrongTarget)
 	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
-	writeMCPPackageWorkflowFile(t, child, "config.yml", "name: dep-local\nnamespace: fixture-local\nsteps: [{kind: host, cmd: 'exit 83'}]\n")
-	writeReviewedWorkflowArchive(t, global, child, "dep-local")
+	writeMCPPackageWorkflowFile(t, child, "assets/scripts/report.sh", "#!/bin/sh\nexit 83\n")
+	writeReviewedFixtureArchive(t, global, child, "resolver", "dep-local")
 	_, err = caller.PreparePackageWorkflow(ctx, selection)
 	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
 

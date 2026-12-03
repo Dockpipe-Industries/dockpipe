@@ -71,7 +71,7 @@ func registerMCPPackageWorkflow(registry workflowapi.Capabilities, workspace str
 					if err != nil {
 						return err
 					}
-					if len(manifest.Depends) != 0 {
+					if len(manifest.Depends) != 0 || len(manifest.RequiresResolvers) != 0 {
 						return &api.APIError{Status: http.StatusUnprocessableEntity, Message: "select installed archives for the declared package dependencies"}
 					}
 					arguments := []string{"workflow", "run-package-reviewed", "--archive", input.Archive,

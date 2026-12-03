@@ -170,7 +170,7 @@ wire fixtures against the public HTTPS address. It also exercises a
 reviewed `--version` invocation through CLI preparation and approval,
 then checks its signed monitor result from a new client. It also compares
 a staged package revision prepared through MCP and REST, replaces an installed
-dependency, and retrieves the approved dependency's output through a second
+resolver, and retrieves the reviewed resolver script's output through a second
 client. The fixture verifies parity for a scoped file read and checks the
 advertised browser image field. With `--chromium /absolute/installed/chromium`, the
 runner starts a disposable local page and uses the embedded browser grant to

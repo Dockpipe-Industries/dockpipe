@@ -865,8 +865,10 @@ directory. Request output paths in `artifacts` to retrieve them by run ID.
 Local packages without declared dependencies or requested artifacts can run
 in the serving workspace.
 
-For declared dependencies, pass the complete transitive closure in
-`dependencies` using installed user-store archive paths. An optional
+For package manifest declarations in `depends` and `requires_resolvers`,
+pass the complete transitive closure in `dependencies` using installed
+user-store archive paths. A `requires_resolvers` entry must select a resolver
+package. An optional
 `sha256` on each selection detects a changed archive. The review includes
 the archive digests, captured file bytes and executable modes, bundle digest
 and exact worker. DockPipe checks the closure before approval and before

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"os"
 	"path"
@@ -24,17 +25,28 @@ import (
 
 func TestMCPPairedPackageWorkflowRetainsReviewedArchive(t *testing.T) {
 	t.Run("source imports", func(t *testing.T) {
-		verifyMCPPairedPackageWorkflow(t, false, false)
+		verifyMCPPairedPackageWorkflow(t, false, false, "")
 	})
 	t.Run("compiled runtime policy", func(t *testing.T) {
-		verifyMCPPairedPackageWorkflow(t, true, false)
+		verifyMCPPairedPackageWorkflow(t, true, false, "")
 	})
 	t.Run("transitive dependencies", func(t *testing.T) {
-		verifyMCPPairedPackageWorkflow(t, false, true)
+		verifyMCPPairedPackageWorkflow(t, false, true, "")
+	})
+	t.Run("compiled container step", func(t *testing.T) {
+		image := os.Getenv("DOCKPIPE_TEST_PACKAGE_IMAGE")
+		if image == "" {
+			t.Skip("set DOCKPIPE_TEST_PACKAGE_IMAGE to a cached Linux image reference pinned by digest")
+		}
+		reference, digest, pinned := strings.Cut(image, "@sha256:")
+		if reference == "" || !pinned || !validReviewedWorkspaceWorkflowDigest(digest) || strings.ContainsAny(reference, " \t\n\r") {
+			t.Fatal("the fixture requires a digest-pinned cached image reference")
+		}
+		verifyMCPPairedPackageWorkflow(t, true, false, image)
 	})
 }
 
-func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependencies bool) {
+func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependencies bool, containerImage string) {
 	t.Helper()
 	const callerToken = "fixture-paired-package-caller-000000000"
 	const operatorToken = "fixture-paired-package-operator-0000000"
@@ -59,21 +71,36 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 		packageManifest += "depends: [dep-helper]\n"
 		helper := filepath.Join(project, "workflows", "dep-helper")
 		leaf := filepath.Join(project, "workflows", "dep-leaf")
+		resolver := filepath.Join(project, "resolvers", "fixture-tools")
 		writeMCPPackageWorkflowFile(t, helper, "package.yml", "schema: 1\nkind: workflow\nname: dep-helper\nversion: 1.0.0\ndepends: [dep-leaf]\n")
 		writeMCPPackageWorkflowFile(t, helper, "config.yml", "name: dep-helper\nnamespace: fixture-dependencies\nsteps:\n  - workflow: dep-leaf\n    package: fixture-dependencies\n")
-		writeMCPPackageWorkflowFile(t, leaf, "package.yml", "schema: 1\nkind: workflow\nname: dep-leaf\nversion: 1.0.0\n")
-		writeMCPPackageWorkflowFile(t, leaf, "config.yml", "name: dep-leaf\nnamespace: fixture-dependencies\nsteps:\n  - kind: host\n    cmd: echo reviewed-transitive-leaf\n")
+		writeMCPPackageWorkflowFile(t, leaf, "package.yml", "schema: 1\nkind: workflow\nname: dep-leaf\nversion: 1.0.0\nrequires_resolvers: [fixture-tools]\n")
+		writeMCPPackageWorkflowFile(t, leaf, "config.yml", "name: dep-leaf\nnamespace: fixture-dependencies\nsteps:\n  - kind: host\n    run: scripts/fixture-tools/report.sh\n")
+		writeMCPPackageWorkflowFile(t, resolver, "package.yml", "schema: 1\nkind: resolver\nname: fixture-tools\nversion: 1.0.0\n")
+		writeMCPPackageWorkflowFile(t, resolver, "profile", "# resolver fixture\n")
+		writeMCPPackageWorkflowFile(t, resolver, "assets/scripts/report.sh", "#!/bin/sh\necho reviewed-transitive-resolver\n")
 		helperSelection := writeReviewedWorkflowArchive(t, global, helper, "dep-helper")
 		leafSelection := writeReviewedWorkflowArchive(t, global, leaf, "dep-leaf")
-		dependencies = []contract.PackageArchiveSelection{leafSelection, helperSelection}
+		resolverSelection := writeReviewedFixtureArchive(t, global, resolver, "resolver", "fixture-tools")
+		dependencies = []contract.PackageArchiveSelection{leafSelection, helperSelection, resolverSelection}
 		replaceDependency = func() {
-			writeMCPPackageWorkflowFile(t, leaf, "config.yml", "name: dep-leaf\nnamespace: fixture-dependencies\nsteps:\n  - kind: host\n    cmd: echo replacement-transitive-leaf\n")
-			writeReviewedWorkflowArchive(t, global, leaf, "dep-leaf")
+			writeMCPPackageWorkflowFile(t, resolver, "assets/scripts/report.sh", "#!/bin/sh\necho replacement-transitive-resolver\n")
+			writeReviewedFixtureArchive(t, global, resolver, "resolver", "fixture-tools")
 		}
+	}
+	if containerImage != "" {
+		packageManifest += fmt.Sprintf("image:\n  source: registry\n  ref: %q\n  pull_policy: never\n", containerImage)
 	}
 	writeMCPPackageWorkflowFile(t, source, "package.yml", packageManifest)
 	if compiledPackage {
-		writeMCPPackageWorkflowFile(t, source, "config.yml", "name: fixture\n"+steps)
+		workflowSteps := steps
+		if containerImage != "" {
+			workflowSteps += `  - id: offline-fixture
+    cmd: >-
+      sh -c 'test -f /.dockerenv && echo staged-native-container'
+`
+		}
+		writeMCPPackageWorkflowFile(t, source, "config.yml", "name: fixture\n"+workflowSteps)
 	} else {
 		writeMCPPackageWorkflowFile(t, source, "config.yml", "name: paired-package\nimports: [steps.yml]\n")
 		workflowSteps := steps
@@ -173,7 +200,7 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 	selection := api.PackageWorkflowRunRequest{Archive: archive, Entry: entry, ArchiveSHA256: digest, Target: "paired", Artifacts: artifacts, Dependencies: dependencies}
 	if withDependencies {
 		missing := selection
-		missing.Dependencies = dependencies[1:]
+		missing.Dependencies = dependencies[:2]
 		_, err := caller.PreparePackageWorkflow(ctx, missing)
 		requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	}
@@ -184,7 +211,9 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 	}
 	if withDependencies {
 		byPath := selection
-		byPath.Dependencies = []contract.PackageArchiveSelection{{Archive: dependencies[1].Archive}, {Archive: dependencies[0].Archive}}
+		byPath.Dependencies = []contract.PackageArchiveSelection{
+			{Archive: dependencies[2].Archive}, {Archive: dependencies[1].Archive}, {Archive: dependencies[0].Archive},
+		}
 		resolved, err := caller.PreparePackageWorkflow(ctx, byPath)
 		if err != nil || resolved.RevisionID != fromREST.RevisionID {
 			t.Fatalf("archive path selection did not bind the same dependency closure: %+v, %v", resolved, err)
@@ -207,9 +236,25 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 	if stored.WorkspaceDelivery.Bundle.PackageRuntimeArtifacts != compiledPackage || retainedManifest != compiledPackage {
 		t.Fatal("operator review did not match the presence of a generated policy manifest")
 	}
+	if containerImage != "" {
+		for _, relative := range []string{domain.RuntimeManifestPathForStep("offline-fixture"), domain.ImageArtifactPathForStep("offline-fixture")} {
+			member := path.Join(path.Dir(entry), domain.RuntimeManifestDirName, relative)
+			found := false
+			for _, file := range stored.WorkspaceDelivery.Bundle.Files {
+				if file.Path == member && !file.Executable && strings.Contains(string(file.Data), containerImage) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				t.Fatalf("operator review did not bind compiled step metadata %s", member)
+			}
+		}
+	}
 	if withDependencies {
 		digests := stored.WorkspaceDelivery.Bundle.PackageDependencyDigests
-		if digests["dep-leaf"] != dependencies[0].SHA256 || digests["dep-helper"] != dependencies[1].SHA256 {
+		if digests["dep-leaf"] != dependencies[0].SHA256 || digests["dep-helper"] != dependencies[1].SHA256 ||
+			digests["fixture-tools"] != dependencies[2].SHA256 {
 			t.Fatalf("review did not include the transitive archive identities: %v", digests)
 		}
 	}
@@ -242,8 +287,12 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 	if compiledPackage && !strings.Contains(result.Output, "policy source:") {
 		t.Fatalf("paired worker did not load the compiled workflow policy: %+v", result)
 	}
-	if withDependencies && (!strings.Contains(result.Output, "reviewed-transitive-leaf") || strings.Contains(result.Output, "replacement-transitive-leaf")) {
-		t.Fatalf("worker did not execute the reviewed transitive dependency: %+v", result)
+	if containerImage != "" && (!strings.Contains(result.Output, "staged-native-container") ||
+		!strings.Contains(result.Output, "using local registry image "+containerImage)) {
+		t.Fatalf("worker did not run the compiled step with the reviewed image: %+v", result)
+	}
+	if withDependencies && (!strings.Contains(result.Output, "reviewed-transitive-resolver") || strings.Contains(result.Output, "replacement-transitive-resolver")) {
+		t.Fatalf("worker did not execute the reviewed transitive resolver: %+v", result)
 	}
 	artifact, err := second.ReadRunArtifact(ctx, api.RemoteArtifactRequest{ID: run.ID, Path: "report.txt"})
 	if err != nil || !artifact.Done || string(artifact.Data) != "reviewed package asset" {
@@ -256,12 +305,16 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 }
 
 func writeReviewedWorkflowArchive(t *testing.T, global, source, name string) contract.PackageArchiveSelection {
+	return writeReviewedFixtureArchive(t, global, source, "workflow", name)
+}
+
+func writeReviewedFixtureArchive(t *testing.T, global, source, kind, name string) contract.PackageArchiveSelection {
 	t.Helper()
-	archive := filepath.Join(global, "packages", "workflows", "dockpipe-workflow-"+name+"-1.0.0.tar.gz")
+	archive := filepath.Join(global, "packages", kind+"s", "dockpipe-"+kind+"-"+name+"-1.0.0.tar.gz")
 	if err := os.MkdirAll(filepath.Dir(archive), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	digest, err := packagebuild.WriteDirTarGzWithPrefix(source, archive, "workflows/"+name)
+	digest, err := packagebuild.WriteDirTarGzWithPrefix(source, archive, kind+"s/"+name)
 	if err != nil {
 		t.Fatal(err)
 	}
