@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -36,7 +35,7 @@ func runHostScriptWithContextSignals(command *exec.Cmd, observer ownedprocess.Ho
 // A private Linux group retains its leader through captured EOF. Other host
 // topologies preserve normal execution, but cancellation aborts private readers
 // and reports that descendant/output closure could not be established.
-func runContextSourceHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, output io.Writer) error {
+func runContextCapturedHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, streams hostScriptProcessIO) error {
 	run := func(actual *exec.Cmd, observer ownedprocess.HostStartedObserver, joinOutput, abortOutput func()) error {
 		if sourceHostUsesPrivateGroup(actual) {
 			return runHostScriptWithContextSignalsUsing(actual, observer, func(command *exec.Cmd, signals <-chan os.Signal) error {
@@ -65,7 +64,7 @@ func runContextSourceHostScriptProcess(ctx context.Context, path string, command
 	}
 	return runHostScriptProcessObservedOutput(path, command, env, run, func(actual *exec.Cmd) error {
 		return actual.Cancel()
-	}, true, ctx.Err, hostScriptProcessIO{stdout: output, stderr: output, preserveCommandEnvironment: true})
+	}, true, ctx.Err, streams)
 }
 
 func runHostScriptWithContextSignalsUsing(command *exec.Cmd, observer ownedprocess.HostStartedObserver, wait func(*exec.Cmd, <-chan os.Signal) error) error {

@@ -196,7 +196,7 @@ func (b *Broker) clientAllowsWorkflow(client string, submission contract.Submiss
 		return false
 	}
 	for _, grant := range b.accessGrants(client, submission.Node, fingerprint) {
-		if grant.AllowsWorkflow(submission) {
+		if grant.AllowsWorkflow(submission) || grant.Feature == "workflows.run" && b.localWorkflowAllows(client, submission, fingerprint) {
 			return true
 		}
 	}

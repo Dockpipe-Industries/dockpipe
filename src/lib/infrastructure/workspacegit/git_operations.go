@@ -12,37 +12,6 @@ import (
 	"strings"
 )
 
-type WorkspaceGitHistory struct {
-	Commits []WorkspaceGitCommit `json:"commits"`
-	Offset  int                  `json:"offset"`
-	Limit   int                  `json:"limit"`
-	HasMore bool                 `json:"has_more"`
-}
-
-type WorkspaceGitCommitReview struct {
-	Commit  WorkspaceGitCommit `json:"commit"`
-	Body    string             `json:"body"`
-	Patch   string             `json:"patch"`
-	Limited bool               `json:"limited"`
-	Notice  string             `json:"notice,omitempty"`
-}
-
-type WorkspaceGitStash struct {
-	ID       string `json:"id"`
-	Selector string `json:"selector"`
-	Subject  string `json:"subject"`
-}
-
-type WorkspaceGitOperation struct {
-	Kind        string   `json:"kind"`
-	Current     string   `json:"current"`
-	Remaining   []string `json:"remaining"`
-	Conflicts   []string `json:"conflicts"`
-	CanContinue bool     `json:"can_continue"`
-	CanSkip     bool     `json:"can_skip"`
-	CanAbort    bool     `json:"can_abort"`
-}
-
 // Git's own metadata is the recovery journal. It is included in the reviewed
 // fingerprint so an externally advanced sequencer invalidates pending actions.
 func workspaceGitOperationState(ctx context.Context, root, gitDirectory string, changes []WorkspaceGitChange) (*WorkspaceGitOperation, string, error) {

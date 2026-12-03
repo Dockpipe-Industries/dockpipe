@@ -1,0 +1,177 @@
+package workflowapi
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"dockpipe/src/lib/infrastructure"
+	api "dockpipe/src/lib/sdk/workflowapi"
+)
+
+const runStoreVersion = 1
+const maxRunStoreBytes = 12 << 20
+
+type RunStore struct {
+	path    string
+	scope   string
+	release func()
+}
+
+type savedWorkflowState struct {
+	Version   int             `json:"version"`
+	Scope     string          `json:"scope"`
+	Revisions []savedRevision `json:"revisions"`
+	Runs      []savedRun      `json:"runs"`
+}
+
+type savedRevision struct {
+	Revision  api.Revision `json:"revision"`
+	ExpiresAt time.Time    `json:"expires_at"`
+}
+
+type savedRun struct {
+	Run                api.Run   `json:"run"`
+	Key                string    `json:"idempotency_key"`
+	RequestFingerprint string    `json:"request_fingerprint"`
+	ExpiresAt          time.Time `json:"expires_at,omitzero"`
+}
+
+func OpenRunStore(root, workspace, fixedSource string) (*RunStore, error) {
+	if err := infrastructure.PreparePrivateDirectory(root); err != nil {
+		return nil, err
+	}
+	release, err := infrastructure.TryLockPrivateState(root, ".workflow-state.lock")
+	if err != nil {
+		return nil, fmt.Errorf("lock workflow state directory: %w", err)
+	}
+
+	return &RunStore{
+		path:    filepath.Join(root, "workflow-state.json"),
+		scope:   infrastructure.NativeExecutionDigest([]string{workspace, fixedSource}),
+		release: release,
+	}, nil
+}
+
+func (store *RunStore) Close() {
+	store.release()
+}
+
+// RestoreState runs before the service starts accepting requests. A previously
+// running record has an unknown outcome and is never dispatched on restore.
+func (service *Service) RestoreState(store *RunStore) error {
+	service.store = store
+	var state savedWorkflowState
+	if err := infrastructure.ReadPrivateJSON(store.path, maxRunStoreBytes, &state); err != nil {
+		if os.IsNotExist(err) {
+			if service.saveState() {
+				return nil
+			}
+			return service.storeErr
+		}
+		return err
+	}
+
+	if state.Version != runStoreVersion || state.Scope != store.scope ||
+		len(state.Revisions) > maxRecords || len(state.Runs) > maxRecords {
+		return errors.New("workflow state has an incompatible version, scope, or record count")
+	}
+
+	now := time.Now()
+	for _, entry := range state.Revisions {
+		revision := entry.Revision
+		_, duplicate := service.revisions[revision.ID]
+		if duplicate || !service.validRetainedRevision(revision) || entry.ExpiresAt.IsZero() {
+			return errors.New("invalid saved workflow revision")
+		}
+		service.revisions[revision.ID] = revisionRecord{revision: revision, expiresAt: entry.ExpiresAt}
+	}
+
+	for _, entry := range state.Runs {
+		run := entry.Run
+		_, duplicateRun := service.runs[run.ID]
+		_, duplicateKey := service.keys[entry.Key]
+		digest, err := hex.DecodeString(entry.RequestFingerprint)
+		if duplicateRun || duplicateKey || err != nil || len(digest) != sha256.Size ||
+			run.ID == "" || len(run.ID) > 128 || run.RevisionID == "" || len(run.RevisionID) != 64 ||
+			len(entry.Key) == 0 || len(entry.Key) > 128 || run.StartedAt.IsZero() || len(run.Output) > MaxOutputBytes {
+			return errors.New("invalid saved workflow run")
+		}
+
+		switch run.Status {
+		case "running":
+			run.Status = "interrupted"
+			run.FailureReason = "execution outcome unknown after the service restarted"
+			run.FinishedAt = &now
+			entry.ExpiresAt = now.Add(retention)
+		case "succeeded", "failed", "cancelled", "interrupted", "unknown":
+			if run.FinishedAt == nil || entry.ExpiresAt.IsZero() {
+				return errors.New("saved terminal workflow run lacks retention metadata")
+			}
+		default:
+			return errors.New("unsupported saved workflow run state")
+		}
+
+		service.runs[run.ID] = runRecord{
+			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt,
+		}
+		service.keys[entry.Key] = run.ID
+	}
+
+	service.prune(now)
+	if !service.saveState() {
+		return service.storeErr
+	}
+	return nil
+}
+
+func (service *Service) validRetainedRevision(revision api.Revision) bool {
+	if revision.ID == "" || revision.ID != revision.Digest {
+		return false
+	}
+	if revision.Command != nil {
+		if revision.Kind == environmentApplyRevisionKind {
+			return validEnvironmentReviewSource(revision.YAML) && validateCommandArguments(revision.Command.Arguments) == nil && revision.ID == environmentApplyFingerprint(revision)
+		}
+		return revision.Kind == commandRevisionKind && revision.YAML == "" &&
+			validateCommandArguments(revision.Command.Arguments) == nil &&
+			revision.ID == commandFingerprint(revision.Command.Arguments, revision.Worker)
+	}
+	if revision.Kind != "" || len(revision.YAML) > MaxWorkflowBytes ||
+		service.fixedSource != "" && revision.YAML != service.fixedSource {
+		return false
+	}
+	return revision.ID == workflowFingerprint(revision.YAML, revision.Worker)
+}
+
+// saveState runs under the service lock, except during startup. A write
+// failure stops new execution admission until the operator restarts the service.
+func (service *Service) saveState() bool {
+	if service.store == nil {
+		return true
+	}
+
+	state := savedWorkflowState{Version: runStoreVersion, Scope: service.store.scope}
+	for _, revision := range service.revisions {
+		state.Revisions = append(state.Revisions, savedRevision{
+			Revision: revision.revision, ExpiresAt: revision.expiresAt,
+		})
+	}
+	for _, record := range service.runs {
+		state.Runs = append(state.Runs, savedRun{
+			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt,
+		})
+	}
+	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })
+	sort.Slice(state.Runs, func(i, j int) bool { return state.Runs[i].Run.ID < state.Runs[j].Run.ID })
+	if err := infrastructure.WritePrivateJSON(service.store.path, state); err != nil {
+		service.storeErr = err
+		return false
+	}
+	return true
+}

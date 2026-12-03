@@ -18,6 +18,7 @@ import (
 type chromiumEngine struct {
 	control   *engineCDP
 	sessionID string
+	semantic  chromiumSemanticState
 	width     int
 	height    int
 	active    chan struct{}
@@ -153,6 +154,7 @@ func (engine *chromiumEngine) Navigate(ctx context.Context, value string) error 
 	}
 
 	return engine.operate(ctx, func(ctx context.Context) error {
+		engine.semantic.elements = nil
 		var navigation struct {
 			ErrorText  string `json:"errorText"`
 			IsDownload bool   `json:"isDownload"`
@@ -236,6 +238,8 @@ func (engine *chromiumEngine) Input(ctx context.Context, action Action) error {
 		if err := engine.validateAction(action); err != nil {
 			return err
 		}
+
+		engine.semantic.elements = nil
 
 		switch action.Kind {
 		case "tap":
