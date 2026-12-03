@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/domain/workflowdocument"
 	"dockpipe/src/lib/infrastructure"
 	api "dockpipe/src/lib/sdk/workflowapi"
@@ -67,12 +68,17 @@ func (service *Service) workflowPlan(id string) (api.WorkflowPlan, *api.APIError
 	}
 	plan := api.WorkflowPlan{
 		RevisionID: revision.ID, Digest: revision.Digest, Name: workflow.Name, Worker: revision.Worker,
-		Steps: make([]api.WorkflowPlanStep, 0, len(workflow.Steps)), Artifacts: revision.Artifacts,
+		Steps: WorkflowPlanSteps(workflow), Artifacts: revision.Artifacts,
 	}
+	return plan, nil
+}
+
+func WorkflowPlanSteps(workflow *domain.Workflow) []api.WorkflowPlanStep {
+	steps := make([]api.WorkflowPlanStep, 0, len(workflow.Steps))
 	for index, step := range workflow.Steps {
-		plan.Steps = append(plan.Steps, api.WorkflowPlanStep{
+		steps = append(steps, api.WorkflowPlanStep{
 			Position: index + 1, ID: step.ID, Name: step.DisplayName(index), Kind: step.Kind,
 		})
 	}
-	return plan, nil
+	return steps
 }

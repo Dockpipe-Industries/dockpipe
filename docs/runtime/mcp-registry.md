@@ -439,6 +439,14 @@ cancellation is reflected in the terminal event when reported by the worker.
 With `--run-store`, cursors for retained runs stay valid after restart.
 Use the broker log and artifact operations for execution output.
 
+Use the opt-in `dockpipe.workflow.workspace.validate` capability or the
+SDK's `ValidateWorkspaceWorkflow` with a path relative to the serving
+workspace. It validates the saved YAML using DockPipe's parser and schema.
+It checks imports inside the workspace and returns the digest of the source
+closure with the top-level steps. Resolver readiness remains part of native
+execution. The digest identifies the saved sources and the separate inline
+revision route prepares runnable revisions.
+
 Share the validated revision ID to hand work off for operator review. The
 review status supplies the digest, exact worker, and current state. An
 approved state includes the expiration time. A consumed state points to
@@ -545,6 +553,7 @@ configuration defines the authority delegated to the caller credential:
 | `packages.install` | Discover configured source names and prepare an operator-approved installation. |
 | `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
+| `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
 | `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |

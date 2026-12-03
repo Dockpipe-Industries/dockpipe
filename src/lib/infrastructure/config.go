@@ -23,6 +23,10 @@ func LoadWorkflow(path string) (*domain.Workflow, error) {
 // LoadWorkflowRevision fingerprints the source files read by the workflow parser.
 // The caller gets the parsed workflow from those same bytes.
 func LoadWorkflowRevision(path, workspace string) (*domain.Workflow, string, error) {
+	return loadWorkflowRevision(path, workspace, nil)
+}
+
+func loadWorkflowRevision(path, workspace string, captureSource func([]byte)) (*domain.Workflow, string, error) {
 	digest := sha256.New()
 	encoder := json.NewEncoder(digest)
 	if err := encoder.Encode(path); err != nil {
@@ -45,6 +49,9 @@ func LoadWorkflowRevision(path, workspace string) (*domain.Workflow, string, err
 		sourceCount++
 		if totalBytes > 32<<20 || sourceCount > 1024 {
 			return fmt.Errorf("reviewed workflow sources exceed the aggregate limit")
+		}
+		if captureSource != nil && name == path {
+			captureSource(data)
 		}
 		sum := sha256.Sum256(data)
 		return encoder.Encode([2]string{name, hex.EncodeToString(sum[:])})

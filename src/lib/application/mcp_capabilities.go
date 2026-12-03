@@ -120,6 +120,8 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 		return nil // The workflow service registers the approval-backed operation.
 	case "packages.read":
 		return registerMCPPackageInventory(registry, workspace)
+	case "workflows.read":
+		return registerMCPWorkspaceWorkflowValidation(registry, workspace)
 	case "catalog":
 		return workflowapi.Register(registry, "dockpipe.catalog.list", "List workflows and runtime profiles in the configured workspace.",
 			func(_ context.Context, _ mcpNoArguments) (catalogListOutput, error) {
