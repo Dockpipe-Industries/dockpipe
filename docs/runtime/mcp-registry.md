@@ -1077,6 +1077,17 @@ job for the shared status, log and cancel tools. The broker and worker recheck
 the profile grant at admission and execution. The direct installed-profile
 start remains available for profiles already granted by the worker operator.
 
+To submit argv for a command that has no installed profile, call
+`dockpipe.remote.cli.prepare` (`PreparePairedCLI`) with the target discovery
+identity and argument vector. The retained revision includes the exact argv
+and `paired_profile.bundle_digest`. The broker operator grants that digest in
+the scoped client's `workflows.run` bundle list. The worker operator sets
+`delivery.cli_workdir` in the private worker configuration to an absolute
+working directory. Both controls are required along with per-run approval.
+The worker runs its installed DockPipe executable with the reviewed argv and
+uses the configured directory as the process working directory. It rejects
+changed bytes and deliveries with mixed workflow and CLI content.
+
 The artifact methods read the same retained result as
 `dockpipe remote result --id <job> --out <directory>` and the desktop
 **Workflows → Logs & remote jobs → Remote jobs** view. The broker first checks

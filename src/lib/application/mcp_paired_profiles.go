@@ -14,7 +14,7 @@ import (
 )
 
 func registerMCPPairedProfileReview(registry workflowapi.Capabilities, state string, service *workflowapi.Service) error {
-	return registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.prepare",
+	err := registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.prepare",
 		"Prepare an exact installed workflow or CLI profile and paired worker for operator approval. Supply arguments to require the worker to match the exact installed argv.",
 		func(client *remote.Client, ctx context.Context, request api.PairedProfileRequest) (api.Validation, error) {
 			if request.Target.Validate() != nil || !contract.ValidID(request.Profile) {
@@ -34,6 +34,35 @@ func registerMCPPairedProfileReview(registry workflowapi.Capabilities, state str
 
 			return api.Validation{}, deniedMCPAction()
 		})
+	if err != nil {
+		return err
+	}
+
+	return registerMCPRemoteCall(registry, state, "dockpipe.remote.cli.prepare",
+		"Prepare exact DockPipe argv for reviewed delivery to a paired worker with a CLI workdir and a digest grant.",
+		func(client *remote.Client, ctx context.Context, input api.PairedCLIRequest) (api.Validation, error) {
+			if input.Target.Validate() != nil {
+				return api.Validation{}, deniedMCPAction()
+			}
+			if err := contract.ValidateReviewedCLIArguments(input.Arguments); err != nil {
+				return api.Validation{Diagnostics: []string{err.Error()}}, nil
+			}
+
+			catalogs, err := client.InstalledWorkflowCatalog(ctx)
+			if err != nil {
+				return api.Validation{}, err
+			}
+			if !slices.ContainsFunc(catalogs, func(entry contract.FeatureCatalog) bool { return entry.Target == input.Target }) {
+				return api.Validation{}, deniedMCPAction()
+			}
+
+			review := api.PairedProfileReview{
+				PairedProfileRequest: api.PairedProfileRequest{Target: input.Target, Arguments: input.Arguments},
+				BrokerFingerprint:    remoteidentity.Fingerprint(client.BrokerKey),
+			}
+			return service.PreparePairedProfile(review), nil
+		})
+
 }
 
 func openMCPPairedProfileBroker(state, fingerprint string) (*remote.Client, error) {
@@ -59,5 +88,11 @@ func runMCPPairedProfile(ctx context.Context, state string, review api.PairedPro
 	submission := contract.Submission{
 		ID: id, Node: review.Target.Node, Target: review.Target, Profile: review.Profile, ProfileArgvSHA256: review.ProfileArgvSHA256,
 	}
-	return runMonitoredMCPBundle(ctx, client, contract.SubmitRequest{Submission: submission})
+	request := contract.SubmitRequest{Submission: submission}
+	if review.BundleDigest != "" {
+		request.BundleHash = review.BundleDigest
+		request.Bundle = &contract.Bundle{CLIArguments: review.Arguments}
+	}
+
+	return runMonitoredMCPBundle(ctx, client, request)
 }

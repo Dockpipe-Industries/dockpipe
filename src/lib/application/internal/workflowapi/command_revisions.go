@@ -5,10 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"slices"
-	"strings"
 
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/model/managedenvironment"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
@@ -37,7 +36,7 @@ func (service *Service) PrepareCommand(request api.CommandRequest) api.Validatio
 	if service.executeCommand == nil {
 		return api.Validation{Diagnostics: []string{"command revisions are disabled"}}
 	}
-	if err := validateCommandArguments(request.Arguments); err != nil {
+	if err := contract.ValidateReviewedCLIArguments(request.Arguments); err != nil {
 		return api.Validation{Diagnostics: []string{err.Error()}}
 	}
 
@@ -55,7 +54,7 @@ func (service *Service) PrepareEnvironmentApply(arguments []string, source strin
 	if service.executeCommand == nil {
 		return api.Validation{Diagnostics: []string{"environment apply is disabled"}}
 	}
-	if err := validateCommandArguments(arguments); err != nil {
+	if err := contract.ValidateReviewedCLIArguments(arguments); err != nil {
 		return api.Validation{Diagnostics: []string{err.Error()}}
 	}
 	if !validEnvironmentReviewSource(source) {
@@ -81,27 +80,6 @@ func environmentApplyFingerprint(revision api.Revision) string {
 	data, _ := json.Marshal(revision)
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
-}
-
-func validateCommandArguments(arguments []string) error {
-	if len(arguments) == 0 || len(arguments) > 64 || strings.TrimSpace(arguments[0]) == "" {
-		return errors.New("supply between 1 and 64 Dockpipe arguments")
-	}
-	if arguments[0] == "__state" || len(arguments) > 1 && arguments[0] == "mcp" && arguments[1] == "serve" {
-		return errors.New("internal commands and recursive listeners are unavailable")
-	}
-	if len(arguments) > 1 && arguments[0] == "mcp" && arguments[1] == "terminal-recovery" {
-		return errors.New("embedded terminal recovery requires the local operator CLI")
-	}
-
-	size := 0
-	for _, argument := range arguments {
-		size += len(argument)
-		if len(argument) > 2048 || size > MaxWorkflowBytes || strings.ContainsRune(argument, '\x00') {
-			return errors.New("the command argument vector exceeds its bounds")
-		}
-	}
-	return nil
 }
 
 func commandFingerprint(arguments []string, worker api.WorkflowWorker) string {

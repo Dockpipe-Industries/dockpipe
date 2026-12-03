@@ -13,15 +13,27 @@ type PairedProfileRequest struct {
 	Arguments []string               `json:"arguments,omitempty" jsonschema:"Optional exact installed DockPipe argv to require from the paired worker"`
 }
 
+type PairedCLIRequest struct {
+	Target    contract.FeatureTarget `json:"target"`
+	Arguments []string               `json:"arguments"`
+}
+
 type PairedProfileReview struct {
 	PairedProfileRequest
 	BrokerFingerprint string `json:"broker_fingerprint"`
 	ProfileArgvSHA256 string `json:"profile_argv_sha256,omitempty"`
+	BundleDigest      string `json:"bundle_digest,omitempty"`
 }
 
 func (client *Client) PreparePairedProfile(ctx context.Context, input PairedProfileRequest) (Validation, error) {
 	var validation Validation
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.workflow.prepare", input, &validation)
+	return validation, err
+}
+
+func (client *Client) PreparePairedCLI(ctx context.Context, input PairedCLIRequest) (Validation, error) {
+	var validation Validation
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.cli.prepare", input, &validation)
 	return validation, err
 }
 

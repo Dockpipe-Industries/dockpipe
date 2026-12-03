@@ -10,6 +10,7 @@ import (
 	"sort"
 	"time"
 
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
@@ -192,10 +193,10 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 	}
 	if revision.Command != nil {
 		if revision.Kind == environmentApplyRevisionKind {
-			return validEnvironmentReviewSource(revision.YAML) && validateCommandArguments(revision.Command.Arguments) == nil && revision.ID == environmentApplyFingerprint(revision)
+			return validEnvironmentReviewSource(revision.YAML) && contract.ValidateReviewedCLIArguments(revision.Command.Arguments) == nil && revision.ID == environmentApplyFingerprint(revision)
 		}
 		return revision.Kind == commandRevisionKind && revision.YAML == "" &&
-			validateCommandArguments(revision.Command.Arguments) == nil &&
+			contract.ValidateReviewedCLIArguments(revision.Command.Arguments) == nil &&
 			revision.ID == commandFingerprint(revision.Command.Arguments, revision.Worker)
 	}
 	if revision.Kind != "" || len(revision.YAML) > MaxWorkflowBytes ||

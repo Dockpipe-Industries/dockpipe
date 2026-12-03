@@ -9,7 +9,9 @@ arguments through `dockpipe.cli.prepare`, get operator approval, and dispatch
 through `dockpipe.cli.run`. For an installed paired profile, use
 `dockpipe.remote.workflow.prepare` with the profile and optional exact argv,
 approve the retained revision, and start
-through `dockpipe.workflow.run` with `target: paired`. Platform and
+through `dockpipe.workflow.run` with `target: paired`. Newly supplied paired
+argv uses `dockpipe.remote.cli.prepare` and the same run approval, with an
+exact broker digest grant and a worker-selected directory. Platform and
 operation-specific evidence appears in the last column.
 
 ## Dispatcher crosswalk

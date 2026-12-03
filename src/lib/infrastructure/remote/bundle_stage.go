@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -25,6 +26,9 @@ func ValidateWorkerAuthority(config contract.WorkerConfig) error {
 	if config.Delivery != nil && (config.Delivery.TimeoutSeconds < 1 || config.Delivery.TimeoutSeconds > 86400) {
 		return errors.New("delivery timeout must be between 1 and 86400 seconds")
 	}
+	if config.Delivery != nil && config.Delivery.CLIWorkdir != "" && !filepath.IsAbs(config.Delivery.CLIWorkdir) {
+		return errors.New("CLI delivery requires an absolute operator-selected workdir")
+	}
 	return nil
 }
 
@@ -37,7 +41,28 @@ func deliveryProfile(ctx context.Context, client *Client, root string, job contr
 	if err := client.callWithRetry(ctx, "/v1/bundle", request, &bundle); err != nil {
 		return contract.Profile{}, err
 	}
+	if len(bundle.CLIArguments) != 0 {
+		return deliveredCLIProfile(job.Submission, bundle, *permission)
+	}
+
 	return StageBundle(ctx, root, job.Submission, bundle, permission.TimeoutSeconds)
+}
+
+func deliveredCLIProfile(submission contract.Submission, bundle contract.Bundle, permission contract.DeliveryPermission) (contract.Profile, error) {
+	digest, err := bundle.Digest()
+	if err != nil || digest != submission.BundleHash || submission.Target.Validate() != nil || len(bundle.CLIArguments) == 0 {
+		return contract.Profile{}, errors.New("CLI delivery integrity check failed")
+	}
+	if !filepath.IsAbs(permission.CLIWorkdir) || infrastructure.ValidateUnlinkedPath(permission.CLIWorkdir) != nil {
+		return contract.Profile{}, errors.New("CLI delivery is disabled or its operator-selected workdir is unavailable")
+	}
+	info, err := os.Stat(permission.CLIWorkdir)
+	if err != nil || !info.IsDir() {
+		return contract.Profile{}, errors.New("CLI delivery is disabled or its operator-selected workdir is unavailable")
+	}
+
+	return contract.Profile{Workdir: permission.CLIWorkdir, TimeoutSeconds: permission.TimeoutSeconds,
+		CLIArguments: slices.Clone(bundle.CLIArguments)}, nil
 }
 
 // StageBundle creates a fresh per-job source directory after integrity checks.
@@ -50,6 +75,9 @@ func StageBundle(ctx context.Context, root string, submission contract.Submissio
 	digest, err := bundle.Digest()
 	if err != nil || digest != submission.BundleHash {
 		return contract.Profile{}, errors.New("delivery integrity check failed")
+	}
+	if len(bundle.CLIArguments) != 0 {
+		return contract.Profile{}, errors.New("CLI delivery requires the worker's separate CLI workdir")
 	}
 	if err := validateBundlePackages(bundle); err != nil {
 		return contract.Profile{}, err
