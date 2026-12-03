@@ -46,30 +46,7 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 		}
 		return registerMCPRemoteCall(registry, state, "dockpipe.desktop.close", "Close a captured remote desktop session.", (*remote.Client).CloseDesktop)
 	case "terminal":
-		if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.open", "Open a terminal through an explicit remote worker grant.", (*remote.Client).OpenTerminal); err != nil {
-			return err
-		}
-		if err := workflowapi.Register(registry, "dockpipe.terminal.read", "Read bounded remote terminal output from a cursor.",
-			func(ctx context.Context, input struct {
-				Reference contract.TerminalReference `json:"reference"`
-				Cursor    uint64                     `json:"cursor"`
-			}) (contract.TerminalView, error) {
-				client, err := remotecmd.OpenScopedClient(state)
-				if err != nil {
-					return contract.TerminalView{}, err
-				}
-				defer client.HTTP.CloseIdleConnections()
-				return client.ReadTerminal(ctx, input.Reference, input.Cursor)
-			}); err != nil {
-			return err
-		}
-		if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.input", "Send input to an admitted remote terminal.", (*remote.Client).InputTerminal); err != nil {
-			return err
-		}
-		if err := registerMCPRemoteCall(registry, state, "dockpipe.terminal.pulse", "Renew an admitted remote terminal lease.", (*remote.Client).PulseTerminal); err != nil {
-			return err
-		}
-		return registerMCPRemoteCall(registry, state, "dockpipe.terminal.close", "Close an admitted remote terminal.", (*remote.Client).CloseTerminal)
+		return registerMCPTerminals(registry, state)
 	default:
 		return registerMCPBrowser(ctx, registry, state)
 	}

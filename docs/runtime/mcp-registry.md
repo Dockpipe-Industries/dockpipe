@@ -477,7 +477,7 @@ configuration defines the authority delegated to the caller credential:
 | `git.read`, `catalog`, `environments` | Git inspection in the configured repository, workspace catalog, and the service account's saved environment definitions. |
 | `system`, `containers.read`, `containers.control` | Host snapshots, container inventory, bounded inspection/logs, and explicit container controls. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
-| `desktop`, `terminal` | Discover or open admitted remote sessions, read state, renew leases, send terminal input, and close. Native desktop media and input require a native provider client. |
+| `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. Terminals also support cursor reads, input, resize, and release. Native desktop media and input require a native provider client. |
 | `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 
@@ -504,6 +504,31 @@ the broker job immediately. Repeat the same inputs to recover its ID. Use
 Native capability tools call their owning services directly. The preview keeps
 desktop capture/control outside its available operations. To allow separately
 reviewed arbitrary CLI argument vectors, use the command revision flow above.
+
+### Paired terminal lifecycle
+
+Enable `terminal` to expose the same broker-backed terminal lifecycle used by
+the desktop terminal and `dockpipe remote terminal`. Each operation is a
+named MCP tool and a `POST /api/v1/capabilities/{name}` route. The Go SDK
+provides typed methods for these operations.
+
+| MCP tool | DockPipe operation |
+| --- | --- |
+| `dockpipe.terminal.catalog` | List granted workers, broker epochs, host and restricted roots, and container terminal access. |
+| `dockpipe.terminal.prepare` | Build a signed-protocol open intent for the exact target, epoch and root or container. |
+| `dockpipe.terminal.open` | Admit the intent through the broker and create the worker terminal. |
+| `dockpipe.terminal.read` | Read from the last output cursor without renewing the lease. |
+| `dockpipe.terminal.poll` | Read from a cursor while renewing the execute lease. |
+| `dockpipe.terminal.pulse` | Renew a lease using the original terminal reference. |
+| `dockpipe.terminal.input` | Submit bounded bytes and a sequence number. Reuse the exact sequence and bytes when recovering an ambiguous reply. |
+| `dockpipe.terminal.resize` | Change PTY columns and rows. |
+| `dockpipe.terminal.close` | Request closure on the exact worker. |
+| `dockpipe.terminal.release` | Release the reservation after closure. |
+| `dockpipe.terminal.release_unconfirmed` | Reconcile release using the original full intent after an ambiguous open. |
+
+Use the same reference and scoped operator identity when reconnecting. The
+broker and worker enforce the configured grant and lease. Terminal content
+stays in the existing bounded session buffer.
 
 
 For browser element automation, send `{"kind":"snapshot"}` in the browser
