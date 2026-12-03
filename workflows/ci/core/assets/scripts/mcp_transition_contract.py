@@ -24,7 +24,7 @@ from mcp_contract import ContractFailure, PIPESERVE_RESPONSE_BYTES, ServiceClien
 
 WIRE_FIXTURE = Path(__file__).with_name("mcp_contract.py")
 CAPABILITIES = [
-    "scope.read", "workspaces.read", "catalog", "workflows.read", "workflows.run",
+    "scope.read", "sessions.read", "workspaces.read", "catalog", "workflows.read", "workflows.run",
     "packages.read", "packages.catalog", "packages.install", "packages.remove",
     "files.read", "files.write", "git.read", "git.write", "git.publish",
     "environments", "environments.write", "environments.apply", "system",
@@ -116,6 +116,8 @@ def verify_registered_capability(origin, root, env):
     rest, _ = client.request("POST", path, "REST adapter fixture read", arguments)
     require(mcp == rest and base64.b64decode(rest["content"], validate=True) == b"registry adapter fixture\n",
             "the registry-based MCP adapter changed the scoped file read")
+    sessions = client.tool("dockpipe.session.list", {})["result"]
+    require(sessions == {"sessions": []}, "the empty scoped session inventory changed through the REST adapter")
     media, _ = client.request("GET", "/api/v1/capabilities/dockpipe.browser.action", "REST image capability")
     require(media.get("mcp_image_field") == "image", "browser image projection was not advertised")
     client.request("GET", "/api/v1/capabilities/dockpipe.not.enabled", "REST disabled capability", expected_status=404)

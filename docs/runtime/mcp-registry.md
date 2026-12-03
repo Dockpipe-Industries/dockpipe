@@ -575,6 +575,7 @@ configuration defines the authority delegated to the caller credential:
 | `workflows.run` | Prepare a saved workspace workflow for monitored local execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `scope.read` | Inspect the serving process workflow scope and resolve relative paths within a built-in, custom or named workflow artifact scope. Package scope preparation and resolver auth/config paths require the local CLI. |
+| `sessions.read` | Read repository session records with `dockpipe.session.list` and `dockpipe.session.inspect`. |
 | `workspaces.read` | Read the canonical serving workspace root through `dockpipe.workspace.current`. When `scoped_remote_state` is configured, `dockpipe.workspace.paired` lists granted roots by exact worker identity. Local discovery works with the embedded broker and when a configured paired broker is unavailable. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
@@ -1003,6 +1004,21 @@ the reviewed workspace source or installed package without compiling a
 replacement during apply. Refresh older reviews to capture the workflow
 source. Separate scripts, resolver assets, and transitive package
 dependencies still need their own immutable binding.
+
+### Runtime Git sessions
+
+Enable `sessions.read` to use `dockpipe.session.list` (`Sessions` in the
+REST SDK) and `dockpipe.session.inspect` (`InspectSession`). List returns
+up to 20 sessions in ID order and a `next_after` cursor when more are visible.
+Inspect requires an exact ID. The result gives the branch, base ref, status,
+relative workspace, storage mode and operator policy. List returns an error
+if the runtime session directory has more than 1,024 entries. Inspect still
+accepts an exact session ID in that case.
+
+The serving repository root can see records stored in its own runtime state.
+A listener inside a managed worktree can read the current session record.
+Session reads omit remote URLs, event-log paths and host storage identifiers.
+Use the native operator controls to switch, checkpoint or publish a session.
 
 ### Paired workflow and CLI jobs
 

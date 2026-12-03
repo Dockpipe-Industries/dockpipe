@@ -36,6 +36,8 @@ credential. The MCP listener uses the caller credential.
 | — | `DELETE /approvals/{id}` | `RevokeApproval` | Operator revokes an unused approval. |
 | — | `GET /capabilities` | `Capabilities` | List the enabled capability schemas. MCP exposes its corresponding tools through tools/list. |
 | — | `GET /capabilities/{name}` | `Capability` | Read one enabled capability schema and its MCP image result field when present. |
+| `dockpipe.session.list` | Capability | `Sessions` | Page through scoped runtime Git session records and operator policies. |
+| `dockpipe.session.inspect` | Capability | `InspectSession` | Inspect the session branch and policy by exact ID. |
 | `dockpipe.run.monitor` | Capability | `MonitorRun`, `MonitorRunSummary` | Read the job and worker identity from its owning broker, with an option to omit logs and artifact bytes. |
 | `dockpipe.run.monitor.log` | Capability | `MonitorRunLog` | Poll bounded live output from that broker. |
 | `dockpipe.run.monitor.cancel` | Capability | `CancelMonitoredRun` | Request cancellation at the owning broker. |
