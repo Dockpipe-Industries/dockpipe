@@ -199,7 +199,9 @@ runners.
 
 To enable the preference, add
 `Dockpipe-Industries/dockpipe/.github/workflows/native-macos-symbols.yml@refs/heads/dev`
-to the selected workflows of the `dockpipe-m6` group. Add the custom label
+to the selected workflows of the `dockpipe-m6` group. The group must allow
+public repositories. If repository access is restricted to selected
+repositories, include `Dockpipe-Industries/dockpipe`. Add the custom label
 `dockpipe-m6-arm64` to each eligible slot alongside its default
 `self-hosted`, `macOS`, and `ARM64` labels. The capacity check and the job
 both require these labels. Set the repository variable
