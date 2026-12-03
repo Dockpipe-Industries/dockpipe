@@ -7,7 +7,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"time"
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	contract "dockpipe/src/lib/domain/remote"
@@ -50,27 +49,8 @@ func mcpGitEnvironment() []string {
 }
 
 func prepareMCPRemoteGit(client *remote.Client, ctx context.Context, input api.RemoteGitRequest) (contract.FeatureRequest, error) {
-	action := "git." + input.Request.Action
-	access := contract.FeatureAccess(action)
-	if access == "" || input.Request.Workdir != "" || !contract.ValidID(input.Root) || input.Target.Validate() != nil {
+	if input.Request.Workdir != "" {
 		return contract.FeatureRequest{}, deniedMCPAction()
 	}
-	peers, err := client.FeatureCatalog(ctx)
-	if err != nil {
-		return contract.FeatureRequest{}, err
-	}
-	for _, peer := range peers {
-		if peer.Target != input.Target {
-			continue
-		}
-		for _, root := range peer.Roots {
-			if root.ID != input.Root {
-				continue
-			}
-			if access == "read" && root.GitRead || access == "write" && root.GitWrite || access == "publish" && root.GitPublish {
-				return remote.NewFeatureRequest(input.Target, input.Root, action, input.Request, time.Now().Add(time.Minute))
-			}
-		}
-	}
-	return contract.FeatureRequest{}, deniedMCPAction()
+	return prepareMCPRemoteWorkspace(ctx, client, input.Target, input.Root, "git."+input.Request.Action, input.Request)
 }

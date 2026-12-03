@@ -112,6 +112,19 @@ type FeatureRoot struct {
 	RestrictedTerminalWrite bool   `json:"restricted_terminal_write,omitempty"`
 }
 
+// AllowsWorkspaceFeature checks the supported file and Git actions against
+// an advertised root, after the broker has scoped the catalog to the caller.
+func (root FeatureRoot) AllowsWorkspaceFeature(action string) bool {
+	access := FeatureAccess(action)
+	switch {
+	case strings.HasPrefix(action, "files."):
+		return access == "read" && root.FilesRead || access == "write" && root.FilesWrite
+	case strings.HasPrefix(action, "git."):
+		return access == "read" && root.GitRead || access == "write" && root.GitWrite || access == "publish" && root.GitPublish
+	}
+	return false
+}
+
 type FeatureCatalog struct {
 	Apps                     []RemoteApp                  `json:"apps,omitempty"`
 	AccessContainers         []FeatureContainerChoice     `json:"access_containers,omitempty"`

@@ -57,7 +57,7 @@ func TestMCPPairedCLIJobs(t *testing.T) {
 		if len(catalogs) != 0 {
 			break
 		}
-		waitForPairedCLI(t, ctx)
+		waitForMCPFixture(t, ctx)
 	}
 	if len(catalogs) != 1 || !slices.Equal(catalogs[0].WorkflowProfiles, []string{"hold", "workspace"}) {
 		t.Fatalf("catalog did not project the granted profiles: %+v", catalogs)
@@ -92,7 +92,7 @@ func TestMCPPairedCLIJobs(t *testing.T) {
 			}
 			break
 		}
-		waitForPairedCLI(t, ctx)
+		waitForMCPFixture(t, ctx)
 	}
 	jobs, err := caller.RemoteWorkflowJobs(ctx)
 	if err != nil || len(jobs) != 1 || jobs[0].ID != request.ID || jobs[0].Result != nil {
@@ -113,7 +113,7 @@ func TestMCPPairedCLIJobs(t *testing.T) {
 			job, err := caller.RemoteWorkflowStatus(ctx, ref)
 			t.Fatalf("paired CLI job failed before publishing live output: %+v, %v", job.Result, err)
 		}
-		waitForPairedCLI(t, ctx)
+		waitForMCPFixture(t, ctx)
 	}
 	if job, err := caller.CancelRemoteWorkflow(ctx, ref); err != nil || !job.CancelRequested {
 		t.Fatalf("paired CLI cancellation was not accepted: %+v, %v", job, err)
@@ -129,11 +129,11 @@ func TestMCPPairedCLIJobs(t *testing.T) {
 			}
 			break
 		}
-		waitForPairedCLI(t, ctx)
+		waitForMCPFixture(t, ctx)
 	}
 }
 
-func waitForPairedCLI(t *testing.T, ctx context.Context) {
+func waitForMCPFixture(t *testing.T, ctx context.Context) {
 	t.Helper()
 	select {
 	case <-ctx.Done():

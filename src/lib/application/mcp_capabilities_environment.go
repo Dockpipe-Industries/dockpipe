@@ -11,7 +11,6 @@ import (
 	"strings"
 
 	"dockpipe/src/lib/application/internal/workflowapi"
-	"dockpipe/src/lib/infrastructure/nativeinvocation"
 	"dockpipe/src/lib/infrastructure/workspacefiles"
 	"dockpipe/src/lib/model/managedenvironment"
 	api "dockpipe/src/lib/sdk/workflowapi"
@@ -109,7 +108,7 @@ func (store mcpEnvironmentStore) show(ctx context.Context, reference api.Environ
 }
 
 func readMCPEnvironmentFile(ctx context.Context, root, path string, reference api.EnvironmentReference) (api.EnvironmentDocument, error) {
-	result, err := runMCPEnvironmentFile(ctx, root, workspacefiles.Request{Action: "read", Path: path})
+	result, err := runMCPWorkspaceFile(ctx, root, workspacefiles.Request{Action: "read", Path: path})
 	if err != nil {
 		return api.EnvironmentDocument{}, err
 	}
@@ -144,22 +143,11 @@ func (store mcpEnvironmentStore) save(ctx context.Context, input api.Environment
 	if input.Revision != "" {
 		action = "write"
 	}
-	result, err := runMCPEnvironmentFile(ctx, root, workspacefiles.Request{Action: action, Path: path, Revision: input.Revision, Content: []byte(input.YAML)})
+	result, err := runMCPWorkspaceFile(ctx, root, workspacefiles.Request{Action: action, Path: path, Revision: input.Revision, Content: []byte(input.YAML)})
 	if err != nil {
 		return api.EnvironmentDocument{}, err
 	}
 	return mcpEnvironmentDocument(input.Reference, definition, input.YAML, result.Revision), nil
-}
-
-func runMCPEnvironmentFile(ctx context.Context, root string, request workspacefiles.Request) (workspacefiles.Result, error) {
-	target, identity := nativeinvocation.Local()
-	service, err := workspacefiles.New(root, target, identity, nil)
-	if err != nil {
-		return workspacefiles.Result{}, err
-	}
-	defer service.Close()
-	request.Schema = workspacefiles.Schema
-	return service.Run(ctx, request)
 }
 
 func (store mcpEnvironmentStore) status(ctx context.Context, reference api.EnvironmentReference) (managedenvironment.RuntimeStatus, error) {

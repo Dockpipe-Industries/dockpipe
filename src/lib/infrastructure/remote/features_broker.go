@@ -640,10 +640,7 @@ func featureCatalogAllows(catalog contract.FeatureCatalog, request contract.Feat
 		if root.ID != request.Root {
 			continue
 		}
-		if strings.HasPrefix(request.Action, "files.") {
-			return access == "read" && root.FilesRead || access == "write" && root.FilesWrite
-		}
-		return access == "read" && root.GitRead || access == "write" && root.GitWrite || access == "publish" && root.GitPublish
+		return root.AllowsWorkspaceFeature(request.Action)
 	}
 	return false
 }

@@ -473,7 +473,7 @@ configuration defines the authority delegated to the caller credential:
 
 | Enable entry | Operations |
 | --- | --- |
-| `files.read`, `files.write` | Read/list, or create/update/rename/delete under the configured workspace. Writes use the existing revision contract. |
+| `files.read`, `files.write` | List and read files, or create, write, rename, delete, and create folders under the configured workspace. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
 | `catalog` | Workspace workflow catalog. |
 | `environments`, `environments.write`, `environments.apply` | Inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
@@ -505,6 +505,28 @@ the broker job immediately. Repeat the same inputs to recover its ID. Use
 `dockpipe.run.monitor.cancel` with that ID after reconnecting.
 Native capability tools call their owning services directly. To allow separately
 reviewed arbitrary CLI argument vectors, use the command revision flow above.
+
+### Workspace Files operations
+
+The desktop Files pane and `dockpipe files --request` use the same file
+request and revision contract as the API. File `content` is base64 in JSON,
+including when the bytes contain a byte-order mark or non-text data. Use
+workspace-relative paths. Directory lists use the returned `after` cursor and
+`revision` with the same list settings on subsequent pages.
+
+| MCP tool | REST SDK method | Actions |
+| --- | --- | --- |
+| `dockpipe.files.read` | `FilesRead` | `list`, `read` |
+| `dockpipe.files.write` | `FilesWrite` | `create`, `write`, `rename`, `delete`, `mkdir` |
+| `dockpipe.files.remote.prepare` | `PrepareRemoteFile` | Prepare any granted action for an exact paired worker and root. |
+
+Each method posts to `/api/v1/capabilities/{name}` using the MCP tool name.
+Pass the last read revision to write, rename, or delete a file. On a conflict,
+refresh the file before preparing another mutation. For paired roots, enable
+`remote`, discover a granted worker and root with `dockpipe.remote.catalog`,
+and prepare the exact file request. Submit it through `SubmitRemoteFeature`,
+then use the original intent with `RemoteFeatureStatus` or `CancelRemoteFeature`.
+The worker owns the file operation and the broker owns its receipt and result.
 
 ### Managed environments
 
