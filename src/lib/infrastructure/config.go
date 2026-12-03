@@ -122,6 +122,10 @@ func reviewedWorkflowRoot(path, workspace string) (*os.Root, error) {
 }
 
 func readReviewedWorkflowFile(root *os.Root, path string) ([]byte, error) {
+	return readBoundedReviewedWorkflowFile(root, path, maxReviewedWorkflowFileBytes)
+}
+
+func readBoundedReviewedWorkflowFile(root *os.Root, path string, limit int) ([]byte, error) {
 	relative, err := filepath.Rel(root.Name(), path)
 	if err != nil || !filepath.IsLocal(relative) {
 		return nil, fmt.Errorf("workflow import is outside its reviewed source root")
@@ -130,7 +134,7 @@ func readReviewedWorkflowFile(root *os.Root, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !before.Mode().IsRegular() || before.Size() > maxReviewedWorkflowFileBytes {
+	if !before.Mode().IsRegular() || before.Size() > int64(limit) {
 		return nil, fmt.Errorf("reviewed workflow input must be a bounded regular file")
 	}
 	file, err := root.Open(relative)
@@ -142,8 +146,8 @@ func readReviewedWorkflowFile(root *os.Root, path string) ([]byte, error) {
 	if err != nil || !os.SameFile(before, info) || !info.Mode().IsRegular() {
 		return nil, fmt.Errorf("reviewed workflow input changed while opening")
 	}
-	data, err := io.ReadAll(io.LimitReader(file, maxReviewedWorkflowFileBytes+1))
-	if len(data) > maxReviewedWorkflowFileBytes {
+	data, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
+	if len(data) > limit {
 		return nil, fmt.Errorf("reviewed workflow input exceeds the size limit")
 	}
 	return data, err

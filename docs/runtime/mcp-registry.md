@@ -456,12 +456,15 @@ native authority and lifecycle.
 To deliver a saved workflow to the configured paired worker, set
 `target: paired` when preparing it and starting its approved revision.
 Preparation captures the YAML, workspace imports and adjacent package
-manifest in a sealed bundle of up to 128 KiB and 128 files. The retained
+manifest in a sealed bundle of up to 128 KiB and 128 files. Add explicit
+workspace-relative scripts, data, or package files through `files`. Each
+file has a `path` and an optional `executable` flag. The bundle digest
+covers the selected files and their staging permissions. The retained
 revision shows the bundle bytes and digest for operator review. DockPipe
 delivers those exact bytes even if the workspace changes later. The worker
 and broker must grant that exact bundle and target before execution. The
-delivery can select output artifacts. Supporting scripts and packages must
-be available through the worker's existing runtime setup.
+delivery can select output artifacts. Runtime dependencies beyond the
+selected files continue to use the worker's native package resolution.
 
 Share the validated revision ID to hand work off for operator review. The
 review status supplies the digest, exact worker, and current state. An

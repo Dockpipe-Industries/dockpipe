@@ -58,8 +58,8 @@ func registerMCPWorkspaceWorkflowRun(registry workflowapi.Capabilities, workspac
 				}
 				return preparePairedWorkspaceWorkflow(workspace, service, input)
 			case "", "host":
-				if len(input.Artifacts) != 0 {
-					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "saved host workflows do not accept artifact selection"}
+				if len(input.Artifacts) != 0 || len(input.Files) != 0 {
+					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "saved host workflows do not accept delivery files or artifact selection"}
 				}
 			default:
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "target must be host or paired"}
@@ -77,7 +77,9 @@ func registerMCPWorkspaceWorkflowRun(registry workflowapi.Capabilities, workspac
 }
 
 func preparePairedWorkspaceWorkflow(workspace string, service *workflowapi.Service, input api.WorkspaceWorkflowRunRequest) (api.Validation, error) {
-	bundle, sourceDigest, err := infrastructure.CaptureWorkspaceWorkflowBundle(workspace, input.Path, input.Artifacts)
+	bundle, sourceDigest, err := infrastructure.CaptureWorkspaceWorkflowBundle(workspace, input.Path, infrastructure.WorkspaceDeliverySelection{
+		Files: input.Files, Artifacts: input.Artifacts,
+	})
 	if err != nil {
 		return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
 	}
