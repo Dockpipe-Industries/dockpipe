@@ -24,12 +24,22 @@ func TestMCPSubmittedWorkflowLifecycle(t *testing.T) {
 	defer stop()
 
 	workspace := t.TempDir()
-	args := []string{"--workdir", workspace, "--allow-submitted-workflows", "--run-store", filepath.Join(t.TempDir(), "owner-state")}
+	args := []string{"--workdir", workspace, "--allow-submitted-workflows", "--allow-cli-invocations", "--run-store", filepath.Join(t.TempDir(), "owner-state")}
 	base, shutdown := startWorkflowMCPTestServer(t, ctx, args...)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	session := connectWorkflowMCP(t, ctx, base, callerToken)
 	defer session.Close()
+
+	help := callWorkflowMCP[api.CommandHelp](t, ctx, session, "dockpipe.cli.commands", struct{}{})
+	if len(help.Sections) < 2 {
+		t.Fatalf("existing public CLI help was not available through MCP: %+v", help)
+	}
+	command := callWorkflowMCP[api.Validation](t, ctx, session, "dockpipe.cli.prepare", api.CommandRequest{Arguments: []string{"get", "workdir"}})
+	reviewCommand, err := operator.Revision(ctx, command.RevisionID)
+	if err != nil || reviewCommand.Command == nil || len(reviewCommand.Command.Arguments) != 2 || reviewCommand.Command.Arguments[0] != "get" {
+		t.Fatalf("command revision readback: %+v, %v", reviewCommand, err)
+	}
 
 	const multiStep = `name: submitted
 steps:

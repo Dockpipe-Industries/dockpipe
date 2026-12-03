@@ -106,8 +106,10 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	if err != nil || len(descriptors) != len(tools.Tools)-6 {
 		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
 	}
+	foundFileWrite := false
 	for _, descriptor := range descriptors {
 		if descriptor.Name == "dockpipe.files.write" {
+			foundFileWrite = true
 			var schema struct {
 				Properties map[string]struct {
 					ContentEncoding string `json:"contentEncoding"`
@@ -118,6 +120,9 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 				t.Fatalf("file content schema does not describe base64: %s", descriptor.InputSchema)
 			}
 		}
+	}
+	if !foundFileWrite {
+		t.Fatal("both discovery surfaces must include the enabled file-write capability")
 	}
 	_, err = caller.Invoke(ctx, "dockpipe.files.read", json.RawMessage(`{"action":"delete","path":"config.yml"}`))
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)

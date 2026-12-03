@@ -41,7 +41,7 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	})
 
 	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.workflow.revision.get", Description: "Read the exact YAML of a retained validated workflow revision.",
+		Name: "dockpipe.workflow.revision.get", Description: "Read the exact YAML or arguments of a retained revision.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RevisionRequest) (*mcp.CallToolResult, api.Revision, error) {
 		result, err := sdk.Revision(ctx, input.RevisionID)
 		return nil, result, toolError(err)
@@ -60,6 +60,9 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	})
 
 	mux := http.NewServeMux()
+	if service.executeCommand != nil {
+		registerCommandTools(server, mux, sdk, service, callerToken)
+	}
 	registerCapabilities(server, mux, sdk, callerToken, capabilities)
 	mux.Handle("/mcp", authenticated(callerToken, mcp.NewStreamableHTTPHandler(
 		func(*http.Request) *mcp.Server { return server },
@@ -99,6 +102,37 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func registerCommandTools(server *mcp.Server, mux *http.ServeMux, sdk *api.Client, service *Service, token string) {
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.cli.prepare", Description: "Create an immutable Dockpipe argument revision for operator approval.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.CommandRequest) (*mcp.CallToolResult, api.Validation, error) {
+		result, err := sdk.PrepareCommand(ctx, input)
+		return nil, result, toolError(err)
+	})
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.cli.run", Description: "Start an approved Dockpipe command revision. Poll the shared run ID for output and exit status.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.StartRequest) (*mcp.CallToolResult, api.Run, error) {
+		result, err := sdk.Start(ctx, input)
+		return nil, result, toolError(err)
+	})
+
+	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.cli.commands", Description: "Read the running Dockpipe binary's public command and option guide.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, api.CommandHelp, error) {
+		result, err := sdk.CommandHelp(ctx)
+		return nil, result, toolError(err)
+	})
+	mux.Handle("GET /api/v1/cli/commands", authenticated(token, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		writeResult(w, http.StatusOK, service.commandHelp, nil)
+	})))
+
+	mux.Handle("POST /api/v1/command-revisions", authenticated(token, operation(
+		http.StatusOK, func(input api.CommandRequest) (api.Validation, *api.APIError) {
+			return service.PrepareCommand(input), nil
+		},
+	)))
 }
 
 func authenticated(token string, next http.Handler) http.Handler {

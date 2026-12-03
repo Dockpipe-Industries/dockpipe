@@ -41,7 +41,11 @@ func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
 		{method: "DOM.focus", params: map[string]any{"backendNodeId": float64(21)}},
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getPartialAXTree", result: map[string]any{"nodes": []chromiumAXNode{focusedField}}},
-		{method: "Input.insertText", params: map[string]any{"text": "engine test"}},
+		{method: "Page.createIsolatedWorld", params: map[string]any{"frameId": "main"}, result: map[string]int{"executionContextId": 6}},
+		{method: "DOM.resolveNode", params: map[string]any{"backendNodeId": float64(21), "executionContextId": float64(6)}, result: map[string]any{"object": map[string]string{"objectId": "field"}}},
+		{method: "Page.getFrameTree", result: document},
+		{method: "Runtime.callFunctionOn", params: map[string]any{"objectId": "field", "functionDeclaration": insertBoundTextFunction}, result: map[string]any{"result": map[string]bool{"value": true}}},
+		{method: "Runtime.releaseObjectGroup"},
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -92,6 +96,7 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getPartialAXTree", result: tree},
 		{method: "DOM.getNodeForLocation", result: map[string]int{"backendNodeId": 18}},
+		{method: "DOM.describeNode", result: map[string]any{"node": chromiumClickNode{BackendID: 17, Name: "BUTTON"}}},
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()

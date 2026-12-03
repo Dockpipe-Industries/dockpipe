@@ -39,7 +39,9 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 		}
 		_, _ = io.WriteString(w, `<!doctype html><form method="post">
 			<label for="message">Message</label><input id="message" name="message">
-			<button type="submit">Submit message</button></form>`)
+			<label for="moves">Moves focus</label>
+			<input id="moves" onbeforeinput="document.getElementById('message').focus()">
+			<button type="submit"><span>Submit message</span></button></form>`)
 	}))
 	defer origin.Close()
 	site, err := url.Parse(origin.URL)
@@ -95,6 +97,18 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 	}
 	if err != nil || !view.Ready {
 		t.Fatalf("navigate: %v (%s)", err, view.Message)
+	}
+
+	focusMover, err := waitSemanticElement(ctx, session, "textbox", "Moves focus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err = session.Run(ctx, Command{
+		Kind: "element-type", SnapshotID: focusMover.SnapshotID,
+		ElementRef: focusMover.ElementRef, Text: "must not land in the other field",
+	})
+	if err != nil || view.Ready {
+		t.Fatalf("typing continued after the page moved focus: %+v, %v", view, err)
 	}
 
 	field, err := waitSemanticElement(ctx, session, "textbox", "Message")

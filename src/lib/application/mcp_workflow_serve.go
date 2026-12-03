@@ -35,6 +35,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	statePath := flags.String("run-store", "", "optional owner-only run state directory outside the served workspace")
 	toolsFile := flags.String("capabilities-file", "", "absolute operator capability configuration path")
 	fixture := flags.String("workflow-file", "", "absolute path to the operator-selected workflow")
+	allowCommands := flags.Bool("allow-cli-invocations", false, "allow operator-approved Dockpipe argument revisions")
 	allowSubmitted := flags.Bool("allow-submitted-workflows", false, "allow explicitly approved submitted inline host workflows")
 	if err := flags.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -104,6 +105,15 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}, func(ctx context.Context, source, id string) api.Run {
 		return executeMCPWorkflow(ctx, root, source, id)
 	}, infrastructure.NewWorkflowRunID)
+	if *allowCommands {
+		executable, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		workflowService.EnableCommands(func(ctx context.Context, arguments []string) api.Run {
+			return executeMCPCommandRevision(ctx, root, executable, arguments)
+		}, workflowCommandHelp())
+	}
 	if *statePath != "" {
 		stateRoot, err := mcpPathOutsideWorkspace(root, *statePath)
 		if err != nil {

@@ -51,10 +51,31 @@ type RevisionRequest struct {
 	RevisionID string `json:"revision_id" jsonschema:"Validated Dockpipe workflow digest"`
 }
 
+type CommandHelp struct {
+	Sections []CommandHelpSection `json:"sections"`
+}
+
+type CommandHelpSection struct {
+	Title   string             `json:"title,omitempty"`
+	Intro   []string           `json:"intro,omitempty"`
+	Entries []CommandHelpEntry `json:"entries,omitempty"`
+}
+
+type CommandHelpEntry struct {
+	Usage       string `json:"usage"`
+	Description string `json:"description,omitempty"`
+}
+
+type CommandRequest struct {
+	Arguments []string `json:"arguments" jsonschema:"Exact Dockpipe argument vector for operator review"`
+}
+
 type Revision struct {
-	ID     string `json:"id"`
-	Digest string `json:"digest"`
-	YAML   string `json:"yaml"`
+	Kind    string          `json:"kind,omitempty"`
+	Command *CommandRequest `json:"command,omitempty"`
+	ID      string          `json:"id"`
+	Digest  string          `json:"digest"`
+	YAML    string          `json:"yaml,omitempty"`
 }
 
 type RunList struct {
@@ -120,6 +141,18 @@ func (client *Client) Get(ctx context.Context, id string) (Run, error) {
 func (client *Client) Approve(ctx context.Context, request ApprovalRequest) (Approval, error) {
 	var result Approval
 	err := client.call(ctx, http.MethodPost, "/approvals", request, &result)
+	return result, err
+}
+
+func (client *Client) CommandHelp(ctx context.Context) (CommandHelp, error) {
+	var result CommandHelp
+	err := client.call(ctx, http.MethodGet, "/cli/commands", nil, &result)
+	return result, err
+}
+
+func (client *Client) PrepareCommand(ctx context.Context, request CommandRequest) (Validation, error) {
+	var result Validation
+	err := client.call(ctx, http.MethodPost, "/command-revisions", request, &result)
 	return result, err
 }
 

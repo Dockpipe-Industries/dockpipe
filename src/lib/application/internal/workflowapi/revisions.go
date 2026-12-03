@@ -36,6 +36,11 @@ func (service *Service) Validate(input api.ValidateRequest) api.Validation {
 
 	digest := sha256.Sum256([]byte(input.YAML))
 	id := hex.EncodeToString(digest[:])
+	return service.retainRevision(api.Revision{ID: id, Digest: id, YAML: input.YAML})
+}
+
+func (service *Service) retainRevision(revision api.Revision) api.Validation {
+	id := revision.ID
 	service.mu.Lock()
 	defer service.mu.Unlock()
 
@@ -49,7 +54,7 @@ func (service *Service) Validate(input api.ValidateRequest) api.Validation {
 			return api.Validation{Diagnostics: []string{"workflow revision store is at capacity"}}
 		}
 		service.revisions[id] = revisionRecord{
-			revision:  api.Revision{ID: id, Digest: id, YAML: input.YAML},
+			revision:  revision,
 			expiresAt: now.Add(retention),
 		}
 		if !service.saveState() {
@@ -69,7 +74,7 @@ func (service *Service) Revision(id string) (api.Revision, *api.APIError) {
 	if !found {
 		return api.Revision{}, problem(http.StatusNotFound, "validated revision not found")
 	}
-	return record.revision, nil
+	return copyRevision(record.revision), nil
 }
 
 func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.APIError) {
@@ -87,7 +92,7 @@ func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.A
 	}
 	// Fixed-fixture operators already supplied the reviewed bytes. Review
 	// submitted revisions by fetching their source and supplying its digest.
-	if (service.fixedSource == "" || input.Digest != "") && input.Digest != record.revision.Digest {
+	if (record.revision.Command != nil || service.fixedSource == "" || input.Digest != "") && input.Digest != record.revision.Digest {
 		return api.Approval{}, problem(http.StatusBadRequest, "the reviewed workflow digest is required")
 	}
 

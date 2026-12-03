@@ -32,20 +32,22 @@ type runRecord struct {
 }
 
 type Service struct {
-	ctx         context.Context
-	fixedSource string
-	validate    func(string) error
-	execute     Execute
-	newRunID    func() (string, error)
-	mu          sync.Mutex
-	revisions   map[string]revisionRecord
-	active      bool
-	stopping    bool
-	runs        map[string]runRecord
-	keys        map[string]string
-	workers     sync.WaitGroup
-	store       *RunStore
-	storeErr    error
+	ctx            context.Context
+	fixedSource    string
+	validate       func(string) error
+	execute        Execute
+	executeCommand ExecuteCommand
+	commandHelp    api.CommandHelp
+	newRunID       func() (string, error)
+	mu             sync.Mutex
+	revisions      map[string]revisionRecord
+	active         bool
+	stopping       bool
+	runs           map[string]runRecord
+	keys           map[string]string
+	workers        sync.WaitGroup
+	store          *RunStore
+	storeErr       error
 }
 
 func NewService(ctx context.Context, fixedSource string, validate func(string) error, execute Execute, newRunID func() (string, error)) *Service {
@@ -83,6 +85,9 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 	if !found {
 		return api.Run{}, problem(http.StatusNotFound, "validated revision not found")
 	}
+	if revision.revision.Command != nil && service.executeCommand == nil {
+		return api.Run{}, problem(http.StatusForbidden, "command revisions are disabled")
+	}
 	if input.ApprovalID == "" || input.ApprovalID != revision.approval.id || !now.Before(revision.approval.expiresAt) {
 		return api.Run{}, problem(http.StatusForbidden, "a current approval for this revision is required")
 	}
@@ -114,14 +119,19 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 	service.active = true
 	service.workers.Go(func() {
 		defer cancel()
-		service.run(ctx, id, revision.revision.YAML)
+		service.run(ctx, id, revision.revision)
 	})
 
 	return run, nil
 }
 
-func (service *Service) run(ctx context.Context, id, source string) {
-	result := service.execute(ctx, source, id)
+func (service *Service) run(ctx context.Context, id string, revision api.Revision) {
+	var result api.Run
+	if revision.Command == nil {
+		result = service.execute(ctx, revision.YAML, id)
+	} else {
+		result = service.executeCommand(ctx, revision.Command.Arguments)
+	}
 	finishedAt := time.Now()
 
 	service.mu.Lock()

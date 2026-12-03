@@ -221,7 +221,7 @@ func (engine *chromiumEngine) typeSemanticText(ctx context.Context, node chromiu
 	if !focused.editable() || focused.property("focused") != true {
 		return errSemanticStale
 	}
-	return engine.request(ctx, "Input.insertText", map[string]string{"text": value}, nil)
+	return engine.insertBoundText(ctx, focused, value)
 }
 
 func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromiumAXNode) error {
@@ -258,7 +258,11 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 		if err := engine.request(ctx, "DOM.getNodeForLocation", point, &hit); err != nil {
 			return err
 		}
-		if hit.BackendID == node.BackendID {
+		within, err := engine.clickHitWithinNode(ctx, node.BackendID, hit.BackendID)
+		if err != nil {
+			return err
+		}
+		if within {
 			params := map[string]any{"x": point["x"], "y": point["y"], "button": "left", "clickCount": 1}
 			return engine.pressAndRelease(ctx, "Input.dispatchMouseEvent", params, "mousePressed", "mouseReleased")
 		}

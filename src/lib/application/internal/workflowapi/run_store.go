@@ -85,11 +85,8 @@ func (service *Service) RestoreState(store *RunStore) error {
 	now := time.Now()
 	for _, entry := range state.Revisions {
 		revision := entry.Revision
-		sum := sha256.Sum256([]byte(revision.YAML))
 		_, duplicate := service.revisions[revision.ID]
-		if duplicate || revision.ID != revision.Digest || revision.Digest != hex.EncodeToString(sum[:]) ||
-			len(revision.YAML) > MaxWorkflowBytes || entry.ExpiresAt.IsZero() ||
-			service.fixedSource != "" && revision.YAML != service.fixedSource {
+		if duplicate || !service.validRetainedRevision(revision) || entry.ExpiresAt.IsZero() {
 			return errors.New("invalid saved workflow revision")
 		}
 		service.revisions[revision.ID] = revisionRecord{revision: revision, expiresAt: entry.ExpiresAt}
@@ -131,6 +128,23 @@ func (service *Service) RestoreState(store *RunStore) error {
 		return service.storeErr
 	}
 	return nil
+}
+
+func (service *Service) validRetainedRevision(revision api.Revision) bool {
+	if revision.ID == "" || revision.ID != revision.Digest {
+		return false
+	}
+	if revision.Command != nil {
+		return revision.Kind == commandRevisionKind && revision.YAML == "" &&
+			validateCommandArguments(revision.Command.Arguments) == nil &&
+			revision.ID == commandFingerprint(revision.Command.Arguments)
+	}
+	if revision.Kind != "" || len(revision.YAML) > MaxWorkflowBytes ||
+		service.fixedSource != "" && revision.YAML != service.fixedSource {
+		return false
+	}
+	sum := sha256.Sum256([]byte(revision.YAML))
+	return revision.ID == hex.EncodeToString(sum[:])
 }
 
 // saveState runs under the service lock, except during startup. A write

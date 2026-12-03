@@ -13,6 +13,7 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/infrastructure/process"
+	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 type mcpCommandProfile struct {
@@ -105,4 +106,47 @@ func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpComm
 		return result, nil
 	}
 	return mcpCommandResult{}, err
+}
+
+func executeMCPCommandRevision(ctx context.Context, workspace, executable string, arguments []string) api.Run {
+	result, err := runMCPCommandProfile(ctx, workspace, mcpCommandProfile{
+		Executable: executable, Arguments: arguments,
+	})
+	run := api.Run{Status: "failed", Output: result.Output, Truncated: result.Truncated}
+
+	switch {
+	case errors.Is(ctx.Err(), context.Canceled):
+		run.Status = "cancelled"
+		run.FailureReason = "run context cancelled"
+	case errors.Is(ctx.Err(), context.DeadlineExceeded):
+		run.FailureReason = "run deadline exceeded"
+	case err != nil:
+		run.FailureReason = "could not run the approved Dockpipe command"
+	default:
+		run.ExitCode = &result.ExitCode
+		if result.ExitCode == 0 {
+			run.Status = "succeeded"
+		} else {
+			run.FailureReason = "Dockpipe command reported a nonzero exit code"
+		}
+	}
+	return run
+}
+
+func workflowCommandHelp() api.CommandHelp {
+	var help api.CommandHelp
+	for _, section := range mainUsageSections {
+		if section.title == "" {
+			continue
+		}
+		item := api.CommandHelpSection{
+			Title: section.title,
+			Intro: append([]string(nil), section.intro...),
+		}
+		for _, entry := range section.entries {
+			item.Entries = append(item.Entries, api.CommandHelpEntry{Usage: entry.left, Description: entry.right})
+		}
+		help.Sections = append(help.Sections, item)
+	}
+	return help
 }

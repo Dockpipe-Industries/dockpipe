@@ -398,6 +398,27 @@ status and timing summaries. A cancellation request signals the DockPipe
 executor and records the request. Poll the run until the executor reports
 its terminal status and bounded combined process output.
 
+
+### Review exact Dockpipe command arguments
+
+Enable `--allow-cli-invocations` on an operator-owned listener to expose
+`dockpipe.cli.commands`, `dockpipe.cli.prepare`, and `dockpipe.cli.run`. Read the
+public command and option guide at `GET /api/v1/cli/commands`. Submit an argument array such
+as `["get", "workdir"]` with `POST /api/v1/command-revisions`. The operator
+fetches the revision and approves its exact digest through the existing
+approval endpoint. Start it with `POST /api/v1/runs`, then use the same list,
+get, cancellation, and optional persistent result store as workflow runs.
+
+Arguments are passed to the running Dockpipe binary as an argument vector.
+A quoted value or metacharacter stays part of its argument. Dockpipe CLI
+commands retain their own authority and workspace behavior, including commands
+that deliberately invoke a host or remote runtime. An argv approval binds the
+request and working directory. Use workflow approvals for reviewed workflow
+bytes and the underlying CLI's own controls for mutable files or targets.
+Command revisions and outcomes may be retained in the private run store, so
+pass references for credentials and other private material. Interactive OS
+prompts still require their native operator.
+
 ### Opt-in capability tools
 
 Add `--capabilities-file /absolute/capabilities.json` to publish selected
@@ -440,8 +461,8 @@ executable selects the running Dockpipe binary. Profiles can wrap existing
 Dockpipe CLI commands, including explicitly configured host or remote commands.
 Use trusted executables and arguments. The caller selects the profile by name.
 Native capability tools call their owning services directly. The preview keeps
-desktop capture/control and dynamic arbitrary
-CLI arguments outside its available operations.
+desktop capture/control outside its available operations. To allow separately
+reviewed arbitrary CLI argument vectors, use the command revision flow above.
 
 
 For browser element automation, send `{"kind":"snapshot"}` in the browser
@@ -450,6 +471,7 @@ element references from the top-level document. Use the latest `snapshot_id`
 and `element_ref` with `element-click` or `element-type`, passing `text` for
 typing. References are consumed on a dispatch attempt. Refresh after actions,
 navigation, or a stale result. DockPipe rejects clicks obstructed by other
-elements and checks that a text target remains editable and focused before
-inserting text. Snapshots omit field values. The existing viewport actions are
+elements and inserts text into the resolved element in an isolated browser
+world. The action stops if the field loses focus. It emits DOM input events.
+Snapshots omit the accessibility field-value property. The existing viewport actions are
 available when a renderer or element cannot provide these semantics.
