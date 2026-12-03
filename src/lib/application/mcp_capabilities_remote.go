@@ -45,7 +45,10 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 		if err := registerMCPRemoteCall(registry, state, "dockpipe.desktop.pulse", "Renew an admitted remote desktop session lease.", (*remote.Client).PulseDesktop); err != nil {
 			return err
 		}
-		return registerMCPRemoteCall(registry, state, "dockpipe.desktop.close", "Close a captured remote desktop session.", (*remote.Client).CloseDesktop)
+		if err := registerMCPRemoteCall(registry, state, "dockpipe.desktop.close", "Close a captured remote desktop session.", (*remote.Client).CloseDesktop); err != nil {
+			return err
+		}
+		return registerMCPDesktopViewer(ctx, registry, state)
 	case "terminal":
 		return registerMCPTerminals(registry, state)
 	default:

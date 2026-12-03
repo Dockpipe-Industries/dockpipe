@@ -1,0 +1,167 @@
+//go:build linux
+
+package desktopviewer
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"image/png"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	contract "dockpipe/src/lib/domain/remote"
+	api "dockpipe/src/lib/sdk/workflowapi"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+)
+
+func TestMCPDesktopViewerProviderChannel(t *testing.T) {
+	executable := os.Getenv("DOCKPIPE_TEST_DESKTOP_MCP_CLI")
+	if executable == "" {
+		t.Skip("set DOCKPIPE_TEST_DESKTOP_MCP_CLI to a built Dockpipe CLI")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	state := filepath.Join(t.TempDir(), "scoped")
+	_, worker, catalog := desktopFixture(t, ctx, true, state)
+	workspace := t.TempDir()
+	capabilities := filepath.Join(workspace, "capabilities.json")
+	data, err := json.Marshal(map[string]any{"enable": []string{"desktop"}, "scoped_remote_state": state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(capabilities, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	callerToken := testSecret(t)
+	command := exec.CommandContext(ctx, executable, "mcp", "serve", "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", capabilities)
+	command.Env = append(os.Environ(), "DOCKPIPE_MCP_TOKEN="+callerToken, "DOCKPIPE_MCP_OPERATOR_TOKEN="+testSecret(t))
+	output, err := command.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	command.Stderr = os.Stderr
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		_ = command.Process.Signal(os.Interrupt)
+		_ = command.Wait()
+	}()
+	line, err := bufio.NewReader(output).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "http://127.0.0.1:") {
+		t.Fatalf("MCP listener did not start: %q, %v", line, err)
+	}
+	endpoint := strings.TrimSpace(line)
+	connect := func() *mcp.ClientSession {
+		t.Helper()
+		client := mcp.NewClient(&mcp.Implementation{Name: "desktop-fixture", Version: "1"}, nil)
+		session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+			Endpoint: endpoint + "/mcp", DisableStandaloneSSE: true,
+			HTTPClient: &http.Client{Transport: desktopTestTransport(func(request *http.Request) (*http.Response, error) {
+				signed := request.Clone(request.Context())
+				signed.Header.Set("Authorization", "Bearer "+callerToken)
+				return http.DefaultTransport.RoundTrip(signed)
+			})},
+		}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return session
+	}
+	mcpSession := connect()
+	defer mcpSession.Close()
+
+	workerDone := make(chan error, 1)
+	providerChannel := make(chan net.Conn, 1)
+	go func() {
+		workerDone <- serveDesktopFixture(ctx, worker, catalog, "control", func(connection net.Conn) { providerChannel <- connection }, nil)
+	}()
+	opened, err := mcpSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.open", Arguments: api.DesktopViewerOpen{
+		Target: catalog.Target, Provider: catalog.Provider, Epoch: catalog.Epoch, Mode: "control",
+	}})
+	if err != nil || opened.IsError {
+		t.Fatalf("MCP viewer open failed: %+v, %v", opened, err)
+	}
+	structured, err := json.Marshal(opened.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var start struct{ Result api.DesktopViewerStatus }
+	if err := json.Unmarshal(structured, &start); err != nil || start.Result.Reference.Validate() != nil {
+		t.Fatalf("invalid MCP desktop session: %+v, %v", start, err)
+	}
+	if err := mcpSession.Close(); err != nil {
+		t.Fatal(err)
+	}
+	client := api.NewClient(endpoint, callerToken, nil)
+	ref := start.Result.Reference
+	for {
+		frame, err := client.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref})
+		if err != nil || frame.State == "closed" {
+			t.Fatalf("REST snapshot: %+v, %v", frame.DesktopViewerStatus, err)
+		}
+		if len(frame.PNG) != 0 {
+			decoded, err := png.Decode(bytes.NewReader(frame.PNG))
+			if err != nil || !frame.Control || frame.Sequence != 1 || decoded.Bounds().Dx() != 2 || decoded.Bounds().Dy() != 2 {
+				t.Fatalf("snapshot did not preserve the provider frame: %+v, %v", frame, err)
+			}
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(60 * time.Millisecond):
+		}
+	}
+	reconnected := connect()
+	defer reconnected.Close()
+	snapshot, err := reconnected.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.viewer.snapshot", Arguments: api.DesktopViewerRead{Reference: ref}})
+	if err != nil || snapshot.IsError || len(snapshot.Content) == 0 {
+		t.Fatalf("MCP viewer snapshot failed: %+v, %v", snapshot, err)
+	}
+	if image, ok := snapshot.Content[0].(*mcp.ImageContent); !ok || image.MIMEType != "image/png" || len(image.Data) == 0 {
+		t.Fatalf("MCP snapshot did not return PNG image content: %+v", snapshot.Content)
+	}
+	if _, err := client.SendDesktopViewerInput(ctx, api.DesktopViewerInput{Reference: ref, Events: []contract.DesktopInputEvent{{Kind: "key", HIDUsage: 4, Down: true}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.ReleaseDesktopViewerInput(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	var provider net.Conn
+	select {
+	case provider = <-providerChannel:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	for index, expected := range []string{
+		`{"down":true,"hid_usage":4,"kind":"key","sequence":1}`,
+		`{"down":false,"hid_usage":4,"kind":"key","sequence":2}`,
+	} {
+		kind, record, err := readDesktopEnvelope(provider, uint64(4+index), 4096)
+		if err != nil || kind != desktopInput || string(record) != expected {
+			t.Fatalf("provider input record: %d, %s, %v", kind, record, err)
+		}
+	}
+	if _, err := client.CloseDesktopViewer(ctx, ref); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-workerDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+}

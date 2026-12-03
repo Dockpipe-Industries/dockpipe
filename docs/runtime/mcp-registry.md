@@ -477,7 +477,7 @@ configuration defines the authority delegated to the caller credential:
 | `git.read`, `catalog`, `environments` | Git inspection in the configured repository, workspace catalog, and the service account's saved environment definitions. |
 | `system`, `containers.read`, `containers.control` | Host snapshots, container inventory, bounded inspection/logs, and explicit container controls. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
-| `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. Terminals also support cursor reads, input, resize, and release. Native desktop media and input require a native provider client. |
+| `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
 | `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 
@@ -501,9 +501,34 @@ Use trusted executables and arguments. The caller selects the profile by name.
 the broker job immediately. Repeat the same inputs to recover its ID. Use
 `dockpipe.run.monitor`, `dockpipe.run.monitor.log`, and
 `dockpipe.run.monitor.cancel` with that ID after reconnecting.
-Native capability tools call their owning services directly. The preview keeps
-desktop capture/control outside its available operations. To allow separately
+Native capability tools call their owning services directly. To allow separately
 reviewed arbitrary CLI argument vectors, use the command revision flow above.
+
+### Native desktop viewer
+
+Enable `desktop` and discover the provider identity and epoch with
+`dockpipe.desktop.catalog`. `dockpipe.desktop.viewer.open` takes that captured
+target, provider and epoch. `mode` defaults to `view`. A `control` request
+requires a separate input grant. Dockpipe opens and renews the desktop session
+through the broker and authenticates the provider's encrypted lossless channel.
+The service owns the viewer, so a client can reconnect using the same reference.
+
+| MCP tool | REST SDK method |
+| --- | --- |
+| `dockpipe.desktop.viewer.open` | `OpenDesktopViewer` |
+| `dockpipe.desktop.viewer.status` | `DesktopViewerStatus` |
+| `dockpipe.desktop.viewer.snapshot` | `DesktopViewerSnapshot` |
+| `dockpipe.desktop.viewer.input` | `SendDesktopViewerInput` |
+| `dockpipe.desktop.viewer.release_input` | `ReleaseDesktopViewerInput` |
+| `dockpipe.desktop.viewer.close` | `CloseDesktopViewer` |
+
+Each method uses `POST /api/v1/capabilities/{name}` with the MCP tool name.
+Poll snapshots with the last `sequence` as `after`. While opening or waiting
+for a newer frame, the snapshot response carries viewer state. MCP returns a
+new snapshot as image content and the REST SDK returns the PNG bytes. Input uses
+normalized coordinates and HID key usages. The provider keeps its existing
+input authority and lease checks. Provider installation, OS consent, and
+administrator input are handled by the native operator flow.
 
 ### Paired terminal lifecycle
 
