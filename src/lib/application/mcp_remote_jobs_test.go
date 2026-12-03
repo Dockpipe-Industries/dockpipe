@@ -61,7 +61,7 @@ steps:
 	grants := []contract.AccessGrant{{Feature: "workflows.run", Profiles: []string{"workspace", "hold", "report"}}}
 	state := startMCPPairedWorkerFixture(t, ctx, filepath.Join(t.TempDir(), "worker"), pairedCLIWorkerExecutable(t), worker, grants)
 	capabilities := filepath.Join(workspace, "capabilities.json")
-	if err := os.WriteFile(capabilities, []byte(`{"enable":["remote"],"scoped_remote_state":"`+state+`"}`), 0o600); err != nil {
+	if err := os.WriteFile(capabilities, []byte(`{"enable":["remote","desktop"],"scoped_remote_state":"`+state+`"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", capabilities)
@@ -82,8 +82,16 @@ steps:
 		t.Fatalf("catalog did not project the granted profiles: %+v", catalogs)
 	}
 	target := catalogs[0].Target
+	targets, err := caller.RemoteTargetCatalog(ctx)
+	if err != nil || len(targets) != 1 || targets[0].Target != target {
+		t.Fatalf("REST SDK target catalog did not match the scoped workflow catalog: %+v, %v", targets, err)
+	}
+	desktop, err := caller.DesktopCatalog(ctx)
+	if err != nil || len(desktop) != 0 {
+		t.Fatalf("ungranted desktop providers were visible: %+v, %v", desktop, err)
+	}
 	request := contract.Submission{ID: "private-job", Node: target.Node, Target: target, Profile: "private"}
-	_, err := caller.StartRemoteWorkflow(ctx, request)
+	_, err = caller.StartRemoteWorkflow(ctx, request)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 
 	first := connectWorkflowMCP(t, ctx, base, callerToken)

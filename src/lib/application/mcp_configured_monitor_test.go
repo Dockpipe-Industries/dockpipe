@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -106,9 +107,17 @@ steps:
 		t.Fatalf("configured run did not report the broker cancellation: %+v", result)
 	}
 
+	profiles, err := sdk.CommandProfiles(ctx)
+	if err != nil || !slices.Equal(profiles, []string{"probe"}) {
+		t.Fatalf("REST SDK command profile discovery: %v, %v", profiles, err)
+	}
 	profile := callWorkflowMCP[struct{ Result contract.Job }](t, ctx, second, "dockpipe.cli.profile.start", map[string]string{
 		"profile": "probe", "idempotency_key": "embedded-monitor",
 	}).Result
+	retried, err := sdk.StartCommandProfile(ctx, api.StartCommandProfileRequest{Profile: "probe", IdempotencyKey: "embedded-monitor"})
+	if err != nil || retried.Submission != profile.Submission {
+		t.Fatalf("REST SDK retried a different command profile job: %+v, %v", retried, err)
+	}
 	for {
 		job, err := sdk.MonitorRun(ctx, profile.ID)
 		if err != nil {

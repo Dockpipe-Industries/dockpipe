@@ -334,6 +334,9 @@ Windows/macOS runtime, gateway or production authorization acceptance.
 
 ## Local workflow MCP preview
 
+See the [MCP and REST SDK parity inventory](mcp-parity.md) for the current
+operation map, operator handoffs and verification gaps.
+
 The Linux preview hosts a loopback Streamable HTTP endpoint at `/mcp` and the
 workflow REST API under `/api/v1`. The MCP adapter calls the typed Go REST
 client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and

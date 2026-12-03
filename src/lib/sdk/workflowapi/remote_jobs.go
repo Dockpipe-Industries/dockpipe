@@ -11,6 +11,12 @@ type RemoteJobReference struct {
 	ID string `json:"id"`
 }
 
+func (client *Client) RemoteTargetCatalog(ctx context.Context) ([]contract.FeatureCatalog, error) {
+	var catalogs []contract.FeatureCatalog
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.catalog", struct{}{}, &catalogs)
+	return catalogs, err
+}
+
 func (client *Client) RemoteWorkflowCatalog(ctx context.Context) ([]contract.FeatureCatalog, error) {
 	var catalogs []contract.FeatureCatalog
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.remote.workflow.catalog", struct{}{}, &catalogs)
