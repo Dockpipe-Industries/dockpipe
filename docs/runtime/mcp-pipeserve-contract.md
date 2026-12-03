@@ -214,3 +214,16 @@ transport work in [PipeServe #9](https://github.com/Dockpipe-Industries/pipeserv
 and the [PipeLang SDK byte-stream contract](https://github.com/Dockpipe-Industries/pipelang/issues/85).
 DockPipe's large PNG test verifies the application contract once those
 streaming primitives are available.
+
+### Native desktop frame fixture
+
+`TestMCPDesktopViewerProviderChannel` uses a signed broker and encrypted
+provider fixture to check a PNG larger than the preview response limit. Set
+`DOCKPIPE_TEST_DESKTOP_MCP_CLI` to the built DockPipe executable. To also run
+the export and reads through PipeServe, set `DOCKPIPE_TEST_DESKTOP_PIPESERVE_HOST`
+to the built transition host and `DOCKPIPE_TEST_DESKTOP_PIPESERVE_CERTIFICATES`
+to a disposable directory containing the fixture CA, server certificate and
+key, and client certificate and key. The existing transition runner's
+`create_certificates` helper generates that layout. The test compares the
+reassembled PNG with the original loopback snapshot and verifies digest
+mismatch and closure denial.

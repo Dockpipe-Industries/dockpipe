@@ -895,6 +895,16 @@ normalized coordinates and HID key usages. The provider keeps its existing
 input authority and lease checks. Provider installation, OS consent, and
 administrator input are handled by the native operator flow.
 
+For full native PNG frames, use `dockpipe.desktop.viewer.snapshot.export`
+(`ExportDesktopViewerFrame` in the SDK). It takes the same viewer reference,
+cursor and optional wait as the snapshot operation. A successful export contains
+the viewer reference, frame sequence, dimensions, size and SHA-256. Use
+`dockpipe.desktop.viewer.snapshot.read` with the reference, sequence, digest and
+zero-based offset to read up to 16 KiB. The SDK's `DownloadDesktopViewerFrame`
+reconstructs and verifies the PNG. A second authorized client can resume
+readback while the viewer lease is active. One frame of up to 2 MiB is retained
+per viewer, and an expired or closed viewer cannot serve it.
+
 ### Paired terminal lifecycle
 
 Enable `terminal` to expose the same broker-backed terminal lifecycle used by
