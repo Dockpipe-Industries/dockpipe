@@ -120,6 +120,8 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 		return nil // The workflow service registers the approval-backed operation.
 	case "packages.read":
 		return registerMCPPackageInventory(registry, workspace)
+	case "workflows.run":
+		return nil // Listener composition supplies the approval-backed executor.
 	case "workflows.read":
 		return registerMCPWorkspaceWorkflowValidation(registry, workspace)
 	case "catalog":

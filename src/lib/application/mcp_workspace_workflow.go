@@ -17,7 +17,7 @@ func registerMCPWorkspaceWorkflowValidation(registry workflowapi.Capabilities, w
 	return workflowapi.Register(registry, "dockpipe.workflow.workspace.validate",
 		"Check saved workflow YAML and workspace-local imports. Return diagnostics or a source digest and ordered steps.",
 		func(_ context.Context, input api.WorkspaceWorkflowRequest) (api.WorkspaceWorkflowValidation, error) {
-			if len(input.Path) > 2048 || !contract.SafeRelative(input.Path) {
+			if !validMCPWorkspaceWorkflowPath(input.Path) {
 				return api.WorkspaceWorkflowValidation{}, &api.APIError{Status: http.StatusBadRequest, Message: "workflow validation requires a bounded workspace-relative path"}
 			}
 			result := api.WorkspaceWorkflowValidation{Path: input.Path, Diagnostics: []string{}}
@@ -37,5 +37,28 @@ func registerMCPWorkspaceWorkflowValidation(registry workflowapi.Capabilities, w
 				return api.WorkspaceWorkflowValidation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "workflow validation result exceeds the response limit"}
 			}
 			return result, nil
+		})
+}
+
+func validMCPWorkspaceWorkflowPath(path string) bool {
+	return len(path) <= 2048 && contract.SafeRelative(path)
+}
+
+func registerMCPWorkspaceWorkflowRun(registry workflowapi.Capabilities, workspace string, service *workflowapi.Service) error {
+	return workflowapi.Register(registry, "dockpipe.workflow.workspace.prepare_run",
+		"Prepare a saved workflow and its exact import digest for operator approval and a monitored run.",
+		func(_ context.Context, input api.WorkspaceWorkflowRunRequest) (api.Validation, error) {
+			if !validMCPWorkspaceWorkflowPath(input.Path) || !validReviewedWorkspaceWorkflowDigest(input.Digest) {
+				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "a bounded workspace workflow path and digest are required"}
+			}
+			_, digest, err := infrastructure.ValidateWorkspaceWorkflow(workspace, input.Path)
+			if err != nil {
+				return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "saved workflow validation failed; refresh its diagnostics"}
+			}
+			if digest != input.Digest {
+				return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "saved workflow changed; validate it again before requesting approval"}
+			}
+			arguments := []string{"workflow", "run-reviewed", "--path", input.Path, "--workdir", workspace, "--expected-sha256", digest}
+			return service.PrepareCommand(api.CommandRequest{Arguments: arguments}), nil
 		})
 }

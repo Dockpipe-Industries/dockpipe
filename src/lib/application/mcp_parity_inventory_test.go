@@ -26,7 +26,7 @@ func TestMCPParityInventoryMatchesPublicRoutes(t *testing.T) {
 	state := t.TempDir()
 	config := filepath.Join(workspace, "capabilities.json")
 	options := `{"scoped_remote_state":"` + state + `",
-		"enable":["catalog","workflows.read","packages.read","packages.catalog","packages.install","packages.remove","commands","files.read","files.write","git.read","git.write","git.publish",
+		"enable":["catalog","workflows.read","workflows.run","packages.read","packages.catalog","packages.install","packages.remove","commands","files.read","files.write","git.read","git.write","git.publish",
 			"environments","environments.write","environments.apply","system","containers.read",
 			"containers.control","remote","desktop","terminal","browser","mcp.admin.read"],
 		"command_profiles":{"probe":{"executable":"/bin/echo","arguments":["inventory"]}}}`

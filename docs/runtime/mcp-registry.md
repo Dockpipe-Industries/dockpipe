@@ -444,8 +444,14 @@ SDK's `ValidateWorkspaceWorkflow` with a path relative to the serving
 workspace. It validates the saved YAML using DockPipe's parser and schema.
 It checks imports inside the workspace and returns the digest of the source
 closure with the top-level steps. Resolver readiness remains part of native
-execution. The digest identifies the saved sources and the separate inline
-revision route prepares runnable revisions.
+execution. With `workflows.run`, pass the path and source digest to
+`dockpipe.workflow.workspace.prepare_run` or `PrepareWorkspaceWorkflow`.
+Review the returned revision, get operator approval, and use the usual
+start and monitor operations. DockPipe rechecks the source and imports
+before passing the parsed workflow to the native runtime. The digest
+covers the workflow YAML, imports, and the adjacent package manifest when
+present. Runtime dependencies, external scripts, and resources retain their
+native authority and lifecycle. This operation targets the serving host.
 
 Share the validated revision ID to hand work off for operator review. The
 review status supplies the digest, exact worker, and current state. An
@@ -553,6 +559,7 @@ configuration defines the authority delegated to the caller credential:
 | `packages.install` | Discover configured source names and prepare an operator-approved installation. |
 | `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
+| `workflows.run` | Prepare a saved workspace workflow for monitored local execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |

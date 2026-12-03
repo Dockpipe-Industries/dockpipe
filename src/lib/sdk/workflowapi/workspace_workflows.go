@@ -24,3 +24,16 @@ func (client *Client) ValidateWorkspaceWorkflow(ctx context.Context, request Wor
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.workflow.workspace.validate", request, &result)
 	return result, err
 }
+
+type WorkspaceWorkflowRunRequest struct {
+	Path   string `json:"path" jsonschema:"Workflow YAML path relative to the serving workspace"`
+	Digest string `json:"digest" jsonschema:"Source digest returned by workspace workflow validation"`
+}
+
+// PrepareWorkspaceWorkflow binds saved source and its imports to a revision.
+// The operator must approve that revision before Start can admit it.
+func (client *Client) PrepareWorkspaceWorkflow(ctx context.Context, request WorkspaceWorkflowRunRequest) (Validation, error) {
+	var result Validation
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.workflow.workspace.prepare_run", request, &result)
+	return result, err
+}

@@ -46,6 +46,14 @@ with `flatpak run --command=dockpipe com.dockpipe.Dockpipe`.
 The detailed sections include optional package-author and self-hosted publishing
 commands. They are not steps required to install or use Dockpipe.
 
+## Reviewed workspace workflows
+
+`dockpipe workflow run-reviewed --path <workspace-relative YAML> --workdir
+<absolute workspace> --expected-sha256 <digest>` checks the saved YAML and
+its workspace-local imports against a reviewed source digest before native
+execution. The MCP workspace validation capability returns that digest.
+DockPipe uses this command internally for monitored saved-workflow runs.
+
 ## Workflow control build
 
 `dockpipe workflow build-control <config.yml> --sdk <absolute-sdk-prefix>
