@@ -113,7 +113,7 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 		return registerMCPFiles(registry, workspace, name)
 	case "git.read", "git.write", "git.publish":
 		return registerMCPGit(registry, workspace, name)
-	case "packages.install", "packages.remove":
+	case "packages.catalog", "packages.install", "packages.remove":
 		return nil // The workflow service registers the approval-backed operation.
 	case "packages.read":
 		return registerMCPPackageInventory(registry, workspace)

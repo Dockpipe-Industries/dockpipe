@@ -182,8 +182,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	} else if localCommandExecutor {
 		workflowService.UseCommandExecutor(executeCommand, commandWorker)
 	}
-	if packageInstall {
-		if err := registerMCPPackageInstall(capabilities, workflowService, config.PackageSources); err != nil {
+	packageCatalog := slices.Contains(config.Enable, "packages.catalog")
+	if packageCatalog || packageInstall {
+		if err := registerMCPPackageSources(capabilities, workflowService, config.PackageSources, packageCatalog, packageInstall); err != nil {
 			return err
 		}
 	}

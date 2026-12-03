@@ -15,7 +15,7 @@ import (
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
-func registerMCPPackageInstall(registry workflowapi.Capabilities, service *workflowapi.Service, sources map[string]string) error {
+func registerMCPPackageSources(registry workflowapi.Capabilities, service *workflowapi.Service, sources map[string]string, browse, install bool) error {
 	if len(sources) > 32 {
 		return errors.New("at most 32 package sources may be configured")
 	}
@@ -31,42 +31,65 @@ func registerMCPPackageInstall(registry workflowapi.Capabilities, service *workf
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	if err := workflowapi.Register(registry, "dockpipe.package.sources", "List operator-configured source names for package install.",
+	if err := workflowapi.Register(registry, "dockpipe.package.sources", "List operator-configured HTTPS package source names.",
 		func(_ context.Context, _ mcpNoArguments) ([]string, error) {
 			return names, nil
 		}); err != nil {
 		return err
 	}
 
-	client := packagecatalog.NewClient()
+	sourceCatalog := mcpPackageSources{sources: sources, client: packagecatalog.NewClient()}
+	if browse {
+		if err := workflowapi.Register(registry, "dockpipe.package.catalog",
+			"Browse the serving platform's packages from an operator-configured HTTPS catalog.", sourceCatalog.browse); err != nil {
+			return err
+		}
+	}
+	if !install {
+		return nil
+	}
 	return workflowapi.Register(registry, "dockpipe.package.prepare_install",
 		"Prepare a package and its platform catalog for operator-approved installation from a configured source.",
 		func(ctx context.Context, input api.PackageInstallRequest) (api.Validation, error) {
-			manifest, found := sources[input.Source]
-			if !found {
-				return api.Validation{}, deniedMCPAction()
-			}
 			if input.Kind != "workflow" && input.Kind != "resolver" && input.Kind != "core" {
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "invalid package kind"}
 			}
 			if input.Name == "" || len(input.Name) > 256 || len(input.Codec) > 128 {
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "invalid package name or codec"}
 			}
-			platform, err := packageplatform.Current()
+			catalog, err := sourceCatalog.load(ctx, input.Source)
 			if err != nil {
 				return api.Validation{}, err
 			}
-			ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
-			defer cancel()
-			catalog, err := client.Load(ctx, manifest, platform)
-			if err != nil {
-				return api.Validation{}, err
-			}
+			manifest := sources[input.Source]
 			return prepareMCPPackageInstall(service, input, manifest, catalog)
 		})
 }
 
+type mcpPackageSources struct {
+	sources map[string]string
+	client  *packagecatalog.Client
+}
+
+func (sources mcpPackageSources) load(ctx context.Context, name string) (packagecatalog.Catalog, error) {
+	manifest, found := sources.sources[name]
+	if !found {
+		return packagecatalog.Catalog{}, deniedMCPAction()
+	}
+	platform, err := packageplatform.Current()
+	if err != nil {
+		return packagecatalog.Catalog{}, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
+	defer cancel()
+	return sources.client.Load(ctx, manifest, platform)
+}
+
 func prepareMCPPackageInstall(service *workflowapi.Service, input api.PackageInstallRequest, manifest string, catalog packagecatalog.Catalog) (api.Validation, error) {
+	digest := catalog.Fingerprint()
+	if input.CatalogSHA256 != "" && input.CatalogSHA256 != digest {
+		return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "package catalog changed; refresh discovery before preparing an install"}
+	}
 	codec := input.Codec
 	if codec == "" {
 		codec = "gzip"
@@ -80,7 +103,7 @@ func prepareMCPPackageInstall(service *workflowapi.Service, input api.PackageIns
 			return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
 		}
 		arguments := []string{"package", "install", "--remote", manifest, "--kind", entry.Kind, "--name", entry.Name,
-			"--codec", codec, "--sha256", selected.SHA256, "--expected-catalog-sha256", catalog.Fingerprint()}
+			"--codec", codec, "--sha256", selected.SHA256, "--expected-catalog-sha256", digest}
 		return service.PrepareCommand(api.CommandRequest{Arguments: arguments}), nil
 	}
 	return api.Validation{}, &api.APIError{Status: http.StatusNotFound, Message: "package is absent from the configured catalog"}

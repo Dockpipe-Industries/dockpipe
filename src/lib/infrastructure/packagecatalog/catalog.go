@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/domain/packagecontract"
 	"dockpipe/src/lib/infrastructure/archivecodec"
 	"dockpipe/src/lib/infrastructure/engineversion"
 	"dockpipe/src/lib/infrastructure/packagebuild"
@@ -25,16 +26,9 @@ const maxManifestBytes = 8 << 20
 
 var safeToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
-type Entry struct {
-	packagebuild.StoreArtifact
-	Kind string `json:"kind"`
-}
+type Entry = packagecontract.RemoteCatalogEntry
 
-type Catalog struct {
-	Manifest string  `json:"manifest"`
-	Platform string  `json:"platform"`
-	Packages []Entry `json:"packages"`
-}
+type Catalog packagecontract.RemoteCatalog
 
 // Fingerprint binds package selection and dependency resolution to the complete
 // platform catalog, including hidden entries.

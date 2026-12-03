@@ -532,6 +532,7 @@ configuration defines the authority delegated to the caller credential:
 | --- | --- |
 | `files.read`, `files.write` | List and read files, or create, write, rename, delete, and create folders under the configured workspace. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
+| `packages.catalog` | Browse operator-configured HTTPS package sources without granting installation. |
 | `packages.install` | Discover configured source names and prepare an operator-approved installation. |
 | `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
@@ -551,10 +552,17 @@ warnings. Every call reads the same stores as `dockpipe package list --format
 json`. Pass the returned `snapshot` with `next_offset` to continue. A changed
 inventory returns HTTP 409 so the caller can restart at offset zero.
 
-For installation, set `package_sources` in the capability file to a map
+For catalog browsing and installation, set `package_sources` in the capability file to a map
 from source names to HTTPS catalog URLs. Use `dockpipe.package.sources` to
-discover the names and `dockpipe.package.prepare_install` to prepare a
-package by source, kind, name and optional codec. The review captures the
+discover the names. Use `dockpipe.package.catalog` or
+`BrowsePackageCatalog` to page through the serving platform's package
+catalog. Hidden packages are available through `include_hidden`. Pass the
+same filter and the returned `snapshot` and `next_offset` to continue. A
+change to the full catalog returns HTTP 409 on a subsequent page.
+
+Use `dockpipe.package.prepare_install` to prepare a
+package by source, kind, name and optional codec. Pass the browsed
+`catalog_sha256` to require that exact catalog during preparation. The review captures the
 archive SHA-256 and the fingerprint of the complete platform catalog used
 for dependencies. After operator approval, use the shared start and
 monitor operations. A changed catalog requires fresh preparation and

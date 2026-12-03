@@ -11,13 +11,16 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"dockpipe/src/lib/domain/packagecontract"
 	"dockpipe/src/lib/infrastructure/packagebuild"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
@@ -82,6 +85,14 @@ func TestMCPPackageInstallWithInstalledCLI(t *testing.T) {
 	}
 	stale := approve(review, "stale-catalog")
 	remote.changed.Store(true)
+	oldCatalog, err := operator.Revision(ctx, review.RevisionID)
+	if err != nil || oldCatalog.Command == nil {
+		t.Fatalf("could not read the reviewed install command: %+v, %v", oldCatalog, err)
+	}
+	pinned := request
+	pinned.CatalogSHA256 = oldCatalog.Command.Arguments[len(oldCatalog.Command.Arguments)-1]
+	_, err = caller.PreparePackageInstall(ctx, pinned)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
 	started, err := caller.Start(ctx, stale)
 	if err != nil {
 		t.Fatal(err)
@@ -136,6 +147,7 @@ func startMCPPackageCatalogFixture(t *testing.T) *mcpPackageCatalogFixture {
 		if fixture.changed.Load() {
 			other := selection
 			other.Name = "other"
+			other.Hidden = true
 			other.Tarball = "dockpipe-workflow-other-1.0.0.tar.gz"
 			manifest.Packages.Workflows = append(manifest.Packages.Workflows, other)
 		}
@@ -155,4 +167,77 @@ func startMCPPackageCatalogFixture(t *testing.T) *mcpPackageCatalogFixture {
 	}
 	t.Setenv("SSL_CERT_FILE", trust)
 	return fixture
+}
+
+func TestMCPPackageCatalogMatchesDesktopCLI(t *testing.T) {
+	executable := os.Getenv("DOCKPIPE_TEST_CLI")
+	if executable == "" {
+		t.Skip("set DOCKPIPE_TEST_CLI to a built DockPipe executable")
+	}
+	const token = "fixture-package-catalog-caller-0000000"
+	t.Setenv("DOCKPIPE_MCP_TOKEN", token)
+	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-package-catalog-operator-000000")
+	remote := startMCPPackageCatalogFixture(t)
+	workspace := t.TempDir()
+	config, err := json.Marshal(mcpCapabilityConfig{
+		Enable: []string{"packages.catalog"}, PackageSources: map[string]string{"fixture": remote.url},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "capabilities.json"), config, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	base, _ := runMCPFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
+	client := api.NewClient(base, token, nil)
+	session := connectWorkflowMCP(t, ctx, base, token)
+	defer session.Close()
+	input := api.PackageCatalogRequest{Source: "fixture", Limit: 1}
+	page, err := client.BrowsePackageCatalog(ctx, input)
+	if err != nil || page.CatalogSHA256 == "" || !page.Done || len(page.Packages) != 1 || page.Packages[0].Kind != "workflow" {
+		t.Fatalf("unexpected first catalog page: %+v, %v", page, err)
+	}
+	viaMCP := callWorkflowMCP[struct{ Result api.PackageCatalogPage }](t, ctx, session, "dockpipe.package.catalog", input).Result
+	if !reflect.DeepEqual(page, viaMCP) {
+		t.Fatalf("MCP returned a different catalog page: %+v", viaMCP)
+	}
+	_, err = client.PreparePackageInstall(ctx, api.PackageInstallRequest{Source: input.Source, Name: "fixture", Kind: "workflow"})
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
+
+	remote.changed.Store(true)
+	input.Offset, input.Snapshot = page.NextOffset, page.Snapshot
+	_, err = client.BrowsePackageCatalog(ctx, input)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+	input.Offset, input.Snapshot = 0, ""
+	visible, err := client.BrowsePackageCatalog(ctx, input)
+	if err != nil || len(visible.Packages) != 1 || visible.CatalogSHA256 == page.CatalogSHA256 {
+		t.Fatalf("hidden package changed the browse view or escaped the full catalog digest: %+v, %v", visible, err)
+	}
+
+	input.IncludeHidden = true
+	first, err := client.BrowsePackageCatalog(ctx, input)
+	if err != nil || first.Done || len(first.Packages) != 1 {
+		t.Fatalf("expected a second page when hidden packages are included: %+v, %v", first, err)
+	}
+	input.Offset, input.Snapshot = first.NextOffset, first.Snapshot
+	last, err := client.BrowsePackageCatalog(ctx, input)
+	if err != nil || !last.Done || len(last.Packages) != 1 || !last.Packages[0].Hidden {
+		t.Fatalf("expected the hidden package on the final page: %+v, %v", last, err)
+	}
+	output, err := exec.CommandContext(ctx, executable, "package", "catalog", "--remote", remote.url, "--include-hidden").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var desktop packagecontract.RemoteCatalog
+	if err := json.Unmarshal(output, &desktop); err != nil {
+		t.Fatal(err)
+	}
+	actual := first.RemoteCatalog
+	actual.Packages = append(actual.Packages, last.Packages...)
+	if !reflect.DeepEqual(desktop, actual) || remote.downloads.Load() != 0 {
+		t.Fatalf("paged catalog differs from the CLI or fetched an archive: %+v, want %+v", actual, desktop)
+	}
 }
