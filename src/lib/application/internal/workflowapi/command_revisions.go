@@ -14,13 +14,14 @@ import (
 
 const commandRevisionKind = "dockpipe-cli"
 
-type ExecuteCommand func(context.Context, []string) api.Run
+type ExecuteCommand func(context.Context, []string, string) api.Run
 
 // EnableCommands grants the command revision capability during trusted
 // listener composition. Exact operator approval is still required per run.
-func (service *Service) EnableCommands(execute ExecuteCommand, help api.CommandHelp) {
+func (service *Service) EnableCommands(execute ExecuteCommand, help api.CommandHelp, worker api.WorkflowWorker) {
 	service.executeCommand = execute
 	service.commandHelp = help
+	service.commandWorker = worker
 }
 
 func (service *Service) PrepareCommand(request api.CommandRequest) api.Validation {
@@ -32,8 +33,8 @@ func (service *Service) PrepareCommand(request api.CommandRequest) api.Validatio
 	}
 
 	request.Arguments = slices.Clone(request.Arguments)
-	id := commandFingerprint(request.Arguments)
-	return service.retainRevision(api.Revision{ID: id, Digest: id, Kind: commandRevisionKind, Command: &request})
+	id := commandFingerprint(request.Arguments, service.commandWorker)
+	return service.retainRevision(api.Revision{ID: id, Digest: id, Kind: commandRevisionKind, Command: &request, Worker: service.commandWorker})
 }
 
 func validateCommandArguments(arguments []string) error {
@@ -54,8 +55,11 @@ func validateCommandArguments(arguments []string) error {
 	return nil
 }
 
-func commandFingerprint(arguments []string) string {
+func commandFingerprint(arguments []string, worker api.WorkflowWorker) string {
 	data, _ := json.Marshal(arguments)
+	if worker != (api.WorkflowWorker{}) {
+		data, _ = json.Marshal(api.Revision{Command: &api.CommandRequest{Arguments: arguments}, Worker: worker})
+	}
 	sum := sha256.Sum256(append([]byte("dockpipe-cli/v1\x00"), data...))
 	return hex.EncodeToString(sum[:])
 }

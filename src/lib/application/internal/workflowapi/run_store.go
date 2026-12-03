@@ -137,7 +137,7 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 	if revision.Command != nil {
 		return revision.Kind == commandRevisionKind && revision.YAML == "" &&
 			validateCommandArguments(revision.Command.Arguments) == nil &&
-			revision.ID == commandFingerprint(revision.Command.Arguments)
+			revision.ID == commandFingerprint(revision.Command.Arguments, revision.Worker)
 	}
 	if revision.Kind != "" || len(revision.YAML) > MaxWorkflowBytes ||
 		service.fixedSource != "" && revision.YAML != service.fixedSource {

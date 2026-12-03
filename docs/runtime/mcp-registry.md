@@ -394,8 +394,9 @@ broker, look up the returned run ID in Dockpipe Activity or with
 `dockpipe remote result --id <run-id>`. In the private broker mode, the
 `dockpipe.run.monitor` capability reads the same job record. The optional
 `--run-store` retains REST run results across service restarts. The private
-broker's job monitor is scoped to the current service process. Command
-revisions currently use the standalone execution path.
+broker's job monitor is scoped to the current service process. Approved local
+Dockpipe command revisions use that same private job monitor, including when
+workflow YAML is sent to an existing broker.
 
 | Operation | REST route | Authority |
 | --- | --- | --- |
@@ -437,9 +438,10 @@ Enable `--allow-cli-invocations` on an operator-owned listener to expose
 `dockpipe.cli.commands`, `dockpipe.cli.prepare`, and `dockpipe.cli.run`. Read the
 public command and option guide at `GET /api/v1/cli/commands`. Submit an argument array such
 as `["get", "workdir"]` with `POST /api/v1/command-revisions`. The operator
-fetches the revision and approves its exact digest through the existing
-approval endpoint. Start it with `POST /api/v1/runs`, then use the same list,
-get, cancellation, and optional persistent result store as workflow runs.
+fetches the exact argument vector and local worker identity and approves their
+digest through the existing approval endpoint. Start it with `POST /api/v1/runs`,
+then use the same list, get, job monitor, cancellation, and optional persistent
+result store as workflow runs.
 
 Arguments are passed to the running Dockpipe binary as an argument vector.
 A quoted value or metacharacter stays part of its argument. Dockpipe CLI

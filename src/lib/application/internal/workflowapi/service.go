@@ -38,6 +38,7 @@ type Service struct {
 	execute        Execute
 	executeCommand ExecuteCommand
 	commandHelp    api.CommandHelp
+	commandWorker  api.WorkflowWorker
 	worker         api.WorkflowWorker
 	newRunID       func() (string, error)
 	mu             sync.Mutex
@@ -137,7 +138,7 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	if revision.Command == nil {
 		result = service.execute(ctx, revision.YAML, id)
 	} else {
-		result = service.executeCommand(ctx, revision.Command.Arguments)
+		result = service.executeCommand(ctx, revision.Command.Arguments, id)
 	}
 	finishedAt := time.Now()
 

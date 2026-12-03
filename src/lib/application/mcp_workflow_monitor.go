@@ -2,8 +2,10 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
+	"os"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -15,17 +17,15 @@ import (
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
-func embeddedMCPWorkflow(ctx context.Context, workspace string, capabilities workflowapi.Capabilities) (api.WorkflowWorker, workflowapi.Execute, func(), error) {
+const localCommandWorkflow = "mcp-command.yml"
+const localCommandArguments = "arguments.json"
+
+func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, capabilities workflowapi.Capabilities) (*remote.LocalWorkflowMonitor, error) {
 	monitor, err := remote.StartLocalWorkflowMonitor(ctx, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
-		result := contract.Result{Status: "failure", ExitCode: -1, OS: runtime.GOOS, Architecture: runtime.GOARCH, StartedAt: time.Now()}
-		source, err := readMCPWorkflowFile(profile.WorkflowFile)
-		if err != nil {
-			result.Log = "could not open the staged workflow"
-			result.FinishedAt = time.Now()
-			return result
-		}
 		var output workflowOutput
-		run := executeMCPWorkflow(ctx, workspace, source, id, io.MultiWriter(liveLog, &output))
+		started := time.Now()
+		run := executeEmbeddedMCPJob(ctx, workspace, executable, profile, id, io.MultiWriter(liveLog, &output))
+		result := contract.Result{Status: "failure", ExitCode: -1, OS: runtime.GOOS, Architecture: runtime.GOARCH, StartedAt: started}
 		switch run.Status {
 		case "succeeded":
 			result.Status = "success"
@@ -40,33 +40,68 @@ func embeddedMCPWorkflow(ctx context.Context, workspace string, capabilities wor
 			result.ExitCode = *run.ExitCode
 		}
 		result.Log = string(output.data)
+		if result.Log == "" && run.FailureReason != "" {
+			result.Log = run.FailureReason
+		}
 		result.LogTruncated = output.truncated
 		result.FinishedAt = time.Now()
 		return result
 	})
 	if err != nil {
-		return api.WorkflowWorker{}, nil, nil, err
+		return nil, err
 	}
 	if err := workflowapi.Register(capabilities, "dockpipe.run.monitor", "Read the queued job and exact worker identity from the local Dockpipe broker monitor.",
 		func(ctx context.Context, input api.RunRequest) (contract.Job, error) {
 			return readMCPRemoteJob(ctx, monitor.Client, "/v1/job", mcpRemoteJobRef{ID: input.RunID})
 		}); err != nil {
 		monitor.Close()
-		return api.WorkflowWorker{}, nil, nil, err
+		return nil, err
 	}
-	target := api.WorkflowWorker{Node: monitor.Target.Node, Fingerprint: monitor.Target.Fingerprint, Generation: monitor.Target.Generation}
-	execute := func(ctx context.Context, source, id string) api.Run {
-		bundle := inlineMCPBundle(source)
-		digest, err := bundle.Digest()
-		if err != nil {
-			return api.Run{Status: "failed", FailureReason: "could not build the reviewed workflow bundle"}
+	return monitor, nil
+}
+
+func executeEmbeddedMCPJob(ctx context.Context, workspace, executable string, profile contract.Profile, id string, output io.Writer) api.Run {
+	if filepath.Base(profile.WorkflowFile) == localCommandWorkflow {
+		if executable == "" {
+			return api.Run{Status: "failed", FailureReason: "command revisions are disabled"}
 		}
-		if err := monitor.AllowReviewedBundle(digest); err != nil {
-			return api.Run{Status: "failed", FailureReason: "could not record the local workflow grant"}
+		data, err := os.ReadFile(filepath.Join(profile.Workdir, localCommandArguments))
+		var arguments []string
+		if err != nil || json.Unmarshal(data, &arguments) != nil || len(arguments) == 0 {
+			return api.Run{Status: "failed", FailureReason: "could not open the staged command arguments"}
 		}
-		return runMonitoredMCPWorkflow(ctx, monitor.Client, source, id, monitor.Target, "")
+		return executeMCPCommandRevision(ctx, workspace, executable, arguments, output)
 	}
-	return target, execute, monitor.Close, nil
+	source, err := readMCPWorkflowFile(profile.WorkflowFile)
+	if err != nil {
+		return api.Run{Status: "failed", FailureReason: "could not open the staged workflow"}
+	}
+	return executeMCPWorkflow(ctx, workspace, source, id, output)
+}
+
+func runEmbeddedMCPBundle(ctx context.Context, monitor *remote.LocalWorkflowMonitor, bundle contract.Bundle, id string) api.Run {
+	digest, err := bundle.Digest()
+	if err != nil {
+		return api.Run{Status: "failed", FailureReason: "could not build the reviewed operation bundle"}
+	}
+	if err := monitor.AllowReviewedBundle(digest); err != nil {
+		return api.Run{Status: "failed", FailureReason: "could not record the local operation grant"}
+	}
+	return runMonitoredMCPBundle(ctx, monitor.Client, bundle, digest, id, monitor.Target, "")
+}
+
+func runEmbeddedMCPCommand(ctx context.Context, monitor *remote.LocalWorkflowMonitor, arguments []string, id string) api.Run {
+	data, err := json.Marshal(arguments)
+	if err != nil {
+		return api.Run{Status: "failed", FailureReason: "could not encode the approved arguments"}
+	}
+	// The regular delivery validator requires a workflow file. The carrier
+	// exits unsuccessfully if it ever reaches a generic workflow executor.
+	carrier := []byte("name: mcp-command\nsteps:\n  - kind: host\n    cmd: 'exit 1'\n")
+	bundle := contract.Bundle{WorkflowFile: localCommandWorkflow, Files: []contract.BundleFile{
+		{Path: localCommandWorkflow, Data: carrier}, {Path: localCommandArguments, Data: data},
+	}}
+	return runEmbeddedMCPBundle(ctx, monitor, bundle, id)
 }
 
 func inlineMCPBundle(source string) contract.Bundle {
@@ -107,10 +142,14 @@ func runMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, source,
 	if err != nil {
 		return api.Run{Status: "failed", FailureReason: "could not build the reviewed workflow bundle"}
 	}
+	return runMonitoredMCPBundle(ctx, client, bundle, digest, id, target, root)
+}
+
+func runMonitoredMCPBundle(ctx context.Context, client *remote.Client, bundle contract.Bundle, digest, id string, target contract.FeatureTarget, root string) api.Run {
 	submission := contract.Submission{ID: id, Node: target.Node, Target: target, Root: root, BundleHash: digest}
 	reference := mcpRemoteJobRef{ID: id}
 	var job contract.Job
-	err = client.Call(ctx, "/v1/submit", contract.SubmitRequest{Submission: submission, Bundle: &bundle}, &job)
+	err := client.Call(ctx, "/v1/submit", contract.SubmitRequest{Submission: submission, Bundle: &bundle}, &job)
 	if err != nil {
 		if remote.IsAccessDenied(err) {
 			return api.Run{Status: "failed", FailureReason: "broker denied the workflow grant"}
@@ -183,7 +222,7 @@ func monitoredMCPResult(job contract.Job) (api.Run, bool) {
 		run.Status = "succeeded"
 	case "failure":
 		run.Status = "failed"
-		run.FailureReason = "worker workflow failed"
+		run.FailureReason = "worker reported a failure"
 	case "cancelled":
 		run.Status = "cancelled"
 	case "unknown":

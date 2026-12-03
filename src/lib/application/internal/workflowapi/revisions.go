@@ -99,7 +99,11 @@ func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.A
 	if !found {
 		return api.Approval{}, problem(http.StatusNotFound, "validated revision not found")
 	}
-	if record.revision.Command == nil && record.revision.Worker != service.worker {
+	worker := service.worker
+	if record.revision.Command != nil {
+		worker = service.commandWorker
+	}
+	if record.revision.Worker != worker {
 		return api.Approval{}, problem(http.StatusConflict, "the worker changed; validate and review the workflow again")
 	}
 	// Fixed-fixture operators already supplied the reviewed bytes. Review

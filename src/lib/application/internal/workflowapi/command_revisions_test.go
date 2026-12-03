@@ -18,7 +18,7 @@ func TestApprovedCommandKeepsExactArgumentsAcrossRestart(t *testing.T) {
 
 	var calls atomic.Int32
 	var observed []string
-	execute := func(_ context.Context, arguments []string) api.Run {
+	execute := func(_ context.Context, arguments []string, _ string) api.Run {
 		calls.Add(1)
 		observed = append([]string(nil), arguments...)
 		code := 0
@@ -32,7 +32,7 @@ func TestApprovedCommandKeepsExactArgumentsAcrossRestart(t *testing.T) {
 	service := NewService(context.Background(), "", func(string) error { return nil }, func(context.Context, string, string) api.Run {
 		return api.Run{Status: "failed"}
 	}, infrastructure.NewWorkflowRunID)
-	service.EnableCommands(execute, api.CommandHelp{})
+	service.EnableCommands(execute, api.CommandHelp{}, api.WorkflowWorker{})
 	if err := service.RestoreState(store); err != nil {
 		store.Close()
 		t.Fatal(err)
@@ -95,7 +95,7 @@ func TestApprovedCommandKeepsExactArgumentsAcrossRestart(t *testing.T) {
 
 func TestCommandRevisionRejectsInvalidAndInternalArguments(t *testing.T) {
 	service := NewService(context.Background(), "", nil, nil, nil)
-	service.EnableCommands(func(context.Context, []string) api.Run { return api.Run{} }, api.CommandHelp{})
+	service.EnableCommands(func(context.Context, []string, string) api.Run { return api.Run{} }, api.CommandHelp{}, api.WorkflowWorker{})
 
 	for _, arguments := range [][]string{nil, {"__state"}, {"mcp", "serve"}, {"get", "a\x00b"}} {
 		result := service.PrepareCommand(api.CommandRequest{Arguments: arguments})

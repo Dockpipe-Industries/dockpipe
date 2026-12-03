@@ -19,6 +19,7 @@ import (
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/infrastructure"
+	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 
 	"gopkg.in/yaml.v3"
@@ -106,18 +107,34 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		return err
 	}
 	var executeWorkflow workflowapi.Execute
-	if *workerState != "" || worker != (api.WorkflowWorker{}) {
+	var monitor *remote.LocalWorkflowMonitor
+	var commandWorker api.WorkflowWorker
+	configuredBroker := *workerState != "" || worker != (api.WorkflowWorker{})
+	if !configuredBroker || *allowCommands {
+		var executable string
+		if *allowCommands {
+			executable, err = os.Executable()
+			if err != nil {
+				return err
+			}
+		}
+		monitor, err = embeddedMCPWorkflow(ctx, root, executable, capabilities)
+		if err != nil {
+			return err
+		}
+		defer monitor.Close()
+		commandWorker = api.WorkflowWorker{Node: monitor.Target.Node, Fingerprint: monitor.Target.Fingerprint, Generation: monitor.Target.Generation}
+	}
+	if configuredBroker {
 		executeWorkflow, err = monitoredMCPWorkflow(root, *workerState, worker)
 		if err != nil {
 			return err
 		}
 	} else {
-		var closeMonitor func()
-		worker, executeWorkflow, closeMonitor, err = embeddedMCPWorkflow(ctx, root, capabilities)
-		if err != nil {
-			return err
+		worker = commandWorker
+		executeWorkflow = func(ctx context.Context, source, id string) api.Run {
+			return runEmbeddedMCPBundle(ctx, monitor, inlineMCPBundle(source), id)
 		}
-		defer closeMonitor()
 	}
 	workflowService := workflowapi.NewService(runContext, source, func(input string) error {
 		_, err := validateMCPWorkflow(input)
@@ -125,13 +142,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
 	workflowService.UseWorkflowWorker(worker)
 	if *allowCommands {
-		executable, err := os.Executable()
-		if err != nil {
-			return err
-		}
-		workflowService.EnableCommands(func(ctx context.Context, arguments []string) api.Run {
-			return executeMCPCommandRevision(ctx, root, executable, arguments)
-		}, workflowCommandHelp())
+		workflowService.EnableCommands(func(ctx context.Context, arguments []string, id string) api.Run {
+			return runEmbeddedMCPCommand(ctx, monitor, arguments, id)
+		}, workflowCommandHelp(), commandWorker)
 	}
 	if *statePath != "" {
 		stateRoot, err := mcpPathOutsideWorkspace(root, *statePath)

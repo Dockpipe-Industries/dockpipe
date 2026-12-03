@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,7 +69,7 @@ func registerMCPCommandProfiles(registry workflowapi.Capabilities, workspace str
 				return mcpCommandResult{}, deniedMCPAction()
 			}
 
-			return runMCPCommandProfile(ctx, workspace, profile)
+			return runMCPCommandProfile(ctx, workspace, profile, io.Discard)
 		})
 }
 
@@ -78,7 +79,7 @@ type mcpCommandResult struct {
 	Truncated bool   `json:"truncated"`
 }
 
-func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpCommandProfile) (mcpCommandResult, error) {
+func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpCommandProfile, liveLog io.Writer) (mcpCommandResult, error) {
 	command := exec.CommandContext(ctx, profile.Executable, profile.Arguments...)
 	command.Dir = workspace
 	command.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "GIT_TERMINAL_PROMPT=0"}
@@ -90,7 +91,8 @@ func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpComm
 	command.WaitDelay = time.Second
 
 	var output workflowOutput
-	command.Stdout, command.Stderr = &output, &output
+	combined := io.MultiWriter(&output, liveLog)
+	command.Stdout, command.Stderr = combined, combined
 	err := process.RunOwnerBoundWithScope(ctx, command)
 	if ctx.Err() != nil {
 		return mcpCommandResult{}, ctx.Err()
@@ -108,10 +110,10 @@ func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpComm
 	return mcpCommandResult{}, err
 }
 
-func executeMCPCommandRevision(ctx context.Context, workspace, executable string, arguments []string) api.Run {
+func executeMCPCommandRevision(ctx context.Context, workspace, executable string, arguments []string, output io.Writer) api.Run {
 	result, err := runMCPCommandProfile(ctx, workspace, mcpCommandProfile{
 		Executable: executable, Arguments: arguments,
-	})
+	}, output)
 	run := api.Run{Status: "failed", Output: result.Output, Truncated: result.Truncated}
 
 	switch {
