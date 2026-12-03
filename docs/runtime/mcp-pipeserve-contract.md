@@ -11,7 +11,9 @@ that MCP and REST expose the same broker job under the public run ID, with
 the worker identity shown in the reviewed plan. An optional
 mode adds a 16 KiB workflow source and a 256 KiB artifact. It checks both the
 full artifact read and reconstruction using 16 KiB chunks. The fixture
-reads TLS trust and client credentials when supplied. It never treats a run
+reads TLS trust and client credentials when supplied. The Linux Go runtime
+suite runs both modes against a disposable DockPipe service when Python 3
+is available. It never treats a run
 ID as a credential.
 
 ## Run against a candidate
