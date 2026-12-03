@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -58,11 +59,28 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	}()
 
 	browser, terminal := features.Browser, features.Terminal
-	broker, worker, caller, err := provisionLocalWorkflowBroker(root, features)
+	workerRoot := filepath.Join(root, "worker")
+	var workerIdentity *remoteidentity.Identity
+	var releaseTerminalState func()
+	if terminal != nil && terminal.StateRoot != "" {
+		state, release, err := openLocalTerminalState(*terminal)
+		if err != nil {
+			return nil, err
+		}
+		releaseTerminalState = sync.OnceFunc(release)
+		defer func() {
+			if !started {
+				releaseTerminalState()
+			}
+		}()
+		workerRoot = state.workerRoot
+		workerIdentity = &state.identity
+	}
+
+	broker, worker, caller, err := provisionLocalWorkflowBroker(root, features, workerIdentity)
 	if err != nil {
 		return nil, err
 	}
-	workerRoot := filepath.Join(root, "worker")
 	if browser != nil {
 		if err := writeLocalBrowserNetwork(workerRoot, *browser); err != nil {
 			return nil, err
@@ -120,6 +138,9 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 		<-networkDone
 		_ = server.Close()
 		<-serverDone
+		if releaseTerminalState != nil {
+			releaseTerminalState()
+		}
 		_ = os.RemoveAll(root)
 	}
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -157,18 +178,18 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	return nil, errors.New("local worker did not publish its configured capability catalogs")
 }
 
-func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
+func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures, workerIdentity *remoteidentity.Identity) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
 	const workerNode = "local-workflow-worker"
 	const callerNode = "local-mcp-caller"
-	worker, err := newLocalWorkflowIdentity(workerNode)
+	worker, err := newLocalWorkflowIdentity(workerNode, workerIdentity)
 	if err != nil {
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
-	caller, err := newLocalWorkflowIdentity(callerNode)
+	caller, err := newLocalWorkflowIdentity(callerNode, nil)
 	if err != nil {
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
-	source, err := newLocalWorkflowIdentity(callerNode)
+	source, err := newLocalWorkflowIdentity(callerNode, nil)
 	if err != nil {
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
@@ -212,10 +233,16 @@ func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures) (*B
 	return broker, worker, caller, nil
 }
 
-func newLocalWorkflowIdentity(node string) (contract.WorkerConfig, error) {
-	identity, err := remoteidentity.New()
-	if err != nil {
-		return contract.WorkerConfig{}, err
+func newLocalWorkflowIdentity(node string, existing *remoteidentity.Identity) (contract.WorkerConfig, error) {
+	var identity remoteidentity.Identity
+	if existing == nil {
+		var err error
+		identity, err = remoteidentity.New()
+		if err != nil {
+			return contract.WorkerConfig{}, err
+		}
+	} else {
+		identity = *existing
 	}
 	token, err := Secret()
 	if err != nil {

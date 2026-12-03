@@ -19,12 +19,13 @@ import (
 )
 
 type mcpCapabilityConfig struct {
-	Enable          []string                     `json:"enable"`
-	ScopedState     string                       `json:"scoped_remote_state,omitempty"`
-	LocalTerminal   *remote.TerminalProfile      `json:"local_terminal,omitempty"`
-	LocalBrowser    *mcpLocalBrowserConfig       `json:"local_browser,omitempty"`
-	PackageSources  map[string]string            `json:"package_sources,omitempty"`
-	CommandProfiles map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
+	Enable             []string                     `json:"enable"`
+	ScopedState        string                       `json:"scoped_remote_state,omitempty"`
+	LocalTerminal      *remote.TerminalProfile      `json:"local_terminal,omitempty"`
+	LocalTerminalState string                       `json:"local_terminal_state,omitempty"`
+	LocalBrowser       *mcpLocalBrowserConfig       `json:"local_browser,omitempty"`
+	PackageSources     map[string]string            `json:"package_sources,omitempty"`
+	CommandProfiles    map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
 }
 
 type mcpNoArguments struct{}
@@ -54,6 +55,19 @@ func loadMCPCapabilities(workspace, path string) (mcpCapabilityConfig, error) {
 			return config, fmt.Errorf("scoped remote state: %w", err)
 		}
 		config.ScopedState = state
+	}
+	if config.LocalTerminalState != "" {
+		if config.LocalTerminal == nil {
+			return config, errors.New("local_terminal_state requires a local terminal profile")
+		}
+		state, err := mcpPathOutsideWorkspace(workspace, config.LocalTerminalState)
+		if err != nil {
+			return config, fmt.Errorf("local terminal state: %w", err)
+		}
+		if relative, err := filepath.Rel(state, workspace); err == nil && filepath.IsLocal(relative) {
+			return config, errors.New("local terminal state must not contain the served workspace")
+		}
+		config.LocalTerminalState = state
 	}
 	return config, nil
 }

@@ -596,6 +596,13 @@ bearer credentials. To also serve paired and container terminals, configure
 `scoped_remote_state`. Both modes use the same exact target, epoch,
 admission, cursor, and lease operations.
 
+Set `local_terminal_state` to a dedicated owner-only absolute directory
+disjoint from the served workspace to retain the embedded worker identity
+and private recovery receipts across listener restarts. Only one listener
+can use the directory at a time, and it is bound to the selected workspace.
+The listener starts a fresh worker generation and terminal epoch after
+restart. Existing terminal references require a fresh session.
+
 For same-host browsing on supported Linux hosts, enable `browser` and set
 `local_browser` to an object with `chromium` (the absolute path to the
 installed renderer) and `destination` (one approved host and port, such
@@ -696,9 +703,10 @@ The fixture uses the local Docker socket, creates two restricted,
 network-isolated containers, and removes those exact containers on cleanup.
 The signed paired worker uses that same daemon for lifecycle controls and
 container terminal I/O, resize, reconnect and release. The fixture never
-pulls an image. An embedded container-terminal route still needs an
-owner-scoped execute grant and recovery receipts that survive listener
-restart. The current embedded worker directory is temporary.
+pulls an image. Embedded container terminals still need an owner-scoped
+execute grant and a way for the operator to reconcile the retained recovery
+receipts. The optional `local_terminal_state` retains the underlying worker
+identity and receipts across listener restart.
 
 ### Workspace Files operations
 

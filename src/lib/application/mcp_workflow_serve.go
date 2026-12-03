@@ -138,6 +138,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 			if err != nil {
 				return err
 			}
+			localFeatures.Terminal.StateRoot = config.LocalTerminalState
 		} else if config.ScopedState == "" {
 			return errors.New("terminal requires local_terminal or scoped_remote_state")
 		}

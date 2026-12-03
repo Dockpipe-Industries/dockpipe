@@ -11,6 +11,7 @@ const localTerminalRootID = "workspace"
 
 type LocalTerminal struct {
 	Workspace   string
+	StateRoot   string
 	Profile     TerminalProfile
 	Environment []string
 }
