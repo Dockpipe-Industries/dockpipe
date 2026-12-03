@@ -27,7 +27,7 @@ from mcp_contract import ContractFailure, PIPESERVE_RESPONSE_BYTES, ServiceClien
 WIRE_FIXTURE = Path(__file__).with_name("mcp_contract.py")
 CAPABILITIES = [
     "activity.read", "scope.read", "sessions.read", "workspaces.read", "catalog", "workflows.read", "workflows.run",
-    "packages.read", "packages.catalog", "packages.install", "packages.remove",
+    "packages.read", "packages.catalog", "packages.install", "packages.remove", "packages.clone",
     "files.read", "files.write", "git.read", "git.write", "git.publish",
     "environments", "environments.write", "environments.apply", "environments.access.preview", "system",
     "containers.read", "containers.control", "remote", "desktop", "terminal",
@@ -483,7 +483,7 @@ def verify_reviewed_cli(origin, root, env):
             "the approved init did not create its project in the configured workspace")
 
     members = {
-        "package.yml": b"schema: 1\nkind: workflow\nname: fixture\nversion: 1.0.0\n",
+        "package.yml": b"schema: 1\nkind: workflow\nname: fixture\nversion: 1.0.0\nallow_clone: true\n",
         "config.yml": b"name: fixture\nimports: [steps.yml]\n",
         "steps.yml": b'steps:\n  - kind: host\n    cmd: cat "$DOCKPIPE_WORKFLOW_DIR/assets/message.txt"\n',
         "assets/message.txt": b"PipeServe installed package fixture\n",
@@ -502,6 +502,18 @@ def verify_reviewed_cli(origin, root, env):
     run = start_reviewed_cli(client, operator, reconnect, arguments, package_review, "dockpipe.workflow.run")
     require("PipeServe installed package fixture" in run["output"],
             "the monitored archive did not execute its imported step and packaged asset")
+
+    clone_tool = "dockpipe.package.prepare_clone"
+    clone_request = dict(selection, name="reviewed-clone")
+    clone_review = client.tool(clone_tool, clone_request)["result"]
+    rest_clone, _ = client.request("POST", f"/api/v1/capabilities/{clone_tool}", "REST package clone review", clone_request)
+    require(clone_review == rest_clone and clone_review["revision_id"], "MCP and REST disagreed on the clone revision")
+    clone_arguments = ["workflow", "clone-package-reviewed", "--archive", str(archive), "--entry", entry,
+                       "--expected-sha256", digest, "--workdir", str(workspace), "--name", clone_request["name"]]
+    start_reviewed_cli(client, operator, reconnect, clone_arguments, clone_review, "dockpipe.workflow.run")
+    cloned = workspace / "workflows" / clone_request["name"]
+    require((cloned / "assets/message.txt").read_bytes() == members["assets/message.txt"],
+            "the approved clone did not publish the reviewed asset")
 
     child_members = {
         "package.yml": b"kind: resolver\nname: dependency\nversion: 1.0.0\n",

@@ -99,7 +99,7 @@ func writeMCPParityCapabilitiesFixture(t *testing.T, workspace string) string {
 	state := t.TempDir()
 	config := filepath.Join(workspace, "capabilities.json")
 	options := `{"scoped_remote_state":"` + state + `",
-		"enable":["activity.read","scope.read","sessions.read","workspaces.read","catalog","workflows.read","workflows.run","packages.read","packages.catalog","packages.install","packages.remove","commands","files.read","files.write","git.read","git.write","git.publish",
+		"enable":["activity.read","scope.read","sessions.read","workspaces.read","catalog","workflows.read","workflows.run","packages.read","packages.catalog","packages.install","packages.remove","packages.clone","commands","files.read","files.write","git.read","git.write","git.publish",
 			"environments","environments.write","environments.apply","environments.access.preview","system","containers.read",
 			"containers.control","remote","desktop","terminal","browser","mcp.admin.read"],
 		"command_profiles":{"probe":{"executable":"/bin/echo","arguments":["inventory"]}}}`

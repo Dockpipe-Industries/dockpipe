@@ -149,10 +149,11 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	var commandWorker api.WorkflowWorker
 	packageInstall := slices.Contains(config.Enable, "packages.install")
 	packageRemoval := slices.Contains(config.Enable, "packages.remove")
+	packageClone := slices.Contains(config.Enable, "packages.clone")
 	environmentApply := slices.Contains(config.Enable, "environments.apply")
 	workspaceWorkflowRun := slices.Contains(config.Enable, "workflows.run")
 	configuredBroker := *workerState != "" || worker != (api.WorkflowWorker{})
-	localCommandExecutor := *allowCommands || environmentApply || packageInstall || packageRemoval || workspaceWorkflowRun
+	localCommandExecutor := *allowCommands || environmentApply || packageInstall || packageRemoval || packageClone || workspaceWorkflowRun
 	if !configuredBroker || localCommandExecutor || localFeatures.Browser != nil || localFeatures.Terminal != nil || len(commandProfiles) != 0 {
 		var executable string
 		if localCommandExecutor {
@@ -275,6 +276,11 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}
 	if packageRemoval {
 		if err := registerMCPPackageRemoval(capabilities, workflowService); err != nil {
+			return err
+		}
+	}
+	if packageClone {
+		if err := registerMCPPackageClone(capabilities, root, workflowService); err != nil {
 			return err
 		}
 	}

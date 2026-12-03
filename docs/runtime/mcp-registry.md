@@ -574,6 +574,7 @@ configuration defines the authority delegated to the caller credential:
 | `packages.catalog` | Browse operator-configured HTTPS package sources without granting installation. |
 | `packages.install` | Discover configured source names and prepare an operator-approved installation. |
 | `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
+| `packages.clone` | Prepare an installed user-store archive for approved cloning into a new workflow directory. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
 | `workflows.run` | Prepare a saved workspace workflow or installed user package archive for monitored execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
@@ -710,6 +711,15 @@ revision, have the operator approve its digest, then call
 `dockpipe.workflow.run` or the SDK's `Start`. Retrieve the result through
 the usual run ID and monitor tools. The worker checks the archive digest
 before removal. Package data and settings stay in their existing stores.
+
+Enable `packages.clone` on Linux or macOS for
+`dockpipe.package.prepare_clone` or the SDK's `PreparePackageClone`. Supply
+the installed user-store archive path, workflow entry, and a new directory
+name. The revision binds the archive SHA-256, destination and local worker.
+After approval, start the revision with `target: local`. DockPipe checks
+`allow_clone: true` and the archive digest, then publishes the package under
+the serving workspace's `workflows` directory. If the destination exists,
+the run fails and preserves that directory.
 
 For paired operations in `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated

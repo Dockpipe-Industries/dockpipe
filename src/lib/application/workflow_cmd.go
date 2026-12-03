@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"dockpipe/src/lib/application/internal/clonecmd"
 	"dockpipe/src/lib/application/internal/workflowdocumentcmd"
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/infrastructure"
@@ -52,6 +53,8 @@ func cmdWorkflow(args []string, baseEnviron []string) error {
 		return cmdWorkflowBuildControl(args[1:])
 	case "clone":
 		return cmdWorkflowClone(args[1:])
+	case "clone-package-reviewed":
+		return clonecmd.RunReviewed(args[1:])
 	case "document":
 		return workflowdocumentcmd.Run(args[1:])
 	case "run-reviewed":

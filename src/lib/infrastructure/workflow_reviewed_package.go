@@ -31,6 +31,27 @@ func WithReviewedUserPackageWorkflow(ctx context.Context, archivePath, entry, ex
 	if !ValidReviewedPackageWorkflowEntry(entry) {
 		return errors.New("select a contained workflow config.yml entry")
 	}
+	return WithReviewedUserWorkflowArchive(ctx, archivePath, expected, func(extracted, digest string) error {
+		config := filepath.Join(extracted, filepath.FromSlash(entry))
+		// Imports must stay within the private package snapshot. Keep the
+		// reviewed model from the confined parser for execution.
+		workflow, _, err := LoadWorkflowRevision(config, extracted)
+		if err != nil {
+			return err
+		}
+		if err := domain.ValidateLoadedWorkflow(workflow); err != nil {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return use(extracted, config, digest, workflow)
+	})
+}
+
+// WithReviewedUserWorkflowArchive keeps a digest-verified private extraction
+// available for the duration of use.
+func WithReviewedUserWorkflowArchive(ctx context.Context, archivePath, expected string, use func(root, digest string) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -54,20 +75,10 @@ func WithReviewedUserPackageWorkflow(ctx context.Context, archivePath, entry, ex
 	if err := packagebuild.ExtractTarGzToDirContext(ctx, snapshot, extracted); err != nil {
 		return err
 	}
-	config := filepath.Join(extracted, filepath.FromSlash(entry))
-	// Imports must stay within the private package snapshot. Keep the
-	// reviewed model from the confined parser for execution.
-	workflow, _, err := LoadWorkflowRevision(config, extracted)
-	if err != nil {
-		return err
-	}
-	if err := domain.ValidateLoadedWorkflow(workflow); err != nil {
-		return err
-	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	return use(extracted, config, digest, workflow)
+	return use(extracted, digest)
 }
 
 func snapshotUserPackageArchive(ctx context.Context, source, snapshot, expectedKind string, limit int64) (digest string, err error) {
