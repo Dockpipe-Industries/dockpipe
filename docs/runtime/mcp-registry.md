@@ -752,10 +752,14 @@ before execution completes. Reuse the start request and idempotency key
 to recover that ID. An environment edit after approval fails the apply
 before provisioning.
 
-A workflow-backed environment names a provisioning workflow, which the
-CLI resolves when it applies the definition. The environment revision
-covers the saved definition and its target. Snapshotting the resolved
-workflow and package inputs for that form of apply remains open.
+For workflow-backed environments, the review includes the resolved
+workflow locator and a digest of its YAML, imported YAML, and package
+compatibility manifest when present. Apply reads those sources again and
+executes the parsed workflow only if the digest still matches. It uses
+the reviewed workspace source or installed package without compiling a
+replacement during apply. Refresh older reviews to capture the workflow
+source. Separate scripts, resolver assets, and transitive package
+dependencies still need their own immutable binding.
 
 ### Paired workflow and CLI jobs
 

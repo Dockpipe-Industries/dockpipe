@@ -88,6 +88,8 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	var approval string
 	var definitionRoot string
 	var expectedDefinition string
+	var reviewedWorkflow string
+	var expectedWorkflow string
 	var storageProfile string
 	var workflow managedenvironment.Workflow
 	var container managedenvironment.Container
@@ -129,6 +131,8 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		flags.StringVar(&approval, "approve", "", "Apply the exact reviewed broker access policy")
 		flags.StringVar(&definitionRoot, "definition-root", "", "Root of a reviewed environment definition")
 		flags.StringVar(&expectedDefinition, "expected-definition-sha256", "", "Require the exact reviewed environment YAML bytes")
+		flags.StringVar(&reviewedWorkflow, "reviewed-workflow", "", "Require the reviewed provisioning workflow locator")
+		flags.StringVar(&expectedWorkflow, "expected-workflow-sha256", "", "Require the reviewed provisioning source digest")
 	}
 	if command == "create" || command == "apply" {
 		flags.StringVar(&workdir, "workdir", "", "Provisioning workflow working directory")
@@ -252,6 +256,9 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		}
 	}
 
+	if (reviewedWorkflow != "" || expectedWorkflow != "") && (expectedDefinition == "" || definition.Provision == nil) {
+		return errors.New("reviewed workflow identity requires a reviewed workflow-backed definition")
+	}
 	if definition.Kind == managedenvironment.AccessPolicy {
 		if len(workflowArgs) != 0 {
 			return errors.New("access policies do not take workflow arguments")
@@ -303,12 +310,21 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		return applyVMEnvironment(path, workdir, definition, baseEnviron)
 	}
 
+	services := snapshotRunExecutionServices()
 	invocation := []string{"--workflow", definition.Provision.Workflow}
 	if definition.Provision.Package != "" {
 		invocation = append(invocation, "--package", definition.Provision.Package)
 	}
 	if workdir != "" {
 		invocation = append(invocation, "--workdir", workdir)
+	}
+	if expectedDefinition != "" {
+		verified, err := loadReviewedEnvironmentWorkflow(workdir, reviewedWorkflow, expectedWorkflow)
+		if err != nil {
+			return err
+		}
+		services.loadWorkflow = verified
+		invocation = []string{"--workflow-file", reviewedWorkflow, "--workdir", workdir}
 	}
 	if len(workflowArgs) != 0 {
 		invocation = append(append(invocation, "--"), workflowArgs...)
@@ -324,5 +340,5 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 
 	environ = append(environ, environmentInstanceKey+"="+instance.ID,
 		environmentStateWorkdirKey+"="+stateWorkdir)
-	return Run(invocation, environ)
+	return runWithExecutionServices(invocation, environ, services)
 }

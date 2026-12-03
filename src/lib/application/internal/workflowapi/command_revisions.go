@@ -51,7 +51,7 @@ func (service *Service) EnableEnvironmentApply() {
 	service.environmentApplyTools = true
 }
 
-func (service *Service) PrepareEnvironmentApply(arguments []string, source string) api.Validation {
+func (service *Service) PrepareEnvironmentApply(arguments []string, source string, provisioning *api.WorkflowSourceReview) api.Validation {
 	if service.executeCommand == nil {
 		return api.Validation{Diagnostics: []string{"environment apply is disabled"}}
 	}
@@ -62,7 +62,7 @@ func (service *Service) PrepareEnvironmentApply(arguments []string, source strin
 		return api.Validation{Diagnostics: []string{"environment review exceeds its stored input limit"}}
 	}
 	revision := api.Revision{Kind: environmentApplyRevisionKind, YAML: source, Worker: service.commandWorker,
-		Command: &api.CommandRequest{Arguments: slices.Clone(arguments)}}
+		Command: &api.CommandRequest{Arguments: slices.Clone(arguments)}, ProvisioningWorkflow: provisioning}
 	revision.ID = environmentApplyFingerprint(revision)
 	revision.Digest = revision.ID
 	return service.retainRevision(revision)
@@ -116,6 +116,10 @@ func copyRevision(revision api.Revision) api.Revision {
 		copy := *revision.Command
 		copy.Arguments = slices.Clone(copy.Arguments)
 		revision.Command = &copy
+	}
+	if revision.ProvisioningWorkflow != nil {
+		copy := *revision.ProvisioningWorkflow
+		revision.ProvisioningWorkflow = &copy
 	}
 	return revision
 }

@@ -26,6 +26,16 @@ func TestMCPEnvironmentDefinitionReviewAndSave(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	workspace := t.TempDir()
+	workflowDir := filepath.Join(workspace, "workflows", "harmless")
+	if err := os.MkdirAll(workflowDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "dockpipe.config.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workflowDir, "config.yml"), []byte("name: harmless\nsteps: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	config := filepath.Join(t.TempDir(), "capabilities.json")
 	if err := os.WriteFile(config, []byte(`{"enable":["environments","environments.write","environments.apply"]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -56,7 +66,8 @@ func TestMCPEnvironmentDefinitionReviewAndSave(t *testing.T) {
 		t.Fatalf("could not prepare reviewed environment: %+v, %v", review, err)
 	}
 	operatorView, err := operator.Revision(ctx, review.RevisionID)
-	if err != nil || operatorView.YAML != source || operatorView.Kind != "dockpipe-environment-apply" || operatorView.Command == nil || operatorView.Worker.Node == "" {
+	if err != nil || operatorView.YAML != source || operatorView.Kind != "dockpipe-environment-apply" || operatorView.Command == nil || operatorView.Worker.Node == "" ||
+		operatorView.ProvisioningWorkflow == nil || operatorView.ProvisioningWorkflow.Locator != filepath.Join(workflowDir, "config.yml") {
 		t.Fatalf("operator could not review the exact environment and worker: %+v, %v", operatorView, err)
 	}
 	workflow, err := caller.Validate(ctx, api.ValidateRequest{YAML: workflowMCPFixture})

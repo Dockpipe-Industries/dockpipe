@@ -71,14 +71,20 @@ type CommandRequest struct {
 	Arguments []string `json:"arguments" jsonschema:"Exact Dockpipe argument vector for operator review"`
 }
 
+type WorkflowSourceReview struct {
+	Locator string `json:"locator"`
+	SHA256  string `json:"sha256"`
+}
+
 type Revision struct {
-	Kind      string          `json:"kind,omitempty"`
-	Command   *CommandRequest `json:"command,omitempty"`
-	ID        string          `json:"id"`
-	Digest    string          `json:"digest"`
-	YAML      string          `json:"yaml,omitempty"`
-	Worker    WorkflowWorker  `json:"worker,omitzero"`
-	Artifacts []string        `json:"artifacts,omitempty"`
+	Kind                 string                `json:"kind,omitempty"`
+	Command              *CommandRequest       `json:"command,omitempty"`
+	ID                   string                `json:"id"`
+	Digest               string                `json:"digest"`
+	YAML                 string                `json:"yaml,omitempty"`
+	Worker               WorkflowWorker        `json:"worker,omitzero"`
+	Artifacts            []string              `json:"artifacts,omitempty"`
+	ProvisioningWorkflow *WorkflowSourceReview `json:"provisioning_workflow,omitempty"`
 }
 
 type WorkflowWorker struct {

@@ -70,7 +70,15 @@ func registerMCPEnvironmentApply(registry workflowapi.Capabilities, workspace st
 			}
 			arguments := []string{"environment", "apply", "--file", filepath.Join(root, filepath.FromSlash(path)), "--workdir", workspace,
 				"--definition-root", root, "--expected-definition-sha256", document.SHA256}
-			result := approvals.PrepareEnvironmentApply(arguments, document.YAML)
+			var provisioning *api.WorkflowSourceReview
+			if document.Definition.Provision != nil {
+				provisioning, err = reviewEnvironmentWorkflow(workspace, *document.Definition.Provision)
+				if err != nil {
+					return api.Validation{}, err
+				}
+				arguments = append(arguments, "--reviewed-workflow", provisioning.Locator, "--expected-workflow-sha256", provisioning.SHA256)
+			}
+			result := approvals.PrepareEnvironmentApply(arguments, document.YAML, provisioning)
 			return result, nil
 		})
 }

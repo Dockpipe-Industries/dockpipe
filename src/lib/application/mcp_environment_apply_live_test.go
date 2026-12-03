@@ -31,16 +31,19 @@ func TestMCPEnvironmentApplyWithInstalledCLI(t *testing.T) {
 	workspace := t.TempDir()
 	const source = "schema: dockpipe.environment/v1\nname: apply-fixture\nkind: container\nprovision:\n  workflow: harmless\n"
 	const fixtureWorkflow = `name: harmless
-steps:
+imports: [provision.yml]
+`
+	const fixtureImport = `steps:
   - kind: host
     cmd: |
       test -n "$DOCKPIPE_ENVIRONMENT_INSTANCE_ID"
       printf 'applied\n' >> "$DOCKPIPE_WORKDIR/provisioned"
 `
 	files := map[string]string{
-		"dockpipe.config.json":          "{}",
-		"capabilities.json":             `{"enable":["environments","environments.write","environments.apply"]}`,
-		"workflows/harmless/config.yml": fixtureWorkflow,
+		"dockpipe.config.json":             "{}",
+		"capabilities.json":                `{"enable":["environments","environments.write","environments.apply"]}`,
+		"workflows/harmless/config.yml":    fixtureWorkflow,
+		"workflows/harmless/provision.yml": fixtureImport,
 	}
 	for name, content := range files {
 		path := filepath.Join(workspace, name)
@@ -88,6 +91,22 @@ steps:
 	current, err := caller.EnvironmentShow(ctx, ref)
 	if err != nil {
 		t.Fatal(err)
+	}
+	changedSource := approveMCPEnvironmentFixture(t, ctx, caller, operator, ref, current.SHA256, "source-changed")
+	importPath := filepath.Join(workspace, "workflows", "harmless", "provision.yml")
+	if err := os.WriteFile(importPath, []byte(fixtureImport+"# changed after approval\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	drifted, err := caller.ApplyEnvironment(ctx, changedSource)
+	if err != nil {
+		t.Fatal(err)
+	}
+	driftResult := waitMCPRun(t, ctx, caller, drifted.ID)
+	if driftResult.Status != "failed" || !strings.Contains(driftResult.Output, "provisioning workflow changed after approval") {
+		t.Fatalf("changed provisioning import reached execution: %+v", driftResult)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("changed provisioning import produced a marker: %v", err)
 	}
 	request := approveMCPEnvironmentFixture(t, ctx, caller, operator, ref, current.SHA256, "current")
 	missingApproval := request
