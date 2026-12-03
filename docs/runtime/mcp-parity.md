@@ -49,6 +49,8 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.package.prepare_install` | Capability | `PreparePackageInstall` | Prepare a package selection and exact dependency catalog for approval. |
 | `dockpipe.package.prepare_remove` | Capability | `PreparePackageRemoval` | Prepare exact user-store archive bytes for operator-approved and monitored removal. |
 | `dockpipe.package.list` | Capability | `ListInstalledPackages` | Page through installed package metadata and inventory warnings. |
+| `dockpipe.scope.current` | Capability | `CurrentScope` | Read the native current workflow scope for the serving process. |
+| `dockpipe.scope.path` | Capability | `ResolveScopePath` | Resolve a bounded path in a built-in, custom or named workflow artifact scope. |
 | `dockpipe.workspace.current` | Capability | `LocalWorkspace` | Identify the canonical serving workspace without a broker. |
 | `dockpipe.workspace.paired` | Capability | `PairedWorkspaces` | List granted paired workspace roots with exact worker identity and per-root permissions. |
 | `dockpipe.catalog.list` | Capability | `Catalog` | Read the workflow and runtime profile catalog at the configured scope. |
