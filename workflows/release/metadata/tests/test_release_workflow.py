@@ -118,7 +118,10 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 self.assertIn('--timeout 120 --stop-on-failure', ctest_commands[2])
                 self.assertIn('--require desktop-app-window-win', scripts)
                 self.assertRegex(scripts, r"(?s)if \(\$LASTEXITCODE -ne 0\) \{\s+try \{\s+& ./src/dockpipe-app/tests/TraceWindowsFixtureLoader.ps1.*?throw 'Native embedding qualification failed\.'")
-                self.assertIn("if ($qualificationExit -ne 0) { throw 'Native terminal qualification failed.' }", scripts)
+                failure_path = scripts.split("if ($qualificationExit -ne 0) {", 1)[1]
+                failure_path = failure_path.split("--timings-only", 1)[0]
+                self.assertIn("Testing/Temporary/LastTest.log", failure_path)
+                self.assertIn("throw 'Native terminal qualification failed.'", failure_path)
                 continue
             self.assertIn("browser-extensions-test", macos_targets)
             self.assertIn("browser-extension-package-test", macos_targets)

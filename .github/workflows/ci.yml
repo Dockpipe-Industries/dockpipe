@@ -71,7 +71,7 @@ jobs:
         if: >-
           ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' &&
           ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
-          (github.event_name == 'push' && github.ref == 'refs/heads/dev')) }}
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.ref_protected)) }}
         continue-on-error: true
         timeout-minutes: 1
         shell: bash
@@ -105,6 +105,7 @@ jobs:
         timeout-minutes: 1
         shell: bash
         env:
+          CGO_ENABLED: '1'
           CI_SCOPE_HINT_OUTCOME: ${{ steps.scope_hint.outcome }}
           CI_SCOPE_HINT_MODE: ${{ steps.scope_hint.outputs.mode }}
           CI_SCOPE_HINT_SELECTIVE: ${{ steps.scope_hint.outputs.selective }}
@@ -214,6 +215,7 @@ jobs:
         if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
         shell: bash
         env:
+          CGO_ENABLED: '1'
           CI_SCOPE_TARGETS: ${{ steps.scope.outputs.targets }}
           CI_SOURCE_TARGETS: ${{ steps.scope.outputs.go_targets }}
           DOCKPIPE_CI_PRIORITIZE_GO_PACKAGES: 'true'
@@ -389,7 +391,7 @@ jobs:
         if: >-
           ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' &&
           ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
-          (github.event_name == 'push' && github.ref == 'refs/heads/dev')) }}
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.ref_protected)) }}
         continue-on-error: true
         timeout-minutes: 1
         shell: bash
@@ -414,7 +416,6 @@ jobs:
           DOCKPIPE_CI_GIT="$git_bin" python3 -I -B "$trusted_planner" emit
 
       - uses: actions/setup-go@v7
-        if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope_hint.outputs.mode) }}
         with:
           go-version: "1.26.11"
 

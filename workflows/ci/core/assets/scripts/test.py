@@ -3,6 +3,7 @@
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -60,6 +61,16 @@ def go_test_arguments(arguments, source, platform_name, *, prioritize_ci=False):
     return [*arguments[:-1], *packages, './...']
 
 
+def with_package_timeout(arguments, goflags):
+    try:
+        flags = shlex.split(goflags)
+    except ValueError:
+        # Go owns diagnostics for invalid GOFLAGS syntax.
+        return arguments
+    if any(flag.startswith(('-timeout=', '--timeout=')) for flag in flags):
+        return arguments
+    return [DEFAULT_PACKAGE_TIMEOUT, *arguments]
+
 def run_go_tests(command, source, environment):
     summary_path = environment.get('GITHUB_STEP_SUMMARY')
     if not summary_path:
@@ -111,7 +122,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='dp-unit-', dir=temporary_parent) as temporary:
         environment = unit_environment(os.environ, Path(temporary))
         environment.pop('DOCKPIPE_TEST_TEMP_PARENT', None)
-        return run_go_tests([go, 'test', DEFAULT_PACKAGE_TIMEOUT, *arguments], source, environment)
+        arguments = with_package_timeout(arguments, environment.get('GOFLAGS', ''))
+        return run_go_tests([go, 'test', *arguments], source, environment)
 
 
 if __name__ == '__main__':

@@ -147,6 +147,12 @@ foreach ($testLog in Get-ChildItem -LiteralPath $build -Filter 'native-*-results
   Write-Host "Qt test results: $($testLog.Name)"
   Get-Content -LiteralPath $testLog.FullName
 }
-if ($qualificationExit -ne 0) { throw 'Native terminal qualification failed.' }
+if ($qualificationExit -ne 0) {
+  $lastCtestLog = Join-Path $build 'Testing/Temporary/LastTest.log'
+  if (Test-Path -LiteralPath $lastCtestLog) {
+    Get-Content -LiteralPath $lastCtestLog -Tail 180
+  }
+  throw 'Native terminal qualification failed.'
+}
 
 python workflows/shared/ctest_result.py --report $qualificationReport --timings-only

@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"testing"
 
 	"dockpipe/src/lib/infrastructure/packagebuild"
@@ -55,8 +54,7 @@ func TestCombinedArchiveValidationPreservesDependencyErrorOrder(t *testing.T) {
 func TestCombinedArchiveValidationBoundsDeferredMetadata(t *testing.T) {
 	_, store := compiledArchiveTestStore(t)
 	path := writeArchiveValidationWorkflow(t, store, "consumer", "consumer", "sample", "provider")
-	var remaining atomic.Int64
-	remaining.Store(1)
+	remaining := int64(1)
 
 	inspection, err := inspectCompiledArchive("workflows", path, nil, true, true, &remaining)
 	if !errors.Is(err, errDeferredDependencyBudget) || inspection.name != "" || len(inspection.dependencies.depends) != 0 {

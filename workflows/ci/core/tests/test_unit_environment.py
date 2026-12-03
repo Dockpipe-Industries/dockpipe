@@ -29,6 +29,12 @@ class GoUnitChildEnvironmentTests(unittest.TestCase):
             child = json.loads(result.stdout)
             self.assertEqual(child['arguments'], ['test', '-timeout=8m', '-run', 'OwnedTest', './...'])
             self.assertEqual(child['cwd'], str(root))
+            diagnostic = subprocess.run(
+                [sys.executable, str(script), './...'],
+                env=dict(environment, GOFLAGS='-trimpath "-timeout=15m"'),
+                check=True, capture_output=True, text=True, timeout=15,
+            )
+            self.assertEqual(json.loads(diagnostic.stdout)['arguments'], ['test', './...'])
             actual = child['environment']
             for name in ('DOCKPIPE_EVENT_LOG', 'DOCKPIPE_PACKAGE_ROOT', 'DOCKPIPE_PACKAGES_ROOT',
                          'DOCKPIPE_BIN', 'DOCKPIPE_SOURCE_ROOT'):
@@ -73,7 +79,7 @@ class GoUnitChildEnvironmentTests(unittest.TestCase):
         runner = importlib.util.module_from_spec(specification)
         specification.loader.exec_module(runner)
         with tempfile.TemporaryDirectory() as directory:
-            source = Path(directory)
+            source = Path(directory).resolve(strict=True)
             self.assertEqual(['./...'], runner.go_test_arguments([], source, 'nt'))
             paths = ['src/lib/infrastructure/remote', 'src/lib/infrastructure/workspacegit']
             for path in paths:

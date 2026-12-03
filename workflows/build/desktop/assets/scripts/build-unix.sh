@@ -28,10 +28,9 @@ case "$build_jobs" in
   *) echo 'DOCKPIPE_NATIVE_BUILD_JOBS must be between 1 and 4.' >&2; exit 1 ;;
 esac
 
-test_parallel=()
-case "${DOCKPIPE_NATIVE_TEST_JOBS:-}" in
-  '') ;;
-  1|2) test_parallel=(--parallel "$DOCKPIPE_NATIVE_TEST_JOBS") ;;
+test_jobs="${DOCKPIPE_NATIVE_TEST_JOBS:-}"
+case "$test_jobs" in
+  ''|1|2) ;;
   *) echo 'DOCKPIPE_NATIVE_TEST_JOBS must be 1 or 2.' >&2; exit 1 ;;
 esac
 
@@ -153,7 +152,10 @@ install -m 755 "$build/dockpipe-terminal-host" "$test_bin/dockpipe-terminal-host
 
   export DOCKPIPE_GIT_TEST_CLI="$test_bin/dockpipe"
   test_report="$build/desktop-regression.xml"
-  ctest_report=(--output-junit "$test_report")
+  ctest_options=(--output-junit "$test_report")
+  if [[ -n "$test_jobs" ]]; then
+    ctest_options+=(--parallel "$test_jobs")
+  fi
   if [[ "$(uname -s)" == Linux ]]; then
     # The terminal test checks actual X11 compositing. Tests that require an
     # offscreen platform keep their own CTest environment settings.
@@ -168,9 +170,9 @@ install -m 755 "$build/dockpipe-terminal-host" "$test_bin/dockpipe-terminal-host
       }
       trap cleanup_compositor EXIT
       ctest --test-dir "$1" --output-on-failure "${@:2}"
-    ' bash "$build" "${test_parallel[@]}" "${ctest_report[@]}"
+    ' bash "$build" "${ctest_options[@]}"
   else
-    ctest --test-dir "$build" --output-on-failure "${test_parallel[@]}" "${ctest_report[@]}"
+    ctest --test-dir "$build" --output-on-failure "${ctest_options[@]}"
   fi
 
   python3 "$root/workflows/shared/ctest_result.py" --report "$test_report" \

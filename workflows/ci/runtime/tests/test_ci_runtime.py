@@ -82,6 +82,7 @@ class RuntimeCITests(unittest.TestCase):
         for scope in scopes[:2]:
             self.assertIn("github.base_ref == 'dev'", scope['if'])
             self.assertIn("github.ref == 'refs/heads/dev'", scope['if'])
+            self.assertIn("github.ref_protected", scope['if'])
         self.assertEqual(scopes[2]['if'], "${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}")
 
         # Windows subprocess lookup may search the checkout for a bare git
@@ -196,6 +197,14 @@ class RuntimeCITests(unittest.TestCase):
             for job in ('test', 'test-windows'):
                 runtime = next(step for step in ci['jobs'][job]['steps'] if step.get('id') == 'runtime')
                 self.assertEqual('true', runtime['env']['DOCKPIPE_CI_PRIORITIZE_GO_PACKAGES'])
+                if job == 'test':
+                    verifier = next(step for step in ci['jobs'][job]['steps'] if step.get('id') == 'scope')
+                    self.assertEqual('1', verifier['env']['CGO_ENABLED'])
+                    self.assertEqual(verifier['env']['CGO_ENABLED'], runtime['env']['CGO_ENABLED'])
+                else:
+                    pinned_setup = next(step for step in ci['jobs'][job]['steps']
+                                        if step.get('uses', '').startswith('actions/setup-go@'))
+                    self.assertNotIn('if', pinned_setup)
                 for event, scoped, source, expected in cases:
                     with self.subTest(job=job, event=event, scoped=scoped, source=source):
                         environment = dict(os.environ, PATH=f"{directory}{os.pathsep}{os.environ['PATH']}",

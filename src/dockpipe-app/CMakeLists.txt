@@ -1033,7 +1033,12 @@ if(BUILD_TESTING)
         TIMEOUT 45)
     add_executable(dashboard-preview-test tests/DashboardPreviewTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(dashboard-preview-test PRIVATE dockpipe-launcher-ui Qt6::Test)
-    add_test(NAME dashboard-previews COMMAND dashboard-preview-test)
+    if(WIN32)
+        add_test(NAME dashboard-previews COMMAND dashboard-preview-test
+            -o "${CMAKE_CURRENT_BINARY_DIR}/native-dashboard-previews-results.txt,txt")
+    else()
+        add_test(NAME dashboard-previews COMMAND dashboard-preview-test)
+    endif()
     set_tests_properties(dashboard-previews PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
     add_executable(dashboard-workflow-view-test tests/DashboardWorkflowViewTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})

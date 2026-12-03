@@ -1,6 +1,6 @@
 # Dockpipe CI change scope
 
-CI selects work for PRs targeting `dev` and pushes to `dev` using the verified Git
+CI selects work for PRs targeting `dev` and protected pushes to `dev` using the verified Git
 comparison and the planner stored at the comparison base. The full suite runs for
 shared inputs and contracts, unknown paths, an unavailable planner or comparison, `staging`,
 `master`, and manual full runs.
@@ -64,7 +64,7 @@ commit, unavailable artifact, or missing verifier produces a reported miss.
 
 | Scope | Deadline | Timing evidence |
 | --- | --- | --- |
-| Go runtime | Eight minutes per package by default. A caller can pass an explicit `-timeout` for a diagnostic run. The hosted runtime step has a 20-minute ceiling including build and setup. | GitHub Actions reports wall time and the ten slowest completed packages. |
+| Go runtime | Eight minutes per package by default. A caller can set `-timeout` in `GOFLAGS` or pass it explicitly for a diagnostic run. The hosted runtime step has a 20-minute ceiling including build and setup. | GitHub Actions reports wall time and the ten slowest completed packages. |
 | Shell and Docker | The hosted shell step has ten minutes. The hosted Docker quality and integration steps each have 20 minutes. Integration gives its daemon/image preflight three minutes and each case five minutes. GNU `timeout` sends TERM to the case process group and allows ten seconds before KILL. | Docker reports the elapsed time and outcome for each selected case. Its failure log includes the named case and the original timeout status. |
 | Desktop CTest | Cases with an explicit deadline keep it. Other desktop cases get two minutes, including in direct CTest and the Flatpak SDK. | CTest logs case timing. The native qualification, native release, and Flatpak SDK report the ten slowest executed cases from CTest's JUnit output. |
 

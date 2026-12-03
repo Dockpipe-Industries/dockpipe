@@ -2,7 +2,6 @@ package packagecompile
 
 import (
 	"errors"
-	"sync/atomic"
 
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/infrastructure/packagebuild"
@@ -28,8 +27,7 @@ type compiledArchiveInspection struct {
 func inspectCompiledStore(pkgs string, cfg *domain.DockpipeProjectConfig, requireWorkflowNamespace bool, workflowNames, resolverNames map[string]bool) (map[string]bool, []compiledArchiveDependencies, bool) {
 	known := make(map[string]bool)
 	var dependencies []compiledArchiveDependencies
-	var remaining atomic.Int64
-	remaining.Store(deferredDependencyBudget)
+	remaining := int64(deferredDependencyBudget)
 
 	for _, kind := range []string{"workflows", "resolvers"} {
 		archives, err := compiledStoreArchives(pkgs, kind)
@@ -44,8 +42,8 @@ func inspectCompiledStore(pkgs string, cfg *domain.DockpipeProjectConfig, requir
 
 		// Charge the result records before allocating them. The remaining
 		// budget covers package names and the retained dependency strings.
-		if len(archives) > deferredDependencyBudget/archiveInspectionBytes ||
-			remaining.Add(-int64(len(archives))*archiveInspectionBytes) < 0 {
+		remaining -= int64(len(archives)) * archiveInspectionBytes
+		if remaining < 0 {
 			return nil, nil, false
 		}
 		inspections := make([]compiledArchiveInspection, len(archives))
@@ -73,10 +71,11 @@ func inspectCompiledStore(pkgs string, cfg *domain.DockpipeProjectConfig, requir
 	return known, dependencies, true
 }
 
-func inspectCompiledArchive(kind, path string, cfg *domain.DockpipeProjectConfig, requireWorkflowNamespace, selected bool, remaining *atomic.Int64) (compiledArchiveInspection, error) {
+func inspectCompiledArchive(kind, path string, cfg *domain.DockpipeProjectConfig, requireWorkflowNamespace, selected bool, remaining *int64) (compiledArchiveInspection, error) {
 	if !selected {
 		result := compiledArchiveInspection{name: compiledPackageNameFromTarball(kind, path)}
-		if remaining.Add(-int64(len(result.name))) < 0 {
+		*remaining -= int64(len(result.name))
+		if *remaining < 0 {
 			return compiledArchiveInspection{}, errDeferredDependencyBudget
 		}
 		return result, nil
@@ -103,7 +102,8 @@ func inspectCompiledArchive(kind, path string, cfg *domain.DockpipeProjectConfig
 		}
 		result.dependencies = compiledArchiveDependencies{name: manifest.Name, depends: manifest.Depends}
 	}
-	if remaining.Add(-size) < 0 {
+	*remaining -= size
+	if *remaining < 0 {
 		return compiledArchiveInspection{}, errDeferredDependencyBudget
 	}
 	return result, nil
