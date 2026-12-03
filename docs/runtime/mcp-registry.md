@@ -718,13 +718,20 @@ as these MCP tools.
 
 | Tool | Operation |
 | --- | --- |
-| `dockpipe.environment.list` | List personal definitions and their recorded instances. |
+| `dockpipe.environment.list` | List personal and explicitly selected workspace definitions and their recorded instances. |
 | `dockpipe.environment.presets` | Read the VM and container defaults used by the CLI. |
 | `dockpipe.environment.validate` | Validate the YAML with DockPipe's environment model. |
 | `dockpipe.environment.show` | Read the YAML, current file revision and SHA-256 digest. |
 | `dockpipe.environment.status` | Observe an existing VM or container using the runtime owner record. |
 | `dockpipe.environment.save` | Create a definition or pass its latest `revision` to update it. |
 | `dockpipe.environment.prepare_apply` | Prepare a runtime apply using the saved definition's SHA-256 digest. |
+
+Use `EnvironmentDefinitions` or pass `paths` to `dockpipe.environment.list`
+to add up to 32 workspace-relative YAML files. Missing and invalid files are
+reported per row. Set `observe` to include runtime status for recorded
+containers on the local Docker engine. To probe a VM, select that environment
+explicitly with `dockpipe.environment.status`. The original empty list request
+still returns personal definitions without probing runtimes.
 
 For apply, the operator reviews the retained YAML, exact command arguments
 and worker identity, then approves the revision through the existing approval

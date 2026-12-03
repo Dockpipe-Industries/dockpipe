@@ -70,7 +70,7 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.remote.workflow.cancel` | Capability | `CancelRemoteWorkflow` | Request its cancellation. |
 | `dockpipe.remote.workflow.artifacts.list` | Capability | `RemoteWorkflowArtifacts` | List published files and digests for the paired job. |
 | `dockpipe.remote.workflow.artifacts.read` | Capability | `ReadRemoteWorkflowArtifact` | Read a bounded chunk of a published paired artifact. |
-| `dockpipe.environment.list` | Capability | `EnvironmentList` | List personal environment definitions. |
+| `dockpipe.environment.list` | Capability | `EnvironmentList`, `EnvironmentDefinitions` | List personal and selected workspace definitions, optionally with associated container observations. |
 | `dockpipe.environment.presets` | Capability | `EnvironmentPresets` | Read container image and VM hardware presets. |
 | `dockpipe.environment.generate` | Capability | `GenerateEnvironment` | Generate a validated VM or container draft with its YAML digest. |
 | `dockpipe.environment.validate` | Capability | `ValidateEnvironment` | Validate definition YAML. |

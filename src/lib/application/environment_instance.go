@@ -56,6 +56,10 @@ func environmentInstanceRecordPath(definitionPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return canonicalEnvironmentInstanceRecordPath(canonical)
+}
+
+func canonicalEnvironmentInstanceRecordPath(canonical string) (string, error) {
 	if runtime.GOOS == "windows" {
 		canonical = strings.ToLower(canonical)
 	}

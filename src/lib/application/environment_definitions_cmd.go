@@ -61,7 +61,11 @@ func cmdEnvironmentDefinitions(args []string) error {
 }
 
 func observeEnvironmentDefinitions(entries []environmentDefinitionEntry) {
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	observeSelectedEnvironmentDefinitions(context.Background(), entries, "")
+}
+
+func observeSelectedEnvironmentDefinitions(parent context.Context, entries []environmentDefinitionEntry, kind string) {
+	ctx, cancel := context.WithTimeout(parent, 6*time.Second)
 	defer cancel()
 
 	indices := make(chan int)
@@ -80,7 +84,7 @@ func observeEnvironmentDefinitions(entries []environmentDefinitionEntry) {
 
 observe:
 	for index := range entries {
-		if entries[index].InstanceID == "" {
+		if entries[index].InstanceID == "" || (kind != "" && entries[index].Definition.Kind != kind) {
 			continue
 		}
 		select {
@@ -154,8 +158,16 @@ func readPersonalEnvironmentChildren(directory string) ([]os.DirEntry, error) {
 }
 
 func inspectEnvironmentDefinition(scope, path, expectedName string) environmentDefinitionEntry {
-	entry := environmentDefinitionEntry{Scope: scope, Path: path}
 	definition, err := readEnvironment(path)
+	entry := describeEnvironmentDefinition(scope, path, expectedName, definition, err)
+	if definitionOwnsEnvironmentRuntime(entry) {
+		entry.InstanceID = observedEnvironmentInstanceID(path)
+	}
+	return entry
+}
+
+func describeEnvironmentDefinition(scope, path, expectedName string, definition managedenvironment.Definition, err error) environmentDefinitionEntry {
+	entry := environmentDefinitionEntry{Scope: scope, Path: path}
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		entry.Error = "missing"
@@ -168,12 +180,14 @@ func inspectEnvironmentDefinition(scope, path, expectedName string) environmentD
 		entry.Error = "name-mismatch"
 	default:
 		entry.Definition = &definition
-		if definition.Kind != managedenvironment.BlueGreen && definition.Kind != managedenvironment.AccessPolicy {
-			entry.InstanceID = observedEnvironmentInstanceID(path)
-		}
 	}
 
 	return entry
+}
+
+func definitionOwnsEnvironmentRuntime(entry environmentDefinitionEntry) bool {
+	return entry.Definition != nil && entry.Definition.Kind != managedenvironment.BlueGreen &&
+		entry.Definition.Kind != managedenvironment.AccessPolicy
 }
 
 func observedEnvironmentInstanceID(path string) string {
@@ -181,6 +195,10 @@ func observedEnvironmentInstanceID(path string) string {
 	if err != nil {
 		return ""
 	}
+	return observedEnvironmentRecordID(recordPath)
+}
+
+func observedEnvironmentRecordID(recordPath string) string {
 	record, err := readEnvironmentInstance(recordPath)
 	if err != nil {
 		return ""
