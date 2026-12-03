@@ -120,6 +120,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}
 	var executeWorkflow workflowapi.Execute
 	var artifactReader mcpArtifactReader
+	var configuredState string
 	var monitor *remote.LocalWorkflowMonitor
 	var commandWorker api.WorkflowWorker
 	environmentApply := slices.Contains(config.Enable, "environments.apply")
@@ -132,7 +133,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 				return err
 			}
 		}
-		monitor, err = embeddedMCPWorkflow(ctx, root, executable, commandProfiles, capabilities)
+		monitor, err = embeddedMCPWorkflow(ctx, root, executable, commandProfiles)
 		if err != nil {
 			return err
 		}
@@ -145,10 +146,11 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		}
 	}
 	if configuredBroker {
-		executeWorkflow, artifactReader, err = monitoredMCPWorkflow(root, *workerState, worker)
+		executeWorkflow, configuredState, err = monitoredMCPWorkflow(root, *workerState, worker)
 		if err != nil {
 			return err
 		}
+		artifactReader = scopedMCPArtifactReader(configuredState)
 	} else {
 		worker = commandWorker
 		executeWorkflow = func(ctx context.Context, revision api.Revision, id string) api.Run {
@@ -163,6 +165,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		return err
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
 	workflowService.UseWorkflowWorker(worker)
+	if err := registerMCPRunMonitor(capabilities, workflowService, monitor, configuredState); err != nil {
+		return err
+	}
 	if err := registerMCPRunArtifacts(capabilities, artifactReader, workflowService); err != nil {
 		return err
 	}

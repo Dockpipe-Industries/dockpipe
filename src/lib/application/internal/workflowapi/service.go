@@ -28,6 +28,7 @@ type runRecord struct {
 	requestFingerprint string
 	run                api.Run
 	artifacts          []string
+	command            bool
 	artifactDigest     string
 	expiresAt          time.Time
 	cancel             context.CancelFunc
@@ -118,7 +119,7 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 
 	ctx, cancel := context.WithTimeout(service.ctx, runDeadline)
 	run := api.Run{ID: id, RevisionID: input.RevisionID, Status: "running", StartedAt: now}
-	service.runs[id] = runRecord{key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel, artifacts: revision.revision.Artifacts}
+	service.runs[id] = runRecord{key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel, artifacts: revision.revision.Artifacts, command: revision.revision.Command != nil}
 	service.keys[input.IdempotencyKey] = id
 	if !service.saveState() {
 		cancel()
@@ -165,7 +166,7 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	result.RevisionID = record.run.RevisionID
 	result.StartedAt = record.run.StartedAt
 	result.FinishedAt = &finishedAt
-	result.CancelRequested = record.run.CancelRequested
+	result.CancelRequested = result.CancelRequested || record.run.CancelRequested
 	record.run = result
 	record.artifactDigest = artifactDigest
 	record.expiresAt = finishedAt.Add(retention)
@@ -185,6 +186,16 @@ func (service *Service) Get(id string) (api.Run, *api.APIError) {
 		return api.Run{}, problem(http.StatusNotFound, "run not found")
 	}
 	return record.run, nil
+}
+
+// OwnsWorkflowRun distinguishes submitted workflows from local command jobs.
+func (service *Service) OwnsWorkflowRun(id string) bool {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	service.prune(time.Now())
+	record, found := service.runs[id]
+	return found && !record.command
 }
 
 func (service *Service) List() []api.Run {

@@ -392,14 +392,17 @@ The approval digest covers the exact workflow bytes and worker identity,
 including any root grant. For a workflow-only worker, omit
 `--workflow-worker-root` and grant the exact delivery bundle digest without a
 root. The scoped broker client and worker must both be granted the delivery.
-The worker stages the delivered YAML and supervises the job. For an existing
-broker, look up the returned run ID in Dockpipe Activity or with
-`dockpipe remote result --id <run-id>`. In the private broker mode, the
-`dockpipe.run.monitor` capability reads the same job record. The optional
-`--run-store` retains REST run results across service restarts. The private
-broker's job monitor is scoped to the current service process. Approved local
-Dockpipe command revisions use that same private job monitor, including when
-workflow YAML is sent to an existing broker.
+The worker stages the delivered YAML and supervises the job. Use
+`dockpipe.run.monitor` to read the broker job in either mode. The same run ID
+also works in Dockpipe Activity and `dockpipe remote result --id <run-id>`
+when using an existing broker. The run monitor routes submitted workflows
+to their configured broker and local command jobs to the embedded broker.
+Use the SDK's `MonitorRun`, `MonitorRunLog` and `CancelMonitoredRun`
+methods to read job status, stream bounded output by polling, and request
+cancellation. Each route uses the owning broker's scoped grant.
+
+The optional `--run-store` retains REST run results across service restarts.
+Embedded broker job monitoring lasts for the service process lifetime.
 
 | Operation | REST route | Authority |
 | --- | --- | --- |
@@ -413,9 +416,9 @@ workflow YAML is sent to an existing broker.
 | `dockpipe.run.get` | `GET /api/v1/runs/{id}` | Caller |
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
 | `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
-| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the private broker's scoped grant |
-| `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the private broker's scoped grant |
-| `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the private broker's scoped grant |
+| `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the owning broker's scoped grant |
+| `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the owning broker's scoped grant |
+| `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.artifacts.list` | `POST /api/v1/capabilities/dockpipe.run.artifacts.list` with run `id` | Caller and the broker's scoped grant |
 | `dockpipe.run.artifacts.read` | `POST /api/v1/capabilities/dockpipe.run.artifacts.read` with run `id`, `path` and optional `offset` and `limit` | Caller and the broker's scoped grant |
 

@@ -22,8 +22,8 @@ const localCommandArguments = "arguments.json"
 const localProfileWorkflow = "mcp-profile.yml"
 const localProfileReference = "profile.json"
 
-func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile, capabilities workflowapi.Capabilities) (*remote.LocalWorkflowMonitor, error) {
-	monitor, err := remote.StartLocalWorkflowMonitor(ctx, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
+func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile) (*remote.LocalWorkflowMonitor, error) {
+	return remote.StartLocalWorkflowMonitor(ctx, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
 		var output workflowOutput
 		started := time.Now()
 		run := executeEmbeddedMCPJob(ctx, workspace, executable, profiles, profile, id, io.MultiWriter(liveLog, &output))
@@ -49,36 +49,6 @@ func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, prof
 		result.FinishedAt = time.Now()
 		return result
 	})
-	if err != nil {
-		return nil, err
-	}
-	if err := workflowapi.Register(capabilities, "dockpipe.run.monitor", "Read the queued job and exact worker identity from the local Dockpipe broker monitor.",
-		func(ctx context.Context, input api.RunRequest) (contract.Job, error) {
-			return readMCPRemoteJob(ctx, monitor.Client, "/v1/job", mcpRemoteJobRef{ID: input.RunID})
-		}); err != nil {
-		monitor.Close()
-		return nil, err
-	}
-	if err := workflowapi.Register(capabilities, "dockpipe.run.monitor.cancel", "Request cancellation of an exact local Dockpipe broker job.",
-		func(ctx context.Context, input api.RunRequest) (contract.Job, error) {
-			return readMCPRemoteJob(ctx, monitor.Client, "/v1/cancel", mcpRemoteJobRef{ID: input.RunID})
-		}); err != nil {
-		monitor.Close()
-		return nil, err
-	}
-	if err := workflowapi.Register(capabilities, "dockpipe.run.monitor.log", "Read bounded live output for a local Dockpipe broker job.",
-		func(ctx context.Context, input api.RunRequest) (contract.LiveLogView, error) {
-			if !contract.ValidID(input.RunID) {
-				return contract.LiveLogView{}, errors.New("a bounded job ID is required")
-			}
-			var view contract.LiveLogView
-			err := monitor.Client.Call(ctx, "/v1/job-log", mcpRemoteJobRef{ID: input.RunID}, &view)
-			return view, err
-		}); err != nil {
-		monitor.Close()
-		return nil, err
-	}
-	return monitor, nil
 }
 
 func executeEmbeddedMCPJob(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile, profile contract.Profile, id string, output io.Writer) api.Run {
@@ -158,21 +128,21 @@ func inlineMCPBundle(revision api.Revision) contract.Bundle {
 	}
 }
 
-func monitoredMCPWorkflow(workspace, state string, target api.WorkflowWorker) (workflowapi.Execute, mcpArtifactReader, error) {
+func monitoredMCPWorkflow(workspace, state string, target api.WorkflowWorker) (workflowapi.Execute, string, error) {
 	if !filepath.IsAbs(state) {
-		return nil, mcpArtifactReader{}, errors.New("monitored workflows require an absolute scoped broker state path")
+		return nil, "", errors.New("monitored workflows require an absolute scoped broker state path")
 	}
 	state, err := mcpPathOutsideWorkspace(workspace, state)
 	if err != nil {
-		return nil, mcpArtifactReader{}, err
+		return nil, "", err
 	}
 	worker := contract.FeatureTarget{Node: target.Node, Fingerprint: target.Fingerprint, Generation: target.Generation}
 	if worker.Validate() != nil || target.Root != "" && !contract.ValidID(target.Root) {
-		return nil, mcpArtifactReader{}, errors.New("monitored workflows require an exact worker identity and a valid optional root grant")
+		return nil, "", errors.New("monitored workflows require an exact worker identity and a valid optional root grant")
 	}
 	client, err := remotecmd.OpenScopedClient(state)
 	if err != nil {
-		return nil, mcpArtifactReader{}, err
+		return nil, "", err
 	}
 	client.HTTP.CloseIdleConnections()
 
@@ -183,7 +153,7 @@ func monitoredMCPWorkflow(workspace, state string, target api.WorkflowWorker) (w
 		}
 		defer client.HTTP.CloseIdleConnections()
 		return runMonitoredMCPWorkflow(ctx, client, revision, id, worker, target.Root)
-	}, scopedMCPArtifactReader(state), nil
+	}, state, nil
 }
 
 func runMonitoredMCPWorkflow(ctx context.Context, client *remote.Client, revision api.Revision, id string, target contract.FeatureTarget, root string) api.Run {
@@ -296,6 +266,7 @@ func monitoredMCPResult(job contract.Job) (api.Run, bool) {
 	default:
 		return run, false
 	}
+	run.CancelRequested = job.CancelRequested
 	if job.Result != nil {
 		exitCode := job.Result.ExitCode
 		run.ExitCode = &exitCode
