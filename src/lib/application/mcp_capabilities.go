@@ -20,6 +20,7 @@ import (
 type mcpCapabilityConfig struct {
 	Enable          []string                     `json:"enable"`
 	ScopedState     string                       `json:"scoped_remote_state,omitempty"`
+	PackageSources  map[string]string            `json:"package_sources,omitempty"`
 	CommandProfiles map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
 }
 
@@ -112,7 +113,7 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 		return registerMCPFiles(registry, workspace, name)
 	case "git.read", "git.write", "git.publish":
 		return registerMCPGit(registry, workspace, name)
-	case "packages.remove":
+	case "packages.install", "packages.remove":
 		return nil // The workflow service registers the approval-backed operation.
 	case "packages.read":
 		return registerMCPPackageInventory(registry, workspace)

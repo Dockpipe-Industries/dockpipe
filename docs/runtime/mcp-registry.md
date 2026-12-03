@@ -532,6 +532,7 @@ configuration defines the authority delegated to the caller credential:
 | --- | --- |
 | `files.read`, `files.write` | List and read files, or create, write, rename, delete, and create folders under the configured workspace. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
+| `packages.install` | Discover configured source names and prepare an operator-approved installation. |
 | `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
@@ -549,6 +550,17 @@ whether the native package command can remove an archive, and inventory
 warnings. Every call reads the same stores as `dockpipe package list --format
 json`. Pass the returned `snapshot` with `next_offset` to continue. A changed
 inventory returns HTTP 409 so the caller can restart at offset zero.
+
+For installation, set `package_sources` in the capability file to a map
+from source names to HTTPS catalog URLs. Use `dockpipe.package.sources` to
+discover the names and `dockpipe.package.prepare_install` to prepare a
+package by source, kind, name and optional codec. The review captures the
+archive SHA-256 and the fingerprint of the complete platform catalog used
+for dependencies. After operator approval, use the shared start and
+monitor operations. A changed catalog requires fresh preparation and
+review. The installer verifies package archives and dependencies before
+publishing them to the user store. The current monitored-run preview has a
+30-second execution deadline, including dependency download and verification.
 
 For removal, use `dockpipe.package.prepare_remove` or the SDK's
 `PreparePackageRemoval` with the absolute archive path from inventory.

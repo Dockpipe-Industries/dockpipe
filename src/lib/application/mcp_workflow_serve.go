@@ -123,12 +123,14 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	var configuredState string
 	var monitor *remote.LocalWorkflowMonitor
 	var commandWorker api.WorkflowWorker
+	packageInstall := slices.Contains(config.Enable, "packages.install")
 	packageRemoval := slices.Contains(config.Enable, "packages.remove")
 	environmentApply := slices.Contains(config.Enable, "environments.apply")
 	configuredBroker := *workerState != "" || worker != (api.WorkflowWorker{})
-	if !configuredBroker || *allowCommands || environmentApply || packageRemoval || len(commandProfiles) != 0 {
+	localCommandExecutor := *allowCommands || environmentApply || packageInstall || packageRemoval
+	if !configuredBroker || localCommandExecutor || len(commandProfiles) != 0 {
 		var executable string
-		if *allowCommands || environmentApply || packageRemoval {
+		if localCommandExecutor {
 			executable, err = os.Executable()
 			if err != nil {
 				return err
@@ -177,8 +179,13 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 	}
 	if *allowCommands {
 		workflowService.EnableCommands(executeCommand, workflowCommandHelp(), commandWorker)
-	} else if environmentApply || packageRemoval {
+	} else if localCommandExecutor {
 		workflowService.UseCommandExecutor(executeCommand, commandWorker)
+	}
+	if packageInstall {
+		if err := registerMCPPackageInstall(capabilities, workflowService, config.PackageSources); err != nil {
+			return err
+		}
 	}
 	if packageRemoval {
 		if err := registerMCPPackageRemoval(capabilities, workflowService); err != nil {

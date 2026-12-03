@@ -3,6 +3,7 @@ package packagecatalog
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -33,6 +34,19 @@ type Catalog struct {
 	Manifest string  `json:"manifest"`
 	Platform string  `json:"platform"`
 	Packages []Entry `json:"packages"`
+}
+
+// Fingerprint binds package selection and dependency resolution to the complete
+// platform catalog, including hidden entries.
+func (catalog Catalog) Fingerprint() string {
+	data, _ := json.Marshal(catalog)
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
+func ValidateRemote(remote string) error {
+	_, err := parseURL(remote)
+	return err
 }
 
 // Client owns request policy; callers supply no transport options through catalog data.

@@ -35,3 +35,22 @@ func (client *Client) PreparePackageRemoval(ctx context.Context, input PackageRe
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.package.prepare_remove", input, &result)
 	return result, err
 }
+
+type PackageInstallRequest struct {
+	Source string `json:"source" jsonschema:"An operator-configured package source identifier"`
+	Kind   string `json:"kind" jsonschema:"Package kind: core, workflow, or resolver"`
+	Name   string `json:"name" jsonschema:"Package name in the selected catalog"`
+	Codec  string `json:"codec,omitempty" jsonschema:"Archive encoding; defaults to gzip"`
+}
+
+func (client *Client) PackageSources(ctx context.Context) ([]string, error) {
+	var result []string
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.package.sources", struct{}{}, &result)
+	return result, err
+}
+
+func (client *Client) PreparePackageInstall(ctx context.Context, input PackageInstallRequest) (Validation, error) {
+	var result Validation
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.package.prepare_install", input, &result)
+	return result, err
+}

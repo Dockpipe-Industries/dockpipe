@@ -165,7 +165,7 @@ func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpComm
 	command := exec.CommandContext(ctx, profile.Executable, profile.Arguments...)
 	command.Dir = workspace
 	command.Env = []string{"PATH=/usr/local/bin:/usr/bin:/bin", "GIT_TERMINAL_PROMPT=0"}
-	for _, key := range []string{"HOME", "LANG", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "DOCKPIPE_GLOBAL_ROOT", "DOCKPIPE_SYSTEM_ROOT"} {
+	for _, key := range []string{"HOME", "LANG", "XDG_STATE_HOME", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "DOCKPIPE_GLOBAL_ROOT", "DOCKPIPE_SYSTEM_ROOT", "SSL_CERT_FILE", "SSL_CERT_DIR"} {
 		if value, ok := os.LookupEnv(key); ok && !strings.ContainsRune(value, '\x00') {
 			command.Env = append(command.Env, key+"="+value)
 		}
