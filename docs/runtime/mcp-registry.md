@@ -688,6 +688,15 @@ The paired system snapshot preserves the broker's freshness and category
 filtering. Use the terminal lifecycle for granted container shells.
 Container and terminal recovery actions use the existing native operator flow.
 
+To qualify the native Linux container lifecycle, set
+`DOCKPIPE_TEST_DOCKER_IMAGE_ID` to an exact, locally installed SHA-256 image
+ID with a POSIX shell and run
+`go test -race ./src/lib/application -run '^TestMCPDockerNativeLifecycle$' -count=1`.
+The fixture uses the local Docker socket, creates two restricted,
+network-isolated containers, and removes those exact containers on cleanup.
+The signed paired worker uses that same daemon. The fixture never pulls
+an image.
+
 ### Workspace Files operations
 
 The desktop Files pane and `dockpipe files --request` use the same file
