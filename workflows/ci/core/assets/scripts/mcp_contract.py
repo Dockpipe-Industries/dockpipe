@@ -153,6 +153,7 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
         "dockpipe.workflow.run",
         "dockpipe.run.get",
         "dockpipe.run.monitor",
+        "dockpipe.run.events",
         "dockpipe.approval.status",
     }
     require(required_tools <= names, "missing workflow and monitoring tools in discovery")
@@ -193,6 +194,8 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
     require(started["status"] == "running", "workflow did not return an active run ID")
     run_id = started["id"]
     result_path = "/api/v1/runs/" + urllib.parse.quote(run_id, safe="")
+    events = first.tool("dockpipe.run.events", {"run_id": run_id}, "MCP run acceptance event")
+    require(events["next_after"] == 1 and not events["terminal"], "run did not publish its acceptance event")
     del first
 
     second = ServiceClient(endpoint, caller_token, tls_context, measured)
@@ -214,6 +217,14 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
         require(result.get("output") == MARKER, "fixture output differed from the contract")
         final, _ = second.request("GET", result_path, "REST retained result")
         require(final == result, "REST and MCP returned different retained results")
+        event_input = {"run_id": run_id, "after": events["next_after"]}
+        event_path = f"{result_path}/events?after={events['next_after']}"
+        latest_events = second.tool("dockpipe.run.events", event_input, "MCP resumed run events")
+        rest_events, _ = second.request("GET", event_path, "REST resumed run events")
+        require(latest_events == rest_events and latest_events["terminal"], "REST and MCP disagreed on terminal events")
+        require(latest_events["next_after"] == 2 and len(latest_events["events"]) == 1, "resumed run events did not advance")
+        require(latest_events["events"][0]["status"] == "succeeded", "run event did not retain the successful outcome")
+        unauthorized.request("GET", event_path, "REST unauthorized run events", expected_status=401)
         check_broker_job(second, unauthorized, run_id, plan["worker"])
         if exercise_large_payloads:
             check_large_artifact(second, run_id)

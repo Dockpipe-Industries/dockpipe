@@ -32,6 +32,7 @@ type runRecord struct {
 	kind               string
 	artifactDigest     string
 	expiresAt          time.Time
+	cancelRequestedAt  time.Time
 	cancel             context.CancelFunc
 }
 
@@ -175,11 +176,10 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 			result.FailureReason = "workflow completed but artifact retention failed"
 		}
 	}
-	finishedAt := time.Now()
-
 	service.mu.Lock()
 	defer service.mu.Unlock()
 
+	finishedAt := time.Now()
 	record := service.runs[id]
 	result.ID = id
 	result.RevisionID = record.run.RevisionID
@@ -241,13 +241,15 @@ func (service *Service) Cancel(id string) (api.Run, *api.APIError) {
 	service.mu.Lock()
 	defer service.mu.Unlock()
 
-	service.prune(time.Now())
+	now := time.Now()
+	service.prune(now)
 	record, found := service.runs[id]
 	if !found {
 		return api.Run{}, problem(http.StatusNotFound, "run not found")
 	}
 	if record.cancel != nil && !record.run.CancelRequested {
 		record.run.CancelRequested = true
+		record.cancelRequestedAt = now
 		service.runs[id] = record
 		record.cancel()
 		if !service.saveState() {

@@ -125,6 +125,10 @@ func TestRunStoreMarksActiveRecordInterruptedAndRefusesOtherWorkspace(t *testing
 		restored.FinishedAt == nil || restored.FailureReason == "" || executions.Load() != 0 {
 		t.Fatalf("unknown outcome was replayed or misreported: %+v, %v", restored, failure)
 	}
+	events, failure := service.RunEvents(api.RunEventsRequest{RunID: restored.ID, After: 1})
+	if failure != nil || !events.Terminal || events.NextAfter != 2 || len(events.Events) != 1 || events.Events[0].Status != "interrupted" {
+		t.Fatalf("restoring a legacy active record did not report its interrupted outcome: %+v, %v", events, failure)
+	}
 }
 
 func TestRunStoreDoesNotDispatchWhenStartCannotBeRecorded(t *testing.T) {

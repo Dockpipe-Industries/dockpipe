@@ -59,6 +59,12 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 		return nil, result, toolError(err)
 	})
 	mcp.AddTool(server, &mcp.Tool{
+		Name: "dockpipe.run.events", Description: "Read retained workflow run lifecycle events after a run-local sequence.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RunEventsRequest) (*mcp.CallToolResult, api.RunEventsPage, error) {
+		result, err := sdk.ReadRunEvents(ctx, input)
+		return nil, result, toolError(err)
+	})
+	mcp.AddTool(server, &mcp.Tool{
 		Name: "dockpipe.run.cancel", Description: "Request cancellation of a local workflow run. Read the run to observe its terminal result.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RunRequest) (*mcp.CallToolResult, api.Run, error) {
 		result, err := sdk.Cancel(ctx, input.RunID)
@@ -96,6 +102,7 @@ func Handler(service *Service, sdk *api.Client, address, callerToken, operatorTo
 	mux.Handle("GET /api/v1/runs", authenticated(callerToken, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeResult(w, http.StatusOK, api.RunList{Runs: service.List()}, nil)
 	})))
+	mux.Handle("GET /api/v1/runs/{id}/events", authenticated(callerToken, runEventsHandler(service)))
 	mux.Handle("GET /api/v1/runs/{id}", authenticated(callerToken, identifiedOperation(http.StatusOK, service.Get)))
 	mux.Handle("POST /api/v1/runs/{id}/cancel", authenticated(callerToken, identifiedOperation(http.StatusAccepted, service.Cancel)))
 	mux.Handle("GET /api/v1/approval-requests/{id}", authenticatedTokens(

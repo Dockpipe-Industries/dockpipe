@@ -5,7 +5,8 @@ exercises a running host through Streamable HTTP MCP and the versioned REST
 routes. It covers tool discovery, valid and invalid workflow submissions,
 operator-only approval, and approval-bound execution. A second client
 reconciles the consumed approval by revision ID, reads the active run and
-retries the start idempotently before retrieving the retained result. It also checks
+retries the start idempotently before retrieving the retained result and
+resuming the lifecycle event cursor. It also checks
 that MCP and REST expose the same broker job under the public run ID, with
 the worker identity shown in the reviewed plan. An optional
 mode adds a 16 KiB workflow source and a 256 KiB artifact. It checks both the

@@ -46,6 +46,7 @@ type savedRun struct {
 	Key                string    `json:"idempotency_key"`
 	RequestFingerprint string    `json:"request_fingerprint"`
 	ExpiresAt          time.Time `json:"expires_at,omitzero"`
+	CancelRequestedAt  time.Time `json:"cancel_requested_at,omitzero"`
 }
 
 func OpenRunStore(root, workspace, fixedSource string) (*RunStore, error) {
@@ -112,6 +113,11 @@ func (service *Service) RestoreState(store *RunStore) error {
 			return errors.New("invalid saved workflow run")
 		}
 
+		if !entry.CancelRequestedAt.IsZero() && (!run.CancelRequested || entry.CancelRequestedAt.Before(run.StartedAt) ||
+			(run.FinishedAt != nil && run.FinishedAt.Before(entry.CancelRequestedAt))) {
+			return errors.New("invalid saved workflow cancellation history")
+		}
+
 		if entry.ArtifactDigest != "" {
 			digest, err := hex.DecodeString(entry.ArtifactDigest)
 			if err != nil || len(digest) != sha256.Size || run.Status != "succeeded" || len(entry.Artifacts) == 0 {
@@ -143,7 +149,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 		}
 		service.runs[run.ID] = runRecord{
 			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
-			command: entry.Command || revision.Command != nil, kind: kind,
+			command: entry.Command || revision.Command != nil, kind: kind, cancelRequestedAt: entry.CancelRequestedAt,
 		}
 		service.keys[entry.Key] = run.ID
 	}
@@ -198,7 +204,9 @@ func (service *Service) saveState() bool {
 	}
 	for _, record := range service.runs {
 		state.Runs = append(state.Runs, savedRun{
-			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt, Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind,
+			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt,
+			Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind,
+			CancelRequestedAt: record.cancelRequestedAt,
 		})
 	}
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })

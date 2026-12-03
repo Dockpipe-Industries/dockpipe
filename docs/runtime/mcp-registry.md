@@ -423,12 +423,21 @@ Embedded broker job monitoring lasts for the service process lifetime.
 | `dockpipe.workflow.run` | `POST /api/v1/runs` with `revision_id`, `target` (`local`), `approval_id`, and `idempotency_key` | Caller and unspent approval |
 | `dockpipe.run.get` | `GET /api/v1/runs/{id}` | Caller |
 | `dockpipe.run.list` | `GET /api/v1/runs` | Caller |
+| `dockpipe.run.events` | `GET /api/v1/runs/{id}/events?after={sequence}` | Caller |
 | `dockpipe.run.cancel` | `POST /api/v1/runs/{id}/cancel` | Caller |
 | `dockpipe.run.monitor` | `POST /api/v1/capabilities/dockpipe.run.monitor` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.monitor.cancel` | `POST /api/v1/capabilities/dockpipe.run.monitor.cancel` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.monitor.log` | `POST /api/v1/capabilities/dockpipe.run.monitor.log` with `run_id` | Caller and the owning broker's scoped grant |
 | `dockpipe.run.artifacts.list` | `POST /api/v1/capabilities/dockpipe.run.artifacts.list` with run `id` | Caller and the broker's scoped grant |
 | `dockpipe.run.artifacts.read` | `POST /api/v1/capabilities/dockpipe.run.artifacts.read` with run `id`, `path` and optional `offset` and `limit` | Caller and the broker's scoped grant |
+
+Poll `dockpipe.run.events` or the SDK's `ReadRunEvents` with the run ID
+and the last `next_after` cursor. Each response is bounded to the service
+lifecycle for that run. It includes acceptance, a cancellation requested
+through the run service when present, and the terminal outcome. Broker
+cancellation is reflected in the terminal event when reported by the worker.
+With `--run-store`, cursors for retained runs stay valid after restart.
+Use the broker log and artifact operations for execution output.
 
 Share the validated revision ID to hand work off for operator review. The
 review status supplies the digest, exact worker, and current state. An
