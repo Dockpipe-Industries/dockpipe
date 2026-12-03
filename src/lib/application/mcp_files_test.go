@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 	"time"
 
@@ -31,13 +32,14 @@ func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
 	permissions := remote.FeaturePermissions{Schema: contract.FeatureVersion, Roots: []remote.FeatureRootPermission{
 		{FeatureRoot: contract.FeatureRoot{ID: "paired", Name: "Paired", FilesRead: true, FilesWrite: true}, Path: paired},
 		{FeatureRoot: contract.FeatureRoot{ID: "read-only", Name: "Read only", FilesRead: true, FilesWrite: true}, Path: readOnly},
+		{FeatureRoot: contract.FeatureRoot{ID: "private", Name: "Private", FilesRead: true}, Path: t.TempDir()},
 	}}
 	if err := remote.SaveFeaturePermissions(workerRoot, permissions); err != nil {
 		t.Fatal(err)
 	}
 	grants := []contract.AccessGrant{{Feature: "files.read", Roots: []string{"paired", "read-only"}}, {Feature: "files.write", Roots: []string{"paired"}}}
 	state := startMCPPairedWorkerFixture(t, ctx, workerRoot, "", contract.WorkerConfig{Features: true}, grants)
-	config, err := json.Marshal(map[string]any{"enable": []string{"files.read", "files.write", "remote"}, "scoped_remote_state": state})
+	config, err := json.Marshal(map[string]any{"enable": []string{"files.read", "files.write", "remote", "workspaces.read"}, "scoped_remote_state": state})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,6 +89,27 @@ func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
 			waitForMCPFixture(t, ctx)
 		}
 	}
+	workspaces, err := caller.PairedWorkspaces(ctx)
+	if err != nil || len(workspaces) != 1 || workspaces[0].Target != peers[0].Target {
+		t.Fatalf("invalid paired workspace target: %+v, %v", workspaces, err)
+	}
+	expectedRoots := map[string]bool{"read-only": false, "paired": true}
+	for _, root := range workspaces[0].Roots {
+		canWrite, granted := expectedRoots[root.ID]
+		if !granted || !root.FilesRead || root.FilesWrite != canWrite {
+			t.Fatalf("unexpected paired workspace grant: %+v", root)
+		}
+		delete(expectedRoots, root.ID)
+	}
+	if len(expectedRoots) != 0 {
+		t.Fatalf("missing paired workspace roots: %v", expectedRoots)
+	}
+	toolWorkspaces := callWorkflowMCP[struct{ Result []api.PairedWorkspaceTarget }](t, ctx, mcp,
+		"dockpipe.workspace.paired", struct{}{}).Result
+	if !reflect.DeepEqual(workspaces, toolWorkspaces) {
+		t.Fatalf("paired workspace discovery differs between REST and MCP: %+v vs %+v", workspaces, toolWorkspaces)
+	}
+
 	remoteInput := api.RemoteFileRequest{Target: peers[0].Target, Root: "read-only", Request: api.FileRequest{Action: "create", Path: "sample", Content: content}}
 	_, err = caller.PrepareRemoteFile(ctx, remoteInput)
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
@@ -99,7 +122,11 @@ func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
 	_, err = caller.SubmitRemoteFeature(ctx, denied)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 
-	remoteInput.Root = "paired"
+	for _, root := range workspaces[0].Roots {
+		if root.FilesWrite {
+			remoteInput.Target, remoteInput.Root = workspaces[0].Target, root.ID
+		}
+	}
 	prepared := callWorkflowMCP[struct{ Result contract.FeatureRequest }](t, ctx, mcp, "dockpipe.files.remote.prepare", remoteInput).Result
 	if prepared.Root != "paired" || prepared.Target != peers[0].Target || prepared.Action != "files.create" {
 		t.Fatalf("incorrect paired file intent: %+v", prepared)

@@ -48,7 +48,7 @@ operation-specific evidence appears in the last column.
 | `terraform` | Reviewed argv for a reviewed command and workspace under native runtime authority. Deployment credentials and approvals remain operator-controlled. | Provider execution, MFA, and DEV-137 are outside the initial qualification. |
 | `sdk` | Reviewed argv for local bootstrap output or a supported SDK action | SDK build, installation and publication parity remain open. |
 | `get` | Reviewed argv for exact local context fields | Linux command fixture executes fixed local argv and reads its result by ID. Field-specific parity remains open. |
-| `scope` | Reviewed argv for native current-scope inspection | Typed workspace identity and scope parity remain open. |
+| `scope` | Reviewed argv for native current-scope inspection | `dockpipe.workspace.current` identifies the serving workspace. Typed access to the full native scope model remains open. |
 | `__state` | Private runtime protocol. Direct MCP command preparation rejects it. | Private admission is exercised by its owning runtime tests. |
 
 The flag-based workflow entry points `--workflow` and `--workflow-file` use
