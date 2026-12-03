@@ -1,6 +1,15 @@
 module Dockpipe.Mcp.Http;
 
 public model Class Router {
+    public pure bool Allows(Audience audience, BearerRole role) {
+        if (audience == Audience.Caller)
+            return role == BearerRole.Caller;
+        if (audience == Audience.Operator)
+            return role == BearerRole.Operator;
+        return audience == Audience.CallerOrOperator
+            && (role == BearerRole.Caller || role == BearerRole.Operator);
+    }
+
     private pure bool Read(string method) => method == "GET" || method == "HEAD";
 
     private pure Route Select(bool matches, Operation operation, Audience audience,

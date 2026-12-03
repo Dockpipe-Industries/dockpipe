@@ -24,6 +24,7 @@ endif()
 
 find_package(PipeLangModel 0.1.0 EXACT CONFIG REQUIRED PATHS "${PIPELANG_SDK_PREFIX}" NO_DEFAULT_PATH)
 find_package(PipeServe 0.1.0 EXACT CONFIG REQUIRED PATHS "${PIPESERVE_PREFIX}" NO_DEFAULT_PATH)
+find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 pipelang_add_model(dockpipe_mcp_routes
     PROJECT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}"
     SOURCE_ROOT src
@@ -31,8 +32,8 @@ pipelang_add_model(dockpipe_mcp_routes
     NAMESPACE dockpipe_mcp_routes
     OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
 
-add_library(dockpipe_mcp_pipeserve STATIC Application.cpp)
-target_link_libraries(dockpipe_mcp_pipeserve PUBLIC dockpipe_mcp_routes PipeServe::PipeServe)
+add_library(dockpipe_mcp_pipeserve STATIC Application.cpp BearerCredentials.cpp)
+target_link_libraries(dockpipe_mcp_pipeserve PUBLIC dockpipe_mcp_routes PipeServe::PipeServe PRIVATE OpenSSL::Crypto)
 target_include_directories(dockpipe_mcp_pipeserve PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(dockpipe_mcp_pipeserve PUBLIC cxx_std_20)
 

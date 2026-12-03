@@ -1,10 +1,11 @@
 // Copyright DockPipe contributors. SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "Model.hpp"
+#include "BearerCredentials.hpp"
 #include "PipeServe.hpp"
 
 #include <functional>
+#include <string>
 
 namespace dockpipe::mcp_http {
 
@@ -13,18 +14,21 @@ using dockpipe_mcp_routes::source::Dockpipe::Mcp::Http::Operation;
 using dockpipe_mcp_routes::source::Dockpipe::Mcp::Http::Route;
 using dockpipe_mcp_routes::source::Dockpipe::Mcp::Http::Router;
 using Dispatch = std::function<pipelang::model::Result<pipeserve::HttpResponse>(
-    const Route&, const pipeserve::HttpRequest&)>;
+    const Route&, BearerRole, const pipeserve::HttpRequest&)>;
 
-// The DockPipe dispatcher owns credential checks, request decoding, and
-// service outcomes. PipeServe supplies a parsed request and authenticated peer.
+// PipeServe authenticates the transport peer. DockPipe checks the route's
+// credential policy before passing the request to the service dispatcher.
 class Application final : public pipeserve::IHttpApplication {
 public:
-    explicit Application(Dispatch dispatch);
+    Application(std::string authority, BearerCredentials credentials, Dispatch dispatch);
 
     pipelang::model::Result<pipeserve::HttpResponse> Handle(pipeserve::HttpRequest request) override;
 
 private:
     Router router_;
+    std::string authority_;
+    std::string origin_;
+    BearerCredentials credentials_;
     Dispatch dispatch_;
 };
 

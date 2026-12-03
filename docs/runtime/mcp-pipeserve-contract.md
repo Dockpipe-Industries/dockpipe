@@ -97,13 +97,17 @@ The existing TLS echo fixture uses `/mcp` as a URL.
 The [DockPipe PipeLang router](../../src/lib/mcp-pipeserve/src/Router.pipe)
 classifies the public MCP entry point and versioned REST routes into typed
 operations and authorization roles. The C++ adapter implements PipeServe's
-`IHttpApplication` port and supplies the typed operation, raw resource and
-query, and original request to the DockPipe dispatcher. Deployment-specific
-capability checks, bearer authorization, payload decoding, and retained run
-execution belong to that dispatcher.
+`IHttpApplication` port. DockPipe checks the configured HTTPS authority
+and any Origin header. It checks caller and operator bearer credentials
+against the route's PipeLang policy. The dispatcher receives the typed
+operation, admitted role, peer fingerprint, raw resource and query, and
+request with the bearer header removed. Deployment-specific capability
+checks, payload decoding, and retained run execution belong to the dispatcher.
 
 Build and test the adapter against explicit installed PipeLang SDK and
-PipeServe prefixes.
+PipeServe prefixes and the OpenSSL Crypto development files. The adapter
+uses OpenSSL for SHA-256 and fixed-length digest comparison. PipeServe
+owns the choice of TLS transport.
 
 ```sh
 cmake -S src/lib/mcp-pipeserve -B /absolute/dockpipe-route-build \
@@ -117,8 +121,9 @@ ctest --test-dir /absolute/dockpipe-route-build --output-on-failure
 The test runs the generated route model against the REST inventory's request
 forms and passes framed MCP and approval requests through the actual PipeServe
 connection and HTTP parser with a fixture transport. It verifies parsed peer
-identity, bearer header and request body handoff, and transport rejection of
-an ungranted peer. The complete DockPipe dispatcher and retained-run service
+identity and request body handoff, verifies the caller and operator roles,
+and checks that invalid credentials, a different Origin or Host, or an
+ungranted transport peer stop before dispatch. The complete DockPipe dispatcher and retained-run service
 still need to run through this adapter before the wire fixture can qualify a
 PipeServe host.
 
