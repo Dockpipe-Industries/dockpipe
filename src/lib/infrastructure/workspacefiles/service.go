@@ -139,12 +139,36 @@ func (service *Service) execute(ctx context.Context, request Request) (Result, e
 	switch request.Action {
 	case "list":
 		return list(ctx, root, request)
-	case "read":
+	case "read", "stat", "read-chunk":
 		content, _, err := read(ctx, root, request.Path)
 		if err != nil {
 			return Result{}, err
 		}
-		return Result{Schema: Schema, Path: request.Path, Content: content, Revision: revision(content)}, nil
+		result := Result{Schema: Schema, Path: request.Path, Revision: revision(content)}
+		switch request.Action {
+		case "stat":
+			result.Metadata = &FileMetadata{Size: len(content)}
+		case "read-chunk":
+			if request.Revision != result.Revision {
+				return Result{}, ErrChanged
+			}
+			if request.Offset > len(content) {
+				return Result{}, ErrInvalidRequest
+			}
+
+			limit := request.Limit
+			if limit == 0 {
+				limit = ReadChunkBytes
+			}
+			end := min(len(content), request.Offset+limit)
+			result.Metadata = &FileMetadata{Size: len(content)}
+			result.Range = &ReadRange{Offset: request.Offset, NextOffset: end, Done: end == len(content)}
+			result.Content = content[request.Offset:end]
+		default:
+			result.Content = content
+		}
+
+		return result, nil
 	default:
 		unlock := lockWorkspaceMutation(service.rootPath)
 		defer unlock()

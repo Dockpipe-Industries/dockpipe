@@ -15,6 +15,7 @@ const Schema = "dockpipe.files/v1"
 // These bounds match the existing built-in text editor and graph directory page.
 const MaxFileBytes = 1 << 20
 const MaxPageEntries = 150
+const ReadChunkBytes = 16 << 10
 const MaxPathBytes = 32768
 
 var (
@@ -37,6 +38,7 @@ type Request struct {
 	After       string `json:"after,omitempty"`
 	Limit       int    `json:"limit,omitempty"`
 	Hidden      bool   `json:"hidden,omitempty"`
+	Offset      int    `json:"offset,omitempty"`
 }
 
 type Entry struct {
@@ -45,14 +47,26 @@ type Entry struct {
 	SizeBytes int64  `json:"size_bytes,omitempty,string"`
 }
 
+type FileMetadata struct {
+	Size int `json:"size"`
+}
+
+type ReadRange struct {
+	Offset     int  `json:"offset"`
+	NextOffset int  `json:"next_offset"`
+	Done       bool `json:"done"`
+}
+
 type Result struct {
-	Schema   string  `json:"schema"`
-	Path     string  `json:"path"`
-	Revision string  `json:"revision,omitempty"`
-	Content  []byte  `json:"content,omitempty"`
-	Entries  []Entry `json:"entries,omitempty"`
-	More     bool    `json:"more,omitempty"`
-	After    string  `json:"after,omitempty"`
+	Metadata *FileMetadata `json:"metadata,omitempty"`
+	Range    *ReadRange    `json:"range,omitempty"`
+	Schema   string        `json:"schema"`
+	Path     string        `json:"path"`
+	Revision string        `json:"revision,omitempty"`
+	Content  []byte        `json:"content,omitempty"`
+	Entries  []Entry       `json:"entries,omitempty"`
+	More     bool          `json:"more,omitempty"`
+	After    string        `json:"after,omitempty"`
 }
 
 func validPath(value string, directory bool) bool {
@@ -90,7 +104,7 @@ func (request Request) Validate() error {
 		return ErrInvalidRequest
 	}
 	switch request.Action {
-	case "list", "read", "write", "create", "rename", "delete", "mkdir":
+	case "list", "read", "stat", "read-chunk", "write", "create", "rename", "delete", "mkdir":
 	default:
 		return ErrInvalidRequest
 	}
@@ -110,7 +124,7 @@ func (request Request) Validate() error {
 	if request.Action != "write" && request.Action != "create" && len(request.Content) != 0 {
 		return ErrInvalidRequest
 	}
-	if request.Action == "write" || request.Action == "rename" || request.Action == "delete" {
+	if request.Action == "write" || request.Action == "rename" || request.Action == "delete" || request.Action == "read-chunk" {
 		if !validRevision(request.Revision) {
 			return ErrInvalidRequest
 		}
@@ -120,6 +134,15 @@ func (request Request) Validate() error {
 		}
 	} else if request.Revision != "" {
 		return ErrInvalidRequest
+	}
+	if request.Offset < 0 || request.Offset > MaxFileBytes || request.Action != "read-chunk" && request.Offset != 0 {
+		return ErrInvalidRequest
+	}
+	if request.Action == "read-chunk" {
+		if request.Limit < 0 || request.Limit > ReadChunkBytes || request.After != "" || request.Hidden {
+			return ErrInvalidRequest
+		}
+		return nil
 	}
 	if request.Action == "list" {
 		if request.Limit < 1 || request.Limit > MaxPageEntries || len(request.After) > MaxPathBytes || !utf8.ValidString(request.After) {

@@ -24,6 +24,9 @@ func registerMCPFiles(registry workflowapi.Capabilities, root, grant string) err
 			if errors.Is(err, workspacefiles.ErrReconcile) {
 				return workspacefiles.Result{}, &api.APIError{Status: http.StatusConflict, Message: workspacefiles.ErrReconcile.Error()}
 			}
+			if request.Action == "read-chunk" && errors.Is(err, workspacefiles.ErrInvalidRequest) {
+				return workspacefiles.Result{}, &api.APIError{Status: http.StatusBadRequest, Message: workspacefiles.ErrInvalidRequest.Error()}
+			}
 			if errors.Is(err, workspacefiles.ErrChanged) || errors.Is(err, os.ErrExist) {
 				return workspacefiles.Result{}, &api.APIError{Status: http.StatusConflict, Message: workspacefiles.ErrChanged.Error()}
 			}

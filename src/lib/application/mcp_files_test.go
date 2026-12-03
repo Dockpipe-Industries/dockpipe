@@ -61,6 +61,25 @@ func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
 	if err != nil || !bytes.Equal(read.Content, content) || read.Revision != created.Revision {
 		t.Fatalf("local file did not retain exact bytes: %+v, %v", read, err)
 	}
+	large := bytes.Repeat([]byte{0, 0xFF, 'M', 'C', 'P', '\r', '\n'}, 12000)
+	if err := os.WriteFile(filepath.Join(workspace, "large-file"), large, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	metadata := callWorkflowMCP[struct{ Result api.FileResult }](t, ctx, mcp, "dockpipe.files.read",
+		api.FileRequest{Action: "stat", Path: "large-file"}).Result
+	if metadata.Metadata == nil || metadata.Metadata.Size != len(large) || len(metadata.Content) != 0 {
+		t.Fatalf("large file stat returned wrong metadata: %+v", metadata)
+	}
+	downloaded, err := caller.DownloadWorkspaceFile(ctx, "large-file")
+	if err != nil || !bytes.Equal(downloaded, large) {
+		t.Fatalf("SDK did not reconstruct the large binary file: bytes=%d, %v", len(downloaded), err)
+	}
+	if err := os.WriteFile(filepath.Join(workspace, "large-file"), []byte("new revision"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = caller.ReadWorkspaceFileChunk(ctx, "large-file", metadata.Revision, 0)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+
 	_, err = caller.FilesRead(ctx, api.FileRequest{Action: "delete", Path: created.Path, Revision: created.Revision})
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 	updated := raceMCPFileWrites(t, ctx, caller, created)
@@ -154,6 +173,32 @@ func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
 	if !bytes.Equal(pairedRead.Content, content) || pairedRead.Revision != pairedCreated.Revision {
 		t.Fatalf("paired file did not preserve exact bytes and revision: %+v", pairedRead)
 	}
+
+	remoteInput.Request = api.FileRequest{Action: "stat", Path: pairedCreated.Path}
+	prepared, err = second.PrepareRemoteFile(ctx, remoteInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.SubmitRemoteFeature(ctx, prepared); err != nil {
+		t.Fatal(err)
+	}
+	stat := awaitMCPFileOperation(t, ctx, second, prepared)
+	if stat.Metadata == nil || stat.Metadata.Size != len(content) || stat.Revision != pairedRead.Revision {
+		t.Fatalf("paired metadata did not bind a revision: %+v", stat)
+	}
+	remoteInput.Request = api.FileRequest{Action: "read-chunk", Path: pairedCreated.Path, Revision: stat.Revision, Offset: 2}
+	prepared, err = second.PrepareRemoteFile(ctx, remoteInput)
+	if err != nil || prepared.Action != "files.read-chunk" {
+		t.Fatalf("paired read-chunk was not scoped as a file read: %+v, %v", prepared, err)
+	}
+	if _, err := second.SubmitRemoteFeature(ctx, prepared); err != nil {
+		t.Fatal(err)
+	}
+	chunk := awaitMCPFileOperation(t, ctx, second, prepared)
+	if !bytes.Equal(chunk.Content, content[2:]) || chunk.Range == nil || !chunk.Range.Done || chunk.Range.NextOffset != len(content) {
+		t.Fatalf("signed paired file chunk changed its bytes or offset: %+v", chunk)
+	}
+
 }
 
 func raceMCPFileWrites(t *testing.T, ctx context.Context, client *api.Client, original api.FileResult) api.FileResult {

@@ -6,6 +6,7 @@ const Schema = contract.Schema
 const MaxFileBytes = contract.MaxFileBytes
 const MaxPageEntries = contract.MaxPageEntries
 const MaxPathBytes = contract.MaxPathBytes
+const ReadChunkBytes = contract.ReadChunkBytes
 
 var (
 	ErrInvalidRequest = contract.ErrInvalidRequest
@@ -18,3 +19,6 @@ var (
 type Request = contract.Request
 type Entry = contract.Entry
 type Result = contract.Result
+
+type FileMetadata = contract.FileMetadata
+type ReadRange = contract.ReadRange

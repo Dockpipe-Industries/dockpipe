@@ -1016,6 +1016,20 @@ replacement during apply. Refresh older reviews to capture the workflow
 source. Separate scripts, resolver assets, and transitive package
 dependencies still need their own immutable binding.
 
+### Revision-bound file ranges
+
+For a large file, call `dockpipe.files.read` with `action: stat` and its
+workspace-relative path. The result gives the byte size and SHA-256 revision
+without the file content. Then send `action: read-chunk` with that path,
+revision and a zero-based byte offset. Each read returns up to 16 KiB.
+Use `range.next_offset` until `range.done` is true. A changed file rejects
+the old revision. The 1 MiB file editor limit still applies.
+
+The SDK exposes `StatWorkspaceFile` and `ReadWorkspaceFileChunk`.
+`DownloadWorkspaceFile` verifies the exact bytes against the initial
+revision. For paired roots, use the same actions through
+`dockpipe.files.remote.prepare` and the signed feature submission path.
+
 ### System process inspection
 
 Enable `system` for `dockpipe.system.processes.list` and

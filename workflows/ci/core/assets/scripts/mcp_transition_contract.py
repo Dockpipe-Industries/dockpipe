@@ -128,6 +128,30 @@ def verify_registered_capability(origin, root, env):
     require(activity == rest_activity, "MCP and REST disagreed on the Activity page")
     sessions = client.tool("dockpipe.session.list", {})["result"]
     require(sessions == {"sessions": []}, "the empty scoped session inventory changed through the REST adapter")
+    fixture = root / "workspace" / "paged-binary"
+    original = bytes(range(256)) * 400
+    fixture.write_bytes(original)
+    stat = client.tool("dockpipe.files.read", {"action": "stat", "path": fixture.name})["result"]
+    require(stat["metadata"]["size"] == len(original) and stat["revision"] == hashlib.sha256(original).hexdigest(),
+            "MCP file metadata did not describe the large binary fixture")
+
+    result = bytearray()
+    while len(result) < len(original):
+        offset = len(result)
+        arguments = {"action": "read-chunk", "path": fixture.name, "revision": stat["revision"], "offset": offset}
+        if offset == 0:
+            part = client.tool("dockpipe.files.read", arguments)["result"]
+        else:
+            part, _ = client.request("POST", path, "REST workspace file chunk", arguments)
+        data = base64.b64decode(part["content"], validate=True)
+        require(part["revision"] == stat["revision"] and part["range"]["offset"] == offset
+                and part["range"]["next_offset"] == offset + len(data) and 0 < len(data) <= 16 << 10,
+                "file chunk changed its revision or bounds")
+        result.extend(data)
+    require(result == original and part["range"]["done"], "paged read changed the original workspace file bytes")
+    fixture.write_bytes(b"updated file")
+    client.request("POST", path, "REST stale file revision", arguments, expected_status=409)
+
     media, _ = client.request("GET", "/api/v1/capabilities/dockpipe.browser.action", "REST image capability")
     require(media.get("mcp_image_field") == "image", "browser image projection was not advertised")
     client.request("GET", "/api/v1/capabilities/dockpipe.not.enabled", "REST disabled capability", expected_status=404)
