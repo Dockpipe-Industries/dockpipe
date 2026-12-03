@@ -10,7 +10,7 @@ def main():
     parser.add_argument('--build', type=Path, required=True)
     parser.add_argument('--regex', help='CTest name expression; omitted means the complete configured suite')
     parser.add_argument('--jobs', type=int, default=2)
-    parser.add_argument('--timeout', type=int, default=1200, help='Maximum seconds per test')
+    parser.add_argument('--timeout', type=int, default=120, help='Fallback seconds for tests without their own timeout')
     parser.add_argument('--ctest', default='ctest')
     arguments = parser.parse_args()
     if arguments.jobs < 1 or arguments.timeout < 1:

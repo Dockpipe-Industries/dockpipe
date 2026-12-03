@@ -1,4 +1,4 @@
-"""Required host qualification cannot become an optional-package or skipped-job gate."""
+"""Require real host qualification except for verified dev documentation changes."""
 import json
 import os
 from pathlib import Path
@@ -16,6 +16,16 @@ def workflow():
     return yaml.safe_load(WORKFLOW.read_text())
 
 
+def run_gateway(results, dev_docs=False, unchanged=False):
+    gate = workflow()['jobs']['required-host']
+    shell = gate['steps'][0]['run']
+    code = shell.split("<<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
+    with patch.dict(os.environ, QUALIFICATION_RESULTS=json.dumps(results),
+                    QUALIFICATION_DEV_DOCS='true' if dev_docs else 'false',
+                    VERIFIED_UNCHANGED='true' if unchanged else 'false'):
+        return subprocess.run([sys.executable, '-c', code], capture_output=True, timeout=10)
+
+
 class NativeHostGatewayTests(unittest.TestCase):
     def test_every_protected_pr_and_dispatch_emits_the_host_gateway(self):
         document = workflow()
@@ -26,7 +36,11 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertEqual(gateway['name'], 'Native desktop host qualification')
         self.assertIn('always()', gateway['if'])
         self.assertEqual(gateway['permissions'], {})
-        self.assertEqual(set(gateway['needs']), {'tree-scope', 'owned-symbols', 'windows-terminal', 'flatpak-host'})
+        self.assertEqual(set(gateway['needs']),
+                         {'host-version', 'tree-scope', 'owned-symbols', 'windows-terminal', 'flatpak-host'})
+        self.assertEqual(gateway['steps'][0]['env']['QUALIFICATION_DEV_DOCS'],
+                         "${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && "
+                         "needs.host-version.outputs.mode == 'docs' }}")
 
     def test_real_native_assertions_and_standalone_flatpak_are_required(self):
         jobs = workflow()['jobs']
@@ -43,14 +57,76 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertIn('--stop-on-failure', windows)
         self.assertEqual(jobs['flatpak-host']['uses'], './.github/workflows/flatpak.yml')
         self.assertEqual(jobs['flatpak-host']['needs'], ['host-version', 'tree-scope'])
+        self.assertIs(jobs['flatpak-host']['with']['native_host_owns_scope'], True)
         self.assertNotIn('secrets', jobs['flatpak-host'])
         self.assertEqual(jobs['flatpak-host']['permissions'], {'contents': 'read', 'attestations': 'read'})
         self.assertFalse(any('cockpit' in name.lower() for name in jobs['required-host']['needs']))
 
+    def test_only_public_hosted_intel_macos_uses_four_compile_workers(self):
+        job = workflow()['jobs']['owned-symbols']
+        qualification = next(step for step in job['steps']
+                             if step.get('name') == 'Qualify the native macOS host through Dockpipe')
+        workers = ("${{ matrix.runner == 'macos-15-intel' && runner.environment == 'github-hosted' "
+                   "&& !github.event.repository.private && '4' || '2' }}")
+        self.assertEqual(qualification['env']['DOCKPIPE_NATIVE_BUILD_JOBS'], workers)
+        self.assertIn('--platform macos --jobs 2', qualification['run'])
+
+        script = (WORKFLOW.parents[2] / 'workflows/qualify/native-desktop/assets/scripts/macos.sh').read_text()
+        build = next(line for line in script.splitlines() if line.startswith('cmake --build '))
+        self.assertIn('--parallel "$build_jobs" --target dockpipe-native-desktop-qualification', build)
+        ctest = next(line for line in script.splitlines() if line.startswith('ctest '))
+        self.assertIn('--parallel "$jobs"', ctest)
+        self.assertIn('workspace-git.py "$jobs"', script)
+        self.assertIn('go build -p "$jobs"', script)
+
+    def test_public_hosted_windows_parallelizes_compilation_without_changing_test_workers(self):
+        job = workflow()['jobs']['windows-terminal']
+        qualification = next(step for step in job['steps']
+                             if step.get('name') == 'Qualify the native Windows host through Dockpipe')
+        workers = ("${{ runner.environment == 'github-hosted' && "
+                   "!github.event.repository.private && '4' || '2' }}")
+        self.assertEqual(qualification['env']['DOCKPIPE_NATIVE_BUILD_JOBS'], workers)
+        self.assertIn('--platform windows --jobs 2', qualification['run'])
+
+        script = (WORKFLOW.parents[2] / 'workflows/qualify/native-desktop/assets/scripts/windows.ps1').read_text()
+        builds = [line for line in script.splitlines() if line.startswith('cmake --build ')]
+        tests = [line.strip() for line in script.splitlines() if line.strip().startswith('ctest ')]
+        self.assertEqual(len(builds), 3)
+        self.assertTrue(all('--parallel $buildJobs' in build for build in builds))
+        self.assertEqual(len(tests), 3)
+        self.assertTrue(all('--parallel $Jobs' in test for test in tests))
+        self.assertIn('workspace-git.py $Jobs', script)
+        self.assertIn('go build -p $Jobs', script)
+
+    def test_m6_routing_requires_verified_capacity_and_a_protected_dev_dispatch(self):
+        document = workflow()
+        events = document.get('on', document.get(True))
+        option = events['workflow_dispatch']['inputs']['dockpipe_m6']
+        self.assertEqual('boolean', option['type'])
+        self.assertTrue(option['default'])
+
+        runner = document['jobs']['owned-symbols']['runs-on']
+        for guard in ("matrix.runner == 'macos-15'",
+                      "github.repository == 'Dockpipe-Industries/dockpipe'",
+                      "github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6",
+                      "github.ref == 'refs/heads/dev' && github.ref_protected"):
+            self.assertIn(guard, runner)
+        probe = document['jobs']['m6-capacity']
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6", probe['if'])
+        self.assertIn("github.ref == 'refs/heads/dev' && github.ref_protected", probe['if'])
+        self.assertEqual('dockpipe-m6-capacity', probe['environment'])
+        self.assertIs(probe['continue-on-error'], True)
+        self.assertEqual({'contents': 'read'}, probe['permissions'])
+        self.assertEqual("${{ secrets.DOCKPIPE_M6_RUNNER_STATUS_TOKEN }}", probe['steps'][-1]['env']['GH_TOKEN'])
+        self.assertIn('m6-capacity', document['jobs']['owned-symbols']['needs'])
+        self.assertNotIn('m6-capacity', document['jobs']['required-host']['needs'])
+        self.assertIn("needs.m6-capacity.result == 'success' && needs.m6-capacity.outputs.available == 'true'", runner)
+        self.assertIn('"group":"dockpipe-m6"', runner)
+        self.assertIn('["self-hosted","macOS","ARM64","dockpipe-m6-arm64"]', runner)
+        self.assertTrue(runner.endswith('|| matrix.runner }}'))
+
     def test_gateway_executes_and_rejects_each_failed_skipped_cancelled_or_missing_dependency(self):
         gate = workflow()['jobs']['required-host']
-        shell = gate['steps'][0]['run']
-        code = shell.split("<<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
         for dependency in set(gate['needs']) - {'tree-scope'}:
             for result in ('success', 'failure', 'skipped', 'cancelled', 'missing'):
                 results = {name: {'result': 'success'} for name in gate['needs']}
@@ -58,17 +134,34 @@ class NativeHostGatewayTests(unittest.TestCase):
                     del results[dependency]
                 else:
                     results[dependency]['result'] = result
-                with self.subTest(dependency=dependency, result=result), \
-                        patch.dict(os.environ, QUALIFICATION_RESULTS=json.dumps(results),
-                                   VERIFIED_UNCHANGED='false'):
-                    execution = subprocess.run([sys.executable, '-c', code], capture_output=True, timeout=10)
-                self.assertEqual(execution.returncode == 0, result == 'success')
+                with self.subTest(dependency=dependency, result=result):
+                    self.assertEqual(run_gateway(results).returncode == 0, result == 'success')
+
+    def test_dev_documentation_requires_successful_planning_and_all_hosts_skipped(self):
+        results = {
+            'host-version': {'result': 'success'},
+            'tree-scope': {'result': 'success'},
+            'owned-symbols': {'result': 'skipped'},
+            'windows-terminal': {'result': 'skipped'},
+            'flatpak-host': {'result': 'skipped'},
+        }
+        self.assertEqual(0, run_gateway(results, dev_docs=True).returncode)
+        self.assertNotEqual(0, run_gateway(results).returncode)
+        for name in set(results) - {'tree-scope'}:
+            with self.subTest(job=name):
+                self.assertNotEqual(0, run_gateway({**results, name: {'result': 'failure'}},
+                                                   dev_docs=True).returncode)
 
     def test_no_native_matrix_job_or_assertion_can_ignore_or_skip_failure(self):
         jobs = workflow()['jobs']
         self.assertFalse(jobs['owned-symbols']['strategy']['fail-fast'])
         for name in ('owned-symbols', 'windows-terminal', 'flatpak-host'):
             job = jobs[name]
+            self.assertIn("github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs'", job['if'])
+            expected_needs = ['host-version', 'tree-scope']
+            if name == 'owned-symbols':
+                expected_needs.append('m6-capacity')
+            self.assertEqual(expected_needs, job['needs'])
             self.assertIn("needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true'",
                           job['if'])
             self.assertFalse(job.get('continue-on-error', False))
@@ -77,9 +170,11 @@ class NativeHostGatewayTests(unittest.TestCase):
                 if 'ctest ' in step.get('run', ''):
                     self.assertNotIn('if', step)
 
-    def test_flatpak_reuse_uses_the_checked_out_product_version_without_secrets(self):
+    def test_flatpak_prs_and_manual_runs_use_the_qualified_tree_version(self):
         jobs = workflow()['jobs']
-        self.assertEqual(jobs['flatpak-host']['with']['version'], '${{ needs.host-version.outputs.version }}')
+        self.assertEqual(jobs['flatpak-host']['with']['version'],
+                         '${{ needs.host-version.outputs.version }}')
+        self.assertIs(jobs['flatpak-host']['with']['native_host_owns_scope'], True)
         version = jobs['host-version']
         self.assertEqual(version['outputs']['version'], '${{ steps.version.outputs.version }}')
         self.assertIn('cat VERSION', version['steps'][1]['run'])
@@ -99,6 +194,14 @@ class NativeHostGatewayTests(unittest.TestCase):
 
     def test_reused_flatpak_job_keeps_required_browser_terminal_and_docker_checks(self):
         document = yaml.safe_load((Path(__file__).resolve().parents[4] / '.github/workflows/flatpak.yml').read_text())
+        events = document.get('on', document.get(True))
+        native = workflow()
+        native_events = native.get('on', native.get(True))
+        self.assertEqual(events['pull_request']['branches-ignore'], native_events['pull_request']['branches'])
+        self.assertEqual(events['pull_request']['branches-ignore'], ['dev', 'staging', 'master'])
+        self.assertIn('paths', events['pull_request'])
+        self.assertIn('workflow_dispatch', events)
+        self.assertEqual(events['workflow_call']['inputs']['version']['default'], '')
         job = document['jobs']['desktop']
         self.assertFalse(job.get('continue-on-error', False))
         steps = {step.get('name'): step for step in job['steps']}

@@ -24,7 +24,7 @@ class DesktopTests(unittest.TestCase):
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
 
-    def smoke_container_calls(self, architecture):
+    def smoke_container_calls(self, architecture, *, workers=None, failing_image=None):
         tools = self.root / "tools"
         tools.mkdir()
         log = self.root / "docker-calls.jsonl"
@@ -33,14 +33,33 @@ class DesktopTests(unittest.TestCase):
         uname.chmod(0o755)
         docker = tools / "docker"
         docker.write_text(
-            "#!" + sys.executable + "\nimport json, os, sys\n"
-            "with open(os.environ['DOCKPIPE_SMOKE_CALL_LOG'], 'a') as stream:\n"
-            "    stream.write(json.dumps(sys.argv[1:]) + '\\n')\n")
+            "#!" + sys.executable + "\nimport json, os, sys, time\nfrom pathlib import Path\n"
+            "log = Path(os.environ['DOCKPIPE_SMOKE_CALL_LOG'])\n"
+            "with log.open('ab', buffering=0) as stream:\n"
+            "    stream.write((json.dumps(sys.argv[1:]) + '\\n').encode())\n"
+            "image = next((arg for arg in sys.argv[1:] if arg.startswith(('ubuntu:', 'debian:'))), '')\n"
+            "first_pair = ('ubuntu:22.04', 'ubuntu:24.04')\n"
+            "if os.environ.get('DOCKPIPE_LINUX_SMOKE_JOBS') == '2' and image in first_pair:\n"
+            "    log.with_name(image.replace(':', '_')).touch()\n"
+            "    deadline = time.monotonic() + 5\n"
+            "    while not all(log.with_name(peer.replace(':', '_')).exists() for peer in first_pair):\n"
+            "        if time.monotonic() >= deadline:\n"
+            "            sys.exit('Ubuntu checks did not run together')\n"
+            "        time.sleep(0.01)\n"
+            "if image and image == os.environ.get('DOCKPIPE_SMOKE_FAIL_IMAGE'):\n"
+            "    sys.exit('fixture installation failed')\n"
+            "print(f'fixture finished {image}')\n")
         docker.chmod(0o755)
         artifacts = self.root / "artifacts"
         artifacts.mkdir()
         environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"],
                            DOCKPIPE_SMOKE_CALL_LOG=str(log), TMPDIR=str(self.root))
+        environment.pop("DOCKPIPE_LINUX_SMOKE_JOBS", None)
+        environment.pop("DOCKPIPE_SMOKE_FAIL_IMAGE", None)
+        if workers is not None:
+            environment["DOCKPIPE_LINUX_SMOKE_JOBS"] = workers
+        if failing_image is not None:
+            environment["DOCKPIPE_SMOKE_FAIL_IMAGE"] = failing_image
         result = subprocess.run(["bash", str(Path(__file__).resolve().parents[4] / 'workflows/build/desktop/assets/scripts/smoke-linux.sh'), "0.6.31", str(artifacts)],
                                 env=environment, capture_output=True, text=True, timeout=15)
         calls = [json.loads(line) for line in log.read_text().splitlines()] if log.exists() else []
@@ -65,6 +84,28 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertIn("dockpipe-desktop-builder:ubuntu24.04-qt6.10.3", calls[0])
         self.assertIn("gcc_arm64", calls[0])
+
+    def test_linux_smoke_parallel_waits_for_all_four_consumers(self):
+        result, calls = self.smoke_container_calls("x86_64", workers="2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(calls), 5)
+        for image in ("ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"):
+            self.assertEqual(sum(image in call for call in calls), 1)
+            self.assertIn(f"fixture finished {image}", result.stdout)
+
+    def test_linux_smoke_drains_the_active_pair_before_reporting_failure(self):
+        result, calls = self.smoke_container_calls("x86_64", workers="2", failing_image="ubuntu:22.04")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(calls), 3)
+        self.assertIn("ubuntu:22.04 desktop smoke failed", result.stderr)
+        self.assertIn("fixture installation failed", result.stdout)
+        self.assertIn("fixture finished ubuntu:24.04", result.stdout)
+
+    def test_linux_smoke_rejects_out_of_range_worker_limit_before_docker(self):
+        result, calls = self.smoke_container_calls("x86_64", workers="5")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DOCKPIPE_LINUX_SMOKE_JOBS must be between 1 and 4", result.stderr)
+        self.assertEqual(calls, [])
 
     def test_linux_smoke_rejects_unknown_architecture_before_docker(self):
         result, calls = self.smoke_container_calls("riscv64")

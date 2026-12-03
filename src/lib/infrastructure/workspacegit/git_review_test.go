@@ -11,6 +11,8 @@ import (
 )
 
 func TestWorkspaceGitReviewSeparatesIndexAndWorkingTree(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	ctx := workspaceGitTestContext(t)
 	write := func(value string) {
@@ -58,6 +60,8 @@ func TestWorkspaceGitReviewSeparatesIndexAndWorkingTree(t *testing.T) {
 }
 
 func TestWorkspaceGitReviewUnbornAndStageLifecycle(t *testing.T) {
+	t.Parallel()
+
 	root := t.TempDir()
 	mustGitOutput(t, root, "init")
 	ctx := workspaceGitTestContext(t)
@@ -99,6 +103,8 @@ func TestWorkspaceGitReviewUnbornAndStageLifecycle(t *testing.T) {
 }
 
 func TestWorkspaceGitReviewRenameBinaryLimitsAndDiscard(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	ctx := workspaceGitTestContext(t)
 	mustGitOutput(t, root, "mv", "README.md", "renamed.md")
@@ -179,6 +185,8 @@ func TestWorkspaceGitReviewRenameBinaryLimitsAndDiscard(t *testing.T) {
 }
 
 func TestWorkspaceGitReviewConflictAndContentIdentity(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	ctx := workspaceGitTestContext(t)
 	initial := strings.TrimSpace(mustGitOutput(t, root, "branch", "--show-current"))
@@ -230,6 +238,8 @@ func TestWorkspaceGitReviewConflictAndContentIdentity(t *testing.T) {
 }
 
 func TestWorkspaceGitLegacyCommitIncludesRenameDeletion(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	ctx := workspaceGitTestContext(t)
 	mustGitOutput(t, root, "mv", "README.md", "renamed.md")
@@ -248,6 +258,8 @@ func TestWorkspaceGitLegacyCommitIncludesRenameDeletion(t *testing.T) {
 }
 
 func TestWorkspaceGitReviewDeletionAndIndependentBinaryVersions(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	ctx := workspaceGitTestContext(t)
 	path := filepath.Join(root, "README.md")
@@ -292,6 +304,8 @@ func TestWorkspaceGitReviewDeletionAndIndependentBinaryVersions(t *testing.T) {
 }
 
 func TestWorkspaceGitLegacyCommitDoesNotIncludeRecreatedRenameSource(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	ctx := workspaceGitTestContext(t)
 	mustGitOutput(t, root, "mv", "README.md", "renamed.md")

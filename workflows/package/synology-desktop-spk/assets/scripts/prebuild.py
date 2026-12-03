@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -40,7 +41,8 @@ def manifest_identity(manifest_bytes):
 
 
 def prebuild(version, architecture, source_sha, repository, binary, cli_deb, desktop_deb,
-             output, image_directory, *, native_host_binary, package_revision=1):
+             output, image_directory, *, native_host_binary, package_revision=1,
+             pigz=None, gzip_workers=2):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Expected a numeric release version")
     if architecture not in ("amd64", "arm64"):
@@ -51,6 +53,12 @@ def prebuild(version, architecture, source_sha, repository, binary, cli_deb, des
         raise ValueError("Expected a full source commit")
     if not re.fullmatch(r"ghcr\.io/[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*", repository):
         raise ValueError("Expected a lowercase GHCR repository")
+    if type(gzip_workers) is not int or not 1 <= gzip_workers <= 4:
+        raise ValueError("Offline SPK gzip workers must be between 1 and 4")
+    if pigz is not None:
+        pigz = pigz.resolve(strict=True)
+        if not pigz.is_file() or not os.access(pigz, os.X_OK):
+            raise ValueError("The selected pigz path must be an executable file")
     cli, desktop, package_version = PACKAGING.DESKTOP_PACKAGING.validate_inputs(
         cli_deb, desktop_deb, architecture, PACKAGING.DEFAULT_WEBTOP_IMAGE,
     )
@@ -87,10 +95,12 @@ def prebuild(version, architecture, source_sha, repository, binary, cli_deb, des
             ], timeout=3600)
         finally:
             command(["docker", "buildx", "rm", "--force", builder], timeout=60)
-        raw = subprocess.run(
-            ["skopeo", "inspect", "--raw", "oci-archive:" + str(oci)],
-            check=True, capture_output=True, timeout=60,
-        ).stdout
+        raw = PACKAGING.IMAGE_RECEIPT.single_oci_manifest(oci, architecture)
+        if raw is None:
+            raw = subprocess.run(
+                ["skopeo", "inspect", "--raw", "oci-archive:" + str(oci)],
+                check=True, capture_output=True, timeout=60,
+            ).stdout
         registry_digest, image_id = manifest_identity(raw)
         offline_image = repository + ":offline-" + image_id.removeprefix("sha256:")
         docker_archive = temporary / "image.tar"
@@ -99,7 +109,11 @@ def prebuild(version, architecture, source_sha, repository, binary, cli_deb, des
         if docker_archive.stat().st_size > PACKAGING.IMAGE_RECEIPT.MAX_ARCHIVE_BYTES:
             raise ValueError("Exported desktop image exceeds the archive capacity")
         compressed = temporary / "image.tar.gz"
-        NORMALIZER.write_loadable_archive(docker_archive, compressed)
+        if pigz is not None:
+            print(f"Normalizing offline Docker archive with {gzip_workers} pigz workers.", flush=True)
+        NORMALIZER.write_loadable_archive(
+            docker_archive, compressed, pigz=pigz, gzip_workers=gzip_workers,
+        )
         receipt = {
             "schema": 1, "version": version, "architecture": architecture,
             "source_sha": source_sha, "image": repository + "@" + registry_digest,
@@ -110,21 +124,25 @@ def prebuild(version, architecture, source_sha, repository, binary, cli_deb, des
         }
         receipt_path = temporary / "image.json"
         receipt_path.write_text(json.dumps(receipt, indent=2) + "\n")
-        PACKAGING.IMAGE_RECEIPT.load_receipt(receipt_path, version, architecture, cli, desktop, compressed)
-        QUALIFIER.qualify(compressed, receipt, temporary)
         staged_output = temporary / "packages"
-        standard = PACKAGING.build(version, architecture, binary, cli, desktop, staged_output,
-                                  native_host_binary=native_host_binary, image_receipt=receipt_path,
-                                  package_revision=package_revision)
+        # The offline build admits the entire archive and writes into private staging.
+        if pigz is not None:
+            print(f"Compressing offline SPK with {gzip_workers} pigz workers.", flush=True)
         offline = PACKAGING.build(version, architecture, binary, cli, desktop, staged_output,
                                   native_host_binary=native_host_binary,
                                   package_revision=package_revision,
-                                  image_receipt=receipt_path, offline_archive=compressed)
+                                  image_receipt=receipt_path, offline_archive=compressed,
+                                  pigz=pigz, gzip_workers=gzip_workers)
         # GitHub release assets have a 2 GiB per-file limit.
-        if offline.stat().st_size >= 2 * 1024**3:
-            standard.unlink()
-            offline.unlink()
+        if offline.stat().st_size >= PACKAGING.RELEASE_ASSET_LIMIT:
             raise ValueError("Offline SPK exceeds the release asset size limit")
+        # Recheck the compressed bytes just before Docker imports the admitted image.
+        PACKAGING.IMAGE_RECEIPT.validate_archive_digest(compressed, receipt)
+        QUALIFIER.qualify(compressed, receipt, temporary)
+        standard = PACKAGING.build(version, architecture, binary, cli, desktop, staged_output,
+                                  native_host_binary=native_host_binary, image_receipt=receipt_path,
+                                  package_revision=package_revision)
+
         standard = standard.replace(output / standard.name)
         offline = offline.replace(output / offline.name)
         shutil.copyfile(receipt_path, output / (basename + ".image.json"))
@@ -142,6 +160,8 @@ def main():
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--native-host-binary", type=Path, required=True)
     parser.add_argument("--package-revision", type=int, default=1)
+    parser.add_argument("--pigz", type=Path, help="Explicit optional parallel gzip executable for offline images and SPKs.")
+    parser.add_argument("--gzip-workers", type=int, default=2)
     parser.add_argument("--cli-deb", type=Path, required=True)
     parser.add_argument("--desktop-deb", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)

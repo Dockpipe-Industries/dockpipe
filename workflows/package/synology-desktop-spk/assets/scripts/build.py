@@ -2,7 +2,6 @@
 """Package the native CLI and Container Manager desktop without host installation."""
 
 import argparse
-import gzip
 import hashlib
 import importlib.util
 import json
@@ -15,6 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[5]
 ASSETS = Path(__file__).resolve().parents[1]
+RELEASE_ASSET_LIMIT = 2 * 1024 ** 3
 DESKTOP_ASSETS = (
     "Dockerfile", "entrypoint.sh", "compose.yml", ".dockerignore",
     "desktop.py", "session.sh", "openbox.xml",
@@ -38,6 +38,7 @@ CLI_PACKAGING = load_helper("synology_cli_packaging", "workflows/package/synolog
 DESKTOP_PACKAGING = load_helper("synology_desktop_packaging", "workflows/package/synology-desktop/assets/scripts/stage.py")
 DEFAULT_WEBTOP_IMAGE = DESKTOP_PACKAGING.DEFAULT_WEBTOP_IMAGE
 IMAGE_RECEIPT = load_helper("synology_image_receipt", "workflows/package/synology-desktop-spk/assets/scripts/image_receipt.py")
+COMPRESSION = load_helper("synology_spk_compression", "workflows/package/synology-desktop-spk/assets/scripts/gzip_stream.py")
 
 
 def render_asset(relative_path, architecture, webtop_image):
@@ -63,44 +64,44 @@ def render_wizards():
 
 
 def write_payload(destination, binary, native_host_binary, cli_deb, desktop_deb, architecture,
-                  webtop_image, receipt=None, offline_archive=None):
-    with destination.open("wb") as stream:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as compressed:
-            with tarfile.open(fileobj=compressed, mode="w|", format=tarfile.USTAR_FORMAT) as archive:
-                CLI_PACKAGING.add_file(archive, "bin/dockpipe", binary, 0o755)
-                CLI_PACKAGING.add_file(archive, "bin/dockpipe-dsm-host", native_host_binary, 0o755)
-                CLI_PACKAGING.add_file(archive, "share/doc/dockpipe/LICENSE", ROOT / "LICENSE")
-                CLI_PACKAGING.add_file(archive, "port_conf/dockpipe-desktop.sc", ASSETS / "port_conf/dockpipe-desktop.sc")
-                if receipt is None:
-                    for name in DESKTOP_ASSETS:
-                        mode = 0o755 if name.endswith(".sh") else 0o644
-                        content = render_asset(Path("desktop") / name, architecture, webtop_image)
-                        CLI_PACKAGING.add_bytes(archive, "desktop/" + name, content, mode)
-                        if name == "compose.yml":
-                            CLI_PACKAGING.add_bytes(archive, "desktop/compose.base.yml", content)
-                    CLI_PACKAGING.add_file(archive, "desktop/packages/cli.deb", cli_deb)
-                    CLI_PACKAGING.add_file(archive, "desktop/packages/desktop.deb", desktop_deb)
-                else:
-                    reference = receipt["offline_image"] if offline_archive else receipt["image"]
-                    compose = (ASSETS / "desktop/compose-prebuilt.yml").read_text()
-                    compose = compose.replace("@IMAGE@", reference).replace("@ARCH@", architecture)
-                    compose = compose.replace("@PULL_POLICY@", "never" if offline_archive else "missing")
-                    CLI_PACKAGING.add_bytes(archive, "desktop/compose.yml", compose.encode())
-                    CLI_PACKAGING.add_bytes(archive, "desktop/compose.base.yml", compose.encode())
-                    CLI_PACKAGING.add_bytes(archive, "desktop/image.json", (json.dumps(receipt, indent=2) + "\n").encode())
-                    if offline_archive:
-                        CLI_PACKAGING.add_file(archive, "desktop/image.tar.gz", offline_archive)
-                for name in UI_ASSETS:
-                    ui = render_asset(Path("ui") / name, architecture, webtop_image)
-                    if name.endswith(".js"):
-                        ui = SHARED_DSM_SCRIPT.read_bytes() + b"\n" + ui
-                    CLI_PACKAGING.add_bytes(archive, "ui/" + name, ui)
-                CLI_PACKAGING.add_file(archive, "nginx/desktop.conf", ASSETS / "nginx/desktop.conf")
-                icons = ROOT / "src/dockpipe-app/resources/icons/hicolor"
-                for dimension in (16, 24, 32, 48, 64, 72, 256):
-                    source_dimension = 96 if dimension == 72 else dimension
-                    source = icons / f"{source_dimension}x{source_dimension}/apps/dockpipe-launcher.png"
-                    CLI_PACKAGING.add_file(archive, f"ui/images/icon_{dimension}.png", source)
+                  webtop_image, receipt=None, offline_archive=None, *, pigz=None, gzip_workers=2):
+    with destination.open("wb") as stream, \
+            COMPRESSION.gzip_stream(stream, level=9, pigz=pigz, gzip_workers=gzip_workers) as compressed:
+        with tarfile.open(fileobj=compressed, mode="w|", format=tarfile.USTAR_FORMAT) as archive:
+            CLI_PACKAGING.add_file(archive, "bin/dockpipe", binary, 0o755)
+            CLI_PACKAGING.add_file(archive, "bin/dockpipe-dsm-host", native_host_binary, 0o755)
+            CLI_PACKAGING.add_file(archive, "share/doc/dockpipe/LICENSE", ROOT / "LICENSE")
+            CLI_PACKAGING.add_file(archive, "port_conf/dockpipe-desktop.sc", ASSETS / "port_conf/dockpipe-desktop.sc")
+            if receipt is None:
+                for name in DESKTOP_ASSETS:
+                    mode = 0o755 if name.endswith(".sh") else 0o644
+                    content = render_asset(Path("desktop") / name, architecture, webtop_image)
+                    CLI_PACKAGING.add_bytes(archive, "desktop/" + name, content, mode)
+                    if name == "compose.yml":
+                        CLI_PACKAGING.add_bytes(archive, "desktop/compose.base.yml", content)
+                CLI_PACKAGING.add_file(archive, "desktop/packages/cli.deb", cli_deb)
+                CLI_PACKAGING.add_file(archive, "desktop/packages/desktop.deb", desktop_deb)
+            else:
+                reference = receipt["offline_image"] if offline_archive else receipt["image"]
+                compose = (ASSETS / "desktop/compose-prebuilt.yml").read_text()
+                compose = compose.replace("@IMAGE@", reference).replace("@ARCH@", architecture)
+                compose = compose.replace("@PULL_POLICY@", "never" if offline_archive else "missing")
+                CLI_PACKAGING.add_bytes(archive, "desktop/compose.yml", compose.encode())
+                CLI_PACKAGING.add_bytes(archive, "desktop/compose.base.yml", compose.encode())
+                CLI_PACKAGING.add_bytes(archive, "desktop/image.json", (json.dumps(receipt, indent=2) + "\n").encode())
+                if offline_archive:
+                    CLI_PACKAGING.add_file(archive, "desktop/image.tar.gz", offline_archive)
+            for name in UI_ASSETS:
+                ui = render_asset(Path("ui") / name, architecture, webtop_image)
+                if name.endswith(".js"):
+                    ui = SHARED_DSM_SCRIPT.read_bytes() + b"\n" + ui
+                CLI_PACKAGING.add_bytes(archive, "ui/" + name, ui)
+            CLI_PACKAGING.add_file(archive, "nginx/desktop.conf", ASSETS / "nginx/desktop.conf")
+            icons = ROOT / "src/dockpipe-app/resources/icons/hicolor"
+            for dimension in (16, 24, 32, 48, 64, 72, 256):
+                source_dimension = 96 if dimension == 72 else dimension
+                source = icons / f"{source_dimension}x{source_dimension}/apps/dockpipe-launcher.png"
+                CLI_PACKAGING.add_file(archive, f"ui/images/icon_{dimension}.png", source)
 
 
 def payload_checksum(path):
@@ -138,8 +139,36 @@ def package_info(version, architecture, checksum, package_revision=1):
     return "".join(f'{key}="{value}"\n' for key, value in fields.items()).encode("utf-8")
 
 
+def write_spk(package, payload, resource, version, architecture, package_revision):
+    privilege = {"defaults": {"run-as": "package"}}
+    control = (ASSETS / "scripts/package-control.sh").read_bytes()
+    wizard, upgrade_wizard, host_folder_step = render_wizards()
+    wizard_script = (ASSETS / "install_uifile.sh").read_text()
+    wizard_script = wizard_script.replace("@RESTORE_DISCOVERY_HELPERS@", (ASSETS / "scripts/restore-discovery.sh").read_text())
+    wizard_script = wizard_script.replace("@INSTALL_WIZARD@", wizard)
+    wizard_script = wizard_script.replace("@HOST_FOLDER_WIZARD@", host_folder_step)
+    with tarfile.open(
+        package, "w", format=tarfile.USTAR_FORMAT, copybufsize=1024 * 1024,
+    ) as archive:
+        CLI_PACKAGING.add_bytes(archive, "INFO", package_info(version, architecture, payload_checksum(payload), package_revision))
+        CLI_PACKAGING.add_file(archive, "package.tgz", payload)
+        CLI_PACKAGING.add_bytes(archive, "conf/privilege", (json.dumps(privilege, indent=2) + "\n").encode())
+        CLI_PACKAGING.add_bytes(archive, "conf/resource", (json.dumps(resource, indent=2) + "\n").encode())
+        CLI_PACKAGING.add_file(archive, "conf/systemd/" + NATIVE_HOST_UNIT,
+                               ASSETS / "systemd" / NATIVE_HOST_UNIT)
+        CLI_PACKAGING.add_bytes(archive, "WIZARD_UIFILES/install_uifile.sh", wizard_script.encode(), 0o755)
+        CLI_PACKAGING.add_bytes(archive, "WIZARD_UIFILES/upgrade_uifile", upgrade_wizard.encode())
+        CLI_PACKAGING.add_file(archive, "WIZARD_UIFILES/uninstall_uifile", ASSETS / "uninstall_uifile")
+        for name in PACKAGE_SCRIPTS:
+            CLI_PACKAGING.add_bytes(archive, "scripts/" + name, control, 0o755)
+        icons = ROOT / "src/dockpipe-app/resources/icons/hicolor"
+        CLI_PACKAGING.add_file(archive, "PACKAGE_ICON.PNG", icons / "64x64/apps/dockpipe-launcher.png")
+        CLI_PACKAGING.add_file(archive, "PACKAGE_ICON_256.PNG", icons / "256x256/apps/dockpipe-launcher.png")
+
+
 def build(version, architecture, binary, cli_deb, desktop_deb, output, webtop_image=DEFAULT_WEBTOP_IMAGE,
-          package_revision=1, *, native_host_binary, image_receipt=None, offline_archive=None):
+          package_revision=1, *, native_host_binary, image_receipt=None, offline_archive=None,
+          pigz=None, gzip_workers=2):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         raise ValueError("Expected a numeric release version")
     if any(int(part) > 2**31 - 1 for part in version.split(".")):
@@ -173,8 +202,6 @@ def build(version, architecture, binary, cli_deb, desktop_deb, output, webtop_im
     with tempfile.TemporaryDirectory(prefix=".synology-desktop-", dir=output) as temporary:
         temporary = Path(temporary)
         payload = temporary / "package.tgz"
-        write_payload(payload, binary, native_host_binary, cli_path, desktop_path,
-                      architecture, webtop_image, receipt, offline_archive)
         resource = {
             "systemd-user-unit": {},
             "port-config": {"protocol-file": "port_conf/dockpipe-desktop.sc"},
@@ -197,29 +224,15 @@ def build(version, architecture, binary, cli_deb, desktop_deb, output, webtop_im
         }
         if offline_archive:
             resource["docker-project"]["preload-image"] = "desktop/image.tar.gz"
-        privilege = {"defaults": {"run-as": "package"}}
-        control = (ASSETS / "scripts/package-control.sh").read_bytes()
-        wizard, upgrade_wizard, host_folder_step = render_wizards()
-        wizard_script = (ASSETS / "install_uifile.sh").read_text()
-        wizard_script = wizard_script.replace("@RESTORE_DISCOVERY_HELPERS@", (ASSETS / "scripts/restore-discovery.sh").read_text())
-        wizard_script = wizard_script.replace("@INSTALL_WIZARD@", wizard)
-        wizard_script = wizard_script.replace("@HOST_FOLDER_WIZARD@", host_folder_step)
         package = temporary / destination.name
-        with tarfile.open(package, "w", format=tarfile.USTAR_FORMAT) as archive:
-            CLI_PACKAGING.add_bytes(archive, "INFO", package_info(version, architecture, payload_checksum(payload), package_revision))
-            CLI_PACKAGING.add_file(archive, "package.tgz", payload)
-            CLI_PACKAGING.add_bytes(archive, "conf/privilege", (json.dumps(privilege, indent=2) + "\n").encode())
-            CLI_PACKAGING.add_bytes(archive, "conf/resource", (json.dumps(resource, indent=2) + "\n").encode())
-            CLI_PACKAGING.add_file(archive, "conf/systemd/" + NATIVE_HOST_UNIT,
-                                   ASSETS / "systemd" / NATIVE_HOST_UNIT)
-            CLI_PACKAGING.add_bytes(archive, "WIZARD_UIFILES/install_uifile.sh", wizard_script.encode(), 0o755)
-            CLI_PACKAGING.add_bytes(archive, "WIZARD_UIFILES/upgrade_uifile", upgrade_wizard.encode())
-            CLI_PACKAGING.add_file(archive, "WIZARD_UIFILES/uninstall_uifile", ASSETS / "uninstall_uifile")
-            for name in PACKAGE_SCRIPTS:
-                CLI_PACKAGING.add_bytes(archive, "scripts/" + name, control, 0o755)
-            icons = ROOT / "src/dockpipe-app/resources/icons/hicolor"
-            CLI_PACKAGING.add_file(archive, "PACKAGE_ICON.PNG", icons / "64x64/apps/dockpipe-launcher.png")
-            CLI_PACKAGING.add_file(archive, "PACKAGE_ICON_256.PNG", icons / "256x256/apps/dockpipe-launcher.png")
+        compressors = (pigz, None) if offline_archive and pigz is not None else (None,)
+        for compressor in compressors:
+            write_payload(payload, binary, native_host_binary, cli_path, desktop_path, architecture,
+                          webtop_image, receipt, offline_archive, pigz=compressor, gzip_workers=gzip_workers)
+            write_spk(package, payload, resource, version, architecture, package_revision)
+            if compressor is None or package.stat().st_size < RELEASE_ASSET_LIMIT:
+                break
+            print("Retrying offline SPK compression for the release asset size limit.")
         package.replace(destination)
     return destination
 

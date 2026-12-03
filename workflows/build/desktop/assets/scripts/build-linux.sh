@@ -38,6 +38,8 @@ fi
 docker run --rm --user "$(id -u):$(id -g)" \
   --env HOME=/tmp --env QT_QPA_PLATFORM=offscreen \
   --env QTWEBENGINE_DISABLE_SANDBOX=1 \
+  --env DOCKPIPE_NATIVE_BUILD_JOBS \
+  --env DOCKPIPE_NATIVE_TEST_JOBS \
   --env DOCKPIPE_PRIVATE_DEBUG_DIR=/private-debug \
   --env DOCKPIPE_BROWSER_SDK=/browser-sdk \
   --mount "type=bind,source=$browser_sdk,target=/browser-sdk,readonly" \

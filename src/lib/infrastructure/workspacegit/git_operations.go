@@ -45,14 +45,9 @@ type WorkspaceGitOperation struct {
 
 // Git's own metadata is the recovery journal. It is included in the reviewed
 // fingerprint so an externally advanced sequencer invalidates pending actions.
-func workspaceGitOperationState(ctx context.Context, root string, changes []WorkspaceGitChange) (*WorkspaceGitOperation, string, error) {
+func workspaceGitOperationState(ctx context.Context, root, gitDirectory string, changes []WorkspaceGitChange) (*WorkspaceGitOperation, string, error) {
 	state := &WorkspaceGitOperation{Remaining: []string{}, Conflicts: []string{}}
 	hash := sha256.New()
-	directory, err := workspaceGitCommand(ctx, root, "rev-parse", "--absolute-git-dir")
-	if err != nil {
-		return nil, "", err
-	}
-	gitDirectory := strings.TrimSpace(string(directory))
 	names := []string{"CHERRY_PICK_HEAD", "REVERT_HEAD", "MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "ORIG_HEAD", "MERGE_AUTOSTASH", "AUTO_MERGE", "sequencer/todo", "sequencer/head", "sequencer/abort-safety", "sequencer/opts", "rebase-merge", "rebase-apply"}
 	for _, name := range names {
 		absolute := filepath.Join(gitDirectory, filepath.FromSlash(name))

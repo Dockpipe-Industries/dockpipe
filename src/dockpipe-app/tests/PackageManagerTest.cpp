@@ -1,5 +1,6 @@
 #include "PackageManagerDialog.h"
 #include "LauncherSettings.h"
+#include "PrivateTestSettings.h"
 
 #include <QApplication>
 #include <QDir>
@@ -32,10 +33,22 @@ static bool waitUntil(const std::function<bool()> &predicate)
 int main(int argc, char **argv)
 {
     QTemporaryDir directory;
-    qputenv("HOME", directory.path().toUtf8());
-    qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
+    if (!directory.isValid()) {
+        std::fprintf(stderr, "Could not create the package manager fixture directory\n");
+        return 1;
+    }
+
+    const QByteArray fixtureHome = QFile::encodeName(directory.path());
+    qputenv("HOME", fixtureHome);
+    configurePrivateTestSettings(directory);
     QApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("package-manager-test"));
+
+    if (!hasPrivateAppConfig(directory)) {
+        std::fprintf(stderr, "Package manager settings did not resolve inside the fixture directory\n");
+        return 1;
+    }
+
     const QString script = directory.filePath(QStringLiteral("dockpipe"));
     QFile file(script);
     if (!file.open(QIODevice::WriteOnly))
@@ -75,12 +88,15 @@ esac
     file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     qputenv("DOCKPIPE_BIN", script.toUtf8());
     LauncherSettings settings;
-    settings.load();
-    if (settings.packageRemotes != QStringList{QStringLiteral("https://packages.dockpipe.com")})
+    if (!settings.load() || settings.packageRemotes != QStringList{QStringLiteral("https://packages.dockpipe.com")}) {
+        std::fprintf(stderr, "Package manager fixture did not start with default package remotes\n");
         return 1;
+    }
     settings.packageRemotes = {QStringLiteral("https://example.com")};
-    if (!settings.save())
+    if (!settings.save()) {
+        std::fprintf(stderr, "Could not save the package manager fixture settings\n");
         return 1;
+    }
     PackageManagerDialog dialog(directory.path());
     dialog.show();
     auto *installed = dialog.findChild<QTableWidget *>(QStringLiteral("installedPackages"));

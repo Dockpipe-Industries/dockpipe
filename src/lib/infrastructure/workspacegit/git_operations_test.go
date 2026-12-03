@@ -21,7 +21,13 @@ func gitWorkspaceStatus(t *testing.T, root string) *WorkspaceGitSnapshot {
 func gitWorkspaceAction(t *testing.T, root string, request WorkspaceGitRequest) *WorkspaceGitSnapshot {
 	t.Helper()
 	request.Workdir = root
-	request.Snapshot = gitWorkspaceStatus(t, root).Snapshot
+	switch request.Action {
+	case "history", "commit-review", "stash-list":
+		// These reads collect their own snapshot and do not require a prior review.
+	default:
+		request.Snapshot = gitWorkspaceStatus(t, root).Snapshot
+	}
+
 	result, err := RunWorkspaceGit(workspaceGitTestContext(t), request)
 	if err != nil {
 		t.Fatalf("%s: %v", request.Action, err)
@@ -40,6 +46,8 @@ func gitWorkspaceCommit(t *testing.T, root, path, content, subject string) strin
 }
 
 func TestWorkspaceGitOrderedCherryPickAndReview(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	original := gitWorkspaceStatus(t, root)
 	mustGitOutput(t, root, "switch", "-c", "source")
@@ -63,16 +71,18 @@ func TestWorkspaceGitOrderedCherryPickAndReview(t *testing.T) {
 func workspaceGitConflictFixture(t *testing.T) (string, string, string) {
 	t.Helper()
 	root := initGitSessionTestRepo(t)
-	original := gitWorkspaceStatus(t, root)
+	original := strings.TrimSpace(mustGitOutput(t, root, "symbolic-ref", "--short", "HEAD"))
 	mustGitOutput(t, root, "switch", "-c", "source")
 	conflict := gitWorkspaceCommit(t, root, "README.md", "source side\n", "Conflict commit")
 	next := gitWorkspaceCommit(t, root, "after.txt", "after\n", "After conflict")
-	mustGitOutput(t, root, "switch", original.Branch)
+	mustGitOutput(t, root, "switch", original)
 	gitWorkspaceCommit(t, root, "README.md", "destination side\n", "Destination change")
 	return root, conflict, next
 }
 
 func TestWorkspaceGitConflictResolutionContinuesNativeQueue(t *testing.T) {
+	t.Parallel()
+
 	root, conflict, next := workspaceGitConflictFixture(t)
 	stopped := gitWorkspaceAction(t, root, WorkspaceGitRequest{Action: "cherry-pick", Commits: []string{conflict, next}, Confirm: true})
 	if stopped.Operation == nil || stopped.Operation.Kind != "cherry-pick" || stopped.Operation.Current != conflict || len(stopped.Operation.Conflicts) != 1 || stopped.Operation.CanContinue || !stopped.Operation.CanAbort || !stopped.Operation.CanSkip {
@@ -112,8 +122,12 @@ func TestWorkspaceGitConflictResolutionContinuesNativeQueue(t *testing.T) {
 }
 
 func TestWorkspaceGitConflictSkipAbortAndChosenSide(t *testing.T) {
+	t.Parallel()
+
 	for _, action := range []string{"operation-abort", "operation-skip", "resolve-theirs", "resolve-ours"} {
 		t.Run(action, func(t *testing.T) {
+			t.Parallel()
+
 			root, conflict, next := workspaceGitConflictFixture(t)
 			before := gitWorkspaceStatus(t, root)
 			gitWorkspaceAction(t, root, WorkspaceGitRequest{Action: "cherry-pick", Commits: []string{conflict, next}, Confirm: true})
@@ -145,6 +159,8 @@ func TestWorkspaceGitConflictSkipAbortAndChosenSide(t *testing.T) {
 }
 
 func TestWorkspaceGitHistorySearchAllRefsAndPages(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	initial := gitWorkspaceStatus(t, root)
 	mustGitOutput(t, root, "switch", "-c", "history-source")
@@ -179,6 +195,8 @@ func TestWorkspaceGitHistorySearchAllRefsAndPages(t *testing.T) {
 }
 
 func TestWorkspaceGitBranchesStashesAndStaleMetadata(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	original := gitWorkspaceStatus(t, root)
 	gitWorkspaceAction(t, root, WorkspaceGitRequest{Action: "branch-create", Name: "topic"})
@@ -297,6 +315,8 @@ func TestWorkspaceGitRejectsUnsafeCherryPickInputs(t *testing.T) {
 }
 
 func TestWorkspaceGitMergeRevertAndMergeCommitPolicy(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	original := gitWorkspaceStatus(t, root)
 	mustGitOutput(t, root, "switch", "-c", "merge-source")
@@ -323,7 +343,11 @@ func TestWorkspaceGitMergeRevertAndMergeCommitPolicy(t *testing.T) {
 }
 
 func TestWorkspaceGitMergeAndRevertConflictRecovery(t *testing.T) {
+	t.Parallel()
+
 	t.Run("merge", func(t *testing.T) {
+		t.Parallel()
+
 		root, conflict, _ := workspaceGitConflictFixture(t)
 		before := gitWorkspaceStatus(t, root)
 		stopped := gitWorkspaceAction(t, root, WorkspaceGitRequest{Action: "merge", Commit: conflict, Confirm: true})
@@ -337,6 +361,8 @@ func TestWorkspaceGitMergeAndRevertConflictRecovery(t *testing.T) {
 		}
 	})
 	t.Run("revert", func(t *testing.T) {
+		t.Parallel()
+
 		root := initGitSessionTestRepo(t)
 		selected := gitWorkspaceCommit(t, root, "README.md", "selected\n", "Selected change")
 		original := gitWorkspaceCommit(t, root, "README.md", "later different\n", "Later change")
@@ -352,6 +378,8 @@ func TestWorkspaceGitMergeAndRevertConflictRecovery(t *testing.T) {
 }
 
 func TestWorkspaceGitResolveDeletedConflict(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	original := gitWorkspaceStatus(t, root)
 	mustGitOutput(t, root, "switch", "-c", "deletion-source")
@@ -450,6 +478,8 @@ func TestWorkspaceGitCommitReviewReportsLargePatchExplicitly(t *testing.T) {
 }
 
 func TestWorkspaceGitFetchAndRemoteHistory(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	remote := initGitSessionTestRepo(t)
 	selected := gitWorkspaceCommit(t, remote, "remote.txt", "remote\n", "Remote searchable feature")
@@ -478,6 +508,8 @@ func TestWorkspaceGitFetchAndRemoteHistory(t *testing.T) {
 }
 
 func TestWorkspaceGitSafeBranchDeleteAndStashPop(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	original := gitWorkspaceStatus(t, root)
 	gitWorkspaceAction(t, root, WorkspaceGitRequest{Action: "branch-create", Name: "unmerged"})
@@ -507,8 +539,12 @@ func TestWorkspaceGitSafeBranchDeleteAndStashPop(t *testing.T) {
 }
 
 func TestWorkspaceGitStashConflictsRemainVisibleAndKeepStash(t *testing.T) {
+	t.Parallel()
+
 	for _, action := range []string{"stash-apply", "stash-pop"} {
 		t.Run(action, func(t *testing.T) {
+			t.Parallel()
+
 			root := initGitSessionTestRepo(t)
 			if err := os.WriteFile(filepath.Join(root, "README.md"), []byte("stashed side\n"), 0o644); err != nil {
 				t.Fatal(err)
@@ -548,6 +584,8 @@ func TestWorkspaceGitStashConflictsRemainVisibleAndKeepStash(t *testing.T) {
 }
 
 func TestWorkspaceGitHistoryPreservesMergeTopology(t *testing.T) {
+	t.Parallel()
+
 	root := initGitSessionTestRepo(t)
 	original := gitWorkspaceStatus(t, root).Branch
 	mustGitOutput(t, root, "switch", "-c", "graph-topic")

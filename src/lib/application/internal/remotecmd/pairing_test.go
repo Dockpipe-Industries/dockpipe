@@ -124,7 +124,33 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
-	go func() { done <- pairOnline(ctx, root, server.URL, "worker", true, 60) }()
+	approvalRecorded := make(chan struct{})
+	pair := func(root, node string, allowDelivery bool, timeout int) error {
+		return pairOnlineAwaitingApproval(ctx, root, server.URL, node, allowDelivery, false, timeout,
+			func(ctx context.Context) error {
+				select {
+				case <-approvalRecorded:
+					return nil
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			})
+	}
+	finishApproval := func(code string) {
+		t.Helper()
+		approveTestPairing(t, ctx, admin, key, code)
+		select {
+		case approvalRecorded <- struct{}{}:
+		case err := <-done:
+			t.Fatalf("pairing ended before waiting for approval: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	go func() { done <- pair(root, "worker", true, 60) }()
 
 	select {
 	case <-initialRequest:
@@ -151,11 +177,8 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	if len(pending) != 1 {
 		t.Fatal("request was not created")
 	}
-	approveTestPairing(t, ctx, admin, key, pending[0].Code)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	if err := pairOnline(ctx, root, server.URL, "worker", true, 60); err != nil {
+	finishApproval(pending[0].Code)
+	if err := pair(root, "worker", true, 60); err != nil {
 		t.Fatal(err)
 	}
 	var retried contract.WorkerConfig
@@ -165,16 +188,16 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	if retried.Token != saved.Token {
 		t.Fatal("retry changed credential")
 	}
-	if err := pairOnline(ctx, root, server.URL, "worker", true, 600); err == nil {
+	if err := pair(root, "worker", true, 600); err == nil {
 		t.Fatal("retry widened worker authority")
 	}
-	if err := pairOnline(ctx, root, server.URL, "other-worker", true, 60); err == nil {
+	if err := pair(root, "other-worker", true, 60); err == nil {
 		t.Fatal("retry changed worker identity")
 	}
 	if err := admin.Call(ctx, "/v1/revoke", map[string]string{"id": "worker"}, nil); err != nil {
 		t.Fatal(err)
 	}
-	go func() { done <- pairOnline(ctx, root, server.URL, "worker", true, 60) }()
+	go func() { done <- pair(root, "worker", true, 60) }()
 	pending = nil
 	for len(pending) == 0 && ctx.Err() == nil {
 		if err := admin.Call(ctx, "/v1/pairings", nil, &pending); err != nil {
@@ -192,13 +215,10 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	if replacement.Token == saved.Token {
 		t.Fatal("revoked credential was reused")
 	}
-	approveTestPairing(t, ctx, admin, key, pending[0].Code)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	finishApproval(pending[0].Code)
 
 	clientRoot := filepath.Join(t.TempDir(), "client")
-	go func() { done <- pairOnline(ctx, clientRoot, server.URL, "client", false, 60) }()
+	go func() { done <- pair(clientRoot, "client", false, 60) }()
 	pending = nil
 	for len(pending) == 0 && ctx.Err() == nil {
 		if err := admin.Call(ctx, "/v1/pairings", nil, &pending); err != nil {
@@ -209,10 +229,7 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	if len(pending) != 1 || pending[0].Node != "client" {
 		t.Fatalf("client-only pairing did not reach the broker: %+v", pending)
 	}
-	approveTestPairing(t, ctx, admin, key, pending[0].Code)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	finishApproval(pending[0].Code)
 	var clientPairing contract.WorkerConfig
 	if err := remoteio.ReadPrivate(filepath.Join(clientRoot, "worker.json"), &clientPairing); err != nil {
 		t.Fatal(err)

@@ -140,6 +140,8 @@ func TestFeatureCatalogGrantGenerationAndStrictPayload(t *testing.T) {
 }
 
 func TestFeatureWorkerFilesEndToEndAndExactRetry(t *testing.T) {
+	t.Parallel()
+
 	_, admin, worker, config, root, permissions, _ := featureFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)

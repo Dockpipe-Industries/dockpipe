@@ -7,11 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -309,48 +309,82 @@ func TestEdgeManualRecoveryConcurrentPreviewRespectsActorPhases(t *testing.T) {
 			name = "healthy"
 		}
 		t.Run(name, func(t *testing.T) {
-			supervisor, request, _, _ := manualRecoveryFixture(t, "candidate")
-			ctx, cancel := context.WithCancel(context.Background())
-			supervisor.ctx = ctx
-			supervisor.watchInterval = time.Hour
-			var starts atomic.Int32
-			supervisor.start = func(context.Context, contract.EdgeConfig) (managedEdge, error) {
-				starts.Add(1)
-				return newFixtureEdge(request.CandidateSHA256), nil
-			}
-			supervisor.ready = func(context.Context, managedEdge, string) error {
-				if !healthy {
-					return errors.New("fixture public startup unavailable")
+			synctest.Test(t, func(t *testing.T) {
+				supervisor, request, _, _ := manualRecoveryFixture(t, "candidate")
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				supervisor.ctx = ctx
+				supervisor.watchInterval = time.Hour
+				var starts atomic.Int32
+				readinessStarted := make(chan struct{})
+				releaseReadiness := make(chan struct{})
+				firstCheck := true
+
+				supervisor.start = func(context.Context, contract.EdgeConfig) (managedEdge, error) {
+					starts.Add(1)
+					return newFixtureEdge(request.CandidateSHA256), nil
 				}
-				return nil
-			}
-			if _, err := supervisor.accept(request, false); err != nil {
-				cancel()
-				t.Fatal(err)
-			}
-			go supervisor.run()
-			defer func() {
-				cancel()
-				<-supervisor.done
-			}()
-			completed := false
-			for attempt := 0; attempt < 1500; attempt++ {
-				supervisor.mutex.Lock()
-				snapshot := supervisor.journal
-				supervisor.mutex.Unlock()
-				preview := snapshot.Request
-				preview.ManualRecovery = &contract.EdgeManualRecovery{FailedActivationID: snapshot.Result.ID,
-					Nonce: Hash(fmt.Sprintf("fresh preview %d", attempt)), ExpiresAt: time.Now().Add(time.Minute).UTC()}
-				_, _ = supervisor.accept(preview, true)
-				if snapshot.Result.Status == "healthy" || snapshot.Result.Status == "failed" {
-					completed = true
-					break
+				supervisor.ready = func(ctx context.Context, _ managedEdge, _ string) error {
+					if firstCheck {
+						firstCheck = false
+						close(readinessStarted)
+					}
+					select {
+					case <-releaseReadiness:
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+					if !healthy {
+						return errors.New("fixture public startup unavailable")
+					}
+					return nil
 				}
-				time.Sleep(5 * time.Millisecond)
-			}
-			if !completed || starts.Load() != 1 {
-				t.Fatal("concurrent preview changed single-attempt lifecycle", completed, starts.Load())
-			}
+
+				if _, err := supervisor.accept(request, false); err != nil {
+					t.Fatal(err)
+				}
+				go supervisor.run()
+				defer func() {
+					cancel()
+					<-supervisor.done
+				}()
+				synctest.Wait()
+				select {
+				case <-readinessStarted:
+				default:
+					t.Fatal("the recovery actor never reached readiness")
+				}
+
+				status, err := supervisor.status(request.ID())
+				if err != nil || status.Status != "activating" {
+					t.Fatalf("recovery status during readiness = %q, error = %v", status.Status, err)
+				}
+				preview := request
+				preview.ManualRecovery = &contract.EdgeManualRecovery{
+					FailedActivationID: status.ID,
+					Nonce:              Hash("concurrent preview"),
+					ExpiresAt:          time.Now().Add(time.Minute).UTC(),
+				}
+				if _, err := supervisor.accept(preview, true); err == nil ||
+					err.Error() != "an edge activation or its recovery window is already active" {
+					t.Fatalf("preview during activation returned %v", err)
+				}
+				close(releaseReadiness)
+
+				healthWindow := time.Duration(request.StartupSeconds+request.StableSeconds) * time.Second
+				time.Sleep(healthWindow + time.Second)
+				synctest.Wait()
+
+				want := "failed"
+				if healthy {
+					want = "healthy"
+				}
+				status, err = supervisor.accept(request, true)
+				if err != nil || status.Status != want || starts.Load() != 1 {
+					t.Fatalf("recovery status = %q, want %q, starts = %d, error = %v",
+						status.Status, want, starts.Load(), err)
+				}
+			})
 		})
 	}
 }

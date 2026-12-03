@@ -21,6 +21,7 @@
 #include "ActivityWidget.h"
 #include "PackageManagerDialog.h"
 #include "LauncherSettings.h"
+#include "PrivateTestSettings.h"
 #include "Theme.h"
 #include "ResourceLinkItem.h"
 #include "ResourceCanvas.h"
@@ -373,7 +374,11 @@ int main(int argc, char **argv)
 {
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QTemporaryDir directory;
-    qputenv("XDG_CONFIG_HOME", directory.path().toUtf8());
+    if (!directory.isValid()) {
+        std::fprintf(stderr, "Could not create the remote launcher fixture directory\n");
+        return 1;
+    }
+    configurePrivateTestSettings(directory);
     qputenv("DOCKPIPE_GLOBAL_ROOT", directory.filePath("global").toUtf8());
     qputenv("DOCKPIPE_TEST_ROOT", directory.path().toUtf8());
     if (argc == 2 && QByteArray(argv[1]) == "--measure-browser")
@@ -522,7 +527,15 @@ host:status) cat "$DOCKPIPE_TEST_ROOT/native-status.json" ;;
 host:snapshot) cat "$DOCKPIPE_TEST_ROOT/monitor.json" ;;
 host:docker-query)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/native-query-args"
-  if [ -f "$DOCKPIPE_TEST_ROOT/native-query-delay" ]; then sleep 1; fi
+  if [ -f "$DOCKPIPE_TEST_ROOT/native-query-hold" ]; then
+    trap '
+      cat "$DOCKPIPE_TEST_ROOT/native-query.json" || exit 1
+      : > "$DOCKPIPE_TEST_ROOT/native-query-cancelled"
+      exit 0
+    ' TERM
+    : > "$DOCKPIPE_TEST_ROOT/native-query-ready"
+    while :; do sleep 0.02; done
+  fi
   cat "$DOCKPIPE_TEST_ROOT/native-query.json" ;;
 host:docker)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/native-docker-args"
@@ -705,6 +718,12 @@ exec "$@"
         return 452;
     QApplication::setApplicationName("dockpipe-launcher-test");
     QApplication::setOrganizationName("dockpipe-test");
+    if (!hasPrivateAppConfig(directory)) {
+        std::fprintf(stderr, "Remote launcher settings did not resolve inside the fixture directory\n");
+        return 1;
+    }
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory.path());
     applyDockpipeLauncherTheme(app);
     const LauncherThemeMode fixtureTheme = qEnvironmentVariable("DOCKPIPE_TEST_THEME") == "light"
         ? LauncherThemeMode::Light : LauncherThemeMode::Dark;
@@ -2183,12 +2202,23 @@ exec "$@"
     navigation->setCurrentRow(3);
     machinesListView->click();
     button(remote, "← Machines")->click();
-    remote->refresh();
     connectionSettings->setChecked(true);
+
+    // Navigation can leave a machine request in flight. The widget only
+    // accepts a refresh once that request releases the Refresh control.
+    if (!waitUntil([&]() { return refreshNodes->isEnabled(); })) {
+        std::fprintf(stderr, "Machine refresh was unavailable before checking the stale connection service.\n");
+        return 58;
+    }
+    remote->refresh();
+
     auto *repair = button(remote, "Update connection service…");
     auto *serviceHint = remote->findChild<QLabel *>("brokerServiceHint");
-    if (!waitUntil([&]() { return repair->isVisible() && repair->isEnabled() && serviceHint->isVisible(); }))
+    if (!repair || !serviceHint
+        || !waitUntil([&]() { return repair->isVisible() && repair->isEnabled() && serviceHint->isVisible(); })) {
+        std::fprintf(stderr, "A stale connection service did not show the repair action and service hint.\n");
         return 58;
+    }
 
     QFile dualService(directory.filePath("dual-service"));
     if (!dualService.open(QIODevice::WriteOnly))

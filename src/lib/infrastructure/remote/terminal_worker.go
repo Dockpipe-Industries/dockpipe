@@ -71,7 +71,7 @@ type terminalWorkerService struct {
 
 // runTerminalWorker is independent of durable feature reconciliation and workflow
 // jobs. It never creates a journal and never restores a session after restart.
-func runTerminalWorker(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string) error {
+func runTerminalWorker(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string) (runErr error) {
 	if !config.Features || client == nil || client.Identity == nil || client.BrokerKey == "" || client.Identity.PublicKey != config.MachineKey || !validMachineNonce(instance) {
 		return errors.New("terminal worker requires opt-in and paired identities")
 	}
@@ -97,7 +97,12 @@ func runTerminalWorker(ctx context.Context, root string, config contract.WorkerC
 		}
 		service.suspendClock, service.sleepGeneration = clock, generation
 	}
-	defer service.shutdown()
+	defer func() {
+		shutdownErr := service.shutdown()
+		if shutdownErr != nil && (runErr == nil || errors.Is(runErr, ctx.Err())) {
+			runErr = shutdownErr
+		}
+	}()
 	for ctx.Err() == nil {
 		if err := service.checkSuspend(); err != nil {
 			return err
@@ -471,6 +476,11 @@ func (service *terminalWorkerService) forget(ctx context.Context, reference cont
 		wait, cancel := context.WithTimeout(ctx, terminalCleanupWait)
 		result, err := record.session.Wait(wait)
 		cancel()
+
+		if err != nil && errors.Is(err, ctx.Err()) {
+			// The worker's shutdown verifies cleanup with its own bounded context.
+			return err
+		}
 		if err != nil || result.CleanupError != nil && !record.recovered {
 			return errors.New("terminal cleanup remains uncertain")
 		}

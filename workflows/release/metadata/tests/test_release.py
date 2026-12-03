@@ -317,6 +317,7 @@ class ReleaseTests(unittest.TestCase):
         artifacts.mkdir()
         (artifacts / "release-manifest.json").write_text('{"artifact_class":"runtime"}')
         (artifacts / "install.sh").write_text("installer")
+        (artifacts / "runtime.tar.gz").write_bytes(b"r" * 128)
         apt = self.root / "apt"
         (apt / "dists/stable/by-hash/SHA256").mkdir(parents=True)
         (apt / "dists/stable/by-hash/SHA256/abc").write_bytes(b"index")
@@ -332,6 +333,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("R2_BULK_DRY_RUN=true\n", outputs.read_text())
         self.assertIn("DOCKPIPE_R2_PUBLICATION_PLAN=", outputs.read_text())
         objects = json.loads(Path(plan["manifest"]).read_text())["objects"]
+        self.assertEqual(objects[0]["key"], "custom/releases/0.6.0/runtime.tar.gz")
         installer = next(entry for entry in objects if entry["key"].endswith("install.sh"))
         self.assertEqual(installer["key"], "custom/releases/0.6.0/install.sh")
         self.assertEqual(installer["cache_control"], "no-cache")

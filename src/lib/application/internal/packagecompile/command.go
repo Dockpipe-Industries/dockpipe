@@ -191,16 +191,21 @@ func compiledPackageWorkflowConfigEntry(entry string) bool {
 }
 
 func validateWorkflowConfigInTarball(tgz, entry string) error {
+	return validateCompiledWorkflowConfig(entry, func(path string) ([]byte, error) {
+		return packagebuild.ReadFileFromTarGz(tgz, path)
+	})
+}
+
+func validateCompiledWorkflowConfig(entry string, readFile func(string) ([]byte, error)) error {
 	entry = filepath.ToSlash(entry)
-	b, err := packagebuild.ReadFileFromTarGz(tgz, entry)
+	b, err := readFile(entry)
 	if err != nil {
 		return err
 	}
 	baseDir := filepath.ToSlash(filepath.Dir(entry))
-	readFile := func(p string) ([]byte, error) {
-		return packagebuild.ReadFileFromTarGz(tgz, filepath.ToSlash(filepath.Clean(p)))
-	}
-	wf, err := domain.ParseWorkflowFromDisk(b, baseDir, readFile)
+	wf, err := domain.ParseWorkflowFromDisk(b, baseDir, func(path string) ([]byte, error) {
+		return readFile(filepath.ToSlash(filepath.Clean(path)))
+	})
 	if err != nil {
 		return fmt.Errorf("parse workflow: %w", err)
 	}

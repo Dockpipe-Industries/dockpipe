@@ -10,6 +10,8 @@ import (
 )
 
 func TestWorkflowLiveLogRequiresAssignmentAndClearsOnCompletion(t *testing.T) {
+	t.Parallel()
+
 	broker, operator, worker, config, _, _, _ := featureFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

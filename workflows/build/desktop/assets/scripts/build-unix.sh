@@ -19,6 +19,21 @@ if [[ "${1:-}" == --diagnose-layout ]]; then
 fi
 version="${1:?version}"
 out="${2:?output directory}"
+build_jobs="${DOCKPIPE_NATIVE_BUILD_JOBS:-2}"
+if [[ -n "$diagnostic_product_source" ]]; then
+  build_jobs=2
+fi
+case "$build_jobs" in
+  1|2|3|4) ;;
+  *) echo 'DOCKPIPE_NATIVE_BUILD_JOBS must be between 1 and 4.' >&2; exit 1 ;;
+esac
+
+test_jobs="${DOCKPIPE_NATIVE_TEST_JOBS:-}"
+case "$test_jobs" in
+  ''|1|2) ;;
+  *) echo 'DOCKPIPE_NATIVE_TEST_JOBS must be 1 or 2.' >&2; exit 1 ;;
+esac
+
 mkdir -p "$out"
 out="$(cd "$out" && pwd)"
 if [[ -n "$diagnostic_product_source" ]]; then
@@ -113,7 +128,10 @@ if [[ "${DOCKPIPE_QUALIFY_COCKPIT:-0}" == 1 ]]; then
   python3 "$root/workflows/qualify/cockpit/assets/scripts/prepare-cockpit.py" verify-compiler \
     --lock "$root/workflows/qualify/cockpit/assets/cockpit.lock.json" --store "$DOCKPIPE_COCKPIT_STORE" --build "$build"
 fi
-cmake --build "$build" --parallel 2
+build_started=$SECONDS
+cmake --build "$build" --parallel "$build_jobs"
+printf 'Native desktop build took %s seconds with %s compile workers.\n' "$((SECONDS - build_started))" "$build_jobs"
+
 # Keep the CLI and its provider together without shadowing the CLI fixtures
 # used by test executables in the build directory.
 test_bin="$build/release-test-bin"
@@ -129,9 +147,20 @@ install -m 755 "$build/dockpipe-terminal-host" "$test_bin/dockpipe-terminal-host
   if [[ -n "$diagnostic_product_source" ]]; then
     python3 "$root/workflows/build/desktop/assets/scripts/layout-diagnostics.py" ctest \
       --build "$build" --evidence "$diagnostic_output"
-  elif [[ "$(uname -s)" == Linux ]]; then
+    exit 0
+  fi
+
+  export DOCKPIPE_GIT_TEST_CLI="$test_bin/dockpipe"
+  test_report="$build/desktop-regression.xml"
+  ctest_options=(--output-junit "$test_report")
+  if [[ -n "$test_jobs" ]]; then
+    ctest_options+=(--parallel "$test_jobs")
+  fi
+  if [[ "$(uname -s)" == Linux ]]; then
     # The terminal test checks actual X11 compositing. Tests that require an
     # offscreen platform keep their own CTest environment settings.
+    # The inner Bash expands the CTest arguments.
+    # shellcheck disable=SC2016
     LC_ALL=C.UTF-8 QT_QPA_PLATFORM=xcb xvfb-run -a bash -ec '
       xcompmgr &
       compositor=$!
@@ -140,11 +169,14 @@ install -m 755 "$build/dockpipe-terminal-host" "$test_bin/dockpipe-terminal-host
         wait "$compositor" 2>/dev/null || true
       }
       trap cleanup_compositor EXIT
-      ctest --test-dir "$1" --output-on-failure
-    ' bash "$build"
+      ctest --test-dir "$1" --output-on-failure "${@:2}"
+    ' bash "$build" "${ctest_options[@]}"
   else
-    ctest --test-dir "$build" --output-on-failure
+    ctest --test-dir "$build" --output-on-failure "${ctest_options[@]}"
   fi
+
+  python3 "$root/workflows/shared/ctest_result.py" --report "$test_report" \
+    --require project-git --require project-git-responsive
 )
 if [[ "${DOCKPIPE_QUALIFY_COCKPIT:-0}" == 1 ]]; then
   [[ ! -e "$out/cockpit-store" ]]

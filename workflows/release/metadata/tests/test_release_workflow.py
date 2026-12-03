@@ -46,6 +46,33 @@ class ReleaseWorkflowTests(unittest.TestCase):
         expression = expression.replace("&&", " and ").replace("||", " or ")
         return eval(expression.strip(), {"__builtins__": {}}, {})
 
+    def test_linux_release_resolves_host_tools_in_one_apt_transaction(self):
+        steps = self.jobs["build-unix"]["steps"]
+        setup = next(step for step in steps if step.get("name") == "Install Linux release tools")
+        self.assertEqual(setup["if"], "runner.os == 'Linux'")
+        self.assertEqual(setup["env"]["RELEASE_PLATFORM"], "${{ matrix.platform }}")
+        for platform, packages in (
+            ("linux-arm64", "skopeo"),
+            ("linux-amd64", "skopeo apt-utils bubblewrap gnupg python3-pil python3-yaml ripgrep"),
+        ):
+            with self.subTest(platform=platform):
+                environment = dict(os.environ, RELEASE_PLATFORM=platform)
+                record_apt = "sudo() { printf '%s\\n' \"$*\"; }\n"
+                result = subprocess.run(["bash", "-c", record_apt + setup["run"]],
+                                        env=environment, check=True, capture_output=True, text=True)
+                self.assertEqual(result.stdout.splitlines(), [
+                    "apt-get update",
+                    "apt-get install -y --no-install-recommends " + packages,
+                ])
+        self.assertEqual(sum(step.get("run", "").count("apt-get update") for step in steps), 1)
+
+        for job in ("publish", "publish-staging"):
+            with self.subTest(job=job):
+                commands = "\n".join(step.get("run", "") for step in self.jobs[job]["steps"])
+                self.assertEqual(commands.count("apt-get update"), 1)
+                self.assertIn("apt-get install -y --no-install-recommends apt-utils gnupg skopeo", commands)
+                self.assertLess(commands.index("apt-get install"), commands.index("publish-images.yml"))
+
     def test_desktop_release_and_qualification_share_extension_capable_qt(self):
         native = yaml.load((Path(__file__).resolve().parents[4] / '.github/workflows/native-macos-symbols.yml').read_text(),
                            Loader=yaml.BaseLoader)
@@ -70,13 +97,14 @@ class ReleaseWorkflowTests(unittest.TestCase):
         flatpak = (Path(__file__).resolve().parents[4] / 'workflows/build/flatpak/assets/scripts/build.sh').read_text()
         self.assertIn("runtime_branch=6.10", flatpak)
         self.assertIn("io.qt.qtwebengine.BaseApp", flatpak)
+        macos_targets = (REPOSITORY / "src/dockpipe-app/cmake/MacOSQualification.cmake").read_text()
         for job_name in ("owned-symbols", "windows-terminal"):
             job = native["jobs"][job_name]
             scripts = native_scripts[job_name]
             if job_name == "windows-terminal":
                 commands = [line.strip() for line in scripts.splitlines()]
                 self.assertIn("-DBUILD_TESTING=ON", scripts)
-                self.assertIn("cmake --build $build --config Release --parallel $Jobs", commands)
+                self.assertIn("cmake --build $build --config Release --parallel $buildJobs", commands)
                 ctest_commands = [line for line in commands if line.startswith("ctest ")]
                 self.assertEqual(len(ctest_commands), 3)
                 for command in ctest_commands:
@@ -90,16 +118,22 @@ class ReleaseWorkflowTests(unittest.TestCase):
                 self.assertIn('--timeout 120 --stop-on-failure', ctest_commands[2])
                 self.assertIn('--require desktop-app-window-win', scripts)
                 self.assertRegex(scripts, r"(?s)if \(\$LASTEXITCODE -ne 0\) \{\s+try \{\s+& ./src/dockpipe-app/tests/TraceWindowsFixtureLoader.ps1.*?throw 'Native embedding qualification failed\.'")
-                self.assertIn("if ($qualificationExit -ne 0) { throw 'Native terminal qualification failed.' }", scripts)
+                failure_path = scripts.split("if ($qualificationExit -ne 0) {", 1)[1]
+                failure_path = failure_path.split("--timings-only", 1)[0]
+                self.assertIn("Testing/Temporary/LastTest.log", failure_path)
+                self.assertIn("throw 'Native terminal qualification failed.'", failure_path)
                 continue
-            self.assertIn("browser-extensions-test", scripts)
-            self.assertIn("browser-extension-package-test", scripts)
-            self.assertIn("browser-extension-store-test", scripts)
+            self.assertIn("browser-extensions-test", macos_targets)
+            self.assertIn("browser-extension-package-test", macos_targets)
+            self.assertIn("browser-extension-store-test", macos_targets)
             patterns = re.findall(r"-R ['\"]([^'\"]+)['\"]", scripts)
             for test_name in ("browser-extensions", "browser-extension-package", "browser-extension-store", "browser-extension-crx"):
                 self.assertTrue(any(re.fullmatch(pattern, test_name) for pattern in patterns), test_name)
         macos_scripts = native_scripts["owned-symbols"]
-        self.assertIn("terminal-widget-test", macos_scripts)
+        self.assertIn('--target dockpipe-native-desktop-qualification', macos_scripts)
+        self.assertIn("terminal-widget-test", macos_targets)
+        self.assertIn("include(cmake/MacOSQualification.cmake)",
+                      (REPOSITORY / "src/dockpipe-app/CMakeLists.txt").read_text())
         macos_patterns = re.findall(r"-R ['\"]([^'\"]+)['\"]", macos_scripts)
         self.assertTrue(any(re.fullmatch(pattern, "terminal-widget") for pattern in macos_patterns))
 
@@ -157,7 +191,15 @@ class ReleaseWorkflowTests(unittest.TestCase):
         assembly = self.jobs["assemble"]
         self.assertEqual(assembly["needs"], ["meta", "build-unix", "build-msi", "build-flatpak", "sign-windows-msi"])
         self.assertEqual(self.jobs["publish"]["needs"], ["meta", "assemble"])
-        self.assertEqual(self.jobs["devto"]["needs"], ["meta", "publish"])
+        article = self.jobs["devto"]
+        self.assertEqual(article["needs"], ["meta", "publish"])
+        self.assertFalse(any(step.get("uses", "").startswith("actions/download-artifact@")
+                             for step in article["steps"]))
+        self.assertEqual(article["steps"][0]["uses"], "actions/checkout@v7")
+        publisher = article["steps"][-1]
+        self.assertIn("workflows/publish/release-article/release.yml", publisher["run"])
+        self.assertEqual(publisher["env"]["ARTICLE_SOURCE_SHA"], "${{ github.sha }}")
+        self.assertEqual(publisher["env"]["TAG"], "${{ needs.meta.outputs.tag }}")
         self.assertIn("needs.build-unix.result == 'success'", assembly["if"])
         self.assertIn("needs.build-msi.result == 'success'", assembly["if"])
         self.assertIn("needs.build-msi.result == 'skipped'", assembly["if"])
@@ -176,12 +218,37 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertTrue(self.condition(dry_run_upload["if"], "refs/heads/js/pipelang", "true"))
         self.assertFalse(self.condition(dry_run_upload["if"], "refs/heads/master", "false"))
         self.assertIn("release/apt/", dry_run_upload["with"]["path"])
+        self.assertNotIn("compression-level", dry_run_upload["with"])
         prepared = next(step for step in assembly["steps"]
                         if step.get("name") == "Upload prepared production artifacts")
         download = next(step for step in self.jobs["publish"]["steps"]
                         if step.get("uses", "").startswith("actions/download-artifact@"))
         self.assertEqual(prepared["with"]["name"], download["with"]["name"])
         self.assertEqual(prepared["with"]["path"].rstrip("/"), download["with"]["path"])
+        self.assertEqual("0", prepared["with"]["compression-level"])
+
+        platform_uploads = {
+            step["with"]["name"]: step["with"]
+            for step in self.jobs["build-unix"]["steps"]
+            if step.get("uses", "").startswith("actions/upload-artifact@")
+        }
+        platform_packages = platform_uploads["release-${{ matrix.platform }}"]
+        self.assertEqual("release/artifacts/", platform_packages["path"])
+        self.assertEqual("error", platform_packages["if-no-files-found"])
+        self.assertEqual("${{ needs.meta.outputs.dry_run == 'false' && '0' || '6' }}",
+                         platform_packages["compression-level"])
+        self.assertNotIn("compression-level",
+                         platform_uploads["synology-image-${{ matrix.platform }}"])
+        self.assertNotIn("compression-level",
+                         platform_uploads["layout-diagnostic-${{ github.sha }}"])
+
+        flatpak_uploads = {
+            step["with"]["name"]: step["with"]
+            for step in flatpak["jobs"]["desktop"]["steps"]
+            if step.get("uses", "").startswith("actions/upload-artifact@")
+        }
+        self.assertEqual("0", flatpak_uploads["release-flatpak"]["compression-level"])
+        self.assertEqual("0", flatpak_uploads["flatpak-host-qualification-amd64"]["compression-level"])
 
     def test_staging_admission_supports_enabled_forks_and_rejects_other_events(self):
         metadata = next(step for step in self.jobs["meta"]["steps"] if step.get("id") == "m")
@@ -273,12 +340,19 @@ class ReleaseWorkflowTests(unittest.TestCase):
             self.assertIn(dependency, steps[install]["run"].split())
         self.assertEqual(steps[contracts]["run"],
                          'PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml')
-        self.assertNotIn("if", steps[contracts])
+        self.assertEqual(steps[contracts]["if"], "${{ steps.scope.outputs.selective != 'true' }}")
         self.assertNotIn("continue-on-error", steps[contracts])
         release_gate = next(step for step in self.jobs["build-unix"]["steps"]
-                            if step.get("name") == "Release tooling tests")
+                            if step.get("name") == "Runtime, package and release tooling tests")
         self.assertIn("workflows/ci/workflow-contracts/config.yml", release_gate["run"])
+        self.assertIn("workflows/ci/runtime/regressions-release.yml", release_gate["run"])
+        self.assertIn("workflows/ci/runtime/regressions-release-parallel.yml", release_gate["run"])
         self.assertEqual(release_gate["if"], "matrix.platform == 'linux-amd64'")
+        self.assertEqual(
+            release_gate["env"]["DOCKPIPE_RELEASE_PARALLEL_REGRESSIONS"],
+            "${{ runner.environment == 'github-hosted' && !github.event.repository.private }}",
+        )
+        self.assertNotIn("continue-on-error", release_gate)
 
     def test_manual_runs_default_to_dry_run_and_only_master_pushes_trigger(self):
         triggers = self.workflow["on"]
