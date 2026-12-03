@@ -6,8 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
+	contract "dockpipe/src/lib/domain/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -35,14 +38,35 @@ func (service *Service) Validate(input api.ValidateRequest) api.Validation {
 		return api.Validation{Diagnostics: []string{"workflow does not match the operator-configured fixture"}}
 	}
 
-	id := workflowFingerprint(input.YAML, service.worker)
-	return service.retainRevision(api.Revision{ID: id, Digest: id, YAML: input.YAML, Worker: service.worker})
+	if !validWorkflowArtifacts(input.Artifacts) {
+		return api.Validation{Diagnostics: []string{"artifacts must be unique relative output paths"}}
+	}
+
+	revision := api.Revision{YAML: input.YAML, Worker: service.worker, Artifacts: slices.Clone(input.Artifacts)}
+	revision.ID = workflowFingerprint(revision)
+	revision.Digest = revision.ID
+	return service.retainRevision(revision)
 }
 
-func workflowFingerprint(source string, worker api.WorkflowWorker) string {
-	data := []byte(source)
-	if worker != (api.WorkflowWorker{}) {
-		data, _ = json.Marshal(api.Revision{YAML: source, Worker: worker})
+func validWorkflowArtifacts(paths []string) bool {
+	if len(paths) > 32 {
+		return false
+	}
+	seen := map[string]bool{"config.yml": true, "events.jsonl": true, "events-index.json": true}
+	for _, name := range paths {
+		key := strings.ToLower(name)
+		if !contract.SafeRelative(name) || len(name) > 512 || seen[key] {
+			return false
+		}
+		seen[key] = true
+	}
+	return true
+}
+
+func workflowFingerprint(revision api.Revision) string {
+	data := []byte(revision.YAML)
+	if revision.Worker != (api.WorkflowWorker{}) || len(revision.Artifacts) != 0 {
+		data, _ = json.Marshal(api.Revision{YAML: revision.YAML, Worker: revision.Worker, Artifacts: revision.Artifacts})
 	}
 	digest := sha256.Sum256(data)
 	return hex.EncodeToString(digest[:])

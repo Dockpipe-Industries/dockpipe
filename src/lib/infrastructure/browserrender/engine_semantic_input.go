@@ -10,7 +10,7 @@ import (
 // The function runs against a resolved element in an isolated world. An
 // Input.insertText request has no element binding and uses whatever focus the
 // page happens to hold when Chromium dispatches it.
-const insertBoundTextFunction = `function (text) {
+const insertBoundTextFunction = `function (text, clear) {
 	const field = this;
 	const ownsFocus = () => field.isConnected && field.getRootNode().activeElement === field
 		&& !field.disabled && !field.readOnly;
@@ -19,13 +19,14 @@ const insertBoundTextFunction = `function (text) {
 	const plain = field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement;
 	if (!plain && !field.isContentEditable) return false;
 
-	const eventOptions = {bubbles: true, composed: true, inputType: "insertText", data: text};
+	const eventOptions = {bubbles: true, composed: true,
+		inputType: clear ? "deleteContentBackward" : "insertText", data: clear ? null : text};
 	const before = new InputEvent("beforeinput", {...eventOptions, cancelable: true});
 	if (!field.dispatchEvent(before) || !ownsFocus()) return false;
 
 	if (plain) {
-		const start = field.selectionStart;
-		const end = field.selectionEnd;
+		const start = clear ? 0 : field.selectionStart;
+		const end = clear ? field.value.length : field.selectionEnd;
 		if (start === null || end === null) return false;
 		const prototype = field instanceof HTMLInputElement
 			? HTMLInputElement.prototype : HTMLTextAreaElement.prototype;
@@ -33,13 +34,16 @@ const insertBoundTextFunction = `function (text) {
 	} else {
 		const doc = field.ownerDocument;
 		const selection = doc.getSelection();
-		if (!selection || selection.rangeCount !== 1) return false;
-		const range = selection.getRangeAt(0);
+		if (!selection || (!clear && selection.rangeCount !== 1)) return false;
+		const range = clear ? doc.createRange() : selection.getRangeAt(0);
+		if (clear) range.selectNodeContents(field);
 		if (!field.contains(range.commonAncestorContainer)) return false;
-		const inserted = doc.createTextNode(text);
 		range.deleteContents();
-		range.insertNode(inserted);
-		range.setStartAfter(inserted);
+		if (!clear) {
+			const inserted = doc.createTextNode(text);
+			range.insertNode(inserted);
+			range.setStartAfter(inserted);
+		}
 		range.collapse(true);
 		selection.removeAllRanges();
 		selection.addRange(range);
@@ -49,7 +53,34 @@ const insertBoundTextFunction = `function (text) {
 	return true;
 }`
 
-func (engine *chromiumEngine) insertBoundText(ctx context.Context, node chromiumAXNode, value string) error {
+const selectBoundOptionFunction = `function (label) {
+	const field = this;
+	if (!field.isConnected || !(field instanceof HTMLSelectElement) || field.multiple || field.matches(":disabled")) return false;
+	const choices = Array.from(field.options).filter(option => option.label === label && !option.matches(":disabled") && !option.hidden);
+	if (choices.length !== 1) return false;
+	const index = choices[0].index;
+	if (field.selectedIndex === index) return true;
+	Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex").set.call(field, index);
+	field.dispatchEvent(new Event("input", {bubbles: true, composed: true}));
+	if (field.isConnected) field.dispatchEvent(new Event("change", {bubbles: true}));
+	return field.isConnected && field.selectedIndex === index;
+}`
+
+const setBoundCheckboxFunction = `function (checked) {
+	const field = this;
+	if (!field.isConnected || !(field instanceof HTMLInputElement) || field.type !== "checkbox" || field.matches(":disabled")) return false;
+	if (field.checked === checked && !field.indeterminate) return true;
+	if (field.indeterminate && field.checked === checked) {
+		Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "indeterminate").set.call(field, false);
+		field.dispatchEvent(new Event("input", {bubbles: true, composed: true}));
+		if (field.isConnected) field.dispatchEvent(new Event("change", {bubbles: true}));
+	} else {
+		HTMLElement.prototype.click.call(field);
+	}
+	return field.isConnected && !field.indeterminate && field.checked === checked;
+}`
+
+func (engine *chromiumEngine) callBoundElement(ctx context.Context, node chromiumAXNode, function string, arguments ...any) error {
 	var world struct {
 		ID int `json:"executionContextId"`
 	}
@@ -94,9 +125,13 @@ func (engine *chromiumEngine) insertBoundText(ctx context.Context, node chromium
 			Value bool `json:"value"`
 		} `json:"result"`
 	}
+	values := make([]map[string]any, 0, len(arguments))
+	for _, argument := range arguments {
+		values = append(values, map[string]any{"value": argument})
+	}
 	if err := engine.request(ctx, "Runtime.callFunctionOn", map[string]any{
-		"objectId": resolved.Object.ID, "functionDeclaration": insertBoundTextFunction,
-		"arguments": []map[string]string{{"value": value}}, "returnByValue": true,
+		"objectId": resolved.Object.ID, "functionDeclaration": function,
+		"arguments": values, "returnByValue": true,
 	}, &reply); err != nil {
 		return err
 	}

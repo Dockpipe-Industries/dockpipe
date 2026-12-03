@@ -111,7 +111,7 @@ func TestMCPWorkspaceGitPermissions(t *testing.T) {
 	for len(peers) == 0 {
 		peers = callWorkflowMCP[struct{ Result []contract.FeatureCatalog }](t, ctx, first, "dockpipe.remote.catalog", struct{}{}).Result
 		if len(peers) == 0 {
-			waitForPairedCLI(t, ctx)
+			waitForMCPFixture(t, ctx)
 		}
 	}
 	paired := api.RemoteGitRequest{Target: peers[0].Target, Root: "project", Request: api.GitRequest{Action: "status"}}
@@ -144,6 +144,6 @@ func TestMCPWorkspaceGitPermissions(t *testing.T) {
 			}
 			break
 		}
-		waitForPairedCLI(t, ctx)
+		waitForMCPFixture(t, ctx)
 	}
 }

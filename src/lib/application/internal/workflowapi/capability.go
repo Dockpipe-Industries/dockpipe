@@ -27,13 +27,17 @@ type capability struct {
 	invoke     func(context.Context, json.RawMessage) (any, *api.APIError)
 }
 
-func Register[Input, Output any](registry Capabilities, name, description string, invoke func(context.Context, Input) (Output, error), pngField ...string) error {
-	schema, err := jsonschema.For[Input](&jsonschema.ForOptions{
+func inputSchema[Input any]() (*jsonschema.Schema, error) {
+	return jsonschema.For[Input](&jsonschema.ForOptions{
 		TypeSchemas: map[reflect.Type]*jsonschema.Schema{
 			reflect.TypeFor[[]byte]():          {Types: []string{"string", "null"}, ContentEncoding: "base64"},
 			reflect.TypeFor[json.RawMessage](): {},
 		},
 	})
+}
+
+func Register[Input, Output any](registry Capabilities, name, description string, invoke func(context.Context, Input) (Output, error), pngField ...string) error {
+	schema, err := inputSchema[Input]()
 	if err != nil {
 		return err
 	}

@@ -13,8 +13,6 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
-	"dockpipe/src/lib/infrastructure/nativeinvocation"
-	"dockpipe/src/lib/infrastructure/workspacefiles"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -137,23 +135,4 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 
 func deniedMCPAction() error {
 	return &api.APIError{Status: http.StatusForbidden, Message: "action not granted by this capability"}
-}
-
-func registerMCPFiles(registry workflowapi.Capabilities, root, grant string) error {
-	return workflowapi.Register(registry, "dockpipe."+grant, "Operate on revision-bound files under the configured workspace.",
-		func(ctx context.Context, request workspacefiles.Request) (workspacefiles.Result, error) {
-			read := request.Action == "read" || request.Action == "list"
-			if read != (grant == "files.read") {
-				return workspacefiles.Result{}, deniedMCPAction()
-			}
-			target, identity := nativeinvocation.Local()
-			service, err := workspacefiles.New(root, target, identity, nil)
-			if err != nil {
-				return workspacefiles.Result{}, err
-			}
-			defer service.Close()
-
-			request.Schema = workspacefiles.Schema
-			return service.Run(ctx, request)
-		})
 }

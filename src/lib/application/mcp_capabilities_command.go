@@ -86,10 +86,7 @@ func registerMCPCommandProfiles(registry workflowapi.Capabilities, monitor *remo
 	}
 
 	if err := workflowapi.Register(registry, "dockpipe.cli.profile.start", "Queue a configured command profile and return its retained Dockpipe job ID.",
-		func(ctx context.Context, input struct {
-			Profile        string `json:"profile"`
-			IdempotencyKey string `json:"idempotency_key"`
-		}) (contract.Job, error) {
+		func(ctx context.Context, input api.StartCommandProfileRequest) (contract.Job, error) {
 			if input.IdempotencyKey == "" || len(input.IdempotencyKey) > 128 {
 				return contract.Job{}, &api.APIError{Status: http.StatusBadRequest, Message: "a bounded idempotency key is required"}
 			}
@@ -101,9 +98,7 @@ func registerMCPCommandProfiles(registry workflowapi.Capabilities, monitor *remo
 	}
 
 	return workflowapi.Register(registry, "dockpipe.cli.invoke", "Invoke an exact administrator-configured command profile.",
-		func(ctx context.Context, input struct {
-			Profile string `json:"profile"`
-		}) (mcpCommandResult, error) {
+		func(ctx context.Context, input api.CommandProfileRequest) (mcpCommandResult, error) {
 			id, err := infrastructure.NewWorkflowRunID()
 			if err != nil {
 				return mcpCommandResult{}, err
@@ -164,12 +159,7 @@ func waitMCPCommandProfile(ctx context.Context, client *remote.Client, job contr
 	}
 }
 
-type mcpCommandResult struct {
-	RunID     string `json:"run_id,omitempty"`
-	ExitCode  int    `json:"exit_code"`
-	Output    string `json:"output"`
-	Truncated bool   `json:"truncated"`
-}
+type mcpCommandResult = api.CommandProfileResult
 
 func runMCPCommandProfile(ctx context.Context, workspace string, profile mcpCommandProfile, liveLog io.Writer) (mcpCommandResult, error) {
 	command := exec.CommandContext(ctx, profile.Executable, profile.Arguments...)

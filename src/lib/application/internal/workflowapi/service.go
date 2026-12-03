@@ -21,12 +21,15 @@ const (
 	runDeadline      = 30 * time.Second
 )
 
-type Execute func(ctx context.Context, source, runID string) api.Run
+type Execute func(ctx context.Context, revision api.Revision, runID string) api.Run
 
 type runRecord struct {
 	key                string
 	requestFingerprint string
 	run                api.Run
+	artifacts          []string
+	command            bool
+	artifactDigest     string
 	expiresAt          time.Time
 	cancel             context.CancelFunc
 }
@@ -51,6 +54,7 @@ type Service struct {
 	workers        sync.WaitGroup
 	store          *RunStore
 	storeErr       error
+	loadArtifacts  ArtifactLoader
 }
 
 // UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.
@@ -115,7 +119,7 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 
 	ctx, cancel := context.WithTimeout(service.ctx, runDeadline)
 	run := api.Run{ID: id, RevisionID: input.RevisionID, Status: "running", StartedAt: now}
-	service.runs[id] = runRecord{key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel}
+	service.runs[id] = runRecord{key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel, artifacts: revision.revision.Artifacts, command: revision.revision.Command != nil}
 	service.keys[input.IdempotencyKey] = id
 	if !service.saveState() {
 		cancel()
@@ -137,9 +141,20 @@ func (service *Service) Start(input api.StartRequest) (api.Run, *api.APIError) {
 func (service *Service) run(ctx context.Context, id string, revision api.Revision) {
 	var result api.Run
 	if revision.Command == nil {
-		result = service.execute(ctx, revision.YAML, id)
+		result = service.execute(ctx, revision, id)
 	} else {
 		result = service.executeCommand(ctx, revision.Command.Arguments, id)
+	}
+	var artifactDigest string
+	if result.Status == "succeeded" && service.loadArtifacts != nil && len(revision.Artifacts) != 0 {
+		var err error
+		artifactDigest, err = service.retainArtifacts(id, revision.Artifacts)
+		if err != nil {
+			result.Status = "failed"
+			exitCode := -1
+			result.ExitCode = &exitCode
+			result.FailureReason = "workflow completed but artifact retention failed"
+		}
 	}
 	finishedAt := time.Now()
 
@@ -151,8 +166,9 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 	result.RevisionID = record.run.RevisionID
 	result.StartedAt = record.run.StartedAt
 	result.FinishedAt = &finishedAt
-	result.CancelRequested = record.run.CancelRequested
+	result.CancelRequested = result.CancelRequested || record.run.CancelRequested
 	record.run = result
+	record.artifactDigest = artifactDigest
 	record.expiresAt = finishedAt.Add(retention)
 	record.cancel = nil
 	service.runs[id] = record
@@ -170,6 +186,16 @@ func (service *Service) Get(id string) (api.Run, *api.APIError) {
 		return api.Run{}, problem(http.StatusNotFound, "run not found")
 	}
 	return record.run, nil
+}
+
+// OwnsWorkflowRun distinguishes submitted workflows from local command jobs.
+func (service *Service) OwnsWorkflowRun(id string) bool {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	service.prune(time.Now())
+	record, found := service.runs[id]
+	return found && !record.command
 }
 
 func (service *Service) List() []api.Run {
@@ -222,6 +248,11 @@ func (service *Service) Wait() {
 func (service *Service) prune(now time.Time) {
 	for id, record := range service.runs {
 		if !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
+			if record.artifactDigest != "" {
+				if err := service.store.removeArtifacts(id); err != nil {
+					service.storeErr = err
+				}
+			}
 			delete(service.keys, record.key)
 			delete(service.runs, id)
 		}

@@ -1,0 +1,36 @@
+package workflowapi
+
+import (
+	"context"
+	"net/http"
+
+	contract "dockpipe/src/lib/domain/remote"
+)
+
+func (client *Client) DesktopCatalog(ctx context.Context) ([]contract.DesktopCatalog, error) {
+	var catalogs []contract.DesktopCatalog
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.desktop.catalog", struct{}{}, &catalogs)
+	return catalogs, err
+}
+
+func (client *Client) OpenDesktop(ctx context.Context, input contract.DesktopOpen) (contract.DesktopView, error) {
+	return client.desktopCapability(ctx, "open", input)
+}
+
+func (client *Client) DesktopStatus(ctx context.Context, input contract.DesktopRead) (contract.DesktopView, error) {
+	return client.desktopCapability(ctx, "status", input)
+}
+
+func (client *Client) PulseDesktop(ctx context.Context, input contract.DesktopRead) (contract.DesktopView, error) {
+	return client.desktopCapability(ctx, "pulse", input)
+}
+
+func (client *Client) CloseDesktop(ctx context.Context, input contract.DesktopReference) (contract.DesktopView, error) {
+	return client.desktopCapability(ctx, "close", input)
+}
+
+func (client *Client) desktopCapability(ctx context.Context, operation string, input any) (contract.DesktopView, error) {
+	var view contract.DesktopView
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.desktop."+operation, input, &view)
+	return view, err
+}

@@ -22,7 +22,7 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 		t.Skip("set DOCKPIPE_TEST_CHROMIUM to an installed Chromium executable")
 	}
 
-	submitted := make(chan string, 1)
+	submitted := make(chan url.Values, 1)
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		if r.Method == http.MethodPost {
@@ -31,16 +31,20 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 				return
 			}
 			select {
-			case submitted <- r.PostForm.Get("message"):
+			case submitted <- r.PostForm:
 			default:
 			}
 			_, _ = io.WriteString(w, "<p>Received</p>")
 			return
 		}
 		_, _ = io.WriteString(w, `<!doctype html><form method="post">
-			<label for="message">Message</label><input id="message" name="message">
+			<label for="message">Message</label><input id="message" name="message" value="clear me">
 			<label for="moves">Moves focus</label>
 			<input id="moves" onbeforeinput="document.getElementById('message').focus()">
+			<label for="delivery">Delivery</label>
+			<select id="delivery" name="delivery"><option value="slow">Standard</option>
+				<option value="fast">Express</option><option value="blocked" disabled>Unavailable</option></select>
+			<label><input type="checkbox" name="confirmed" value="yes">Confirm delivery</label>
 			<button type="submit"><span>Submit message</span></button></form>`)
 	}))
 	defer origin.Close()
@@ -115,11 +119,68 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	view, err = session.Run(ctx, Command{Kind: "element-clear", SnapshotID: field.SnapshotID, ElementRef: field.ElementRef})
+	if err != nil || !view.Ready {
+		t.Fatalf("clear: %v (%s)", err, view.Message)
+	}
+	field, err = waitSemanticElement(ctx, session, "textbox", "Message")
+	if err != nil {
+		t.Fatal(err)
+	}
 	view, err = session.Run(ctx, Command{Kind: "element-type", SnapshotID: field.SnapshotID, ElementRef: field.ElementRef, Text: "semantic fixture"})
 	if err != nil || !view.Ready {
 		t.Fatalf("type: %v (%s)", err, view.Message)
 	}
+
+	delivery, err := waitSemanticElement(ctx, session, "combobox", "Delivery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivery.Kind, delivery.Option = "element-select", "Unavailable"
+	view, err = session.Run(ctx, delivery)
+	if err != nil || view.Ready {
+		t.Fatalf("disabled option was selectable: %+v, %v", view, err)
+	}
+	delivery, err = waitSemanticElement(ctx, session, "combobox", "Delivery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	delivery.Kind, delivery.Option = "element-select", "Express"
+	view, err = session.Run(ctx, delivery)
+	if err != nil || !view.Ready {
+		t.Fatalf("select: %v (%s)", err, view.Message)
+	}
+	for _, action := range []struct {
+		kind  string
+		state string
+	}{{kind: "element-check", state: "false"}, {kind: "element-uncheck", state: "true"}, {kind: "element-check", state: "false"}} {
+		controls, err := session.Run(ctx, Command{Kind: "snapshot-controls"})
+		if err != nil || !controls.Ready || controls.Snapshot == nil {
+			t.Fatalf("control snapshot: %+v, %v", controls, err)
+		}
+		var check SemanticElement
+		for _, element := range controls.Snapshot.Elements {
+			if element.Role == "checkbox" && element.Name == "Confirm delivery" {
+				check = element
+			}
+		}
+		if check.Ref == 0 || check.Checked != action.state {
+			t.Fatalf("unexpected checkbox state before %s: %+v", action.kind, check)
+		}
+		result, err := session.Run(ctx, Command{Kind: action.kind, SnapshotID: controls.Snapshot.ID, ElementRef: check.Ref})
+		if err != nil || !result.Ready {
+			t.Fatalf("%s: %v (%s)", action.kind, err, result.Message)
+		}
+	}
 	button, err := waitSemanticElement(ctx, session, "button", "Submit message")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err = session.Run(ctx, Command{Kind: "element-scroll", SnapshotID: button.SnapshotID, ElementRef: button.ElementRef})
+	if err != nil || !view.Ready {
+		t.Fatalf("scroll: %v (%s)", err, view.Message)
+	}
+	button, err = waitSemanticElement(ctx, session, "button", "Submit message")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,9 +190,9 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 	}
 
 	select {
-	case value := <-submitted:
-		if value != "semantic fixture" {
-			t.Fatalf("submitted %q instead of fixture text", value)
+	case values := <-submitted:
+		if values.Get("message") != "semantic fixture" || values.Get("delivery") != "fast" || values.Get("confirmed") != "yes" {
+			t.Fatalf("unexpected submitted form: %+v", values)
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())

@@ -2,8 +2,10 @@ package application
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
+	"time"
 
 	"dockpipe/src/lib/application/internal/remotecmd"
 	"dockpipe/src/lib/application/internal/workflowapi"
@@ -19,6 +21,9 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 
 	switch name {
 	case "remote":
+		if err := registerMCPRemoteSetup(registry, state); err != nil {
+			return err
+		}
 		if err := registerMCPRemoteCatalog(registry, state, "dockpipe.remote.catalog", "List authorized remote feature targets.", (*remote.Client).FeatureCatalog); err != nil {
 			return err
 		}
@@ -32,6 +37,12 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 			return err
 		}
 		if err := registerMCPRemoteCall(registry, state, "dockpipe.git.remote.prepare", "Prepare Git work for an exact granted worker and repository.", prepareMCPRemoteGit); err != nil {
+			return err
+		}
+		if err := registerMCPRemoteCall(registry, state, "dockpipe.files.remote.prepare", "Prepare a file operation for an exact granted worker and root.", prepareMCPRemoteFile); err != nil {
+			return err
+		}
+		if err := registerMCPRemoteObservability(registry, state); err != nil {
 			return err
 		}
 		return registerMCPRemoteWorkflows(registry, state)
@@ -57,6 +68,41 @@ func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, n
 	default:
 		return registerMCPBrowser(ctx, registry, state)
 	}
+}
+
+func prepareMCPRemoteWorkspace(ctx context.Context, client *remote.Client, target contract.FeatureTarget, rootID, action string, input any) (contract.FeatureRequest, error) {
+	if contract.FeatureAccess(action) == "" || !contract.ValidID(rootID) || target.Validate() != nil {
+		return contract.FeatureRequest{}, deniedMCPAction()
+	}
+	peers, err := client.FeatureCatalog(ctx)
+	if err != nil {
+		return contract.FeatureRequest{}, err
+	}
+	for _, peer := range peers {
+		if peer.Target != target {
+			continue
+		}
+		for _, root := range peer.Roots {
+			if root.ID == rootID && root.AllowsWorkspaceFeature(action) {
+				return newMCPFeatureRequest(target, rootID, action, input)
+			}
+		}
+	}
+	return contract.FeatureRequest{}, deniedMCPAction()
+}
+
+func newMCPFeatureRequest(target contract.FeatureTarget, rootID, action string, input any) (contract.FeatureRequest, error) {
+	// MCP structured content is decoded as a JSON object. Stable key order
+	// preserves the exact bytes covered by the broker digest on that round trip.
+	encoded, err := json.Marshal(input)
+	if err != nil {
+		return contract.FeatureRequest{}, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(encoded, &fields); err != nil {
+		return contract.FeatureRequest{}, err
+	}
+	return remote.NewFeatureRequest(target, rootID, action, fields, time.Now().Add(time.Minute))
 }
 
 func registerMCPRemoteCatalog[Output any](registry workflowapi.Capabilities, state, name, description string, call func(*remote.Client, context.Context) (Output, error)) error {
@@ -119,6 +165,9 @@ func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string)
 			err := client.Call(ctx, "/v1/job-log", request, &log)
 			return log, err
 		}); err != nil {
+		return err
+	}
+	if err := registerMCPRemoteArtifacts(registry, state); err != nil {
 		return err
 	}
 	return registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.cancel", "Request cancellation of an authorized remote workflow job by ID.",

@@ -1,0 +1,187 @@
+//go:build linux
+
+package application
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/domain/workspacefiles"
+	"dockpipe/src/lib/infrastructure/remote"
+	api "dockpipe/src/lib/sdk/workflowapi"
+)
+
+func TestMCPWorkspaceFilesLifecycle(t *testing.T) {
+	const callerToken = "fixture-workspace-files-caller-0000000"
+	t.Setenv("DOCKPIPE_MCP_TOKEN", callerToken)
+	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-workspace-files-operator-0000000")
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	workspace := t.TempDir()
+	readOnly, paired := t.TempDir(), t.TempDir()
+	workerRoot := filepath.Join(t.TempDir(), "files-worker")
+	permissions := remote.FeaturePermissions{Schema: contract.FeatureVersion, Roots: []remote.FeatureRootPermission{
+		{FeatureRoot: contract.FeatureRoot{ID: "paired", Name: "Paired", FilesRead: true, FilesWrite: true}, Path: paired},
+		{FeatureRoot: contract.FeatureRoot{ID: "read-only", Name: "Read only", FilesRead: true, FilesWrite: true}, Path: readOnly},
+	}}
+	if err := remote.SaveFeaturePermissions(workerRoot, permissions); err != nil {
+		t.Fatal(err)
+	}
+	grants := []contract.AccessGrant{{Feature: "files.read", Roots: []string{"paired", "read-only"}}, {Feature: "files.write", Roots: []string{"paired"}}}
+	state := startMCPPairedWorkerFixture(t, ctx, workerRoot, "", contract.WorkerConfig{Features: true}, grants)
+	config, err := json.Marshal(map[string]any{"enable": []string{"files.read", "files.write", "remote"}, "scoped_remote_state": state})
+	if err != nil {
+		t.Fatal(err)
+	}
+	configPath := filepath.Join(t.TempDir(), "files-capabilities.json")
+	if err := os.WriteFile(configPath, config, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", configPath)
+	caller := api.NewClient(base, callerToken, nil)
+	mcp := connectWorkflowMCP(t, ctx, base, callerToken)
+	defer mcp.Close()
+	content := []byte{0xef, 0xbb, 0xbf, 'a', '\r', '\n', 0x00}
+	if _, err := caller.FilesWrite(ctx, api.FileRequest{Action: "mkdir", Path: "docs"}); err != nil {
+		t.Fatal(err)
+	}
+	created := callWorkflowMCP[struct{ Result api.FileResult }](t, ctx, mcp, "dockpipe.files.write",
+		api.FileRequest{Action: "create", Path: "docs/sample", Content: content}).Result
+	read, err := caller.FilesRead(ctx, api.FileRequest{Action: "read", Path: created.Path})
+	if err != nil || !bytes.Equal(read.Content, content) || read.Revision != created.Revision {
+		t.Fatalf("local file did not retain exact bytes: %+v, %v", read, err)
+	}
+	_, err = caller.FilesRead(ctx, api.FileRequest{Action: "delete", Path: created.Path, Revision: created.Revision})
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	updated := raceMCPFileWrites(t, ctx, caller, created)
+	listed, err := caller.FilesRead(ctx, api.FileRequest{Action: "list", Path: "docs", Limit: 1})
+	if err != nil || len(listed.Entries) != 1 || listed.Entries[0].Name != "sample" {
+		t.Fatalf("unexpected directory listing: %+v, %v", listed, err)
+	}
+	renamed, err := caller.FilesWrite(ctx, api.FileRequest{Action: "rename", Path: updated.Path, Destination: "docs/renamed", Revision: updated.Revision})
+	if err != nil || renamed.Path != "docs/renamed" || renamed.Revision != updated.Revision {
+		t.Fatalf("revision-bound rename failed: %+v, %v", renamed, err)
+	}
+	if _, err := caller.FilesWrite(ctx, api.FileRequest{Action: "delete", Path: renamed.Path, Revision: renamed.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(paired, filepath.Join(workspace, "outside")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := caller.FilesWrite(ctx, api.FileRequest{Action: "create", Path: "outside/escape", Content: content}); err == nil {
+		t.Fatal("write crossed the workspace symlink")
+	}
+
+	var peers []contract.FeatureCatalog
+	for len(peers) == 0 {
+		peers = callWorkflowMCP[struct{ Result []contract.FeatureCatalog }](t, ctx, mcp, "dockpipe.remote.catalog", struct{}{}).Result
+		if len(peers) == 0 {
+			waitForMCPFixture(t, ctx)
+		}
+	}
+	remoteInput := api.RemoteFileRequest{Target: peers[0].Target, Root: "read-only", Request: api.FileRequest{Action: "create", Path: "sample", Content: content}}
+	_, err = caller.PrepareRemoteFile(ctx, remoteInput)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	deniedRequest := remoteInput.Request
+	deniedRequest.Schema = workspacefiles.Schema
+	denied, err := remote.NewFeatureRequest(remoteInput.Target, remoteInput.Root, "files.create", deniedRequest, time.Now().Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = caller.SubmitRemoteFeature(ctx, denied)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+
+	remoteInput.Root = "paired"
+	prepared := callWorkflowMCP[struct{ Result contract.FeatureRequest }](t, ctx, mcp, "dockpipe.files.remote.prepare", remoteInput).Result
+	if prepared.Root != "paired" || prepared.Target != peers[0].Target || prepared.Action != "files.create" {
+		t.Fatalf("incorrect paired file intent: %+v", prepared)
+	}
+	if err := prepared.Validate(); err != nil {
+		t.Fatalf("MCP structured content did not retain the broker digest: %v", err)
+	}
+	if _, err := caller.SubmitRemoteFeature(ctx, prepared); err != nil {
+		t.Fatal(err)
+	}
+	if err := mcp.Close(); err != nil {
+		t.Fatal(err)
+	}
+	second := api.NewClient(base, callerToken, nil)
+	pairedCreated := awaitMCPFileOperation(t, ctx, second, prepared)
+	remoteInput.Request = api.FileRequest{Action: "read", Path: pairedCreated.Path}
+	prepared, err = second.PrepareRemoteFile(ctx, remoteInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := second.SubmitRemoteFeature(ctx, prepared); err != nil {
+		t.Fatal(err)
+	}
+	pairedRead := awaitMCPFileOperation(t, ctx, second, prepared)
+	if !bytes.Equal(pairedRead.Content, content) || pairedRead.Revision != pairedCreated.Revision {
+		t.Fatalf("paired file did not preserve exact bytes and revision: %+v", pairedRead)
+	}
+}
+
+func raceMCPFileWrites(t *testing.T, ctx context.Context, client *api.Client, original api.FileResult) api.FileResult {
+	t.Helper()
+	type outcome struct {
+		result api.FileResult
+		err    error
+	}
+	start := make(chan struct{})
+	completed := make(chan outcome, 2)
+	for _, text := range []string{"first", "second"} {
+		go func() {
+			<-start
+			result, err := client.FilesWrite(ctx, api.FileRequest{Action: "write", Path: original.Path, Revision: original.Revision, Content: []byte(text)})
+			completed <- outcome{result, err}
+		}()
+	}
+	close(start)
+	var written api.FileResult
+	conflicts := 0
+	for range 2 {
+		attempt := <-completed
+		if attempt.err == nil {
+			written = attempt.result
+			continue
+		}
+		var failure *api.APIError
+		if !errors.As(attempt.err, &failure) || failure.Status != http.StatusConflict {
+			t.Fatal(attempt.err)
+		}
+		conflicts++
+	}
+	if conflicts != 1 || written.Revision == "" || written.Revision == original.Revision {
+		t.Fatalf("concurrent writes did not publish exactly one new revision: %+v, conflicts=%d", written, conflicts)
+	}
+	return written
+}
+
+func awaitMCPFileOperation(t *testing.T, ctx context.Context, client *api.Client, request contract.FeatureRequest) api.FileResult {
+	t.Helper()
+	for {
+		operation, err := client.RemoteFeatureStatus(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if operation.Result != nil {
+			if operation.Status != "success" {
+				t.Fatalf("paired file operation failed: %+v", operation.Result)
+			}
+			var result api.FileResult
+			if err := json.Unmarshal(operation.Result.Payload, &result); err != nil {
+				t.Fatal(err)
+			}
+			return result
+		}
+		waitForMCPFixture(t, ctx)
+	}
+}

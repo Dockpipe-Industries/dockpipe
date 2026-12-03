@@ -28,7 +28,6 @@ type Service struct {
 	rootMutex sync.Mutex
 	root      *os.Root
 	closed    bool
-	mutation  sync.Mutex
 }
 
 func New(root string, target invocation.Target, identity invocation.Identity, authorize invocation.Authorize) (*Service, error) {
@@ -95,13 +94,13 @@ func (service *Service) Run(ctx context.Context, request Request) (Result, error
 	}
 	// The dispatcher selects a fixed native contract only after recognizing the
 	// action. Unknown input never constructs an executable catch-all contract.
-	if err := request.validate(); err != nil {
+	if err := request.Validate(); err != nil {
 		return Result{}, err
 	}
 	id := invocation.ID{Capability: "dockpipe.files", Action: request.Action, Version: "1"}
 	definition := invocation.Definition{ID: id, Target: service.target}
 	prepare := func(_ context.Context, input Request) (invocation.Prepared[Result], error) {
-		if err := input.validate(); err != nil {
+		if err := input.Validate(); err != nil {
 			return invocation.Prepared[Result]{}, err
 		}
 		owned := input
@@ -147,8 +146,8 @@ func (service *Service) execute(ctx context.Context, request Request) (Result, e
 		}
 		return Result{Schema: Schema, Path: request.Path, Content: content, Revision: revision(content)}, nil
 	default:
-		service.mutation.Lock()
-		defer service.mutation.Unlock()
+		unlock := lockWorkspaceMutation(service.rootPath)
+		defer unlock()
 		if err := ctx.Err(); err != nil {
 			return Result{}, err
 		}

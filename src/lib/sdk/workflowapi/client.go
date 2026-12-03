@@ -14,7 +14,8 @@ import (
 )
 
 type ValidateRequest struct {
-	YAML string `json:"yaml" jsonschema:"Self-contained workflow YAML"`
+	YAML      string   `json:"yaml" jsonschema:"Self-contained workflow YAML"`
+	Artifacts []string `json:"artifacts,omitempty" jsonschema:"Exact output paths to publish with the result"`
 }
 
 type Validation struct {
@@ -71,12 +72,13 @@ type CommandRequest struct {
 }
 
 type Revision struct {
-	Kind    string          `json:"kind,omitempty"`
-	Command *CommandRequest `json:"command,omitempty"`
-	ID      string          `json:"id"`
-	Digest  string          `json:"digest"`
-	YAML    string          `json:"yaml,omitempty"`
-	Worker  WorkflowWorker  `json:"worker,omitzero"`
+	Kind      string          `json:"kind,omitempty"`
+	Command   *CommandRequest `json:"command,omitempty"`
+	ID        string          `json:"id"`
+	Digest    string          `json:"digest"`
+	YAML      string          `json:"yaml,omitempty"`
+	Worker    WorkflowWorker  `json:"worker,omitzero"`
+	Artifacts []string        `json:"artifacts,omitempty"`
 }
 
 type WorkflowWorker struct {

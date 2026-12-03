@@ -103,10 +103,18 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	}
 
 	caller := api.NewClient(baseURL, callerToken, http.DefaultClient)
+	profileRun, err := caller.InvokeCommandProfile(ctx, api.CommandProfileRequest{Profile: "probe"})
+	if err != nil || profileRun.Output != probe.Result.Output || profileRun.ExitCode != probe.Result.ExitCode {
+		t.Fatalf("REST SDK command profile result differed from MCP: %+v, %v", profileRun, err)
+	}
 	descriptors, err := caller.Capabilities(ctx)
-	if err != nil || len(descriptors) != len(tools.Tools)-6 {
+	if err != nil || len(descriptors) != len(tools.Tools)-8 {
 		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
 	}
+	_, err = caller.BrowserCatalog(ctx)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	_, err = caller.BrowserAction(ctx, api.BrowserRequest{ID: "missing-session"})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	foundFileWrite := false
 	for _, descriptor := range descriptors {
 		if descriptor.Name == "dockpipe.files.write" {

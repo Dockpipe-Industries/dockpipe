@@ -106,6 +106,7 @@ func commandFingerprint(arguments []string, worker api.WorkflowWorker) string {
 }
 
 func copyRevision(revision api.Revision) api.Revision {
+	revision.Artifacts = slices.Clone(revision.Artifacts)
 	if revision.Command != nil {
 		copy := *revision.Command
 		copy.Arguments = slices.Clone(copy.Arguments)

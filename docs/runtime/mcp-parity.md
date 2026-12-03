@@ -1,0 +1,153 @@
+# DockPipe MCP and REST SDK parity inventory
+
+Tracks [dockpipe-packages #34](https://github.com/Dockpipe-Industries/dockpipe-packages/issues/34)
+and qualifies the Go service contract for [TASK-060](../agents/tasks/dockpipe-pipelang-migration/overview.md).
+The [MCP registry reference](mcp-registry.md) documents setup, authorization,
+request payloads, and limits. The [CLI reference](../cli-reference.md) and
+[desktop application inventory](../../src/dockpipe-app/README.md) define the
+operator surfaces. An exposed route is evidence of a callable contract.
+Runtime proof and remaining gaps are recorded below.
+
+## Exposed routes
+
+REST paths are relative to `/api/v1`. **Capability** means
+`POST /capabilities/{tool}`, with the MCP tool name as the path member.
+The service advertises that operation through `GET /capabilities`.
+**Operator** means the REST operation requires the separate operator
+credential. The MCP listener uses the caller credential.
+
+| MCP tool | REST | REST SDK method | Operation |
+| --- | --- | --- | --- |
+| `dockpipe.workflow.document.edit` | `POST /workflow-documents` | `EditWorkflowDocument` | Transform Workflow Studio YAML in memory. |
+| `dockpipe.workflow.validate` | `POST /workflow-revisions` | `Validate` | Check submitted inline YAML and retain the exact revision. |
+| `dockpipe.workflow.revision.get` | `GET /workflow-revisions/{id}` | `Revision` | Read reviewed source, target and artifact selection. |
+| `dockpipe.workflow.plan` | `GET /workflow-plans/{id}` | `WorkflowPlan` | Preview ordered inline steps and exact worker. |
+| `dockpipe.workflow.run` | `POST /runs` | `Start` | Admit an approved immutable revision and return a stable run ID. |
+| `dockpipe.run.get` | `GET /runs/{id}` | `Get` | Read active status or retained final result. |
+| `dockpipe.run.list` | `GET /runs` | `List` | List run summaries. |
+| `dockpipe.run.cancel` | `POST /runs/{id}/cancel` | `Cancel` | Request cancellation through the workflow service. |
+| — | `POST /approvals` | `Approve` | Operator issues approval for the reviewed digest. |
+| — | `DELETE /approvals/{id}` | `RevokeApproval` | Operator revokes an unused approval. |
+| — | `GET /capabilities` | `Capabilities` | List the enabled capability schemas. MCP exposes its corresponding tools through tools/list. |
+| `dockpipe.run.monitor` | Capability | `MonitorRun` | Read the job and worker identity from its owning broker. |
+| `dockpipe.run.monitor.log` | Capability | `MonitorRunLog` | Poll bounded live output from that broker. |
+| `dockpipe.run.monitor.cancel` | Capability | `CancelMonitoredRun` | Request cancellation at the owning broker. |
+| `dockpipe.run.artifacts.list` | Capability | `RunArtifacts` | List approved output paths, byte counts and digests by run ID. |
+| `dockpipe.run.artifacts.read` | Capability | `ReadRunArtifact` | Read a bounded chunk of retained artifact bytes. |
+| `dockpipe.cli.commands` | `GET /cli/commands` | `CommandHelp` | Read the public verb and option guide from the running binary. |
+| `dockpipe.cli.prepare` | `POST /command-revisions` | `PrepareCommand` | Bind the exact argument vector to the workspace and worker for approval. |
+| `dockpipe.cli.run` | `POST /runs` | `Start` | Start an approved CLI revision. |
+| `dockpipe.cli.list` | Capability | `CommandProfiles` | List administrator-configured host program and CLI profiles. |
+| `dockpipe.cli.invoke` | Capability | `InvokeCommandProfile` | Run an exact installed profile and return bounded output. |
+| `dockpipe.cli.profile.start` | Capability | `StartCommandProfile` | Queue an exact profile with a retry key. |
+| `dockpipe.catalog.list` | Capability | `Catalog` | Read the workflow and runtime profile catalog at the configured scope. |
+| `dockpipe.remote.setup.status` | Capability | `RemoteSetupStatus` | Check the scoped sign-in and return the required operator handoff. |
+| `dockpipe.remote.nodes` | Capability | `RemoteNodes` | List scoped enrolled workers. |
+| `dockpipe.remote.groups.list` | Capability | `RemoteConnectionGroups` | List authorized workflow connection groups and online members. |
+| `dockpipe.remote.groups.preview` | Capability | `PreviewRemoteConnectionGroup` | Resolve the exact worker generation for a granted group. |
+| `dockpipe.remote.catalog` | Capability | `RemoteTargetCatalog` | Discover scoped paired workers and visible targets. |
+| `dockpipe.remote.submit` | Capability | `SubmitRemoteFeature` | Admit a prepared operation with the broker. |
+| `dockpipe.remote.status` | Capability | `RemoteFeatureStatus` | Read the prepared operation's status or result. |
+| `dockpipe.remote.cancel` | Capability | `CancelRemoteFeature` | Request cancellation of that prepared operation. |
+| `dockpipe.remote.workflow.catalog` | Capability | `RemoteWorkflowCatalog` | List granted installed workflows and CLI jobs. |
+| `dockpipe.remote.workflow.start` | Capability | `StartRemoteWorkflow` | Start the installed profile on the captured worker. |
+| `dockpipe.remote.workflow.jobs` | Capability | `RemoteWorkflowJobs` | List jobs visible to the scoped caller. |
+| `dockpipe.remote.workflow.status` | Capability | `RemoteWorkflowStatus` | Read a retained broker job. |
+| `dockpipe.remote.workflow.log` | Capability | `RemoteWorkflowLog` | Poll its live output. |
+| `dockpipe.remote.workflow.cancel` | Capability | `CancelRemoteWorkflow` | Request its cancellation. |
+| `dockpipe.remote.workflow.artifacts.list` | Capability | `RemoteWorkflowArtifacts` | List published files and digests for the paired job. |
+| `dockpipe.remote.workflow.artifacts.read` | Capability | `ReadRemoteWorkflowArtifact` | Read a bounded chunk of a published paired artifact. |
+| `dockpipe.environment.list` | Capability | `EnvironmentList` | List personal environment definitions. |
+| `dockpipe.environment.presets` | Capability | `EnvironmentPresets` | Read container image and VM hardware presets. |
+| `dockpipe.environment.validate` | Capability | `ValidateEnvironment` | Validate definition YAML. |
+| `dockpipe.environment.show` | Capability | `EnvironmentShow` | Read exact saved YAML and revision. |
+| `dockpipe.environment.save` | Capability | `SaveEnvironment` | Save with revision checks. |
+| `dockpipe.environment.status` | Capability | `EnvironmentStatus` | Read a saved environment instance's runtime status. |
+| `dockpipe.environment.prepare_apply` | Capability | `PrepareEnvironmentApply` | Prepare a saved definition as an exact approval-backed operation. |
+| `dockpipe.files.read` | Capability | `FilesRead` | List or read files in the configured workspace. |
+| `dockpipe.files.write` | Capability | `FilesWrite` | Apply revision-checked edits or supported path mutations. |
+| `dockpipe.files.remote.prepare` | Capability | `PrepareRemoteFile` | Bind a file operation to a granted worker root. |
+| `dockpipe.git.read` | Capability | `GitRead` | Read status, refs, diffs and other supported read operations. |
+| `dockpipe.git.write` | Capability | `GitWrite` | Run supported local Git mutations through the configured workspace. |
+| `dockpipe.git.publish` | Capability | `GitPublish` | Run a granted runtime-owned publish operation. |
+| `dockpipe.git.remote.prepare` | Capability | `PrepareRemoteGit` | Bind a Git operation to a granted worker repository. |
+| `dockpipe.system.snapshot` | Capability | `SystemSnapshot` | Read serving-host telemetry and process snapshot. |
+| `dockpipe.system.remote.catalog` | Capability | `RemoteSystemCatalog` | Discover workers with system monitoring grants. |
+| `dockpipe.system.remote.snapshot` | Capability | `RemoteSystemSnapshot` | Read the latest broker sample for a captured worker. |
+| `dockpipe.containers.list` | Capability | `ContainerInventory` | Read local Docker inventory. |
+| `dockpipe.containers.read` | Capability | `ContainerRead` | Inspect a selected resource or read bounded logs. |
+| `dockpipe.containers.control` | Capability | `ContainerControl` | Start, stop or restart a selected local container. |
+| `dockpipe.containers.remote.catalog` | Capability | `RemoteContainerCatalog` | List workers with Docker feature grants. |
+| `dockpipe.containers.remote.prepare` | Capability | `PrepareRemoteContainer` | Bind a read or control to the granted worker and resource. |
+| `dockpipe.terminal.catalog` | Capability | `TerminalCatalog` | Discover paired host, restricted or container terminal grants. |
+| `dockpipe.terminal.prepare` | Capability | `PrepareTerminal` | Bind an open intent to the target, epoch and resource. |
+| `dockpipe.terminal.open` | Capability | `OpenTerminal` | Admit the prepared session. |
+| `dockpipe.terminal.read` | Capability | `ReadTerminal` | Read buffered output from a cursor. |
+| `dockpipe.terminal.poll` | Capability | `PollTerminal` | Read output and renew the execute lease. |
+| `dockpipe.terminal.pulse` | Capability | `PulseTerminal` | Renew the execute lease. |
+| `dockpipe.terminal.input` | Capability | `InputTerminal` | Send bounded sequenced input. |
+| `dockpipe.terminal.resize` | Capability | `ResizeTerminal` | Change terminal dimensions. |
+| `dockpipe.terminal.close` | Capability | `CloseTerminal` | Request terminal closure. |
+| `dockpipe.terminal.release` | Capability | `ReleaseTerminal` | Release the closed session. |
+| `dockpipe.terminal.release_unconfirmed` | Capability | `ReleaseUnconfirmedTerminal` | Reconcile release using the original open intent. |
+| `dockpipe.desktop.catalog` | Capability | `DesktopCatalog` | Discover native desktop providers and readiness. |
+| `dockpipe.desktop.open` | Capability | `OpenDesktop` | Open the captured broker session. |
+| `dockpipe.desktop.status` | Capability | `DesktopStatus` | Read session status. |
+| `dockpipe.desktop.pulse` | Capability | `PulseDesktop` | Renew the session lease. |
+| `dockpipe.desktop.close` | Capability | `CloseDesktop` | Request broker session closure. |
+| `dockpipe.desktop.viewer.open` | Capability | `OpenDesktopViewer` | Open the agent-viewer session for an authorized provider. |
+| `dockpipe.desktop.viewer.status` | Capability | `DesktopViewerStatus` | Read the exact viewer state. |
+| `dockpipe.desktop.viewer.snapshot` | Capability | `DesktopViewerSnapshot` | Read a verified PNG frame. |
+| `dockpipe.desktop.viewer.input` | Capability | `SendDesktopViewerInput` | Send an ordered input batch with control authority. |
+| `dockpipe.desktop.viewer.release_input` | Capability | `ReleaseDesktopViewerInput` | Release held buttons and keys. |
+| `dockpipe.desktop.viewer.close` | Capability | `CloseDesktopViewer` | Close the viewer and reconcile the broker session. |
+| `dockpipe.browser.catalog` | Capability | `BrowserCatalog` | Discover granted worker renderer targets. |
+| `dockpipe.browser.open` | Capability | `OpenBrowser` | Open an isolated renderer session on that network. |
+| `dockpipe.browser.action` | Capability | `BrowserAction` | Navigate, capture, use viewport input, or act on semantic elements. |
+| `dockpipe.browser.close` | Capability | `CloseBrowser` | Close the exact renderer session. |
+
+## CLI and desktop crosswalk
+
+The table names the existing user surfaces and the operations available through
+MCP and the SDK. Desktop and CLI entries reflect the source and documented
+behavior. Qualification identifies where an end-to-end fixture exercises the
+new interface. The Linux tests use fixtures or same-machine paired workers.
+
+| Operation | Desktop or CLI | Agent entry and target | Qualification or remaining work |
+| --- | --- | --- | --- |
+| Discover actions and target identity | Environment/workspace target picker and `dockpipe remote nodes` | MCP tools/list, SDK `Capabilities`, `RemoteTargetCatalog`, `Catalog`, and per-feature catalogs | Linux fixture confirms equivalent workflow and resolver catalog output through CLI, REST and MCP. Workspace identity, selection, topology and dashboards still need typed contracts. |
+| Inspect remote setup, pair, enroll, revoke and manage workers | Remote setup and [remote CLI](remote-nodes.md#pair-and-run) | Use setup readiness, enrolled nodes and group list/preview, then the operator handoffs below for changes. | A signed Linux fixture exercises scoped readiness, sign-out and exact blue/green target selection. Pairing status, worker service lifecycle, policy review and group mutations remain open. |
+| Edit workflow source and review a plan | Workflow Studio, `dockpipe workflow document` and `workflow validate` | Document edit, validation, revision lookup and plan for submitted inline host steps | Linux workflow lifecycle fixture covers document edits, exact revision and approval. Resolver, container, workflow tests, imports and saved-workflow lifecycle need direct parity. |
+| Approve and start a workflow | Workflow Studio run and `dockpipe --workflow` or `--workflow-file` | Operator approval through REST, started through MCP or SDK. Embedded broker works without setup. Configured broker uses exact scoped worker identity. | Two-client fixture covers idempotent admission, reconnect, denial and exact output. Full workflow execution modes remain open. |
+| Observe, cancel and recover a run | Workflow Studio logs, Remote jobs and `remote result`, `remote cancel` | Run read/list/cancel and broker monitor. Paired jobs have a scoped catalog and read, log and cancellation tools. | Linux mixed-broker fixture covers log and cancellation routing. Cursor-based event history, detached recovery and complete Activity parity remain open. |
+| Get run artifacts | Remote jobs result download and `remote result --out` | Manifest and chunk reads by exact run or paired job ID. `--run-store` preserves embedded artifact bytes across restarts. | Paired chunk read, embedded reconnect/restart, digest verification and expired cleanup pass locally. |
+| Execute an exact DockPipe command | Public CLI including `host`, `remote`, package, dependency, release, PipeLang and SDK verbs | Discover, prepare and approve exact local argv. Installed paired CLI jobs execute their configured argv. | Exact-argument and installed-profile tests pass on Linux. Each verb still needs its own parity disposition. Governed invocation retains the command's own authority and interactive requirements. |
+| Execute a configured local or paired program | Host commands and installed remote job profiles | Local profile listing, start, invoke and run monitoring. Paired profiles use the broker workflow routes. | Both routes proved with harmless Linux fixtures. The job profile fixes the executable and arguments. |
+| Open and use a terminal | Desktop Terminal and remote terminal CLI | Paired host, restricted and container grants, admission, cursor reads, input, resize and closure. | Signed paired host lifecycle passes. Installed restricted/container terminals, native platform coverage and same-machine interactive terminals without broker setup remain open. |
+| Discover, validate, save and apply environment definitions | Environments and `environment generate/create/apply/show/status/presets` | Personal definitions, presets and status. Saving requires a write capability and an exact revision. Applying requires an approved local command revision. | Read, write and prepare are exercised locally. Actual VM/container provision, native guest enrollment, blue/green, networking, remote lifecycle and console proof remain open. |
+| Inspect and modify workspace files | Desktop Files and [workspace file CLI](invocation-validation.md#workspace-file-cli) | Local workspace and exact paired roots. Read and write grants govern file operations independently. | Local and signed paired file lifecycle fixtures pass. Desktop metadata, editor/language tooling and external drag/drop still need per-operation qualification. |
+| Review and mutate Git | Desktop Git and `git --request` | Local read, write and publish grants. Paired Git uses prepare, submit, status and cancellation. | Local review and mutation and scoped paired tests pass. Installed cross-platform and full branch/session/publish workflow proof remain open. |
+| Inspect the host and Docker inventory | System resources and Containers, plus machine inspection CLI | Local process/resource snapshot and paired broker samples. Local and paired Docker inventory, inspect, bounded logs, start, stop and restart with separate grants. | Signed scoped backend fixture passes. Real Docker/native lifecycle and remaining GUI telemetry and process actions need qualification. |
+| Discover and control native desktop | Remote desktop provider picker and [native provider contract](../architecture/native-remote-desktop.md) | Authorized paired provider discovery, view/control admission, exact session status, PNG snapshot, ordered input, release and close. | Protocol fixture covers native media/input paths. Native installed-provider test, setup, clipboard and VM console parity remain open. |
+| Navigate, capture and interact with an isolated browser | Desktop Browser and remote network context | Paired browser catalog, open, close and action. Semantic snapshot, click, type, clear, select, check, uncheck and scroll are supported. | Chromium fixture submits a real form through the signed paired path on one Linux machine. Local renderer without setup, tabs/profiles and second-host native qualification remain open. |
+| Manage packages, releases, dependencies and SDK | Package tools, Packages and public `package`, `dependency`, `sdk`, `pipelang`, build and release CLI | Governed local command revision when supported by the CLI. | Dedicated typed operations, install/update error parity, recovery and release qualifications remain open. |
+| Manage DockPipe and MCP administration | Settings, Services, registry and local bundling CLI | Governed local argv where the native command supports headless operation. | Typed settings/services, MCP registry, configuration and bundle tools, and trusted imported-server runtime qualification remain open. |
+
+## Operator handoffs
+
+Use the returned run revision, operation ID, worker identity, or provider
+reference to keep the operator review tied to the exact request.
+
+| Operator-only action | Handoff |
+| --- | --- |
+| Approve or revoke a workflow, exact CLI argv or environment apply | Have the operator read the immutable revision through `GET /api/v1/workflow-revisions/{id}` and compare the digest and worker. The trusted operator client can call `POST /api/v1/approvals` or revoke the approval by ID. |
+| Register pairing keys, pair, change grants or replace a worker | Send the requested broker/worker identity and required capability to the operator. They complete the native ceremony in [remote setup](remote-nodes.md#pair-and-run) or configure the [access policy](environments.md#broker-access-policies). Refresh discovery to obtain the resulting worker identity. |
+| Unlock a scoped broker session | The operator completes native authentication through the [existing remote unlock flow](remote-nodes.md#os-authentication-and-global-remote-auto-lock). Retry discovery before sending a new operation. Preserve the original ID when reconciling an uncertain result. |
+| Grant native desktop permissions or administrator input | The operator enables the required provider permissions and completes the native consent flow described by the [desktop provider contract](../architecture/native-remote-desktop.md). Read the resulting provider readiness and identity before requesting a session. |
+| Resolve an interrupted remote job | Give the operator the original job ID, worker identity and observed result. Use [remote job recovery](remote-nodes.md#recovery-and-bounds) before attempting replacement work. |
+
+The Go registration fixture verifies the exposed route inventory, including
+the documented typed SDK method names. The same route inventory and behavior
+fixtures are acceptance inputs for the [TASK-060 port](../agents/tasks/dockpipe-pipelang-migration/overview.md).
+PipeServe interoperability and installed GUI/CLI/SDK/MCP equivalence still
+require separate qualification.
