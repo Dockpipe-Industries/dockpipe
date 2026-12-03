@@ -23,9 +23,21 @@ steps:
       printf 'dockpipe-transport-contract\\n'
 """
 MARKER = "dockpipe-transport-contract\n"
+CANCELLABLE_YAML = """name: transport-cancellation
+steps:
+  - kind: host
+    cmd: |
+      printf 'dockpipe-cancellation-started\\n'
+      sleep 25
+      printf 'dockpipe-cancellation-missed\\n'
+"""
+CANCEL_READY = b"dockpipe-cancellation-started\n"
+CANCEL_MISSED = "dockpipe-cancellation-missed"
 LARGE_SOURCE_BYTES = 16 << 10
 LARGE_ARTIFACT_BYTES = 256 << 10
 PORTABLE_ARTIFACT_CHUNK_BYTES = 16 << 10
+PORTABLE_SOURCE_BYTES = 15 << 10
+PIPESERVE_REQUEST_BYTES = 16 << 10
 PIPESERVE_RESPONSE_BYTES = 64 << 10
 ARTIFACT_PATH = "wire.bin"
 
@@ -40,10 +52,11 @@ def require(condition, message):
 
 
 class ServiceClient:
-    def __init__(self, base_url, bearer, tls_context, measurements):
+    def __init__(self, base_url, bearer, tls_context, measurements, preview_bounds):
         self.base_url = base_url.rstrip("/")
         self.bearer = bearer
         self.measurements = measurements
+        self.preview_bounds = preview_bounds
         self.protocol = None
         self.session_id = None
         self.request_id = 0
@@ -57,6 +70,8 @@ class ServiceClient:
         encoded = None
         if body is not None:
             encoded = json.dumps(body, separators=(",", ":")).encode()
+        if self.preview_bounds:
+            require(len(encoded or b"") <= PIPESERVE_REQUEST_BYTES, f"{label} exceeded the preview request limit")
         headers = {"Authorization": f"Bearer {self.bearer}"}
         if encoded is not None:
             headers["Content-Type"] = "application/json"
@@ -77,6 +92,8 @@ class ServiceClient:
             require(response.status == expected_status, f"{label} returned HTTP {response.status}, expected {expected_status}")
             payload = response.read(MAX_RESPONSE_BYTES + 1)
             require(len(payload) <= MAX_RESPONSE_BYTES, f"{label} exceeded the SDK response budget")
+            if self.preview_bounds:
+                require(len(payload) <= PIPESERVE_RESPONSE_BYTES, f"{label} exceeded the preview response limit")
             measurement = {
                 "operation": label,
                 "status": response.status,
@@ -129,29 +146,41 @@ class RejectRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context, exercise_large_payloads):
+def expect_workflow_contract(
+    endpoint, caller_token, operator_token, tls_context, exercise_large_payloads,
+    preview_bounds, require_discovery_pagination,
+):
     measured = {}
-    first = ServiceClient(endpoint, caller_token, tls_context, measured)
-    operator = ServiceClient(endpoint, operator_token, tls_context, measured)
-    unauthorized = ServiceClient(endpoint, "fixture-invalid-bearer", tls_context, measured)
+    first = ServiceClient(endpoint, caller_token, tls_context, measured, preview_bounds)
+    operator = ServiceClient(endpoint, operator_token, tls_context, measured, preview_bounds)
+    unauthorized = ServiceClient(endpoint, "fixture-invalid-bearer", tls_context, measured, preview_bounds)
     first.connect()
     names = set()
-    cursor = None
+    cursor, seen_cursors = None, set()
     for page_number in range(1, 65):
         parameters = {"cursor": cursor} if cursor else {}
-        listed, _ = first.call("tools/list", parameters, f"MCP discovery page {page_number}")
-        names.update(tool["name"] for tool in listed.get("tools", []))
+        label = f"MCP discovery page {page_number}"
+        listed, _ = first.call("tools/list", parameters, label)
+        require(measured[label]["response_body_bytes"] <= PIPESERVE_RESPONSE_BYTES, "tool discovery exceeded the preview response limit")
+        for tool in listed.get("tools", []):
+            require(tool["name"] not in names, "tool discovery returned a duplicate tool")
+            names.add(tool["name"])
         next_cursor = listed.get("nextCursor")
         if not next_cursor:
             break
-        require(next_cursor != cursor, "tool discovery repeated its cursor")
+        require(next_cursor not in seen_cursors, "tool discovery repeated its cursor")
+        seen_cursors.add(next_cursor)
         cursor = next_cursor
     else:
         raise ContractFailure("tool discovery exceeded 64 pages")
+    if require_discovery_pagination:
+        require(page_number > 1, "the selected tool inventory did not exercise discovery pagination")
     required_tools = {
         "dockpipe.workflow.validate",
         "dockpipe.workflow.run",
         "dockpipe.run.get",
+        "dockpipe.run.cancel",
+        "dockpipe.run.monitor.log",
         "dockpipe.run.monitor",
         "dockpipe.run.events",
         "dockpipe.approval.status",
@@ -161,9 +190,10 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
     invalid = first.tool("dockpipe.workflow.validate", {"yaml": "steps: ["}, "MCP invalid workflow")
     require(invalid.get("diagnostics") and not invalid.get("revision_id"), "invalid workflow was retained")
     validation_input = {"yaml": FIXTURE_YAML}
-    if exercise_large_payloads:
+    if exercise_large_payloads or preview_bounds:
         source = FIXTURE_YAML + '      head -c 262144 /dev/zero > "$DOCKPIPE_ARTIFACT_ROOT/wire.bin"\n#'
-        source += "x" * (LARGE_SOURCE_BYTES - len(source))
+        source_bytes = PORTABLE_SOURCE_BYTES if preview_bounds else LARGE_SOURCE_BYTES
+        source += "x" * (source_bytes - len(source))
         validation_input = {"yaml": source, "artifacts": [ARTIFACT_PATH]}
     validation = first.tool("dockpipe.workflow.validate", validation_input, "MCP workflow validation")
     revision_id = validation["revision_id"]
@@ -198,7 +228,7 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
     require(events["next_after"] == 1 and not events["terminal"], "run did not publish its acceptance event")
     del first
 
-    second = ServiceClient(endpoint, caller_token, tls_context, measured)
+    second = ServiceClient(endpoint, caller_token, tls_context, measured, preview_bounds)
     second.connect()
     consumed = second.tool("dockpipe.approval.status", review_reference, "MCP consumed review")
     require(consumed["status"] == "consumed" and consumed["run_id"] == run_id, "reconnected client could not reconcile approval consumption")
@@ -226,10 +256,91 @@ def expect_workflow_contract(endpoint, caller_token, operator_token, tls_context
         require(latest_events["events"][0]["status"] == "succeeded", "run event did not retain the successful outcome")
         unauthorized.request("GET", event_path, "REST unauthorized run events", expected_status=401)
         check_broker_job(second, unauthorized, run_id, plan["worker"])
-        if exercise_large_payloads:
+        if exercise_large_payloads or preview_bounds:
             check_large_artifact(second, run_id)
-        return {"discovered_tools": len(names), "operations": list(measured.values())}
+        check_cancellation(second, operator, unauthorized)
+        return {
+            "discovered_tools": len(names),
+            "discovery_pages": page_number,
+            "operations": list(measured.values()),
+        }
     raise ContractFailure("fixture did not reach a terminal state")
+
+
+def check_cancellation(client, operator, unauthorized):
+    previous = set(client.measurements)
+    validation = client.tool(
+        "dockpipe.workflow.validate", {"yaml": CANCELLABLE_YAML}, "MCP validate cancellable workflow"
+    )
+    revision_id = validation["revision_id"]
+    approved, _ = operator.request(
+        "POST", "/api/v1/approvals", "REST approve cancellable workflow",
+        {"revision_id": revision_id, "digest": validation["digest"]}, expected_status=201,
+    )
+    start = {
+        "revision_id": revision_id, "target": "local",
+        "approval_id": approved["id"], "idempotency_key": secrets.token_hex(16),
+    }
+    accepted, _ = client.request(
+        "POST", "/api/v1/runs", "REST start cancellable workflow", start, expected_status=202,
+    )
+    require(accepted["status"] == "running", "cancellable workflow was not accepted")
+    run_id = accepted["id"]
+    reference = {"run_id": run_id}
+    run_path = "/api/v1/runs/" + urllib.parse.quote(run_id, safe="")
+    cancel_path = run_path + "/cancel"
+
+    # Wait for evidence from the executing worker, so the fixture exercises
+    # cancellation of a running step as well as reconciliation of the run ID.
+    deadline = time.monotonic() + 8
+    while time.monotonic() < deadline:
+        live = client.tool("dockpipe.run.monitor.log", reference, "MCP cancellable workflow live log")["result"]
+        require(live["id"] == run_id, "live output changed the cancellable run identity")
+        decoded = base64.b64decode(live["log"].get("data", ""), validate=True)
+        if live["status"] == "running" and CANCEL_READY in decoded:
+            break
+        time.sleep(0.1)
+    else:
+        raise ContractFailure("the worker did not report an active cancellable step")
+
+    unauthorized.request("POST", cancel_path, "REST unauthorized cancellation", expected_status=401)
+    active, _ = client.request("GET", run_path, "REST cancellable run before cancellation")
+    require(active["status"] == "running" and not active.get("cancel_requested"), "unauthorized cancellation affected the run")
+    requested = client.tool("dockpipe.run.cancel", reference, "MCP request cancellation")
+    require(requested["id"] == run_id and requested.get("cancel_requested"), "MCP did not record cancellation")
+    retried, _ = client.request("POST", cancel_path, "REST repeat cancellation", expected_status=202)
+    require(retried["id"] == run_id and retried.get("cancel_requested"), "REST retry changed cancellation identity")
+
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        result = client.tool("dockpipe.run.get", reference, "MCP cancelled run status")
+        if result["status"] != "running":
+            break
+        time.sleep(0.1)
+    else:
+        raise ContractFailure("cancelled workflow did not settle")
+    retained, _ = client.request("GET", run_path, "REST retained cancelled run")
+    require(
+        result == retained and result["status"] == "cancelled" and result.get("cancel_requested"),
+        "REST and MCP did not retain the same cancelled run",
+    )
+    require(result.get("finished_at") and CANCEL_MISSED not in result.get("output", ""), "cancelled step reached its final command")
+
+    event_reference = dict(reference, after=1)
+    resumed = client.tool("dockpipe.run.events", event_reference, "MCP resume cancellation events")
+    rest_events, _ = client.request("GET", run_path + "/events?after=1", "REST resume cancellation events")
+    require(resumed == rest_events and resumed["terminal"] and resumed["next_after"] == 3, "cancellation cursor did not reconcile")
+    events = resumed["events"]
+    expected = [(2, "cancellation_requested"), (3, "finished")]
+    require([(event["sequence"], event["type"]) for event in events] == expected, "cancellation was recorded more than once or out of order")
+    require(events[-1]["status"] == "cancelled", "the final lifecycle event lost the cancellation")
+
+    summary = client.tool("dockpipe.run.monitor", dict(reference, summary=True), "MCP cancelled broker summary")["result"]
+    require(summary["id"] == run_id and summary["status"] == "cancelled", "broker disagreed with the cancelled run")
+    for label in client.measurements.keys() - previous:
+        receipt = client.measurements[label]
+        require(receipt["request_body_bytes"] <= PIPESERVE_REQUEST_BYTES, f"{label} exceeded the preview request limit")
+        require(receipt["response_body_bytes"] <= PIPESERVE_RESPONSE_BYTES, f"{label} exceeded the preview response limit")
 
 
 def check_broker_job(client, unauthorized, run_id, worker):
@@ -239,23 +350,25 @@ def check_broker_job(client, unauthorized, run_id, worker):
     unauthorized.request(
         "POST", path, "REST unauthorized broker job read", reference, expected_status=401
     )
-    job = client.tool(name, reference, "MCP broker job")["result"]
-    rest, _ = client.request("POST", path, "REST broker job", reference)
-    require(rest == job and job["id"] == run_id, "broker job did not use the public run ID")
+    summary_request = dict(reference, summary=True)
+    summary = client.tool(name, summary_request, "MCP broker job summary")["result"]
+    rest_summary, _ = client.request("POST", path, "REST broker job summary", summary_request)
+    require(summary == rest_summary and summary["id"] == run_id, "broker job did not use the public run ID")
     target = {field: worker[field] for field in ("node", "fingerprint", "generation")}
-    require(all(target.values()) and job["target"] == target, "broker job target differed from the reviewed worker")
-    require(job.get("root", "") == worker.get("root", ""), "broker job differed from the reviewed root")
-    require(job.get("requested_by") and job.get("bundle_hash"), "broker job omitted signed submission identity")
-    require(job["status"] == "success", "broker reported a different run outcome")
-    require(job["result"]["log"] == MARKER, "broker output differed from the retained result")
+    require(all(target.values()) and summary["target"] == target, "broker job target differed from the reviewed worker")
+    require(summary.get("root", "") == worker.get("root", ""), "broker job differed from the reviewed root")
+    require(summary.get("requested_by") and summary.get("bundle_hash"), "broker job omitted signed submission identity")
+    require(summary["status"] == "success", "broker reported a different run outcome")
+    require(not summary["result"]["log"] and "artifacts" not in summary["result"], "broker summary included logs or artifacts")
 
-    reference["summary"] = True
-    summary = client.tool(name, reference, "MCP broker job summary")["result"]
-    rest_summary, _ = client.request("POST", path, "REST broker job summary", reference)
-    expected = dict(job)
-    expected["result"] = dict(job["result"], log="")
-    expected["result"].pop("artifacts", None)
-    require(summary == rest_summary == expected, "broker summary changed job identity or outcome")
+    if not client.preview_bounds:
+        job = client.tool(name, reference, "MCP broker job")["result"]
+        rest, _ = client.request("POST", path, "REST broker job", reference)
+        require(rest == job and job["result"]["log"] == MARKER, "broker output differed from the retained result")
+        expected = dict(job)
+        expected["result"] = dict(job["result"], log="")
+        expected["result"].pop("artifacts", None)
+        require(summary == expected, "broker summary changed job identity or outcome")
 
 
 def check_large_artifact(client, run_id):
@@ -265,15 +378,17 @@ def check_large_artifact(client, run_id):
         "REST artifact manifest", {"id": run_id},
     )
     require(len(manifest) == 1 and manifest[0]["size"] == LARGE_ARTIFACT_BYTES, "fixture artifact size changed")
-    rest, _ = client.request(
-        "POST", "/api/v1/capabilities/dockpipe.run.artifacts.read",
-        "REST artifact read", reference,
-    )
-    mcp = client.tool("dockpipe.run.artifacts.read", reference, "MCP artifact read")["result"]
-    require(rest == mcp and rest["done"], "REST and MCP artifact results differed")
-    payload = base64.b64decode(rest["data"], validate=True)
     expected = hashlib.sha256(bytes(LARGE_ARTIFACT_BYTES)).hexdigest()
-    require(hashlib.sha256(payload).hexdigest() == expected == manifest[0]["sha256"], "fixture artifact content changed")
+    require(expected == manifest[0]["sha256"], "fixture artifact manifest digest changed")
+    if not client.preview_bounds:
+        rest, _ = client.request(
+            "POST", "/api/v1/capabilities/dockpipe.run.artifacts.read",
+            "REST artifact read", reference,
+        )
+        mcp = client.tool("dockpipe.run.artifacts.read", reference, "MCP artifact read")["result"]
+        require(rest == mcp and rest["done"], "REST and MCP artifact results differed")
+        payload = base64.b64decode(rest["data"], validate=True)
+        require(hashlib.sha256(payload).hexdigest() == expected, "fixture artifact content changed")
 
     digest = hashlib.sha256()
     for offset in range(0, LARGE_ARTIFACT_BYTES, PORTABLE_ARTIFACT_CHUNK_BYTES):
@@ -300,7 +415,10 @@ def check_large_artifact(client, run_id):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("endpoint", help="fixture host origin")
-    parser.add_argument("--exercise-large-payloads", action="store_true", help="include a maximum-sized inline source and a full artifact chunk")
+    payload_mode = parser.add_mutually_exclusive_group()
+    payload_mode.add_argument("--exercise-large-payloads", action="store_true", help="include a maximum-sized inline source and a full artifact chunk")
+    payload_mode.add_argument("--preview-bounds", action="store_true", help="check every request and response against PipeServe preview body limits")
+    parser.add_argument("--require-discovery-pagination", action="store_true", help="require multiple tool discovery pages")
     parser.add_argument("--ca-file")
     parser.add_argument("--client-cert")
     parser.add_argument("--client-key")
@@ -322,6 +440,8 @@ def main():
             os.environ["DOCKPIPE_MCP_OPERATOR_TOKEN"],
             tls_context,
             args.exercise_large_payloads,
+            args.preview_bounds,
+            args.require_discovery_pagination,
         )
     except (ContractFailure, KeyError, ValueError, OSError) as error:
         parser.exit(1, f"contract failed: {error}\n")

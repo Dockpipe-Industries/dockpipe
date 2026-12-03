@@ -32,14 +32,15 @@ type Status struct {
 }
 
 type Viewer struct {
-	reference contract.DesktopReference
-	done      chan struct{}
-	cancel    context.CancelFunc
-	mutex     sync.Mutex
-	status    Status
-	frame     Frame
-	lease     time.Time
-	input     chan Input
+	reference   contract.DesktopReference
+	done        chan struct{}
+	cancel      context.CancelFunc
+	mutex       sync.Mutex
+	status      Status
+	frame       Frame
+	frameChange chan struct{}
+	lease       time.Time
+	input       chan Input
 }
 
 func Targets(ctx context.Context, client *remote.Client) ([]Target, error) {
@@ -110,10 +111,50 @@ func (desktop *Viewer) Status() Status {
 func (desktop *Viewer) FrameAfter(sequence uint64) Frame {
 	desktop.mutex.Lock()
 	defer desktop.mutex.Unlock()
+	return desktop.frameAfterLocked(sequence)
+}
+
+func (desktop *Viewer) frameAfterLocked(sequence uint64) Frame {
 	if desktop.status.State != "running" || !time.Now().Before(desktop.lease) || desktop.frame.Sequence <= sequence {
 		return Frame{}
 	}
 	return desktop.frame
+}
+
+// WaitFrameAfter waits for a newer authorized frame, viewer closure, or
+// cancellation of this read. It does not change the viewer lease.
+func (desktop *Viewer) WaitFrameAfter(ctx context.Context, sequence uint64) (Frame, error) {
+	for {
+		if err := ctx.Err(); err != nil {
+			return Frame{}, err
+		}
+		desktop.mutex.Lock()
+		frame := desktop.frameAfterLocked(sequence)
+		active := desktop.status.State == "opening" ||
+			desktop.status.State == "running" && time.Now().Before(desktop.lease)
+		if frame.Sequence != 0 || !active {
+			desktop.mutex.Unlock()
+			return frame, nil
+		}
+		if desktop.frameChange == nil {
+			desktop.frameChange = make(chan struct{})
+		}
+		changed := desktop.frameChange
+		desktop.mutex.Unlock()
+
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return Frame{}, ctx.Err()
+		}
+	}
+}
+
+func (desktop *Viewer) signalFrameChangeLocked() {
+	if desktop.frameChange != nil {
+		close(desktop.frameChange)
+		desktop.frameChange = nil
+	}
 }
 
 func (desktop *Viewer) Close() {
@@ -129,6 +170,7 @@ func (desktop *Viewer) stopLocked() {
 	}
 	desktop.status.Control = false
 	desktop.frame = Frame{}
+	desktop.signalFrameChangeLocked()
 	desktop.input = nil
 }
 
@@ -252,6 +294,7 @@ func (desktop *Viewer) stream(ctx context.Context, client *remote.Client, reques
 				desktop.frame = frame
 				desktop.status.State = "running"
 				desktop.status.Control = input != nil
+				desktop.signalFrameChangeLocked()
 			}
 			desktop.mutex.Unlock()
 		case <-ticker.C:

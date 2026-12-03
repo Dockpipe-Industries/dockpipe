@@ -22,6 +22,8 @@ dockpipe mcp registry search [--search text] [--cursor cursor] [--limit 1..100]
 dockpipe mcp registry versions --name namespace/server
 dockpipe mcp registry show --name namespace/server [--version version|latest]
 dockpipe mcp config validate [--workdir path]
+dockpipe mcp terminal-recovery list --workdir /absolute/workspace --capabilities-file /absolute/capabilities.json
+dockpipe mcp terminal-recovery reconcile --workdir /absolute/workspace --capabilities-file /absolute/capabilities.json --receipt ID --expected-sha256 SHA256
 dockpipe mcp bundle inspect --path archive.mcpb --sha256 digest --platform linux|darwin|win32 --arch amd64|arm64
 dockpipe mcp bundle install --workdir project --path archive.mcpb --sha256 digest --platform linux|darwin|win32 --arch amd64|arm64
 
@@ -53,6 +55,9 @@ func runMCP(ctx context.Context, args []string, output io.Writer, client mcpRegi
 	}
 	if len(args) < 2 {
 		return usageError(mcpUsage)
+	}
+	if args[0] == "terminal-recovery" {
+		return runMCPTerminalRecovery(ctx, args[1:], output)
 	}
 	if args[0] == "bundle" && (args[1] == "inspect" || args[1] == "install") {
 		return inspectMCPBundle(ctx, args[2:], output, args[1] == "install")

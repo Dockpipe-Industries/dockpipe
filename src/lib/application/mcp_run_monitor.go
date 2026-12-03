@@ -56,7 +56,7 @@ func callMCPRunMonitor[Output any](ctx context.Context, monitor mcpRunMonitor, r
 	}
 
 	var client *remote.Client
-	if monitor.configuredState != "" && monitor.service.OwnsWorkflowRun(input.RunID) {
+	if monitor.configuredState != "" && monitor.service.UsesConfiguredWorker(input.RunID) {
 		configured, err := remotecmd.OpenScopedClient(monitor.configuredState)
 		if err != nil {
 			return result, err

@@ -19,12 +19,24 @@ import (
 )
 
 type mcpCapabilityConfig struct {
-	Enable          []string                     `json:"enable"`
-	ScopedState     string                       `json:"scoped_remote_state,omitempty"`
-	LocalTerminal   *remote.TerminalProfile      `json:"local_terminal,omitempty"`
-	LocalBrowser    *mcpLocalBrowserConfig       `json:"local_browser,omitempty"`
-	PackageSources  map[string]string            `json:"package_sources,omitempty"`
-	CommandProfiles map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
+	Enable                  []string                     `json:"enable"`
+	ScopedState             string                       `json:"scoped_remote_state,omitempty"`
+	LocalTerminal           *remote.TerminalProfile      `json:"local_terminal,omitempty"`
+	LocalRestrictedTerminal *mcpRestrictedTerminalConfig `json:"local_restricted_terminal,omitempty"`
+	LocalTerminalState      string                       `json:"local_terminal_state,omitempty"`
+	LocalContainerTerminals []string                     `json:"local_container_terminals,omitempty"`
+	LocalBrowser            *mcpLocalBrowserConfig       `json:"local_browser,omitempty"`
+	PackageSources          map[string]string            `json:"package_sources,omitempty"`
+	CommandProfiles         map[string]mcpCommandProfile `json:"command_profiles,omitempty"`
+}
+
+type mcpRestrictedTerminalConfig struct {
+	RuntimeRoot string `json:"runtime_root"`
+	Writable    bool   `json:"writable,omitempty"`
+}
+
+func (config mcpCapabilityConfig) hasLocalTerminalGrants() bool {
+	return config.LocalTerminal != nil || config.LocalRestrictedTerminal != nil || len(config.LocalContainerTerminals) != 0
 }
 
 type mcpNoArguments struct{}
@@ -55,6 +67,50 @@ func loadMCPCapabilities(workspace, path string) (mcpCapabilityConfig, error) {
 		}
 		config.ScopedState = state
 	}
+	if restricted := config.LocalRestrictedTerminal; restricted != nil {
+		if config.LocalTerminal != nil {
+			return config, errors.New("local_restricted_terminal and local_terminal cannot grant the same workspace")
+		}
+		if _, err := mcpPathOutsideWorkspace(workspace, path); err != nil {
+			return config, errors.New("local_restricted_terminal requires a capability configuration outside the served workspace")
+		}
+		runtimeRoot, err := mcpPathOutsideWorkspace(workspace, restricted.RuntimeRoot)
+		if err != nil {
+			return config, fmt.Errorf("local restricted terminal runtime: %w", err)
+		}
+		if _, err := mcpPathOutsideWorkspace(runtimeRoot, path); err != nil {
+			return config, errors.New("capability configuration must be outside the restricted terminal runtime")
+		}
+		if config.ScopedState != "" && mcpPathContains(runtimeRoot, config.ScopedState) {
+			return config, errors.New("scoped remote state must be outside the restricted terminal runtime")
+		}
+		restricted.RuntimeRoot = runtimeRoot
+	}
+	if len(config.LocalContainerTerminals) != 0 {
+		if config.LocalTerminalState == "" {
+			return config, errors.New("local_container_terminals requires local_terminal_state")
+		}
+		if _, err := mcpPathOutsideWorkspace(workspace, path); err != nil {
+			return config, errors.New("local_container_terminals requires a capability configuration outside the served workspace")
+		}
+	}
+	if config.LocalTerminalState != "" {
+		if !config.hasLocalTerminalGrants() {
+			return config, errors.New("local_terminal_state requires local terminal grants")
+		}
+		state, err := mcpPathOutsideWorkspace(workspace, config.LocalTerminalState)
+		if err != nil {
+			return config, fmt.Errorf("local terminal state: %w", err)
+		}
+		if mcpPathContains(state, workspace) {
+			return config, errors.New("local terminal state must not contain the served workspace")
+		}
+		if restricted := config.LocalRestrictedTerminal; restricted != nil &&
+			(mcpPathContains(restricted.RuntimeRoot, state) || mcpPathContains(state, restricted.RuntimeRoot)) {
+			return config, errors.New("local terminal state and restricted terminal runtime must be disjoint")
+		}
+		config.LocalTerminalState = state
+	}
 	return config, nil
 }
 
@@ -75,6 +131,11 @@ func configureMCPCapabilities(ctx context.Context, workspace string, config mcpC
 		}
 	}
 	return registry, nil
+}
+
+func mcpPathContains(parent, target string) bool {
+	relative, err := filepath.Rel(parent, target)
+	return err == nil && filepath.IsLocal(relative)
 }
 
 func mcpPathOutsideWorkspace(workspace, path string) (string, error) {
@@ -123,7 +184,14 @@ func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilitie
 	case "workflows.run":
 		return nil // Listener composition supplies the approval-backed executor.
 	case "workflows.read":
-		return registerMCPWorkspaceWorkflowValidation(registry, workspace)
+		if err := registerMCPWorkspaceWorkflowValidation(registry, workspace); err != nil {
+			return err
+		}
+		return registerMCPWorkspaceWorkflowTests(registry, workspace)
+	case "scope.read":
+		return registerMCPScope(registry, workspace)
+	case "workspaces.read":
+		return registerMCPWorkspaces(registry, workspace, config.ScopedState)
 	case "catalog":
 		return workflowapi.Register(registry, "dockpipe.catalog.list", "List workflows and runtime profiles in the configured workspace.",
 			func(_ context.Context, _ mcpNoArguments) (catalogListOutput, error) {

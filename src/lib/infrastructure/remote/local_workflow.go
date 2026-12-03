@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -58,22 +59,47 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	}()
 
 	browser, terminal := features.Browser, features.Terminal
-	broker, worker, caller, err := provisionLocalWorkflowBroker(root, features)
+	if terminal != nil {
+		if err := terminal.validate(ctx); err != nil {
+			return nil, err
+		}
+	}
+	workerRoot := filepath.Join(root, "worker")
+	var workerIdentity *remoteidentity.Identity
+	var releaseTerminalState func()
+	if terminal != nil && terminal.StateRoot != "" {
+		state, release, err := openLocalTerminalState(*terminal)
+		if err != nil {
+			return nil, err
+		}
+		releaseTerminalState = sync.OnceFunc(release)
+		defer func() {
+			if !started {
+				releaseTerminalState()
+			}
+		}()
+		workerRoot = state.workerRoot
+		workerIdentity = &state.identity
+	}
+
+	broker, worker, caller, err := provisionLocalWorkflowBroker(root, features, workerIdentity)
 	if err != nil {
 		return nil, err
 	}
-	workerRoot := filepath.Join(root, "worker")
 	if browser != nil {
 		if err := writeLocalBrowserNetwork(workerRoot, *browser); err != nil {
 			return nil, err
 		}
 	}
-	var terminalEnvironment []string
+	var terminalEnvironment, containerEnvironment []string
 	if terminal != nil {
 		if err := writeLocalTerminal(workerRoot, *terminal); err != nil {
 			return nil, err
 		}
 		terminalEnvironment = terminal.Environment
+		if len(terminal.Containers) != 0 {
+			containerEnvironment = localTerminalDockerEnvironment()
+		}
 	}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -93,7 +119,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	go func() {
 		defer close(workerDone)
 		_ = runWorker(workerContext, workerRoot, "", worker, terminal != nil, nil,
-			localWorkerOptions{execute: execute, terminalEnvironment: terminalEnvironment})
+			localWorkerOptions{execute: execute, terminalEnvironment: terminalEnvironment, containerEnvironment: containerEnvironment})
 	}()
 
 	networkDone := make(chan struct{})
@@ -120,6 +146,9 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 		<-networkDone
 		_ = server.Close()
 		<-serverDone
+		if releaseTerminalState != nil {
+			releaseTerminalState()
+		}
 		_ = os.RemoveAll(root)
 	}
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -157,18 +186,19 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	return nil, errors.New("local worker did not publish its configured capability catalogs")
 }
 
-func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
-	const workerNode = "local-workflow-worker"
+const localWorkflowWorkerNode = "local-workflow-worker"
+
+func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures, workerIdentity *remoteidentity.Identity) (*Broker, contract.WorkerConfig, contract.WorkerConfig, error) {
 	const callerNode = "local-mcp-caller"
-	worker, err := newLocalWorkflowIdentity(workerNode)
+	worker, err := newLocalWorkflowIdentity(localWorkflowWorkerNode, workerIdentity)
 	if err != nil {
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
-	caller, err := newLocalWorkflowIdentity(callerNode)
+	caller, err := newLocalWorkflowIdentity(callerNode, nil)
 	if err != nil {
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
-	source, err := newLocalWorkflowIdentity(callerNode)
+	source, err := newLocalWorkflowIdentity(callerNode, nil)
 	if err != nil {
 		return nil, contract.WorkerConfig{}, contract.WorkerConfig{}, err
 	}
@@ -182,18 +212,26 @@ func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures) (*B
 	if browser := features.Browser; browser != nil {
 		grants = append(grants, contract.AccessGrant{Feature: "browser.connect", Scope: "limit", Addresses: []string{browser.Renderer, browser.Destination}})
 	}
-	if features.Terminal != nil {
-		grants = append(grants, contract.AccessGrant{Feature: "terminal.host", Roots: []string{localTerminalRootID}})
+	if terminal := features.Terminal; terminal != nil {
+		if terminal.Profile != nil {
+			grants = append(grants, contract.AccessGrant{Feature: "terminal.host", Roots: []string{localTerminalRootID}})
+		}
+		if terminal.RestrictedRuntime != "" {
+			grants = append(grants, contract.AccessGrant{Feature: "terminal.restricted", Scope: "limit", Roots: []string{localTerminalRootID}})
+		}
+		if len(terminal.Containers) != 0 {
+			grants = append(grants, contract.AccessGrant{Feature: "terminal.container", Scope: "limit", Containers: terminal.Containers})
+		}
 	}
 	state := BrokerState{
 		Schema: contract.Version, AdminHash: Hash(owner), Jobs: make(map[string]contract.Job),
 		Nodes: map[string]Enrollment{
-			workerNode: {TokenHash: Hash(worker.Token), MachineKey: worker.MachineKey},
-			callerNode: {TokenHash: Hash(source.Token), MachineKey: source.MachineKey},
+			localWorkflowWorkerNode: {TokenHash: Hash(worker.Token), MachineKey: worker.MachineKey},
+			callerNode:              {TokenHash: Hash(source.Token), MachineKey: source.MachineKey},
 		},
 		AccessPolicy: &contract.AccessPolicy{Name: "local-mcp", Rules: []contract.AccessRule{{
 			Source:      contract.ConnectionMember{Node: callerNode, Fingerprint: remoteidentity.Fingerprint(source.MachineKey)},
-			Destination: contract.ConnectionMember{Node: workerNode, Fingerprint: remoteidentity.Fingerprint(worker.MachineKey)},
+			Destination: contract.ConnectionMember{Node: localWorkflowWorkerNode, Fingerprint: remoteidentity.Fingerprint(worker.MachineKey)},
 			ClientKey:   caller.MachineKey, ClientTokenHash: Hash(caller.Token),
 			Grants: grants,
 		}}},
@@ -212,10 +250,16 @@ func provisionLocalWorkflowBroker(root string, features LocalWorkerFeatures) (*B
 	return broker, worker, caller, nil
 }
 
-func newLocalWorkflowIdentity(node string) (contract.WorkerConfig, error) {
-	identity, err := remoteidentity.New()
-	if err != nil {
-		return contract.WorkerConfig{}, err
+func newLocalWorkflowIdentity(node string, existing *remoteidentity.Identity) (contract.WorkerConfig, error) {
+	var identity remoteidentity.Identity
+	if existing == nil {
+		var err error
+		identity, err = remoteidentity.New()
+		if err != nil {
+			return contract.WorkerConfig{}, err
+		}
+	} else {
+		identity = *existing
 	}
 	token, err := Secret()
 	if err != nil {

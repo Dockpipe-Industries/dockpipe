@@ -71,9 +71,15 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 
 	clientA := connectWorkflowMCP(t, ctx, baseURL, callerToken)
 	defer clientA.Close()
-	tools, err := clientA.ListTools(ctx, nil)
-	if err != nil || len(tools.Tools) < 25 {
-		t.Fatalf("discover tools: %+v, %v", tools, err)
+	discovered := 0
+	for _, err := range clientA.Tools(ctx, nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		discovered++
+	}
+	if discovered < 25 {
+		t.Fatalf("discover tools: found %d", discovered)
 	}
 	type fileResult struct {
 		Result struct {
@@ -108,7 +114,7 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 		t.Fatalf("REST SDK command profile result differed from MCP: %+v, %v", profileRun, err)
 	}
 	descriptors, err := caller.Capabilities(ctx)
-	if err != nil || len(descriptors) != len(tools.Tools)-10 {
+	if err != nil || len(descriptors) != discovered-10 {
 		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
 	}
 	_, err = caller.BrowserCatalog(ctx)

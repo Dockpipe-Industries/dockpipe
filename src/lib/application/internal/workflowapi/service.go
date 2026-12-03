@@ -58,6 +58,7 @@ type Service struct {
 	store                 *RunStore
 	storeErr              error
 	loadArtifacts         ArtifactLoader
+	retainArtifactsFor    func(api.Revision) bool
 }
 
 // UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.
@@ -112,7 +113,8 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 	if !found {
 		return api.Run{}, problem(http.StatusNotFound, "validated revision not found")
 	}
-	if (input.Target == "paired") != (revision.revision.WorkspaceDelivery != nil) {
+	pairedDelivery := revision.revision.WorkspaceDelivery != nil && !IsEmbeddedWorkspaceTest(revision.revision)
+	if (input.Target == "paired") != pairedDelivery {
 		return api.Run{}, problem(http.StatusBadRequest, "execution target differs from the reviewed revision")
 	}
 	if requiredKind != "" && revision.revision.Kind != requiredKind {
@@ -169,7 +171,8 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 		result = service.executeCommand(ctx, revision.Command.Arguments, id)
 	}
 	var artifactDigest string
-	if result.Status == "succeeded" && service.loadArtifacts != nil && len(revision.Artifacts) != 0 {
+	if result.Status == "succeeded" && service.loadArtifacts != nil && len(revision.Artifacts) != 0 &&
+		(service.retainArtifactsFor == nil || service.retainArtifactsFor(revision)) {
 		var err error
 		artifactDigest, err = service.retainArtifacts(id, revision.Artifacts)
 		if err != nil {
@@ -210,14 +213,14 @@ func (service *Service) Get(id string) (api.Run, *api.APIError) {
 	return record.run, nil
 }
 
-// OwnsWorkflowRun distinguishes submitted workflows from local command jobs.
-func (service *Service) OwnsWorkflowRun(id string) bool {
+// UsesConfiguredWorker identifies runs routed to configured broker state when present.
+func (service *Service) UsesConfiguredWorker(id string) bool {
 	service.mu.Lock()
 	defer service.mu.Unlock()
 
 	service.prune(time.Now())
 	record, found := service.runs[id]
-	return found && !record.command
+	return found && !record.command && record.kind != embeddedWorkspaceTestRevisionKind
 }
 
 func (service *Service) List() []api.Run {

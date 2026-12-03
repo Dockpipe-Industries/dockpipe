@@ -23,9 +23,10 @@ type ArtifactLoader func(context.Context, string) (map[string][]byte, error)
 
 // RetainArtifacts enables a durable local copy of published broker artifacts.
 // Configure after restoring the optional run store, before handling requests.
-func (service *Service) RetainArtifacts(load ArtifactLoader) {
+func (service *Service) RetainArtifacts(load ArtifactLoader, retainFor func(api.Revision) bool) {
 	if service.store != nil {
 		service.loadArtifacts = load
+		service.retainArtifactsFor = retainFor
 	}
 }
 

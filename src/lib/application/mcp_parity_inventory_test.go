@@ -23,17 +23,7 @@ func TestMCPParityInventoryMatchesPublicRoutes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	workspace := t.TempDir()
-	state := t.TempDir()
-	config := filepath.Join(workspace, "capabilities.json")
-	options := `{"scoped_remote_state":"` + state + `",
-		"enable":["catalog","workflows.read","workflows.run","packages.read","packages.catalog","packages.install","packages.remove","commands","files.read","files.write","git.read","git.write","git.publish",
-			"environments","environments.write","environments.apply","system","containers.read",
-			"containers.control","remote","desktop","terminal","browser","mcp.admin.read"],
-		"command_profiles":{"probe":{"executable":"/bin/echo","arguments":["inventory"]}}}`
-
-	if err := os.WriteFile(config, []byte(options), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	config := writeMCPParityCapabilitiesFixture(t, workspace)
 	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace,
 		"--allow-submitted-workflows", "--allow-cli-invocations", "--capabilities-file", config)
 
@@ -48,12 +38,14 @@ func TestMCPParityInventoryMatchesPublicRoutes(t *testing.T) {
 	}
 	session := connectWorkflowMCP(t, ctx, base, token)
 	defer session.Close()
-	tools, err := session.ListTools(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	mcp := make(map[string]bool, len(tools.Tools))
-	for _, tool := range tools.Tools {
+	mcp := make(map[string]bool)
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mcp[tool.Name] {
+			t.Fatalf("duplicate MCP tool across discovery pages: %s", tool.Name)
+		}
 		mcp[tool.Name] = true
 	}
 
@@ -100,6 +92,22 @@ func TestMCPParityInventoryMatchesPublicRoutes(t *testing.T) {
 	if len(mcp) != 0 || len(rest) != 0 {
 		t.Fatalf("active operations missing from the inventory: MCP=%v REST=%v", mcp, rest)
 	}
+}
+
+func writeMCPParityCapabilitiesFixture(t *testing.T, workspace string) string {
+	t.Helper()
+	state := t.TempDir()
+	config := filepath.Join(workspace, "capabilities.json")
+	options := `{"scoped_remote_state":"` + state + `",
+		"enable":["scope.read","workspaces.read","catalog","workflows.read","workflows.run","packages.read","packages.catalog","packages.install","packages.remove","commands","files.read","files.write","git.read","git.write","git.publish",
+			"environments","environments.write","environments.apply","system","containers.read",
+			"containers.control","remote","desktop","terminal","browser","mcp.admin.read"],
+		"command_profiles":{"probe":{"executable":"/bin/echo","arguments":["inventory"]}}}`
+
+	if err := os.WriteFile(config, []byte(options), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return config
 }
 
 func verifyMCPInventoryRoute(t *testing.T, ctx context.Context, base, route string) {

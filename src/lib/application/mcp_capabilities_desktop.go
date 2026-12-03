@@ -3,6 +3,7 @@ package application
 import (
 	"bytes"
 	"context"
+	"errors"
 	"image"
 	"image/png"
 	"net/http"
@@ -32,7 +33,7 @@ func registerMCPDesktopViewer(ctx context.Context, registry workflowapi.Capabili
 	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.status", "Read the state of the exact native desktop viewer.", service.status); err != nil {
 		return err
 	}
-	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.snapshot", "Read a new PNG frame from the verified native desktop stream.", service.snapshot, "png"); err != nil {
+	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.snapshot", "Read a new PNG frame from the verified native desktop stream. Use after and optional wait_ms to wait for the next frame.", service.snapshot, "png"); err != nil {
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.desktop.viewer.input", "Send an ordered input batch to a granted desktop control session.", service.input); err != nil {
@@ -123,12 +124,28 @@ func (service *mcpDesktopViewers) status(_ context.Context, reference contract.D
 	return mcpDesktopViewerStatus(viewer), nil
 }
 
-func (service *mcpDesktopViewers) snapshot(_ context.Context, input api.DesktopViewerRead) (api.DesktopViewerFrame, error) {
+func (service *mcpDesktopViewers) snapshot(ctx context.Context, input api.DesktopViewerRead) (api.DesktopViewerFrame, error) {
+	if input.WaitMS < 0 || input.WaitMS > 5000 {
+		return api.DesktopViewerFrame{}, &api.APIError{Status: http.StatusBadRequest, Message: "wait_ms must be between 0 and 5000"}
+	}
 	viewer, err := service.lookup(input.Reference)
 	if err != nil {
 		return api.DesktopViewerFrame{}, err
 	}
-	frame := viewer.FrameAfter(input.After)
+	var frame desktopviewer.Frame
+	if input.WaitMS == 0 {
+		frame = viewer.FrameAfter(input.After)
+	} else {
+		wait, cancel := context.WithTimeout(ctx, time.Duration(input.WaitMS)*time.Millisecond)
+		defer cancel()
+		frame, err = viewer.WaitFrameAfter(wait, input.After)
+		if ctx.Err() != nil {
+			return api.DesktopViewerFrame{}, ctx.Err()
+		}
+		if err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			return api.DesktopViewerFrame{}, err
+		}
+	}
 	status := mcpDesktopViewerStatus(viewer)
 	if frame.Sequence == 0 || status.State != "running" {
 		return api.DesktopViewerFrame{DesktopViewerStatus: status}, nil

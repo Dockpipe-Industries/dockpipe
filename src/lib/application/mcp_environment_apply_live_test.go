@@ -170,11 +170,12 @@ func approveMCPEnvironmentFixture(t *testing.T, ctx context.Context, caller, ope
 	return api.StartRequest{RevisionID: review.RevisionID, Target: "local", ApprovalID: approval.ID, IdempotencyKey: key}
 }
 
-func runMCPFixtureCLI(t *testing.T, parent context.Context, executable, workspace, state string) (string, func()) {
+func runMCPFixtureCLI(t *testing.T, parent context.Context, executable, workspace, state string, options ...string) (string, func()) {
 	t.Helper()
 	ctx, stop := context.WithCancel(parent)
-	command := exec.CommandContext(ctx, executable, "mcp", "serve", "--workdir", workspace,
-		"--allow-submitted-workflows", "--run-store", state, "--capabilities-file", filepath.Join(workspace, "capabilities.json"))
+	args := []string{"mcp", "serve", "--workdir", workspace,
+		"--allow-submitted-workflows", "--run-store", state, "--capabilities-file", filepath.Join(workspace, "capabilities.json")}
+	command := exec.CommandContext(ctx, executable, append(args, options...)...)
 	command.Dir = workspace
 	command.Cancel = func() error { return command.Process.Signal(os.Interrupt) }
 	command.WaitDelay = 2 * time.Second

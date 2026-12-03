@@ -208,6 +208,10 @@ func containerTerminalReceipts(root string) ([]containerTerminalReceipt, error) 
 }
 
 func containerTerminalReceiptsLocked(root string) ([]containerTerminalReceipt, error) {
+	return readContainerTerminalReceiptsLocked(root, true)
+}
+
+func readContainerTerminalReceiptsLocked(root string, pruneCompleted bool) ([]containerTerminalReceipt, error) {
 	directory, err := os.Open(filepath.Join(root, "container-terminals"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -240,7 +244,7 @@ func containerTerminalReceiptsLocked(root string) ([]containerTerminalReceipt, e
 		if receipt.Schema != containerTerminalReceiptSchema || receipt.Reference.ID != id || receipt.Reference.Validate() != nil || infrastructure.ValidateDockerExecReceipt(receipt.Resource) != nil {
 			return nil, errors.New("invalid container terminal receipt")
 		}
-		if receipt.Resource.Completed && receipt.ClientStopped {
+		if pruneCompleted && receipt.Resource.Completed && receipt.ClientStopped {
 			if err := os.Remove(containerTerminalReceiptPath(root, receipt.Reference.ID)); err != nil {
 				return nil, err
 			}

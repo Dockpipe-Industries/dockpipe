@@ -54,7 +54,7 @@ func (service *Service) ApprovalStatus(revisionID string) (api.ApprovalStatus, *
 }
 
 func (service *Service) approvalWorker(revision api.Revision) api.WorkflowWorker {
-	if revision.Command != nil {
+	if revision.Command != nil || IsEmbeddedWorkspaceTest(revision) {
 		return service.commandWorker
 	}
 	return service.worker

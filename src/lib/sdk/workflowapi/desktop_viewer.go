@@ -24,6 +24,7 @@ type DesktopViewerStatus struct {
 type DesktopViewerRead struct {
 	Reference contract.DesktopReference `json:"reference"`
 	After     uint64                    `json:"after,omitempty"`
+	WaitMS    int                       `json:"wait_ms,omitempty" jsonschema:"Wait up to this many milliseconds for a newer frame (0 to 5000)"`
 }
 
 type DesktopViewerFrame struct {

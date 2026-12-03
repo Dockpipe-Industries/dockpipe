@@ -23,10 +23,8 @@ type mcpEnvironmentStore struct {
 
 func registerMCPEnvironmentReads(registry workflowapi.Capabilities, workspace string) error {
 	store := mcpEnvironmentStore{workspace}
-	if err := workflowapi.Register(registry, "dockpipe.environment.list", "List saved personal environment definitions.",
-		func(_ context.Context, _ mcpNoArguments) ([]environmentDefinitionEntry, error) {
-			return collectEnvironmentDefinitions(nil)
-		}); err != nil {
+	if err := workflowapi.Register(registry, "dockpipe.environment.list",
+		"List personal definitions and selected workspace YAML files. Optionally observe the associated local containers.", store.list); err != nil {
 		return err
 	}
 	if err := workflowapi.Register(registry, "dockpipe.environment.presets", "List DockPipe's container image and VM hardware presets.",

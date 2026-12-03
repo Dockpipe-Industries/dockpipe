@@ -45,3 +45,25 @@ func TestDeliveryIdentityIncludesSourcesAndArtifactSelection(t *testing.T) {
 		t.Fatal("ambiguous authority accepted")
 	}
 }
+
+func TestBundleTestEntrypointIsBoundToSelectedWorkflow(t *testing.T) {
+	bundle := Bundle{WorkflowFile: "smoke/config.yml", Files: []BundleFile{
+		{Path: "smoke/config.yml"}, {Path: "smoke/tests/run.sh"}, {Path: "other/tests/run.sh"},
+	}}
+	workflowDigest, err := bundle.Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundle.TestScript = "smoke/tests/run.sh"
+	testDigest, err := bundle.Digest()
+	if err != nil || testDigest == workflowDigest {
+		t.Fatalf("test entrypoint did not change the delivery identity: %v", err)
+	}
+
+	for _, invalid := range []string{"other/tests/run.sh", "smoke/tests/run.ps1", "smoke/config.yml", "../tests/run.sh"} {
+		bundle.TestScript = invalid
+		if err := bundle.Validate(); err == nil {
+			t.Fatalf("accepted invalid test entrypoint %q", invalid)
+		}
+	}
+}

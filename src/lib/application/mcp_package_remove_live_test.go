@@ -34,7 +34,7 @@ func TestMCPPackageRemovalWithInstalledCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	archive := filepath.Join(global, "packages", "workflows", "dockpipe-workflow-fixture-1.0.0.tar.gz")
-	writeMCPPackageRemovalFixture(t, archive, "Original archive")
+	writeMCPPackageArchiveFixture(t, archive, "1.0.0", "Original archive")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -64,7 +64,7 @@ func TestMCPPackageRemovalWithInstalledCLI(t *testing.T) {
 		return api.StartRequest{RevisionID: review.RevisionID, Target: "local", ApprovalID: approval.ID, IdempotencyKey: key}
 	}
 	stale := approve(review, "stale")
-	writeMCPPackageRemovalFixture(t, archive, "Replaced archive")
+	writeMCPPackageArchiveFixture(t, archive, "1.0.0", "Replaced archive")
 	staleRun, err := caller.Start(ctx, stale)
 	if err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestMCPPackageRemovalWithInstalledCLI(t *testing.T) {
 	}
 }
 
-func writeMCPPackageRemovalFixture(t *testing.T, filename, title string) {
+func writeMCPPackageArchiveFixture(t *testing.T, filename, version, title string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(filename), 0o700); err != nil {
 		t.Fatal(err)
@@ -109,7 +109,7 @@ func writeMCPPackageRemovalFixture(t *testing.T, filename, title string) {
 	defer file.Close()
 	compressed := gzip.NewWriter(file)
 	archive := tar.NewWriter(compressed)
-	manifest := "kind: workflow\nname: fixture\nversion: 1.0.0\ntitle: " + title + "\n"
+	manifest := "kind: workflow\nname: fixture\nversion: " + version + "\ntitle: " + title + "\n"
 	if err := archive.WriteHeader(&tar.Header{Name: "workflows/fixture/package.yml", Mode: 0o600, Size: int64(len(manifest))}); err != nil {
 		t.Fatal(err)
 	}

@@ -40,3 +40,115 @@ func (client *Client) CloseBrowser(ctx context.Context, input BrowserReference) 
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.browser.close", input, &reference)
 	return reference, err
 }
+
+func (client *Client) ListBrowserTabs(ctx context.Context, session BrowserReference) (browser.TabState, error) {
+	return client.browserTabs(ctx, session, browser.Command{Kind: "tab-list"})
+}
+
+func (client *Client) OpenBrowserTab(ctx context.Context, session BrowserReference) (browser.TabState, error) {
+	return client.browserTabs(ctx, session, browser.Command{Kind: "tab-open"})
+}
+
+func (client *Client) SelectBrowserTab(ctx context.Context, session BrowserReference, tabID uint64) (browser.TabState, error) {
+	return client.browserTabs(ctx, session, browser.Command{Kind: "tab-select", TabID: tabID})
+}
+
+func (client *Client) CloseBrowserTab(ctx context.Context, session BrowserReference, tabID uint64) (browser.TabState, error) {
+	return client.browserTabs(ctx, session, browser.Command{Kind: "tab-close", TabID: tabID})
+}
+
+func (client *Client) browserTabs(ctx context.Context, session BrowserReference, command browser.Command) (browser.TabState, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: command})
+	if err != nil {
+		return browser.TabState{}, err
+	}
+	if !view.Ready || view.TabState == nil {
+		return browser.TabState{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.TabState, nil
+}
+
+func (client *Client) BrowserNavigation(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation")
+}
+
+func (client *Client) BrowserHistory(ctx context.Context, session BrowserReference) (browser.NavigationHistory, error) {
+	return client.BrowserHistoryPage(ctx, session, "")
+}
+
+func (client *Client) BrowserHistoryPage(ctx context.Context, session BrowserReference, cursor string) (browser.NavigationHistory, error) {
+	request := BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "navigation-history", HistoryCursor: cursor}}
+	view, err := client.BrowserAction(ctx, request)
+	if err != nil {
+		return browser.NavigationHistory{}, err
+	}
+	if !view.Ready || view.History == nil {
+		return browser.NavigationHistory{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.History, nil
+}
+
+func (client *Client) BrowserBack(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation-back")
+}
+
+func (client *Client) BrowserForward(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation-forward")
+}
+
+func (client *Client) ReloadBrowser(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation-reload")
+}
+
+func (client *Client) browserNavigation(ctx context.Context, session BrowserReference, kind string) (browser.NavigationState, error) {
+	request := BrowserRequest{ID: session.ID, Command: browser.Command{Kind: kind}}
+	view, err := client.BrowserAction(ctx, request)
+	if err != nil {
+		return browser.NavigationState{}, err
+	}
+	if !view.Ready || view.Navigation == nil {
+		return browser.NavigationState{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.Navigation, nil
+}
+
+func (client *Client) BrowserViewport(ctx context.Context, session BrowserReference) (browser.Viewport, error) {
+	return client.browserViewport(ctx, session, browser.Command{Kind: "viewport"})
+}
+
+func (client *Client) ResizeBrowserViewport(ctx context.Context, session BrowserReference, width, height int) (browser.Viewport, error) {
+	return client.browserViewport(ctx, session, browser.Command{Kind: "viewport-resize", Width: width, Height: height})
+}
+
+func (client *Client) browserViewport(ctx context.Context, session BrowserReference, command browser.Command) (browser.Viewport, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: command})
+	if err != nil {
+		return browser.Viewport{}, err
+	}
+	if !view.Ready || view.Viewport == nil {
+		return browser.Viewport{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.Viewport, nil
+}
+
+func (client *Client) PrintBrowser(ctx context.Context, session BrowserReference, options browser.PrintOptions) (browser.PDFExport, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "print", Print: &options}})
+	if err != nil {
+		return browser.PDFExport{}, err
+	}
+	if !view.Ready || view.PDF == nil {
+		return browser.PDFExport{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.PDF, nil
+}
+
+func (client *Client) ReadBrowserPDF(ctx context.Context, session BrowserReference, input browser.PDFRead) (browser.PDFChunk, error) {
+	view, err := client.BrowserAction(ctx, BrowserRequest{ID: session.ID, Command: browser.Command{Kind: "print-read", ReadPDF: &input}})
+	if err != nil {
+		return browser.PDFChunk{}, err
+	}
+	if !view.Ready || view.PDFChunk == nil {
+		return browser.PDFChunk{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.PDFChunk, nil
+}

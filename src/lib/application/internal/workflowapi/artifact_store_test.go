@@ -18,7 +18,7 @@ func TestRunStoreRemovesExpiredArtifactPayload(t *testing.T) {
 	defer store.Close()
 	service.RetainArtifacts(func(context.Context, string) (map[string][]byte, error) {
 		return map[string][]byte{"report.txt": []byte("report")}, nil
-	})
+	}, nil)
 	revision := service.Validate(api.ValidateRequest{YAML: "workflow", Artifacts: []string{"report.txt"}})
 	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: revision.RevisionID, Digest: revision.Digest})
 	if failure != nil {

@@ -9,11 +9,26 @@ import (
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
-const workspaceDeliveryRevisionKind = "dockpipe-workspace-delivery"
+const (
+	workspaceDeliveryRevisionKind     = "dockpipe-workspace-delivery"
+	embeddedWorkspaceTestRevisionKind = "dockpipe-embedded-workspace-test"
+)
+
+func IsEmbeddedWorkspaceTest(revision api.Revision) bool {
+	return revision.Kind == embeddedWorkspaceTestRevisionKind && revision.WorkspaceDelivery != nil
+}
 
 func (service *Service) PrepareWorkspaceDelivery(delivery api.WorkspaceWorkflowDelivery) api.Validation {
+	return service.prepareWorkspaceDelivery(delivery, service.worker, workspaceDeliveryRevisionKind)
+}
+
+func (service *Service) PrepareEmbeddedWorkspaceTest(delivery api.WorkspaceWorkflowDelivery) api.Validation {
+	return service.prepareWorkspaceDelivery(delivery, service.commandWorker, embeddedWorkspaceTestRevisionKind)
+}
+
+func (service *Service) prepareWorkspaceDelivery(delivery api.WorkspaceWorkflowDelivery, worker api.WorkflowWorker, kind string) api.Validation {
 	revision := api.Revision{
-		Kind: workspaceDeliveryRevisionKind, Worker: service.worker, Artifacts: delivery.Bundle.Artifacts, WorkspaceDelivery: &delivery,
+		Kind: kind, Worker: worker, Artifacts: delivery.Bundle.Artifacts, WorkspaceDelivery: &delivery,
 	}
 	revision.ID = workflowFingerprint(revision)
 	revision.Digest = revision.ID
@@ -25,7 +40,16 @@ func (service *Service) PrepareWorkspaceDelivery(delivery api.WorkspaceWorkflowD
 
 func validWorkspaceDeliveryRevision(revision api.Revision) bool {
 	delivery := revision.WorkspaceDelivery
-	if revision.Kind != workspaceDeliveryRevisionKind || revision.Command != nil || revision.YAML != "" ||
+	switch revision.Kind {
+	case workspaceDeliveryRevisionKind:
+	case embeddedWorkspaceTestRevisionKind:
+		if delivery.Bundle.TestScript == "" {
+			return false
+		}
+	default:
+		return false
+	}
+	if revision.Command != nil || revision.YAML != "" ||
 		revision.Worker == (api.WorkflowWorker{}) || len(delivery.Bundle.Files) > infrastructure.MaxWorkspaceDeliveryFiles ||
 		!validWorkflowArtifacts(revision.Artifacts) || !slices.Equal(revision.Artifacts, delivery.Bundle.Artifacts) {
 		return false

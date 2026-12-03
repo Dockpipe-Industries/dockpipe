@@ -3,31 +3,82 @@ package browser
 import "unicode/utf8"
 
 type Command struct {
-	SnapshotID uint64  `json:"snapshot_id,omitempty"`
-	ElementRef int     `json:"element_ref,omitempty"`
-	Kind       string  `json:"kind"`
-	Address    string  `json:"address,omitempty"`
-	X          float64 `json:"x,omitempty"`
-	Y          float64 `json:"y,omitempty"`
-	DeltaX     float64 `json:"delta_x,omitempty"`
-	DeltaY     float64 `json:"delta_y,omitempty"`
-	Key        string  `json:"key,omitempty"`
-	Text       string  `json:"text,omitempty"`
-	Option     string  `json:"option,omitempty"`
-	Width      int     `json:"width,omitempty"`
-	Height     int     `json:"height,omitempty"`
+	Print         *PrintOptions `json:"print,omitempty"`
+	ReadPDF       *PDFRead      `json:"read_pdf,omitempty"`
+	HistoryCursor string        `json:"history_cursor,omitempty"`
+	TabID         uint64        `json:"tab_id,omitempty"`
+	SnapshotID    uint64        `json:"snapshot_id,omitempty"`
+	ElementRef    int           `json:"element_ref,omitempty"`
+	Kind          string        `json:"kind"`
+	Address       string        `json:"address,omitempty"`
+	X             float64       `json:"x,omitempty"`
+	Y             float64       `json:"y,omitempty"`
+	DeltaX        float64       `json:"delta_x,omitempty"`
+	DeltaY        float64       `json:"delta_y,omitempty"`
+	Key           string        `json:"key,omitempty"`
+	Text          string        `json:"text,omitempty"`
+	Option        string        `json:"option,omitempty"`
+	Width         int           `json:"width,omitempty"`
+	Height        int           `json:"height,omitempty"`
 }
 
 type View struct {
-	Snapshot *SemanticSnapshot `json:"snapshot,omitempty"`
-	Ready    bool              `json:"ready,omitempty"`
-	Image    []byte            `json:"image,omitempty"`
-	Width    int               `json:"width,omitempty"`
-	Height   int               `json:"height,omitempty"`
-	Address  string            `json:"address,omitempty"`
-	Message  string            `json:"message,omitempty"`
-	Adaptive bool              `json:"adaptive,omitempty"`
-	Editor   string            `json:"editor,omitempty"`
+	PDF        *PDFExport         `json:"pdf,omitempty"`
+	PDFChunk   *PDFChunk          `json:"pdf_chunk,omitempty"`
+	Viewport   *Viewport          `json:"viewport,omitempty"`
+	History    *NavigationHistory `json:"history,omitempty"`
+	Navigation *NavigationState   `json:"navigation,omitempty"`
+	TabState   *TabState          `json:"tab_state,omitempty"`
+	Snapshot   *SemanticSnapshot  `json:"snapshot,omitempty"`
+	Ready      bool               `json:"ready,omitempty"`
+	Image      []byte             `json:"image,omitempty"`
+	Width      int                `json:"width,omitempty"`
+	Height     int                `json:"height,omitempty"`
+	Address    string             `json:"address,omitempty"`
+	Message    string             `json:"message,omitempty"`
+	Adaptive   bool               `json:"adaptive,omitempty"`
+	Editor     string             `json:"editor,omitempty"`
+}
+
+type Viewport struct {
+	Width  int `json:"width"`
+	Height int `json:"height"`
+}
+
+// NavigationState describes the selected tab without disclosing its history.
+type NavigationState struct {
+	Address      string `json:"address,omitempty"`
+	CanGoBack    bool   `json:"can_go_back"`
+	CanGoForward bool   `json:"can_go_forward"`
+}
+
+const MaxNavigationHistoryEntries = 16
+
+// NavigationHistory contains a page of entries owned by the active isolated tab.
+type NavigationHistory struct {
+	Entries   []NavigationHistoryEntry `json:"entries"`
+	Before    string                   `json:"before,omitempty"`
+	After     string                   `json:"after,omitempty"`
+	Truncated bool                     `json:"truncated,omitempty"`
+}
+
+type NavigationHistoryEntry struct {
+	// Offset is relative to the selected entry. Zero is the current page.
+	Offset  int    `json:"offset"`
+	Address string `json:"address"`
+}
+
+const MaxTabs = 8
+
+type Tab struct {
+	ID      uint64 `json:"id"`
+	Address string `json:"address,omitempty"`
+	Title   string `json:"title,omitempty"`
+}
+
+type TabState struct {
+	ActiveTabID uint64 `json:"active_tab_id"`
+	Tabs        []Tab  `json:"tabs"`
 }
 
 const (

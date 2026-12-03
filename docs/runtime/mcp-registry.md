@@ -574,14 +574,38 @@ configuration defines the authority delegated to the caller credential:
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
 | `workflows.run` | Prepare a saved workspace workflow for monitored local execution after operator approval. |
 | `workflows.read` | Validate saved workflow YAML and workspace-local imports and preview the ordered top-level steps. |
+| `scope.read` | Inspect the serving process workflow scope and resolve relative paths within a built-in, custom or named workflow artifact scope. Package scope preparation and resolver auth/config paths require the local CLI. |
+| `workspaces.read` | Read the canonical serving workspace root through `dockpipe.workspace.current`. When `scoped_remote_state` is configured, `dockpipe.workspace.paired` lists granted roots by exact worker identity. Local discovery works with the embedded broker and when a configured paired broker is unavailable. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
 | `system`, `containers.read`, `containers.control` | Local host snapshots, container inventory, bounded inspection/logs, and explicit container controls. Enable `remote` for the paired operations. |
 | `remote` | Scoped worker capability discovery, prepared feature operations, and installed workflows on exact worker identities. |
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
-| `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
+| `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. Use the `navigation` action to read the active tab address and back/forward availability. `navigation-back`, `navigation-forward`, and `navigation-reload` return navigation state without waiting for an image. Use `navigation-history` or the SDK’s `BrowserHistory` method for up to 16 entries from the active isolated tab. Pass the returned `before` or `after` cursor as `history_cursor`, or call the SDK’s `BrowserHistoryPage` method. Offsets are relative to the current entry. After navigation or a tab switch, start a new read if the cursor is rejected. Internal pages and addresses with user credentials are omitted. Poll `navigation` or take a semantic snapshot to observe a page that is still loading. The `viewport` action reports the current pixel dimensions. Send `viewport-resize` with width and height to set them without taking a screenshot. The actions reuse the active renderer and its egress grants. |
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
 | `mcp.admin.read` | Read official registry metadata, validate the workspace MCP config, and inspect a local MCPB archive. |
+
+To print the active isolated tab to PDF, send the browser action `print` with
+optional `print.landscape` and `print.background` booleans. Use the returned
+SHA-256 digest and size to fetch the PDF with `print-read`. Pass
+`read_pdf.sha256` and the zero-based byte offset in `read_pdf.offset`.
+Each result contains up to 16 KiB. The renderer retains one export up to 2 MiB
+in memory until the next successful print or until the browser session closes.
+The REST SDK methods are `PrintBrowser` and `ReadBrowserPDF`.
+
+With `workflows.read`, `dockpipe.workflow.workspace.tests` lists local test
+entrypoints by workflow name, workflow YAML path, and test script path.
+Use `only` for an exact name and `after` to continue a page. The resolver uses
+configured workflow roots within the served workspace. Use the separate
+approval-backed CLI invocation to run tests in the live local workspace.
+For a source-bound workflow test, validate the workflow, then call
+`dockpipe.workflow.workspace.prepare_test` with the workflow name, source
+digest, target, and any supporting files and artifacts. Choose `local`
+for the embedded worker or `paired` for the configured worker. The
+default follows the listener's configured workflow route. After operator
+approval, start with the same target. DockPipe stages the captured files
+and runs the reviewed script from its staged workflow directory. A listener
+with both routes can monitor local and paired runs by their original IDs.
 
 For a same-host terminal, enable `terminal` and set `local_terminal` in
 the operator-owned capability file. Supply an absolute `executable` and
@@ -590,9 +614,51 @@ starts the terminal service under its embedded broker and grants the root
 ID `workspace`. The shell starts in the serving workspace with the DockPipe
 service account's filesystem access. This grant is for an unrestricted host
 shell. The shell starts with a limited environment that excludes the MCP
-bearer credentials. To also serve paired and container terminals, configure
+bearer credentials. To serve terminals on paired workers, configure
 `scoped_remote_state`. Both modes use the same exact target, epoch,
 admission, cursor, and lease operations.
+
+For a restricted same-host terminal, enable `terminal` and set
+`"local_restricted_terminal":{"runtime_root":"/absolute/curated/runtime"}`
+in the operator-owned capability file. Use the existing Linux Bubblewrap
+provider and its curated shell filesystem. Keep credentials out of that
+filesystem and keep the capability file, run store, and worker state
+outside both mounted directories. The broker grants the `workspace` root
+with `restricted: true` and mounts it read-only by default. Set `writable`
+to `true` in the restricted terminal configuration to allow workspace
+writes. Choose either `local_restricted_terminal` or `local_terminal`
+for the workspace. If the Linux provider cannot verify isolation, the
+listener refuses to start with the requested restricted grant.
+
+Set `local_terminal_state` to a dedicated owner-only absolute directory
+disjoint from the served workspace to retain the embedded worker identity
+and private recovery receipts across listener restarts. Only one listener
+can use the directory at a time, and it is bound to the selected workspace.
+The listener starts a fresh worker generation and terminal epoch after
+restart. Existing terminal references require a fresh session.
+
+To grant same-host container terminals, enable `terminal` and set
+`local_container_terminals` to the exact full Docker container IDs,
+in a capability file outside the served workspace, with a dedicated
+`local_terminal_state` directory. The embedded worker
+uses the local Docker socket and the same signed terminal route as a
+paired worker. A container-only configuration does not add a host terminal
+grant. List the granted IDs with `dockpipe.terminal.catalog` and prepare
+the selected container with its full ID and the supported shell path.
+If the worker retains an unresolved prior session for that container,
+it refuses a new shell until the operator verifies cleanup. Stop the
+listener, then use the same workspace and capability file with the
+operator's local CLI.
+
+```sh
+dockpipe mcp terminal-recovery list --workdir /absolute/workspace --capabilities-file /absolute/capabilities.json
+dockpipe mcp terminal-recovery reconcile --workdir /absolute/workspace --capabilities-file /absolute/capabilities.json --receipt ID --expected-sha256 SHA256
+```
+
+Review the original terminal reference, container ID, and phase from the
+list and supply its SHA-256. Reconciliation verifies the exact Docker exec
+or the durable pre-attach phase. The command leaves unconfirmed receipts
+in place. It never creates or starts an exec or stops or removes a container.
 
 For same-host browsing on supported Linux hosts, enable `browser` and set
 `local_browser` to an object with `chromium` (the absolute path to the
@@ -620,8 +686,10 @@ same filter and the returned `snapshot` and `next_offset` to continue. A
 change to the full catalog returns HTTP 409 on a subsequent page.
 
 Use `dockpipe.package.prepare_install` to prepare a
-package by source, kind, name and optional codec. Pass the browsed
-`catalog_sha256` to require that exact catalog during preparation. The review captures the
+package by source, kind, name and optional codec. To install the exact
+Marketplace selection, pass its `version` and `archive_sha256` for the chosen
+codec. This is also how to install a newer version of an installed package.
+Pass the browsed `catalog_sha256` to require that exact catalog during preparation. The review captures the
 archive SHA-256 and the fingerprint of the complete platform catalog used
 for dependencies. After operator approval, use the shared start and
 monitor operations. A changed catalog requires fresh preparation and
@@ -637,7 +705,7 @@ revision, have the operator approve its digest, then call
 the usual run ID and monitor tools. The worker checks the archive digest
 before removal. Package data and settings stay in their existing stores.
 
-For `remote`, `desktop`, `terminal`, or `browser`, set
+For paired operations in `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated
 scoped operator session. Dockpipe reuses broker and worker grants. The service
 requires separate local action for sign-in, pairing, and native consent.
@@ -684,6 +752,19 @@ The paired system snapshot preserves the broker's freshness and category
 filtering. Use the terminal lifecycle for granted container shells.
 Container and terminal recovery actions use the existing native operator flow.
 
+To qualify the native Linux container lifecycle, set
+`DOCKPIPE_TEST_DOCKER_IMAGE_ID` to an exact, locally installed SHA-256 image
+ID with a POSIX shell and run
+`go test -race ./src/lib/application -run '^TestMCPDockerNativeLifecycle$' -count=1`.
+The fixture uses the local Docker socket, creates two restricted,
+network-isolated containers, and removes those exact containers on cleanup.
+The signed paired worker uses that same daemon for lifecycle controls and
+container terminal I/O, resize, reconnect and release. The fixture never
+pulls an image. It also verifies the standalone embedded route against the
+same daemon without a host shell grant. The local operator CLI
+reconciles receipts with authoritative closure. Exact recovery when
+Docker cannot confirm whether an attach request started remains open.
+
 ### Workspace Files operations
 
 The desktop Files pane and `dockpipe files --request` use the same file
@@ -714,13 +795,20 @@ as these MCP tools.
 
 | Tool | Operation |
 | --- | --- |
-| `dockpipe.environment.list` | List personal definitions and their recorded instances. |
+| `dockpipe.environment.list` | List personal and explicitly selected workspace definitions and their recorded instances. |
 | `dockpipe.environment.presets` | Read the VM and container defaults used by the CLI. |
 | `dockpipe.environment.validate` | Validate the YAML with DockPipe's environment model. |
 | `dockpipe.environment.show` | Read the YAML, current file revision and SHA-256 digest. |
 | `dockpipe.environment.status` | Observe an existing VM or container using the runtime owner record. |
 | `dockpipe.environment.save` | Create a definition or pass its latest `revision` to update it. |
 | `dockpipe.environment.prepare_apply` | Prepare a runtime apply using the saved definition's SHA-256 digest. |
+
+Use `EnvironmentDefinitions` or pass `paths` to `dockpipe.environment.list`
+to add up to 32 workspace-relative YAML files. Missing and invalid files are
+reported per row. Set `observe` to include runtime status for recorded
+containers on the local Docker engine. To probe a VM, select that environment
+explicitly with `dockpipe.environment.status`. The original empty list request
+still returns personal definitions without probing runtimes.
 
 For apply, the operator reviews the retained YAML, exact command arguments
 and worker identity, then approves the revision through the existing approval
@@ -759,7 +847,24 @@ admitting and executing the operation.
 
 ### Native desktop viewer
 
-Enable `desktop` and discover the provider identity and epoch with
+Enable `desktop` and use `dockpipe.desktop.setup.status` or the SDK's
+`DesktopSetupStatus` to check scoped sign-in and provider availability before
+opening a viewer. Set `mode` to `view` or `control` and optionally pass an exact
+target. The result includes only the providers available for that mode and
+the current operator action when the requested capability cannot be used.
+With no `scoped_remote_state`, the service still starts and publishes the
+setup status tool. Paired desktop session tools become available when a
+scoped state directory is configured.
+
+| State | Meaning |
+| --- | --- |
+| `ready` | At least one scoped provider can serve the requested mode. Use its exact target, provider and epoch when opening. |
+| `scoped_access_required` | Follow the current scoped pairing or sign-in action. |
+| `discovery_unconfirmed` | Check broker and provider connectivity before retrying discovery. |
+| `provider_unavailable` | Check native provider installation, OS consent, and the scoped view grant. Unknown and stale targets return the same state. |
+| `control_unavailable` | A view provider is available. Ask the operator to review the separate control grant. |
+
+Discover the provider identity and epoch with
 `dockpipe.desktop.catalog`. `dockpipe.desktop.viewer.open` takes that captured
 target, provider and epoch. `mode` defaults to `view`. A `control` request
 requires a separate input grant. Dockpipe opens and renews the desktop session
@@ -776,8 +881,10 @@ The service owns the viewer, so a client can reconnect using the same reference.
 | `dockpipe.desktop.viewer.close` | `CloseDesktopViewer` |
 
 Each method uses `POST /api/v1/capabilities/{name}` with the MCP tool name.
-Poll snapshots with the last `sequence` as `after`. While opening or waiting
-for a newer frame, the snapshot response carries viewer state. MCP returns a
+Read snapshots with the last `sequence` as `after`. Set `wait_ms` to wait up
+to 5000 milliseconds for a newer frame and use zero for an immediate read.
+A timeout or closed viewer returns state without pixels. Canceling a read
+leaves the viewer open, and waiting does not renew its lease. MCP returns a
 new snapshot as image content and the REST SDK returns the PNG bytes. Input uses
 normalized coordinates and HID key usages. The provider keeps its existing
 input authority and lease checks. Provider installation, OS consent, and
@@ -957,6 +1064,14 @@ and `element_ref` with an element action.
 | `element-select` | Select the unique enabled option with the exact `option` label in a native single-select. |
 | `element-check` / `element-uncheck` | Set the checked state of a native checkbox. |
 | `element-scroll` | Scroll the resolved element into view. |
+
+The renderer's `tab-list`, `tab-open`, `tab-select`, and `tab-close`
+actions manage up to eight tabs within one browser session. The SDK exposes
+`ListBrowserTabs`, `OpenBrowserTab`, `SelectBrowserTab`, and
+`CloseBrowserTab` over the same REST capability. An open starts a blank tab.
+Pass `tab_id` when selecting or closing one. Navigation, capture and input
+operate on the selected tab. Take a fresh semantic snapshot after selecting
+another tab. Close the browser session to close its final tab.
 
 Use `snapshot-controls` to include available checked and selected states.
 Both snapshot kinds provide references for the same actions. References are

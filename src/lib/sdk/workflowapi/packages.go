@@ -40,6 +40,8 @@ type PackageInstallRequest struct {
 	Source        string `json:"source" jsonschema:"An operator-configured package source identifier"`
 	Kind          string `json:"kind" jsonschema:"Package kind: core, workflow, or resolver"`
 	Name          string `json:"name" jsonschema:"Package name in the selected catalog"`
+	Version       string `json:"version,omitempty" jsonschema:"Exact version from the selected catalog entry"`
+	ArchiveSHA256 string `json:"archive_sha256,omitempty" jsonschema:"Expected SHA-256 for the selected archive codec"`
 	Codec         string `json:"codec,omitempty" jsonschema:"Archive encoding; defaults to gzip"`
 	CatalogSHA256 string `json:"catalog_sha256,omitempty" jsonschema:"Expected catalog digest from discovery"`
 }
