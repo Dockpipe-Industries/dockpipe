@@ -13,6 +13,7 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/infrastructure/mcpregistry"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -105,6 +106,8 @@ func mcpPathOutsideWorkspace(workspace, path string) (string, error) {
 
 func registerMCPCapability(ctx context.Context, registry workflowapi.Capabilities, workspace, name string, config mcpCapabilityConfig) error {
 	switch name {
+	case "mcp.admin.read":
+		return registerMCPAdministration(registry, workspace, mcpregistry.NewClient())
 	case "files.read", "files.write":
 		return registerMCPFiles(registry, workspace, name)
 	case "git.read", "git.write", "git.publish":

@@ -107,6 +107,11 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.browser.open` | Capability | `OpenBrowser` | Open an isolated renderer session on that network. |
 | `dockpipe.browser.action` | Capability | `BrowserAction` | Navigate, capture, use viewport input, or act on semantic elements. |
 | `dockpipe.browser.close` | Capability | `CloseBrowser` | Close the exact renderer session. |
+| `dockpipe.mcp.registry.search` | Capability | `SearchMCPRegistry` | Search a bounded page of official registry entries. |
+| `dockpipe.mcp.registry.versions` | Capability | `MCPRegistryVersions` | Read the versions for a server. |
+| `dockpipe.mcp.registry.show` | Capability | `MCPRegistryVersion` | Read metadata for an exact or latest server version. |
+| `dockpipe.mcp.config.validate` | Capability | `ValidateMCPConfig` | Validate the workspace config and return a credential-free summary. |
+| `dockpipe.mcp.bundle.inspect` | Capability | `InspectMCPBundle` | Inspect a workspace archive against the supplied digest and target. |
 
 ## CLI and desktop crosswalk
 
@@ -133,7 +138,7 @@ new interface. The Linux tests use fixtures or same-machine paired workers.
 | Discover and control native desktop | Remote desktop provider picker and [native provider contract](../architecture/native-remote-desktop.md) | Authorized paired provider discovery, view/control admission, exact session status, PNG snapshot, ordered input, release and close. | Protocol fixture covers native media/input paths. Native installed-provider test, setup, clipboard and VM console parity remain open. |
 | Navigate, capture and interact with an isolated browser | Desktop Browser and remote network context | Paired browser catalog, open, close and action. Semantic snapshot, click, type, clear, select, check, uncheck and scroll are supported. | Chromium fixture submits a real form through the signed paired path on one Linux machine. Local renderer without setup, tabs/profiles and second-host native qualification remain open. |
 | Manage packages, releases, dependencies and SDK | Package tools, Packages and public `package`, `dependency`, `sdk`, `pipelang`, build and release CLI | Governed local command revision when supported by the CLI. | Dedicated typed operations, install/update error parity, recovery and release qualifications remain open. |
-| Manage DockPipe and MCP administration | Settings, Services, registry and local bundling CLI | Governed local argv where the native command supports headless operation. | Typed settings/services, MCP registry, configuration and bundle tools, and trusted imported-server runtime qualification remain open. |
+| Manage DockPipe and MCP administration | Settings, Services, registry and local bundling CLI | Official registry reads, credential-free workspace config validation and inert bundle inspection. Governed local argv for supported headless commands. | Linux fixtures compare local inspection with CLI and verify registry request translation. Live registry interoperability, typed settings/services, bundle installation and imported-server runtime qualification remain open. |
 
 ## Operator handoffs
 

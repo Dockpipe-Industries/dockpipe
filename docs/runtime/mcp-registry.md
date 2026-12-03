@@ -525,6 +525,7 @@ configuration defines the authority delegated to the caller credential:
 | `desktop`, `terminal` | Discover, open, renew, and close admitted remote sessions. The desktop viewer supports native frames and input. Terminals support cursor reads, input, resize, and release. |
 | `browser` | Discover granted renderers, open an isolated session on the selected worker network, navigate, capture PNGs, send viewport input, and act on accessibility elements. |
 | `commands` | List, invoke, or queue exact operator-defined command profiles through the private broker. |
+| `mcp.admin.read` | Read official registry metadata, validate the workspace MCP config, and inspect a local MCPB archive. |
 
 For `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated
@@ -697,6 +698,28 @@ Use the same reference and scoped operator identity when reconnecting. The
 broker and worker enforce the configured grant and lease. Terminal content
 stays in the existing bounded session buffer.
 
+
+### MCP administration reads
+
+Enable `mcp.admin.read` to use these tools through the serving process.
+Each operation posts to `/api/v1/capabilities/{name}` with the tool name.
+
+| MCP tool | REST SDK method |
+| --- | --- |
+| `dockpipe.mcp.registry.search` | `SearchMCPRegistry` |
+| `dockpipe.mcp.registry.versions` | `MCPRegistryVersions` |
+| `dockpipe.mcp.registry.show` | `MCPRegistryVersion` |
+| `dockpipe.mcp.config.validate` | `ValidateMCPConfig` |
+| `dockpipe.mcp.bundle.inspect` | `InspectMCPBundle` |
+
+Registry operations reuse the official registry client and its request and
+response bounds. The config check reads `dockpipe.config.json` within the served
+workspace and returns a count and validation status. Bundle inspection takes a
+workspace-relative `path`, expected `sha256`, `platform` and `architecture`.
+DockPipe opens the bundle inside the workspace boundary and validates the
+archive without materializing it. Bundles with operator-supplied directory
+bindings use the existing trusted CLI inspection flow. Installation and
+runtime approval remain separate operator actions.
 
 ### Remote setup readiness
 

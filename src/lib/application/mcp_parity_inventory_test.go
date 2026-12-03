@@ -28,7 +28,7 @@ func TestMCPParityInventoryMatchesPublicRoutes(t *testing.T) {
 	options := `{"scoped_remote_state":"` + state + `",
 		"enable":["catalog","commands","files.read","files.write","git.read","git.write","git.publish",
 			"environments","environments.write","environments.apply","system","containers.read",
-			"containers.control","remote","desktop","terminal","browser"],
+			"containers.control","remote","desktop","terminal","browser","mcp.admin.read"],
 		"command_profiles":{"probe":{"executable":"/bin/echo","arguments":["inventory"]}}}`
 
 	if err := os.WriteFile(config, []byte(options), 0o600); err != nil {

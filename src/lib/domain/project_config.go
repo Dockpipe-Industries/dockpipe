@@ -39,6 +39,11 @@ func LoadDockpipeProjectConfig(repoRoot string) (*DockpipeProjectConfig, error) 
 		}
 		return nil, err
 	}
+	return ParseDockpipeProjectConfig(p, b)
+}
+
+// ParseDockpipeProjectConfig validates a project config already read by its caller.
+func ParseDockpipeProjectConfig(p string, b []byte) (*DockpipeProjectConfig, error) {
 	var c DockpipeProjectConfig
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("%s: %w", p, err)
