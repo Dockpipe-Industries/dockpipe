@@ -857,19 +857,22 @@ its run ID. DockPipe verifies the digest and executes the config, imports and
 assets from a private extraction of the verified archive. The archive can
 include its own tools.
 
-To deliver a package to the configured paired worker, pass `target: paired`.
-You can request output `artifacts` to retain. The review includes the archive
-digest, the captured file bytes and executable modes, the bundle digest and
-the exact worker. Start that revision with `target: paired`. The worker receives
-the captured files through the signed broker, including when the original
-archive changes after review. Generated workflow and step runtime and image
-manifests for the selected package are retained as non-executable files and
-covered by the same digest. To supply a workflow's declared package
-dependencies, pass the complete transitive closure in `dependencies` using
-the installed user-store archive paths. You may also supply a `sha256` for
-each selection to detect a changed archive. The review binds each
-dependency's archive digest and includes its captured files. DockPipe checks
-the closure before approval and again before staging on the worker.
+Pass `target: paired` to stage the package on the configured paired worker.
+A local preparation with `dependencies` or `artifacts` uses the same signed
+staging and execution path through the embedded worker. Start it with
+`target: local`. Outputs from staged runs are written to the per-run staging
+directory. Request output paths in `artifacts` to retrieve them by run ID.
+Local packages without declared dependencies or requested artifacts can run
+in the serving workspace.
+
+For declared dependencies, pass the complete transitive closure in
+`dependencies` using installed user-store archive paths. An optional
+`sha256` on each selection detects a changed archive. The review includes
+the archive digests, captured file bytes and executable modes, bundle digest
+and exact worker. DockPipe checks the closure before approval and before
+staging. Approved runs use the captured files even if the installed archives
+change. The digest also covers generated workflow and step runtime and image
+manifests, which stage without execute permission.
 Compiled manifests and dependency digests require a worker that supports
 those signed bundle fields. Existing signed workflow delivery limits still
 apply. Physical second-host execution remains to be qualified.

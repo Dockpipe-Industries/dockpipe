@@ -2,7 +2,6 @@ package remote
 
 import (
 	"fmt"
-	"path"
 	"strings"
 
 	"dockpipe/src/lib/domain"
@@ -66,11 +65,10 @@ func validateBundlePackages(bundle contract.Bundle) error {
 }
 
 func validateReviewedDependencyClosure(bundle contract.Bundle, manifests map[string]domain.PackageManifest) error {
-	entry := strings.SplitN(bundle.WorkflowFile, "/", 3)
-	if len(entry) != 3 {
+	mainPath := bundle.PackageWorkflowManifestPath()
+	if mainPath == "" {
 		return fmt.Errorf("reviewed dependencies require a primary package workflow")
 	}
-	mainPath := path.Join(entry[0], entry[1], "package.yml")
 	var main domain.PackageManifest
 	for _, file := range bundle.Files {
 		if file.Path == mainPath {

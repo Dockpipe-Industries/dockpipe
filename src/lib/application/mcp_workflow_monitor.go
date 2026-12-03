@@ -23,7 +23,7 @@ const localProfileWorkflow = "mcp-profile.yml"
 const localProfileReference = "profile.json"
 
 func embeddedMCPWorkflow(ctx context.Context, workspace, executable string, profiles map[string]mcpCommandProfile, features remote.LocalWorkerFeatures) (*remote.LocalWorkflowMonitor, error) {
-	return remote.StartLocalWorkflowMonitor(ctx, features, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
+	return remote.StartLocalWorkflowMonitor(ctx, features, executable, func(ctx context.Context, profile contract.Profile, id string, liveLog io.Writer) contract.Result {
 		var output workflowOutput
 		started := time.Now()
 		run := executeEmbeddedMCPJob(ctx, workspace, executable, profiles, profile, id, io.MultiWriter(liveLog, &output))

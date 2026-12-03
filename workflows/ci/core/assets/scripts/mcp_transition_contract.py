@@ -469,19 +469,13 @@ def verify_reviewed_cli(origin, root, env):
             and "Hello from Dockpipe" in starter.read_text(encoding="utf-8"),
             "the approved init did not create its project in the configured workspace")
 
-    archive = root / "global" / "packages" / "workflows" / "dockpipe-workflow-fixture-1.0.0.tar.gz"
-    archive.parent.mkdir(parents=True, exist_ok=True)
     members = {
         "package.yml": b"schema: 1\nkind: workflow\nname: fixture\nversion: 1.0.0\n",
         "config.yml": b"name: fixture\nimports: [steps.yml]\n",
         "steps.yml": b'steps:\n  - kind: host\n    cmd: cat "$DOCKPIPE_WORKFLOW_DIR/assets/message.txt"\n',
         "assets/message.txt": b"PipeServe installed package fixture\n",
     }
-    with tarfile.open(archive, "w:gz") as package:
-        for name, content in members.items():
-            member = tarfile.TarInfo(f"workflows/fixture/{name}")
-            member.size = len(content)
-            package.addfile(member, io.BytesIO(content))
+    archive = write_fixture_package(root, "fixture", members)
     entry = "workflows/fixture/config.yml"
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     selection = {"archive": str(archive), "entry": entry, "archive_sha256": digest}
@@ -496,19 +490,64 @@ def verify_reviewed_cli(origin, root, env):
     require("PipeServe installed package fixture" in run["output"],
             "the monitored archive did not execute its imported step and packaged asset")
 
+    child_members = {
+        "package.yml": b"kind: workflow\nname: dependency\nversion: 1.0.0\n",
+        "config.yml": (b"name: dependency\nnamespace: pipeserve-fixture\nsteps:\n  - kind: host\n"
+                       b"    cmd: 'echo reviewed-pipeserve-dependency > report.txt; cat report.txt'\n"),
+    }
+    child = write_fixture_package(root, "dependency", child_members)
+    child_digest = hashlib.sha256(child.read_bytes()).hexdigest()
+    members["package.yml"] += b"depends: [dependency]\n"
+    members["steps.yml"] = b"steps:\n  - workflow: dependency\n    package: pipeserve-fixture\n"
+    write_fixture_package(root, "fixture", members)
+    staged = {"archive": str(archive), "entry": entry, "target": "host", "artifacts": ["report.txt"],
+              "dependencies": [{"archive": str(child), "sha256": child_digest}]}
+    package_review = client.tool(package_tool, staged)["result"]
+    rest_review, _ = client.request("POST", f"/api/v1/capabilities/{package_tool}", "REST staged package review", staged)
+    require(package_review == rest_review and package_review["revision_id"],
+            "MCP and REST disagreed on the staged package revision")
+    details, _ = operator.request("GET", "/api/v1/workflow-revisions/" + package_review["revision_id"], "REST staged package revision")
+    require(details["workspace_delivery"]["bundle"]["package_dependency_digests"] == {"dependency": child_digest},
+            "operator review omitted the dependency archive digest")
+
+    child_members["config.yml"] = b"name: dependency\nsteps: [{kind: host, cmd: 'exit 83'}]\n"
+    write_fixture_package(root, "dependency", child_members)
+    run = start_reviewed_run(client, operator, reconnect, package_review, "dockpipe.workflow.run")
+    require("reviewed-pipeserve-dependency" in run["output"], "staged run lost the approved dependency")
+    reader = reconnect()
+    artifact, _ = reader.request("POST", "/api/v1/capabilities/dockpipe.run.artifacts.read",
+                                 "REST retained package artifact", {"id": run["id"], "path": "report.txt"})
+    require(artifact["done"] and base64.b64decode(artifact["data"]) == b"reviewed-pipeserve-dependency\n",
+            "reconnected client could not retrieve the staged artifact")
+
+
+def write_fixture_package(root, package_name, members):
+    archive = root / "global" / "packages" / "workflows" / f"dockpipe-workflow-{package_name}-1.0.0.tar.gz"
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(archive, "w:gz") as package:
+        for name, content in members.items():
+            member = tarfile.TarInfo(f"workflows/{package_name}/{name}")
+            member.size = len(content)
+            package.addfile(member, io.BytesIO(content))
+    return archive
+
 
 def start_reviewed_cli(client, operator, reconnect, arguments, revision=None, start_tool="dockpipe.cli.run"):
     if revision is None:
         revision = client.tool("dockpipe.cli.prepare", {"arguments": arguments})
+    details, _ = operator.request("GET", "/api/v1/workflow-revisions/" + revision["revision_id"], "REST CLI revision")
+    require(details["command"]["arguments"] == arguments, "the operator did not review the exact CLI argv")
+    return start_reviewed_run(client, operator, reconnect, revision, start_tool)
+
+
+def start_reviewed_run(client, operator, reconnect, revision, start_tool):
     request = {
         "revision_id": revision["revision_id"], "target": "local",
         "approval_id": "", "idempotency_key": secrets.token_hex(16),
     }
-    denied, _ = client.call("tools/call", {"name": start_tool, "arguments": request}, "MCP unapproved CLI")
-    require(denied.get("isError"), "an unapproved CLI revision was accepted")
-    details, _ = operator.request("GET", "/api/v1/workflow-revisions/" + revision["revision_id"], "REST CLI revision")
-    require(details["command"]["arguments"] == arguments, "the operator did not review the exact CLI argv")
-    approved, _ = operator.request("POST", "/api/v1/approvals", "REST CLI approval", {
+    denied, _ = client.call("tools/call", {"name": start_tool, "arguments": request}, "MCP unapproved run")
+    require(denied.get("isError"), "an unapproved revision was accepted")
+    approved, _ = operator.request("POST", "/api/v1/approvals", "REST run approval", {
         "revision_id": revision["revision_id"], "digest": revision["digest"],
     }, expected_status=201)
     request["approval_id"] = approved["id"]
@@ -520,13 +559,13 @@ def start_reviewed_cli(client, operator, reconnect, arguments, revision=None, st
         run = client.tool("dockpipe.run.get", {"run_id": started["id"]})
         if run["status"] != "running":
             require(run["status"] == "succeeded" and run["exit_code"] == 0 and run["output"],
-                    "the harmless approved CLI invocation failed")
+                    "the approved run did not succeed")
             monitor = client.tool("dockpipe.run.monitor", {"run_id": run["id"], "summary": True})["result"]
             require(monitor["id"] == run["id"] and monitor["status"] == "success",
-                    "the CLI run was missing from the signed monitor")
+                    "the run was missing from the signed monitor")
             return run
         time.sleep(0.1)
-    raise RuntimeError("the harmless CLI run did not finish")
+    raise RuntimeError("the approved run did not finish")
 
 
 def run(dockpipe, host, root, chromium, page, full_media):

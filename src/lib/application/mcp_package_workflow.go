@@ -28,9 +28,6 @@ func registerMCPPackageWorkflow(registry workflowapi.Capabilities, workspace str
 					return api.Validation{}, &api.APIError{Status: http.StatusConflict, Message: "no paired workflow worker is configured"}
 				}
 			case "", "host":
-				if len(input.Artifacts) != 0 || len(input.Dependencies) != 0 {
-					return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "local package runs do not accept paired delivery selections"}
-				}
 			default:
 				return api.Validation{}, &api.APIError{Status: http.StatusBadRequest, Message: "target must be host or paired"}
 			}
@@ -47,7 +44,7 @@ func registerMCPPackageWorkflow(registry workflowapi.Capabilities, workspace str
 			var prepared api.Validation
 			err := infrastructure.WithReviewedUserPackageWorkflow(ctx, input.Archive, input.Entry, input.ArchiveSHA256,
 				func(root, _ string, digest string, _ *domain.Workflow) error {
-					if input.Target == "paired" {
+					if input.Target == "paired" || len(input.Dependencies) != 0 || len(input.Artifacts) != 0 {
 						bundle, err := infrastructure.CaptureReviewedPackageDelivery(ctx, root, input.Entry, input.Artifacts, input.Dependencies)
 						if err != nil {
 							if errors.Is(err, infrastructure.ErrReviewedPackageChanged) {
@@ -59,10 +56,23 @@ func registerMCPPackageWorkflow(registry workflowapi.Capabilities, workspace str
 						if err != nil {
 							return err
 						}
-						prepared = service.PrepareWorkspaceDelivery(api.WorkspaceWorkflowDelivery{
+						delivery := api.WorkspaceWorkflowDelivery{
 							SourceDigest: digest, BundleDigest: bundleDigest, Bundle: bundle,
-						})
+						}
+						if input.Target == "paired" {
+							prepared = service.PrepareWorkspaceDelivery(delivery)
+						} else {
+							prepared = service.PrepareEmbeddedPackage(delivery)
+						}
 						return nil
+					}
+
+					manifest, err := infrastructure.ReviewedPackageWorkflowManifest(root, input.Entry)
+					if err != nil {
+						return err
+					}
+					if len(manifest.Depends) != 0 {
+						return &api.APIError{Status: http.StatusUnprocessableEntity, Message: "select installed archives for the declared package dependencies"}
 					}
 					arguments := []string{"workflow", "run-package-reviewed", "--archive", input.Archive,
 						"--entry", input.Entry, "--workdir", workspace, "--expected-sha256", digest}

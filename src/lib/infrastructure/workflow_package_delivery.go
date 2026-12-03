@@ -21,8 +21,7 @@ func CaptureReviewedPackageDelivery(ctx context.Context, root, entry string, art
 		return contract.Bundle{}, fmt.Errorf("select a safe package workflow entry")
 	}
 	bundle := contract.Bundle{WorkflowFile: entry, Artifacts: slices.Clone(artifacts)}
-	packageRoot := filepath.Join(root, filepath.FromSlash(strings.Join(strings.SplitN(entry, "/", 3)[:2], "/")))
-	manifest, err := domain.ParsePackageManifest(filepath.Join(packageRoot, PackageManifestFilename))
+	manifest, err := ReviewedPackageWorkflowManifest(root, entry)
 	if err != nil {
 		return contract.Bundle{}, err
 	}
@@ -38,6 +37,17 @@ func CaptureReviewedPackageDelivery(ctx context.Context, root, entry string, art
 		return contract.Bundle{}, err
 	}
 	return bundle, nil
+}
+
+// ReviewedPackageWorkflowManifest reads the package identity from an extracted
+// immutable snapshot rather than the installed archive or its shared cache.
+func ReviewedPackageWorkflowManifest(root, entry string) (*domain.PackageManifest, error) {
+	bundle := contract.Bundle{WorkflowFile: entry}
+	manifest := bundle.PackageWorkflowManifestPath()
+	if manifest == "" {
+		return nil, fmt.Errorf("select a safe package workflow entry")
+	}
+	return domain.ParsePackageManifest(filepath.Join(root, filepath.FromSlash(manifest)))
 }
 
 func captureReviewedPackageFiles(ctx context.Context, root, destination string, bundle *contract.Bundle, total *int) error {

@@ -211,7 +211,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			if journal.Result == nil {
 				if !approved {
 					journal.Result = &contract.Result{Status: "failure", ExitCode: -1, Log: "Workflow profile is not approved on this node."}
-				} else if local.execute != nil {
+				} else if local.execute != nil && !profile.StagedPackage {
 					result := executeWithHeartbeatUsing(ctx, client, job.ID, job.Session, func(runCtx context.Context, log *boundedLog) contract.Result {
 						executionContext, cancel := context.WithTimeout(runCtx, time.Duration(profile.TimeoutSeconds)*time.Second)
 						defer cancel()

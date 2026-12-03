@@ -119,7 +119,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 	if profile != nil && !service.pairedProfilesEnabled {
 		return api.Run{}, problem(http.StatusForbidden, "paired profile revisions are disabled")
 	}
-	paired := profile != nil || revision.revision.WorkspaceDelivery != nil && !IsEmbeddedWorkspaceTest(revision.revision)
+	paired := profile != nil || revision.revision.WorkspaceDelivery != nil && !IsEmbeddedDelivery(revision.revision)
 	if (input.Target == "paired") != paired {
 		return api.Run{}, problem(http.StatusBadRequest, "execution target differs from the reviewed revision")
 	}
@@ -230,7 +230,7 @@ func (service *Service) UsesConfiguredWorker(id string) bool {
 
 	service.prune(time.Now())
 	record, found := service.runs[id]
-	return found && !record.command && record.kind != embeddedWorkspaceTestRevisionKind && record.kind != pairedProfileRevisionKind
+	return found && !record.command && !isEmbeddedDeliveryKind(record.kind) && record.kind != pairedProfileRevisionKind
 }
 
 func (service *Service) EnablePairedProfiles() {

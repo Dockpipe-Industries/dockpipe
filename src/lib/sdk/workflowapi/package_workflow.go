@@ -12,8 +12,8 @@ type PackageWorkflowRunRequest struct {
 	Entry         string                           `json:"entry" jsonschema:"Workflow config.yml member inside the installed archive"`
 	ArchiveSHA256 string                           `json:"archive_sha256,omitempty" jsonschema:"Optional exact digest of the selected archive"`
 	Target        string                           `json:"target,omitempty" jsonschema:"host or paired; defaults to host"`
-	Artifacts     []string                         `json:"artifacts,omitempty" jsonschema:"Output paths to retain for a paired workflow"`
-	Dependencies  []remote.PackageArchiveSelection `json:"dependencies,omitempty" jsonschema:"Exact user-store archives for the transitive declared dependencies of a paired workflow"`
+	Artifacts     []string                         `json:"artifacts,omitempty" jsonschema:"Output paths to retain from the staged workflow"`
+	Dependencies  []remote.PackageArchiveSelection `json:"dependencies,omitempty" jsonschema:"User-store archives for the transitive declared package dependencies"`
 }
 
 func (client *Client) PreparePackageWorkflow(ctx context.Context, request PackageWorkflowRunRequest) (Validation, error) {

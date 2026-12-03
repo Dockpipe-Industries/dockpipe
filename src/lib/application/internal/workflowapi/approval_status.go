@@ -59,7 +59,7 @@ func (service *Service) approvalWorker(revision api.Revision) api.WorkflowWorker
 		// broker checks that exact worker and profile again at dispatch.
 		return revision.Worker
 	}
-	if revision.Command != nil || IsEmbeddedWorkspaceTest(revision) {
+	if revision.Command != nil || IsEmbeddedDelivery(revision) {
 		return service.commandWorker
 	}
 	return service.worker

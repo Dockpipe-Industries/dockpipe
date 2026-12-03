@@ -2,8 +2,29 @@ package remote
 
 import (
 	"fmt"
+	"path"
 	"slices"
+	"strings"
 )
+
+// PackageWorkflowManifestPath returns the root package manifest for a bundle
+// whose selected entry uses the installed workflow package layout.
+func (b Bundle) PackageWorkflowManifestPath() string {
+	if !b.selectsPackageWorkflow() {
+		return ""
+	}
+	entry := strings.SplitN(b.WorkflowFile, "/", 3)
+	return path.Join(entry[0], entry[1], "package.yml")
+}
+
+// HasPackageWorkflowManifest reports whether the selected package manifest is
+// present in the signed files.
+func (b Bundle) HasPackageWorkflowManifest() bool {
+	manifest := b.PackageWorkflowManifestPath()
+	return manifest != "" && slices.ContainsFunc(b.Files, func(file BundleFile) bool {
+		return file.Path == manifest
+	})
+}
 
 // ValidatePackageDependencyClosure requires one delivered package for every
 // name reachable from the workflow's manifest, with no unrelated packages.

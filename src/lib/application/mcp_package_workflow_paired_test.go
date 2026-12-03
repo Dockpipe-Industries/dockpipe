@@ -63,12 +63,12 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 		writeMCPPackageWorkflowFile(t, helper, "config.yml", "name: dep-helper\nnamespace: fixture-dependencies\nsteps:\n  - workflow: dep-leaf\n    package: fixture-dependencies\n")
 		writeMCPPackageWorkflowFile(t, leaf, "package.yml", "schema: 1\nkind: workflow\nname: dep-leaf\nversion: 1.0.0\n")
 		writeMCPPackageWorkflowFile(t, leaf, "config.yml", "name: dep-leaf\nnamespace: fixture-dependencies\nsteps:\n  - kind: host\n    cmd: echo reviewed-transitive-leaf\n")
-		helperSelection := writePairedDependencyArchive(t, global, helper, "dep-helper")
-		leafSelection := writePairedDependencyArchive(t, global, leaf, "dep-leaf")
+		helperSelection := writeReviewedWorkflowArchive(t, global, helper, "dep-helper")
+		leafSelection := writeReviewedWorkflowArchive(t, global, leaf, "dep-leaf")
 		dependencies = []contract.PackageArchiveSelection{leafSelection, helperSelection}
 		replaceDependency = func() {
 			writeMCPPackageWorkflowFile(t, leaf, "config.yml", "name: dep-leaf\nnamespace: fixture-dependencies\nsteps:\n  - kind: host\n    cmd: echo replacement-transitive-leaf\n")
-			writePairedDependencyArchive(t, global, leaf, "dep-leaf")
+			writeReviewedWorkflowArchive(t, global, leaf, "dep-leaf")
 		}
 	}
 	writeMCPPackageWorkflowFile(t, source, "package.yml", packageManifest)
@@ -255,7 +255,7 @@ func verifyMCPPairedPackageWorkflow(t *testing.T, compiledPackage, withDependenc
 	}
 }
 
-func writePairedDependencyArchive(t *testing.T, global, source, name string) contract.PackageArchiveSelection {
+func writeReviewedWorkflowArchive(t *testing.T, global, source, name string) contract.PackageArchiveSelection {
 	t.Helper()
 	archive := filepath.Join(global, "packages", "workflows", "dockpipe-workflow-"+name+"-1.0.0.tar.gz")
 	if err := os.MkdirAll(filepath.Dir(archive), 0o700); err != nil {

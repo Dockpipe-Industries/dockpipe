@@ -206,9 +206,9 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		if revision.PairedProfile != nil {
 			return runMCPPairedProfile(ctx, profileState, *revision.PairedProfile, id)
 		}
-		if workflowapi.IsEmbeddedWorkspaceTest(revision) {
+		if workflowapi.IsEmbeddedDelivery(revision) {
 			if monitor == nil {
-				return api.Run{Status: "failed", FailureReason: "the embedded workflow test worker is unavailable"}
+				return api.Run{Status: "failed", FailureReason: "the embedded workflow worker is unavailable"}
 			}
 			return runEmbeddedMCPBundle(ctx, monitor, revision.WorkspaceDelivery.Bundle, id)
 		}
@@ -302,7 +302,7 @@ func serveWorkflowMCP(ctx context.Context, args []string, output io.Writer) erro
 		if monitor != nil {
 			var retainFor func(api.Revision) bool
 			if configuredBroker {
-				retainFor = workflowapi.IsEmbeddedWorkspaceTest
+				retainFor = workflowapi.IsEmbeddedDelivery
 			}
 			workflowService.RetainArtifacts(func(ctx context.Context, id string) (map[string][]byte, error) {
 				return embeddedArtifacts(ctx, api.RemoteJobReference{ID: id})
