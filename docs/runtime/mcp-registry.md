@@ -532,6 +532,7 @@ configuration defines the authority delegated to the caller credential:
 | --- | --- |
 | `files.read`, `files.write` | List and read files, or create, write, rename, delete, and create folders under the configured workspace. |
 | `git.read`, `git.write`, `git.publish` | Independently grant Git inspection, reviewed mutations, and branch or tag publication in the configured repository. |
+| `packages.remove` | Prepare an exact optional user-store archive for supervised removal after operator approval. |
 | `packages.read` | Read the serving host's project, configured, user, and system package inventories and warnings. |
 | `catalog` | Workflow, resolver and runtime discovery for the configured workspace. `dockpipe.catalog.list` and the SDK's `Catalog` method return the same public document as `dockpipe catalog list --format json`. |
 | `environments`, `environments.write`, `environments.apply` | Generate, inspect and validate environment definitions, save reviewed edits, or prepare an operator-approved runtime apply. |
@@ -548,6 +549,14 @@ whether the native package command can remove an archive, and inventory
 warnings. Every call reads the same stores as `dockpipe package list --format
 json`. Pass the returned `snapshot` with `next_offset` to continue. A changed
 inventory returns HTTP 409 so the caller can restart at offset zero.
+
+For removal, use `dockpipe.package.prepare_remove` or the SDK's
+`PreparePackageRemoval` with the absolute archive path from inventory.
+The prepared command captures the archive path and SHA-256. Review the
+revision, have the operator approve its digest, then call
+`dockpipe.workflow.run` or the SDK's `Start`. Retrieve the result through
+the usual run ID and monitor tools. The worker checks the archive digest
+before removal. Package data and settings stay in their existing stores.
 
 For `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated

@@ -58,7 +58,7 @@ imports: [provision.yml]
 	ctx, cancel := context.WithTimeout(t.Context(), 22*time.Second)
 	defer cancel()
 	state := filepath.Join(t.TempDir(), "run-store")
-	base, shutdown := runMCPEnvironmentFixtureCLI(t, ctx, executable, workspace, state)
+	base, shutdown := runMCPFixtureCLI(t, ctx, executable, workspace, state)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	session := connectWorkflowMCP(t, ctx, base, callerToken)
@@ -145,7 +145,7 @@ imports: [provision.yml]
 		t.Fatalf("environment instance did not get a stable identity: %+v, %v", observed, err)
 	}
 	shutdown()
-	restarted, _ := runMCPEnvironmentFixtureCLI(t, ctx, executable, workspace, state)
+	restarted, _ := runMCPFixtureCLI(t, ctx, executable, workspace, state)
 	restored := api.NewClient(restarted, callerToken, nil)
 	retry, err = restored.ApplyEnvironment(ctx, request)
 	if err != nil || retry.ID != finished.ID || retry.Status != finished.Status {
@@ -170,7 +170,7 @@ func approveMCPEnvironmentFixture(t *testing.T, ctx context.Context, caller, ope
 	return api.StartRequest{RevisionID: review.RevisionID, Target: "local", ApprovalID: approval.ID, IdempotencyKey: key}
 }
 
-func runMCPEnvironmentFixtureCLI(t *testing.T, parent context.Context, executable, workspace, state string) (string, func()) {
+func runMCPFixtureCLI(t *testing.T, parent context.Context, executable, workspace, state string) (string, func()) {
 	t.Helper()
 	ctx, stop := context.WithCancel(parent)
 	command := exec.CommandContext(ctx, executable, "mcp", "serve", "--workdir", workspace,

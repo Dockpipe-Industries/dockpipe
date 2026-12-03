@@ -25,3 +25,13 @@ func (client *Client) ListInstalledPackages(ctx context.Context, input PackageIn
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.package.list", input, &result)
 	return result, err
 }
+
+type PackageRemovalRequest struct {
+	Path string `json:"path" jsonschema:"Absolute path of a removable user-store archive from the package inventory"`
+}
+
+func (client *Client) PreparePackageRemoval(ctx context.Context, input PackageRemovalRequest) (Validation, error) {
+	var result Validation
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.package.prepare_remove", input, &result)
+	return result, err
+}

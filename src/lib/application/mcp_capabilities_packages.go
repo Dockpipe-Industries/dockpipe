@@ -69,3 +69,16 @@ func mcpPackageInventory(workspace string, input api.PackageInventoryRequest) (a
 	}
 	return page, nil
 }
+
+func registerMCPPackageRemoval(registry workflowapi.Capabilities, service *workflowapi.Service) error {
+	return workflowapi.Register(registry, "dockpipe.package.prepare_remove",
+		"Prepare an optional user-store package archive for operator-approved removal. Read the revision before approving it.",
+		func(_ context.Context, input api.PackageRemovalRequest) (api.Validation, error) {
+			digest, err := infrastructure.ReviewUserPackageRemoval(input.Path)
+			if err != nil {
+				return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: err.Error()}
+			}
+			arguments := []string{"package", "uninstall", "--path", input.Path, "--expected-sha256", digest}
+			return service.PrepareCommand(api.CommandRequest{Arguments: arguments}), nil
+		})
+}
