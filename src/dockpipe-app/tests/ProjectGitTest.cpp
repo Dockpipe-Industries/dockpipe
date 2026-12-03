@@ -99,9 +99,21 @@ bool verifyResponsiveChanges(ProjectGitWidget &widget, QListWidget *files, QPlai
             return false;
         }
 
-        scroller->ensureWidgetVisible(commit, 0, 0);
-        QApplication::processEvents();
-        const QRect commitBounds(commit->mapTo(scroller->viewport(), QPoint()), commit->size());
+        // A narrow viewport can reflow its content after the first scroll.
+        // Recheck the full button bounds after Qt processes the layout events.
+        QElapsedTimer scrollDeadline;
+        scrollDeadline.start();
+        QRect commitBounds;
+        do {
+            scroller->ensureWidgetVisible(commit, 0, 0);
+            QApplication::processEvents();
+            commitBounds = QRect(commit->mapTo(scroller->viewport(), QPoint()), commit->size());
+            if (scroller->viewport()->rect().contains(commitBounds))
+                break;
+
+            QThread::msleep(10);
+        } while (scrollDeadline.elapsed() < 1000);
+
         if (!scroller->viewport()->rect().contains(commitBounds)
             || message->text() != QStringLiteral("Preserve this draft")) {
             std::fprintf(stderr, "Git commit action at width %d has bounds %d,%d %dx%d in %dx%d viewport.\n",

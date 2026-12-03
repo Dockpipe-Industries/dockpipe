@@ -5,6 +5,14 @@ import re
 import yaml
 
 
+def step_commands(steps):
+    for step in steps:
+        if 'group' in step:
+            yield from step_commands(step['group']['tasks'])
+        else:
+            yield step.get('cmd', '')
+
+
 def expanded_run(root, command):
     """Include selected workflow commands and owner scripts, without executing them."""
     root = Path(root).resolve()
@@ -15,8 +23,7 @@ def expanded_run(root, command):
         if not workflow.is_relative_to(root / 'workflows'):
             raise ValueError('Workflow path escapes its owner tree')
         document = yaml.safe_load(workflow.read_text())
-        for step in document.get('steps', []):
-            operation = step.get('cmd', '')
+        for operation in step_commands(document.get('steps', [])):
             content.append(operation)
             scripts = re.findall(r'workflows/[A-Za-z0-9_./-]+\.(?:sh|ps1|py)', operation)
             for script_name in scripts:

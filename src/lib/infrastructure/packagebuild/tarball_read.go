@@ -67,10 +67,7 @@ func readFileFromTarGz(ctx context.Context, tarGzPath, entryName string, maxByte
 		if hdr.Typeflag == tar.TypeDir {
 			continue
 		}
-		name := strings.TrimSuffix(hdr.Name, "/")
-		name = strings.TrimPrefix(name, "./")
-		name = filepath.ToSlash(name)
-		if name == entryName {
+		if tarMemberLookupName(hdr.Name) == entryName {
 			if maxBytes > 0 && hdr.Size > maxBytes {
 				return nil, fmt.Errorf("tar member %q exceeds size limit", entryName)
 			}
@@ -94,8 +91,16 @@ func readFileFromTarGz(ctx context.Context, tarGzPath, entryName string, maxByte
 	}
 }
 
+func tarMemberLookupName(name string) string {
+	return filepath.ToSlash(strings.TrimPrefix(strings.TrimSuffix(name, "/"), "./"))
+}
+
 // ListTarGzMemberPaths returns regular-file member paths from a supported package archive.
-func ListTarGzMemberPaths(tarGzPath string) (out []string, err error) {
+func ListTarGzMemberPaths(tarGzPath string) ([]string, error) {
+	return listArchiveMembers(tarGzPath, nil)
+}
+
+func listArchiveMembers(tarGzPath string, visit func(*tar.Header, io.Reader) error) (out []string, err error) {
 	decoded, err := archivecodec.OpenFile(context.Background(), tarGzPath, maxPackageArchiveDecodedBytes)
 	if err != nil {
 		return nil, err
@@ -112,12 +117,15 @@ func ListTarGzMemberPaths(tarGzPath string) (out []string, err error) {
 		if err != nil {
 			return nil, err
 		}
+		if visit != nil {
+			if err := visit(hdr, tr); err != nil {
+				return nil, err
+			}
+		}
 		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != 0 {
 			continue
 		}
-		name := strings.TrimSuffix(strings.TrimSpace(hdr.Name), "/")
-		name = strings.TrimPrefix(name, "./")
-		name = filepath.ToSlash(name)
+		name := tarMemberLookupName(strings.TrimSpace(hdr.Name))
 		if name == "" || strings.Contains(name, "..") {
 			if _, err := io.Copy(io.Discard, tr); err != nil {
 				return nil, err

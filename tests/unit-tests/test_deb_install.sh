@@ -70,14 +70,16 @@ fi
 # Install .deb in container and run the installed binary directly. Stream the
 # package over stdin so nested Docker clients (for example inside act on a
 # Windows host) do not depend on bind-mount path translation.
-docker_rc=0
-if ! out=$(docker run --rm \
+if out=$(docker run --rm \
   -i \
   debian:bookworm-slim \
   bash -lc '
     set -euo pipefail
     cat > /tmp/dockpipe.deb
-    dpkg -i --force-depends /tmp/dockpipe.deb >/tmp/dpkg.log 2>&1 || true
+    if ! dpkg -i --force-depends /tmp/dockpipe.deb >/tmp/dpkg.log 2>&1; then
+      cat /tmp/dpkg.log
+      exit 1
+    fi
     if [[ ! -x /usr/bin/dockpipe ]]; then
       echo "installed binary missing: /usr/bin/dockpipe"
       cat /tmp/dpkg.log
@@ -85,14 +87,14 @@ if ! out=$(docker run --rm \
     fi
     /usr/bin/dockpipe --help
   ' < "${DEB}" 2>&1); then
-  docker_rc=$?
-fi
-
-if echo "$out" | grep -q "Usage\|dockpipe.*Run"; then
-  echo "test_deb_install OK (.deb install path resolves, dockpipe --help works)"
+  if grep -Eq 'Usage|dockpipe.*Run' <<< "$out"; then
+    echo "test_deb_install OK (.deb install path resolves, dockpipe --help works)"
+    exit 0
+  fi
+  echo "test_deb_install FAIL: installed dockpipe did not emit help output" >&2
 else
-  echo "test_deb_install FAIL: dockpipe --help did not succeed or output unexpected"
-  echo "docker exit code: ${docker_rc}"
-  echo "$out"
-  exit 1
+  docker_rc=$?
+  echo "test_deb_install FAIL: Docker exited with status ${docker_rc}" >&2
 fi
+printf '%s\n' "$out" >&2
+exit 1

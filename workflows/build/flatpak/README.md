@@ -17,11 +17,26 @@ Flatpak runtime and downloaded individually.
 
 ## Runtime and host integrations
 
+Flatpak's Qt build defaults to two compiler workers. Hosted GitHub Actions jobs
+for the public repository on the standard four-core Ubuntu runner request four. Local builds can set
+`DOCKPIPE_FLATPAK_BUILD_JOBS` to a value from one to four. The setting affects
+only CMake compilation. The same hosted jobs use four workers for SDK CTest.
+Other GitHub Actions runners use one. Local runs can set
+`DOCKPIPE_FLATPAK_TEST_JOBS` to a value from one to four. The SDK suite keeps its full
+selection and runs the latency and idle CPU checks serially. The required
+host job runs SDK tests alongside bundle export from the completed desktop.
+Installed-host and container checks wait for both tasks to succeed. The optional
+Catalog job runs that export alongside SDK tests, the real Docker Compose
+check, and Catalog qualification in that order. Installed-host, Cockpit and
+Marketplace checks wait for the bundle and the full Catalog qualification. [GitHub-hosted runner specifications](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+
 The app uses `org.kde.Platform//6.10`. Package dependencies run inside that runtime;
 additional tools and libraries live in the selected package's `assets/tooling/bin`.
 First-party dependency inputs are version/checksum pinned in the adjacent lock
-files. Azure wheels match the runtime's Python ABI. Wrangler uses its npm integrity
-lock, with installation scripts disabled.
+files. Azure wheels match the runtime's Python ABI. The SDK installs verified
+wheels through a fixed sandbox path so pip records the same wheel URLs and hashes
+across build directories. Wrangler uses its npm integrity lock, with installation
+scripts disabled.
 
 Container clients connect to a host engine. Both the GUI shell/CLI and subprocess
 clients select the same socket: explicit Docker environment settings take priority,
@@ -205,14 +220,22 @@ The native input store is assembled from the new core, the checksum-pinned
 baseline, and the independently published DorkPipe and Pipeon archives. The
 catalog verifies every archive against that native store, then qualifies each
 adapted package inside the Flatpak Platform. Its inventory comparison catches
-missing profiles or artifacts instead of publishing a partial store. Optional
-dependency locks currently target Linux amd64 only.
+missing profiles or artifacts before export. Qualification runs serially by
+default. The optional CI lane uses up to three package workers, each with its own
+staging directory and Flatpak environment. It generates the desktop bundle from
+the exported Flatpak repository while the catalog qualifies and exports. Both
+tasks must pass before the bundle is installed and the optional proofs are
+uploaded. Store export starts after every package passes. The compiled archives use fixed gzip and tar timestamps and
+owner IDs, while preserving payload bytes and file modes. Optional dependency
+locks currently target Linux amd64 only.
 
 ## Release integration and proof limits
 
 The reusable `.github/workflows/flatpak.yml` builds the desktop and generic bundled-library fixture, qualifies installed host terminals, and checks real Docker/Compose bind mounts. Its success remains required for the desktop release. It uploads the desktop bundle and a verified core-only store under the `linux-amd64-flatpak-org.kde.Platform-6.10` target. CLI, GUI shell and host SDK source remain in the main Dockpipe repository.
 
-The independent `.github/workflows/flatpak-catalog.yml` retains strict optional catalog, installed Cockpit rendering and Marketplace lifecycle checks. It uploads `flatpak-optional-catalog-qualification-amd64` rather than runtime release artifacts. A failure in that lane does not make an optional package a host dependency. Marketplace promotion must use its qualified package store and update its own catalog pointer separately.
+The independent `.github/workflows/flatpak-catalog.yml` retains strict optional catalog, installed Cockpit rendering and Marketplace lifecycle checks. Its `flatpak-optional-catalog-qualification-amd64` artifact contains the tested bundle, package stores, qualification receipts, logs, screenshots, and loaded library maps. The expanded renderer fixtures and temporary Marketplace project stay in the runner workspace.
+
+The required desktop workflow uploads its tested bundle and diagnostics once in `flatpak-host-qualification-amd64`. The release caller supplies the tested bundle to release assembly through `release-flatpak`. Marketplace promotion uses its qualified package store and updates its catalog pointer separately.
 
 Native and Flatpak stores cannot be substituted, including through pinned store URLs. Runtime branch upgrades require package rebuilds and qualification.
 

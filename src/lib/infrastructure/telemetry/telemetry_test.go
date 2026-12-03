@@ -71,10 +71,12 @@ func TestStoreConcurrentExecutions(t *testing.T) {
 		}
 	}
 	var workers sync.WaitGroup
+	start := make(chan struct{})
 	for index := 0; index < 12; index++ {
 		workers.Add(1)
 		go func(index int) {
 			defer workers.Done()
+			<-start
 			record := Execution{ID: fmt.Sprint(index), WorkflowRun: fmt.Sprint(index), StartedAt: time.Now().UTC(), State: "running"}
 			if err := recordEventually(record); err != nil {
 				t.Error(err)
@@ -86,6 +88,7 @@ func TestStoreConcurrentExecutions(t *testing.T) {
 			}
 		}(index)
 	}
+	close(start)
 	workers.Wait()
 	records, err := store.Read()
 	if err != nil || len(records) != 12 {

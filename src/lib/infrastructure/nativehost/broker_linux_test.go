@@ -3,6 +3,7 @@ package nativehost
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -11,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -141,7 +143,8 @@ func TestBrokerWorkerSnapshotAndRevocation(t *testing.T) {
 	statPath := fmt.Sprintf("/proc/%d/stat", jobPID)
 	for deadline := time.Now().Add(time.Second); ; {
 		data, err := os.ReadFile(statPath)
-		if os.IsNotExist(err) {
+		// procfs can return ESRCH if the process dies after the file opens.
+		if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ESRCH) {
 			break
 		}
 		if err != nil {

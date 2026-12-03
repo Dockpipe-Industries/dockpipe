@@ -213,6 +213,36 @@ def prepare(name, source, archive, output):
     (vendor / "source.json").write_text(json.dumps(source, indent=2) + "\n")
 
 
+def prepare_azure_cli(app, output, cache, wheel_sources):
+    wheels = cache / "azure-wheels"
+    wheels.mkdir(exist_ok=True)
+    for source in wheel_sources:
+        verified_input(source["file"], source, wheels)
+
+    output = output.resolve()
+    vendor = output / ".deps/azure"
+    vendor.mkdir(parents=True)
+    sandbox_wheels = "/tmp/dockpipe-azure-wheels"
+    # pip records the wheel URL and hash in the installed distribution metadata.
+    # Alias the already verified, read-only cache inside the private build sandbox.
+    install = '''ln -sT -- "$1" "$2"
+shift 2
+exec python3 -m pip install --no-index --no-compile --no-deps "$@"
+'''
+    subprocess.run(
+        [
+            "flatpak", "build", "--unshare=network", "--nofilesystem=host", "--nofilesystem=home",
+            f"--filesystem={wheels.resolve()}:ro", f"--filesystem={output}",
+            str(app), "bash", "-eu", "-c", install, "install-azure-wheels",
+            str(wheels.resolve()), sandbox_wheels, "--target", str(vendor),
+            *[f"{sandbox_wheels}/{source['file']}" for source in wheel_sources],
+        ],
+        check=True,
+    )
+    wrapper(output, "az", 'export PYTHONPATH="$tools/.deps/azure"\n'
+            'export PYTHONDONTWRITEBYTECODE=1\nexec /usr/bin/python3 -m azure.cli "$@"')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
@@ -248,22 +278,8 @@ def main():
                 path.unlink()
         wrapper(wrangler, "wrangler", 'exec "$tools/node" "$tools/.deps/wrangler/node_modules/wrangler/bin/wrangler.js" "$@"')
     if args.app:
-        wheels = args.cache / "azure-wheels"
-        wheels.mkdir(exist_ok=True)
         azure_lock = json.loads((root / "azure-wheels.lock.json").read_text())
-        for source in azure_lock["wheels"]:
-            verified_input(source["file"], source, wheels)
-        azure = args.output / "azure"
-        vendor = azure / ".deps/azure"
-        vendor.mkdir(parents=True)
-        subprocess.run(["flatpak", "build", "--unshare=network", "--nofilesystem=host",
-                        "--nofilesystem=home", f"--filesystem={wheels.resolve()}:ro",
-                        f"--filesystem={azure.resolve()}", str(args.app), "python3", "-m", "pip",
-                        "install", "--no-index", "--no-compile", "--no-deps",
-                        "--target", str(vendor.resolve()),
-                        *[str((wheels / entry["file"]).resolve()) for entry in azure_lock["wheels"]]], check=True)
-        wrapper(azure, "az", 'export PYTHONPATH="$tools/.deps/azure"\n'
-                'export PYTHONDONTWRITEBYTECODE=1\nexec /usr/bin/python3 -m azure.cli "$@"')
+        prepare_azure_cli(args.app, args.output / "azure", args.cache, azure_lock["wheels"])
 
 
 if __name__ == "__main__":

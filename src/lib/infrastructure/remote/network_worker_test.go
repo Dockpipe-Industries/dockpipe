@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -33,68 +34,74 @@ func TestNetworkServiceStopReasonDoesNotEchoErrorDetails(t *testing.T) {
 }
 
 func TestNetworkServiceExplicitEnableAndNoUncertainRestart(t *testing.T) {
-	root := privateTestDirectory(t)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	starts := make(chan struct{}, 4)
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		runNetworkService(ctx, root, func(context.Context) error {
-			starts <- struct{}{}
-			return errors.New("uncertain fixture transport failure")
-		})
-	}()
-	assertQuiet := func() {
-		t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		root := privateTestDirectory(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		starts := make(chan struct{}, 4)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			runNetworkService(ctx, root, func(context.Context) error {
+				starts <- struct{}{}
+				return errors.New("uncertain fixture transport failure")
+			})
+		}()
+		assertQuiet := func() {
+			t.Helper()
+			select {
+			case <-starts:
+				t.Fatal("network started without a new explicit enabled grant")
+			case <-time.After(600 * time.Millisecond):
+			}
+		}
+		assertQuiet()
+		permission := contract.NetworkPermissions{Schema: contract.NetworkVersion, Enabled: false}
+		path := filepath.Join(root, "network.json")
+		if err := WritePrivate(path, permission); err != nil {
+			t.Fatal(err)
+		}
+		assertQuiet()
+		permission.Enabled = true
+		if err := WritePrivate(path, permission); err != nil {
+			t.Fatal(err)
+		}
 		select {
 		case <-starts:
-			t.Fatal("network started without a new explicit enabled grant")
-		case <-time.After(600 * time.Millisecond):
+		case <-time.After(time.Second):
+			t.Fatal("running normal worker did not notice explicit network enable")
 		}
-	}
-	assertQuiet()
-	permission := contract.NetworkPermissions{Schema: contract.NetworkVersion, Enabled: false}
-	path := filepath.Join(root, "network.json")
-	if err := WritePrivate(path, permission); err != nil {
-		t.Fatal(err)
-	}
-	assertQuiet()
-	permission.Enabled = true
-	if err := WritePrivate(path, permission); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-starts:
-	case <-time.After(time.Second):
-		t.Fatal("running normal worker did not notice explicit network enable")
-	}
-	assertQuiet()
-	permission.Enabled = false
-	if err := WritePrivate(path, permission); err != nil {
-		t.Fatal(err)
-	}
-	assertQuiet()
-	permission.Enabled = true
-	if err := WritePrivate(path, permission); err != nil {
-		t.Fatal(err)
-	}
-	select {
-	case <-starts:
-	case <-time.After(time.Second):
-		t.Fatal("new enable transition failed to start a fresh network lifetime")
-	}
-	cancel()
-	select {
-	case <-done:
-	case <-time.After(time.Second):
-		t.Fatal("network supervisor did not join on shutdown")
-	}
+		assertQuiet()
+		permission.Enabled = false
+		if err := WritePrivate(path, permission); err != nil {
+			t.Fatal(err)
+		}
+		assertQuiet()
+		permission.Enabled = true
+		if err := WritePrivate(path, permission); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case <-starts:
+		case <-time.After(time.Second):
+			t.Fatal("new enable transition failed to start a fresh network lifetime")
+		}
+		cancel()
+		select {
+		case <-done:
+		case <-time.After(time.Second):
+			t.Fatal("network supervisor did not join on shutdown")
+		}
+	})
 }
 
 func TestNetworkWorkerDisabledGrantSingletonAndCancellation(t *testing.T) {
+	t.Parallel()
+
 	for _, reason := range []string{"cancel", "grant", "lock"} {
 		t.Run(reason, func(t *testing.T) {
+			t.Parallel()
+
 			broker, operator, worker, config, root, _, _ := featureFixture(t)
 			t.Cleanup(broker.CloseNetworkRelays)
 			permission := contract.NetworkPermissions{Schema: contract.NetworkVersion, Enabled: false}
@@ -103,7 +110,7 @@ func TestNetworkWorkerDisabledGrantSingletonAndCancellation(t *testing.T) {
 				t.Fatal(err)
 			}
 			platform := &securityFixturePlatform{snapshot: osauth.Snapshot{LockKnown: true, SleepKnown: true}}
-			if runNetworkWorkerWithPlatform(context.Background(), root, config, worker, nil, platform) == nil {
+			if runNetworkWorkerWithPlatform(context.Background(), root, config, worker, nil, platform, networkTrustRefresh) == nil {
 				t.Fatal("disabled network owner grant started a worker")
 			}
 			permission.Enabled = true
@@ -115,7 +122,7 @@ func TestNetworkWorkerDisabledGrantSingletonAndCancellation(t *testing.T) {
 			ready := make(chan struct{})
 			done := make(chan error, 1)
 			go func() {
-				done <- runNetworkWorkerWithPlatform(ctx, root, config, worker, func() error { close(ready); return nil }, platform)
+				done <- runNetworkWorkerWithPlatform(ctx, root, config, worker, func() error { close(ready); return nil }, platform, networkTrustRefresh)
 			}()
 			select {
 			case <-ready:
@@ -124,7 +131,7 @@ func TestNetworkWorkerDisabledGrantSingletonAndCancellation(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("worker readiness timed out")
 			}
-			if runNetworkWorkerWithPlatform(ctx, root, config, worker, nil, platform) == nil {
+			if runNetworkWorkerWithPlatform(ctx, root, config, worker, nil, platform, networkTrustRefresh) == nil {
 				t.Fatal("second network worker lifetime bypassed singleton ownership")
 			}
 			catalogs, err := operator.NetworkCatalog(ctx)

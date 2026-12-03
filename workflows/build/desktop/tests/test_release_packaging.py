@@ -74,6 +74,16 @@ class ReleasePackagingTests(unittest.TestCase):
                     expected.extend(['0.6.31', 'release/artifacts'])
                     self.assertEqual(json.loads(self.log.read_text()), expected)
 
+    def test_release_requires_both_project_git_fixtures_from_the_candidate_cli(self):
+        unix = (ROOT / SCRIPTS / 'build-unix.sh').read_text()
+        windows = (ROOT / SCRIPTS / 'build-windows.ps1').read_text()
+        self.assertIn('export DOCKPIPE_GIT_TEST_CLI="$test_bin/dockpipe"', unix)
+        self.assertIn('$env:DOCKPIPE_GIT_TEST_CLI = Join-Path $testBin "dockpipe.exe"', windows)
+        self.assertIn('$env:DOCKPIPE_GIT_TEST_CLI = $testGitCli', windows)
+        for script in (unix, windows):
+            self.assertIn('--output-junit', script)
+            self.assertIn('--require project-git --require project-git-responsive', script)
+
     def test_linux_builder_copy_inputs_exist_in_the_actual_build_context(self):
         self.write_tool('docker', '#!' + sys.executable + '\n'
                         'import json, os, pathlib, sys\n'

@@ -454,6 +454,8 @@ func TestTerminalWorkerCanVerifyCleanupAfterUnknownReport(t *testing.T) {
 }
 
 func TestTerminalAuthorityLossAndRestartCloseNativeSessions(t *testing.T) {
+	t.Parallel()
+
 	for _, scenario := range []string{"lock", "sleep", "disconnect", "grants", "broker-restart"} {
 		t.Run(scenario, func(t *testing.T) {
 			broker, admin, worker, root, permissions, catalog := terminalFixture(t)
@@ -749,6 +751,8 @@ func TestTerminalWorkerUsesRemainingLeaseNotBrokerWallClock(t *testing.T) {
 }
 
 func TestTerminalUncertainNativeInputClosesWithoutAcknowledgement(t *testing.T) {
+	t.Parallel()
+
 	_, admin, _, _, _, catalog := terminalFixture(t)
 	request := terminalIntent(t, catalog)
 	if _, err := admin.OpenTerminal(context.Background(), request); err != nil {

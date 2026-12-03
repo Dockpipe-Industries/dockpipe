@@ -27,10 +27,10 @@ func RunNetworkWorker(parent context.Context, root string, config contract.Worke
 	if err != nil {
 		return err
 	}
-	return runNetworkWorkerWithPlatform(parent, root, config, client, ready, platform)
+	return runNetworkWorkerWithPlatform(parent, root, config, client, ready, platform, networkTrustRefresh)
 }
 
-func runNetworkWorkerWithPlatform(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, platform DesktopSessionSnapshot) error {
+func runNetworkWorkerWithPlatform(parent context.Context, root string, config contract.WorkerConfig, client *Client, ready func() error, platform DesktopSessionSnapshot, trustRefreshInterval time.Duration) error {
 	if client == nil || client.Identity == nil {
 		return errors.New("network worker requires paired machine identity")
 	}
@@ -91,7 +91,7 @@ func runNetworkWorkerWithPlatform(parent context.Context, root string, config co
 		workers.Add(1)
 		go func() {
 			defer workers.Done()
-			ticker := time.NewTicker(networkTrustRefresh)
+			ticker := time.NewTicker(trustRefreshInterval)
 			defer ticker.Stop()
 			for {
 				select {

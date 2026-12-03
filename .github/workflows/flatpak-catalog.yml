@@ -99,9 +99,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python3 workflows/shared/launch.py workflows/qualify/cockpit/prepare-flatpak.yml
 
-      - name: Build and test Flatpak desktop and optional bundled dependency
+      - name: Build Flatpak desktop and optional bundled dependency
+        env:
+          DOCKPIPE_FLATPAK_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
         shell: bash
-        run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-build.yml
+        run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-build.yml -- --prepare-host-qualification
+
+      - name: Generate the Flatpak bundle and qualify SDK, Docker, and Catalog
+        env:
+          DOCKPIPE_FLATPAK_TEST_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '1' }}
+          DOCKPIPE_FLATPAK_CATALOG_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '3' || '1' }}
+        shell: bash
+        run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-catalog-and-bundle.yml -- --qualify-runtime
 
       - name: Qualify installed Flatpak host terminals
         shell: bash
@@ -110,25 +119,27 @@ jobs:
       - name: Qualify installed Cockpit rendering and actual library providers
         run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-cockpit.yml
 
-      - name: Qualify real Docker and Compose bind mounts
-        run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-containers.yml
-
-      - name: Build and qualify optional Flatpak catalog
-        shell: bash
-        run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-catalog.yml
-
       - name: Qualify Marketplace-installed Cockpit lifecycle and rendering
         run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-marketplace.yml
 
       - uses: actions/upload-artifact@v7
         with:
           name: flatpak-optional-catalog-qualification-amd64
+          compression-level: 0
           path: |
             ${{ runner.temp }}/flatpak/*.flatpak
             ${{ runner.temp }}/flatpak/*-commit.txt
             ${{ runner.temp }}/flatpak-package/store/
             ${{ runner.temp }}/flatpak-catalog/store/
             ${{ runner.temp }}/flatpak-catalog/qualification.json
-            ${{ runner.temp }}/flatpak-cockpit-qualification/
-            ${{ runner.temp }}/flatpak-marketplace-cockpit/
+            ${{ runner.temp }}/flatpak-cockpit-qualification/qualification.json
+            ${{ runner.temp }}/flatpak-cockpit-qualification/rendering.log
+            ${{ runner.temp }}/flatpak-cockpit-qualification/loaded-maps.txt
+            ${{ runner.temp }}/flatpak-cockpit-qualification/render.png
+            ${{ runner.temp }}/flatpak-marketplace-cockpit/qualification.json
+            ${{ runner.temp }}/flatpak-marketplace-cockpit/*.log
+            ${{ runner.temp }}/flatpak-marketplace-cockpit/*.stdout
+            ${{ runner.temp }}/flatpak-marketplace-cockpit/loaded-maps.txt
+            ${{ runner.temp }}/flatpak-marketplace-cockpit/render.png
+            ${{ runner.temp }}/flatpak-marketplace-cockpit/saved-project-state.json
           if-no-files-found: error

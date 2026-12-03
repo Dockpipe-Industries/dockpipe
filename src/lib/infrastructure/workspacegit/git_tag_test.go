@@ -22,7 +22,7 @@ func workspaceGitTagFixture(t *testing.T) (string, string, *WorkspaceGitSnapshot
 	mustGitOutput(t, root, "add", "README.md")
 	mustGitOutput(t, root, "commit", "-m", "next")
 	remote := t.TempDir()
-	mustGitOutput(t, remote, "init", "--bare")
+	initBareGitSessionTestRepo(t, remote)
 	mustGitOutput(t, root, "remote", "add", "origin", remote)
 	state := workspaceGitTagStatus(t, root)
 	request := WorkspaceGitRequest{Workdir: root, Action: "tag-publish", Snapshot: state.Snapshot,
@@ -183,7 +183,7 @@ func TestWorkspaceGitTagPublishRejectsStaleAndDirtyProjects(t *testing.T) {
 func TestWorkspaceGitTagPublishUsesSingleEffectivePushDestination(t *testing.T) {
 	root, fetchRemote, _, request := workspaceGitTagFixture(t)
 	pushRemote := t.TempDir()
-	mustGitOutput(t, pushRemote, "init", "--bare")
+	initBareGitSessionTestRepo(t, pushRemote)
 	mustGitOutput(t, root, "remote", "set-url", "--push", "origin", pushRemote)
 	request.Snapshot = workspaceGitTagStatus(t, root).Snapshot
 	if _, err := RunWorkspaceGit(workspaceGitTestContext(t), request); err != nil {
@@ -247,8 +247,12 @@ func TestWorkspaceGitTagPublishRaceCannotOverwriteCompetingTag(t *testing.T) {
 }
 
 func TestWorkspaceGitTagPublishTransportFailuresAndExactRecovery(t *testing.T) {
+	t.Parallel()
+
 	for _, mode := range []string{"observe-before", "push-before", "lost-response", "observe-after", "ambiguous-after"} {
 		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+
 			root, remote, state, request := workspaceGitTagFixture(t)
 			observations := 0
 			pushes := 0
@@ -306,7 +310,7 @@ func TestWorkspaceGitTagPublishRevalidatesProjectAndDestinationBeforePush(t *tes
 		t.Run(change, func(t *testing.T) {
 			root, remote, state, request := workspaceGitTagFixture(t)
 			other := t.TempDir()
-			mustGitOutput(t, other, "init", "--bare")
+			initBareGitSessionTestRepo(t, other)
 			pushes := 0
 			run := func(ctx context.Context, directory string, arguments ...string) ([]byte, error) {
 				if arguments[0] == "push" {
@@ -461,7 +465,7 @@ func TestWorkspaceGitTagPublishPreservesLocalTagsAndDisablesFollowTags(t *testin
 func TestWorkspaceGitTagPublishRejectsLiteralPushRewriteBeforeMutation(t *testing.T) {
 	root, remoteA, _, request := workspaceGitTagFixture(t)
 	remoteB := t.TempDir()
-	mustGitOutput(t, remoteB, "init", "--bare")
+	initBareGitSessionTestRepo(t, remoteB)
 	mustGitOutput(t, root, "remote", "set-url", "--push", "origin", remoteA)
 	mustGitOutput(t, root, "config", "url."+remoteB+".pushInsteadOf", remoteA)
 	if got := strings.TrimSpace(mustGitOutput(t, root, "remote", "get-url", "--push", "origin")); got != remoteA {
@@ -485,7 +489,7 @@ func TestWorkspaceGitTagPublishRejectsLiteralPushRewriteBeforeMutation(t *testin
 func TestWorkspaceGitTagPublishRejectsChainedInsteadOfBeforeMutation(t *testing.T) {
 	root, remoteA, _, request := workspaceGitTagFixture(t)
 	remoteB := t.TempDir()
-	mustGitOutput(t, remoteB, "init", "--bare")
+	initBareGitSessionTestRepo(t, remoteB)
 	mustGitOutput(t, root, "remote", "set-url", "origin", "rewrite-start")
 	mustGitOutput(t, root, "config", "url."+remoteA+".insteadOf", "rewrite-start")
 	mustGitOutput(t, root, "config", "url."+remoteB+".insteadOf", remoteA)
@@ -532,7 +536,7 @@ func TestWorkspaceGitTagPublishAcceptsOrdinaryResolvedOriginRewrite(t *testing.T
 func TestWorkspaceGitTagPublishRechecksLiteralRewritesImmediatelyBeforePush(t *testing.T) {
 	root, remoteA, _, request := workspaceGitTagFixture(t)
 	remoteB := t.TempDir()
-	mustGitOutput(t, remoteB, "init", "--bare")
+	initBareGitSessionTestRepo(t, remoteB)
 	mustGitOutput(t, root, "remote", "set-url", "--push", "origin", remoteA)
 	state := workspaceGitTagStatus(t, root)
 	request.Snapshot = state.Snapshot
@@ -588,7 +592,7 @@ func TestWorkspaceGitTagLiteralRewriteConfigIsBoundedAndUnambiguous(t *testing.T
 func TestWorkspaceGitTagPublishRejectsLiteralURLConfiguredAsRemoteName(t *testing.T) {
 	root, remoteA, _, request := workspaceGitTagFixture(t)
 	remoteB := t.TempDir()
-	mustGitOutput(t, remoteB, "init", "--bare")
+	initBareGitSessionTestRepo(t, remoteB)
 	mustGitOutput(t, root, "remote", "set-url", "--push", "origin", remoteA)
 	mustGitOutput(t, root, "config", "remote."+remoteA+".url", remoteA)
 	mustGitOutput(t, root, "config", "remote."+remoteA+".pushurl", remoteB)

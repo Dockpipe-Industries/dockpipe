@@ -62,7 +62,7 @@ class InstalledCockpitBoundaryTest(unittest.TestCase):
 
 
 class FlatpakDependencyPreservationTest(unittest.TestCase):
-    @unittest.skipUnless(all(shutil.which(tool) for tool in ("cc", "strip", "readelf", "bash")),
+    @unittest.skipUnless(all(shutil.which(tool) for tool in ("cc", "strip", "readelf", "bash", "sed")),
                          "Native ELF tools are required for packaging qualification")
     def test_symbol_cleanup_preserves_attested_browser_bytes(self):
         script = (Path(__file__).resolve().parents[4] / 'workflows/build/flatpak/assets/scripts/build.sh').read_text()
@@ -71,32 +71,57 @@ class FlatpakDependencyPreservationTest(unittest.TestCase):
             app = Path(temporary) / "app"
             library = app / "lib/libSpatialWebBrowser.so.0"
             library.parent.mkdir(parents=True)
+            source = "int qualification_symbol(void) { return 42; }\n"
             subprocess.run(
                 ["cc", "-shared", "-fPIC", "-g", "-x", "c", "-o", str(library), "-"],
-                input="int qualification_symbol(void) { return 42; }\n",
-                text=True, check=True, capture_output=True)
+                input=source, text=True, check=True, capture_output=True)
             original = library.read_bytes()
+            qualified = Path(temporary) / "qualified.so"
+            subprocess.run(
+                ["cc", "-shared", "-fPIC", "-g", "-x", "c",
+                 "-Wl,-rpath,$ORIGIN:/app/lib:/app/lib/x86_64-linux-gnu",
+                 "-o", str(qualified), "-"],
+                input=source, text=True, check=True, capture_output=True)
+            qualified_bytes = qualified.read_bytes()
+
+            binaries = app / "libexec/dockpipe"
+            launcher = binaries / "dockpipe-launcher"
+            launcher_ui = binaries / "libdockpipe-launcher-ui.so.1.0"
             owned = [
-                app / "libexec/dockpipe/dockpipe-launcher",
-                app / "libexec/dockpipe/dockpipe-terminal-host",
-                app / "libexec/dockpipe/dockpipe-workspace-reader",
-                app / "libexec/dockpipe/libdockpipe-launcher-ui.so.1.0",
+                launcher,
+                binaries / "dockpipe-terminal-host",
+                binaries / "dockpipe-workspace-reader",
+                launcher_ui,
                 app / "lib/libXRes.so.1",
             ]
+            owned_inputs = {}
             for binary in owned:
                 binary.parent.mkdir(parents=True, exist_ok=True)
-                binary.write_bytes(original)
-            subprocess.run(["bash", "-c", cleanup.replace("/app/", str(app) + "/")],
-                           check=True, capture_output=True, text=True)
+                owned_inputs[binary] = qualified_bytes if binary in (launcher, launcher_ui) else original
+                binary.write_bytes(owned_inputs[binary])
+            (binaries / "libdockpipe-launcher-ui.so").symlink_to(launcher_ui.name)
+
+            cleanup = cleanup.replace("/app/libexec/", str(app / "libexec") + "/")
+            cleanup = cleanup.replace("/app/lib/libXRes", str(app / "lib/libXRes"))
+            command = ["bash", "-c", cleanup, "_", "x86_64"]
+            subprocess.run(command, check=True, capture_output=True, text=True)
             self.assertEqual(hashlib.sha256(original).hexdigest(),
                              hashlib.sha256(library.read_bytes()).hexdigest())
             for binary in owned:
                 with self.subTest(binary=binary.name):
-                    self.assertNotEqual(original, binary.read_bytes())
+                    self.assertNotEqual(owned_inputs[binary], binary.read_bytes())
                     sections = subprocess.check_output(
                         ["readelf", "--wide", "--sections", str(binary)], text=True)
                     self.assertNotIn(".debug_info", sections)
                     self.assertNotIn(".symtab", sections)
+
+            for binary in (launcher, launcher_ui):
+                with self.subTest(binary=binary.name):
+                    binary.write_bytes(original)
+                    rejected = subprocess.run(command, capture_output=True, text=True, check=False)
+                    self.assertNotEqual(0, rejected.returncode)
+                    self.assertIn("Unexpected Flatpak loader path", rejected.stderr)
+                    binary.write_bytes(qualified_bytes)
 
 
 if __name__ == "__main__":

@@ -12,14 +12,20 @@ import (
 	"time"
 
 	"dockpipe/src/lib/domain/dependency"
+	"dockpipe/src/lib/infrastructure"
 )
 
 func workflowProviderFixture(t *testing.T, machine, script string) (WorkflowProvider, string) {
 	t.Helper()
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	t.Setenv("DOCKPIPE_GLOBAL_ROOT", filepath.Join(root, "global"))
 	t.Setenv("DOCKPIPE_SYSTEM_ROOT", filepath.Join(root, "system"))
 	t.Setenv("DOCKPIPE_PACKAGES_ROOT", "")
+	t.Setenv("HOME", root)
 	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "new-private-state"))
 	providerRoot := filepath.Join(root, "authoring", "fixture.provider")
 	if err := os.MkdirAll(providerRoot, 0700); err != nil {
@@ -53,11 +59,21 @@ func workflowProviderFixture(t *testing.T, machine, script string) (WorkflowProv
 
 func TestDependencyWorkflowProviderBindsReceiptAndCreatesPrivateFirstRun(t *testing.T) {
 	provider, root := workflowProviderFixture(t, "fixture-host", "")
+	stateRoot, err := infrastructure.DurableStateRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	relative, err := filepath.Rel(root, stateRoot)
+	if err != nil || !filepath.IsLocal(relative) {
+		t.Fatalf("durable state escaped the test root: %q (%v)", stateRoot, err)
+	}
+
 	inventory, err := provider.Inspect(context.Background(), root, "fixture.provider", "fixture-host")
 	if err != nil || inventory.Provider.ID != "fixture.provider" {
 		t.Fatalf("inspection failed: %+v, %v", inventory, err)
 	}
-	entries, err := os.ReadDir(filepath.Join(root, "new-private-state", "dockpipe", "dependency-lifecycle"))
+
+	entries, err := os.ReadDir(filepath.Join(stateRoot, "dependency-lifecycle"))
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("private invocation receipt was not cleaned up: %v", err)
 	}

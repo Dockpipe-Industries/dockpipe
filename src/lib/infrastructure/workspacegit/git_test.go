@@ -76,7 +76,7 @@ func TestWorkspaceGitRejectsStaleReviewAndDirtyPull(t *testing.T) {
 func TestWorkspaceGitPushAndFastForwardPull(t *testing.T) {
 	root := initGitSessionTestRepo(t)
 	remote := t.TempDir()
-	mustGitOutput(t, remote, "init", "--bare")
+	initBareGitSessionTestRepo(t, remote)
 	mustGitOutput(t, root, "remote", "add", "origin", remote)
 	ctx := workspaceGitTestContext(t)
 	before, err := RunWorkspaceGit(ctx, WorkspaceGitRequest{Workdir: root, Action: "status"})

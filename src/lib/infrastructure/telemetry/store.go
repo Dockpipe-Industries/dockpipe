@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 )
 
@@ -112,6 +113,12 @@ func (store Store) Record(record Execution) error {
 		return errors.New("invalid execution history lock")
 	}
 	lock, err := root.OpenFile("lock", os.O_CREATE|os.O_RDWR, 0600)
+	if runtime.GOOS == "darwin" && errors.Is(err, os.ErrNotExist) {
+		// Concurrent first creation can cause a spurious ENOENT on macOS.
+		// Retry once through the same confined root. See golang/go#81246.
+		lock, err = root.OpenFile("lock", os.O_CREATE|os.O_RDWR, 0600)
+	}
+
 	if err != nil {
 		return err
 	}

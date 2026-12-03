@@ -1,0 +1,39 @@
+name: workflow-output-chain
+docker_preflight: false
+steps:
+  - id: prepare
+    isolate: golang:1.26.11-bookworm
+    cwd: artifacts
+    outputs: prepare.env
+    cmd: |
+      bash -euc '
+        printf "workflow artifact\n" > chain-payload
+        touch /tmp/dockpipe-chain-private
+        digest=$(sha256sum chain-payload | cut -d " " -f 1)
+        printf "CHAIN_SHA=%s\n" "$digest" > "$DOCKPIPE_STEP_OUTPUTS_FILE"
+      '
+  - id: verify
+    isolate: golang:1.26.11-bookworm
+    cwd: artifacts
+    outputs: verify.env
+    cmd: |
+      bash -euc '
+        test ! -e /tmp/dockpipe-chain-private
+        if [[ "$DOCKPIPE_CHAIN_CORRUPT" == "1" ]]; then
+          printf corrupted >> chain-payload
+        fi
+        digest=$(sha256sum chain-payload | cut -d " " -f 1)
+        if [[ "$digest" != "$CHAIN_SHA" ]]; then
+          echo "workflow artifact checksum mismatch" >&2
+          exit 1
+        fi
+        printf "CHAIN_VERIFIED=1\n" > "$DOCKPIPE_STEP_OUTPUTS_FILE"
+      '
+  - id: report
+    isolate: golang:1.26.11-bookworm
+    cwd: artifacts
+    cmd: |
+      bash -euc '
+        test "$CHAIN_VERIFIED" = 1
+        echo "workflow output chain verified"
+      '

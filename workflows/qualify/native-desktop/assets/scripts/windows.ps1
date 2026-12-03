@@ -1,5 +1,16 @@
 param([int]$Jobs = 2)
 $ErrorActionPreference = 'Stop'
+
+$buildJobs = $Jobs
+if ($env:DOCKPIPE_NATIVE_BUILD_JOBS) {
+    if ($env:DOCKPIPE_NATIVE_BUILD_JOBS -notmatch '\A[1-4]\z') {
+        throw 'DOCKPIPE_NATIVE_BUILD_JOBS must be between 1 and 4.'
+    }
+
+    $buildJobs = [int]$env:DOCKPIPE_NATIVE_BUILD_JOBS
+}
+
+Write-Host "Windows native qualification uses $buildJobs Ninja jobs and $Jobs Go and CTest jobs."
 Set-Location -LiteralPath $env:DOCKPIPE_SOURCE_ROOT
 
 $ErrorActionPreference = 'Stop'
@@ -18,7 +29,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Windows test launcher compilation failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Windows test launcher qualification failed.' }
 
 $env:GOMAXPROCS = [string]$Jobs
-& go test -p $Jobs ./src/lib/infrastructure -run '^TestWorkspaceGit' -count=1
+python workflows/qualify/native-desktop/assets/scripts/workspace-git.py $Jobs
 if ($LASTEXITCODE -ne 0) { throw 'Native Git runtime qualification failed.' }
 $gitCli = Join-Path $env:RUNNER_TEMP 'dockpipe-git-runtime.exe'
 & go build -p $Jobs -trimpath -ldflags='-s -w' -o $gitCli ./src/cmd
@@ -57,7 +68,7 @@ $ninja = (Get-Command ninja.exe -ErrorAction Stop).Source
 cmake -S src/dockpipe-app -B $build -G Ninja "-DCMAKE_MAKE_PROGRAM=$ninja" -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
 if ($LASTEXITCODE -ne 0) { throw 'Native terminal configuration failed.' }
 # Qualify the Core-only transports before compiling the full desktop.
-cmake --build $build --config Release --parallel $Jobs --target terminal-session-win-test hardware-key-transport-test
+cmake --build $build --config Release --parallel $buildJobs --target terminal-session-win-test hardware-key-transport-test
 if ($LASTEXITCODE -ne 0) { throw 'Native terminal transport compilation failed.' }
 $transportReport = Join-Path $build ("native-transports-" + [guid]::NewGuid().ToString("N") + ".xml")
 ctest --test-dir $build -C Release --verbose --no-tests=error --parallel $Jobs --output-junit $transportReport -R '^(terminal-session-win|hardware-key-transport)$'
@@ -68,7 +79,7 @@ if ($transportExit -ne 0) { throw 'Native terminal or security-key transport qua
 python workflows/shared/ctest_result.py --report $transportReport --require terminal-session-win --require hardware-key-transport
 if ($LASTEXITCODE -ne 0) { throw 'Native transport tests did not both produce genuine non-skipped passes.' }
 # Isolate native embedding startup before compiling every desktop test.
-cmake --build $build --config Release --parallel $Jobs --target desktop-app-window-win-test
+cmake --build $build --config Release --parallel $buildJobs --target desktop-app-window-win-test
 if ($LASTEXITCODE -ne 0) { throw 'Native embedding fixture compilation failed.' }
 # Match the installed application: standard-user fixtures use an exact
 # app-local Browser DLL instead of depending on the SDK directory ACLs.
@@ -124,15 +135,18 @@ try {
 } finally {
   $env:QT_DEBUG_PLUGINS = $previousPluginDiagnostics
 }
-cmake --build $build --config Release --parallel $Jobs
+cmake --build $build --config Release --parallel $buildJobs
 if ($LASTEXITCODE -ne 0) { throw 'Native terminal compilation failed.' }
 # Exercise the same full desktop suite that gates the Windows release.
 $env:DOCKPIPE_BIN = $gitCli
 $env:DOCKPIPE_TERMINAL_PROVIDER = Join-Path $build 'dockpipe-terminal-host.exe'
-ctest --test-dir $build -C Release --verbose --no-tests=error --parallel $Jobs --timeout 120 --stop-on-failure
+$qualificationReport = Join-Path $build ("native-desktop-" + [guid]::NewGuid().ToString("N") + ".xml")
+ctest --test-dir $build -C Release --verbose --no-tests=error --parallel $Jobs --timeout 120 --stop-on-failure --output-junit $qualificationReport
 $qualificationExit = $LASTEXITCODE
 foreach ($testLog in Get-ChildItem -LiteralPath $build -Filter 'native-*-results.txt') {
   Write-Host "Qt test results: $($testLog.Name)"
   Get-Content -LiteralPath $testLog.FullName
 }
 if ($qualificationExit -ne 0) { throw 'Native terminal qualification failed.' }
+
+python workflows/shared/ctest_result.py --report $qualificationReport --timings-only

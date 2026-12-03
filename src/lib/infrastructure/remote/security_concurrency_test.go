@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"dockpipe/src/lib/infrastructure/osauth"
@@ -163,21 +164,26 @@ func TestOperatorVerificationQueueHonorsOriginalProofDeadline(t *testing.T) {
 }
 
 func TestOperatorVerificationQueueWaitBudget(t *testing.T) {
-	_, broker, _, _ := testBroker(t)
-	authority := broker.security
-	for count := 0; count < cap(authority.verificationSlots); count++ {
-		authority.verificationSlots <- struct{}{}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), operatorVerificationQueueWait+time.Second)
-	defer cancel()
-	started := time.Now()
-	_, err := authority.acquireVerification(ctx, operatorAdmission{deadline: time.Now().Add(time.Minute)})
-	if err == nil || ctx.Err() != nil || time.Since(started) > operatorVerificationQueueWait+500*time.Millisecond {
-		t.Fatal("verification waiting exceeded its own budget", err)
-	}
-	if len(authority.verificationWaiters) != 0 {
-		t.Fatal("queue timeout retained waiting capacity")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		authority, _ := securitySampleCancellationFixture(t)
+		for count := 0; count < cap(authority.verificationSlots); count++ {
+			authority.verificationSlots <- struct{}{}
+		}
+
+		ctx, cancel := context.WithTimeout(context.Background(), operatorVerificationQueueWait+time.Second)
+		defer cancel()
+		started := time.Now()
+		_, err := authority.acquireVerification(ctx, operatorAdmission{deadline: started.Add(time.Minute)})
+		elapsed := time.Since(started)
+		if err == nil || err.Error() != "remote authorization verification queue deadline exceeded" ||
+			ctx.Err() != nil || elapsed != operatorVerificationQueueWait {
+			t.Fatalf("verification waited %s, want %s with a queue deadline error; error = %v, parent = %v",
+				elapsed, operatorVerificationQueueWait, err, ctx.Err())
+		}
+		if len(authority.verificationWaiters) != 0 {
+			t.Fatal("queue timeout retained waiting capacity")
+		}
+	})
 }
 
 type countedSecurityQueryPlatform struct {

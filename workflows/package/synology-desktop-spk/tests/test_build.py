@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import struct
 import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -219,6 +220,7 @@ class DesktopSpkTests(unittest.TestCase):
         }
         receipt_path = self.root / "image.json"
         receipt_path.write_text(json.dumps(receipt))
+        offline_package = None
         for offline in (False, True):
             with self.subTest(offline=offline):
                 package = self.build(image_receipt=receipt_path, offline_archive=image if offline else None)
@@ -243,6 +245,38 @@ class DesktopSpkTests(unittest.TestCase):
                         self.assertEqual(json.loads(payload.extractfile("desktop/image.json").read()), receipt)
                         if offline:
                             self.assertEqual(payload.extractfile("desktop/image.tar.gz").read(), image.read_bytes())
+                            offline_package = package
+
+        compressor = self.root / "pigz-fixture"
+        compressor.write_text(
+            f"#!{sys.executable}\n"
+            "import gzip, os, shutil, sys\n"
+            "assert sys.argv[1:] == ['-n', '-9', '-p', '4', '-c']\n"
+            "assert 'GZIP' not in os.environ and 'PIGZ' not in os.environ\n"
+            "with gzip.GzipFile(filename='', fileobj=sys.stdout.buffer, mode='wb', mtime=0) as output:\n"
+            "    shutil.copyfileobj(sys.stdin.buffer, output)\n"
+        )
+        compressor.chmod(0o755)
+        self.assertIsNotNone(offline_package)
+        original = offline_package.read_bytes()
+        with mock.patch.dict(os.environ, GZIP="-d", PIGZ="-d"), \
+                mock.patch.object(PACKAGING, "write_payload", wraps=PACKAGING.write_payload) as write_payload:
+            encoded = self.build(image_receipt=receipt_path, offline_archive=image, pigz=compressor, gzip_workers=4)
+            self.assertEqual(encoded.read_bytes(), original)
+            self.assertEqual([call.kwargs["pigz"] for call in write_payload.call_args_list], [compressor])
+            write_payload.reset_mock()
+
+            with mock.patch.object(PACKAGING, "RELEASE_ASSET_LIMIT", len(original)):
+                rebuilt = self.build(image_receipt=receipt_path, offline_archive=image, pigz=compressor, gzip_workers=4)
+            self.assertEqual(rebuilt.read_bytes(), original)
+            self.assertEqual([call.kwargs["pigz"] for call in write_payload.call_args_list], [compressor, None])
+
+        compressor.write_text(f"#!{sys.executable}\nimport sys\nsys.stdin.buffer.read()\nraise SystemExit(17)\n")
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            self.build(image_receipt=receipt_path, offline_archive=image, pigz=compressor, gzip_workers=4)
+        self.assertEqual(failure.exception.returncode, 17)
+        self.assertEqual(offline_package.read_bytes(), original)
+
         image.write_bytes(b"changed archive")
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             self.build(image_receipt=receipt_path, offline_archive=image)
