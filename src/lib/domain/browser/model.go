@@ -20,16 +20,24 @@ type Command struct {
 }
 
 type View struct {
-	TabState *TabState         `json:"tab_state,omitempty"`
-	Snapshot *SemanticSnapshot `json:"snapshot,omitempty"`
-	Ready    bool              `json:"ready,omitempty"`
-	Image    []byte            `json:"image,omitempty"`
-	Width    int               `json:"width,omitempty"`
-	Height   int               `json:"height,omitempty"`
-	Address  string            `json:"address,omitempty"`
-	Message  string            `json:"message,omitempty"`
-	Adaptive bool              `json:"adaptive,omitempty"`
-	Editor   string            `json:"editor,omitempty"`
+	Navigation *NavigationState  `json:"navigation,omitempty"`
+	TabState   *TabState         `json:"tab_state,omitempty"`
+	Snapshot   *SemanticSnapshot `json:"snapshot,omitempty"`
+	Ready      bool              `json:"ready,omitempty"`
+	Image      []byte            `json:"image,omitempty"`
+	Width      int               `json:"width,omitempty"`
+	Height     int               `json:"height,omitempty"`
+	Address    string            `json:"address,omitempty"`
+	Message    string            `json:"message,omitempty"`
+	Adaptive   bool              `json:"adaptive,omitempty"`
+	Editor     string            `json:"editor,omitempty"`
+}
+
+// NavigationState describes the selected tab without disclosing its history.
+type NavigationState struct {
+	Address      string `json:"address,omitempty"`
+	CanGoBack    bool   `json:"can_go_back"`
+	CanGoForward bool   `json:"can_go_forward"`
 }
 
 const MaxTabs = 8

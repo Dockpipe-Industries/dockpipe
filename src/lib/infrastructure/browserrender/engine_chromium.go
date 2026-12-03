@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"dockpipe/src/lib/domain/browser"
 )
 
 type chromiumEngine struct {
@@ -261,26 +263,45 @@ func (engine *chromiumEngine) Input(ctx context.Context, action Action) error {
 	})
 }
 
-func (engine *chromiumEngine) Location(ctx context.Context) (string, error) {
-	var history struct {
-		CurrentIndex int `json:"currentIndex"`
-		Entries      []struct {
-			URL string `json:"url"`
-		} `json:"entries"`
-	}
+type chromiumHistory struct {
+	CurrentIndex int `json:"currentIndex"`
+	Entries      []struct {
+		ID  int    `json:"id"`
+		URL string `json:"url"`
+	} `json:"entries"`
+}
+
+func (engine *chromiumEngine) history(ctx context.Context) (chromiumHistory, error) {
+	var history chromiumHistory
+	err := engine.request(ctx, "Page.getNavigationHistory", nil, &history)
+	return history, err
+}
+
+func (engine *chromiumEngine) Navigation(ctx context.Context) (browser.NavigationState, error) {
+	var state browser.NavigationState
 	err := engine.operate(ctx, func(ctx context.Context) error {
-		return engine.request(ctx, "Page.getNavigationHistory", nil, &history)
-	})
-	if err != nil {
-		return "", err
-	}
-	if history.CurrentIndex >= 0 && history.CurrentIndex < len(history.Entries) {
-		address := history.Entries[history.CurrentIndex].URL
-		if validAddress(address) {
-			return address, nil
+		history, err := engine.history(ctx)
+		if err != nil {
+			return err
 		}
-	}
-	return "", nil
+		index := history.CurrentIndex
+		if index < 0 || index >= len(history.Entries) {
+			return nil
+		}
+		address := history.Entries[index].URL
+		if validAddress(address) {
+			state.Address = address
+		}
+		state.CanGoBack = index > 0
+		state.CanGoForward = index+1 < len(history.Entries)
+		return nil
+	})
+	return state, err
+}
+
+func (engine *chromiumEngine) Location(ctx context.Context) (string, error) {
+	state, err := engine.Navigation(ctx)
+	return state.Address, err
 }
 
 func (engine *chromiumEngine) validateAction(action Action) error {
@@ -338,13 +359,8 @@ func (engine *chromiumEngine) pressAndRelease(ctx context.Context, method string
 }
 
 func (engine *chromiumEngine) moveHistory(ctx context.Context, offset int) error {
-	var history struct {
-		CurrentIndex int `json:"currentIndex"`
-		Entries      []struct {
-			ID int `json:"id"`
-		} `json:"entries"`
-	}
-	if err := engine.request(ctx, "Page.getNavigationHistory", nil, &history); err != nil {
+	history, err := engine.history(ctx)
+	if err != nil {
 		return err
 	}
 

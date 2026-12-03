@@ -234,6 +234,10 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 }
 
 func renderCommand(ctx context.Context, engine Engine, request Command, width, height int) View {
+	if action, ok := navigationAction(request.Kind); ok {
+		return renderNavigation(ctx, engine, action)
+	}
+
 	var err error
 	switch request.Kind {
 	case "tab-list", "tab-open", "tab-select", "tab-close":

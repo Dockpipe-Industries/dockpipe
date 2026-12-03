@@ -5,6 +5,7 @@ package application
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -46,8 +48,14 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 	submitted := make(chan string, 1)
+	var navigationRequests atomic.Int32
 	origin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
+		if r.Method == http.MethodGet && r.URL.Path == "/navigation" {
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = fmt.Fprintf(w, "<button>Navigation ready</button><button>Navigation request %d</button>", navigationRequests.Add(1))
+			return
+		}
 		if r.Method == http.MethodPost {
 			select {
 			case submitted <- r.FormValue("note"):
@@ -130,6 +138,7 @@ func testMCPBrowserLifecycle(t *testing.T, paired bool) {
 		t.Fatalf("capture through the REST SDK: ready=%t, bytes=%d, error=%v", capture.Ready, len(capture.Image), err)
 	}
 	testMCPBrowserTabs(t, ctx, sdk, second, session, origin.URL)
+	testMCPBrowserNavigation(t, ctx, sdk, second, session, origin.URL, &navigationRequests)
 	snapshotID, note := waitMCPBrowserElement(t, ctx, second, session.ID, "textbox", "Note")
 	view = callMCPBrowserAction(t, ctx, second, session.ID, browser.Command{
 		Kind: "element-type", SnapshotID: snapshotID, ElementRef: note, Text: "DockPipe MCP fixture",
@@ -198,6 +207,53 @@ func testMCPBrowserTabs(t *testing.T, ctx context.Context, sdk *api.Client, clie
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	_, err = sdk.CloseBrowserTab(ctx, session, initial.ActiveTabID)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+}
+
+func testMCPBrowserNavigation(t *testing.T, ctx context.Context, sdk *api.Client, client *mcp.ClientSession, session api.BrowserReference, origin string, requests *atomic.Int32) {
+	t.Helper()
+	waitNavigation := func(address string) browser.NavigationState {
+		t.Helper()
+		for {
+			state, err := sdk.BrowserNavigation(ctx, session)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if state.Address == address {
+				return state
+			}
+			waitForMCPFixture(t, ctx)
+		}
+	}
+
+	destination := origin + "/navigation"
+	if view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigate", Address: destination}); !view.Ready {
+		t.Fatalf("navigation fixture did not open: %s", view.Message)
+	}
+	state := waitNavigation(destination)
+	view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigation"})
+	if !state.CanGoBack || state.CanGoForward || !view.Ready || view.Navigation == nil || *view.Navigation != state {
+		t.Fatalf("MCP and REST navigation state differ: %+v vs %+v", view.Navigation, state)
+	}
+	if _, err := sdk.BrowserBack(ctx, session); err != nil {
+		t.Fatalf("back through REST SDK: %v", err)
+	}
+	if state := waitNavigation(origin + "/"); !state.CanGoForward {
+		t.Fatalf("previous page is missing its forward entry: %+v", state)
+	}
+	if view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigation-forward"}); !view.Ready {
+		t.Fatalf("forward through MCP: %s", view.Message)
+	}
+	waitNavigation(destination)
+	waitMCPBrowserElement(t, ctx, client, session.ID, "button", "Navigation ready")
+	count := requests.Load()
+	if _, err := sdk.ReloadBrowser(ctx, session); err != nil {
+		t.Fatalf("reload through REST SDK: %v", err)
+	}
+	waitMCPBrowserElement(t, ctx, client, session.ID, "button", fmt.Sprintf("Navigation request %d", count+1))
+	if view := callMCPBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "navigation-back"}); !view.Ready {
+		t.Fatalf("restore the form fixture through MCP: %s", view.Message)
+	}
+	waitNavigation(origin + "/")
 }
 
 func startMCPPairedBrowserFixture(t *testing.T, ctx context.Context, chromium, originAddress string) (string, string) {

@@ -67,3 +67,31 @@ func (client *Client) browserTabs(ctx context.Context, session BrowserReference,
 	}
 	return *view.TabState, nil
 }
+
+func (client *Client) BrowserNavigation(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation")
+}
+
+func (client *Client) BrowserBack(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation-back")
+}
+
+func (client *Client) BrowserForward(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation-forward")
+}
+
+func (client *Client) ReloadBrowser(ctx context.Context, session BrowserReference) (browser.NavigationState, error) {
+	return client.browserNavigation(ctx, session, "navigation-reload")
+}
+
+func (client *Client) browserNavigation(ctx context.Context, session BrowserReference, kind string) (browser.NavigationState, error) {
+	request := BrowserRequest{ID: session.ID, Command: browser.Command{Kind: kind}}
+	view, err := client.BrowserAction(ctx, request)
+	if err != nil {
+		return browser.NavigationState{}, err
+	}
+	if !view.Ready || view.Navigation == nil {
+		return browser.NavigationState{}, &APIError{Status: http.StatusUnprocessableEntity, Message: view.Message}
+	}
+	return *view.Navigation, nil
+}
