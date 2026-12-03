@@ -641,7 +641,7 @@ revision, have the operator approve its digest, then call
 the usual run ID and monitor tools. The worker checks the archive digest
 before removal. Package data and settings stay in their existing stores.
 
-For `remote`, `desktop`, `terminal`, or `browser`, set
+For paired operations in `remote`, `desktop`, `terminal`, or `browser`, set
 `scoped_remote_state` to an absolute directory outside the served workspace, holding an existing authenticated
 scoped operator session. Dockpipe reuses broker and worker grants. The service
 requires separate local action for sign-in, pairing, and native consent.
@@ -763,7 +763,24 @@ admitting and executing the operation.
 
 ### Native desktop viewer
 
-Enable `desktop` and discover the provider identity and epoch with
+Enable `desktop` and use `dockpipe.desktop.setup.status` or the SDK's
+`DesktopSetupStatus` to check scoped sign-in and provider availability before
+opening a viewer. Set `mode` to `view` or `control` and optionally pass an exact
+target. The result includes only the providers available for that mode and
+the current operator action when the requested capability cannot be used.
+With no `scoped_remote_state`, the service still starts and publishes the
+setup status tool. Paired desktop session tools become available when a
+scoped state directory is configured.
+
+| State | Meaning |
+| --- | --- |
+| `ready` | At least one scoped provider can serve the requested mode. Use its exact target, provider and epoch when opening. |
+| `scoped_access_required` | Follow the current scoped pairing or sign-in action. |
+| `discovery_unconfirmed` | Check broker and provider connectivity before retrying discovery. |
+| `provider_unavailable` | Check native provider installation, OS consent, and the scoped view grant. Unknown and stale targets return the same state. |
+| `control_unavailable` | A view provider is available. Ask the operator to review the separate control grant. |
+
+Discover the provider identity and epoch with
 `dockpipe.desktop.catalog`. `dockpipe.desktop.viewer.open` takes that captured
 target, provider and epoch. `mode` defaults to `view`. A `control` request
 requires a separate input grant. Dockpipe opens and renews the desktop session

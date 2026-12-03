@@ -50,6 +50,14 @@ func TestMCPRemoteSetupAndConnectionGroupsRespectScope(t *testing.T) {
 	if fromMCP != readiness {
 		t.Fatalf("MCP and REST reported different readiness: %+v, %+v", fromMCP, readiness)
 	}
+	desktop, err := sdk.DesktopSetupStatus(ctx, api.DesktopSetupRequest{Mode: "view"})
+	if err != nil || desktop.Broker != readiness || desktop.State != "provider_unavailable" ||
+		desktop.OperatorAction != "check_desktop_provider_and_view_grant" || len(desktop.Providers) != 0 {
+		t.Fatalf("scoped workflow-only worker appeared as a desktop provider: %+v, %v", desktop, err)
+	}
+	_, err = sdk.DesktopSetupStatus(ctx, api.DesktopSetupRequest{Mode: "administrator"})
+	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+
 	nodes, err := sdk.RemoteNodes(ctx)
 	if err != nil || len(nodes) != 1 || nodes[0].Node != "fixture-worker" {
 		t.Fatalf("unexpected scoped enrolled workers: %+v, %v", nodes, err)
@@ -122,9 +130,42 @@ func TestMCPRemoteSetupWithoutRegistrationIsReadOnly(t *testing.T) {
 	if err != nil || status.State != contract.ScopedSetupRequired || status.OperatorAction != "configure_scoped_client" {
 		t.Fatalf("missing remote setup should return a scoped setup handoff: %+v, %v", status, err)
 	}
+	_, err = unauthorized.DesktopSetupStatus(ctx, api.DesktopSetupRequest{})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnauthorized)
+	desktop, err := sdk.DesktopSetupStatus(ctx, api.DesktopSetupRequest{})
+	if err != nil || desktop.State != "scoped_access_required" || desktop.Broker != status ||
+		desktop.OperatorAction != status.OperatorAction || len(desktop.Providers) != 0 {
+		t.Fatalf("unconfigured desktop should use the scoped setup handoff: %+v, %v", desktop, err)
+	}
+
 	entries, err := os.ReadDir(state)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("readiness created files in unconfigured remote state: %v, %v", entries, err)
+	}
+}
+
+func TestMCPDesktopSetupDoesNotRequirePairedState(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	t.Setenv("DOCKPIPE_MCP_TOKEN", mcpRemoteSetupToken)
+	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-setup-operator-00000000000000")
+	workspace := t.TempDir()
+	config := filepath.Join(workspace, "capabilities.json")
+	if err := os.WriteFile(config, []byte(`{"enable":["desktop"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", config)
+	sdk := api.NewClient(base, mcpRemoteSetupToken, nil)
+	status, err := sdk.DesktopSetupStatus(ctx, api.DesktopSetupRequest{})
+	if err != nil || status.State != "scoped_access_required" || status.OperatorAction != "configure_scoped_client" {
+		t.Fatalf("desktop setup did not report the missing paired configuration: %+v, %v", status, err)
+	}
+	_, err = sdk.DesktopCatalog(ctx)
+	requireWorkflowHTTPStatus(t, err, http.StatusNotFound)
+
+	local, err := sdk.Validate(ctx, api.ValidateRequest{YAML: "name: local-only\nsteps: [{kind: host, cmd: 'printf ready'}]\n"})
+	if err != nil || local.RevisionID == "" {
+		t.Fatalf("optional desktop setup prevented standalone workflow validation: %+v, %v", local, err)
 	}
 }
 
@@ -134,7 +175,7 @@ func startMCPRemoteSetupFixture(t *testing.T, ctx context.Context, state string)
 	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", "fixture-setup-operator-00000000000000")
 	workspace := t.TempDir()
 	config := filepath.Join(workspace, "capabilities.json")
-	if err := os.WriteFile(config, []byte(`{"enable":["remote"],"scoped_remote_state":"`+state+`"}`), 0o600); err != nil {
+	if err := os.WriteFile(config, []byte(`{"enable":["remote","desktop"],"scoped_remote_state":"`+state+`"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", config)

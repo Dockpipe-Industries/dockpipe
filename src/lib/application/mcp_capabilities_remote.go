@@ -15,6 +15,12 @@ import (
 )
 
 func registerMCPRemote(ctx context.Context, registry workflowapi.Capabilities, name, state string) error {
+	if name == "desktop" {
+		err := registerMCPDesktopSetup(registry, state)
+		if err != nil || state == "" {
+			return err
+		}
+	}
 	if !filepath.IsAbs(state) {
 		return errors.New("an absolute scoped_remote_state directory is required")
 	}

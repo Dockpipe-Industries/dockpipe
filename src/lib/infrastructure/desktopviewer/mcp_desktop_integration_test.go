@@ -83,6 +83,34 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	mcpSession := connect()
 	defer mcpSession.Close()
 
+	client := api.NewClient(endpoint, callerToken, nil)
+	readiness := api.DesktopSetupRequest{Target: &catalog.Target, Mode: "control"}
+	setup, err := client.DesktopSetupStatus(ctx, readiness)
+	if err != nil || setup.State != "ready" || setup.OperatorAction != "" || len(setup.Providers) != 1 ||
+		setup.Providers[0].Provider != catalog.Provider || setup.Providers[0].Target != catalog.Target {
+		t.Fatalf("REST desktop setup did not identify the granted provider: %+v, %v", setup, err)
+	}
+	setupTool, err := mcpSession.CallTool(ctx, &mcp.CallToolParams{Name: "dockpipe.desktop.setup.status", Arguments: readiness})
+	if err != nil || setupTool.IsError {
+		t.Fatalf("MCP desktop setup failed: %+v, %v", setupTool, err)
+	}
+	setupJSON, err := json.Marshal(setupTool.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var viaMCP struct{ Result api.DesktopSetupReadiness }
+	if err := json.Unmarshal(setupJSON, &viaMCP); err != nil ||
+		viaMCP.Result.State != setup.State || viaMCP.Result.Broker != setup.Broker ||
+		len(viaMCP.Result.Providers) != 1 || viaMCP.Result.Providers[0].Target != catalog.Target {
+		t.Fatalf("MCP and REST desktop setup disagree: %+v, %v", viaMCP.Result, err)
+	}
+	stale := catalog.Target
+	stale.Generation = strings.Repeat("1", 64)
+	unavailable, err := client.DesktopSetupStatus(ctx, api.DesktopSetupRequest{Target: &stale})
+	if err != nil || unavailable.State != "provider_unavailable" || len(unavailable.Providers) != 0 {
+		t.Fatalf("setup exposed a stale or ungranted target: %+v, %v", unavailable, err)
+	}
+
 	workerDone := make(chan error, 1)
 	providerChannel := make(chan net.Conn, 1)
 	go func() {
@@ -105,7 +133,6 @@ func TestMCPDesktopViewerProviderChannel(t *testing.T) {
 	if err := mcpSession.Close(); err != nil {
 		t.Fatal(err)
 	}
-	client := api.NewClient(endpoint, callerToken, nil)
 	ref := start.Result.Reference
 	frame, err := client.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref, WaitMS: 4000})
 	if err != nil || frame.State != "running" || !frame.Control || frame.Sequence != 1 {

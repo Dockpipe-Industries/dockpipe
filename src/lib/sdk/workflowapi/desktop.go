@@ -7,6 +7,24 @@ import (
 	contract "dockpipe/src/lib/domain/remote"
 )
 
+type DesktopSetupRequest struct {
+	Target *contract.FeatureTarget `json:"target,omitempty" jsonschema:"Optional exact paired worker to check"`
+	Mode   string                  `json:"mode,omitempty" jsonschema:"Check view or control readiness; defaults to view"`
+}
+
+type DesktopSetupReadiness struct {
+	State          string                    `json:"state"`
+	OperatorAction string                    `json:"operator_action,omitempty"`
+	Broker         contract.SetupReadiness   `json:"broker"`
+	Providers      []contract.DesktopCatalog `json:"providers"`
+}
+
+func (client *Client) DesktopSetupStatus(ctx context.Context, input DesktopSetupRequest) (DesktopSetupReadiness, error) {
+	var status DesktopSetupReadiness
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.desktop.setup.status", input, &status)
+	return status, err
+}
+
 func (client *Client) DesktopCatalog(ctx context.Context) ([]contract.DesktopCatalog, error) {
 	var catalogs []contract.DesktopCatalog
 	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.desktop.catalog", struct{}{}, &catalogs)
