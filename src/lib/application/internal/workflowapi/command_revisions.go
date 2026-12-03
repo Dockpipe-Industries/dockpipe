@@ -131,6 +131,7 @@ func copyRevision(revision api.Revision) api.Revision {
 	}
 	if revision.PairedProfile != nil {
 		copy := *revision.PairedProfile
+		copy.Arguments = slices.Clone(copy.Arguments)
 		revision.PairedProfile = &copy
 	}
 	if revision.ProvisioningWorkflow != nil {

@@ -3,7 +3,9 @@
 package remote
 
 import (
+	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/url"
@@ -43,12 +45,13 @@ type Submission struct {
 	// Target pins a captured profile or bundle to a worker generation. Root
 	// optionally narrows bundle delivery to an advertised machine root.
 	// Legacy node-only callers retain the separately authorized delivery contract.
-	Target     FeatureTarget `json:"target,omitzero"`
-	Root       string        `json:"root,omitempty"`
-	ID         string        `json:"id"`
-	Node       string        `json:"node"`
-	Profile    string        `json:"profile,omitempty"`
-	BundleHash string        `json:"bundle_hash,omitempty"`
+	Target            FeatureTarget `json:"target,omitzero"`
+	Root              string        `json:"root,omitempty"`
+	ID                string        `json:"id"`
+	Node              string        `json:"node"`
+	Profile           string        `json:"profile,omitempty"`
+	BundleHash        string        `json:"bundle_hash,omitempty"`
+	ProfileArgvSHA256 string        `json:"profile_argv_sha256,omitempty"`
 }
 
 func (s Submission) Validate() error {
@@ -64,6 +67,10 @@ func (s Submission) Validate() error {
 	}
 	if !ValidID(s.ID) || !ValidID(s.Node) {
 		return errors.New("job and node must be bounded identifiers")
+	}
+	if s.ProfileArgvSHA256 != "" && (s.Profile == "" || s.Target == (FeatureTarget{}) ||
+		s.BundleHash != "" || !featureDigest(s.ProfileArgvSHA256)) {
+		return errors.New("an argv digest requires an exact installed CLI profile and worker")
 	}
 	if s.BundleHash != "" {
 		decoded, err := hex.DecodeString(s.BundleHash)
@@ -86,6 +93,14 @@ type Profile struct {
 	CLIArguments   []string         `json:"cli_arguments,omitempty"`
 	TimeoutSeconds int              `json:"timeout_seconds"`
 	Artifacts      []string         `json:"artifacts,omitempty"`
+}
+
+// InstalledCLIArgumentsDigest binds the order and byte representation of argv.
+// No command environment, shell expansion or worker-local path is implied.
+func InstalledCLIArgumentsDigest(arguments []string) string {
+	data, _ := json.Marshal(arguments)
+	digest := sha256.Sum256(append([]byte("dockpipe-installed-cli-argv/v1\x00"), data...))
+	return hex.EncodeToString(digest[:])
 }
 
 type Invitation struct {

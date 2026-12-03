@@ -15,7 +15,7 @@ import (
 
 func registerMCPPairedProfileReview(registry workflowapi.Capabilities, state string, service *workflowapi.Service) error {
 	return registerMCPRemoteCall(registry, state, "dockpipe.remote.workflow.prepare",
-		"Prepare an exact installed workflow or CLI profile and paired worker for operator approval.",
+		"Prepare an exact installed workflow or CLI profile and paired worker for operator approval. Supply arguments to require the worker to match the exact installed argv.",
 		func(client *remote.Client, ctx context.Context, request api.PairedProfileRequest) (api.Validation, error) {
 			if request.Target.Validate() != nil || !contract.ValidID(request.Profile) {
 				return api.Validation{}, deniedMCPAction()
@@ -56,6 +56,8 @@ func runMCPPairedProfile(ctx context.Context, state string, review api.PairedPro
 	}
 	defer client.HTTP.CloseIdleConnections()
 
-	submission := contract.Submission{ID: id, Node: review.Target.Node, Target: review.Target, Profile: review.Profile}
+	submission := contract.Submission{
+		ID: id, Node: review.Target.Node, Target: review.Target, Profile: review.Profile, ProfileArgvSHA256: review.ProfileArgvSHA256,
+	}
 	return runMonitoredMCPBundle(ctx, client, contract.SubmitRequest{Submission: submission})
 }

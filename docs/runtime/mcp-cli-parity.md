@@ -7,7 +7,8 @@ Command families with several native operations identify the available
 operations individually. **Reviewed argv** means the caller can prepare exact
 arguments through `dockpipe.cli.prepare`, get operator approval, and dispatch
 through `dockpipe.cli.run`. For an installed paired profile, use
-`dockpipe.remote.workflow.prepare`, approve the retained revision, and start
+`dockpipe.remote.workflow.prepare` with the profile and optional exact argv,
+approve the retained revision, and start
 through `dockpipe.workflow.run` with `target: paired`. Platform and
 operation-specific evidence appears in the last column.
 

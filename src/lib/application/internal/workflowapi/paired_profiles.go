@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"slices"
 
 	contract "dockpipe/src/lib/domain/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
@@ -12,6 +13,14 @@ import (
 const pairedProfileRevisionKind = "dockpipe-paired-profile"
 
 func (service *Service) PreparePairedProfile(input api.PairedProfileReview) api.Validation {
+	if len(input.Arguments) != 0 {
+		if err := validateCommandArguments(input.Arguments); err != nil {
+			return api.Validation{Diagnostics: []string{err.Error()}}
+		}
+		input.Arguments = slices.Clone(input.Arguments)
+		input.ProfileArgvSHA256 = contract.InstalledCLIArgumentsDigest(input.Arguments)
+	}
+
 	revision := api.Revision{
 		Kind: pairedProfileRevisionKind, PairedProfile: &input,
 		Worker: api.WorkflowWorker{Node: input.Target.Node, Fingerprint: input.Target.Fingerprint, Generation: input.Target.Generation},
@@ -31,6 +40,15 @@ func validPairedProfileRevision(revision api.Revision) bool {
 		revision.ProvisioningWorkflow != nil || revision.YAML != "" || len(revision.Artifacts) != 0 {
 		return false
 	}
+	if len(profile.Arguments) != 0 {
+		if validateCommandArguments(profile.Arguments) != nil ||
+			profile.ProfileArgvSHA256 != contract.InstalledCLIArgumentsDigest(profile.Arguments) {
+			return false
+		}
+	} else if profile.ProfileArgvSHA256 != "" {
+		return false
+	}
+
 	fingerprint, err := hex.DecodeString(profile.BrokerFingerprint)
 	worker := api.WorkflowWorker{Node: profile.Target.Node, Fingerprint: profile.Target.Fingerprint, Generation: profile.Target.Generation}
 	return err == nil && len(fingerprint) == sha256.Size && hex.EncodeToString(fingerprint) == profile.BrokerFingerprint &&

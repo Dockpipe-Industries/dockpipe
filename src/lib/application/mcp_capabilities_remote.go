@@ -173,7 +173,7 @@ func registerMCPRemoteWorkflows(registry workflowapi.Capabilities, state string)
 }
 
 func startMCPRemoteInstalledWorkflow(client *remote.Client, ctx context.Context, request contract.Submission) (contract.Job, error) {
-	if request.Target.Validate() != nil || request.Profile == "" || request.BundleHash != "" || request.Validate() != nil {
+	if request.Target.Validate() != nil || request.Profile == "" || request.BundleHash != "" || request.ProfileArgvSHA256 != "" || request.Validate() != nil {
 		return contract.Job{}, errors.New("an exact worker and installed workflow profile are required")
 	}
 

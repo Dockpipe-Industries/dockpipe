@@ -1065,7 +1065,12 @@ owns the exact command arguments.
 
 For a per-run operator review, call `dockpipe.remote.workflow.prepare` with
 the discovered target and profile. The revision binds that profile to the
-signed broker and exact worker generation. Review and approve its digest
+signed broker and exact worker generation. For an installed CLI profile, pass
+`arguments` to include the exact argv in the review. The request adds an
+execution condition: the paired worker must confirm its installed argv
+matches before launch. A mismatch fails the run and leaves the installed
+profile unchanged. A worker and broker supporting the argv digest are required
+when supplying arguments. Review and approve the revision digest
 through the existing approval endpoints, then call `dockpipe.workflow.run`
 or `Start` with `target: paired`. The run ID also identifies the signed broker
 job for the shared status, log and cancel tools. The broker and worker recheck

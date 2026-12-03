@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -241,7 +242,9 @@ func verifyMCPReviewedPairedProfile(t *testing.T, ctx context.Context, base stri
 	session *mcp.ClientSession, target contract.FeatureTarget, wantedOutput string) {
 	t.Helper()
 
-	input := api.PairedProfileRequest{Target: target, Profile: "workspace"}
+	input := api.PairedProfileRequest{
+		Target: target, Profile: "workspace", Arguments: []string{"get", "workdir", "--workdir", wantedOutput},
+	}
 	validation := callWorkflowMCP[struct{ Result api.Validation }](t, ctx, session, "dockpipe.remote.workflow.prepare", input).Result
 	if validation.RevisionID == "" || validation.Digest != validation.RevisionID {
 		t.Fatalf("paired profile did not produce an immutable review: %+v", validation)
@@ -260,8 +263,9 @@ func verifyMCPReviewedPairedProfile(t *testing.T, ctx context.Context, base stri
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 	operator := api.NewClient(base, "fixture-paired-cli-operator-00000000000", nil)
 	revision, err := operator.Revision(ctx, validation.RevisionID)
-	if err != nil || revision.PairedProfile == nil || revision.PairedProfile.PairedProfileRequest != input ||
-		len(revision.PairedProfile.BrokerFingerprint) != 64 {
+	if err != nil || revision.PairedProfile == nil || !reflect.DeepEqual(revision.PairedProfile.PairedProfileRequest, input) ||
+		len(revision.PairedProfile.BrokerFingerprint) != 64 ||
+		revision.PairedProfile.ProfileArgvSHA256 != contract.InstalledCLIArgumentsDigest(input.Arguments) {
 		t.Fatalf("operator could not inspect the paired identity: %+v, %v", revision, err)
 	}
 	approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: revision.ID, Digest: revision.Digest})
@@ -283,8 +287,32 @@ func verifyMCPReviewedPairedProfile(t *testing.T, ctx context.Context, base stri
 		t.Fatalf("reviewed paired profile did not preserve its installed CLI output: %+v", final)
 	}
 	broker, err := caller.MonitorRunSummary(ctx, run.ID)
-	if err != nil || broker.ID != run.ID || broker.Target != target || broker.Profile != input.Profile || broker.RequestedBy == "" {
+	if err != nil || broker.ID != run.ID || broker.Target != target || broker.Profile != input.Profile || broker.RequestedBy == "" ||
+		broker.ProfileArgvSHA256 != revision.PairedProfile.ProfileArgvSHA256 {
 		t.Fatalf("reviewed profile did not use the signed broker monitor: %+v, %v", broker, err)
+	}
+
+	// The selector still names the installed profile. A changed argv
+	// assertion must fail on the worker without executing that profile.
+	input.Arguments = slices.Clone(input.Arguments)
+	input.Arguments[3] += "-not-installed"
+	mismatch, err := caller.PreparePairedProfile(ctx, input)
+	if err != nil || mismatch.RevisionID == validation.RevisionID {
+		t.Fatalf("different argv did not create a distinct revision: %+v, %v", mismatch, err)
+	}
+	approvedMismatch, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: mismatch.RevisionID, Digest: mismatch.Digest})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.RevisionID, request.ApprovalID, request.IdempotencyKey = mismatch.RevisionID, approvedMismatch.ID, "mismatched-argv"
+	rejected, err := caller.Start(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rejected = waitMCPRun(t, ctx, caller, rejected.ID)
+	if rejected.Status != "failed" || rejected.ExitCode == nil || *rejected.ExitCode != -1 ||
+		!strings.Contains(rejected.Output, "installed CLI argv does not match the reviewed arguments") {
+		t.Fatalf("the worker did not fail the mismatch before CLI execution: %+v", rejected)
 	}
 }
 

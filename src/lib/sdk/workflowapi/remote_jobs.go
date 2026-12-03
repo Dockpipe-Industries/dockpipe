@@ -8,13 +8,15 @@ import (
 )
 
 type PairedProfileRequest struct {
-	Target  contract.FeatureTarget `json:"target"`
-	Profile string                 `json:"profile"`
+	Target    contract.FeatureTarget `json:"target"`
+	Profile   string                 `json:"profile"`
+	Arguments []string               `json:"arguments,omitempty" jsonschema:"Optional exact installed DockPipe argv to require from the paired worker"`
 }
 
 type PairedProfileReview struct {
 	PairedProfileRequest
 	BrokerFingerprint string `json:"broker_fingerprint"`
+	ProfileArgvSHA256 string `json:"profile_argv_sha256,omitempty"`
 }
 
 func (client *Client) PreparePairedProfile(ctx context.Context, input PairedProfileRequest) (Validation, error) {
