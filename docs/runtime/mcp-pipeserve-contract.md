@@ -123,14 +123,42 @@ forms and passes framed MCP and approval requests through the actual PipeServe
 connection and HTTP parser with a fixture transport. It verifies parsed peer
 identity and request body handoff, verifies the caller and operator roles,
 and checks that invalid credentials, a different Origin or Host, or an
-ungranted transport peer stop before dispatch. The complete DockPipe dispatcher and retained-run service
-still need to run through this adapter before the wire fixture can qualify a
-PipeServe host.
+ungranted transport peer stop before dispatch.
+
+## Transition host
+
+Build with `-D DOCKPIPE_MCP_BUILD_TRANSITION_HOST=ON` and the libcurl
+development files to enable the opt-in Linux transition executable. Its
+public listener uses PipeServe mTLS, the PipeLang router, and DockPipe
+bearer authorization. The dispatch port forwards admitted calls to a
+single existing DockPipe runtime bound to IPv4 loopback. The Go runtime
+owns MCP operation handlers, approval, workflow execution, monitor
+jobs, and retained state during this stage. The bridge sets the trusted
+backend credential for the admitted role and forwards the MCP protocol
+headers. Its upstream destination is fixed at startup. Redirects and
+proxy discovery are disabled.
+
+The integration runner starts both listeners once, creates disposable
+certificate and bearer identities, and runs the small and preview-bounded
+wire fixtures against the public HTTPS address. The runtime starts its
+embedded broker without broker flags.
+
+```sh
+python3 workflows/ci/core/assets/scripts/mcp_transition_contract.py \
+  --dockpipe /absolute/dockpipe \
+  --host /absolute/dockpipe-route-build/dockpipe_mcp_transition_host
+```
+
+On Linux, the runner passed both modes over the OpenSSL mTLS listener and
+verified that a client without a certificate could not connect. It discovered
+104 tools in five pages. The preview-bounded run measured a largest request
+of 15,512 bytes and a largest response of 43,974 bytes. Reuse the same fixture
+to qualify the PipeLang dispatcher and retained-run implementation when they
+replace the Go backend.
 
 The small and preview-bounded fixtures fit the current body limits. Maximum-size
 inline workflow submissions and the full monitor and artifact responses exceed them.
 Before selecting the port, qualify a transport with sufficient bounds or
 agree on compatible submission and response handling for existing clients. For port acceptance, run all three modes, verify both authorization roles, process runs independently of the
 HTTP handler, and compare typed SDK behavior against the
-[operation inventory](mcp-parity.md). PipeServe application and
-installed-client interoperability remain unverified.
+[operation inventory](mcp-parity.md). The native PipeLang dispatcher and installed-client interoperability remain open.
