@@ -107,6 +107,10 @@ func TestWorkflowMCPSecondClientRetrievesResult(t *testing.T) {
 	if err != nil || len(descriptors) != len(tools.Tools)-6 {
 		t.Fatalf("MCP and REST capability catalogs disagree: %d, %v", len(descriptors), err)
 	}
+	_, err = caller.BrowserCatalog(ctx)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	_, err = caller.BrowserAction(ctx, api.BrowserRequest{ID: "missing-session"})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	foundFileWrite := false
 	for _, descriptor := range descriptors {
 		if descriptor.Name == "dockpipe.files.write" {

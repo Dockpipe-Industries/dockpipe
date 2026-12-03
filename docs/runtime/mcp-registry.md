@@ -338,10 +338,13 @@ The Linux preview hosts a loopback Streamable HTTP endpoint at `/mcp` and the
 workflow REST API under `/api/v1`. The MCP adapter calls the typed Go REST
 client in `src/lib/sdk/workflowapi`. Dockpipe keeps the run ID, approval, and
 result independently of any client connection. An MCP client can disconnect
-while a run continues. By default Dockpipe starts and manages a private broker
-and same-host worker in the service process. The client supplies no broker
-settings. The private broker uses the same signed admission, job queue,
-worker journal, cancellation, and job monitor as a configured broker.
+while a run continues. For local workflows and approved local CLI operations,
+Dockpipe provisions a private broker and same-host worker inside the service
+process. Start the service without broker flags. Clients use the same MCP
+tools, REST routes, and run IDs in either mode. Both modes share signed job
+submission, the job queue, worker journal, cancellation, and task monitoring.
+Approval remains tied to the reviewed operation and exact worker identity.
+Features that target paired machines use the operator's scoped broker session.
 
 Choose a workspace and an exact workflow file, or explicitly enable
 `--allow-submitted-workflows`. The service supports self-contained workflows
@@ -676,15 +679,39 @@ Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
 name. Retry a start with the same ID, target and profile to recover the same
 job. The worker configuration owns the exact command arguments.
 
-### Browser element automation
+### Browser sessions and element automation
+
+| MCP tool | REST SDK method |
+| --- | --- |
+| `dockpipe.browser.catalog` | `BrowserCatalog` |
+| `dockpipe.browser.open` | `OpenBrowser` |
+| `dockpipe.browser.action` | `BrowserAction` |
+| `dockpipe.browser.close` | `CloseBrowser` |
+
+Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
+name. Open a session with an authorized renderer target, then send actions
+with the returned session ID.
+
 
 For browser element automation, send `{"kind":"snapshot"}` in the browser
 action's `command`. The snapshot contains accessible roles, names, and bounded
 element references from the top-level document. Use the latest `snapshot_id`
-and `element_ref` with `element-click` or `element-type`, passing `text` for
-typing. References are consumed on a dispatch attempt. Refresh after actions,
+and `element_ref` with an element action.
+
+| Command kind | Behavior |
+| --- | --- |
+| `element-click` | Click the resolved element. |
+| `element-type` | Type the supplied `text` into the resolved field. |
+| `element-clear` | Clear the resolved editable field. |
+| `element-select` | Select the unique enabled option with the exact `option` label in a native single-select. |
+| `element-check` / `element-uncheck` | Set the checked state of a native checkbox. |
+| `element-scroll` | Scroll the resolved element into view. |
+
+Use `snapshot-controls` to include available checked and selected states.
+Both snapshot kinds provide references for the same actions. References are
+consumed on a dispatch attempt. Refresh after actions,
 navigation, or a stale result. DockPipe rejects clicks obstructed by other
 elements and inserts text into the resolved element in an isolated browser
 world. The action stops if the field loses focus. It emits DOM input events.
-Snapshots omit the accessibility field-value property. The existing viewport actions are
-available when a renderer or element cannot provide these semantics.
+Snapshots omit the accessibility field-value property. The existing viewport
+actions are available when a renderer or element cannot provide these semantics.

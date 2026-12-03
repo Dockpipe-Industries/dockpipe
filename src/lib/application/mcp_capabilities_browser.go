@@ -13,6 +13,7 @@ import (
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/browserrender"
 	"dockpipe/src/lib/infrastructure/remote"
+	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 type mcpBrowserService struct {
@@ -25,9 +26,7 @@ type mcpBrowserService struct {
 	checkScope func() error
 }
 
-type mcpBrowserRef struct {
-	ID string `json:"id"`
-}
+type mcpBrowserRef = api.BrowserReference
 
 func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, state string) error {
 	service := &mcpBrowserService{parent: ctx, state: state}
@@ -37,7 +36,7 @@ func registerMCPBrowser(ctx context.Context, registry workflowapi.Capabilities, 
 	if err := workflowapi.Register(registry, "dockpipe.browser.open", "Open an isolated browser on the granted worker network.", service.open); err != nil {
 		return err
 	}
-	if err := workflowapi.Register(registry, "dockpipe.browser.action", "Navigate, capture screenshots, or snapshot roles and names. For element-click and element-type use the latest snapshot_id and element_ref in the isolated session.", service.action, "image"); err != nil {
+	if err := workflowapi.Register(registry, "dockpipe.browser.action", "Navigate, capture, or use snapshot-controls to inspect roles and form state. Element click, scroll, type, clear, select, check, and uncheck require the latest snapshot_id and element_ref.", service.action, "image"); err != nil {
 		return err
 	}
 	return workflowapi.Register(registry, "dockpipe.browser.close", "Close the isolated browser session.", service.close)
@@ -99,10 +98,7 @@ func (service *mcpBrowserService) open(ctx context.Context, target contract.Feat
 	return mcpBrowserRef{ID: id}, nil
 }
 
-type mcpBrowserAction struct {
-	ID      string                `json:"id"`
-	Command browserrender.Command `json:"command"`
-}
+type mcpBrowserAction = api.BrowserRequest
 
 func (service *mcpBrowserService) action(ctx context.Context, input mcpBrowserAction) (browserrender.View, error) {
 	service.mu.Lock()

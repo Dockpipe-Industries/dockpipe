@@ -1,0 +1,70 @@
+package browser
+
+import "unicode/utf8"
+
+type Command struct {
+	SnapshotID uint64  `json:"snapshot_id,omitempty"`
+	ElementRef int     `json:"element_ref,omitempty"`
+	Kind       string  `json:"kind"`
+	Address    string  `json:"address,omitempty"`
+	X          float64 `json:"x,omitempty"`
+	Y          float64 `json:"y,omitempty"`
+	DeltaX     float64 `json:"delta_x,omitempty"`
+	DeltaY     float64 `json:"delta_y,omitempty"`
+	Key        string  `json:"key,omitempty"`
+	Text       string  `json:"text,omitempty"`
+	Option     string  `json:"option,omitempty"`
+	Width      int     `json:"width,omitempty"`
+	Height     int     `json:"height,omitempty"`
+}
+
+type View struct {
+	Snapshot *SemanticSnapshot `json:"snapshot,omitempty"`
+	Ready    bool              `json:"ready,omitempty"`
+	Image    []byte            `json:"image,omitempty"`
+	Width    int               `json:"width,omitempty"`
+	Height   int               `json:"height,omitempty"`
+	Address  string            `json:"address,omitempty"`
+	Message  string            `json:"message,omitempty"`
+	Adaptive bool              `json:"adaptive,omitempty"`
+	Editor   string            `json:"editor,omitempty"`
+}
+
+const (
+	MaxSemanticNodes = 256
+	MaxSemanticName  = 256
+	MaxSemanticRole  = 64
+	MaxSemanticText  = 2048
+)
+
+type SemanticSnapshot struct {
+	ID        uint64            `json:"id"`
+	Elements  []SemanticElement `json:"elements"`
+	Truncated bool              `json:"truncated,omitempty"`
+}
+
+type SemanticElement struct {
+	Ref      int    `json:"ref,omitempty"`
+	Role     string `json:"role"`
+	Name     string `json:"name,omitempty"`
+	Editable bool   `json:"editable,omitempty"`
+	Disabled bool   `json:"disabled,omitempty"`
+	Checked  string `json:"checked,omitempty"`
+	Selected bool   `json:"selected,omitempty"`
+}
+
+func (snapshot SemanticSnapshot) Valid() bool {
+	if snapshot.ID == 0 || len(snapshot.Elements) > MaxSemanticNodes {
+		return false
+	}
+
+	for index, element := range snapshot.Elements {
+		if element.Ref != 0 && element.Ref != index+1 ||
+			element.Role == "" || len(element.Role) > MaxSemanticRole || !utf8.ValidString(element.Role) ||
+			len(element.Name) > MaxSemanticName || !utf8.ValidString(element.Name) ||
+			element.Checked != "" && element.Checked != "true" && element.Checked != "false" && element.Checked != "mixed" {
+			return false
+		}
+	}
+	return true
+}

@@ -236,7 +236,7 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 func renderCommand(ctx context.Context, engine Engine, request Command, width, height int) View {
 	var err error
 	switch request.Kind {
-	case "snapshot", "element-click", "element-type":
+	case "snapshot", "snapshot-controls", "element-click", "element-type", "element-clear", "element-select", "element-check", "element-uncheck", "element-scroll":
 		return renderSemanticCommand(ctx, engine, request)
 	case "navigate":
 		if !validAddress(request.Address) {

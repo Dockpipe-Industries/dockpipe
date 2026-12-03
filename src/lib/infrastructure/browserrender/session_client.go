@@ -123,11 +123,11 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		session.Close()
 		return View{}, errors.New("browser renderer returned an oversized or invalid view")
 	}
-	if view.Snapshot != nil && (command.Kind != "snapshot" || !view.Ready || !view.Snapshot.valid()) {
+	if view.Snapshot != nil && (command.Kind != "snapshot" && command.Kind != "snapshot-controls" || !view.Ready || !view.Snapshot.Valid()) {
 		session.Close()
 		return View{}, errors.New("browser renderer returned an invalid semantic snapshot")
 	}
-	if command.Kind == "snapshot" && view.Ready && view.Snapshot == nil {
+	if (command.Kind == "snapshot" || command.Kind == "snapshot-controls") && view.Ready && view.Snapshot == nil {
 		session.Close()
 		return View{}, errors.New("browser renderer omitted its semantic snapshot")
 	}
