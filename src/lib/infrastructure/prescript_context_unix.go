@@ -6,12 +6,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"sync"
 	"syscall"
+	"time"
 
 	ownedprocess "dockpipe/src/lib/infrastructure/process"
 )
@@ -36,12 +36,14 @@ func runHostScriptWithContextSignals(command *exec.Cmd, observer ownedprocess.Ho
 // A private Linux group retains its leader through captured EOF. Other host
 // topologies preserve normal execution, but cancellation aborts private readers
 // and reports that descendant/output closure could not be established.
-func runContextSourceHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, output io.Writer) error {
+func runContextCapturedHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, streams hostScriptProcessIO) error {
 	run := func(actual *exec.Cmd, observer ownedprocess.HostStartedObserver, joinOutput, abortOutput func()) error {
-		if sourceHostUsesPrivateGroup(actual) {
-			return runHostScriptWithContextSignalsUsing(actual, observer, func(command *exec.Cmd, signals <-chan os.Signal) error {
+		privateGroup := sourceHostUsesPrivateGroup(actual)
+		wait := waitContextHostScriptSignals
+		if privateGroup {
+			wait = func(command *exec.Cmd, signals <-chan os.Signal) error {
 				return waitContextSourceHostScriptSignals(command, signals, joinOutput, abortOutput)
-			})
+			}
 		}
 
 		stop := make(chan struct{})
@@ -50,14 +52,25 @@ func runContextSourceHostScriptProcess(ctx context.Context, path string, command
 			defer close(joined)
 			select {
 			case <-ctx.Done():
+				if privateGroup {
+					// Give the signaled group a bounded interval to close its
+					// streams before aborting readers held by other processes.
+					timer := time.NewTimer(time.Second)
+					defer timer.Stop()
+					select {
+					case <-stop:
+						return
+					case <-timer.C:
+					}
+				}
 				abortOutput()
 			case <-stop:
 			}
 		}()
-		outcome := runHostScriptWithContextSignalsUsing(actual, observer, waitContextHostScriptSignals)
+		outcome := runHostScriptWithContextSignalsUsing(actual, observer, wait)
 		close(stop)
 		<-joined
-		if ctx.Err() != nil {
+		if !privateGroup && ctx.Err() != nil {
 			return errors.Join(outcome, fmt.Errorf("source cancellation did not establish descendant/output closure for this host topology"))
 		}
 
@@ -65,7 +78,7 @@ func runContextSourceHostScriptProcess(ctx context.Context, path string, command
 	}
 	return runHostScriptProcessObservedOutput(path, command, env, run, func(actual *exec.Cmd) error {
 		return actual.Cancel()
-	}, true, ctx.Err, hostScriptProcessIO{stdout: output, stderr: output, preserveCommandEnvironment: true})
+	}, true, ctx.Err, streams)
 }
 
 func runHostScriptWithContextSignalsUsing(command *exec.Cmd, observer ownedprocess.HostStartedObserver, wait func(*exec.Cmd, <-chan os.Signal) error) error {

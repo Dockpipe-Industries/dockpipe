@@ -136,7 +136,7 @@ func privateTemporaryPath(directory, pattern string) (string, error) {
 
 // Metadata writers replace complete files atomically. Readers must permit that
 // replacement while keeping their own handle to the original snapshot.
-func openPrivateReadFile(path string) (*os.File, error) {
+func OpenUnlinkedReadFile(path string) (*os.File, error) {
 	pathPointer, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err

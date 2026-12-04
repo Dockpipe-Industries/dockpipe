@@ -7,6 +7,10 @@ import (
 
 // Run is the CLI entry (after stripping os.Args[0]).
 func Run(argv []string, baseEnviron []string) error {
+	return runWithExecutionServices(argv, baseEnviron, snapshotRunExecutionServices())
+}
+
+func runWithExecutionServices(argv []string, baseEnviron []string, services runExecutionServices) error {
 	if baseEnviron == nil {
 		baseEnviron = os.Environ()
 	}
@@ -20,7 +24,7 @@ func Run(argv []string, baseEnviron []string) error {
 	if handled, err := dispatchCommand(argv, baseEnviron); handled {
 		return err
 	}
-	err := executeWorkflowRun(argv, baseEnviron, snapshotRunExecutionServices())
+	err := executeWorkflowRun(argv, baseEnviron, services)
 	var exit *runProcessExit
 	if errors.As(err, &exit) {
 		osExitAppFn(exit.code)

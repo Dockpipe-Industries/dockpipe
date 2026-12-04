@@ -331,3 +331,10 @@ module-only advisories against the pre-existing `golang.org/x/mod` 0.31.0 baseli
 (GO-2026-6180 and GO-2026-6179); the separate dependency update owns that upgrade.
 These results do not establish live imported-server, configured-runtime,
 Windows/macOS runtime, gateway or production authorization acceptance.
+
+## Dockpipe's MCP server
+
+The separate [dockpipe-mcp package](https://github.com/Dockpipe-Industries/dockpipe-mcp)
+serves Dockpipe tools to MCP clients. Start the [Dockpipe workflow REST API](workflow-api.md)
+as its backend. Registry discovery and local bundle administration above apply to
+third-party MCP servers.

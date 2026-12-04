@@ -35,7 +35,7 @@ func TestWindowsPrivateMetadataReplacementPreservesOpenReader(t *testing.T) {
 	if err := writePrivateJSONAtomic(root, path, "before"); err != nil {
 		t.Fatal(err)
 	}
-	reader, err := openPrivateReadFile(path)
+	reader, err := OpenUnlinkedReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}

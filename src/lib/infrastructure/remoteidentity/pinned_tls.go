@@ -1,4 +1,4 @@
-package network
+package remoteidentity
 
 import (
 	"crypto/sha256"
@@ -13,7 +13,7 @@ import (
 // The private pairing QR and the signed desktop relay binding carry a SHA-256
 // fingerprint, so the trusted leaf is available only during the TLS handshake.
 // Desktop peers have a session identity in place of a DNS name.
-func pinnedServerTrust(fingerprint, hostname string, checkChannel func(tls.ConnectionState) error) (*tls.Config, error) {
+func PinnedServerTrust(fingerprint, hostname string, checkChannel func(tls.ConnectionState) error) (*tls.Config, error) {
 	pin, err := hex.DecodeString(fingerprint)
 	if err != nil || len(pin) != sha256.Size {
 		return nil, errors.New("invalid server certificate fingerprint")

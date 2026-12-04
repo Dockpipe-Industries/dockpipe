@@ -5,7 +5,9 @@ package browserrender
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"image/png"
@@ -13,11 +15,17 @@ import (
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"dockpipe/src/lib/domain/browser"
 )
 
 type chromiumEngine struct {
 	control   *engineCDP
 	sessionID string
+	tabs      []chromiumTab
+	activeTab uint64
+	nextTab   uint64
+	semantic  chromiumSemanticState
 	width     int
 	height    int
 	active    chan struct{}
@@ -33,37 +41,21 @@ func (engine *chromiumEngine) initialize(ctx context.Context) error {
 		return err
 	}
 
-	var target struct {
-		ID string `json:"targetId"`
-	}
-	if err := engine.control.request(ctx, "", "Target.createTarget", map[string]string{
-		"url": "about:blank",
-	}, &target); err != nil {
+	tab, err := engine.createTab(ctx)
+	if err != nil {
 		return err
 	}
-	if target.ID == "" {
-		return errors.New("no renderer target was created by Chromium")
-	}
-
-	var attachment struct {
-		SessionID string `json:"sessionId"`
-	}
-	if err := engine.control.request(ctx, "", "Target.attachToTarget", map[string]any{
-		"targetId": target.ID,
-		"flatten":  true,
-	}, &attachment); err != nil {
-		return err
-	}
-	if attachment.SessionID == "" {
-		return errors.New("no renderer session was attached by Chromium")
-	}
-	engine.sessionID = attachment.SessionID
-
-	return engine.setViewport(ctx, engine.width, engine.height)
+	engine.tabs = append(engine.tabs, tab)
+	engine.activeTab, engine.sessionID = tab.id, tab.session
+	return nil
 }
 
 func (engine *chromiumEngine) setViewport(ctx context.Context, width, height int) error {
-	return engine.request(ctx, "Emulation.setDeviceMetricsOverride", map[string]any{
+	return engine.setTabViewport(ctx, engine.sessionID, width, height)
+}
+
+func (engine *chromiumEngine) setTabViewport(ctx context.Context, session string, width, height int) error {
+	return engine.control.request(ctx, session, "Emulation.setDeviceMetricsOverride", map[string]any{
 		"width":             width,
 		"height":            height,
 		"deviceScaleFactor": 1,
@@ -153,6 +145,7 @@ func (engine *chromiumEngine) Navigate(ctx context.Context, value string) error 
 	}
 
 	return engine.operate(ctx, func(ctx context.Context) error {
+		engine.semantic.elements = nil
 		var navigation struct {
 			ErrorText  string `json:"errorText"`
 			IsDownload bool   `json:"isDownload"`
@@ -237,6 +230,8 @@ func (engine *chromiumEngine) Input(ctx context.Context, action Action) error {
 			return err
 		}
 
+		engine.semantic.elements = nil
+
 		switch action.Kind {
 		case "tap":
 			params := map[string]any{
@@ -260,6 +255,8 @@ func (engine *chromiumEngine) Input(ctx context.Context, action Action) error {
 			return engine.request(ctx, "Input.insertText", map[string]string{"text": action.Text}, nil)
 		case "reload":
 			return engine.request(ctx, "Page.reload", nil, nil)
+		case "stop":
+			return engine.request(ctx, "Page.stopLoading", nil, nil)
 		case "back":
 			return engine.moveHistory(ctx, -1)
 		case "forward":
@@ -270,26 +267,108 @@ func (engine *chromiumEngine) Input(ctx context.Context, action Action) error {
 	})
 }
 
-func (engine *chromiumEngine) Location(ctx context.Context) (string, error) {
-	var history struct {
-		CurrentIndex int `json:"currentIndex"`
-		Entries      []struct {
-			URL string `json:"url"`
-		} `json:"entries"`
-	}
+type chromiumHistory struct {
+	CurrentIndex int `json:"currentIndex"`
+	Entries      []struct {
+		ID  int    `json:"id"`
+		URL string `json:"url"`
+	} `json:"entries"`
+}
+
+func (engine *chromiumEngine) history(ctx context.Context) (chromiumHistory, error) {
+	var history chromiumHistory
+	err := engine.request(ctx, "Page.getNavigationHistory", nil, &history)
+	return history, err
+}
+
+func (engine *chromiumEngine) Navigation(ctx context.Context) (browser.NavigationState, error) {
+	var state browser.NavigationState
 	err := engine.operate(ctx, func(ctx context.Context) error {
-		return engine.request(ctx, "Page.getNavigationHistory", nil, &history)
-	})
-	if err != nil {
-		return "", err
-	}
-	if history.CurrentIndex >= 0 && history.CurrentIndex < len(history.Entries) {
-		address := history.Entries[history.CurrentIndex].URL
+		history, err := engine.history(ctx)
+		if err != nil {
+			return err
+		}
+		index := history.CurrentIndex
+		if index < 0 || index >= len(history.Entries) {
+			return nil
+		}
+		address := history.Entries[index].URL
 		if validAddress(address) {
-			return address, nil
+			state.Address = address
+		}
+		state.CanGoBack = index > 0
+		state.CanGoForward = index+1 < len(history.Entries)
+		return nil
+	})
+	return state, err
+}
+
+func (engine *chromiumEngine) NavigationHistory(ctx context.Context, cursor string) (browser.NavigationHistory, error) {
+	var state browser.NavigationHistory
+	err := engine.operate(ctx, func(ctx context.Context) error {
+		history, err := engine.history(ctx)
+		if err != nil {
+			return err
+		}
+		state, err = history.publicHistory(engine.sessionID, cursor)
+		return err
+	})
+	return state, err
+}
+
+func (history chromiumHistory) publicHistory(session, cursor string) (browser.NavigationHistory, error) {
+	state := browser.NavigationHistory{Entries: []browser.NavigationHistoryEntry{}}
+	index := history.CurrentIndex
+	count := len(history.Entries)
+	if index < 0 || index >= count {
+		if cursor != "" {
+			return state, errStaleHistoryCursor
+		}
+		return state, nil
+	}
+
+	const limit = browser.MaxNavigationHistoryEntries
+	start := min(max(0, index-limit/2), max(0, count-limit))
+	end := min(count, start+limit)
+	if cursor != "" || start > 0 || end < count {
+		// The renderer session ID binds the cursor to the selected tab. The
+		// complete history and current position make a changed history stale.
+		encoded, err := json.Marshal(history)
+		if err != nil {
+			return state, err
+		}
+		digest := fmt.Sprintf("%x", sha256.Sum256(append([]byte(session+"\x00"), encoded...)))
+		if cursor != "" {
+			requested, direction, boundary, ok := parseHistoryCursor(cursor)
+			if !ok || requested != digest || boundary >= count {
+				return state, errStaleHistoryCursor
+			}
+			if direction == "before" {
+				start, end = max(0, boundary-limit), boundary
+			} else {
+				start, end = boundary, min(count, boundary+limit)
+			}
+		}
+		if start > 0 {
+			state.Before = fmt.Sprintf("%s:before:%d", digest, start)
+		}
+		if end < count {
+			state.After = fmt.Sprintf("%s:after:%d", digest, end)
 		}
 	}
-	return "", nil
+	state.Truncated = state.Before != "" || state.After != ""
+	for position := start; position < end; position++ {
+		address := history.Entries[position].URL
+		if validAddress(address) {
+			state.Entries = append(state.Entries, browser.NavigationHistoryEntry{Address: address, Offset: position - index})
+		}
+	}
+	return state, nil
+}
+
+func (engine *chromiumEngine) Location(ctx context.Context) (string, error) {
+	state, err := engine.Navigation(ctx)
+	return state.Address, err
 }
 
 func (engine *chromiumEngine) validateAction(action Action) error {
@@ -312,7 +391,7 @@ func (engine *chromiumEngine) validateAction(action Action) error {
 		if action.Text == "" || len(action.Text) > 4096 || !utf8.ValidString(action.Text) {
 			return errors.New("browser text input must be valid UTF-8 with 1 to 4096 bytes")
 		}
-	case "back", "forward", "reload":
+	case "back", "forward", "reload", "stop":
 	default:
 		return errors.New("browser input action is unsupported")
 	}
@@ -347,13 +426,8 @@ func (engine *chromiumEngine) pressAndRelease(ctx context.Context, method string
 }
 
 func (engine *chromiumEngine) moveHistory(ctx context.Context, offset int) error {
-	var history struct {
-		CurrentIndex int `json:"currentIndex"`
-		Entries      []struct {
-			ID int `json:"id"`
-		} `json:"entries"`
-	}
-	if err := engine.request(ctx, "Page.getNavigationHistory", nil, &history); err != nil {
+	history, err := engine.history(ctx)
+	if err != nil {
 		return err
 	}
 

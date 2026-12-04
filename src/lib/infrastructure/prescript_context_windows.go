@@ -4,7 +4,6 @@ package infrastructure
 
 import (
 	"context"
-	"io"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -25,11 +24,11 @@ func runContextHostScriptProcess(ctx context.Context, path string, command *exec
 	}, true, ctx.Err)
 }
 
-func runContextSourceHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, output io.Writer) error {
+func runContextCapturedHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, streams hostScriptProcessIO) error {
 	run := func(actual *exec.Cmd, observer ownedprocess.HostStartedObserver, _, _ func()) error {
 		return ownedprocess.RunHostObserved(ctx, actual, observer)
 	}
 	return runHostScriptProcessObservedOutput(path, command, env, run, func(actual *exec.Cmd) error {
 		return actual.Cancel()
-	}, true, ctx.Err, hostScriptProcessIO{stdout: output, stderr: output, preserveCommandEnvironment: true})
+	}, true, ctx.Err, streams)
 }

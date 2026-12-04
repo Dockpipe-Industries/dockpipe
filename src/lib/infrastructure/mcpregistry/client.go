@@ -36,11 +36,7 @@ func NewClient() *Client {
 	}}
 }
 
-type Query struct {
-	Search string
-	Cursor string
-	Limit  int
-}
+type Query = mcpmodel.RegistrySearch
 
 type wireRecord struct {
 	Server json.RawMessage `json:"server"`

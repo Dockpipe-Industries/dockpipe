@@ -12,8 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"os"
 	"path"
 	"strings"
+
+	mcpmodel "dockpipe/src/lib/model/mcp"
 )
 
 // Match the existing packagecatalog archive/expansion/member budgets. Metadata
@@ -23,21 +27,7 @@ const maxExpandedBytes uint64 = 2 << 30
 const maxMembers = 100000
 const maxMetadataBytes = 8 << 20
 
-type Inspection struct {
-	WorkspaceRoot       string   `json:"workspace_root,omitempty"`
-	ConfigurationDigest string   `json:"configuration_sha256,omitempty"`
-	Schema              string   `json:"schema"`
-	SHA256              string   `json:"sha256"`
-	Name                string   `json:"name"`
-	Version             string   `json:"version"`
-	Platform            string   `json:"platform"`
-	Architecture        string   `json:"architecture"`
-	EntryPoint          string   `json:"entry_point"`
-	Arguments           []string `json:"arguments"`
-	Files               int      `json:"files"`
-	ExpandedBytes       uint64   `json:"expanded_bytes"`
-	Executed            bool     `json:"executed"`
-}
+type Inspection = mcpmodel.BundleInspection
 
 type manifest struct {
 	ManifestVersion string `json:"manifest_version"`
@@ -71,34 +61,82 @@ func Inspect(ctx context.Context, filename, expected, platform, arch string) (In
 }
 
 func InspectConfigured(ctx context.Context, filename, expected, platform, arch string, bindings Bindings) (Inspection, error) {
-	var result Inspection
-	digest, err := hex.DecodeString(expected)
-	if err != nil || len(digest) != sha256.Size {
-		return result, fmt.Errorf("expected SHA-256 must contain 64 hex digits")
+	if !validExpectedDigest(expected) {
+		return Inspection{}, fmt.Errorf("expected SHA-256 must contain 64 hex digits")
 	}
 	file, err := openRegular(filename)
 	if err != nil {
-		return result, err
+		return Inspection{}, err
 	}
 	defer file.Close()
-	stat, err := file.Stat()
+	return inspectOpenFile(ctx, file, expected, platform, arch, bindings)
+}
+
+// InspectWorkspace checks an inert archive through a pinned workspace directory.
+func InspectWorkspace(ctx context.Context, workspace string, input mcpmodel.BundleInspectRequest) (Inspection, error) {
+	if !fs.ValidPath(input.Path) || input.Path == "." || strings.Contains(input.Path, "\\") || !validExpectedDigest(input.SHA256) {
+		return Inspection{}, fmt.Errorf("bundle inspection requires a relative archive path and an exact SHA-256")
+	}
+	root, err := os.OpenRoot(workspace)
 	if err != nil {
-		return result, err
+		return Inspection{}, err
+	}
+	defer root.Close()
+	file, err := openRegularInRoot(root, input.Path)
+	if err != nil {
+		return Inspection{}, err
+	}
+	defer file.Close()
+	return inspectOpenFile(ctx, file, input.SHA256, input.Platform, input.Architecture, Bindings{})
+}
+
+func validExpectedDigest(expected string) bool {
+	digest, err := hex.DecodeString(expected)
+	return err == nil && len(digest) == sha256.Size
+}
+
+func inspectOpenFile(ctx context.Context, file *os.File, expected, platform, arch string, bindings Bindings) (Inspection, error) {
+	snapshot, err := os.CreateTemp("", "dockpipe-mcpb-inspect-*")
+	if err != nil {
+		return Inspection{}, err
+	}
+	defer os.Remove(snapshot.Name())
+	defer snapshot.Close()
+
+	bundle, err := openArchiveSnapshot(ctx, snapshot, file, expected)
+	if err != nil {
+		return Inspection{}, err
+	}
+	return inspectArchive(ctx, bundle, expected, platform, arch, bindings)
+}
+
+// openArchiveSnapshot verifies the bytes as they enter the private snapshot.
+// ZIP reads then use only the snapshot through its still-open descriptor.
+func openArchiveSnapshot(ctx context.Context, snapshot, source *os.File, expected string) (*zip.Reader, error) {
+	if !validExpectedDigest(expected) {
+		return nil, fmt.Errorf("expected SHA-256 must contain 64 hex digits")
+	}
+
+	stat, err := source.Stat()
+	if err != nil {
+		return nil, err
 	}
 	if !stat.Mode().IsRegular() || stat.Size() > MaxArchiveBytes {
-		return result, fmt.Errorf("MCPB must be a regular archive within 512 MiB")
+		return nil, fmt.Errorf("MCPB must be a regular archive within 512 MiB")
 	}
-	actual, err := archiveHash(ctx, file, stat.Size())
+
+	actual, err := copyArchiveSnapshot(ctx, snapshot, source, stat.Size())
 	if err != nil {
-		return result, err
+		return nil, err
 	}
-	if !bytes.Equal(actual, digest) {
-		return result, fmt.Errorf("MCPB checksum mismatch")
+	if !strings.EqualFold(actual, expected) {
+		return nil, fmt.Errorf("MCPB checksum mismatch")
 	}
-	bundle, err := openBoundedZIP(ctx, file, stat.Size())
-	if err != nil {
-		return result, err
-	}
+	return openBoundedZIP(ctx, snapshot, stat.Size())
+}
+
+func inspectArchive(ctx context.Context, bundle *zip.Reader, expected, platform, arch string, bindings Bindings) (Inspection, error) {
+	var result Inspection
 	if len(bundle.File) > maxMembers {
 		return result, fmt.Errorf("MCPB exceeds member budget")
 	}
@@ -212,21 +250,21 @@ func InspectConfigured(ctx context.Context, filename, expected, platform, arch s
 	return Inspection{Schema: "dockpipe.mcpb.inspection/v1", SHA256: strings.ToLower(expected), Name: document.Name, Version: document.Version, Platform: platform, Architecture: arch, EntryPoint: command.EntryPoint, Arguments: arguments, Files: len(bundle.File), ExpandedBytes: total, WorkspaceRoot: workspaceRoot, ConfigurationDigest: configurationDigest}, nil
 }
 
-// The size observed on the opened regular file bounds hashing as well as ZIP
+// The size observed on the opened regular file bounds copying as well as ZIP
 // parsing. A file that grows after Stat is rejected after one additional byte.
-func archiveHash(ctx context.Context, reader io.Reader, declaredSize int64) ([]byte, error) {
+func copyArchiveSnapshot(ctx context.Context, snapshot io.Writer, source io.Reader, declaredSize int64) (string, error) {
 	if declaredSize < 0 || declaredSize > MaxArchiveBytes {
-		return nil, fmt.Errorf("MCPB exceeds archive budget")
+		return "", fmt.Errorf("MCPB exceeds archive budget")
 	}
 	hash := sha256.New()
-	size, err := copyContext(ctx, hash, io.LimitReader(reader, declaredSize+1))
+	size, err := copyContext(ctx, io.MultiWriter(snapshot, hash), io.LimitReader(source, declaredSize+1))
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if size != declaredSize {
-		return nil, fmt.Errorf("MCPB archive size changed while reading")
+		return "", fmt.Errorf("MCPB archive size changed while reading")
 	}
-	return hash.Sum(nil), nil
+	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
 func safePath(name string) bool {

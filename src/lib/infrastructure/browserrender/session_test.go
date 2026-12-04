@@ -75,6 +75,64 @@ func (writer *relaySizedWriter) Write(data []byte) (int, error) {
 	return writer.Buffer.Write(data)
 }
 
+func TestAuthenticatedRendererRequiresCredentialBeforeStarting(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	var listenerConfig net.ListenConfig
+	listener, err := listenerConfig.Listen(ctx, "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+
+	const secret = "fixture-renderer-authentication-key-000000"
+	var starts atomic.Int32
+	served := make(chan error, 1)
+	go func() {
+		served <- ServeAuthenticatedRenderer(ctx, listener, 8, 8, secret, func(_ context.Context, dial ProxyDial, width, height int) (Engine, error) {
+			starts.Add(1)
+			return &fixtureEngine{dial: dial, closed: make(chan struct{}), width: width, height: height}, nil
+		})
+	}()
+
+	dial := func(ctx context.Context, address string) (net.Conn, error) {
+		var dialer net.Dialer
+		return dialer.DialContext(ctx, "tcp4", address)
+	}
+	if session, err := OpenSession(ctx, address, 0, 0, dial); err == nil {
+		session.Close()
+		t.Fatal("unauthenticated renderer session was accepted")
+	}
+	if session, err := OpenAuthenticatedSession(ctx, address, 0, 0, strings.Repeat("x", len(secret)), dial); err == nil {
+		session.Close()
+		t.Fatal("renderer session with wrong credential was accepted")
+	}
+	if starts.Load() != 0 {
+		t.Fatal("an unauthorized browser engine was started")
+	}
+
+	session, err := OpenAuthenticatedSession(ctx, address, 0, 0, secret, dial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	view, err := session.Run(ctx, Command{Kind: "viewport"})
+	if err != nil || !view.Ready || starts.Load() != 1 {
+		t.Fatalf("authorized renderer did not become ready: %+v, %v", view, err)
+	}
+
+	cancel()
+	select {
+	case err := <-served:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("renderer did not stop after cancellation")
+	}
+}
+
 func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -114,7 +172,12 @@ func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 			return nil, errors.New("destination denied")
 		}
 		var dialer net.Dialer
-		return dialer.DialContext(ctx, "tcp", address)
+		connection, err := dialer.DialContext(ctx, "tcp", address)
+		if err == nil {
+			// A broker WebSocket relay closes when its dial context ends.
+			context.AfterFunc(ctx, func() { _ = connection.Close() })
+		}
+		return connection, err
 	})
 	if err != nil {
 		t.Fatal(err)
