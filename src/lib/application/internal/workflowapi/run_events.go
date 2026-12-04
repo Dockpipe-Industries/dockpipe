@@ -19,7 +19,7 @@ func (service *Service) RunEvents(input api.RunEventsRequest) (api.RunEventsPage
 		return api.RunEventsPage{}, problem(http.StatusNotFound, "run not found")
 	}
 
-	run, failure := service.readRun(input.RunID, record)
+	run, failure := service.readRun(record)
 	if failure != nil {
 		return api.RunEventsPage{}, failure
 	}

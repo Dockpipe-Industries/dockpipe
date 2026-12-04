@@ -30,27 +30,42 @@ func (service *Service) RetainArtifacts(load ArtifactLoader, retainFor func(api.
 	}
 }
 
-func (service *Service) retainArtifacts(id string, selection []string) (string, error) {
-	// Completion may coincide with the workflow deadline or service shutdown.
-	// The worker has already returned a successful result.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(service.ctx), 5*time.Second)
-	defer cancel()
-	artifacts, err := service.loadArtifacts(ctx, id)
-	if err != nil {
-		return "", err
-	}
-	if err := validateArtifactPayload(selection, artifacts); err != nil {
-		return "", err
-	}
+func (service *Service) retainArtifacts(id string, selection []string, recovering bool) (string, error) {
 	path, err := service.store.artifactPath(id)
 	if err != nil {
 		return "", err
 	}
+	var artifacts map[string][]byte
+	reusing := false
+	if recovering {
+		artifacts, err = readArtifactPayload(path, selection)
+		if err != nil && !os.IsNotExist(err) {
+			return "", err
+		}
+		reusing = err == nil
+	}
+
+	// Completion may coincide with the workflow deadline or service shutdown.
+	// The worker has already returned a successful result.
+	if !reusing {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(service.ctx), 5*time.Second)
+		defer cancel()
+		artifacts, err = service.loadArtifacts(ctx, id)
+		if err != nil {
+			return "", err
+		}
+		if err := validateArtifactPayload(selection, artifacts); err != nil {
+			return "", err
+		}
+	}
+
 	digest, err := artifactPayloadDigest(artifacts)
 	if err != nil {
 		return "", err
 	}
-	if err := infrastructure.WritePrivateJSONExclusive(path, artifacts); err != nil {
+	// An exclusive retry syncs the existing entry's directory before it
+	// reports ErrExist. Accept that outcome only for a verified private copy.
+	if err := infrastructure.WritePrivateJSONExclusive(path, artifacts); err != nil && (!reusing || !os.IsExist(err)) {
 		return "", err
 	}
 	return digest, nil
@@ -65,7 +80,7 @@ func (service *Service) ArtifactResult(id string) ([]string, map[string][]byte, 
 	if !found {
 		return nil, nil, problem(http.StatusNotFound, "run not found")
 	}
-	if _, failure := service.readRun(id, record); failure != nil {
+	if _, failure := service.readRun(record); failure != nil {
 		return nil, nil, failure
 	}
 	if record.run.FinishedAt == nil {
@@ -90,14 +105,22 @@ func (store *RunStore) readArtifacts(id, expectedDigest string, selection []stri
 	if err != nil {
 		return nil, err
 	}
-	var artifacts map[string][]byte
-	// Base64 expansion and bounded path metadata fit in the signed broker body limit.
-	if err := infrastructure.ReadPrivateJSON(path, contract.MaxBody, &artifacts); err != nil {
+	artifacts, err := readArtifactPayload(path, selection)
+	if err != nil {
 		return nil, err
 	}
 	digest, err := artifactPayloadDigest(artifacts)
 	if err != nil || digest != expectedDigest {
 		return nil, errors.New("workflow artifact payload digest changed")
+	}
+	return artifacts, nil
+}
+
+func readArtifactPayload(path string, selection []string) (map[string][]byte, error) {
+	var artifacts map[string][]byte
+	// Base64 expansion and bounded path metadata fit in the signed broker body limit.
+	if err := infrastructure.ReadPrivateJSON(path, contract.MaxBody, &artifacts); err != nil {
+		return nil, err
 	}
 	if err := validateArtifactPayload(selection, artifacts); err != nil {
 		return nil, err
@@ -159,7 +182,11 @@ func removeRunFile(path string) error {
 }
 
 func (store *RunStore) sweepRunFiles(runs map[string]runRecord) error {
-	if err := sweepRunFiles(store.artifactDirectory(), func(id string) bool { return runs[id].artifactDigest != "" }); err != nil {
+	if err := sweepRunFiles(store.artifactDirectory(), func(id string) bool {
+		record := runs[id]
+		return record.artifactDigest != "" ||
+			record.brokerOwned && record.run.Status == "running" && len(record.artifacts) != 0
+	}); err != nil {
 		return err
 	}
 	return sweepRunFiles(store.monitorDirectory(), func(id string) bool { return runs[id].monitor != nil })

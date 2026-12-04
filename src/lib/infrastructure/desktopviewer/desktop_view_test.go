@@ -48,6 +48,15 @@ func TestMobileDesktopScopedEncryptedViewAndCleanup(t *testing.T) {
 	if frame.Width != 2 || frame.Height != 2 || !bytes.Equal(frame.Pixels[:4], []byte{193, 111, 17, 255}) {
 		t.Fatalf("desktop frame changed: %+v", frame)
 	}
+	frame.Pixels[0] = 0
+	waited, err := desktop.WaitFrameAfter(ctx, 0)
+	if err != nil || len(waited.Pixels) == 0 || waited.Pixels[0] != 193 {
+		t.Fatalf("another reader modified the cached frame: %v", err)
+	}
+	waited.Pixels[0] = 0
+	if immediate := desktop.FrameAfter(0); len(immediate.Pixels) == 0 || immediate.Pixels[0] != 193 {
+		t.Fatal("a waiting reader modified the cached frame")
+	}
 	if next := desktop.FrameAfter(frame.Sequence); next.Sequence != 0 {
 		t.Fatalf("same frame returned again: %d", next.Sequence)
 	}

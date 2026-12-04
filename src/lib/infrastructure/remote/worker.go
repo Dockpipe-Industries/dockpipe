@@ -21,7 +21,7 @@ type WorkerJournal struct {
 }
 
 func RunWorker(ctx context.Context, root, executable string, config contract.WorkerConfig) error {
-	return runWorker(ctx, root, executable, config, true, nil, localWorkerOptions{})
+	return runWorker(ctx, root, executable, config, true, nil, localWorkerOptions{superviseNetwork: true})
 }
 
 // RunWorkflowWorker serves an enrollment from a noninteractive operating system
@@ -39,6 +39,7 @@ func RunWorkflowWorkerWithReadiness(ctx context.Context, root, executable string
 type localWorkflowExecutor func(context.Context, contract.Profile, string, io.Writer) contract.Result
 
 type localWorkerOptions struct {
+	superviseNetwork     bool
 	roots                *x509.CertPool
 	execute              localWorkflowExecutor
 	terminalEnvironment  []string
@@ -121,7 +122,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 		}()
 		defer func() { stopFeatures(); <-featuresDone; <-terminalsDone }()
 	}
-	if interactive && local.execute == nil {
+	if local.superviseNetwork {
 		networkContext, stopNetwork := context.WithCancel(ctx)
 		networkDone := make(chan struct{})
 		go func() {

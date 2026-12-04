@@ -3,6 +3,8 @@ package remotecmd
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -28,5 +30,20 @@ func TestCLIDeliveryDigestMatchesReviewedBundle(t *testing.T) {
 		if err := writeCLIDeliveryDigest(invalid, &output); err == nil {
 			t.Fatalf("digest accepted an invalid command: %q", invalid)
 		}
+	}
+}
+
+func TestPairingCLIWorkdirRequiresCleanAbsolutePath(t *testing.T) {
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := validatePairingCLIWorkdir(workspace); err != nil {
+		t.Fatalf("absolute directory was rejected: %v", err)
+	}
+
+	aliased := workspace + string(os.PathSeparator) + "."
+	if err := validatePairingCLIWorkdir(aliased); err == nil {
+		t.Fatal("noncanonical directory was accepted")
 	}
 }

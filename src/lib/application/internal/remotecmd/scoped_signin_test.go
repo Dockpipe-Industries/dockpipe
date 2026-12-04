@@ -18,6 +18,36 @@ import (
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
+func TestScopedSetupReadinessReportsUnreadableLockState(t *testing.T) {
+	for _, scenario := range []string{"malformed file", "directory"} {
+		t.Run(scenario, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "scoped")
+			if err := remoteio.WritePrivate(filepath.Join(root, "scoped-operator.json"), scopedOperatorConfig{}); err != nil {
+				t.Fatal(err)
+			}
+			ready := ScopedSetupReadiness(t.Context(), root)
+			if ready.State != contract.ScopedSignInRequired || ready.OperatorAction != "sign_in" {
+				t.Fatalf("missing session readiness = %+v", ready)
+			}
+
+			path := filepath.Join(root, scopedRevisionFilename)
+			var err error
+			if scenario == "malformed file" {
+				err = os.WriteFile(path, []byte("{"), 0o600)
+			} else {
+				err = os.Mkdir(path, 0o700)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			ready = ScopedSetupReadiness(t.Context(), root)
+			if ready.State != contract.ScopedConfigurationError || ready.OperatorAction != "repair_scoped_client" {
+				t.Fatalf("unreadable lock readiness = %+v", ready)
+			}
+		})
+	}
+}
+
 func TestScopedLockSupersedesPendingPublication(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "scoped")
 	if err := remoteio.PrivateDirectory(root); err != nil {

@@ -57,9 +57,9 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	if err != nil {
 		return nil, err
 	}
-	started := false
+	shutdownOwnsResources := false
 	defer func() {
-		if !started {
+		if !shutdownOwnsResources {
 			_ = os.RemoveAll(root)
 		}
 	}()
@@ -80,7 +80,7 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 		}
 		releaseTerminalState = sync.OnceFunc(release)
 		defer func() {
-			if !started {
+			if !shutdownOwnsResources {
 				releaseTerminalState()
 			}
 		}()
@@ -173,6 +173,8 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 			_ = os.RemoveAll(root)
 		}
 	})
+	shutdownOwnsResources = true
+
 	startup, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	client, err := newLocalWorkflowClient(caller, roots)
@@ -198,16 +200,16 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 			}
 		}
 		broker.mutex.Unlock()
-		if ready && catalog.WorkflowDelivery && localBrowserReady(startup, client, browser) && localTerminalReady(startup, client, terminal) {
-			started = true
-			return &LocalWorkflowMonitor{Client: client, Target: catalog.Target, broker: broker, close: closeMonitor, workerDone: workerDone}, nil
-		}
+		catalogsReady := ready && catalog.WorkflowDelivery && localBrowserReady(startup, client, browser) && localTerminalReady(startup, client, terminal)
 		select {
 		case <-workerDone:
 			cancel()
 		case <-serverDone:
 			cancel()
 		default:
+			if catalogsReady && startup.Err() == nil {
+				return &LocalWorkflowMonitor{Client: client, Target: catalog.Target, broker: broker, close: closeMonitor, workerDone: workerDone}, nil
+			}
 		}
 		if !pause(startup, 20*time.Millisecond) {
 			break

@@ -9,10 +9,15 @@ import (
 	"net/http"
 	"strings"
 
+	"dockpipe/src/lib/domain/workflowdocument"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 const maxRequestBytes = 2 << 20
+
+// Go's JSON encoder may use six bytes for one source byte. The ordinary
+// request budget remains available for edit values, paths, and framing.
+const maxWorkflowDocumentRequestBytes = 6*workflowdocument.WorkflowDocumentMaxBytes + maxRequestBytes
 
 // RESTHandler exposes the versioned Dockpipe REST API.
 func RESTHandler(service *Service, address, callerToken, operatorToken string, capabilities Capabilities) http.Handler {
@@ -68,7 +73,11 @@ func protectListener(mux *http.ServeMux, address string) http.Handler {
 		}
 
 		w.Header().Set("Cache-Control", "no-store")
-		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
+		limit := int64(maxRequestBytes)
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v1/workflow-documents" {
+			limit = maxWorkflowDocumentRequestBytes
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		mux.ServeHTTP(w, r)
 	})
 }

@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"net"
+	"slices"
 	"sync"
 	"time"
 
@@ -118,7 +119,9 @@ func (desktop *Viewer) frameAfterLocked(sequence uint64) Frame {
 	if desktop.status.State != "running" || !time.Now().Before(desktop.lease) || desktop.frame.Sequence <= sequence {
 		return Frame{}
 	}
-	return desktop.frame
+	frame := desktop.frame
+	frame.Pixels = slices.Clone(frame.Pixels)
+	return frame
 }
 
 // WaitFrameAfter waits for a newer authorized frame, viewer closure, or
@@ -176,14 +179,13 @@ func (desktop *Viewer) stopLocked() {
 
 func (desktop *Viewer) run(ctx context.Context, client *remote.Client, request contract.DesktopOpen, input <-chan Input) {
 	defer close(desktop.done)
-	reference := request.Reference()
 	outcome, opened := desktop.stream(ctx, client, request, input)
 	requestedClose := errors.Is(ctx.Err(), context.Canceled)
 	desktop.Close()
 
 	var confirmed bool
 	if opened {
-		confirmed = closeMobileDesktop(ctx, client, reference)
+		confirmed = closeMobileDesktop(ctx, client, request)
 	}
 	desktop.mutex.Lock()
 	defer desktop.mutex.Unlock()
@@ -397,7 +399,7 @@ func receiveDesktopStream(
 	return receiveDesktopMedia(ctx, relay, open, identity, peerPin, frames, input, inputDeadline)
 }
 
-func closeMobileDesktop(parent context.Context, client *remote.Client, reference contract.DesktopReference) bool {
+func closeMobileDesktop(parent context.Context, client *remote.Client, request contract.DesktopOpen) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 4*time.Second)
 	defer cancel()
 
@@ -409,9 +411,9 @@ func closeMobileDesktop(parent context.Context, client *remote.Client, reference
 		var view contract.DesktopView
 		var err error
 		if closeAccepted {
-			view, err = client.DesktopStatus(call, contract.DesktopRead{Reference: reference, MetadataOnly: true})
+			view, err = client.DesktopStatus(call, contract.DesktopRead{Reference: request.Reference(), MetadataOnly: true})
 		} else {
-			view, err = client.CloseDesktop(call, reference)
+			view, err = client.CloseDesktopIntent(call, request)
 			closeAccepted = err == nil
 		}
 		stop()

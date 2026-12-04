@@ -2,6 +2,7 @@ package workflowapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -131,14 +132,65 @@ func TestRunStoreMarksActiveRecordInterruptedAndRefusesOtherWorkspace(t *testing
 	}
 }
 
+func TestRunStoreRestoresCancellationAfterWallClockMovesBackwards(t *testing.T) {
+	store, err := OpenRunStore(filepath.Join(t.TempDir(), "state"), t.TempDir(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Now()
+	started := now.Add(-time.Minute)
+	cancelled := now.Add(-2 * time.Minute)
+	finished := now.Add(-3 * time.Minute)
+	request := api.StartRequest{
+		RevisionID: "803e353d15ea6485c6af59a083fd7fa4edb595674cd1906ef22beef1595afeda",
+		Target:     "local", ApprovalID: "consumed", IdempotencyKey: "clock-change",
+	}
+	state := savedWorkflowState{Version: runStoreVersion, Scope: store.scope, Runs: []savedRun{{
+		Run: api.Run{ID: "clock-change", RevisionID: request.RevisionID, Status: "cancelled",
+			StartedAt: started, FinishedAt: &finished, CancelRequested: true},
+		Key: request.IdempotencyKey, RequestFingerprint: startFingerprint(request),
+		ExpiresAt: now.Add(retention), CancelRequestedAt: cancelled,
+	}}}
+	if err := infrastructure.WritePrivateJSON(store.path, state); err != nil {
+		t.Fatal(err)
+	}
+
+	service := NewService(t.Context(), "", nil, nil, nil)
+	if err := service.RestoreState(store); err != nil {
+		t.Fatalf("backwards clock movement prevented restart: %v", err)
+	}
+	page, failure := service.RunEvents(api.RunEventsRequest{RunID: state.Runs[0].Run.ID})
+	if failure != nil || !page.Terminal || len(page.Events) != 3 {
+		t.Fatalf("could not read restored run history: %+v, %v", page, failure)
+	}
+	for index, eventType := range []string{"accepted", "cancellation_requested", "finished"} {
+		event := page.Events[index]
+		if event.Type != eventType || event.Sequence != uint64(index+1) {
+			t.Fatalf("backwards wall times changed event order: %+v", page.Events)
+		}
+	}
+
+	state.Runs[0].Run.CancelRequested = false
+	if err := infrastructure.WritePrivateJSON(store.path, state); err != nil {
+		t.Fatal(err)
+	}
+	service = NewService(t.Context(), "", nil, nil, nil)
+	if err := service.RestoreState(store); err == nil {
+		t.Fatal("restored a cancellation timestamp without the cancellation flag")
+	}
+}
+
 func TestRunStoreDoesNotDispatchWhenStartCannotBeRecorded(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "owner-state")
 	var executions atomic.Int32
 	store, service := openWorkflowTestStore(t, root, t.TempDir(), func(context.Context, api.Revision, string) api.Run {
 		executions.Add(1)
-		return api.Run{}
+		return api.Run{Status: "succeeded"}
 	})
 	defer store.Close()
+	defer service.Wait()
 
 	validation := service.Validate(api.ValidateRequest{YAML: "reviewed workflow"})
 	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: validation.RevisionID, Digest: validation.Digest})
@@ -160,9 +212,21 @@ func TestRunStoreDoesNotDispatchWhenStartCannotBeRecorded(t *testing.T) {
 			t.Fatalf("failed store admitted a run: %+v, %v", run, failure)
 		}
 	}
-	service.Wait()
 	if executions.Load() != 0 || len(service.List()) != 0 {
 		t.Fatal("a run was recorded or executed despite a failed publication")
+	}
+	if err := os.Remove(store.path); err != nil {
+		t.Fatal(err)
+	}
+
+	run, failure := service.Start(request)
+	if failure != nil || run.ID == "" {
+		t.Fatalf("repaired state did not admit the original approved request: %+v, %v", run, failure)
+	}
+	service.Wait()
+	retried, failure := service.Start(request)
+	if failure != nil || retried.ID != run.ID || retried.Status != "succeeded" || executions.Load() != 1 {
+		t.Fatalf("recovered admission did not dispatch exactly once: %+v, %v, executions %d", retried, failure, executions.Load())
 	}
 }
 
@@ -204,7 +268,7 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 	if err := service.RestoreState(store); err != nil {
 		t.Fatal(err)
 	}
-	review := service.Validate(api.ValidateRequest{YAML: "original"})
+	review := service.Validate(api.ValidateRequest{YAML: "original", Artifacts: []string{"report.txt"}})
 	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
 	if failure != nil {
 		t.Fatal(failure)
@@ -217,6 +281,16 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 	<-executing
 	stop()
 	service.Wait()
+
+	// The verified broker payload was published before the terminal record.
+	path, err := store.artifactPath(started.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string][]byte{"report.txt": []byte("broker artifact")}
+	if err := infrastructure.WritePrivateJSONExclusive(path, payload); err != nil {
+		t.Fatal(err)
+	}
 	store.Close()
 
 	store, err = OpenRunStore(root, workspace, "")
@@ -244,11 +318,22 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 	if err := service.RestoreState(store); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("startup removed the prospective broker payload: %v", err)
+	}
+	var artifactLoads atomic.Int32
+	service.RetainArtifacts(func(context.Context, string) (map[string][]byte, error) {
+		artifactLoads.Add(1)
+		return nil, errors.New("broker payload no longer available")
+	}, nil)
 	service.ResumeBrokerRuns()
 
 	held, failure := service.Start(request)
 	if failure != nil || held.ID != started.ID || held.Status != "running" {
 		t.Fatalf("lost the active run during recovery: %+v, %v", held, failure)
+	}
+	if _, _, failure := service.ArtifactResult(started.ID); failure == nil || failure.Status != http.StatusConflict {
+		t.Fatalf("prospective artifact was exposed before reconciliation: %v", failure)
 	}
 	other := service.Validate(api.ValidateRequest{YAML: "another workflow"})
 	next, failure := service.Approve(api.ApprovalRequest{RevisionID: other.RevisionID, Digest: other.Digest})
@@ -267,6 +352,11 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 	result, failure := service.Get(started.ID)
 	if failure != nil || result.Status != "succeeded" || result.Output != "broker result" || executions.Load() != 0 {
 		t.Fatalf("did not recover the original result: %+v, %v; executions %d", result, failure, executions.Load())
+	}
+	selection, artifacts, failure := service.ArtifactResult(started.ID)
+	if failure != nil || !slices.Equal(selection, []string{"report.txt"}) ||
+		string(artifacts["report.txt"]) != "broker artifact" || artifactLoads.Load() != 0 {
+		t.Fatalf("reconciliation lost the published broker payload: %v, %v, %v; loads %d", selection, artifacts, failure, artifactLoads.Load())
 	}
 }
 
