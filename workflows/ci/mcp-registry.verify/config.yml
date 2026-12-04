@@ -1,5 +1,5 @@
 name: mcp-registry.verify
-description: Verify MCP registry, artifact and internal supervised-session contracts.
+description: Verify MCP administration, supervised imports and the independent workflow REST service.
 vault: none
 docker_preflight: false
 steps:
@@ -10,7 +10,7 @@ steps:
   - id: cli
     kind: host
     cwd: repo
-    cmd: go test ./src/lib/application -run '^TestMCP'
+    cmd: go test ./src/lib/application -run '^Test(MCP|REST|WorkflowREST|WorkflowAPI)'
   - id: vet
     kind: host
     cwd: repo
@@ -23,6 +23,15 @@ steps:
     kind: host
     cwd: repo
     cmd: go run github.com/securego/gosec/v2/cmd/gosec@v2.29.0 -conf .gosec.json -quiet ./src/lib/application/internal/mcpimport ./src/lib/infrastructure/mcpbundle ./src/lib/infrastructure/mcpsession ./src/lib/infrastructure/mcpregistry ./src/lib/domain/mcp ./src/lib/model/mcp ./src/lib/application
+  - id: runtime-dependencies
+    kind: host
+    cwd: repo
+    cmd: |-
+      dependencies="$(go list -deps ./src/cmd)" || exit 1
+      if printf '%s\n' "$dependencies" | grep -q '^github.com/modelcontextprotocol/go-sdk/'; then
+        printf '%s\n' 'The Dockpipe executable must build independently of the MCP SDK.' >&2
+        exit 1
+      fi
   - id: build-cli
     kind: host
     cwd: repo
@@ -32,4 +41,8 @@ steps:
     cmd: |-
       output_dir="$(dockpipe scope artifacts mcp-registry-cli)"
       mkdir -p "$output_dir"
-      go build -o "$output_dir/" ./src/cmd
+      go build -o "$output_dir/" ./src/cmd &&
+      cli="$output_dir/cmd$(go env GOEXE)"
+      DOCKPIPE_TEST_CLI="$cli" DOCKPIPE_TEST_DESKTOP_API_CLI="$cli" \
+        go test ./src/lib/application ./src/lib/infrastructure/desktopviewer \
+          -run '^TestREST((CLIScaffolds|WorkflowTests|PackageInstall|PackageWorkflow)WithInstalledCLI|DesktopViewerProviderChannel)$' -count=1
