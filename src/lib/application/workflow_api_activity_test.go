@@ -117,7 +117,8 @@ func TestRESTActivityKeepsCompletedExecutionVisible(t *testing.T) {
 	exitCode := 2
 	record.State = "failed"
 	record.FinishedAt = &finishedAt
-	record.DurationMS = 1000
+	durationMS := int64(1000)
+	record.DurationMS = &durationMS
 	record.ExitCode = &exitCode
 	record.Reason = "the fixture command exited with a nonzero status"
 
