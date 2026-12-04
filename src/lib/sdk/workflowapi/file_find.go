@@ -12,7 +12,7 @@ type FileMatch = workspacefiles.TextMatch
 
 // FindWorkspaceFile returns one page of literal byte ranges on a reviewed revision.
 func (client *Client) FindWorkspaceFile(ctx context.Context, path, revision string, search FileSearch) (FileResult, error) {
-	request := FileRequest{Action: "find", Path: path, Revision: revision, Search: &search}
+	request := FileRequest{Schema: workspacefiles.Schema, Action: "find", Path: path, Revision: revision, Search: &search}
 	result, err := client.FilesRead(ctx, request)
 	if err != nil {
 		return FileResult{}, err
@@ -22,7 +22,7 @@ func (client *Client) FindWorkspaceFile(ctx context.Context, path, revision stri
 
 // FindRemoteWorkspaceFile searches a file through an exact paired worker and root.
 func (client *Client) FindRemoteWorkspaceFile(ctx context.Context, file PairedWorkspaceFile, revision string, search FileSearch) (FileResult, error) {
-	request := FileRequest{Action: "find", Path: file.Path, Revision: revision, Search: &search}
+	request := FileRequest{Schema: workspacefiles.Schema, Action: "find", Path: file.Path, Revision: revision, Search: &search}
 	result, err := client.readRemoteWorkspaceFile(ctx, file, request)
 	if err != nil {
 		return FileResult{}, err

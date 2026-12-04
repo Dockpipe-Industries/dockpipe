@@ -31,7 +31,7 @@ func (client *Client) FilesWrite(ctx context.Context, input FileRequest) (FileRe
 }
 
 func (client *Client) PatchWorkspaceFile(ctx context.Context, path, revision string, patches []FilePatch) (FileResult, error) {
-	return client.FilesWrite(ctx, FileRequest{Action: "patch", Path: path, Revision: revision, Patches: patches})
+	return client.FilesWrite(ctx, FileRequest{Schema: workspacefiles.Schema, Action: "patch", Path: path, Revision: revision, Patches: patches})
 }
 
 func (client *Client) PrepareRemoteFile(ctx context.Context, input RemoteFileRequest) (contract.FeatureRequest, error) {

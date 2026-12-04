@@ -17,7 +17,7 @@ type PairedWorkspaceFile struct {
 }
 
 func (client *Client) StatRemoteWorkspaceFile(ctx context.Context, file PairedWorkspaceFile) (FileResult, error) {
-	request := FileRequest{Action: "stat", Path: file.Path}
+	request := FileRequest{Schema: workspacefiles.Schema, Action: "stat", Path: file.Path}
 	result, err := client.readRemoteWorkspaceFile(ctx, file, request)
 	if err != nil {
 		return FileResult{}, err
@@ -29,7 +29,7 @@ func (client *Client) StatRemoteWorkspaceFile(ctx context.Context, file PairedWo
 }
 
 func (client *Client) ReadRemoteWorkspaceFileChunk(ctx context.Context, file PairedWorkspaceFile, revision string, offset int) (FileResult, error) {
-	request := FileRequest{Action: "read-chunk", Path: file.Path, Revision: revision, Offset: offset}
+	request := FileRequest{Schema: workspacefiles.Schema, Action: "read-chunk", Path: file.Path, Revision: revision, Offset: offset}
 	result, err := client.readRemoteWorkspaceFile(ctx, file, request)
 	if err != nil {
 		return FileResult{}, err
@@ -55,7 +55,7 @@ func (client *Client) DownloadRemoteWorkspaceFile(ctx context.Context, file Pair
 // PrepareRemoteFilePatch captures the exact byte edits without submitting them.
 // Retain the returned request for submission and status lookup.
 func (client *Client) PrepareRemoteFilePatch(ctx context.Context, file PairedWorkspaceFile, revision string, patches []FilePatch) (contract.FeatureRequest, error) {
-	request := FileRequest{Action: "patch", Path: file.Path, Revision: revision, Patches: patches}
+	request := FileRequest{Schema: workspacefiles.Schema, Action: "patch", Path: file.Path, Revision: revision, Patches: patches}
 	return client.PrepareRemoteFile(ctx, RemoteFileRequest{Target: file.Target, Root: file.Root, Request: request})
 }
 
