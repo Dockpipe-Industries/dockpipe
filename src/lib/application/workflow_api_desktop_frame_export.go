@@ -36,7 +36,7 @@ func (service *desktopViewers) exportFrame(ctx context.Context, input api.Deskto
 	defer service.mutex.Unlock()
 
 	viewer := service.viewers[input.Reference.ID]
-	if viewer == nil || viewer.Reference() != input.Reference || viewer.Status().State != "running" {
+	if viewer == nil || viewer.Reference() != input.Reference || viewer.Status().State != "running" || viewer.checkFrameScope() != nil {
 		return api.DesktopViewerExport{}, desktopExportUnavailable()
 	}
 	if viewer.export.manifest.Sequence > frame.Sequence {
@@ -53,7 +53,7 @@ func (service *desktopViewers) readFrame(_ context.Context, input api.DesktopFra
 	defer service.mutex.Unlock()
 
 	viewer := service.viewers[input.Reference.ID]
-	if viewer == nil || viewer.Reference() != input.Reference || viewer.Status().State != "running" {
+	if viewer == nil || viewer.Reference() != input.Reference || viewer.Status().State != "running" || viewer.checkFrameScope() != nil {
 		return api.DesktopFrameChunk{}, desktopExportUnavailable()
 	}
 	export := viewer.export

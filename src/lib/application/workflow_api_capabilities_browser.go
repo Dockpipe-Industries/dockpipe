@@ -19,11 +19,12 @@ import (
 )
 
 type browserService struct {
-	parent   context.Context
-	state    string
-	local    *remote.Client
-	mu       sync.Mutex
-	sessions map[string]*browserSession
+	parent          context.Context
+	state           string
+	local           *remote.Client
+	localCredential string
+	mu              sync.Mutex
+	sessions        map[string]*browserSession
 }
 
 type browserSession struct {
@@ -36,8 +37,8 @@ type browserSession struct {
 
 type browserRef = api.BrowserReference
 
-func registerBrowser(ctx context.Context, registry workflowapi.Capabilities, state string, local *remote.Client) error {
-	service := &browserService{parent: ctx, state: state, local: local, sessions: make(map[string]*browserSession)}
+func registerBrowser(ctx context.Context, registry workflowapi.Capabilities, state string, local *remote.Client, localCredential string) error {
+	service := &browserService{parent: ctx, state: state, local: local, localCredential: localCredential, sessions: make(map[string]*browserSession)}
 	if err := workflowapi.Register(registry, "dockpipe.browser.catalog", "List granted worker browser renderers and network identities.", service.catalog); err != nil {
 		return err
 	}
@@ -99,10 +100,23 @@ func (service *browserService) open(ctx context.Context, target contract.Feature
 
 	sessionCtx, cancel := context.WithTimeout(service.parent, 10*time.Minute)
 	stopOpen := context.AfterFunc(ctx, cancel)
-	session, err := browserrender.OpenSession(sessionCtx, renderer, 0, 0,
-		func(ctx context.Context, address string) (net.Conn, error) {
-			return client.DialNetworkTCP(ctx, target, address)
-		})
+	dial := func(ctx context.Context, address string) (net.Conn, error) {
+		return client.DialNetworkTCP(ctx, target, address)
+	}
+	var session *browserrender.Session
+	if client == service.local {
+		session, err = browserrender.OpenAuthenticatedSession(sessionCtx, renderer, 0, 0, service.localCredential, dial)
+	} else {
+		session, err = browserrender.OpenSession(sessionCtx, renderer, 0, 0, dial)
+	}
+	if err == nil {
+		// The renderer cannot answer until its browser has initialized.
+		var view browserrender.View
+		view, err = session.Run(ctx, browserrender.Command{Kind: "viewport"})
+		if err == nil && !view.Ready {
+			err = errors.New("the isolated browser could not start")
+		}
+	}
 	stopOpen()
 	if err == nil {
 		err = ctx.Err()
@@ -157,28 +171,11 @@ func (service *browserService) list(ctx context.Context, _ noCapabilityArguments
 	return active, nil
 }
 
-func (service *browserService) catalog(ctx context.Context, _ noCapabilityArguments) ([]contract.NetworkCatalog, error) {
-	catalogs := make([]contract.NetworkCatalog, 0)
-	if service.local != nil {
-		local, err := service.local.BrowserNetworkCatalog(ctx)
-		if err != nil {
-			return nil, err
-		}
-		catalogs = append(catalogs, local...)
-	}
-	if service.state != "" {
-		client, err := remotecmd.OpenScopedClient(service.state)
-		if err != nil {
-			return nil, err
-		}
-		defer client.HTTP.CloseIdleConnections()
-		paired, err := client.BrowserNetworkCatalog(ctx)
-		if err != nil {
-			return nil, err
-		}
-		catalogs = append(catalogs, paired...)
-	}
-	return catalogs, nil
+func (service *browserService) catalog(ctx context.Context, request api.CatalogRequest) ([]contract.NetworkCatalog, error) {
+	return workflowWorkerCatalog(ctx, request, service.local, service.state,
+		func(client *remote.Client, ctx context.Context) ([]contract.NetworkCatalog, error) {
+			return client.BrowserNetworkCatalog(ctx)
+		})
 }
 
 func (service *browserService) resolveTarget(ctx context.Context, target contract.FeatureTarget) (*remote.Client, string, error) {
@@ -234,11 +231,7 @@ func (service *browserService) action(ctx context.Context, input browserAction) 
 		return browserrender.View{}, err
 	}
 
-	view, err := entry.renderer.Run(ctx, input.Command)
-	if err != nil {
-		service.closeSession(input.ID, entry)
-	}
-	return view, err
+	return entry.renderer.Run(ctx, input.Command)
 }
 
 func (service *browserService) close(_ context.Context, input browserRef) (browserRef, error) {

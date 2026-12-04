@@ -293,7 +293,7 @@ func runMonitoredBundle(ctx context.Context, client *remote.Client, request cont
 		select {
 		case <-ctx.Done():
 			cancelCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			result, done := cancelMonitoredWorkflow(cancelCtx, client, submission, reference)
+			result, done := cancelMonitoredWorkflow(cancelCtx, client, submission)
 			cancel()
 			if done {
 				return result
@@ -305,32 +305,54 @@ func runMonitoredBundle(ctx context.Context, client *remote.Client, request cont
 	}
 }
 
-func cancelMonitoredWorkflow(ctx context.Context, client *remote.Client, submission contract.Submission, reference remoteJobRef) (api.Run, bool) {
-	job, err := readRemoteJob(ctx, client, "/v1/job", reference)
-	if err != nil || job.Submission != submission {
+func cancelMonitoredWorkflow(ctx context.Context, client *remote.Client, submission contract.Submission) (api.Run, bool) {
+	if !contract.ValidID(submission.ID) {
 		return api.Run{}, false
 	}
-	if result, done := observedResult(ctx, job); done {
-		return result, true
-	}
-	job, err = readRemoteJob(ctx, client, "/v1/cancel", reference)
-	if err != nil || job.Submission != submission {
-		return api.Run{}, false
-	}
-	for {
-		if result, done := observedResult(ctx, job); done {
-			return result, true
+	reference := remoteJobRef{ID: submission.ID}
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+
+	cancelSent := false
+	for ctx.Err() == nil {
+		var job contract.Job
+		err := client.Call(ctx, "/v1/job", reference, &job)
+		if remote.IsAccessDenied(err) || remote.IsAuthenticatedRejection(err) || errors.Is(err, remote.ErrOperatorLocked) {
+			return api.Run{}, false
 		}
+		if err == nil {
+			if job.Submission != submission {
+				return api.Run{}, false
+			}
+			if result, done := observedResult(ctx, job); done {
+				return result, true
+			}
+
+			if !cancelSent && !job.Resolved() {
+				cancelSent = true
+				var reply contract.Job
+				if err := client.Call(ctx, "/v1/cancel", reference, &reply); err != nil {
+					// Cancellation may already have reached the broker.
+					// Read the same submission again without replaying the write.
+					continue
+				}
+				if reply.Submission != submission {
+					return api.Run{}, false
+				}
+				if result, done := observedResult(ctx, reply); done {
+					return result, true
+				}
+			}
+		}
+
 		select {
 		case <-ctx.Done():
 			return api.Run{}, false
-		case <-time.After(200 * time.Millisecond):
-			job, err = readRemoteJob(ctx, client, "/v1/job", reference)
-			if err != nil || job.Submission != submission {
-				return api.Run{}, false
-			}
+		case <-ticker.C:
 		}
 	}
+
+	return api.Run{}, false
 }
 
 func observedResult(ctx context.Context, job contract.Job) (api.Run, bool) {

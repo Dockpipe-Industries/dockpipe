@@ -16,9 +16,9 @@ type localBrowserConfig struct {
 	Destination string `json:"destination"`
 }
 
-func startLocalBrowser(ctx context.Context, config localBrowserConfig) (*remote.LocalBrowserNetwork, error) {
+func startLocalBrowser(ctx context.Context, config localBrowserConfig) (*remote.LocalBrowserNetwork, string, error) {
 	if err := contract.ValidateNetworkAddress(config.Destination); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	engine := browserrender.EngineConfig{
 		ChromiumPath: config.Chromium, BubblewrapPath: "/usr/bin/bwrap", SocatPath: "/usr/bin/socat",
@@ -28,23 +28,28 @@ func startLocalBrowser(ctx context.Context, config localBrowserConfig) (*remote.
 		return nil, errors.New("browser startup check has no browsing grant")
 	})
 	if err != nil {
-		return nil, fmt.Errorf("local browser isolation check: %w", err)
+		return nil, "", fmt.Errorf("local browser isolation check: %w", err)
 	}
 	if err := probe.Close(); err != nil {
-		return nil, fmt.Errorf("local browser isolation cleanup: %w", err)
+		return nil, "", fmt.Errorf("local browser isolation cleanup: %w", err)
 	}
 
-	listener, err := net.Listen("tcp4", "127.0.0.1:0")
+	credential, err := remote.Secret()
 	if err != nil {
-		return nil, err
+		return nil, "", err
+	}
+	var configListener net.ListenConfig
+	listener, err := configListener.Listen(ctx, "tcp4", "127.0.0.1:0")
+	if err != nil {
+		return nil, "", err
 	}
 	go func() {
-		_ = browserrender.ServeRenderer(ctx, listener, engine.Width, engine.Height,
+		_ = browserrender.ServeAuthenticatedRenderer(ctx, listener, engine.Width, engine.Height, credential,
 			func(ctx context.Context, dial browserrender.ProxyDial, width, height int) (browserrender.Engine, error) {
 				viewport := engine
 				viewport.Width, viewport.Height = width, height
 				return browserrender.StartEngine(ctx, viewport, dial)
 			})
 	}()
-	return &remote.LocalBrowserNetwork{Renderer: listener.Addr().String(), Destination: config.Destination}, nil
+	return &remote.LocalBrowserNetwork{Renderer: listener.Addr().String(), Destination: config.Destination}, credential, nil
 }

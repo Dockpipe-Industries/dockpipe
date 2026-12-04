@@ -7,6 +7,12 @@ import (
 	contract "dockpipe/src/lib/domain/remote"
 )
 
+// CatalogRequest selects the local or paired worker catalog. An empty source
+// returns entries from the configured sources that can answer.
+type CatalogRequest struct {
+	Source string `json:"source,omitempty" jsonschema:"Select local or paired. Omit to list available sources."`
+}
+
 type TerminalTarget struct {
 	Target     contract.FeatureTarget `json:"target"`
 	Epoch      string                 `json:"epoch"`
@@ -34,8 +40,12 @@ type TerminalOpenInput struct {
 }
 
 func (client *Client) TerminalCatalog(ctx context.Context) ([]TerminalTarget, error) {
+	return client.TerminalCatalogFrom(ctx, CatalogRequest{})
+}
+
+func (client *Client) TerminalCatalogFrom(ctx context.Context, request CatalogRequest) ([]TerminalTarget, error) {
 	var targets []TerminalTarget
-	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.terminal.catalog", struct{}{}, &targets)
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.terminal.catalog", request, &targets)
 	return targets, err
 }
 

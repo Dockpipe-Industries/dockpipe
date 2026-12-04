@@ -96,6 +96,9 @@ func (service *desktopViewers) open(ctx context.Context, input api.DesktopViewer
 
 	service.mutex.Lock()
 	defer service.mutex.Unlock()
+	if err := ctx.Err(); err != nil {
+		return api.DesktopViewerStatus{}, err
+	}
 	if len(service.viewers) >= contract.MaxDesktopSessions {
 		for id, viewer := range service.viewers {
 			select {
@@ -110,6 +113,10 @@ func (service *desktopViewers) open(ctx context.Context, input api.DesktopViewer
 	}
 	native, err := desktopviewer.Start(service.ctx, client, targets[selected], mode, time.Time{})
 	if err != nil {
+		return api.DesktopViewerStatus{}, err
+	}
+	if err := ctx.Err(); err != nil {
+		native.Close()
 		return api.DesktopViewerStatus{}, err
 	}
 	viewer := &desktopViewerSession{Viewer: native, provider: targets[selected].Provider, mode: mode, checkScope: client.CheckScopedSession}
@@ -156,6 +163,9 @@ func (service *desktopViewers) snapshot(ctx context.Context, input api.DesktopVi
 	if err != nil {
 		return api.DesktopViewerFrame{}, err
 	}
+	if err := viewer.checkFrameScope(); err != nil {
+		return api.DesktopViewerFrame{}, err
+	}
 	var frame desktopviewer.Frame
 	if input.WaitMS == 0 {
 		frame = viewer.FrameAfter(input.After)
@@ -178,11 +188,22 @@ func (service *desktopViewers) snapshot(ctx context.Context, input api.DesktopVi
 	if err != nil {
 		return api.DesktopViewerFrame{}, err
 	}
+	if err := viewer.checkFrameScope(); err != nil {
+		return api.DesktopViewerFrame{}, err
+	}
 	status = desktopViewerStatus(viewer)
 	if status.State != "running" {
 		return api.DesktopViewerFrame{DesktopViewerStatus: status}, nil
 	}
+	encoded.DesktopViewerStatus = status
 	return encoded, nil
+}
+
+func (viewer *desktopViewerSession) checkFrameScope() error {
+	if viewer.checkScope != nil && viewer.checkScope() != nil {
+		return capabilityDenied()
+	}
+	return nil
 }
 
 func encodeDesktopFrame(status api.DesktopViewerStatus, frame desktopviewer.Frame) (api.DesktopViewerFrame, error) {

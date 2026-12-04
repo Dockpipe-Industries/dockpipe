@@ -116,10 +116,11 @@ func serveWorkflowAPI(ctx context.Context, args []string, output io.Writer) erro
 	}
 	browserEnabled := slices.Contains(config.Enable, "browser")
 	var localFeatures remote.LocalWorkerFeatures
+	var localBrowserCredential string
 	if browserEnabled {
 		if config.LocalBrowser != nil {
 			var err error
-			localFeatures.Browser, err = startLocalBrowser(runContext, *config.LocalBrowser)
+			localFeatures.Browser, localBrowserCredential, err = startLocalBrowser(runContext, *config.LocalBrowser)
 			if err != nil {
 				return err
 			}
@@ -169,7 +170,7 @@ func serveWorkflowAPI(ctx context.Context, args []string, output io.Writer) erro
 		if localFeatures.Browser != nil {
 			localClient = monitor.Client
 		}
-		if err := registerBrowser(runContext, capabilities, config.ScopedState, localClient); err != nil {
+		if err := registerBrowser(runContext, capabilities, config.ScopedState, localClient, localBrowserCredential); err != nil {
 			return err
 		}
 	}

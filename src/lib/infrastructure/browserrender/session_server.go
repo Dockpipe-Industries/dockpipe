@@ -3,6 +3,7 @@ package browserrender
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"net"
 	"sync"
@@ -17,12 +18,13 @@ type StartRenderer func(context.Context, ProxyDial, int, int) (Engine, error)
 var errRendererViewportLost = errors.New("the browser viewport could not be restored")
 
 type Renderer struct {
-	start    StartRenderer
-	width    int
-	height   int
-	mutex    sync.Mutex
-	pending  map[string]pendingRenderer
-	sessions chan struct{}
+	start      StartRenderer
+	width      int
+	height     int
+	mutex      sync.Mutex
+	pending    map[string]pendingRenderer
+	sessions   chan struct{}
+	credential string
 }
 
 type pendingRenderer struct {
@@ -34,11 +36,24 @@ type pendingRenderer struct {
 const MaxRendererSessions = 2
 
 func ServeRenderer(ctx context.Context, listener net.Listener, width, height int, start StartRenderer) error {
+	return serveRenderer(ctx, listener, width, height, "", start)
+}
+
+// ServeAuthenticatedRenderer requires a process-owned credential in addition
+// to the per-session secret that associates the two browser streams.
+func ServeAuthenticatedRenderer(ctx context.Context, listener net.Listener, width, height int, credential string, start StartRenderer) error {
+	if len(credential) < 32 {
+		return errors.New("browser renderer credential is too short")
+	}
+	return serveRenderer(ctx, listener, width, height, credential, start)
+}
+
+func serveRenderer(ctx context.Context, listener net.Listener, width, height int, credential string, start StartRenderer) error {
 	if width < 1 || width > 1280 || height < 1 || height > 800 || start == nil {
 		return errors.New("invalid browser renderer configuration")
 	}
 	server := &Renderer{start: start, width: width, height: height, pending: make(map[string]pendingRenderer),
-		sessions: make(chan struct{}, MaxRendererSessions)}
+		sessions: make(chan struct{}, MaxRendererSessions), credential: credential}
 	defer listener.Close()
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
@@ -83,6 +98,9 @@ func (server *Renderer) accept(ctx context.Context, conn net.Conn) {
 	_ = conn.SetDeadline(time.Now().Add(exchangeTimeout))
 	var greeting hello
 	if readMessage(conn, maxCommand, &greeting) != nil || !greeting.valid() {
+		return
+	}
+	if server.credential != "" && subtle.ConstantTimeCompare([]byte(greeting.Credential), []byte(server.credential)) != 1 {
 		return
 	}
 	if greeting.Role == "egress" {
@@ -192,8 +210,10 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 		EditingHint(context.Context) string
 	})
 	adaptiveEnabled := false
+	// Keep idle sessions available until their context ends. The action
+	// client and renderer still bound command execution and reply writes.
+	_ = control.SetReadDeadline(time.Time{})
 	for {
-		_ = control.SetReadDeadline(time.Now().Add(20 * time.Second))
 		var request Command
 		if readMessage(control, maxCommand, &request) != nil {
 			return

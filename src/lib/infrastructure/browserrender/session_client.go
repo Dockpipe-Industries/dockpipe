@@ -22,12 +22,23 @@ type Session struct {
 }
 
 func OpenSession(parent context.Context, renderer string, width, height int, dial DialDestination) (*Session, error) {
+	return openSession(parent, renderer, width, height, "", dial)
+}
+
+func OpenAuthenticatedSession(parent context.Context, renderer string, width, height int, credential string, dial DialDestination) (*Session, error) {
+	if len(credential) < 32 {
+		return nil, errors.New("browser renderer credential is too short")
+	}
+	return openSession(parent, renderer, width, height, credential, dial)
+}
+
+func openSession(parent context.Context, renderer string, width, height int, credential string, dial DialDestination) (*Session, error) {
 	var key [32]byte
 	if _, err := rand.Read(key[:]); err != nil {
 		return nil, err
 	}
 	connection, cancel := context.WithTimeout(parent, sessionLimit)
-	base := hello{Schema: SessionVersion, Secret: hex.EncodeToString(key[:]), Width: width, Height: height}
+	base := hello{Schema: SessionVersion, Secret: hex.EncodeToString(key[:]), Credential: credential, Width: width, Height: height}
 
 	control, err := openConnection(connection, dial, renderer, base, "control")
 	if err != nil {
