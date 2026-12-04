@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"slices"
 	"testing"
 	"time"
 )
@@ -41,11 +42,29 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 			<label for="message">Message</label><input id="message" name="message" value="clear me">
 			<label for="moves">Moves focus</label>
 			<input id="moves" onbeforeinput="document.getElementById('message').focus()">
+			<button type="button" id="check-message">Check message</button>
 			<label for="delivery">Delivery</label>
 			<select id="delivery" name="delivery"><option value="slow">Standard</option>
 				<option value="fast">Express</option><option value="blocked" disabled>Unavailable</option></select>
+			<label for="rerouted">Rerouted delivery</label>
+			<select id="rerouted"><option>Standard</option><option>Express</option></select>
 			<label><input type="checkbox" name="confirmed" value="yes">Confirm delivery</label>
-			<button type="submit"><span>Submit message</span></button></form>`)
+			<button type="submit"><span>Submit message</span></button></form>
+			<script>
+				document.getElementById("check-message").onclick = function () {
+					this.textContent = document.getElementById("message").value === "clear me"
+						? "Message unchanged" : "Message changed";
+				};
+				document.getElementById("delivery").oninput = function () {
+					const selected = this.selectedOptions[0];
+					this.prepend(selected);
+					selected.selected = true;
+				};
+				document.getElementById("rerouted").oninput = function () {
+					this.append(this.options[0]);
+					this.selectedIndex = 1;
+				};
+			</script>`)
 	}))
 	defer origin.Close()
 	site, err := url.Parse(origin.URL)
@@ -114,6 +133,24 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 	if err != nil || view.Ready {
 		t.Fatalf("typing continued after the page moved focus: %+v, %v", view, err)
 	}
+	checkMessage, err := waitSemanticElement(ctx, session, "button", "Check message")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkMessage.Kind = "element-click"
+	view, err = session.Run(ctx, checkMessage)
+	if err != nil || !view.Ready {
+		t.Fatalf("check message: %v (%s)", err, view.Message)
+	}
+	messageCheck, err := session.Run(ctx, Command{Kind: "snapshot"})
+	if err != nil || !messageCheck.Ready || messageCheck.Snapshot == nil {
+		t.Fatalf("message check snapshot: %+v, %v", messageCheck, err)
+	}
+	if !slices.ContainsFunc(messageCheck.Snapshot.Elements, func(element SemanticElement) bool {
+		return element.Role == "button" && element.Name == "Message unchanged"
+	}) {
+		t.Fatal("typing after focus moved changed the Message field")
+	}
 
 	field, err := waitSemanticElement(ctx, session, "textbox", "Message")
 	if err != nil {
@@ -148,8 +185,18 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 	delivery.Kind, delivery.Option = "element-select", "Express"
 	view, err = session.Run(ctx, delivery)
 	if err != nil || !view.Ready {
-		t.Fatalf("select: %v (%s)", err, view.Message)
+		t.Fatalf("select after option reordered: %v (%s)", err, view.Message)
 	}
+	rerouted, err := waitSemanticElement(ctx, session, "combobox", "Rerouted delivery")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rerouted.Kind, rerouted.Option = "element-select", "Express"
+	view, err = session.Run(ctx, rerouted)
+	if err != nil || view.Ready {
+		t.Fatalf("select reported success after a different option was selected: %+v, %v", view, err)
+	}
+
 	for _, action := range []struct {
 		kind  string
 		state string

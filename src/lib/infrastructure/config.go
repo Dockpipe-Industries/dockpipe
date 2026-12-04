@@ -137,7 +137,7 @@ func readBoundedReviewedWorkflowFile(root *os.Root, path string, limit int) ([]b
 	if !before.Mode().IsRegular() || before.Size() > int64(limit) {
 		return nil, fmt.Errorf("reviewed workflow input must be a bounded regular file")
 	}
-	file, err := root.Open(relative)
+	file, err := openReviewedWorkflowFile(root, relative)
 	if err != nil {
 		return nil, err
 	}

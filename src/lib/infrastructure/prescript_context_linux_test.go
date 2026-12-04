@@ -3,10 +3,12 @@
 package infrastructure
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -62,5 +64,28 @@ func TestHostInlineContextCancelsActiveProcessAndCleansRegistryLinux(t *testing.
 	entries, err := os.ReadDir(HostRunsDir(workdir))
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("completed host custody retained registry artifacts: %v, %v", entries, err)
+	}
+}
+
+func TestHostCommandJoinsBothStreamsInOneBuffer(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	env := append(os.Environ(),
+		"DOCKPIPE_WORKDIR="+t.TempDir(),
+		"DOCKPIPE_HOST_SCRIPT_SPINNER=0",
+		"DOCKPIPE_OBSERVABILITY=off",
+		"DOCKPIPE_SKIP_HOST_CLEANUP=1",
+	)
+	const command = "printf 'stdout\n%.0s' {1..512}; printf 'stderr\n%.0s' {1..512} >&2"
+	var output bytes.Buffer
+	if err := RunHostCommandWithOutput(ctx, command, env, "bash", &output); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, stream := range []string{"stdout", "stderr"} {
+		if count := strings.Count(output.String(), stream+"\n"); count != 512 {
+			t.Errorf("%s produced %d of 512 lines", stream, count)
+		}
 	}
 }

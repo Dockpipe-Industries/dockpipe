@@ -15,7 +15,8 @@ const maxScopedSessionRecord = 16 << 10
 
 // ValidScopedSessionID reports whether id is an exact runtime session identifier.
 func ValidScopedSessionID(id string) bool {
-	return id != "" && len(id) <= 128 && sanitizeSessionID(id) == id
+	// A readable record must contain its full session ID.
+	return len(id) <= maxScopedSessionRecord && filepath.IsLocal(id) && sanitizeSessionID(id) == id
 }
 
 // ScopedGitSessions reads records in the served workspace's own runtime state.
@@ -25,6 +26,14 @@ func ScopedGitSessions(ctx context.Context, workspace, id string) ([]*GitSession
 	}
 	if id != "" && !ValidScopedSessionID(id) {
 		return nil, errors.New("invalid runtime session ID")
+	}
+
+	if workspace == "" {
+		return nil, errors.New("missing runtime session workspace")
+	}
+	workspace, err := filepath.Abs(workspace)
+	if err != nil {
+		return nil, err
 	}
 
 	root, err := os.OpenRoot(workspace)
@@ -57,7 +66,7 @@ func ScopedGitSessions(ctx context.Context, workspace, id string) ([]*GitSession
 		}
 	}
 
-	current := scopedCurrentGitSession(workspace, id)
+	current := scopedCurrentGitSession(root, id)
 	if current != nil && !slices.ContainsFunc(sessions, func(session *GitSession) bool {
 		return session.SessionID == current.SessionID
 	}) {
@@ -70,7 +79,8 @@ func ScopedGitSessions(ctx context.Context, workspace, id string) ([]*GitSession
 	return sessions, nil
 }
 
-func scopedCurrentGitSession(workspace, requested string) *GitSession {
+func scopedCurrentGitSession(workspaceRoot *os.Root, requested string) *GitSession {
+	workspace := workspaceRoot.Name()
 	metadata := filepath.Dir(workspace)
 	id := filepath.Base(metadata)
 	if !ValidScopedSessionID(id) || requested != "" && requested != id {
@@ -86,6 +96,16 @@ func scopedCurrentGitSession(workspace, requested string) *GitSession {
 		return nil
 	}
 	defer root.Close()
+
+	// The adjacent record belongs to the served directory only while the two roots agree.
+	openedWorkspace, err := workspaceRoot.Stat(".")
+	if err != nil {
+		return nil
+	}
+	managedWorkspace, err := root.Lstat("workspace")
+	if err != nil || !managedWorkspace.IsDir() || !os.SameFile(openedWorkspace, managedWorkspace) {
+		return nil
+	}
 
 	session := readScopedGitSession(root, "session.json", id)
 	if session == nil || session.Storage.Workspace != workspace || session.Storage.Mode != "managed" {
@@ -145,7 +165,7 @@ func readScopedGitSession(root *os.Root, path, id string) *GitSession {
 		return nil
 	}
 
-	session, err := decodeGitSession(data, filepath.Dir(path))
+	session, err := decodeGitSession(data, filepath.Join(root.Name(), filepath.Dir(path)))
 	if err != nil || session.SessionID != id {
 		return nil
 	}

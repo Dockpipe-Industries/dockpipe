@@ -102,28 +102,61 @@ func TestUnsupportedLaunchConfiguration(t *testing.T) {
 	}
 }
 
-func TestArchiveHashRejectsGrowthWithinDeclaredReadBudget(t *testing.T) {
+func TestArchiveSnapshotRejectsGrowthWithinDeclaredReadBudget(t *testing.T) {
 	// Model a file with a 64-byte Stat result that grows while its content is
 	// read. Only 65 bytes may be consumed, even if the reader keeps producing.
 	source := strings.NewReader(strings.Repeat("x", 4096))
-	if _, err := archiveHash(context.Background(), source, 64); err == nil {
+	var snapshot bytes.Buffer
+	if _, err := copyArchiveSnapshot(context.Background(), &snapshot, source, 64); err == nil {
 		t.Fatal("growing archive accepted")
 	}
 	if consumed := source.Size() - int64(source.Len()); consumed != 65 {
 		t.Fatalf("hash read exceeded declared size plus one: %d", consumed)
 	}
-	if _, err := archiveHash(context.Background(), strings.NewReader("short"), 64); err == nil {
+	if _, err := copyArchiveSnapshot(context.Background(), &snapshot, strings.NewReader("short"), 64); err == nil {
 		t.Fatal("shrinking archive accepted")
 	}
 	content := []byte("stable archive")
-	actual, err := archiveHash(context.Background(), bytes.NewReader(content), int64(len(content)))
+	snapshot.Reset()
+	actual, err := copyArchiveSnapshot(context.Background(), &snapshot, bytes.NewReader(content), int64(len(content)))
 	expected := sha256.Sum256(content)
-	if err != nil || !bytes.Equal(actual, expected[:]) {
-		t.Fatalf("stable archive hash changed: %v", err)
+	if err != nil || actual != hex.EncodeToString(expected[:]) || !bytes.Equal(snapshot.Bytes(), content) {
+		t.Fatalf("snapshot content and digest must agree with the original: %v", err)
 	}
 	cancelled, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := archiveHash(cancelled, bytes.NewReader(content), int64(len(content))); err == nil {
-		t.Fatal("cancelled hash succeeded")
+	if _, err := copyArchiveSnapshot(cancelled, &snapshot, bytes.NewReader(content), int64(len(content))); !errors.Is(err, context.Canceled) {
+		t.Fatalf("snapshot copy did not report cancellation: %v", err)
+	}
+}
+
+func TestInspectReadsTheVerifiedSnapshotAfterClosingSource(t *testing.T) {
+	filename, digest := fixture(t, "", nil)
+	source, err := os.Open(filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+
+	snapshot, err := os.Create(filepath.Join(t.TempDir(), "snapshot.mcpb"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer snapshot.Close()
+
+	bundle, err := openArchiveSnapshot(context.Background(), snapshot, source, digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := source.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := inspectArchive(context.Background(), bundle, digest, "linux", "amd64", Bindings{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.SHA256 != digest || result.Name != "neutral-fixture" {
+		t.Fatalf("inspection did not describe the verified snapshot: %+v", result)
 	}
 }
