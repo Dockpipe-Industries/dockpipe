@@ -37,8 +37,12 @@ func TestRESTWorkflowDocumentAllowsEscapedSourceWithinEditorLimit(t *testing.T) 
 	if response := postRESTFixture(handler, "/api/v1/workflow-documents", data); response.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("document route did not enforce the decoded source limit: HTTP %d", response.Code)
 	}
-	overWireLimit := bytes.Repeat([]byte(" "), maxWorkflowDocumentRequestBytes+1)
-	if response := postRESTFixture(handler, "/api/v1/workflow-documents", overWireLimit); response.Code != http.StatusBadRequest {
+	validDocument := []byte(`{"source":"name: bounded"}`)
+	paddedDocument := append(validDocument, bytes.Repeat([]byte(" "), maxWorkflowDocumentRequestBytes-len(validDocument)+1)...)
+	if response := postRESTFixture(handler, "/api/v1/workflow-documents", paddedDocument[:maxWorkflowDocumentRequestBytes]); response.Code != http.StatusOK {
+		t.Fatalf("document route rejected valid JSON at the wire limit: HTTP %d", response.Code)
+	}
+	if response := postRESTFixture(handler, "/api/v1/workflow-documents", paddedDocument); response.Code != http.StatusBadRequest {
 		t.Fatalf("document route did not enforce the wire limit: HTTP %d", response.Code)
 	}
 }
