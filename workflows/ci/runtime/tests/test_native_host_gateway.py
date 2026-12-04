@@ -112,7 +112,10 @@ class NativeHostGatewayTests(unittest.TestCase):
                       "github.ref == 'refs/heads/dev' && github.ref_protected"):
             self.assertIn(guard, runner)
         probe = document['jobs']['m6-capacity']
-        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6", probe['if'])
+        for guard in ("github.event_name == 'workflow_dispatch'",
+                      "&& !inputs.mcp_lifecycle_only",
+                      "&& inputs.dockpipe_m6"):
+            self.assertIn(guard, probe['if'])
         self.assertIn("github.ref == 'refs/heads/dev' && github.ref_protected", probe['if'])
         self.assertEqual('dockpipe-m6-capacity', probe['environment'])
         self.assertIs(probe['continue-on-error'], True)
