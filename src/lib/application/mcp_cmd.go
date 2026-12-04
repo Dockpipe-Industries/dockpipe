@@ -128,16 +128,20 @@ func validateMCPConfig(args []string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if config == nil || config.MCP == nil {
-		return fmt.Errorf("project has no mcp configuration")
+	result, err := projectMCPValidation(config)
+	if err != nil {
+		return err
 	}
-	// Validation intentionally returns no secret bindings, configured paths or URLs.
-	return json.NewEncoder(output).Encode(struct {
-		Schema string `json:"schema"`
-		Valid  bool   `json:"valid"`
-		Count  int    `json:"configured_servers"`
-		Active bool   `json:"servers_started"`
-	}{"dockpipe.mcp.validation/v1", true, len(config.MCP.Servers), false})
+	return json.NewEncoder(output).Encode(result)
+}
+
+func projectMCPValidation(config *domain.DockpipeProjectConfig) (mcpmodel.ProjectValidation, error) {
+	if config == nil || config.MCP == nil {
+		return mcpmodel.ProjectValidation{}, fmt.Errorf("project has no mcp configuration")
+	}
+	return mcpmodel.ProjectValidation{
+		Schema: "dockpipe.mcp.validation/v1", Valid: true, ConfiguredServers: len(config.MCP.Servers),
+	}, nil
 }
 
 func inspectMCPBundle(ctx context.Context, args []string, output io.Writer, install bool) error {

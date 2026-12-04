@@ -376,6 +376,38 @@ func TestInputBatchExhaustionClosesControl(t *testing.T) {
 	}
 }
 
+func TestQueuedInputRechecksScopeBeforeWriting(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+
+	queue := make(chan Input, desktopInputCapacity)
+	locked := false
+	desktop := &Viewer{
+		status: Status{State: "running", Control: true},
+		lease:  time.Now().Add(time.Minute), input: queue, cancel: cancel,
+		checkInputScope: func() error {
+			if locked {
+				return remote.ErrOperatorLocked
+			}
+			return nil
+		},
+	}
+	if err := desktop.SendInput([]Input{{Kind: "move"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	locked = true
+	writer, reader := net.Pipe()
+	defer reader.Close()
+	defer writer.Close()
+	if err := writeDesktopRecords(ctx, writer, queue, desktop.inputDeadline); !errors.Is(err, remote.ErrOperatorLocked) {
+		t.Fatalf("queued event did not stop at the scoped write check: %v", err)
+	}
+	if desktop.Status().Control || ctx.Err() == nil {
+		t.Fatal("control channel stayed active after the scoped session locked")
+	}
+}
+
 func TestInputRejectsExpiredLease(t *testing.T) {
 	desktop := &Viewer{
 		status: Status{State: "running", Control: true},

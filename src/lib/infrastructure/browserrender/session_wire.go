@@ -29,11 +29,12 @@ type Command = browsercontract.Command
 type View = browsercontract.View
 
 type hello struct {
-	Schema string `json:"schema"`
-	Role   string `json:"role"`
-	Secret string `json:"secret"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
+	Schema     string `json:"schema"`
+	Role       string `json:"role"`
+	Secret     string `json:"secret"`
+	Credential string `json:"credential,omitempty"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
 }
 
 func (greeting hello) valid() bool {

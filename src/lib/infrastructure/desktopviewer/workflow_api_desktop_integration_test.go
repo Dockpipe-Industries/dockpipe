@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"image/png"
+	"io"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -49,7 +50,7 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	workspace := t.TempDir()
-	capabilities := filepath.Join(workspace, "capabilities.json")
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
 	data, err := json.Marshal(map[string]any{"enable": []string{"desktop", "remote"}, "scoped_remote_state": state})
 	if err != nil {
 		t.Fatal(err)
@@ -260,6 +261,22 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 		t.Fatal("desktop export accepted a different frame digest")
 	}
 
+	// A local lock can precede broker confirmation. Cached pixels must stop
+	// being available even while the provider channel remains active.
+	scopedSession := filepath.Join(state, "scoped-session.json")
+	savedSession := filepath.Join(state, "fixture-session-backup.json")
+	if err := os.Rename(scopedSession, savedSession); err != nil {
+		t.Fatal(err)
+	}
+	assertDesktopMediaDenied(t, ctx, endpoint, callerToken, "snapshot",
+		api.DesktopViewerRead{Reference: ref}, http.StatusForbidden, "action not granted by this capability")
+	assertDesktopMediaDenied(t, ctx, endpoint, callerToken, "snapshot.read",
+		read, http.StatusNotFound, "the desktop frame export is unavailable for this viewer")
+
+	if err := os.Rename(savedSession, scopedSession); err != nil {
+		t.Fatal(err)
+	}
+
 	started := time.Now()
 	empty, err := client.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref, After: 2, WaitMS: 100})
 	if err != nil || time.Since(started) < 100*time.Millisecond || empty.Sequence != 0 || empty.State != "running" {
@@ -303,6 +320,24 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 			break
 		}
 	}
+	// Lock the fixture's local session while its broker lease is still valid.
+	activeSession := filepath.Join(state, "scoped-session.json")
+	heldSession := filepath.Join(state, "held-session.json")
+	if err := os.Rename(activeSession, heldSession); err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.SendDesktopViewerInput(ctx, api.DesktopViewerInput{Reference: ref, Events: []contract.DesktopInputEvent{{Kind: "move"}}})
+	if !errors.As(err, &failure) || failure.Status != http.StatusForbidden {
+		t.Fatalf("locked desktop accepted input or returned an unrelated failure: %v", err)
+	}
+	_, err = client.ReleaseDesktopViewerInput(ctx, ref)
+	if !errors.As(err, &failure) || failure.Status != http.StatusForbidden {
+		t.Fatalf("locked desktop accepted a release or returned an unrelated failure: %v", err)
+	}
+	if err := os.Rename(heldSession, activeSession); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := brokerCaller.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
 		t.Fatalf("revoke the fixture desktop caller lease: %v", err)
 	}
@@ -334,5 +369,45 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+}
+
+func assertDesktopMediaDenied(t *testing.T, ctx context.Context, endpoint, token, method string, input any, status int, message string) {
+	t.Helper()
+
+	payload, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		endpoint+"/api/v1/capabilities/dockpipe.desktop.viewer."+method, bytes.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/json")
+
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	const maxDenialBytes = 4096
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxDenialBytes+1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(body) > maxDenialBytes {
+		t.Fatalf("%s returned a denial larger than %d bytes", method, maxDenialBytes)
+	}
+	expected, err := json.Marshal(api.APIError{Message: message})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != status || !bytes.Equal(bytes.TrimSpace(body), expected) {
+		t.Fatalf("%s returned HTTP %d without the expected error-only response", method, response.StatusCode)
 	}
 }

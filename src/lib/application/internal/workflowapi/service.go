@@ -23,23 +23,27 @@ const (
 )
 
 type Execute func(ctx context.Context, revision api.Revision, runID string) api.Run
-type Reconcile func(ctx context.Context, revision api.Revision, runID string) (api.Run, bool)
+type Reconcile func(ctx context.Context, revision api.Revision, runID string, cancelRequested bool) (api.Run, bool)
 
 type runRecord struct {
-	key                string
-	requestFingerprint string
-	run                api.Run
-	artifacts          []string
-	command            bool
-	kind               string
-	profileBroker      string
-	artifactDigest     string
-	monitor            *contract.Job
-	expiresAt          time.Time
-	cancelRequestedAt  time.Time
-	cancel             context.CancelFunc
-	pendingTerminal    bool
-	brokerOwned        bool
+	key                 string
+	requestFingerprint  string
+	run                 api.Run
+	artifacts           []string
+	command             bool
+	kind                string
+	profileBroker       string
+	submissionAuthority string
+	submissionTracked   bool
+	artifactDigest      string
+	monitor             *contract.Job
+	expiresAt           time.Time
+	cancelRequestedAt   time.Time
+	cancelUncertain     bool
+	cancelKnownUnsent   bool
+	cancel              context.CancelFunc
+	pendingTerminal     bool
+	brokerOwned         bool
 }
 
 type runFileCleanup struct {
@@ -174,10 +178,11 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 	if profile != nil {
 		profileBroker = profile.BrokerFingerprint
 	}
+	brokerOwned := service.brokerOwnsExecution != nil && service.brokerOwnsExecution(revision.revision)
 	service.runs[id] = runRecord{
 		key: input.IdempotencyKey, requestFingerprint: startFingerprint(input), run: run, cancel: cancel,
 		artifacts: revision.revision.Artifacts, command: revision.revision.Command != nil, kind: revision.revision.Kind, profileBroker: profileBroker,
-		brokerOwned: service.brokerOwnsExecution != nil && service.brokerOwnsExecution(revision.revision),
+		brokerOwned: brokerOwned, submissionTracked: brokerOwned,
 	}
 	service.keys[input.IdempotencyKey] = id
 	if !service.saveState() {
@@ -198,7 +203,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 }
 
 func (service *Service) run(ctx context.Context, id string, revision api.Revision) {
-	var observation monitorObservation
+	observation := service.observeRun(id)
 	ctx = context.WithValue(ctx, monitorObservationKey{}, &observation)
 	var result api.Run
 	if revision.Command == nil {
@@ -224,9 +229,10 @@ func (service *Service) reconcileRun(id string, revision api.Revision) {
 	defer ticker.Stop()
 	for service.ctx.Err() == nil {
 		attempt, cancel := context.WithTimeout(service.ctx, 3*time.Second)
-		var observation monitorObservation
+		observation := service.observeRun(id)
+		observation.submissionAuthority = record.submissionAuthority
 		attempt = context.WithValue(attempt, monitorObservationKey{}, &observation)
-		result, confirmed := service.reconcile(attempt, revision, id)
+		result, confirmed := service.reconcile(attempt, revision, id, record.run.CancelRequested)
 		cancel()
 		if confirmed {
 			service.finishRun(id, revision, result, observation.job, true)
@@ -239,6 +245,98 @@ func (service *Service) reconcileRun(id string, revision api.Revision) {
 		}
 	}
 	// Leave the original durable record available for reconciliation after restart.
+}
+
+func (service *Service) bindSubmissionAuthority(id, authority string) bool {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	record, found := service.runs[id]
+	if !found || record.run.Status != "running" {
+		return false
+	}
+	if !record.brokerOwned {
+		return true
+	}
+	if !validSubmissionAuthority(authority) {
+		return false
+	}
+	if record.submissionAuthority != "" {
+		return record.submissionAuthority == authority
+	}
+
+	updated := record
+	updated.submissionAuthority = authority
+	updated.submissionTracked = true
+	service.runs[id] = updated
+	if !service.saveState() {
+		service.runs[id] = record
+		return false
+	}
+
+	return true
+}
+
+func (service *Service) observeRun(id string) monitorObservation {
+	return monitorObservation{
+		bindSubmissionAuthority: func(authority string) bool {
+			return service.bindSubmissionAuthority(id, authority)
+		},
+		markCancellation: func(uncertain bool) bool {
+			return service.markBrokerCancellation(id, uncertain)
+		},
+		cancellationMayHaveBeenSent: func() bool {
+			service.mu.Lock()
+			defer service.mu.Unlock()
+
+			record := service.runs[id]
+			return record.cancelUncertain && !record.cancelKnownUnsent
+		},
+	}
+}
+
+func (service *Service) markBrokerCancellation(id string, uncertain bool) bool {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	record, found := service.runs[id]
+	if !found || record.run.Status != "running" {
+		return false
+	}
+	if !record.brokerOwned {
+		return true
+	}
+	if !uncertain && record.cancelUncertain {
+		// Keep the proof in memory if a transient store error prevents the
+		// clear. The saved uncertainty still fences a restart before recovery.
+		record.cancelKnownUnsent = true
+		service.runs[id] = record
+	}
+	if record.cancelKnownUnsent {
+		cleared := record
+		cleared.cancelUncertain = false
+		cleared.cancelKnownUnsent = false
+		if !service.saveBrokerCancellation(id, record, cleared) {
+			return false
+		}
+		record = cleared
+	}
+	if record.cancelUncertain == uncertain {
+		return !uncertain
+	}
+
+	updated := record
+	updated.cancelUncertain = uncertain
+	return service.saveBrokerCancellation(id, record, updated)
+}
+
+func (service *Service) saveBrokerCancellation(id string, previous, updated runRecord) bool {
+	service.runs[id] = updated
+	if !service.saveState() {
+		service.runs[id] = previous
+		return false
+	}
+	return true
 }
 
 func (service *Service) finishRun(id string, revision api.Revision, result api.Run, job *contract.Job, recovering bool) {

@@ -20,7 +20,41 @@ type MonitorLoader func(context.Context, string) (contract.Job, error)
 type monitorObservationKey struct{}
 
 type monitorObservation struct {
-	job *contract.Job
+	job                         *contract.Job
+	bindSubmissionAuthority     func(authority string) bool
+	submissionAuthority         string
+	markCancellation            func(uncertain bool) bool
+	cancellationMayHaveBeenSent func() bool
+}
+
+// BindBrokerSubmission persists the exact broker and caller authority before dispatch.
+func BindBrokerSubmission(ctx context.Context, authority string) bool {
+	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	return observation == nil || observation.bindSubmissionAuthority == nil ||
+		observation.bindSubmissionAuthority(authority)
+}
+
+// BrokerSubmissionAuthority identifies the durable authority of a recovering run.
+func BrokerSubmissionAuthority(ctx context.Context) string {
+	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	if observation == nil {
+		return ""
+	}
+	return observation.submissionAuthority
+}
+
+// MarkBrokerCancellation reserves a cancel dispatch before it reaches HTTP.
+// The caller may clear the reservation only when it knows the write was never handed to HTTP.
+func MarkBrokerCancellation(ctx context.Context, uncertain bool) bool {
+	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	return observation == nil || observation.markCancellation == nil || observation.markCancellation(uncertain)
+}
+
+// BrokerCancellationMayHaveBeenSent reports an unresolved dispatch reservation
+// that cannot be reopened by the client without broker-side duplicate protection.
+func BrokerCancellationMayHaveBeenSent(ctx context.Context) bool {
+	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	return observation != nil && observation.cancellationMayHaveBeenSent != nil && observation.cancellationMayHaveBeenSent()
 }
 
 // ObserveTerminalJob carries the authenticated terminal response to retention.

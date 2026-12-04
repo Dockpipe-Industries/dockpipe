@@ -244,7 +244,7 @@ func (b *Broker) scopedOperator(ctx context.Context, admission operatorAdmission
 		return b.networkOperator(path, raw, admission)
 	case "/v1/observe":
 		return b.scopedObservation(client, raw)
-	case "/v1/submit":
+	case "/v1/submit", contract.SubmissionFencePath:
 		return b.operatorFor(path, raw, client)
 	case "/v1/features-catalog", "/v1/features-read-submit", "/v1/features-write-submit",
 		"/v1/features-read-status", "/v1/features-write-status", "/v1/features-cancel":
@@ -288,10 +288,8 @@ func (b *Broker) scopedOperator(ctx context.Context, admission operatorAdmission
 		}
 		return b.resolveGroupFor(request, client)
 	case "/v1/job", "/v1/job-log", "/v1/cancel":
-		var request struct {
-			ID string `json:"id"`
-		}
-		if Decode(raw, &request) != nil {
+		request, err := decodeJobOperatorRequest(path, raw)
+		if err != nil {
 			return nil, errAccessDenied
 		}
 		job, _, err := b.lookupJob(request.ID)

@@ -81,10 +81,15 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	file := flags.String("file", "", "Environment definition path")
 	name := flags.String("name", "", "Environment name")
 	var definition managedenvironment.Definition
+	var kind string
 	var personal bool
 	var printPath bool
 	var workdir string
 	var approval string
+	var definitionRoot string
+	var expectedDefinition string
+	var reviewedWorkflow string
+	var expectedWorkflow string
 	var storageProfile string
 	var workflow managedenvironment.Workflow
 	var container managedenvironment.Container
@@ -93,8 +98,7 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	var hostPort, containerPort uint
 	switch command {
 	case "generate", "create":
-		definition.Schema = managedenvironment.Schema
-		flags.StringVar(&definition.Kind, "kind", "", "Environment kind")
+		flags.StringVar(&kind, "kind", "", "Environment kind")
 		flags.StringVar(&workflow.Workflow, "workflow", "", "Provisioning workflow")
 		flags.StringVar(&workflow.Package, "package", "", "Optional workflow package")
 		flags.StringVar(&storageProfile, "storage-profile", "", "Private host storage profile name")
@@ -125,6 +129,10 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	}
 	if command == "apply" {
 		flags.StringVar(&approval, "approve", "", "Apply the exact reviewed broker access policy")
+		flags.StringVar(&definitionRoot, "definition-root", "", "Root of a reviewed environment definition")
+		flags.StringVar(&expectedDefinition, "expected-definition-sha256", "", "Require the exact reviewed environment YAML bytes")
+		flags.StringVar(&reviewedWorkflow, "reviewed-workflow", "", "Require the reviewed provisioning workflow locator")
+		flags.StringVar(&expectedWorkflow, "expected-workflow-sha256", "", "Require the reviewed provisioning source digest")
 	}
 	if command == "create" || command == "apply" {
 		flags.StringVar(&workdir, "workdir", "", "Provisioning workflow working directory")
@@ -144,62 +152,45 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 	path := *file
 	switch command {
 	case "generate", "create":
-		definition.Name = *name
+		input := managedenvironment.GenerateRequest{Name: *name, Kind: kind, Preset: presetName, StorageProfile: storageProfile}
 		if workflow != (managedenvironment.Workflow{}) {
-			definition.Provision = &workflow
-		}
-		if definition.Kind == "vm" && (presetName != "" || vm != (managedenvironment.VM{})) {
-			settings, err := resolveVMPreset(flags, presetName, vm)
-			if err != nil {
-				return err
-			}
-			definition.VM = &settings
-		} else if presetName != "" {
-			if container.Image != "" {
-				return errors.New("choose either --image or --preset")
-			}
-			presets := managedenvironment.ContainerPresets()
-			index := slices.IndexFunc(presets, func(preset managedenvironment.ContainerPreset) bool {
-				return preset.Name == presetName
-			})
-			if index < 0 {
-				return fmt.Errorf("unknown container preset %q; see dockpipe environment presets", presetName)
-			}
-			preset := presets[index]
-			container.Image = preset.Image
-			if container.Startup == "" {
-				container.Startup = preset.Startup
-			}
+			input.Provision = &workflow
 		}
 		if hostPort > 65535 || containerPort > 65535 {
 			return errors.New("container ports must be between 1 and 65535")
 		}
-		portSpecified := false
+		provided := make(map[string]bool)
 		flags.Visit(func(current *flag.Flag) {
-			if current.Name == "host-port" || current.Name == "container-port" {
-				portSpecified = true
-			}
+			provided[current.Name] = true
 		})
-		if portSpecified {
+		if provided["host-port"] || provided["container-port"] {
 			container.Publish = &managedenvironment.LocalPort{Host: uint16(hostPort), Container: uint16(containerPort)}
 		}
 		if container != (managedenvironment.Container{}) {
-			definition.Container = &container
+			input.Container = &container
 		}
+		if vm != (managedenvironment.VM{}) || kind == "vm" && presetName != "" {
+			input.VM = &managedenvironment.VMOptions{OS: vm.OS, InstallerISO: vm.InstallerISO, Resolver: vm.Resolver}
+			if provided["cpus"] {
+				input.VM.CPUs = &vm.CPUs
+			}
+			if provided["memory-gib"] {
+				input.VM.MemoryGiB = &vm.MemoryGiB
+			}
+			if provided["disk-gib"] {
+				input.VM.DiskGiB = &vm.DiskGiB
+			}
+		}
+		generated, err := managedenvironment.GenerateDefinition(input)
+		if err != nil {
+			return err
+		}
+		definition = generated
 		if definition.Container != nil && len(workflowArgs) != 0 {
 			return errors.New("container settings do not take workflow arguments")
 		}
 		if definition.VM != nil && len(workflowArgs) != 0 {
 			return errors.New("VM settings do not take workflow arguments")
-		}
-		if definition.Kind != "vm" && vm != (managedenvironment.VM{}) {
-			return errors.New("VM options require --kind vm")
-		}
-		if storageProfile != "" {
-			definition.Storage = &managedenvironment.Storage{Profile: storageProfile}
-		}
-		if err := definition.Validate(); err != nil {
-			return err
 		}
 		if personal && path != "" {
 			return errors.New("choose either --personal or --file")
@@ -243,7 +234,14 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 			}
 		}
 		var err error
-		definition, err = readEnvironment(path)
+		if definitionRoot == "" && expectedDefinition == "" {
+			definition, err = readEnvironment(path)
+		} else {
+			if *file == "" || definitionRoot == "" || expectedDefinition == "" {
+				return errors.New("reviewed apply requires a definition root, file and digest")
+			}
+			definition, err = readReviewedEnvironment(path, definitionRoot, expectedDefinition)
+		}
 		if err != nil {
 			return err
 		}
@@ -258,6 +256,9 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		}
 	}
 
+	if (reviewedWorkflow != "" || expectedWorkflow != "") && (expectedDefinition == "" || definition.Provision == nil) {
+		return errors.New("reviewed workflow identity requires a reviewed workflow-backed definition")
+	}
 	if definition.Kind == managedenvironment.AccessPolicy {
 		if len(workflowArgs) != 0 {
 			return errors.New("access policies do not take workflow arguments")
@@ -309,12 +310,21 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 		return applyVMEnvironment(path, workdir, definition, baseEnviron)
 	}
 
+	services := snapshotRunExecutionServices()
 	invocation := []string{"--workflow", definition.Provision.Workflow}
 	if definition.Provision.Package != "" {
 		invocation = append(invocation, "--package", definition.Provision.Package)
 	}
 	if workdir != "" {
 		invocation = append(invocation, "--workdir", workdir)
+	}
+	if expectedDefinition != "" {
+		verified, err := loadReviewedEnvironmentWorkflow(workdir, reviewedWorkflow, expectedWorkflow)
+		if err != nil {
+			return err
+		}
+		services.loadWorkflow = verified
+		invocation = []string{"--workflow-file", reviewedWorkflow, "--workdir", workdir}
 	}
 	if len(workflowArgs) != 0 {
 		invocation = append(append(invocation, "--"), workflowArgs...)
@@ -330,5 +340,5 @@ func cmdEnvironment(args []string, baseEnviron []string) error {
 
 	environ = append(environ, environmentInstanceKey+"="+instance.ID,
 		environmentStateWorkdirKey+"="+stateWorkdir)
-	return Run(invocation, environ)
+	return runWithExecutionServices(invocation, environ, services)
 }
