@@ -395,6 +395,9 @@ func TestInspectContainerExecClosureUsesCapturedProviderAndExactExec(t *testing.
 	if err := InspectContainerExecClosureWithEnvironment(context.Background(), receipt, environment); !errors.Is(err, terminalsession.ErrCleanupIncomplete) {
 		t.Fatalf("running exec was treated as closed: %v", err)
 	}
+	if err := os.WriteFile(filepath.Join(root, "state.json"), []byte(`{"running":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	receipt.ExecID = strings.Repeat("c", 64)
 	if err := InspectContainerExecClosureWithEnvironment(context.Background(), receipt, environment); !errors.Is(err, terminalsession.ErrCleanupIncomplete) {
 		t.Fatalf("mismatched exec identity was treated as closed: %v", err)

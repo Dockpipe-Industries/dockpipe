@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os/exec"
+	"sync"
 )
 
 // RunHostScriptWithContext carries cancellation into the active host process
@@ -48,15 +49,30 @@ func RunHostCommandWithOutput(ctx context.Context, command string, env []string,
 				return err
 			}
 			command := hostCommandWithContext(ctx, prepared)
-			streams := hostScriptProcessIO{stdout: output, stderr: output}
+			joined := &joinedHostOutput{destination: output}
+			streams := hostScriptProcessIO{stdout: joined, stderr: joined}
 			return runContextCapturedHostScriptProcess(ctx, path, command, environment, streams)
 		})
 	})
 }
 
 func runContextSourceHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, output io.Writer) error {
-	streams := hostScriptProcessIO{stdout: output, stderr: output, preserveCommandEnvironment: true}
+	joined := &joinedHostOutput{destination: output}
+	streams := hostScriptProcessIO{stdout: joined, stderr: joined, preserveCommandEnvironment: true}
 	return runContextCapturedHostScriptProcess(ctx, path, command, env, streams)
+}
+
+// The separate pipe readers can write at the same time.
+type joinedHostOutput struct {
+	mutex       sync.Mutex
+	destination io.Writer
+}
+
+func (output *joinedHostOutput) Write(data []byte) (int, error) {
+	output.mutex.Lock()
+	defer output.mutex.Unlock()
+
+	return output.destination.Write(data)
 }
 
 func hostExecutionContext(ctx context.Context) context.Context {
