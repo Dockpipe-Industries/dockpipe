@@ -89,8 +89,16 @@ steps:
 
 	for {
 		view, err := sdk.MonitorRunLog(ctx, run.ID)
-		if err == nil && view.Status == "running" && bytes.Contains(view.Log.Data, []byte("configured worker running\n")) {
-			break
+		if err == nil {
+			if view.Status == "running" && bytes.Contains(view.Log.Data, []byte("configured worker running\n")) {
+				break
+			}
+			switch view.Status {
+			case "success", "failure", "cancelled":
+				job, err := sdk.MonitorRun(ctx, run.ID)
+				t.Fatalf("configured worker reached %q before publishing live output: log %q, result %+v, monitor error %v",
+					view.Status, view.Log.Data, job.Result, err)
+			}
 		}
 		waitForRESTFixture(t, ctx)
 	}
@@ -128,6 +136,9 @@ steps:
 	profile := callWorkflowCapability[contract.Job](t, ctx, second, "dockpipe.cli.profile.start", map[string]string{
 		"profile": "probe", "idempotency_key": "embedded-monitor",
 	})
+	if err := profile.Target.Validate(); err != nil {
+		t.Fatalf("embedded command profile did not identify the admitted worker: %+v, %v", profile.Target, err)
+	}
 	retried, err := sdk.StartCommandProfile(ctx, api.StartCommandProfileRequest{Profile: "probe", IdempotencyKey: "embedded-monitor"})
 	if err != nil || retried.Submission != profile.Submission {
 		t.Fatalf("REST SDK retried a different command profile job: %+v, %v", retried, err)
@@ -138,7 +149,8 @@ steps:
 			t.Fatal(err)
 		}
 		if job.Resolved() {
-			if job.Target == target || job.Status != "success" || job.Result == nil || job.Result.Log != "embedded worker result\n" {
+			if job.Target == target || job.Target != profile.Target ||
+				job.Status != "success" || job.Result == nil || job.Result.Log != "embedded worker result\n" {
 				t.Fatalf("embedded job did not resolve through the same monitor: %+v", job)
 			}
 			summary, err := sdk.MonitorRunSummary(ctx, profile.ID)

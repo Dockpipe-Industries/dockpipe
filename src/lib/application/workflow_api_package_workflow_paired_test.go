@@ -3,6 +3,7 @@
 package application
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -229,14 +230,18 @@ func verifyRESTPairedPackageWorkflow(t *testing.T, compiledPackage, withDependen
 	}) {
 		t.Fatal("operator review did not include the packaged script and its executable mode")
 	}
-	retainedManifest := false
-	for _, file := range stored.WorkspaceDelivery.Bundle.Files {
-		if file.Path == manifestPath {
-			retainedManifest = !file.Executable && string(file.Data) == string(manifest)
-		}
-	}
-	if stored.WorkspaceDelivery.Bundle.PackageRuntimeArtifacts != compiledPackage || retainedManifest != compiledPackage {
+	bundle := stored.WorkspaceDelivery.Bundle
+	manifestIndex := slices.IndexFunc(bundle.Files, func(file contract.BundleFile) bool {
+		return file.Path == manifestPath
+	})
+	if bundle.PackageRuntimeArtifacts != compiledPackage || (manifestIndex >= 0) != compiledPackage {
 		t.Fatal("operator review did not match the presence of a generated policy manifest")
+	}
+	if compiledPackage {
+		file := bundle.Files[manifestIndex]
+		if file.Executable || !bytes.Equal(file.Data, manifest) {
+			t.Fatal("operator review changed the generated policy manifest contents or executable mode")
+		}
 	}
 	if containerImage != "" {
 		for _, relative := range []string{domain.RuntimeManifestPathForStep("offline-fixture"), domain.ImageArtifactPathForStep("offline-fixture")} {

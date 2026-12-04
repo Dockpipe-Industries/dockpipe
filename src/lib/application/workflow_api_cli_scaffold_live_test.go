@@ -65,10 +65,14 @@ func TestRESTCLIScaffoldsWithInstalledCLI(t *testing.T) {
 
 	for _, command := range commands {
 		t.Run(command.name, func(t *testing.T) {
+			var editedPath string
+			var original []byte
+			var originalMode os.FileMode
 			if command.editPath != "" {
-				for _, directory := range []string{baseline, workspace} {
-					markScaffoldFile(t, filepath.Join(directory, command.editPath))
-				}
+				editedPath = filepath.Join(workspace, command.editPath)
+				markScaffoldFile(t, filepath.Join(baseline, command.editPath))
+				markScaffoldFile(t, editedPath)
+				original, originalMode = readScaffoldFile(t, editedPath)
 			}
 
 			native := exec.CommandContext(ctx, restFixtureExecutable(t, executable), command.arguments...)
@@ -140,10 +144,10 @@ func TestRESTCLIScaffoldsWithInstalledCLI(t *testing.T) {
 				t.Fatalf("scaffold run was missing from the shared DockPipe monitor: %+v, %v", job, err)
 			}
 
-			if command.editPath != "" {
-				edited, err := os.ReadFile(filepath.Join(workspace, command.editPath))
-				if err != nil || !bytes.Contains(edited, []byte("# User-authored fixture edit")) {
-					t.Fatalf("scaffold replaced existing user content: %v", err)
+			if editedPath != "" {
+				contents, mode := readScaffoldFile(t, editedPath)
+				if !bytes.Equal(original, contents) || mode != originalMode {
+					t.Fatalf("scaffold changed existing user content or permissions in %s", editedPath)
 				}
 			}
 			for _, path := range command.paths {
@@ -167,23 +171,26 @@ func markScaffoldFile(t *testing.T, path string) {
 
 func checkScaffoldFile(t *testing.T, native, agent string) {
 	t.Helper()
-	expected, err := os.ReadFile(native)
-	if err != nil {
-		t.Fatal(err)
+	expected, nativeMode := readScaffoldFile(t, native)
+	actual, agentMode := readScaffoldFile(t, agent)
+	if !bytes.Equal(expected, actual) {
+		t.Fatalf("approved scaffold changed native CLI output for %s", agent)
 	}
-	actual, err := os.ReadFile(agent)
-	if err != nil || !bytes.Equal(expected, actual) {
-		t.Fatalf("approved scaffold changed native CLI output for %s: %v", agent, err)
-	}
-	nativeInfo, err := os.Stat(native)
-	if err != nil {
-		t.Fatal(err)
-	}
-	agentInfo, err := os.Stat(agent)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if nativeInfo.Mode().Perm() != agentInfo.Mode().Perm() {
+	if nativeMode != agentMode {
 		t.Fatalf("approved scaffold changed native CLI permissions for %s", agent)
 	}
+}
+
+func readScaffoldFile(t *testing.T, path string) ([]byte, os.FileMode) {
+	t.Helper()
+	contents, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return contents, info.Mode().Perm()
 }

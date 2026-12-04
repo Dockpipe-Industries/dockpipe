@@ -273,7 +273,8 @@ entrypoints by workflow name, workflow YAML path, and test script path.
 Use `only` for an exact name and `after` to continue a page. The resolver uses
 configured workflow roots within the served workspace. Use the separate
 approval-backed CLI invocation to run tests in the live local workspace.
-For a source-bound workflow test, validate the workflow, then call
+For a source-bound workflow test, enable `workflows.run`. Validate the
+workflow, then call
 `dockpipe.workflow.workspace.prepare_test` with the workflow name, source
 digest, target, and any supporting files and artifacts. Choose `local`
 for the embedded worker or `paired` for the configured worker. The

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -102,9 +103,8 @@ func TestRESTEnvironmentDefinitionReviewAndSave(t *testing.T) {
 	}
 	_, err = caller.EnvironmentShow(ctx, api.EnvironmentReference{Path: "linked.yaml"})
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
-	if _, err := caller.ValidateEnvironment(ctx, api.EnvironmentSource{YAML: strings.Replace(source, "container", managedenvironment.AccessPolicy, 1)}); err == nil {
-		t.Fatal("environment validation accepted an invalid access policy")
-	}
+	_, err = caller.ValidateEnvironment(ctx, api.EnvironmentSource{YAML: strings.Replace(source, "container", managedenvironment.AccessPolicy, 1)})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	shutdown()
 	restarted, _ := startWorkflowAPITestServer(t, ctx, arguments...)
 	operator = api.NewClient(restarted, operatorToken, nil)
@@ -114,6 +114,10 @@ func TestRESTEnvironmentDefinitionReviewAndSave(t *testing.T) {
 	}
 	_, err = operator.Approve(ctx, api.ApprovalRequest{RevisionID: retained.ID, Digest: retained.Digest})
 	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+	var problem *api.APIError
+	if !errors.As(err, &problem) || !strings.Contains(problem.Message, "the worker changed") {
+		t.Fatalf("expected the restarted worker to require a fresh review: %v", err)
+	}
 }
 
 func TestRESTEnvironmentDraftMatchesCLIGenerator(t *testing.T) {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
@@ -26,7 +27,7 @@ import (
 func TestRESTDockerNativeLifecycle(t *testing.T) {
 	image := os.Getenv("DOCKPIPE_TEST_DOCKER_IMAGE_ID")
 	if image == "" {
-		t.Skip("set DOCKPIPE_TEST_DOCKER_IMAGE_ID to a known local image ID with a POSIX shell")
+		t.Skip("set DOCKPIPE_TEST_DOCKER_IMAGE_ID to a known local image ID with /bin/sh, stty, and sleep")
 	}
 	digest, ok := strings.CutPrefix(image, "sha256:")
 	if !ok || len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "" {
@@ -88,8 +89,14 @@ func TestRESTDockerNativeLifecycle(t *testing.T) {
 	if start.Action != "start" || start.Container != allowed {
 		t.Fatalf("local start did not retain the fixture identity: %+v", start)
 	}
-	assertRESTDockerFixtureState(t, ctx, sdk, allowed, "running")
 	awaitRESTDockerFixtureLogs(t, ctx, sdk, allowed, 1)
+	assertRESTDockerFixtureState(t, ctx, sdk, allowed, "running")
+
+	if _, err := sdk.ContainerControl(ctx, telemetry.ContainerControlRequest{Action: "start", Container: ungranted}); err != nil {
+		t.Fatalf("could not start the ungranted fixture for the terminal access check: %v", err)
+	}
+	awaitRESTDockerFixtureLogs(t, ctx, sdk, ungranted, 1)
+	assertRESTDockerFixtureState(t, ctx, sdk, ungranted, "running")
 	qualifyEmbeddedDockerTerminal(t, ctx, token, allowed, ungranted)
 
 	var targets []api.RemoteContainerTarget
@@ -159,7 +166,7 @@ func TestRESTDockerNativeLifecycle(t *testing.T) {
 		t.Fatalf("paired stop did not retain the fixture identity: %+v", stopped)
 	}
 	assertRESTDockerFixtureState(t, ctx, sdk, allowed, "exited")
-	assertRESTDockerFixtureState(t, ctx, sdk, ungranted, "created")
+	assertRESTDockerFixtureState(t, ctx, sdk, ungranted, "running")
 }
 
 func qualifyEmbeddedDockerTerminal(t *testing.T, ctx context.Context, token, allowed, ungranted string) {
@@ -224,7 +231,11 @@ func qualifyDockerTerminal(t *testing.T, ctx context.Context, sdk *api.Client, b
 	}
 	// REST intentionally uses a generic rejection for broker operation failures.
 	_, err = sdk.OpenTerminal(ctx, forged)
-	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	var failure *api.APIError
+	if !errors.As(err, &failure) || failure.Status != http.StatusUnprocessableEntity ||
+		failure.Message != "Dockpipe could not complete the capability operation" {
+		t.Fatalf("unexpected REST rejection for an ungranted running container: %v", err)
+	}
 	if broker != nil {
 		_, err := broker.OpenTerminal(ctx, forged)
 		if !remote.IsAccessDenied(err) {
@@ -319,11 +330,21 @@ func createDockerLifecycleContainer(t *testing.T, ctx context.Context, docker, s
 		}
 	})
 
+	const fixtureScript = `for utility in stty sleep; do
+    if ! command -v "$utility" >/dev/null; then
+        printf 'dockpipe-fixture-missing-tool: %s\n' "$utility"
+        exit 1
+    fi
+done
+trap 'exit 0' TERM INT
+printf 'dockpipe-mcp-docker-ready\n'
+while :; do sleep 1; done`
+
 	command := exec.CommandContext(ctx, docker, "--host", socket, "create", "--name", name,
 		"--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges", "--pids-limit", "16", "--memory", "32m",
 		"--user", "65534:65534", "--stop-timeout", "2", "--label", label,
-		"--entrypoint", "/bin/sh", image, "-c", "trap 'exit 0' TERM INT; printf 'dockpipe-mcp-docker-ready\\n'; while :; do sleep 1; done")
+		"--entrypoint", "/bin/sh", image, "-c", fixtureScript)
 	var diagnostics bytes.Buffer
 	command.Stderr = &diagnostics
 	output, err := command.Output()
@@ -361,6 +382,9 @@ func awaitRESTDockerFixtureLogs(t *testing.T, ctx context.Context, sdk *api.Clie
 		result, err := sdk.ContainerRead(ctx, telemetry.ContainerReadRequest{Action: "logs", Kind: "container", Object: id})
 		if err != nil {
 			t.Fatal(err)
+		}
+		if strings.Contains(result.Logs, "dockpipe-fixture-missing-tool:") {
+			t.Fatalf("Docker test image does not provide the required utilities: %s", result.Logs)
 		}
 		if strings.Count(result.Logs, "dockpipe-mcp-docker-ready\n") >= count {
 			return

@@ -38,10 +38,15 @@ func TestRESTWorkspaceGitPermissions(t *testing.T) {
 		}
 		return strings.TrimSpace(string(output))
 	}
-	git(root, "init", "--initial-branch=main")
+	git(root, "init", "--initial-branch=main", "--template=")
 	git(root, "config", "user.name", "DockPipe Git Fixture")
 	git(root, "config", "user.email", "fixture@example.invalid")
 	git(root, "config", "commit.gpgsign", "false")
+	hooks := filepath.Join(root, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git(root, "config", "core.hooksPath", hooks)
 	git(root, "init", "--bare", origin)
 	git(root, "remote", "add", "origin", origin)
 	file := filepath.Join(root, "sample.txt")
@@ -50,11 +55,7 @@ func TestRESTWorkspaceGitPermissions(t *testing.T) {
 	}
 	git(root, "add", "sample.txt")
 	git(root, "commit", "-m", "Initial fixture")
-	hooks := filepath.Join(root, ".git", "hooks")
-	if err := os.MkdirAll(hooks, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	git(root, "config", "core.hooksPath", hooks)
+
 	hook := "#!/bin/sh\n[ -z \"$DOCKPIPE_API_TOKEN$DOCKPIPE_API_OPERATOR_TOKEN\" ] || exit 1\nprintf verified > .git/git-hook-fixture\n"
 	if err := os.WriteFile(filepath.Join(hooks, "pre-commit"), []byte(hook), 0o700); err != nil {
 		t.Fatal(err)
@@ -108,6 +109,10 @@ func TestRESTWorkspaceGitPermissions(t *testing.T) {
 	}
 	_, err = caller.GitWrite(ctx, api.GitRequest{Action: "push", Snapshot: committed.Snapshot})
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	if published := git(origin, "for-each-ref", "--format=%(objectname)", "refs/heads/main"); published != "" {
+		t.Fatalf("forbidden Git write created the origin branch at %s", published)
+	}
+
 	if _, err := caller.GitPublish(ctx, api.GitRequest{Action: "push", Snapshot: committed.Snapshot}); err != nil {
 		t.Fatal(err)
 	}

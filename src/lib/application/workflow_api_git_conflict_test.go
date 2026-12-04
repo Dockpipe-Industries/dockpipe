@@ -67,7 +67,10 @@ func TestRESTPairedGitConflictResolution(t *testing.T) {
 	}
 	workerRoot := filepath.Join(t.TempDir(), "worker")
 	permissions := remote.FeaturePermissions{
-		Schema: contract.FeatureVersion, Roots: []remote.FeatureRootPermission{{FeatureRoot: root, Path: repo}},
+		Schema: contract.FeatureVersion,
+		Roots:  []remote.FeatureRootPermission{{FeatureRoot: root, Path: repo}},
+		// This fixture can run on hosts without a delegated cgroup.
+		ProcessRecovery: "host-reboot",
 	}
 	if err := remote.SaveFeaturePermissions(workerRoot, permissions); err != nil {
 		t.Fatal(err)
@@ -165,7 +168,7 @@ func TestRESTPairedGitConflictResolution(t *testing.T) {
 	}
 	staleResult := awaitRESTGitConflictOperation(t, ctx, client, stale)
 	if staleResult.Status != "failure" || staleResult.Result.Error != workspacegit.ErrSnapshotChanged.Error() {
-		t.Fatalf("worker accepted a stale Git review after the file changed: %+v", staleResult)
+		t.Fatalf("stale paired Git review returned %s: %s", staleResult.Status, staleResult.Result.Error)
 	}
 	refreshed := run(api.GitRequest{Action: "status"})
 	if refreshed.Snapshot == stopped.Snapshot || refreshed.Operation == nil ||
@@ -222,11 +225,14 @@ func awaitRESTGitConflictOperation(t *testing.T, ctx context.Context, client *ap
 func decodeGitConflictSnapshot(t *testing.T, operation contract.FeatureOperation) api.GitSnapshot {
 	t.Helper()
 	var snapshot api.GitSnapshot
-	if operation.Status != "success" || operation.Result == nil {
-		t.Fatalf("paired Git operation failed: %+v", operation)
+	if operation.Result == nil {
+		t.Fatalf("paired Git %s (%s) returned %s without a result", operation.Request.Action, operation.Request.ID, operation.Status)
+	}
+	if operation.Status != "success" {
+		t.Fatalf("paired Git %s (%s) returned %s: %s", operation.Request.Action, operation.Request.ID, operation.Status, operation.Result.Error)
 	}
 	if err := json.Unmarshal(operation.Result.Payload, &snapshot); err != nil {
-		t.Fatal(err)
+		t.Fatalf("decode paired Git %s (%s) result: %v", operation.Request.Action, operation.Request.ID, err)
 	}
 	return snapshot
 }
