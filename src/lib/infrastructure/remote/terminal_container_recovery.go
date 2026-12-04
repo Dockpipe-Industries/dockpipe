@@ -86,15 +86,19 @@ func (journal *containerTerminalJournal) markUncertain() error {
 }
 
 func loadContainerTerminalReceipt(root string, reference contract.TerminalReference) (containerTerminalReceipt, error) {
+	unlock, err := lockContainerTerminalStore(root)
+	if err != nil {
+		return containerTerminalReceipt{}, err
+	}
+	defer unlock()
+	return loadContainerTerminalReceiptLocked(root, reference)
+}
+
+func loadContainerTerminalReceiptLocked(root string, reference contract.TerminalReference) (containerTerminalReceipt, error) {
 	var receipt containerTerminalReceipt
 	if reference.Validate() != nil {
 		return receipt, errors.New("invalid original container terminal reference")
 	}
-	unlock, err := lockContainerTerminalStore(root)
-	if err != nil {
-		return receipt, err
-	}
-	defer unlock()
 	if err := readPrivateBounded(containerTerminalReceiptPath(root, reference.ID), &receipt, 8192); err != nil {
 		return receipt, err
 	}
@@ -187,6 +191,23 @@ type terminalStateRootKey struct{}
 // host path. It routes recovery to the same private worker store as launches.
 func WithTerminalStateRoot(ctx context.Context, root string) context.Context {
 	return context.WithValue(ctx, terminalStateRootKey{}, root)
+}
+
+func forgetReconciledContainerTerminalReceipt(root string, reference contract.TerminalReference) error {
+	unlock, err := lockContainerTerminalStore(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	receipt, err := loadContainerTerminalReceiptLocked(root, reference)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !receipt.Reconciled {
+		return err
+	}
+	return os.Remove(containerTerminalReceiptPath(root, reference.ID))
 }
 
 func removeContainerTerminalReceipt(root string, reference contract.TerminalReference) error {

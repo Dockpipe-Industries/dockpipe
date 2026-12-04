@@ -57,7 +57,11 @@ func probeScopedSession(ctx context.Context, root string) (localScopedSession, c
 		if !errors.Is(err, remoteio.ErrOperatorLocked) {
 			return localScopedSession{}, contract.ScopedConfigurationError
 		}
-		if lock, _ := readScopedLockState(root); len(lock.PendingHashes) > 0 || lock.RecoverSession {
+		lock, err := readScopedLockState(root)
+		if err != nil {
+			return localScopedSession{}, contract.ScopedConfigurationError
+		}
+		if len(lock.PendingHashes) > 0 || lock.RecoverSession {
 			return localScopedSession{}, contract.ScopedSignOutPending
 		}
 		return localScopedSession{}, contract.ScopedSignInRequired

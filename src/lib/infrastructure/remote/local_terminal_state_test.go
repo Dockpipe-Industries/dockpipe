@@ -3,6 +3,7 @@
 package remote
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -102,4 +103,65 @@ func TestEmbeddedContainerTerminalRequiresDurableStateAndBlocksUncertainExec(t *
 	if err := service.containerCapacity(current); err != nil {
 		t.Fatalf("unresolved receipt affected a different container: %v", err)
 	}
+}
+
+func TestLocalTerminalForgetReconciledReceiptWithoutWorkerRecord(t *testing.T) {
+	reference := containerTerminalTestReference()
+	service := terminalWorkerService{
+		root: privateTestDirectory(t), epoch: reference.Epoch, catalog: contract.FeatureCatalog{Target: reference.Target},
+	}
+	receipt := containerTerminalReceipt{
+		Schema: containerTerminalReceiptSchema, Reference: reference, Resource: containerTerminalTestReceipt(),
+	}
+
+	for _, reconciled := range []bool{false, true} {
+		receipt.Reconciled = reconciled
+		if err := saveContainerTerminalReceipt(service.root, receipt); err != nil {
+			t.Fatal(err)
+		}
+		if err := service.forget(t.Context(), reference); err != nil {
+			t.Fatal(err)
+		}
+		_, err := loadContainerTerminalReceipt(service.root, reference)
+		if reconciled && !errors.Is(err, os.ErrNotExist) || !reconciled && err != nil {
+			t.Fatalf("unexpected receipt after forget with reconciled=%t: %v", reconciled, err)
+		}
+	}
+	if err := service.forget(t.Context(), reference); err != nil {
+		t.Fatalf("repeated forget failed: %v", err)
+	}
+}
+
+func TestLocalMonitorRetainsDiagnosticDirectoryOnWorkerStartupFailure(t *testing.T) {
+	terminal := LocalTerminal{Workspace: t.TempDir(), StateRoot: filepath.Join(t.TempDir(), "state"), Environment: []string{}}
+	state, releaseState, err := openLocalTerminalState(terminal)
+	if err != nil {
+		t.Fatal(err)
+	}
+	releaseState()
+	if err := PrivateDirectory(state.workerRoot); err != nil {
+		t.Fatal(err)
+	}
+	releaseWorker, err := LockWorker(state.workerRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releaseWorker()
+
+	temp := privateTestDirectory(t)
+	monitor, err := StartLocalWorkflowMonitor(t.Context(), LocalWorkerFeatures{TempDirectory: temp, Terminal: &terminal}, "", nil)
+	if err == nil {
+		monitor.Close()
+		t.Fatal("worker startup unexpectedly succeeded with a held worker lock")
+	}
+	dirs, err := filepath.Glob(filepath.Join(temp, "dockpipe-workflow-monitor-*"))
+	if err != nil || len(dirs) != 1 {
+		t.Fatalf("startup lost the monitor diagnostic directory: %v, %v", dirs, err)
+	}
+
+	_, releaseState, err = openLocalTerminalState(terminal)
+	if err != nil {
+		t.Fatalf("failed startup retained the listener lock: %v", err)
+	}
+	releaseState()
 }

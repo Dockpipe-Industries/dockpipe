@@ -465,7 +465,7 @@ func (service *terminalWorkerService) forget(ctx context.Context, reference cont
 	}
 	record := service.records[reference.ID]
 	if record == nil {
-		return nil
+		return forgetReconciledContainerTerminalReceipt(service.root, reference)
 	}
 	if record.journal != nil {
 		if receipt, err := loadContainerTerminalReceipt(service.root, reference); err == nil && receipt.Reconciled {
