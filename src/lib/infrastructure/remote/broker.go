@@ -490,6 +490,8 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		return nil, errors.New("file invitations are disabled; use hardware-key pairing")
 	case "/v1/approve-begin":
 		return b.beginHardwarePairing(raw)
+	case contract.SubmissionFencePath:
+		return b.fenceSubmission(raw, clientKey)
 	case "/v1/submit":
 		var request contract.SubmitRequest
 		if err := Decode(raw, &request); err != nil {
@@ -514,6 +516,9 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		if err == nil {
 			if previous.Submission != request.Submission || previous.RequestedBy != clientKey {
 				return nil, errors.New("job ID already binds different work")
+			}
+			if previous.SubmissionFenced {
+				return nil, errAccessDenied
 			}
 			if clientKey != "" && !b.clientAllowsWorkflow(clientKey, previous.Submission, previous.RequestedWorkerFingerprint) {
 				return nil, errAccessDenied
@@ -577,8 +582,10 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 	case "/v1/jobs":
 		jobs := make([]contract.Job, 0, len(b.state.Jobs))
 		for _, job := range b.state.Jobs {
-			job.Result = nil
-			jobs = append(jobs, job)
+			if !job.SubmissionFenced {
+				job.Result = nil
+				jobs = append(jobs, job)
+			}
 		}
 		sort.Slice(jobs, func(i, j int) bool { return jobs[i].CreatedAt.Before(jobs[j].CreatedAt) })
 		return jobs, nil
@@ -615,7 +622,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		if err != nil {
 			return nil, err
 		}
-		if request.Submission != nil && job.Submission != *request.Submission {
+		if job.SubmissionFenced || request.Submission != nil && job.Submission != *request.Submission {
 			return nil, errAccessDenied
 		}
 		if path == "/v1/cancel" && !archived {

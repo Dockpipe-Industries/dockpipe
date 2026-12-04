@@ -42,18 +42,24 @@ type savedRevision struct {
 }
 
 type savedRun struct {
-	Run                api.Run   `json:"run"`
-	Artifacts          []string  `json:"artifacts,omitempty"`
-	Command            bool      `json:"command,omitempty"`
-	Kind               string    `json:"kind,omitempty"`
-	ArtifactDigest     string    `json:"artifact_digest,omitempty"`
-	Key                string    `json:"idempotency_key"`
-	RequestFingerprint string    `json:"request_fingerprint"`
-	ExpiresAt          time.Time `json:"expires_at,omitzero"`
-	CancelRequestedAt  time.Time `json:"cancel_requested_at,omitzero"`
-	CancelUncertain    *bool     `json:"cancel_uncertain,omitempty"`
-	ProfileBroker      string    `json:"profile_broker,omitempty"`
-	BrokerOwned        *bool     `json:"broker_owned,omitempty"`
+	Run                 api.Run   `json:"run"`
+	Artifacts           []string  `json:"artifacts,omitempty"`
+	Command             bool      `json:"command,omitempty"`
+	Kind                string    `json:"kind,omitempty"`
+	ArtifactDigest      string    `json:"artifact_digest,omitempty"`
+	Key                 string    `json:"idempotency_key"`
+	RequestFingerprint  string    `json:"request_fingerprint"`
+	ExpiresAt           time.Time `json:"expires_at,omitzero"`
+	CancelRequestedAt   time.Time `json:"cancel_requested_at,omitzero"`
+	CancelUncertain     *bool     `json:"cancel_uncertain,omitempty"`
+	ProfileBroker       string    `json:"profile_broker,omitempty"`
+	SubmissionAuthority *string   `json:"submission_authority,omitempty"`
+	BrokerOwned         *bool     `json:"broker_owned,omitempty"`
+}
+
+func validSubmissionAuthority(authority string) bool {
+	digest, err := hex.DecodeString(authority)
+	return err == nil && len(digest) == sha256.Size
 }
 
 func OpenRunStore(root, workspace, fixedSource string) (*RunStore, error) {
@@ -144,9 +150,27 @@ func (service *Service) RestoreState(store *RunStore) error {
 		} else if revision.ID != "" && service.brokerOwnsExecution != nil {
 			brokerOwned = service.brokerOwnsExecution(revision)
 		}
+		var submissionAuthority string
+		if entry.SubmissionAuthority != nil {
+			submissionAuthority = *entry.SubmissionAuthority
+			if !brokerOwned || submissionAuthority != "" && !validSubmissionAuthority(submissionAuthority) {
+				return errors.New("invalid saved broker submission authority")
+			}
+		}
+
 		switch run.Status {
 		case "running":
-			if brokerOwned {
+			if brokerOwned && entry.SubmissionAuthority != nil && submissionAuthority == "" {
+				// The new executor cannot dispatch without persisting its authority.
+				run.Status = "failed"
+				run.FailureReason = "the service restarted before the workflow submission could be sent"
+				if run.CancelRequested {
+					run.Status = "cancelled"
+					run.FailureReason = ""
+				}
+				run.FinishedAt = &now
+				entry.ExpiresAt = now.Add(retention)
+			} else if brokerOwned {
 				if service.reconcile == nil || revision.ID == "" || recovering {
 					return errors.New("cannot safely reconcile the saved broker run")
 				}
@@ -194,6 +218,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
 			command: entry.Command || revision.Command != nil, kind: kind, profileBroker: entry.ProfileBroker,
 			cancelRequestedAt: entry.CancelRequestedAt, cancelUncertain: cancelUncertain, monitor: monitor, brokerOwned: brokerOwned,
+			submissionAuthority: submissionAuthority, submissionTracked: entry.SubmissionAuthority != nil,
 		}
 		service.keys[entry.Key] = run.ID
 	}
@@ -273,6 +298,10 @@ func (service *Service) saveState() bool {
 	writeLimit := int64(maxRunStoreBytes)
 	for _, record := range service.runs {
 		var cancelUncertain *bool
+		var submissionAuthority *string
+		if record.submissionTracked {
+			submissionAuthority = new(record.submissionAuthority)
+		}
 		if record.run.Status == "running" {
 			writeLimit = maxRunStoreBytes - runCompletionReserve
 			if record.brokerOwned {
@@ -283,6 +312,7 @@ func (service *Service) saveState() bool {
 			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt,
 			Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind, ProfileBroker: record.profileBroker,
 			CancelRequestedAt: record.cancelRequestedAt, CancelUncertain: cancelUncertain, BrokerOwned: new(record.brokerOwned),
+			SubmissionAuthority: submissionAuthority,
 		})
 	}
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })
