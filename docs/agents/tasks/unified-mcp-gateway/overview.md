@@ -101,9 +101,10 @@ TASK-046 retains remote desktop, and TASK-043 networking. The current UI directi
 is one shared machine choice for the main screens with per-dashboard-widget
 overrides. RDP/Cloudflare private connectivity comes after typed remote features.
 
-Provide one built-in logical DockPipe MCP endpoint with independently installable native capabilities
-and imported third-party servers. MCP is an interface to execution, not a second execution engine.
-Prefer compatible extensions of existing infrastructure and document any necessary replacement.
+The independently installed [dockpipe-mcp package](https://github.com/Dockpipe-Industries/dockpipe-mcp)
+owns the Dockpipe MCP endpoint. The [workflow REST API](../../../runtime/workflow-api.md)
+provides the runtime operations and the SDK used by the adapter. Dockpipe owns
+execution policy, approvals and run records. TASK-040 tracks third-party imports separately.
 
 ## Unified Capability Refinement
 
@@ -136,7 +137,7 @@ not protocol interoperability, provider-security, or production qualification.
 
 | Area | Existing evidence | Required extension or investigation |
 | --- | --- | --- |
-| Bridge and transport | `packages/dorkpipe-mcp/README.md`, `mcpbridge/server.go`, `mcpbridge/http_server.go`: package-owned bridge, framed stdio, HTTP JSON-RPC, TLS configuration and per-key access tiers | Define compatible migration to a built-in generic gateway; validate supported MCP protocol versions/transports before claiming client compatibility |
+| Bridge and transport | `packages/dorkpipe-mcp/README.md`, `mcpbridge/server.go`, `mcpbridge/http_server.go`: package-owned bridge, framed stdio, HTTP JSON-RPC, TLS configuration and per-key access tiers | Use the standalone gateway and validate supported protocol versions and transports against its acceptance fixture |
 | Registry and policy | `mcpbridge/catalog.go` has a static tool catalog; `server.go` filters listing and checks invocation with `ToolAllowed` | Dynamic package registrations, reserved namespaces, collision rejection, identity-bound profiles, removal/refresh and compatibility aliases |
 | Package lifecycle | `docs/packages/package-model.md`, `src/lib/domain/package_manifest.go`: manifests, capabilities, compatibility validation, catalog/install/uninstall and versioned stores | Protocol-independent contribution contract in existing manifests/catalog/bucket; categories for discovery, existing storage conventions and explicit lifecycle semantics |
 | Approvals | `mcpbridge/approval_transport.go`: transient correlated provider-pool approvals | Evaluate reusable contracts; these are not proof of durable human identity, expiring infrastructure grants, or restart-safe approvals |
