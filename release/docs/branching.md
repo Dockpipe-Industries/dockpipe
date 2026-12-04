@@ -66,10 +66,59 @@ qualification alone does not cover this optional Tauri desktop shell.
 
 ---
 
+## GitHub Actions scratch and artifact lifetimes
+
+The repository's build and qualification jobs allocate a unique directory directly
+under `RUNNER_TEMP` after checkout. They use it for subprocess temporary files,
+downloaded SDKs, native build and installer staging, and local copies of artifacts.
+The scratch action removes its own allocation in an always-run post phase after
+artifact uploads and later action post steps. After a runner crash before post,
+GitHub Actions cleans that runner's temp directory when it next initializes a job.
+Sharing one runner work directory between concurrent runner services is outside
+this pipeline's recovery contract.
+
+Release, SDK, Marketplace, dev.to, and provenance publication jobs report
+scratch cleanup failures as warnings so their results reflect the publication
+steps. If a warning appears, check the recorded publication result before
+retrying the job.
+
+| Lane | Job-owned files | Retained results |
+| --- | --- | --- |
+| Linux and Windows CI | Bootstrap downloads, test temporary files, Debian install input, scan receipts and CLI observation bundle | Scan evidence and the successful protected-dev candidate. The compiler and test entry points still use the checkout-built CLI in `src/bin`. |
+| Native macOS and Windows qualification | Qt and Browser SDK installs, native builds, test homes and installer probes | Logs and the selected Windows loader diagnostic upload. The M6 admission policy is unchanged. |
+| Required Flatpak and optional Catalog | Isolated Flatpak user installation, browser and package tools, exported repo, bundles and runtime evidence | The release bundle is uploaded directly after qualification. Qualification runs retain their existing bundles and selected evidence. GUI and DSM fixtures use short Unix socket paths under `/tmp` and own their cleanup. |
+| CLI, Launcher, Display, Go SDK, editor, compiler and ForgePipe artifact jobs | Downloaded inputs, extracted tools, package outputs and restored candidate archives | Candidate or immutable release artifacts, with existing checksum and attestation gates. The Go SDK's locked source checkout uses the checkout action's own lifecycle. |
+| Release, dry run and staging publication | Platform packages, Synology image inputs, assembled artifacts and APT staging. Azure signing uses the Actions-managed temp directory directly. | Signed MSI, release inputs, diagnostic uploads, dry-run archives and published releases. Downloads retain their original artifact names and internal layouts. |
+
+Release archives stay available through the last verification, upload, or
+publication step. The pinned bootstrap removes its local archive as part of
+verified extraction, and Windows packaging removes the WiX archive after
+checksum verification and extraction. The Flatpak release path avoids a second
+local copy of the bundle.
+
+Go dependencies and compiler caches managed by setup-go, the runner tool cache,
+OS package storage, and Docker's daemon-managed images and layers have independent
+lifetimes. The scratch action leaves those and the checkout alone. Dockpipe's
+project state and user-level runtime storage continue to follow the runtime's
+own lifecycle.
+
+The scratch action reports filesystem free bytes before downloads, before
+cleanup and after cleanup, identified by run ID, attempt and job. Large build and
+publication lanes add a sample after build or restore. These are filesystem
+samples, so concurrent jobs can affect the readings and a sample can miss
+a short-lived peak. Track hosted samples and downstream restore alongside
+the CI performance evidence for [#332](https://github.com/Dockpipe-Industries/dockpipe/issues/332).
+The persistent-filesystem regression replays the allocation and post phases
+with a failed step and a killed worker, keeps an active sibling allocation
+and protected paths intact, and checks a downstream artifact's SHA-256.
+[Story #366](https://github.com/Dockpipe-Industries/dockpipe/issues/366)
+
+---
+
 ## `VERSION` and generated release notes
 
 - **[`VERSION`](../../VERSION)** — single line, semver **`X.Y.Z`** (no `v` prefix). This selects the major/minor release line and minimum patch. Publication generates the next unused numeric patch across stable and staging tags.
-- **`release/artifacts/RELEASE_NOTES.md`** — generated header containing the exact release tag, source commit, pinned install-guide link and comparison link when a previous tag exists.
+- **`artifacts/RELEASE_NOTES.md` in the release job scratch directory** — generated header containing the exact release tag, source commit, pinned install-guide link and comparison link when a previous tag exists.
 
 The publisher appends GitHub's merged-PR changelog. Production compares from the
 preceding stable release tag; staging compares from the latest valid host release

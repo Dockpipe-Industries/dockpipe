@@ -67,13 +67,14 @@ jobs:
       DOCKPIPE_FLATPAK_VERSION: ${{ inputs.version }}
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
       - name: Install Flatpak SDK and runtime
         run: |
           set -euo pipefail
-          export FLATPAK_USER_DIR="$RUNNER_TEMP/dockpipe-flatpak-installation"
+          export FLATPAK_USER_DIR="$DOCKPIPE_CI_SCRATCH/dockpipe-flatpak-installation"
           printf 'FLATPAK_USER_DIR=%s\n' "$FLATPAK_USER_DIR" >> "$GITHUB_ENV"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends flatpak python3-yaml xvfb xauth
@@ -81,10 +82,10 @@ jobs:
           flatpak install --user --noninteractive --assumeyes flathub org.kde.Sdk//6.10 org.kde.Platform//6.10 io.qt.qtwebengine.BaseApp//6.10
           python3 -B workflows/build/flatpak/assets/scripts/prepare-flatpak-browser-sdk.py \
             --lock workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json \
-            --print-ref-pins > "$RUNNER_TEMP/flatpak-browser-ref-pins.tsv"
+            --print-ref-pins > "$DOCKPIPE_CI_SCRATCH/flatpak-browser-ref-pins.tsv"
           while IFS=$'\t' read -r ref commit; do
             flatpak update --user --noninteractive --assumeyes --commit="$commit" "$ref"
-          done < "$RUNNER_TEMP/flatpak-browser-ref-pins.tsv"
+          done < "$DOCKPIPE_CI_SCRATCH/flatpak-browser-ref-pins.tsv"
           # This is a software-rendering qualification input, not the SDK ABI.
           flatpak install --user --noninteractive --assumeyes --no-related flathub org.freedesktop.Platform.GL.default//25.08
           flatpak update --user --noninteractive --assumeyes \
@@ -117,20 +118,13 @@ jobs:
       - name: Qualify real Docker and Compose bind mounts
         run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-containers.yml
 
-      - name: Stage tested release artifacts
-        if: inputs.version != '' && !inputs.native_host_owns_scope
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p release/artifacts
-          cp "$RUNNER_TEMP/flatpak/"*.flatpak release/artifacts/
       - uses: actions/upload-artifact@v7
         if: inputs.version != '' && !inputs.native_host_owns_scope
         with:
           name: release-flatpak
           compression-level: 0
           retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 3 || 0 }}
-          path: release/artifacts/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak/*.flatpak
           if-no-files-found: error
       - uses: actions/upload-artifact@v7
         if: inputs.version == '' || inputs.native_host_owns_scope
@@ -138,8 +132,8 @@ jobs:
           name: flatpak-host-qualification-amd64
           compression-level: 0
           path: |
-            ${{ runner.temp }}/flatpak/*.flatpak
-            ${{ runner.temp }}/flatpak/*-commit.txt
-            ${{ runner.temp }}/flatpak-package/store/
-            ${{ runner.temp }}/flatpak-host-qualification/
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak/*.flatpak
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak/*-commit.txt
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-package/store/
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-host-qualification/
           if-no-files-found: error

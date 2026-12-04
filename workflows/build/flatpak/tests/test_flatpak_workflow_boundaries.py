@@ -47,15 +47,12 @@ class FlatpakWorkflowBoundariesTest(unittest.TestCase):
                          'verify-installed-cockpit.py', 'verify-marketplace-cockpit.py',
                          'DOCKPIPE_FLATPAK_COCKPIT_ASSETS'):
             self.assertNotIn(optional, script)
-        stage = next(step for step in job['steps'] if step.get('name') == 'Stage tested release artifacts')
-        self.assertNotIn('core-store', stage['run'])
-        self.assertNotIn('flatpak-catalog', stage['run'])
         uploads = {step['with']['name']: step for step in job['steps']
                    if 'upload-artifact@' in step.get('uses', '')}
         release = uploads['release-flatpak']
         host = uploads['flatpak-host-qualification-amd64']
-        self.assertEqual("inputs.version != '' && !inputs.native_host_owns_scope", stage['if'])
-        self.assertEqual(stage['if'], release['if'])
+        self.assertEqual("inputs.version != '' && !inputs.native_host_owns_scope", release['if'])
+        self.assertEqual("${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak/*.flatpak", release['with']['path'])
         self.assertEqual("inputs.version == '' || inputs.native_host_owns_scope", host['if'])
         self.assertEqual('false', document['on']['workflow_call']['inputs']['native_host_owns_scope']['default'])
         release_workflow = workflow(ROOT / '.github/workflows/release.yml')
@@ -81,7 +78,7 @@ class FlatpakWorkflowBoundariesTest(unittest.TestCase):
         uploads = [step['with'] for step in document['jobs']['catalog']['steps']
                    if 'upload-artifact@' in step.get('uses', '')]
         self.assertEqual([item['name'] for item in uploads], ['flatpak-optional-catalog-qualification-amd64'])
-        uploaded_paths = {line.removeprefix('${{ runner.temp }}/') for line in uploads[0]['path'].splitlines()}
+        uploaded_paths = {line.removeprefix('${{ env.DOCKPIPE_CI_SCRATCH }}/') for line in uploads[0]['path'].splitlines()}
         self.assertEqual({
             'flatpak/*.flatpak',
             'flatpak/*-commit.txt',
@@ -191,32 +188,33 @@ class FlatpakWorkflowBoundariesTest(unittest.TestCase):
 
 
 class FlatpakReleaseStageTest(unittest.TestCase):
-    def test_parsed_stage_only_publishes_tested_standalone_bundle(self):
-        document = workflow(HOST)
-        stage = next(step['run'] for step in document['jobs']['desktop']['steps']
-                     if step.get('name') == 'Stage tested release artifacts')
+    def test_release_upload_restores_only_the_tested_standalone_bundle(self):
+        steps = workflow(HOST)['jobs']['desktop']['steps']
+        upload = next(step['with'] for step in steps if step.get('with', {}).get('name') == 'release-flatpak')
+        pattern = upload['path'].removeprefix('${{ env.DOCKPIPE_CI_SCRATCH }}/')
         with tempfile.TemporaryDirectory(prefix='flatpak-release-stage-') as temporary:
             root = Path(temporary)
-            runner = root / 'runner'
-            flatpak = runner / 'flatpak'
+            flatpak = root / 'scratch/flatpak'
             flatpak.mkdir(parents=True)
             bundle = 'dockpipe-desktop_1.2.3_linux_amd64.flatpak'
             (flatpak / bundle).write_bytes(b'qualified desktop fixture')
-            result = subprocess.run(['bash', '-c', stage], cwd=root,
-                                    env=dict(os.environ, RUNNER_TEMP=str(runner)),
-                                    capture_output=True, text=True, timeout=15)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual((root / 'release/artifacts' / bundle).read_bytes(), b'qualified desktop fixture')
-            self.assertFalse((root / 'release/artifacts/stores').exists())
+            (flatpak / 'desktop-commit.txt').write_text('fixture commit')
+
+            restored = root / 'restored'
+            restored.mkdir()
+            for asset in flatpak.parent.glob(pattern):
+                shutil.copyfile(asset, restored / asset.name)
+
+            self.assertEqual([asset.name for asset in restored.iterdir()], [bundle])
+            self.assertEqual((restored / bundle).read_bytes(), b'qualified desktop fixture')
             helper = ROOT / 'workflows/release/metadata/assets/scripts/release-artifacts.py'
             specification = importlib.util.spec_from_file_location('stage_release_artifacts', helper)
             verifier = importlib.util.module_from_spec(specification)
             specification.loader.exec_module(verifier)
             with patch.object(verifier, 'PLATFORMS', ()):
-                verifier.prepare(root / 'release/artifacts', '1.2.3')
-            catalog = json.loads((root / 'release/artifacts/release-manifest.json').read_text())
+                verifier.prepare(restored, '1.2.3')
+            catalog = json.loads((restored / 'release-manifest.json').read_text())
             self.assertEqual(catalog['stores'], {})
-
 
 
 class FlatpakConfigureRoutingTest(unittest.TestCase):

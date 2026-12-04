@@ -443,18 +443,29 @@ class RuntimeCITests(unittest.TestCase):
             )
             for executable in (cli, go, vulnerability, security):
                 executable.chmod(0o755)
-            artifacts = root / 'scoped workflow artifacts/ci-raw'
+            local_artifacts = root / 'scoped workflow artifacts/ci-raw'
+            job_scratch = root / 'job scratch'
             github_environment = root / 'github-environment'
             environment = dict(os.environ, PATH=f"{tools}:{os.environ['PATH']}",
-                               DOCKPIPE_WORKDIR=str(root), TEST_CI_ARTIFACTS=str(artifacts),
+                               DOCKPIPE_WORKDIR=str(root), TEST_CI_ARTIFACTS=str(local_artifacts),
                                TEST_GOPATH=str(root / 'go'), GITHUB_ENV=str(github_environment))
-            result = subprocess.run(['bash', str(script)], cwd=root, env=environment,
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-            self.assertIn('src/lib/fixture.go:12: G104 [LOW/HIGH] Errors unhandled', result.stdout)
-            self.assertEqual(json.loads((artifacts / 'gosec.json').read_text())['Issues'], [issue])
-            self.assertTrue((artifacts / 'govulncheck.json').is_file())
-            self.assertEqual(github_environment.read_text(), f'DOCKPIPE_CI_RAW_DIR={artifacts}\n')
+            environment.pop('DOCKPIPE_CI_SCRATCH', None)
+            for scratch in (None, job_scratch):
+                with self.subTest(scratch=scratch):
+                    run_environment = dict(environment)
+                    artifacts = local_artifacts
+                    if scratch is not None:
+                        run_environment['DOCKPIPE_CI_SCRATCH'] = str(scratch)
+                        artifacts = scratch / 'ci-raw'
+
+                    github_environment.unlink(missing_ok=True)
+                    result = subprocess.run(['bash', str(script)], cwd=root, env=run_environment,
+                                            capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn('src/lib/fixture.go:12: G104 [LOW/HIGH] Errors unhandled', result.stdout)
+                    self.assertEqual(json.loads((artifacts / 'gosec.json').read_text())['Issues'], [issue])
+                    self.assertTrue((artifacts / 'govulncheck.json').is_file())
+                    self.assertEqual(github_environment.read_text(), f'DOCKPIPE_CI_RAW_DIR={artifacts}\n')
 
         ci = yaml.load((REPOSITORY / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
         upload = next(step for step in ci['jobs']['test']['steps']

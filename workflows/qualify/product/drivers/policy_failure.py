@@ -34,7 +34,8 @@ class FakeDockerEndpoint:
     """Count connections to one private rejecting socket, then remove its exact inode."""
 
     def __init__(self):
-        self.directory = Path(tempfile.mkdtemp(prefix="dp-policy-"))
+        # The Linux socket address must fit even when the job's TMPDIR is deep.
+        self.directory = Path(tempfile.mkdtemp(prefix="dp-policy-", dir="/tmp"))
         self.directory.chmod(0o700)
         self.directory_identity = self.identity(self.directory)
         self.path = self.directory / "docker.sock"
