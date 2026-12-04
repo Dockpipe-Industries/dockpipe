@@ -179,19 +179,22 @@ func (service *browserService) catalog(ctx context.Context, request api.CatalogR
 }
 
 func (service *browserService) resolveTarget(ctx context.Context, target contract.FeatureTarget) (*remote.Client, string, error) {
+	var localErr error
 	if service.local != nil {
 		renderer, err := browserRendererForTarget(ctx, service.local, target)
-		if err != nil {
-			return nil, "", err
-		}
-		if renderer != "" {
+		if err == nil && renderer != "" {
 			return service.local, renderer, nil
 		}
+		localErr = err
 	}
+	if err := ctx.Err(); err != nil {
+		return nil, "", err
+	}
+
 	if service.state != "" {
 		client, err := remotecmd.OpenScopedClient(service.state)
 		if err != nil {
-			return nil, "", err
+			return nil, "", errors.Join(localErr, err)
 		}
 		renderer, err := browserRendererForTarget(ctx, client, target)
 		if err == nil && renderer != "" {
@@ -199,8 +202,11 @@ func (service *browserService) resolveTarget(ctx context.Context, target contrac
 		}
 		client.HTTP.CloseIdleConnections()
 		if err != nil {
-			return nil, "", err
+			return nil, "", errors.Join(localErr, err)
 		}
+	}
+	if localErr != nil {
+		return nil, "", localErr
 	}
 	return nil, "", errors.New("browser renderer unavailable for the exact granted target")
 }

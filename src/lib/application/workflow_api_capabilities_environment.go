@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -167,6 +168,12 @@ func (store environmentStore) save(ctx context.Context, input api.EnvironmentSav
 		action = "write"
 	}
 	result, err := runWorkspaceFile(ctx, root, workspacefiles.Request{Action: action, Path: path, Revision: input.Revision, Content: []byte(input.YAML)})
+	if errors.Is(err, workspacefiles.ErrReconcile) {
+		return api.EnvironmentDocument{}, &api.APIError{Status: http.StatusConflict, Message: workspacefiles.ErrReconcile.Error()}
+	}
+	if errors.Is(err, workspacefiles.ErrChanged) || errors.Is(err, os.ErrExist) {
+		return api.EnvironmentDocument{}, &api.APIError{Status: http.StatusConflict, Message: workspacefiles.ErrChanged.Error()}
+	}
 	if err != nil {
 		return api.EnvironmentDocument{}, err
 	}

@@ -79,6 +79,14 @@ func (desktop *Viewer) inputDeadline() (time.Time, error) {
 }
 
 func (desktop *Viewer) checkInputLocked() error {
+	if desktop.checkInputScope != nil {
+		if err := desktop.checkInputScope(); err != nil {
+			desktop.stopLocked()
+			desktop.cancel()
+			return err
+		}
+	}
+
 	if desktop.input == nil || !desktop.status.Control || desktop.status.State != "running" {
 		return errors.New("desktop control is not active")
 	}
@@ -128,11 +136,6 @@ type desktopRecordWriter struct {
 }
 
 func (writer *desktopRecordWriter) sendInput(event Input) error {
-	deadline, err := writer.inputDeadline()
-	if err != nil {
-		return err
-	}
-
 	// The provider accepts exactly the fields for the selected input kind.
 	fields := map[string]any{"sequence": writer.inputSequence + 1, "kind": event.Kind}
 	if event.Kind == "key" {
@@ -150,6 +153,11 @@ func (writer *desktopRecordWriter) sendInput(event Input) error {
 	payload, err := json.Marshal(fields)
 	if err != nil {
 		return errors.New("could not encode desktop input")
+	}
+	// The session may have locked after this event entered the queue.
+	deadline, err := writer.inputDeadline()
+	if err != nil {
+		return err
 	}
 	if err := writer.send(desktopInput, payload, deadline); err != nil {
 		return err

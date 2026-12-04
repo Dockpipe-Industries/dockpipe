@@ -224,11 +224,15 @@ func registerRemoteWorkflows(registry workflowapi.Capabilities, state string) er
 
 func readRemoteJobMetadata(ctx context.Context, client *remote.Client, route string, request remoteJobRef) (contract.Job, error) {
 	job, err := readRemoteJob(ctx, client, route, request)
-	if err == nil && job.Result != nil {
+	return remoteJobMetadata(job), err
+}
+
+func remoteJobMetadata(job contract.Job) contract.Job {
+	if job.Result != nil {
 		job.Result.Artifacts = nil
 		job.Result.Log, job.Result.LogTruncated = boundedRunResultLog(job.Result.Log, job.Result.LogTruncated)
 	}
-	return job, err
+	return job
 }
 
 func startRemoteInstalledWorkflow(client *remote.Client, ctx context.Context, request contract.Submission) (contract.Job, error) {
@@ -236,7 +240,8 @@ func startRemoteInstalledWorkflow(client *remote.Client, ctx context.Context, re
 		return contract.Job{}, errors.New("an exact worker and installed workflow profile are required")
 	}
 
-	return submitMonitoredJob(ctx, client, contract.SubmitRequest{Submission: request})
+	job, err := submitMonitoredJob(ctx, client, contract.SubmitRequest{Submission: request})
+	return remoteJobMetadata(job), err
 }
 
 func readRemoteJob(ctx context.Context, client *remote.Client, route string, request remoteJobRef) (contract.Job, error) {

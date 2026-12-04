@@ -13,20 +13,21 @@ import (
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/mcpregistry"
 	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 type workflowCapabilityConfig struct {
-	Enable                  []string                     `json:"enable"`
-	ScopedState             string                       `json:"scoped_remote_state,omitempty"`
-	LocalTerminal           *remote.TerminalProfile      `json:"local_terminal,omitempty"`
+	Enable                  []string                  `json:"enable"`
+	ScopedState             string                    `json:"scoped_remote_state,omitempty"`
+	LocalTerminal           *remote.TerminalProfile   `json:"local_terminal,omitempty"`
 	LocalRestrictedTerminal *restrictedTerminalConfig `json:"local_restricted_terminal,omitempty"`
-	LocalTerminalState      string                       `json:"local_terminal_state,omitempty"`
-	LocalContainerTerminals []string                     `json:"local_container_terminals,omitempty"`
+	LocalTerminalState      string                    `json:"local_terminal_state,omitempty"`
+	LocalContainerTerminals []string                  `json:"local_container_terminals,omitempty"`
 	LocalBrowser            *localBrowserConfig       `json:"local_browser,omitempty"`
-	PackageSources          map[string]string            `json:"package_sources,omitempty"`
+	PackageSources          map[string]string         `json:"package_sources,omitempty"`
 	CommandProfiles         map[string]commandProfile `json:"command_profiles,omitempty"`
 }
 
@@ -39,6 +40,25 @@ func (config workflowCapabilityConfig) hasLocalTerminalGrants() bool {
 	return config.LocalTerminal != nil || config.LocalRestrictedTerminal != nil || len(config.LocalContainerTerminals) != 0
 }
 
+func (config workflowCapabilityConfig) allowsWorkspaceConfiguration() bool {
+	if config.ScopedState != "" || config.hasLocalTerminalGrants() || config.LocalTerminalState != "" ||
+		config.LocalBrowser != nil || len(config.PackageSources) != 0 || len(config.CommandProfiles) != 0 {
+		return false
+	}
+
+	// A checked-out configuration may select local read-only capabilities.
+	// New capabilities require an operator path unless audited for this list.
+	for _, name := range config.Enable {
+		switch name {
+		case "activity.read", "catalog", "dependencies.review", "environments", "environments.access.preview",
+			"files.read", "git.read", "packages.read", "scope.read", "sessions.read", "workflows.read", "workspaces.read":
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 type noCapabilityArguments struct{}
 
 func loadWorkflowCapabilities(workspace, path string) (workflowCapabilityConfig, error) {
@@ -49,8 +69,30 @@ func loadWorkflowCapabilities(workspace, path string) (workflowCapabilityConfig,
 	if !filepath.IsAbs(path) {
 		return config, errors.New("capability configuration path must be absolute")
 	}
+	path = filepath.Clean(path)
 
-	source, err := readWorkflowServiceFile(path)
+	info, err := os.Lstat(path)
+	if err != nil {
+		return config, err
+	}
+	if !info.Mode().IsRegular() {
+		return config, errors.New("capability configuration must be a regular file")
+	}
+	canonicalPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return config, err
+	}
+	resolved, err := os.Lstat(canonicalPath)
+	if err != nil {
+		return config, err
+	}
+	if !os.SameFile(info, resolved) {
+		return config, errors.New("capability configuration changed while resolving its path")
+	}
+
+	// Check the location that will actually be opened. An ancestor alias
+	// must not make a workspace file look like an operator-owned source.
+	source, err := readWorkflowServiceFile(canonicalPath)
 	if err != nil {
 		return config, err
 	}
@@ -110,6 +152,17 @@ func loadWorkflowCapabilities(workspace, path string) (workflowCapabilityConfig,
 			return config, errors.New("local terminal state and restricted terminal runtime must be disjoint")
 		}
 		config.LocalTerminalState = state
+	}
+
+	if !config.allowsWorkspaceConfiguration() {
+		if pathContains(workspace, path) || pathContains(workspace, canonicalPath) {
+			return config, errors.New("capability configuration that grants write, execution, host, or remote access must be outside the served workspace")
+		}
+		// Even an outside alias can lead through a link in the workspace
+		// that the caller can replace to choose a different policy file.
+		if err := infrastructure.ValidateUnlinkedPath(path); err != nil {
+			return config, fmt.Errorf("operator capability configuration must use an unlinked path: %w", err)
+		}
 	}
 	return config, nil
 }

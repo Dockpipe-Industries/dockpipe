@@ -259,10 +259,13 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 	service := NewService(original, "", func(string) error { return nil }, func(ctx context.Context, _ api.Revision, _ string) api.Run {
 		close(executing)
 		<-ctx.Done()
+		if !MarkBrokerCancellation(ctx, true) {
+			t.Error("could not reserve broker cancel dispatch")
+		}
 		return api.Run{Status: "unknown"}
 	}, infrastructure.NewWorkflowRunID)
 	owns := func(api.Revision) bool { return true }
-	service.ReconcileBrokerRuns(owns, func(context.Context, api.Revision, string) (api.Run, bool) {
+	service.ReconcileBrokerRuns(owns, func(context.Context, api.Revision, string, bool) (api.Run, bool) {
 		return api.Run{}, false
 	})
 	if err := service.RestoreState(store); err != nil {
@@ -279,6 +282,10 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 		t.Fatal(failure)
 	}
 	<-executing
+	requested, failure := service.Cancel(started.ID)
+	if failure != nil || !requested.CancelRequested {
+		t.Fatalf("could not record cancellation before recovery: %+v, %v", requested, failure)
+	}
 	stop()
 	service.Wait()
 
@@ -304,9 +311,15 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 		return api.Run{Status: "failed"}
 	}, infrastructure.NewWorkflowRunID)
 	resolve := make(chan struct{})
-	service.ReconcileBrokerRuns(owns, func(ctx context.Context, revision api.Revision, id string) (api.Run, bool) {
+	service.ReconcileBrokerRuns(owns, func(ctx context.Context, revision api.Revision, id string, cancelRequested bool) (api.Run, bool) {
 		if id != started.ID || revision.ID != request.RevisionID {
 			return api.Run{}, false
+		}
+		if !cancelRequested {
+			t.Error("broker recovery lost the pending cancellation")
+		}
+		if MarkBrokerCancellation(ctx, true) {
+			t.Error("broker recovery reopened a possibly dispatched cancellation")
 		}
 		select {
 		case <-ctx.Done():
@@ -350,7 +363,7 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 	close(resolve)
 	service.Wait()
 	result, failure := service.Get(started.ID)
-	if failure != nil || result.Status != "succeeded" || result.Output != "broker result" || executions.Load() != 0 {
+	if failure != nil || result.Status != "succeeded" || !result.CancelRequested || result.Output != "broker result" || executions.Load() != 0 {
 		t.Fatalf("did not recover the original result: %+v, %v; executions %d", result, failure, executions.Load())
 	}
 	selection, artifacts, failure := service.ArtifactResult(started.ID)
@@ -452,7 +465,7 @@ func TestReconciliationDoesNotAcknowledgeCancellationOfStoppedExecutor(t *testin
 	service := NewService(ctx, "", func(string) error { return nil }, func(context.Context, api.Revision, string) api.Run {
 		return api.Run{Status: "unknown"}
 	}, infrastructure.NewWorkflowRunID)
-	service.ReconcileBrokerRuns(func(api.Revision) bool { return true }, func(ctx context.Context, _ api.Revision, _ string) (api.Run, bool) {
+	service.ReconcileBrokerRuns(func(api.Revision) bool { return true }, func(ctx context.Context, _ api.Revision, _ string, _ bool) (api.Run, bool) {
 		close(reconciling)
 		select {
 		case <-complete:
@@ -482,5 +495,52 @@ func TestReconciliationDoesNotAcknowledgeCancellationOfStoppedExecutor(t *testin
 	service.Wait()
 	if failure == nil || failure.Status != http.StatusConflict {
 		t.Fatalf("cancel was acknowledged without a live executor: %v", failure)
+	}
+}
+
+func TestReconciliationCanDispatchPendingCancellation(t *testing.T) {
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+
+	executing := make(chan struct{})
+	service := NewService(ctx, "", func(string) error { return nil }, func(ctx context.Context, _ api.Revision, _ string) api.Run {
+		close(executing)
+		<-ctx.Done()
+		return api.Run{Status: "unknown"}
+	}, infrastructure.NewWorkflowRunID)
+	service.ReconcileBrokerRuns(func(api.Revision) bool { return true }, func(ctx context.Context, _ api.Revision, _ string, cancelRequested bool) (api.Run, bool) {
+		if !cancelRequested {
+			t.Error("broker recovery lost the pending cancellation")
+		}
+		if !MarkBrokerCancellation(ctx, true) || MarkBrokerCancellation(ctx, true) {
+			t.Error("broker recovery could not reserve exactly one cancel dispatch")
+		}
+		return api.Run{Status: "cancelled", CancelRequested: true}, true
+	})
+
+	review := service.Validate(api.ValidateRequest{YAML: "broker workflow"})
+	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	run, failure := service.Start(api.StartRequest{
+		Target: "local", RevisionID: review.RevisionID, ApprovalID: approval.ID, IdempotencyKey: "broker-cancel",
+	})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	select {
+	case <-executing:
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	if _, failure := service.Cancel(run.ID); failure != nil {
+		t.Fatal(failure)
+	}
+
+	service.Wait()
+	result, failure := service.Get(run.ID)
+	if failure != nil || result.Status != "cancelled" || !result.CancelRequested {
+		t.Fatalf("recovery did not complete the accepted cancellation: %+v, %v", result, failure)
 	}
 }

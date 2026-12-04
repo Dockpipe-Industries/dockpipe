@@ -23,7 +23,7 @@ const (
 )
 
 type Execute func(ctx context.Context, revision api.Revision, runID string) api.Run
-type Reconcile func(ctx context.Context, revision api.Revision, runID string) (api.Run, bool)
+type Reconcile func(ctx context.Context, revision api.Revision, runID string, cancelRequested bool) (api.Run, bool)
 
 type runRecord struct {
 	key                string
@@ -37,6 +37,7 @@ type runRecord struct {
 	monitor            *contract.Job
 	expiresAt          time.Time
 	cancelRequestedAt  time.Time
+	cancelUncertain    bool
 	cancel             context.CancelFunc
 	pendingTerminal    bool
 	brokerOwned        bool
@@ -198,7 +199,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 }
 
 func (service *Service) run(ctx context.Context, id string, revision api.Revision) {
-	var observation monitorObservation
+	observation := service.observeRun(id)
 	ctx = context.WithValue(ctx, monitorObservationKey{}, &observation)
 	var result api.Run
 	if revision.Command == nil {
@@ -224,9 +225,9 @@ func (service *Service) reconcileRun(id string, revision api.Revision) {
 	defer ticker.Stop()
 	for service.ctx.Err() == nil {
 		attempt, cancel := context.WithTimeout(service.ctx, 3*time.Second)
-		var observation monitorObservation
+		observation := service.observeRun(id)
 		attempt = context.WithValue(attempt, monitorObservationKey{}, &observation)
-		result, confirmed := service.reconcile(attempt, revision, id)
+		result, confirmed := service.reconcile(attempt, revision, id, record.run.CancelRequested)
 		cancel()
 		if confirmed {
 			service.finishRun(id, revision, result, observation.job, true)
@@ -239,6 +240,35 @@ func (service *Service) reconcileRun(id string, revision api.Revision) {
 		}
 	}
 	// Leave the original durable record available for reconciliation after restart.
+}
+
+func (service *Service) observeRun(id string) monitorObservation {
+	return monitorObservation{
+		markCancellation: func(uncertain bool) bool {
+			service.mu.Lock()
+			defer service.mu.Unlock()
+
+			record, found := service.runs[id]
+			if !found || record.run.Status != "running" {
+				return false
+			}
+			if !record.brokerOwned {
+				return true
+			}
+			if record.cancelUncertain == uncertain {
+				return !uncertain
+			}
+
+			updated := record
+			updated.cancelUncertain = uncertain
+			service.runs[id] = updated
+			if !service.saveState() {
+				service.runs[id] = record
+				return false
+			}
+			return true
+		},
+	}
 }
 
 func (service *Service) finishRun(id string, revision api.Revision, result api.Run, job *contract.Job, recovering bool) {

@@ -223,8 +223,8 @@ func serveWorkflowAPI(ctx context.Context, args []string, output io.Writer) erro
 	workflowService.ReconcileBrokerRuns(func(revision api.Revision) bool {
 		return revision.PairedProfile != nil ||
 			configuredBroker && revision.Command == nil && !workflowapi.IsEmbeddedDelivery(revision)
-	}, func(ctx context.Context, revision api.Revision, id string) (api.Run, bool) {
-		return reconcileBrokerRun(ctx, configuredState, profileState, revision, id)
+	}, func(ctx context.Context, revision api.Revision, id string, cancelRequested bool) (api.Run, bool) {
+		return reconcileBrokerRun(ctx, configuredState, profileState, revision, id, cancelRequested)
 	})
 	if profileState != "" {
 		workflowService.EnablePairedProfiles()

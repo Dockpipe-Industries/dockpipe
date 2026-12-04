@@ -200,7 +200,7 @@ func monitoredWorkflowRequest(revision api.Revision, id string, target contract.
 	return contract.SubmitRequest{Submission: submission, Bundle: &bundle}, nil
 }
 
-func reconcileBrokerRun(ctx context.Context, configuredState, profileState string, revision api.Revision, id string) (api.Run, bool) {
+func reconcileBrokerRun(ctx context.Context, configuredState, profileState string, revision api.Revision, id string, cancelRequested bool) (api.Run, bool) {
 	var client *remote.Client
 	var request contract.SubmitRequest
 	var err error
@@ -219,6 +219,11 @@ func reconcileBrokerRun(ctx context.Context, configuredState, profileState strin
 		return api.Run{}, false
 	}
 	defer client.HTTP.CloseIdleConnections()
+	if cancelRequested {
+		result, confirmed := cancelMonitoredWorkflow(ctx, client, request.Submission)
+		return result, confirmed && result.Status != "unknown"
+	}
+
 	job, err := readRemoteJob(ctx, client, "/v1/job", remoteJobRef{ID: id})
 	if err != nil || job.Submission != request.Submission || job.Status == "unknown" {
 		return api.Run{}, false
@@ -237,7 +242,7 @@ func submitMonitoredJob(ctx context.Context, client *remote.Client, request cont
 		}
 		return job, nil
 	}
-	if remote.IsAccessDenied(err) {
+	if remote.IsAccessDenied(err) || remote.IsWorkflowMutationNotDispatched(err) {
 		return contract.Job{}, err
 	}
 
@@ -275,6 +280,9 @@ func runMonitoredBundle(ctx context.Context, client *remote.Client, request cont
 	}
 	if remote.IsAuthenticatedRejection(err) {
 		return api.Run{Status: "failed", FailureReason: "broker rejected the reviewed workflow submission"}
+	}
+	if remote.IsWorkflowMutationNotDispatched(err) {
+		return api.Run{Status: "failed", FailureReason: "could not send the workflow submission to the broker"}
 	}
 	if err != nil && ctx.Err() == nil {
 		return api.Run{Status: "unknown", FailureReason: err.Error()}
@@ -328,18 +336,20 @@ func cancelMonitoredWorkflow(ctx context.Context, client *remote.Client, submiss
 				return result, true
 			}
 
-			if !cancelSent && !job.Resolved() {
+			if !cancelSent && !job.Resolved() && !job.CancelRequested && workflowapi.MarkBrokerCancellation(ctx, true) {
 				cancelSent = true
 				var reply contract.Job
 				if err := client.Call(ctx, "/v1/cancel", reference, &reply); err != nil {
-					// Cancellation may already have reached the broker.
-					// Read the same submission again without replaying the write.
-					continue
-				}
-				if reply.Submission != submission {
+					if remote.IsWorkflowMutationNotDispatched(err) && workflowapi.MarkBrokerCancellation(ctx, false) {
+						cancelSent = false
+					} else {
+						// Cancellation may have reached the broker. Read the exact
+						// submission again without replaying the write.
+						continue
+					}
+				} else if reply.Submission != submission {
 					return api.Run{}, false
-				}
-				if result, done := observedResult(ctx, reply); done {
+				} else if result, done := observedResult(ctx, reply); done {
 					return result, true
 				}
 			}
