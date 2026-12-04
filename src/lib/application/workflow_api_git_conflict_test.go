@@ -49,11 +49,12 @@ func TestRESTPairedGitConflictResolution(t *testing.T) {
 		git("commit", "-m", subject)
 		return git("rev-parse", "HEAD")
 	}
-	git("init", "--initial-branch=main")
+	git("init", "--initial-branch=main", "--template=")
 	git("config", "user.name", "DockPipe Git Fixture")
 	git("config", "user.email", "fixture@example.invalid")
 	git("config", "commit.gpgsign", "false")
 	git("config", "core.hooksPath", "/dev/null")
+	git("config", "core.excludesFile", "/dev/null")
 	const path = "conflict.txt"
 	commit(path, "base\n", "Base")
 	git("switch", "-c", "source")

@@ -54,6 +54,7 @@ func TestRESTDockerNativeLifecycle(t *testing.T) {
 	workerRoot := filepath.Join(t.TempDir(), "worker")
 	err = remote.SaveFeaturePermissions(workerRoot, remote.FeaturePermissions{
 		Schema: contract.FeatureVersion, DockerRead: true, DockerControl: true, DockerExec: true,
+		ProcessRecovery: "host-reboot",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +325,7 @@ func createDockerLifecycleContainer(t *testing.T, ctx context.Context, docker, s
 			t.Errorf("Docker did not identify exactly one disposable fixture %s: %q", name, id)
 			return
 		}
-		output, err = exec.CommandContext(cleanup, docker, "--host", socket, "container", "rm", "--force", id).CombinedOutput()
+		output, err = exec.CommandContext(cleanup, docker, "--host", socket, "container", "rm", "--force", "--volumes", id).CombinedOutput()
 		if err != nil {
 			t.Errorf("could not remove the disposable Docker fixture %s: %v: %s", id, err, output)
 		}
@@ -341,7 +342,7 @@ printf 'dockpipe-mcp-docker-ready\n'
 while :; do sleep 1; done`
 
 	command := exec.CommandContext(ctx, docker, "--host", socket, "create", "--name", name,
-		"--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL",
+		"--pull", "never", "--log-driver=local", "--network", "none", "--read-only", "--cap-drop", "ALL",
 		"--security-opt", "no-new-privileges", "--pids-limit", "16", "--memory", "32m",
 		"--user", "65534:65534", "--stop-timeout", "2", "--label", label,
 		"--entrypoint", "/bin/sh", image, "-c", fixtureScript)

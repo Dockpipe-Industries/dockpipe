@@ -42,12 +42,14 @@ func TestRESTWorkspaceGitPermissions(t *testing.T) {
 	git(root, "config", "user.name", "DockPipe Git Fixture")
 	git(root, "config", "user.email", "fixture@example.invalid")
 	git(root, "config", "commit.gpgsign", "false")
+	git(root, "config", "core.excludesFile", "/dev/null")
 	hooks := filepath.Join(root, ".git", "hooks")
 	if err := os.MkdirAll(hooks, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	git(root, "config", "core.hooksPath", hooks)
-	git(root, "init", "--bare", origin)
+	git(origin, "init", "--bare", "--template=")
+	git(origin, "config", "core.hooksPath", "/dev/null")
 	git(root, "remote", "add", "origin", origin)
 	file := filepath.Join(root, "sample.txt")
 	if err := os.WriteFile(file, []byte("original\n"), 0o600); err != nil {

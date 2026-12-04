@@ -175,6 +175,12 @@ func TestRESTEnvironmentDraftMatchesCLIGenerator(t *testing.T) {
 			if err != nil || strings.TrimSpace(draft.YAML) != yaml || draft.SHA256 != hex.EncodeToString(digest[:]) {
 				t.Fatalf("REST draft differs from CLI: %+v, %v\nCLI: %s", draft, err, yaml)
 			}
+			if fixture.input.VM != nil && fixture.input.VM.CPUs != nil {
+				wantCPUs := *fixture.input.VM.CPUs
+				if draft.Definition.VM == nil || draft.Definition.VM.CPUs != wantCPUs {
+					t.Fatalf("REST draft did not preserve the requested %d CPUs: %+v", wantCPUs, draft.Definition.VM)
+				}
+			}
 			fromCapability := callWorkflowCapability[api.EnvironmentDraft](t, ctx, session, "dockpipe.environment.generate", fixture.input)
 			if !reflect.DeepEqual(fromCapability, draft) {
 				t.Fatalf("REST capability draft differs from REST: %+v", fromCapability)
