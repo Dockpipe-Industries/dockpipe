@@ -269,7 +269,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('fromJSON(\'[{"runner":"macos-15-intel","platform":"darwin-amd64"}]\')', include)
         steps = jobs['build-unix']['steps']
         prepare = next(step for step in steps if step.get('name') == 'Build native CLI and installers')
-        self.assertEqual(prepare['run'], 'python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}"')
+        self.assertEqual(prepare['run'], 'python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}" --output "$DOCKPIPE_CI_SCRATCH/artifacts"')
         self.assertIn("needs.meta.outputs.diagnose_layout != 'true'", jobs['assemble']['if'])
         for name in ['build-msi', 'build-flatpak']:
             self.assertEqual(jobs[name]['if'], "needs.meta.outputs.diagnose_layout != 'true'")

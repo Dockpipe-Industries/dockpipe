@@ -5,9 +5,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-DEB_GLOB="${REPO_ROOT}/release/artifacts/dockpipe_*_amd64.deb"
+BUILD_ROOT="${DOCKPIPE_CI_SCRATCH:-${REPO_ROOT}/release}/artifacts"
 DEB="${DOCKPIPE_DEB_PATH:-}"
-BUILD_ROOT="${REPO_ROOT}/release/artifacts"
 
 docker_mount_path() {
   local path="${1:?path}"
@@ -55,14 +54,17 @@ if ! command -v docker &>/dev/null; then
 fi
 
 if [[ -z "${DEB}" ]]; then
-  DEB=$(echo $DEB_GLOB 2>/dev/null)
+  shopt -s nullglob
+  packages=("$BUILD_ROOT"/dockpipe_*_amd64.deb)
+  shopt -u nullglob
+  DEB="${packages[0]:-}"
 fi
 if [[ ! -f "${DEB}" ]]; then
   package_dir="$(find "${BUILD_ROOT}" -maxdepth 1 -type d -name 'dockpipe_*_amd64' -exec test -f '{}/DEBIAN/control' ';' -print -quit 2>/dev/null || true)"
   if [[ -n "${package_dir}" ]]; then
     DEB="$(rebuild_deb_from_package_dir "${package_dir}")"
   else
-    echo "test_deb_install FAIL: No .deb found at release/artifacts/dockpipe_*_amd64.deb (run ./release/artifacts-deb.sh first)"
+    echo "test_deb_install FAIL: No .deb found at $BUILD_ROOT/dockpipe_*_amd64.deb (run ./release/artifacts-deb.sh first)"
     exit 1
   fi
 fi

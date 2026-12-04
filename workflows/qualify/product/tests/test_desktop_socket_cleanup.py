@@ -13,7 +13,7 @@ spec.loader.exec_module(module)
 
 class SocketCleanupTests(unittest.TestCase):
     def test_known_socket_only_directory_can_be_removed(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
             root = Path(temporary) / 'runtime'
             root.mkdir(mode=0o700)
             with socket.socket(socket.AF_UNIX) as owned:
@@ -23,7 +23,7 @@ class SocketCleanupTests(unittest.TestCase):
 
     def test_unknown_entries_refuse_before_any_unlink(self):
         for name in ['doc', 'dconf', '.flatpak-helper']:
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir='/tmp') as temporary:
                 root = Path(temporary) / 'runtime'
                 root.mkdir(mode=0o700)
                 (root / name).mkdir()
@@ -36,7 +36,7 @@ class SocketCleanupTests(unittest.TestCase):
                     self.assertEqual((root / name / 'protected').read_bytes(), b'preserve')
 
     def test_symlink_is_not_followed(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
             root = Path(temporary) / 'runtime'
             root.mkdir(mode=0o700)
             alias = Path(temporary) / 'alias'
@@ -47,7 +47,7 @@ class SocketCleanupTests(unittest.TestCase):
 
     def test_known_socket_disappearing_before_first_stat_is_benign(self):
         for name in ['session-bus', 'accessibility-bus']:
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir='/tmp') as temporary:
                 root = Path(temporary) / 'runtime'
                 root.mkdir(mode=0o700)
                 real_stat = module.os.stat
@@ -65,7 +65,7 @@ class SocketCleanupTests(unittest.TestCase):
                 self.assertFalse(root.exists())
 
     def test_disappeared_unknown_name_is_refused_before_stat_or_unlink(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
             root = Path(temporary) / 'runtime'
             root.mkdir(mode=0o700)
             with patch.object(module.os, 'listdir', return_value=['unknown-helper']), \
@@ -79,7 +79,7 @@ class SocketCleanupTests(unittest.TestCase):
 
     def test_present_known_name_must_be_socket_not_file_directory_or_symlink(self):
         for kind in ['file', 'directory', 'symlink']:
-            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temporary:
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory(dir='/tmp') as temporary:
                 root = Path(temporary) / 'runtime'
                 root.mkdir(mode=0o700)
                 canary = Path(temporary) / 'protected'
@@ -97,7 +97,7 @@ class SocketCleanupTests(unittest.TestCase):
                 self.assertEqual(b'preserve', canary.read_bytes())
 
     def test_permission_failure_is_not_treated_as_disappearance(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
             root = Path(temporary) / 'runtime'
             root.mkdir(mode=0o700)
             with socket.socket(socket.AF_UNIX) as owned:
@@ -108,7 +108,7 @@ class SocketCleanupTests(unittest.TestCase):
                 self.assertTrue((root / 'session-bus').exists())
 
     def test_replaced_socket_identity_is_still_refused(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
             root = Path(temporary) / 'runtime'
             root.mkdir(mode=0o700)
             real_stat = module.os.stat
@@ -129,7 +129,7 @@ class SocketCleanupTests(unittest.TestCase):
 
     def test_known_socket_disappearing_after_second_stat_is_benign(self):
         for name in ['session-bus', 'accessibility-bus']:
-            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+            with self.subTest(name=name), tempfile.TemporaryDirectory(dir='/tmp') as temporary:
                 root = Path(temporary) / 'runtime'
                 root.mkdir(mode=0o700)
                 real_unlink = module.os.unlink
@@ -147,7 +147,7 @@ class SocketCleanupTests(unittest.TestCase):
                 self.assertFalse(root.exists())
 
     def test_unlink_permission_failure_is_not_ignored(self):
-        with tempfile.TemporaryDirectory() as temporary:
+        with tempfile.TemporaryDirectory(dir='/tmp') as temporary:
             root = Path(temporary) / 'runtime'
             root.mkdir(mode=0o700)
             with socket.socket(socket.AF_UNIX) as owned:

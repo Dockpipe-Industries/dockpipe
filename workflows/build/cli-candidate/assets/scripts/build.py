@@ -159,7 +159,7 @@ def public_environment(work):
         "GOWORK": "off", "GOENV": "off", "GO111MODULE": "on", "GOTOOLCHAIN": "local", "CGO_ENABLED": "0",
         "GOPROXY": "https://proxy.golang.org", "GOSUMDB": "sum.golang.org", "GOAUTH": "off",
         "GOMODCACHE": str(work / "modules"), "GOCACHE": str(work / "go-cache"),
-        "GOFLAGS": "-mod=readonly",
+        "GOFLAGS": "-mod=readonly -modcacherw",
     })
     return environment
 

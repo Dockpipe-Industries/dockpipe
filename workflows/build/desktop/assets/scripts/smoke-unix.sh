@@ -2,7 +2,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../../.." && pwd)"
 version="${1:?version}"
-out="$root/release/artifacts"
+out="${DOCKPIPE_RELEASE_ROOT:-$root/release}/artifacts"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 if [[ "$(uname -s)" == Darwin ]]; then

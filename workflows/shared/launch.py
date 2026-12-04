@@ -25,10 +25,16 @@ def main():
     arguments = options.arguments
     if arguments[:1] == ['--']:
         arguments = arguments[1:]
+    environment = dict(os.environ)
+    scratch = environment.get('DOCKPIPE_CI_SCRATCH')
+    if scratch:
+        # Authored workflows use RUNNER_TEMP for staging. Keep Actions itself on its own temp directory.
+        environment['RUNNER_TEMP'] = scratch
+
     with tempfile.TemporaryDirectory(prefix='dockpipe-workflow-bootstrap-') as temporary:
         binary = bootstrap.install(ROOT, Path(temporary), Path(archive) if archive else None, report=False)
         return subprocess.run([str(binary), '--workflow-file', str(workflow), '--workdir', str(ROOT),
-                               '--', *arguments], check=False).returncode
+                               '--', *arguments], env=environment, check=False).returncode
 
 
 if __name__ == '__main__':

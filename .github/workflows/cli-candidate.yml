@@ -56,6 +56,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
@@ -63,19 +64,19 @@ jobs:
       - name: Verify candidate boundaries
         run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/build/cli-candidate/tests --pattern test_cli_candidate.py
       - name: Install the separate locked workflow bootstrap
-        run: python3 workflows/shared/bootstrap.py --output "$RUNNER_TEMP/dockpipe-bootstrap"
+        run: python3 workflows/shared/bootstrap.py --output "$DOCKPIPE_CI_SCRATCH/dockpipe-bootstrap"
       - name: Build pure-Go CLI archives from fresh public module pins
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           "$DOCKPIPE_BOOTSTRAP_BIN" --workflow-file workflows/build/cli-candidate/config.yml --workdir "$GITHUB_WORKSPACE" -- \
             --source-root "$GITHUB_WORKSPACE" --source-sha "$GITHUB_SHA" \
-            --work-directory "$RUNNER_TEMP/cli-candidate-work" \
-            --output "$RUNNER_TEMP/cli-candidate"
+            --work-directory "$DOCKPIPE_CI_SCRATCH/cli-candidate-work" \
+            --output "$DOCKPIPE_CI_SCRATCH/cli-candidate"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cli-bootstrap-candidate
-          path: ${{ runner.temp }}/cli-candidate/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/cli-candidate/
           if-no-files-found: error
           retention-days: 7
 
@@ -92,19 +93,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/job-scratch
+        with:
+          cleanup-failure: warn
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: cli-bootstrap-candidate
-          path: ${{ runner.temp }}/cli-candidate
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/cli-candidate
       - name: Attest the exact CLI candidate assets
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            ${{ runner.temp }}/cli-candidate/*.tar.gz
-            ${{ runner.temp }}/cli-candidate/*.zip
-            ${{ runner.temp }}/cli-candidate/cli-candidate.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/cli-candidate/*.tar.gz
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/cli-candidate/*.zip
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/cli-candidate/cli-candidate.json
       - name: Publish the immutable CLI-only prerelease
         env:
           GH_TOKEN: ${{ github.token }}
           DOCKPIPE_CLI_MANUAL_PUBLICATION: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_candidate }}
-        run: python3 workflows/shared/launch.py workflows/publish/cli-candidate/config.yml -- --directory "$RUNNER_TEMP/cli-candidate"
+        run: python3 workflows/shared/launch.py workflows/publish/cli-candidate/config.yml -- --directory "$DOCKPIPE_CI_SCRATCH/cli-candidate"

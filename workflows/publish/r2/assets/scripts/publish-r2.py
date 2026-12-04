@@ -212,8 +212,9 @@ def publish_metadata(plan):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=("prepare", "metadata"), required=True)
-    parser.add_argument("--artifacts", type=Path, default=Path("release/artifacts"))
-    parser.add_argument("--apt", type=Path, default=Path("release/apt"))
+    release_root = Path(os.environ.get("DOCKPIPE_RELEASE_ROOT", "release"))
+    parser.add_argument("--artifacts", type=Path, default=release_root / "artifacts")
+    parser.add_argument("--apt", type=Path, default=release_root / "apt")
     parser.add_argument("--version", default=os.environ.get("DOCKPIPE_ADAPTER_0", ""))
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--candidate", default="")
