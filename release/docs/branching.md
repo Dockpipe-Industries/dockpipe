@@ -77,9 +77,9 @@ GitHub Actions cleans that runner's temp directory when it next initializes a jo
 Sharing one runner work directory between concurrent runner services is outside
 this pipeline's recovery contract.
 
-The staging and production publication jobs report scratch cleanup failures as
-warnings so their result reflects the publication steps. If a warning appears,
-check the recorded publication result before retrying an immutable release.
+Release, SDK, Marketplace, and dev.to publication jobs report scratch cleanup
+failures as warnings so their results reflect the publication steps. If a
+warning appears, check the recorded publication result before retrying the job.
 
 | Lane | Job-owned files | Retained results |
 | --- | --- | --- |

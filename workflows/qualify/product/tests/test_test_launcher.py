@@ -18,7 +18,9 @@ class TestLauncher(unittest.TestCase):
         directory = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
-        self.child = self.root / "candidate"
+        executables = tempfile.TemporaryDirectory()
+        self.addCleanup(executables.cleanup)
+        self.child = Path(executables.name) / "candidate"
         self.child.write_text(f"""#!{sys.executable}
 import os
 from pathlib import Path

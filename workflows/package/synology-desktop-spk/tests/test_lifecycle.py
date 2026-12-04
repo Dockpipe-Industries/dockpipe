@@ -23,21 +23,24 @@ CONTROL_ACTIONS = (
 
 class PackageLifecycleTests(unittest.TestCase):
     def setUp(self):
-        # DSM socket paths must fit the AF_UNIX address even when CI TMPDIR is deep.
-        self.temporary = tempfile.TemporaryDirectory(prefix="dockpipe lifecycle spaces ", dir="/tmp")
-        self.addCleanup(self.temporary.cleanup)
-        self.root = Path(self.temporary.name)
+        # DSM state needs short socket paths. Executables honor TMPDIR for noexec mounts.
+        state = tempfile.TemporaryDirectory(prefix="dockpipe lifecycle spaces ", dir="/tmp")
+        executables = tempfile.TemporaryDirectory(prefix="dockpipe lifecycle tools ")
+        self.addCleanup(state.cleanup)
+        self.addCleanup(executables.cleanup)
+        self.root = Path(state.name)
+        executable_root = Path(executables.name)
         self.home = self.root / "package home"
         self.data = self.root / "package var"
         self.etc = self.root / "package etc"
-        self.target = self.root / "package target"
+        self.target = executable_root / "package target"
         self.home.mkdir(mode=0o700)
         self.data.mkdir(mode=0o700)
         self.etc.mkdir(mode=0o700)
         (self.target / "bin").mkdir(parents=True)
         (self.target / "ui/images").mkdir(parents=True)
         self.settings = self.home / "desktop-settings"
-        self.scripts = self.root / "package scripts"
+        self.scripts = executable_root / "package scripts"
         self.scripts.mkdir()
         for action in CONTROL_ACTIONS:
             destination = self.scripts / action
@@ -50,13 +53,13 @@ class PackageLifecycleTests(unittest.TestCase):
             "SYNOPKG_PKGVAR": str(self.data),
             "SYNOPKG_PKGETC": str(self.etc),
             "SYNOPKG_PKGDEST": str(self.target),
-            "SYNOPKG_PKGINST_TEMP_DIR": str(self.root / "installer staging"),
+            "SYNOPKG_PKGINST_TEMP_DIR": str(executable_root / "installer staging"),
             "FIXTURE_EVENTS": str(self.root / "events"),
             "wizard_username": "Desktop.operator-1",
             "wizard_password": self.password,
             "wizard_password_confirm": self.password,
         }
-        self.fake_tools = self.root / "probe tools"
+        self.fake_tools = executable_root / "probe tools"
         self.fake_tools.mkdir()
         self.write_tool("curl", "#!" + sys.executable + "\n" + '''import os
 from pathlib import Path

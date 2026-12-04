@@ -901,6 +901,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/job-scratch
+        with:
+          cleanup-failure: warn
 
       - name: Publish to dev.to (main PUT + optional one-time POST)
         shell: bash
