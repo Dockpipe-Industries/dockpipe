@@ -260,6 +260,27 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 		t.Fatal("desktop export accepted a different frame digest")
 	}
 
+	// A local lock can precede broker confirmation. Cached pixels must stop
+	// being available even while the provider channel remains active.
+	scopedSession := filepath.Join(state, "scoped-session.json")
+	savedSession := filepath.Join(state, "fixture-session-backup.json")
+	if err := os.Rename(scopedSession, savedSession); err != nil {
+		t.Fatal(err)
+	}
+	lockedFrame, lockedErr := reconnected.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref})
+	lockedChunk, chunkErr := reconnected.ReadDesktopViewerFrame(ctx, read)
+	if err := os.Rename(savedSession, scopedSession); err != nil {
+		t.Fatal(err)
+	}
+
+	var lockedFailure *api.APIError
+	if !errors.As(lockedErr, &lockedFailure) || lockedFailure.Status != http.StatusForbidden || len(lockedFrame.PNG) != 0 {
+		t.Fatalf("local lock did not revoke the cached desktop frame: %v", lockedErr)
+	}
+	if !errors.As(chunkErr, &lockedFailure) || lockedFailure.Status != http.StatusNotFound || len(lockedChunk.Data) != 0 {
+		t.Fatalf("local lock did not revoke the retained desktop bytes: %v", chunkErr)
+	}
+
 	started := time.Now()
 	empty, err := client.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref, After: 2, WaitMS: 100})
 	if err != nil || time.Since(started) < 100*time.Millisecond || empty.Sequence != 0 || empty.State != "running" {

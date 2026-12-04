@@ -21,6 +21,7 @@ import (
 )
 
 func TestRESTWorkspaceGitPermissions(t *testing.T) {
+	clearRESTGitConfigOverrides(t)
 	const callerToken = "fixture-workspace-git-caller-0000000000"
 	t.Setenv("DOCKPIPE_API_TOKEN", callerToken)
 	t.Setenv("DOCKPIPE_API_OPERATOR_TOKEN", "fixture-workspace-git-operator-000000000")
@@ -157,5 +158,20 @@ func TestRESTWorkspaceGitPermissions(t *testing.T) {
 			break
 		}
 		waitForRESTFixture(t, ctx)
+	}
+}
+
+func clearRESTGitConfigOverrides(t *testing.T) {
+	t.Helper()
+	for _, variable := range os.Environ() {
+		name, _, _ := strings.Cut(variable, "=")
+		if name == "GIT_CONFIG_COUNT" || name == "GIT_CONFIG_PARAMETERS" ||
+			strings.HasPrefix(name, "GIT_CONFIG_KEY_") || strings.HasPrefix(name, "GIT_CONFIG_VALUE_") {
+			// Record the inherited value for cleanup before unsetting it.
+			t.Setenv(name, "")
+			if err := os.Unsetenv(name); err != nil {
+				t.Fatalf("could not unset %s: %v", name, err)
+			}
+		}
 	}
 }

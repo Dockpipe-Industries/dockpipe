@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"dockpipe/src/lib/application/internal/runscmd"
+	activityrecord "dockpipe/src/lib/domain/telemetry"
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/operationrecord"
 	"dockpipe/src/lib/infrastructure/telemetry"
@@ -100,4 +101,28 @@ func TestRESTActivityMatchesDesktopExecutionHistory(t *testing.T) {
 	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
 	_, err = api.NewClient(base, "", nil).InspectActivity(ctx, request)
 	requireWorkflowHTTPStatus(t, err, http.StatusUnauthorized)
+}
+
+func TestRESTActivityKeepsCompletedExecutionVisible(t *testing.T) {
+	startedAt := time.Now().UTC()
+	record := activityrecord.Execution{
+		ID: "fixture-retained-execution", Runtime: "host", State: "running",
+		Workflow: strings.Repeat("a", 880), StartedAt: startedAt,
+	}
+	if _, visible := projectActivity(record); !visible {
+		t.Fatal("running execution should be listed")
+	}
+
+	finishedAt := startedAt.Add(time.Second)
+	exitCode := 2
+	record.State = "failed"
+	record.FinishedAt = &finishedAt
+	record.DurationMS = 1000
+	record.ExitCode = &exitCode
+	record.Reason = "the fixture command exited with a nonzero status"
+
+	result, visible := projectActivity(record)
+	if !visible || result.ExitCode == nil || *result.ExitCode != exitCode || result.Reason != record.Reason {
+		t.Fatalf("completion changed the visibility of the execution: %+v", result)
+	}
 }

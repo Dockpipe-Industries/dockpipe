@@ -45,6 +45,7 @@ func testRESTTerminalLifecycle(t *testing.T, paired bool) {
 		root = "project"
 	} else {
 		config.LocalTerminal = &remote.TerminalProfile{Executable: "/bin/sh", Args: []string{"-i"}}
+		config.ScopedState = t.TempDir()
 	}
 	encoded, err := json.Marshal(config)
 	if err != nil {
@@ -73,6 +74,15 @@ func testRESTTerminalLifecycle(t *testing.T, paired bool) {
 	sdkTargets, err := caller.TerminalCatalog(ctx)
 	if err != nil || len(sdkTargets) != 1 || sdkTargets[0].Target != captured.Target || sdkTargets[0].Epoch != captured.Epoch {
 		t.Fatalf("REST SDK did not return the REST capability target: %+v, %v", sdkTargets, err)
+	}
+	if !paired {
+		fromLocal, err := caller.TerminalCatalogFrom(ctx, api.CatalogRequest{Source: "local"})
+		if err != nil || len(fromLocal) != 1 || fromLocal[0].Target != captured.Target {
+			t.Fatalf("local terminal was unavailable without paired state: %+v, %v", fromLocal, err)
+		}
+		if _, err := caller.TerminalCatalogFrom(ctx, api.CatalogRequest{Source: "paired"}); err == nil {
+			t.Fatal("explicit paired catalog concealed a pairing error")
+		}
 	}
 	_, err = caller.PrepareTerminal(ctx, api.TerminalOpenInput{Target: captured.Target, Epoch: captured.Epoch, Root: "private", Columns: 80, Rows: 24})
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)

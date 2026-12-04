@@ -21,6 +21,7 @@ import (
 )
 
 func TestRESTPairedGitConflictResolution(t *testing.T) {
+	clearRESTGitConfigOverrides(t)
 	const token = "fixture-git-conflict-caller-0000000000"
 	t.Setenv("DOCKPIPE_API_TOKEN", token)
 	t.Setenv("DOCKPIPE_API_OPERATOR_TOKEN", "fixture-git-conflict-operator-00000000")

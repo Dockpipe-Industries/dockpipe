@@ -494,16 +494,17 @@ as these MCP tools.
 | `dockpipe.environment.presets` | Read the VM and container defaults used by the CLI. |
 | `dockpipe.environment.validate` | Validate the YAML with DockPipe's environment model. |
 | `dockpipe.environment.show` | Read the YAML, current file revision and SHA-256 digest. |
-| `dockpipe.environment.status` | Observe an existing VM or container using the runtime owner record. |
+| `dockpipe.environment.status` | Observe a container or read the recorded identity of a VM. |
 | `dockpipe.environment.save` | Create a definition or pass its latest `revision` to update it. |
 | `dockpipe.environment.prepare_apply` | Prepare a runtime apply using the saved definition's SHA-256 digest. |
 
 Use `EnvironmentDefinitions` or pass `paths` to `dockpipe.environment.list`
 to add up to 32 workspace-relative YAML files. Missing and invalid files are
 reported per row. Set `observe` to include runtime status for recorded
-containers on the local Docker engine. To probe a VM, select that environment
-explicitly with `dockpipe.environment.status`. The original empty list request
-still returns personal definitions without probing runtimes.
+containers on the local Docker engine. For a VM, `dockpipe.environment.status`
+returns its recorded identity and an unverified state. Use the operator's
+`dockpipe environment status` command to run a VM provider's status hook.
+The empty list request returns personal definitions without probing runtimes.
 
 For apply, the operator reviews the retained YAML, exact command arguments
 and worker identity, then approves the revision through the existing approval
@@ -694,7 +695,7 @@ provides typed methods for these operations.
 
 | MCP tool | DockPipe operation |
 | --- | --- |
-| `dockpipe.terminal.catalog` | List granted workers, broker epochs, host and restricted roots, and container terminal access. |
+| `dockpipe.terminal.catalog` | List granted workers, broker epochs, host and restricted roots, and container terminal access. Use `source: local` or `source: paired` to query one broker. |
 | `dockpipe.terminal.prepare` | Build a signed-protocol open intent for the exact target, epoch and root or container. |
 | `dockpipe.terminal.open` | Admit the intent through the broker and create the worker terminal. |
 | `dockpipe.terminal.read` | Read from the last output cursor without renewing the lease. |
@@ -940,14 +941,16 @@ retained job result, so later changes to the worker's files have no effect.
 
 | MCP tool | REST SDK method |
 | --- | --- |
-| `dockpipe.browser.catalog` | `BrowserCatalog` |
+| `dockpipe.browser.catalog` | `BrowserCatalog`, `BrowserCatalogFrom` |
 | `dockpipe.browser.open` | `OpenBrowser` |
 | `dockpipe.browser.sessions` | `ListBrowserSessions` |
 | `dockpipe.browser.action` | `BrowserAction` |
 | `dockpipe.browser.close` | `CloseBrowser` |
 
 Each method posts to `/api/v1/capabilities/{name}` using the listed MCP tool
-name. Open a session with an authorized renderer target, then send actions
+name. Browser and terminal catalogs return entries from available configured
+sources. Set `source` to `local` or `paired` to query one broker and receive its
+error if it is unavailable. Open a session with an authorized renderer target, then send actions
 with the returned session ID. The listener permits two simultaneous sessions.
 Each has its own tabs and page state. A new client can list active session IDs,
 exact worker identities and expiry times. The broker checks the exact worker identity

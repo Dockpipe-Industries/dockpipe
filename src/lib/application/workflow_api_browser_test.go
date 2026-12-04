@@ -148,6 +148,7 @@ func testRESTBrowserLifecycle(t *testing.T, paired bool) {
 		config.Enable = append(config.Enable, "terminal")
 		config.LocalTerminal = &remote.TerminalProfile{Executable: "/bin/sh", Args: []string{"-i"}}
 		config.LocalBrowser = &localBrowserConfig{Chromium: chromium, Destination: originAddress}
+		config.ScopedState = t.TempDir()
 	}
 	workspace := t.TempDir()
 	capabilities := filepath.Join(workspace, "capabilities.json")
@@ -179,6 +180,18 @@ func testRESTBrowserLifecycle(t *testing.T, paired bool) {
 	if len(catalogs) != 1 || !contract.ValidBrowserRenderer(catalogs[0].BrowserRenderer) ||
 		(renderer != "" && catalogs[0].BrowserRenderer != renderer) {
 		t.Fatalf("unexpected renderer catalog: %+v", catalogs)
+	}
+
+	if !paired {
+		fromLocal, err := sdk.BrowserCatalogFrom(ctx, api.CatalogRequest{Source: "local"})
+		if err != nil || !slices.EqualFunc(fromLocal, catalogs, func(left, right contract.NetworkCatalog) bool {
+			return left.Target == right.Target && left.BrowserRenderer == right.BrowserRenderer
+		}) {
+			t.Fatalf("local renderer was unavailable without paired state: %+v, %v", fromLocal, err)
+		}
+		if _, err := sdk.BrowserCatalogFrom(ctx, api.CatalogRequest{Source: "paired"}); err == nil {
+			t.Fatal("explicit paired catalog concealed a pairing error")
+		}
 	}
 
 	target := catalogs[0].Target

@@ -109,7 +109,7 @@ func TestRESTEnvironmentDefinitionReviewAndSave(t *testing.T) {
 	restarted, _ := startWorkflowAPITestServer(t, ctx, arguments...)
 	operator = api.NewClient(restarted, operatorToken, nil)
 	retained, err := operator.Revision(ctx, review.RevisionID)
-	if err != nil || retained.YAML != source || retained.Worker != operatorView.Worker {
+	if err != nil || !reflect.DeepEqual(retained, operatorView) {
 		t.Fatalf("run store did not retain the exact environment review: %+v, %v", retained, err)
 	}
 	_, err = operator.Approve(ctx, api.ApprovalRequest{RevisionID: retained.ID, Digest: retained.Digest})
