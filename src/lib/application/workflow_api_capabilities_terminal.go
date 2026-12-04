@@ -64,28 +64,12 @@ type terminalTargets struct {
 	local *remote.LocalWorkflowMonitor
 }
 
-func (targets terminalTargets) catalog(ctx context.Context, _ noCapabilityArguments) ([]api.TerminalTarget, error) {
-	catalog := make([]api.TerminalTarget, 0)
+func (targets terminalTargets) catalog(ctx context.Context, request api.CatalogRequest) ([]api.TerminalTarget, error) {
+	var local *remote.Client
 	if targets.local != nil {
-		local, err := terminalCatalog(targets.local.Client, ctx)
-		if err != nil {
-			return nil, err
-		}
-		catalog = append(catalog, local...)
+		local = targets.local.Client
 	}
-	if targets.state != "" {
-		client, err := remotecmd.OpenScopedClient(targets.state)
-		if err != nil {
-			return nil, err
-		}
-		defer client.HTTP.CloseIdleConnections()
-		paired, err := terminalCatalog(client, ctx)
-		if err != nil {
-			return nil, err
-		}
-		catalog = append(catalog, paired...)
-	}
-	return catalog, nil
+	return workflowWorkerCatalog(ctx, request, local, targets.state, terminalCatalog)
 }
 
 func registerTerminalCall[Input, Output any](registry workflowapi.Capabilities, targets terminalTargets, name, description string,

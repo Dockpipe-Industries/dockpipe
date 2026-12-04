@@ -110,9 +110,18 @@ func inspectActivity(ctx context.Context, workspace string, request api.Executio
 func projectActivity(record telemetry.Execution) (api.ExecutionActivity, bool) {
 	result := api.ExecutionActivity{
 		ID: record.ID, ParentID: record.ParentID, Workflow: record.Workflow, WorkflowRun: record.WorkflowRun,
-		Task: record.Task, Runtime: record.Runtime, State: record.State, StartedAt: record.StartedAt,
-		FinishedAt: record.FinishedAt, DurationMS: record.DurationMS, ExitCode: record.ExitCode, Reason: record.Reason,
+		Task: record.Task, Runtime: record.Runtime, StartedAt: record.StartedAt,
 	}
+	// Bound the identifying metadata independently of later state transitions.
 	encoded, err := json.Marshal(result)
-	return result, err == nil && len(encoded) <= 1024 && contract.ValidID(record.ID)
+	if err != nil || len(encoded) > 1024 || !contract.ValidID(record.ID) {
+		return api.ExecutionActivity{}, false
+	}
+
+	result.State, result.FinishedAt = record.State, record.FinishedAt
+	result.DurationMS, result.ExitCode = record.DurationMS, record.ExitCode
+	if len(record.Reason) <= 256 {
+		result.Reason = record.Reason
+	}
+	return result, true
 }

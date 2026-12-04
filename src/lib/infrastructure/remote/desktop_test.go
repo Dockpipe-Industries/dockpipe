@@ -205,6 +205,30 @@ func TestDesktopIndependentGrantsIdentityRevocationAndUnknownQuota(t *testing.T)
 	}
 }
 
+func TestDesktopCloseBeforeOpenFencesOnlyOriginalIntent(t *testing.T) {
+	_, admin, worker, _, _, _, catalog := desktopFixture(t)
+	request := desktopIntent(t, catalog)
+	closed, err := admin.CloseDesktopIntent(t.Context(), request)
+	if err != nil || closed.Reference != request.Reference() || closed.State != "closed" || closed.LeaseMillis != 0 {
+		t.Fatalf("close before dispatch did not confirm the original intent: %+v, %v", closed, err)
+	}
+
+	delayed, err := admin.OpenDesktop(t.Context(), request)
+	if err != nil || delayed.State != "closed" || delayed.LeaseMillis != 0 {
+		t.Fatalf("delayed open crossed a confirmed close: %+v, %v", delayed, err)
+	}
+	exchange := contract.DesktopExchange{Schema: contract.DesktopVersion, Epoch: catalog.Epoch, Catalog: catalog}
+	report, err := worker.ExchangeDesktop(t.Context(), exchange)
+	if err != nil || len(report.Directives) != 0 {
+		t.Fatalf("closed request reached the worker: %+v, %v", report, err)
+	}
+
+	next, err := admin.OpenDesktop(t.Context(), desktopIntent(t, catalog))
+	if err != nil || next.State != "queued" {
+		t.Fatalf("closed request retained the worker reservation: %+v, %v", next, err)
+	}
+}
+
 func TestDesktopQueuedIntentLosingAuthorityReleasesReservation(t *testing.T) {
 	for _, scenario := range []string{"worker generation changes", "operator admission expires"} {
 		t.Run(scenario, func(t *testing.T) {

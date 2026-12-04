@@ -25,8 +25,12 @@ type BrowserRequest struct {
 }
 
 func (client *Client) BrowserCatalog(ctx context.Context) ([]contract.NetworkCatalog, error) {
+	return client.BrowserCatalogFrom(ctx, CatalogRequest{})
+}
+
+func (client *Client) BrowserCatalogFrom(ctx context.Context, request CatalogRequest) ([]contract.NetworkCatalog, error) {
 	var catalog []contract.NetworkCatalog
-	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.browser.catalog", struct{}{}, &catalog)
+	err := client.call(ctx, http.MethodPost, "/capabilities/dockpipe.browser.catalog", request, &catalog)
 	return catalog, err
 }
 

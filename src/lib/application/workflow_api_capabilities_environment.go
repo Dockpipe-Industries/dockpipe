@@ -45,7 +45,7 @@ func registerEnvironmentReads(registry workflowapi.Capabilities, workspace strin
 	if err := workflowapi.Register(registry, "dockpipe.environment.show", "Read an environment's exact YAML and current revision.", store.show); err != nil {
 		return err
 	}
-	return workflowapi.Register(registry, "dockpipe.environment.status", "Observe a saved environment instance using the existing runtime records.", store.status)
+	return workflowapi.Register(registry, "dockpipe.environment.status", "Observe a saved container or read the recorded identity of a VM.", store.status)
 }
 
 func registerEnvironmentApply(registry workflowapi.Capabilities, workspace string, approvals *workflowapi.Service) error {
@@ -186,5 +186,17 @@ func (store environmentStore) status(ctx context.Context, reference api.Environm
 	if kind == managedenvironment.AccessPolicy || kind == managedenvironment.BlueGreen {
 		return managedenvironment.RuntimeStatus{Schema: environmentRuntimeSchema, State: "unverified", Reason: "operator-required"}, nil
 	}
-	return observeEnvironmentRuntime(ctx, kind, observedEnvironmentInstanceID(filepath.Join(root, filepath.FromSlash(path)))), ctx.Err()
+	instanceID := observedEnvironmentInstanceID(filepath.Join(root, filepath.FromSlash(path)))
+	if kind == "vm" {
+		status := managedenvironment.RuntimeStatus{
+			Schema: environmentRuntimeSchema, InstanceID: instanceID, State: "unverified", Reason: "no-runtime-record",
+		}
+		if instanceID != "" {
+			// The CLI can run a VM resolver's status executable. A read-only
+			// REST operation can report the retained identity but cannot run it.
+			status.Reason = "operator-required"
+		}
+		return status, ctx.Err()
+	}
+	return observeEnvironmentRuntime(ctx, kind, instanceID), ctx.Err()
 }

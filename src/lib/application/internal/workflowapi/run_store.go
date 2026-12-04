@@ -120,8 +120,9 @@ func (service *Service) RestoreState(store *RunStore) error {
 			return errors.New("invalid saved workflow run")
 		}
 
-		if !entry.CancelRequestedAt.IsZero() && (!run.CancelRequested || entry.CancelRequestedAt.Before(run.StartedAt) ||
-			(run.FinishedAt != nil && run.FinishedAt.Before(entry.CancelRequestedAt))) {
+		// Run event sequence records their order. Persisted wall clocks can
+		// move backwards between acceptance, cancellation, and completion.
+		if !entry.CancelRequestedAt.IsZero() && !run.CancelRequested {
 			return errors.New("invalid saved workflow cancellation history")
 		}
 
@@ -277,5 +278,14 @@ func (service *Service) saveState() bool {
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })
 	sort.Slice(state.Runs, func(i, j int) bool { return state.Runs[i].Run.ID < state.Runs[j].Run.ID })
 	service.publicationErr = infrastructure.WritePrivateJSONLimited(service.store.path, writeLimit, state)
-	return service.publicationErr == nil
+	if service.publicationErr != nil {
+		return false
+	}
+	for id, record := range service.runs {
+		if record.pendingTerminal {
+			record.pendingTerminal = false
+			service.runs[id] = record
+		}
+	}
+	return true
 }

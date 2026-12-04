@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"time"
 	"unicode/utf8"
@@ -116,6 +117,48 @@ func newFeatureRequest(target contract.FeatureTarget, rootID, action string, inp
 	return remote.NewFeatureRequest(target, rootID, action, fields, time.Now().Add(time.Minute))
 }
 
+func workflowWorkerCatalog[Entry any](ctx context.Context, request api.CatalogRequest, local *remote.Client, state string,
+	read func(*remote.Client, context.Context) ([]Entry, error)) ([]Entry, error) {
+	if request.Source != "" && request.Source != "local" && request.Source != "paired" {
+		return nil, &api.APIError{Status: http.StatusBadRequest, Message: "catalog source must be local or paired"}
+	}
+
+	entries := make([]Entry, 0)
+	available := false
+	var sourceErrors error
+	if request.Source != "paired" && local != nil {
+		localEntries, err := read(local, ctx)
+		if err == nil {
+			entries = append(entries, localEntries...)
+			available = true
+		}
+		sourceErrors = err
+	}
+	if request.Source != "local" && state != "" {
+		paired, err := remotecmd.OpenScopedClient(state)
+		if err == nil {
+			defer paired.HTTP.CloseIdleConnections()
+			var pairedEntries []Entry
+			pairedEntries, err = read(paired, ctx)
+			if err == nil {
+				entries = append(entries, pairedEntries...)
+				available = true
+			}
+		}
+		sourceErrors = errors.Join(sourceErrors, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if available {
+		return entries, nil
+	}
+	if sourceErrors != nil {
+		return nil, sourceErrors
+	}
+	return nil, &api.APIError{Status: http.StatusServiceUnavailable, Message: "requested catalog source is unavailable"}
+}
+
 func registerRemoteCatalog[Output any](registry workflowapi.Capabilities, state, name, description string, call func(*remote.Client, context.Context) (Output, error)) error {
 	return registerRemoteCall(registry, state, name, description,
 		func(client *remote.Client, ctx context.Context, _ noCapabilityArguments) (Output, error) {
@@ -155,12 +198,7 @@ func registerRemoteWorkflows(registry workflowapi.Capabilities, state string) er
 	}
 	if err := registerRemoteCall(registry, state, "dockpipe.remote.workflow.status", "Retrieve authorized remote workflow status and result metadata by job ID. Fetch artifact bytes through the artifact read capability.",
 		func(client *remote.Client, ctx context.Context, request remoteJobRef) (contract.Job, error) {
-			job, err := readRemoteJob(ctx, client, "/v1/job", request)
-			if err == nil && job.Result != nil {
-				job.Result.Artifacts = nil
-				job.Result.Log, job.Result.LogTruncated = boundedRunResultLog(job.Result.Log, job.Result.LogTruncated)
-			}
-			return job, err
+			return readRemoteJobMetadata(ctx, client, "/v1/job", request)
 		}); err != nil {
 		return err
 	}
@@ -180,8 +218,17 @@ func registerRemoteWorkflows(registry workflowapi.Capabilities, state string) er
 	}
 	return registerRemoteCall(registry, state, "dockpipe.remote.workflow.cancel", "Request cancellation of an authorized remote workflow job by ID.",
 		func(client *remote.Client, ctx context.Context, request remoteJobRef) (contract.Job, error) {
-			return readRemoteJob(ctx, client, "/v1/cancel", request)
+			return readRemoteJobMetadata(ctx, client, "/v1/cancel", request)
 		})
+}
+
+func readRemoteJobMetadata(ctx context.Context, client *remote.Client, route string, request remoteJobRef) (contract.Job, error) {
+	job, err := readRemoteJob(ctx, client, route, request)
+	if err == nil && job.Result != nil {
+		job.Result.Artifacts = nil
+		job.Result.Log, job.Result.LogTruncated = boundedRunResultLog(job.Result.Log, job.Result.LogTruncated)
+	}
+	return job, err
 }
 
 func startRemoteInstalledWorkflow(client *remote.Client, ctx context.Context, request contract.Submission) (contract.Job, error) {

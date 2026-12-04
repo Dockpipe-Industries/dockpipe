@@ -154,7 +154,7 @@ func waitCommandProfile(parent context.Context, client *remote.Client, job contr
 			return commandResult{}, commandProfileStatusError(ref.ID, "command profile identity could not be confirmed")
 		}
 		if run, done := monitoredResult(job); done {
-			if run.ExitCode == nil || run.Status != "succeeded" && run.Status != "failed" {
+			if run.ExitCode == nil || *run.ExitCode < 0 || run.Status != "succeeded" && run.Status != "failed" {
 				return commandResult{}, commandProfileStatusError(ref.ID, "command profile ended without an exit code")
 			}
 			return commandResult{RunID: ref.ID, ExitCode: *run.ExitCode, Output: run.Output, Truncated: run.Truncated}, nil

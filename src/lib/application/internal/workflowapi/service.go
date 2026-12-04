@@ -42,6 +42,11 @@ type runRecord struct {
 	brokerOwned        bool
 }
 
+type runFileCleanup struct {
+	artifacts bool
+	monitor   bool
+}
+
 type Service struct {
 	ctx                       context.Context
 	fixedSource               string
@@ -63,6 +68,7 @@ type Service struct {
 	keys                      map[string]string
 	workers                   sync.WaitGroup
 	store                     *RunStore
+	pendingCleanup            map[string]runFileCleanup
 	cleanupErr                error
 	publicationErr            error
 	loadArtifacts             ArtifactLoader
@@ -119,10 +125,10 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 		if requiredKind != "" && record.kind != requiredKind {
 			return api.Run{}, problem(http.StatusBadRequest, "an environment apply revision is required")
 		}
-		return service.readRun(id, record)
+		return service.readRun(record)
 	}
 
-	if service.cleanupErr != nil || service.publicationErr != nil {
+	if service.cleanupErr != nil || (service.publicationErr != nil && !service.saveState()) {
 		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
 	}
 	if service.stopping || service.ctx.Err() != nil {
@@ -204,7 +210,7 @@ func (service *Service) run(ctx context.Context, id string, revision api.Revisio
 		service.reconcileRun(id, revision)
 		return
 	}
-	service.finishRun(id, revision, result, observation.job)
+	service.finishRun(id, revision, result, observation.job, false)
 }
 
 func (service *Service) reconcileRun(id string, revision api.Revision) {
@@ -223,7 +229,7 @@ func (service *Service) reconcileRun(id string, revision api.Revision) {
 		result, confirmed := service.reconcile(attempt, revision, id)
 		cancel()
 		if confirmed {
-			service.finishRun(id, revision, result, observation.job)
+			service.finishRun(id, revision, result, observation.job, true)
 			return
 		}
 		select {
@@ -235,13 +241,13 @@ func (service *Service) reconcileRun(id string, revision api.Revision) {
 	// Leave the original durable record available for reconciliation after restart.
 }
 
-func (service *Service) finishRun(id string, revision api.Revision, result api.Run, job *contract.Job) {
+func (service *Service) finishRun(id string, revision api.Revision, result api.Run, job *contract.Job, recovering bool) {
 	monitor := service.retainMonitor(id, revision, job)
 	var artifactDigest string
 	if result.Status == "succeeded" && service.loadArtifacts != nil && len(revision.Artifacts) != 0 &&
 		(service.retainArtifactsFor == nil || service.retainArtifactsFor(revision)) {
 		var err error
-		artifactDigest, err = service.retainArtifacts(id, revision.Artifacts)
+		artifactDigest, err = service.retainArtifacts(id, revision.Artifacts, recovering)
 		if err != nil {
 			result.Status = "failed"
 			exitCode := -1
@@ -272,13 +278,9 @@ func (service *Service) finishRun(id string, revision api.Revision, result api.R
 	}
 }
 
-func (service *Service) readRun(id string, record runRecord) (api.Run, *api.APIError) {
-	if record.pendingTerminal {
-		if !service.saveState() {
-			return api.Run{}, problem(http.StatusServiceUnavailable, "workflow result could not be recorded")
-		}
-		record.pendingTerminal = false
-		service.runs[id] = record
+func (service *Service) readRun(record runRecord) (api.Run, *api.APIError) {
+	if record.pendingTerminal && !service.saveState() {
+		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow result could not be recorded")
 	}
 	return record.run, nil
 }
@@ -292,7 +294,7 @@ func (service *Service) Get(id string) (api.Run, *api.APIError) {
 	if !ok {
 		return api.Run{}, problem(http.StatusNotFound, "run not found")
 	}
-	return service.readRun(id, record)
+	return service.readRun(record)
 }
 
 // UsesConfiguredWorker identifies runs routed to configured broker state when present.
@@ -369,7 +371,7 @@ func (service *Service) Cancel(id string) (api.Run, *api.APIError) {
 		requested.cancel()
 		record = requested
 	}
-	return service.readRun(id, record)
+	return service.readRun(record)
 }
 
 func (service *Service) Wait() {
@@ -382,20 +384,30 @@ func (service *Service) Wait() {
 func (service *Service) prune(now time.Time) {
 	for id, record := range service.runs {
 		if !record.pendingTerminal && !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
-			if record.artifactDigest != "" {
-				if err := service.store.removeArtifacts(id); err != nil {
-					service.cleanupErr = err
+			if service.store != nil {
+				cleanup := runFileCleanup{
+					artifacts: record.artifactDigest != "",
+					monitor:   record.monitor != nil,
 				}
-			}
-			if record.monitor != nil {
-				if err := removeRunFile(service.store.monitorPath(id)); err != nil {
-					service.cleanupErr = err
+				// A broker payload can exist before its digest is recorded.
+				// Older run IDs that cannot name a payload have nothing to remove.
+				if !cleanup.artifacts && record.brokerOwned && len(record.artifacts) != 0 {
+					_, err := service.store.artifactPath(id)
+					cleanup.artifacts = err == nil
+				}
+				if cleanup.artifacts || cleanup.monitor {
+					if service.pendingCleanup == nil {
+						service.pendingCleanup = make(map[string]runFileCleanup)
+					}
+					service.pendingCleanup[id] = cleanup
 				}
 			}
 			delete(service.keys, record.key)
 			delete(service.runs, id)
 		}
 	}
+	service.retryRunFileCleanup()
+
 	for id, revision := range service.revisions {
 		if now.Before(revision.expiresAt) || now.Before(revision.approval.expiresAt) {
 			continue
@@ -409,6 +421,31 @@ func (service *Service) prune(now time.Time) {
 		}
 		if !inUse {
 			delete(service.revisions, id)
+		}
+	}
+}
+
+func (service *Service) retryRunFileCleanup() {
+	service.cleanupErr = nil
+	for id, cleanup := range service.pendingCleanup {
+		if cleanup.artifacts {
+			if err := service.store.removeArtifacts(id); err != nil {
+				service.cleanupErr = err
+			} else {
+				cleanup.artifacts = false
+			}
+		}
+		if cleanup.monitor {
+			if err := removeRunFile(service.store.monitorPath(id)); err != nil {
+				service.cleanupErr = err
+			} else {
+				cleanup.monitor = false
+			}
+		}
+		if cleanup.artifacts || cleanup.monitor {
+			service.pendingCleanup[id] = cleanup
+		} else {
+			delete(service.pendingCleanup, id)
 		}
 	}
 }

@@ -40,6 +40,9 @@ func Register[Input, Output any](registry Capabilities, name, description string
 	if err != nil {
 		return err
 	}
+	if schema.Type != "object" {
+		return errors.New("capability input schema must describe a JSON object")
+	}
 	encoded, err := json.Marshal(schema)
 	if err != nil {
 		return err

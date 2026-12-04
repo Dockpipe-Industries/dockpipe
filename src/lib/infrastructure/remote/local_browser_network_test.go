@@ -4,10 +4,9 @@ import (
 	"context"
 	"io"
 	"net"
+	"os"
 	"testing"
 	"time"
-
-	contract "dockpipe/src/lib/domain/remote"
 )
 
 func TestLocalBrowserNetworkEnforcesExactGrant(t *testing.T) {
@@ -36,12 +35,20 @@ func TestLocalBrowserNetworkEnforcesExactGrant(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
-	monitor, err := StartLocalWorkflowMonitor(ctx, LocalWorkerFeatures{Browser: &LocalBrowserNetwork{
+	features := LocalWorkerFeatures{Browser: &LocalBrowserNetwork{
 		Renderer: renderer.Addr().String(), Destination: allowed.Addr().String(),
-	}}, "", func(_ context.Context, _ contract.Profile, _ string, _ io.Writer) contract.Result {
-		t.Error("browser network should not execute a workflow")
-		return contract.Result{}
-	})
+	}}
+	if terminalSupported() {
+		executable, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Exercise the shared worker root with the executable workflow fallback.
+		features.Terminal = &LocalTerminal{
+			Workspace: t.TempDir(), Profile: &TerminalProfile{Executable: executable}, Environment: []string{},
+		}
+	}
+	monitor, err := StartLocalWorkflowMonitor(ctx, features, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,7 +59,25 @@ func TestLocalBrowserNetworkEnforcesExactGrant(t *testing.T) {
 		t.Fatalf("embedded broker did not publish the browser grant: %+v, %v", catalog, err)
 	}
 	target := catalog[0].Target
-	conn, err := monitor.Client.DialNetworkTCP(ctx, target, allowed.Addr().String())
+	conn, err := monitor.Client.DialNetworkTCP(ctx, target, blocked.Addr().String())
+	if conn != nil {
+		conn.Close()
+	}
+	if !IsAccessDenied(err) {
+		t.Fatalf("expected a policy denial for the ungranted destination, got %v", err)
+	}
+
+	stale := target
+	stale.Generation = Hash("stale browser generation")
+	conn, err = monitor.Client.DialNetworkTCP(ctx, stale, allowed.Addr().String())
+	if conn != nil {
+		conn.Close()
+	}
+	if !IsAuthenticatedRejection(err) {
+		t.Fatalf("expected a signed rejection for the stale generation, got %v", err)
+	}
+
+	conn, err = monitor.Client.DialNetworkTCP(ctx, target, allowed.Addr().String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,14 +85,5 @@ func TestLocalBrowserNetworkEnforcesExactGrant(t *testing.T) {
 	marker := make([]byte, len("fixture"))
 	if _, err := io.ReadFull(conn, marker); err != nil || string(marker) != "fixture" {
 		t.Fatalf("the authorized broker relay did not reach its destination: %q, %v", marker, err)
-	}
-	if conn, err := monitor.Client.DialNetworkTCP(ctx, target, blocked.Addr().String()); err == nil {
-		conn.Close()
-		t.Fatal("broker admitted an ungranted destination")
-	}
-	target.Generation = Hash("stale browser generation")
-	if conn, err := monitor.Client.DialNetworkTCP(ctx, target, allowed.Addr().String()); err == nil {
-		conn.Close()
-		t.Fatal("broker admitted a stale worker generation")
 	}
 }

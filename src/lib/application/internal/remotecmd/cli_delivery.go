@@ -33,8 +33,8 @@ func writeCLIDeliveryDigest(args []string, output io.Writer) error {
 }
 
 func validatePairingCLIWorkdir(workdir string) error {
-	if !filepath.IsAbs(workdir) || infrastructure.ValidateUnlinkedPath(workdir) != nil {
-		return errors.New("--cli-delivery-workdir requires an absolute directory without symlinks")
+	if !filepath.IsAbs(workdir) || filepath.Clean(workdir) != workdir || infrastructure.ValidateUnlinkedPath(workdir) != nil {
+		return errors.New("--cli-delivery-workdir requires a clean absolute directory without symlinks")
 	}
 
 	info, err := os.Stat(workdir)
