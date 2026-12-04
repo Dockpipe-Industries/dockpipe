@@ -26,6 +26,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/job-scratch
+        with:
+          cleanup-failure: warn
       - name: Audit the exact public SDK bytes before attestation
         env:
           FORGEPIPE_SDK_TAG: ${{ inputs.forgepipe_sdk_tag }}
