@@ -129,15 +129,15 @@ func inventoryArchiveManifest(filename string) (*domain.PackageManifest, error) 
 }
 
 func inventoryArchiveManifestReader(reader io.Reader, filename string) (result *domain.PackageManifest, err error) {
-	return inventoryArchiveManifestReaderBounded(reader, filename, maxReviewedPackageArchiveBytes)
+	return inventoryArchiveManifestReaderBounded(context.Background(), reader, filename, maxReviewedPackageArchiveBytes)
 }
 
-func inventoryArchiveManifestReaderBounded(reader io.Reader, filename string, limit int64) (result *domain.PackageManifest, err error) {
+func inventoryArchiveManifestReaderBounded(ctx context.Context, reader io.Reader, filename string, limit int64) (result *domain.PackageManifest, err error) {
 	codec, err := archivecodec.CodecForPath(filename)
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := archivecodec.Open(context.Background(), reader, codec, limit)
+	decoded, err := archivecodec.Open(ctx, reader, codec, limit)
 	if err != nil {
 		return nil, err
 	}

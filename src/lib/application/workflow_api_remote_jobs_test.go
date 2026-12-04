@@ -118,6 +118,7 @@ steps:
 
 	first := api.NewClient(base, callerToken, nil)
 	request.ID, request.Profile = "paired-cli-argv", "workspace"
+	request.ProfileArgvSHA256 = contract.InstalledCLIArgumentsDigest(profile.CLIArguments)
 	started := callWorkflowCapability[contract.Job](t, ctx, first, "dockpipe.remote.workflow.start", request)
 	if started.Submission != request || started.RequestedBy == "" {
 		t.Fatalf("unexpected broker admission: %+v", started)
@@ -152,9 +153,11 @@ steps:
 	verifyRESTReviewedPairedDelivery(t, ctx, base, caller, second, target, digest, requestedPath)
 
 	request.ID, request.Profile = "paired-cli-report", "report"
+	request.ProfileArgvSHA256 = ""
 	verifyRESTPairedWorkflowArtifacts(t, ctx, second, caller, workspace, request)
 
 	request.ID, request.Profile = "paired-cli-cancel", "hold"
+	request.ProfileArgvSHA256 = contract.InstalledCLIArgumentsDigest(worker.Profiles["hold"].CLIArguments)
 	if _, err := caller.StartRemoteWorkflow(ctx, request); err != nil {
 		t.Fatal(err)
 	}

@@ -49,3 +49,39 @@ func TestScopedGitSessionRecordPaths(t *testing.T) {
 		}
 	}
 }
+
+func TestScopedGitSessionPrefersCurrentManagedRecord(t *testing.T) {
+	repo := t.TempDir()
+	metadata := filepath.Join(repo, DockpipeDirRel, "sessions", "current")
+	workspace := filepath.Join(metadata, "workspace")
+
+	writeRecord := func(directory, id, location string) {
+		t.Helper()
+		if err := os.MkdirAll(directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		record := GitSession{SessionID: id, Storage: GitSessionStorage{Mode: "managed", Workspace: location}}
+		data, err := json.Marshal(record)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(directory, "session.json"), data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	local := filepath.Join(workspace, DockpipeDirRel, "sessions")
+	writeRecord(filepath.Join(local, "current"), "current", repo)
+	writeRecord(filepath.Join(local, "other"), "other", workspace)
+	writeRecord(metadata, "current", workspace)
+
+	session, err := ScopedGitSessions(t.Context(), workspace, "current")
+	if err != nil || len(session) != 1 || session[0].Storage.Workspace != workspace {
+		t.Fatalf("exact lookup lost the current session: %+v, %v", session, err)
+	}
+	sessions, err := ScopedGitSessions(t.Context(), workspace, "")
+	if err != nil || len(sessions) != 2 || sessions[0].SessionID != "current" ||
+		sessions[0].Storage.Workspace != workspace || sessions[1].SessionID != "other" {
+		t.Fatalf("inventory lost a scoped session: %+v, %v", sessions, err)
+	}
+}

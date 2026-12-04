@@ -4,7 +4,6 @@ package browserrender
 
 import (
 	"context"
-	"slices"
 	"time"
 )
 
@@ -47,7 +46,8 @@ const insertBoundTextFunction = `function (text, clear) {
 		}
 	} else {
 		const doc = field.ownerDocument;
-		const selection = doc.getSelection();
+		// Chromium scopes the adjusted range to the selection's own tree.
+		const selection = field.getRootNode().getSelection();
 		if (!selection || (!clear && selection.rangeCount !== 1)) return false;
 		const range = clear ? doc.createRange() : selection.getRangeAt(0);
 		if (clear) range.selectNodeContents(field);
@@ -71,15 +71,19 @@ var nestedNativeClickControls = [...]string{"A", "AREA", "BUTTON", "INPUT", "LAB
 
 // Check the hit and dispatch activation in the same browser task. Native
 // coordinate input remains available through the separate pointer action.
-const clickBoundElementFunction = `function (x, y, nativeControls) {
+const clickBoundElementFunction = `function (x, y, nativeControls, protocolHit) {
 	const field = this;
 	if (!field.isConnected || field.matches(":disabled")) return false;
 	const root = field.getRootNode();
 	const hit = root.elementFromPoint(x, y);
-	if (!hit || !field.contains(hit)) return false;
-	for (let node = hit; node !== field; node = node.parentElement) {
-		if (nativeControls.includes(node.nodeName)) return false;
-	}
+	const belongsToField = (child) => {
+		for (let node = child; node; node = node.parentNode) {
+			if (node === field) return true;
+			if (nativeControls.includes(node.nodeName)) return false;
+		}
+		return false;
+	};
+	if (!belongsToField(protocolHit) || !belongsToField(hit)) return false;
 
 	if (hit instanceof HTMLElement) {
 		HTMLElement.prototype.click.call(hit);
@@ -118,6 +122,8 @@ const setBoundCheckboxFunction = `function (checked) {
 	return field.isConnected && !field.indeterminate && field.checked === checked;
 }`
 
+type chromiumBoundNode int
+
 func (engine *chromiumEngine) callBoundElement(ctx context.Context, node chromiumAXNode, function string, arguments ...any) error {
 	var world struct {
 		ID int `json:"executionContextId"`
@@ -138,18 +144,27 @@ func (engine *chromiumEngine) callBoundElement(ctx context.Context, node chromiu
 		_ = engine.request(release, "Runtime.releaseObjectGroup", map[string]string{"objectGroup": group}, nil)
 	}()
 
-	var resolved struct {
-		Object struct {
-			ID string `json:"objectId"`
-		} `json:"object"`
-	}
-	if err := engine.request(ctx, "DOM.resolveNode", map[string]any{
-		"backendNodeId": node.BackendID, "executionContextId": world.ID, "objectGroup": group,
-	}, &resolved); err != nil {
+	objectID, err := engine.resolveBoundObject(ctx, node.BackendID, world.ID, group)
+	if err != nil {
 		return err
 	}
-	if resolved.Object.ID == "" {
-		return errSemanticStale
+
+	values := make([]map[string]any, 0, len(arguments))
+	for _, argument := range arguments {
+		bound, isNode := argument.(chromiumBoundNode)
+		if !isNode {
+			values = append(values, map[string]any{"value": argument})
+			continue
+		}
+
+		boundID := objectID
+		if int(bound) != node.BackendID {
+			boundID, err = engine.resolveBoundObject(ctx, int(bound), world.ID, group)
+			if err != nil {
+				return err
+			}
+		}
+		values = append(values, map[string]any{"objectId": boundID})
 	}
 
 	// If navigation replaced the frame between world creation and node
@@ -163,12 +178,8 @@ func (engine *chromiumEngine) callBoundElement(ctx context.Context, node chromiu
 			Value bool `json:"value"`
 		} `json:"result"`
 	}
-	values := make([]map[string]any, 0, len(arguments))
-	for _, argument := range arguments {
-		values = append(values, map[string]any{"value": argument})
-	}
 	if err := engine.request(ctx, "Runtime.callFunctionOn", map[string]any{
-		"objectId": resolved.Object.ID, "functionDeclaration": function,
+		"objectId": objectID, "functionDeclaration": function,
 		"arguments": values, "returnByValue": true,
 	}, &reply); err != nil {
 		return err
@@ -179,44 +190,20 @@ func (engine *chromiumEngine) callBoundElement(ctx context.Context, node chromiu
 	return nil
 }
 
-type chromiumClickNode struct {
-	BackendID int                 `json:"backendNodeId"`
-	Name      string              `json:"nodeName"`
-	Children  []chromiumClickNode `json:"children"`
-}
-
-func (engine *chromiumEngine) clickHitWithinNode(ctx context.Context, target, hit int) (bool, error) {
-	if hit == target {
-		return true, nil
+func (engine *chromiumEngine) resolveBoundObject(ctx context.Context, backendID, worldID int, group string) (string, error) {
+	var resolved struct {
+		Object struct {
+			ID string `json:"objectId"`
+		} `json:"object"`
 	}
-	if hit <= 0 {
-		return false, nil
+	params := map[string]any{
+		"backendNodeId": backendID, "executionContextId": worldID, "objectGroup": group,
 	}
-
-	var described struct {
-		Node chromiumClickNode `json:"node"`
+	if err := engine.request(ctx, "DOM.resolveNode", params, &resolved); err != nil {
+		return "", err
 	}
-	if err := engine.request(ctx, "DOM.describeNode", map[string]int{
-		"backendNodeId": target, "depth": 8,
-	}, &described); err != nil {
-		return false, err
+	if resolved.Object.ID == "" {
+		return "", errSemanticStale
 	}
-	if described.Node.BackendID != target {
-		return false, errSemanticStale
-	}
-	return containsClickHit(described.Node.Children, hit), nil
-}
-
-func containsClickHit(children []chromiumClickNode, hit int) bool {
-	for _, child := range children {
-		// A nested native control could handle the action independently of
-		// the element that was selected in the semantic snapshot.
-		if slices.Contains(nestedNativeClickControls[:], child.Name) {
-			continue
-		}
-		if child.BackendID == hit || containsClickHit(child.Children, hit) {
-			return true
-		}
-	}
-	return false
+	return resolved.Object.ID, nil
 }

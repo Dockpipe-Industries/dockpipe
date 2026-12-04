@@ -60,6 +60,12 @@ func packageInventory(workspace string, input api.PackageInventoryRequest) (api.
 		NextOffset: end,
 		Done:       end == count,
 	}
+	// A singleton cannot be paginated further. The transport still enforces
+	// its response limit on the encoded page.
+	if end-input.Offset == 1 {
+		return page, nil
+	}
+
 	encoded, err = json.Marshal(page)
 	if err != nil {
 		return api.PackageInventoryPage{}, err

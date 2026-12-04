@@ -123,6 +123,46 @@ func (engine *chromiumEngine) request(ctx context.Context, method string, params
 	return engine.control.request(ctx, engine.sessionID, method, params, result)
 }
 
+const chromiumCleanupTimeout = time.Second
+
+// acquireResource runs under the engine operation lock. After a canceled wait
+// the next command must not discard a reply carrying an unowned resource.
+func (engine *chromiumEngine) acquireResource(ctx context.Context, sessionID, method string, params, result any, release func(context.Context) error) error {
+	id, err := engine.control.sendRequest(ctx, sessionID, method, params)
+	if err != nil {
+		return err
+	}
+
+	response, err := engine.control.waitResponse(ctx, id, sessionID)
+	if err == nil && ctx.Err() == nil {
+		decodeErr := response.decode(method, result)
+		if decodeErr != nil && response.Error == nil {
+			return errors.Join(decodeErr, engine.Close())
+		}
+		return decodeErr
+	}
+
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), chromiumCleanupTimeout)
+	defer cancel()
+
+	var cleanupErr error
+	if err == nil {
+		err = ctx.Err()
+	} else {
+		response, cleanupErr = engine.control.waitResponse(cleanup, id, sessionID)
+	}
+	if cleanupErr == nil && response.Error == nil {
+		cleanupErr = response.decode(method, result)
+		if cleanupErr == nil {
+			cleanupErr = release(cleanup)
+		}
+	}
+	if cleanupErr != nil {
+		return errors.Join(err, fmt.Errorf("could not reconcile Chromium %s: %w", method, cleanupErr), engine.Close())
+	}
+	return err
+}
+
 func (engine *chromiumEngine) operate(ctx context.Context, operation func(context.Context) error) error {
 	ctx, cancel := context.WithTimeout(ctx, engineOperationTimeout)
 	defer cancel()
@@ -136,6 +176,12 @@ func (engine *chromiumEngine) operate(ctx context.Context, operation func(contex
 		return errors.New("the Chromium renderer is closed")
 	}
 
+	// The lock and control closure can become ready together.
+	select {
+	case <-engine.control.done:
+		return errors.New("the Chromium renderer is closed")
+	default:
+	}
 	return operation(ctx)
 }
 

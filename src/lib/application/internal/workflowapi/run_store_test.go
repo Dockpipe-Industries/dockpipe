@@ -381,6 +381,45 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 	}
 }
 
+func TestRunStoreRecoversValidationAndApprovalAfterWriteFailure(t *testing.T) {
+	for _, action := range []string{"validate", "approve"} {
+		t.Run(action, func(t *testing.T) {
+			store, service := openWorkflowTestStore(t, filepath.Join(t.TempDir(), "state"), t.TempDir(), nil)
+			defer store.Close()
+			first := service.Validate(api.ValidateRequest{YAML: "already retained"})
+			if first.RevisionID == "" {
+				t.Fatal(first.Diagnostics)
+			}
+
+			if err := os.Remove(store.path); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Mkdir(store.path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			request := api.ValidateRequest{YAML: "new revision"}
+			approval := api.ApprovalRequest{RevisionID: first.RevisionID, Digest: first.Digest}
+			if result := service.Validate(request); result.RevisionID != "" {
+				t.Fatal("validation retained a revision while storage was unavailable")
+			}
+			if _, failure := service.Approve(approval); failure == nil || failure.Status != http.StatusServiceUnavailable {
+				t.Fatalf("approval during storage outage: %v", failure)
+			}
+			if err := os.Remove(store.path); err != nil {
+				t.Fatal(err)
+			}
+
+			if action == "validate" {
+				if result := service.Validate(request); result.RevisionID == "" {
+					t.Fatal(result.Diagnostics)
+				}
+			} else if _, failure := service.Approve(approval); failure != nil {
+				t.Fatal(failure)
+			}
+		})
+	}
+}
+
 func TestRunStoreDoesNotExposeUnrecordedTerminalResult(t *testing.T) {
 	finish := make(chan struct{})
 	store, service := openWorkflowTestStore(t, filepath.Join(t.TempDir(), "owner-state"), t.TempDir(),

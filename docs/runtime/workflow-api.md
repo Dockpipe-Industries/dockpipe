@@ -742,7 +742,8 @@ Each operation posts to `/api/v1/capabilities/{name}` with the tool name.
 
 Registry operations reuse the official registry client and its request and
 response bounds. The config check reads `dockpipe.config.json` within the served
-workspace and returns a count and validation status. Bundle inspection takes a
+workspace and returns a count and validation status. The validator accepts up to
+8 MiB and returns HTTP 413 for larger files. Bundle inspection takes a
 workspace-relative `path`, expected `sha256`, `platform` and `architecture`.
 DockPipe opens the bundle inside the workspace boundary and validates the
 archive without materializing it. Bundles with operator-supplied directory

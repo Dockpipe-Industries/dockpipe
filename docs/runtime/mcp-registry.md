@@ -142,6 +142,10 @@ validation identifies the target, not the trustworthiness or runnability of code
 Archive limits match the catalog installer: 512 MiB compressed, 2 GiB expanded,
 100,000 members and 8 MiB metadata. Every member is streamed and CRC-checked;
 traversal, links, special files, case aliases and Windows-reserved paths fail closed.
+Inspection uses a private temporary snapshot. Allow temporary disk space equal
+to the compressed archive size. To select a directory with enough space, set
+`TMPDIR` on Linux or macOS, or `TMP` on Windows, for the process doing the
+inspection. Dockpipe removes the snapshot when inspection finishes.
 The installer first takes a private snapshot, validates it, extracts through a
 root-bounded filesystem handle, then atomically publishes a digest-addressed
 artifact beneath the existing project internal cache. It preserves the original

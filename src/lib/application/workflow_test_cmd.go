@@ -148,21 +148,12 @@ type workflowTestDiscovery struct {
 }
 
 func (discovery *workflowTestDiscovery) scan(ctx context.Context, filesystem fs.FS, start, base string) error {
-	return fs.WalkDir(filesystem, start, func(filename string, entry fs.DirEntry, err error) error {
+	visit := func(filename string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if err := ctx.Err(); err != nil {
 			return err
-		}
-		if discovery.visitLimit != 0 {
-			discovery.visited++
-			if discovery.visited > discovery.visitLimit {
-				return fmt.Errorf("workflow test discovery exceeded the workspace scan limit")
-			}
-			if entry.IsDir() && strings.EqualFold(entry.Name(), ".git") {
-				return fs.SkipDir
-			}
 		}
 		if entry.IsDir() || entry.Name() != "config.yml" {
 			return nil
@@ -200,7 +191,11 @@ func (discovery *workflowTestDiscovery) scan(ctx context.Context, filesystem fs.
 			break
 		}
 		return nil
-	})
+	}
+	if discovery.visitLimit != 0 {
+		return discovery.scanBounded(ctx, filesystem, start, visit)
+	}
+	return fs.WalkDir(filesystem, start, visit)
 }
 
 func (discovery *workflowTestDiscovery) sorted() []workflowTestTarget {

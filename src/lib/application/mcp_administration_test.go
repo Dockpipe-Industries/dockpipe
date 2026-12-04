@@ -38,7 +38,7 @@ func TestRESTAdministrationInspectsWorkspaceWithoutActivation(t *testing.T) {
 		"mcp":{"servers":{"fixture":{"transport":"streamable-http","remote":{"url":"https://never-connect.example.test/mcp",
 			"secret_environment":"remote","header_bindings":{"Authorization":"API_KEY"}}}}}}`
 	configPath := filepath.Join(workspace, "dockpipe.config.json")
-	if err := os.WriteFile(configPath, []byte(configuration), 0o600); err != nil {
+	if err := os.WriteFile(configPath, []byte(configuration+strings.Repeat(" ", 1<<20)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	config := filepath.Join(t.TempDir(), "capabilities.json")
@@ -105,6 +105,15 @@ func TestRESTAdministrationInspectsWorkspaceWithoutActivation(t *testing.T) {
 	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	if strings.Contains(err.Error(), "private-reference") || strings.Contains(err.Error(), "never-connect") {
 		t.Fatalf("validation disclosed private configuration: %v", err)
+	}
+
+	if err := os.Truncate(configPath, maxMCPValidationBytes+1); err != nil {
+		t.Fatal(err)
+	}
+	_, err = sdk.ValidateMCPConfig(ctx)
+	requireWorkflowHTTPStatus(t, err, http.StatusRequestEntityTooLarge)
+	if !strings.Contains(err.Error(), "8 MiB validation limit") {
+		t.Fatalf("unexpected validation limit diagnostic: %v", err)
 	}
 
 	entries, err := os.ReadDir(workspace)

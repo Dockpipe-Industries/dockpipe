@@ -40,6 +40,7 @@ func TestRESTDockerNativeLifecycle(t *testing.T) {
 	const socket = "unix:///var/run/docker.sock"
 	t.Setenv("DOCKER_HOST", socket)
 	t.Setenv("DOCKER_CONTEXT", "")
+	t.Setenv("DOCKER_API_VERSION", "")
 	t.Setenv("DOCKER_CONFIG", t.TempDir())
 	t.Setenv("DOCKPIPE_DOCKER_BIN", docker)
 	t.Setenv("DOCKPIPE_GLOBAL_ROOT", t.TempDir())

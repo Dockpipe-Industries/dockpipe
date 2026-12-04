@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -75,6 +77,48 @@ func TestRESTCapabilityRegistrationRequiresAnObjectSchema(t *testing.T) {
 	}
 	if response := postRESTFixture(handler, path, []byte(`{"message":"one"}`)); response.Code != http.StatusOK {
 		t.Fatalf("registered capability rejected an object: HTTP %d", response.Code)
+	}
+}
+
+var routeParameters = regexp.MustCompile(`\{[^/{}]+\}`)
+
+type registeredRoutes map[string]bool
+
+func (routes registeredRoutes) Handle(pattern string, _ http.Handler) {
+	routes[routeParameters.ReplaceAllString(strings.Replace(pattern, " /api/v1/", " /", 1), "{}")] = true
+}
+
+func TestDirectRouteInventoryCoversRouter(t *testing.T) {
+	service := NewService(t.Context(), "", nil, nil, nil)
+	service.commandRevisionsEnabled = true
+	service.environmentAppliesEnabled = true
+	registered := registeredRoutes{}
+	registerRESTRoutes(registered, service, "caller", "operator", nil)
+
+	data, err := os.ReadFile("../../../../../docs/runtime/mcp-parity.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, inventory, found := strings.Cut(string(data), "\n## Exposed routes\n")
+	if !found {
+		t.Fatal("missing exposed routes inventory")
+	}
+	inventory, _, _ = strings.Cut(inventory, "\n## ")
+	documented := registeredRoutes{}
+	directRow := regexp.MustCompile("(?m)^\\| [^|]+ \\| `([A-Z]+ /[^`]+)` \\|")
+	for _, match := range directRow.FindAllStringSubmatch(inventory, -1) {
+		documented[routeParameters.ReplaceAllString(match[1], "{}")] = true
+	}
+
+	for route := range registered {
+		if !documented[route] {
+			t.Errorf("router method/path missing from exposed routes inventory: %s", route)
+		}
+	}
+	for route := range documented {
+		if !registered[route] {
+			t.Errorf("documented method/path missing from the router: %s", route)
+		}
 	}
 }
 

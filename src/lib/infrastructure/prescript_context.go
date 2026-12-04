@@ -1,10 +1,10 @@
 package infrastructure
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os/exec"
-	"sync"
 )
 
 // RunHostScriptWithContext carries cancellation into the active host process
@@ -49,7 +49,7 @@ func RunHostCommandWithOutput(ctx context.Context, command string, env []string,
 				return err
 			}
 			command := hostCommandWithContext(ctx, prepared)
-			joined := &joinedHostOutput{destination: output}
+			joined := newJoinedHostOutput(ctx, output)
 			streams := hostScriptProcessIO{stdout: joined, stderr: joined}
 			return runContextCapturedHostScriptProcess(ctx, path, command, environment, streams)
 		})
@@ -57,22 +57,52 @@ func RunHostCommandWithOutput(ctx context.Context, command string, env []string,
 }
 
 func runContextSourceHostScriptProcess(ctx context.Context, path string, command *exec.Cmd, env []string, output io.Writer) error {
-	joined := &joinedHostOutput{destination: output}
+	joined := newJoinedHostOutput(ctx, output)
 	streams := hostScriptProcessIO{stdout: joined, stderr: joined, preserveCommandEnvironment: true}
 	return runContextCapturedHostScriptProcess(ctx, path, command, env, streams)
 }
 
-// The separate pipe readers can write at the same time.
+// A writer may block indefinitely. Allow one outstanding write, give it an
+// owned copy of the bytes, and let both pipe readers return on cancellation.
 type joinedHostOutput struct {
-	mutex       sync.Mutex
+	ctx         context.Context
+	slot        chan struct{}
 	destination io.Writer
 }
 
-func (output *joinedHostOutput) Write(data []byte) (int, error) {
-	output.mutex.Lock()
-	defer output.mutex.Unlock()
+type joinedHostOutputResult struct {
+	size int
+	err  error
+}
 
-	return output.destination.Write(data)
+func newJoinedHostOutput(ctx context.Context, destination io.Writer) *joinedHostOutput {
+	return &joinedHostOutput{ctx: ctx, slot: make(chan struct{}, 1), destination: destination}
+}
+
+func (output *joinedHostOutput) Write(data []byte) (int, error) {
+	select {
+	case <-output.ctx.Done():
+		return 0, output.ctx.Err()
+	case output.slot <- struct{}{}:
+	}
+	if err := output.ctx.Err(); err != nil {
+		<-output.slot
+		return 0, err
+	}
+
+	owned := bytes.Clone(data)
+	result := make(chan joinedHostOutputResult, 1)
+	go func() {
+		defer func() { <-output.slot }()
+		size, err := output.destination.Write(owned)
+		result <- joinedHostOutputResult{size: size, err: err}
+	}()
+	select {
+	case written := <-result:
+		return written.size, written.err
+	case <-output.ctx.Done():
+		return 0, output.ctx.Err()
+	}
 }
 
 func hostExecutionContext(ctx context.Context) context.Context {

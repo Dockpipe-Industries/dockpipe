@@ -64,14 +64,22 @@ func (service *Service) openRoot() (*os.Root, error) {
 	if service.root != nil {
 		return service.root, nil
 	}
-	info, err := os.Lstat(service.rootPath)
+	root, err := openWorkspaceRoot(service.rootPath)
+	if err == nil {
+		service.root = root
+	}
+	return root, err
+}
+
+func openWorkspaceRoot(path string) (*os.Root, error) {
+	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
 	}
 	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return nil, ErrOutsideRoot
 	}
-	root, err := os.OpenRoot(service.rootPath)
+	root, err := os.OpenRoot(path)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +88,6 @@ func (service *Service) openRoot() (*os.Root, error) {
 		root.Close() // #nosec G104 -- Release the rejected directory handle and preserve ErrChanged.
 		return nil, ErrChanged
 	}
-	service.root = root
 	return root, nil
 }
 

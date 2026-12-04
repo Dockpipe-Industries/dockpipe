@@ -19,8 +19,12 @@ func cmdWorkflowTestDelivered(args []string) error {
 	workflow := flags.String("path", "", "staged workflow path")
 	script := flags.String("script", "", "staged workflow test entrypoint")
 	if err := flags.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
 		return err
 	}
+
 	if flags.NArg() != 0 || !filepath.IsAbs(*workdir) || !contract.IsWorkflowTestScript(*workflow, *script) {
 		return errors.New("workflow test-delivered requires a delivery directory and its exact workflow-local test entrypoint")
 	}
@@ -43,6 +47,11 @@ func cmdWorkflowTestDelivered(args []string) error {
 	target := workflowTestTarget{
 		Name: filepath.Base(directory), WorkflowDir: directory, ConfigPath: config, ScriptRel: filepath.ToSlash(relative), ScriptAbs: filename,
 	}
-	executable, _ := resolveDockpipeBinForChildProcess(*workdir)
+
+	executable, err := resolveDockpipeBinForChildProcess(*workdir)
+	if err != nil {
+		return err
+	}
+
 	return runWorkflowTestTarget(*workdir, target, executable)
 }

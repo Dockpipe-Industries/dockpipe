@@ -11,6 +11,7 @@ import (
 
 	"dockpipe/src/lib/domain"
 	contract "dockpipe/src/lib/domain/remote"
+	"gopkg.in/yaml.v3"
 )
 
 const MaxWorkspaceDeliveryBytes = 128 << 10
@@ -45,6 +46,19 @@ func CaptureWorkspaceWorkflowBundle(workspace, relative string, selection Worksp
 			return fmt.Errorf("reviewed source cannot be sent in a delivery bundle")
 		}
 		name = filepath.ToSlash(name)
+		if filepath.Base(name) != PackageManifestFilename {
+			var document struct {
+				Imports []string `yaml:"imports"`
+			}
+			if err := yaml.Unmarshal(data, &document); err != nil {
+				return err
+			}
+			for _, imported := range document.Imports {
+				if strings.ContainsAny(imported, "\\:") {
+					return fmt.Errorf("workflow import %q must use a portable forward-slash path", imported)
+				}
+			}
+		}
 		if previous, found := files[strings.ToLower(name)]; found {
 			if previous.Path != name || !bytes.Equal(previous.Data, data) {
 				return fmt.Errorf("reviewed source %q changed while preparing the delivery", name)
@@ -70,7 +84,7 @@ func CaptureWorkspaceWorkflowBundle(workspace, relative string, selection Worksp
 			if _, exists := files[strings.ToLower(name)]; exists {
 				return contract.Bundle{}, "", fmt.Errorf("duplicate delivery file %q", name)
 			}
-			data, err := readBoundedReviewedWorkflowFile(root, filepath.Join(workspace, filepath.FromSlash(name)), MaxWorkspaceDeliveryBytes-total)
+			data, err := readDeliveryWorkflowFile(root, filepath.Join(workspace, filepath.FromSlash(name)), MaxWorkspaceDeliveryBytes-total)
 			if err != nil {
 				return contract.Bundle{}, "", fmt.Errorf("read additional delivery file %q: %w", name, err)
 			}
@@ -83,6 +97,9 @@ func CaptureWorkspaceWorkflowBundle(workspace, relative string, selection Worksp
 		return cmp.Compare(a.Path, b.Path)
 	})
 	if err := bundle.Validate(); err != nil {
+		return contract.Bundle{}, "", err
+	}
+	if err := bundle.ValidatePackages(); err != nil {
 		return contract.Bundle{}, "", err
 	}
 	return bundle, digest, nil

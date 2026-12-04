@@ -8,6 +8,18 @@ import (
 	"testing"
 )
 
+func TestWorkflowCapabilityConfigurationRejectsNull(t *testing.T) {
+	workspace := canonicalCapabilityTestDirectory(t)
+	path := filepath.Join(workspace, "capabilities.json")
+	if err := os.WriteFile(path, []byte("null"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := loadWorkflowCapabilities(workspace, path); err == nil {
+		t.Fatal("accepted null capability configuration")
+	}
+}
+
 func TestWorkflowCapabilityConfigurationRequiresOperatorLocationForAuthority(t *testing.T) {
 	workspace := canonicalCapabilityTestDirectory(t)
 	for _, test := range []struct {

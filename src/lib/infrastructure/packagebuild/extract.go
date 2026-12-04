@@ -49,6 +49,7 @@ func ExtractPackageArchiveBounded(ctx context.Context, tarGzPath, destDir string
 		err = errors.Join(err, decoded.Close())
 	}()
 	tr := tar.NewReader(decoded)
+	manifests := make(map[string]struct{})
 	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
@@ -72,6 +73,12 @@ func ExtractPackageArchiveBounded(ctx context.Context, tarGzPath, destDir string
 				return err
 			}
 		case tar.TypeReg:
+			if manifest := strings.ToLower(name); path.Base(manifest) == "package.yml" {
+				if _, exists := manifests[manifest]; exists {
+					return fmt.Errorf("duplicate package manifest %q", hdr.Name)
+				}
+				manifests[manifest] = struct{}{}
+			}
 			if err := root.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return err
 			}

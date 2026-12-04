@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	mcpmodel "dockpipe/src/lib/model/mcp"
 )
 
 func fixture(t *testing.T, extra string, change func(map[string]any)) (string, string) {
@@ -158,5 +160,40 @@ func TestInspectReadsTheVerifiedSnapshotAfterClosingSource(t *testing.T) {
 	}
 	if result.SHA256 != digest || result.Name != "neutral-fixture" {
 		t.Fatalf("inspection did not describe the verified snapshot: %+v", result)
+	}
+}
+
+func TestWorkspaceInspectionRequiresRegularArchive(t *testing.T) {
+	filename, digest := fixture(t, "", nil)
+	workspace := filepath.Dir(filename)
+	request := mcpmodel.BundleInspectRequest{
+		Path: filepath.Base(filename), SHA256: digest, Platform: "linux", Architecture: "amd64",
+	}
+	if _, err := InspectWorkspace(t.Context(), workspace, request); err != nil {
+		t.Fatalf("regular archive failed inspection: %v", err)
+	}
+
+	if err := os.Symlink(request.Path, filepath.Join(workspace, "local-alias.mcpb")); err != nil {
+		t.Skipf("symbolic links are unavailable: %v", err)
+	}
+	request.Path = "local-alias.mcpb"
+	if _, err := InspectWorkspace(t.Context(), workspace, request); err == nil {
+		t.Fatal("archive must be a regular file")
+	}
+}
+
+func TestArchiveSnapshotReportsScratchWriteError(t *testing.T) {
+	filename, err := os.CreateTemp(t.TempDir(), "snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := filename.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	const content = "archive"
+	_, err = copyArchiveSnapshot(t.Context(), filename, strings.NewReader(content), int64(len(content)))
+	if !errors.Is(err, os.ErrClosed) || !strings.Contains(err.Error(), "write MCPB scratch snapshot") {
+		t.Fatalf("expected scratch write diagnostic and cause, got %v", err)
 	}
 }

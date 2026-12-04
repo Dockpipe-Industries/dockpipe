@@ -5,8 +5,11 @@ package browserrender
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+
+	"dockpipe/src/lib/domain/browser"
 )
 
 func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
@@ -31,9 +34,10 @@ func TestChromiumSemanticSnapshotAndAction(t *testing.T) {
 		{method: "Page.getFrameTree", result: document},
 		{method: "Accessibility.getPartialAXTree", result: map[string]any{"nodes": []chromiumAXNode{button}}},
 		{method: "Page.getLayoutMetrics", result: semanticTestViewport(30, 900)},
-		{method: "DOM.getNodeForLocation", params: map[string]any{"x": float64(35), "y": float64(904)}, result: map[string]int{"backendNodeId": 17}},
+		{method: "DOM.getNodeForLocation", params: map[string]any{"x": float64(35), "y": float64(904)}, result: map[string]int{"backendNodeId": 18}},
 		{method: "Page.createIsolatedWorld", result: map[string]int{"executionContextId": 6}},
 		{method: "DOM.resolveNode", params: map[string]any{"backendNodeId": float64(17)}, result: map[string]any{"object": map[string]string{"objectId": "button"}}},
+		{method: "DOM.resolveNode", params: map[string]any{"backendNodeId": float64(18)}, result: map[string]any{"object": map[string]string{"objectId": "click-hit"}}},
 		{method: "Page.getFrameTree", result: document},
 		{method: "Runtime.callFunctionOn", params: map[string]any{"objectId": "button", "functionDeclaration": clickBoundElementFunction}, result: map[string]any{"result": map[string]bool{"value": true}}},
 		{method: "Runtime.releaseObjectGroup"},
@@ -101,7 +105,12 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 		{method: "Accessibility.getPartialAXTree", result: tree},
 		{method: "Page.getLayoutMetrics", result: semanticTestViewport(0, 0)},
 		{method: "DOM.getNodeForLocation", result: map[string]int{"backendNodeId": 18}},
-		{method: "DOM.describeNode", result: map[string]any{"node": chromiumClickNode{BackendID: 17, Name: "BUTTON"}}},
+		{method: "Page.createIsolatedWorld", result: map[string]int{"executionContextId": 6}},
+		{method: "DOM.resolveNode", params: map[string]any{"backendNodeId": float64(17)}, result: map[string]any{"object": map[string]string{"objectId": "button"}}},
+		{method: "DOM.resolveNode", params: map[string]any{"backendNodeId": float64(18)}, result: map[string]any{"object": map[string]string{"objectId": "occlusion"}}},
+		{method: "Page.getFrameTree", result: document},
+		{method: "Runtime.callFunctionOn", params: map[string]any{"objectId": "button", "functionDeclaration": clickBoundElementFunction}, result: map[string]any{"result": map[string]bool{"value": false}}},
+		{method: "Runtime.releaseObjectGroup"},
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -117,6 +126,31 @@ func TestChromiumSemanticRejectsChangedDocumentAndOcclusion(t *testing.T) {
 		if !errors.Is(err, errSemanticStale) {
 			t.Fatalf("%s allowed input: %v", scenario, err)
 		}
+	}
+	if err := <-wire; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChromiumSemanticSnapshotMatchesFullAccessibleName(t *testing.T) {
+	document := semanticTestDocument("page-one")
+	prefix := strings.Repeat("é", maxSemanticName/len("é"))
+	nodes := []chromiumAXNode{
+		semanticTestNode(17, "button", prefix+" Save changes", false),
+		semanticTestNode(18, "button", "Save changes again", false),
+	}
+	engine, wire := newChromiumPipeFixture(t, []chromiumExpectation{
+		{method: "Page.getFrameTree", result: document},
+		{method: "Accessibility.getFullAXTree", result: map[string]any{"nodes": nodes}},
+		{method: "Page.getFrameTree", result: document},
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	filter := browser.SnapshotFilter{Role: "button", NameContains: "save changes", Limit: 1}
+	snapshot, err := engine.Snapshot(ctx, &filter)
+	if err != nil || !snapshot.Truncated || len(snapshot.Elements) != 1 || snapshot.Elements[0].Name != prefix {
+		t.Fatalf("unexpected filtered snapshot %+v, %v", snapshot, err)
 	}
 	if err := <-wire; err != nil {
 		t.Fatal(err)

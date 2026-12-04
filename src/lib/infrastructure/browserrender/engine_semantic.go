@@ -112,7 +112,7 @@ func (engine *chromiumEngine) Snapshot(ctx context.Context, filter *browser.Snap
 			}
 			name, _ := node.Name.Value.(string)
 			element := SemanticElement{
-				Role: semanticLabel(role, maxSemanticRole), Name: semanticLabel(name, maxSemanticName),
+				Role: role, Name: name,
 				Editable: node.editable(), Disabled: node.disabled(), Checked: node.checked(), Selected: node.property("selected") == true,
 			}
 			if filter != nil && !filter.Matches(element) {
@@ -122,6 +122,8 @@ func (engine *chromiumEngine) Snapshot(ctx context.Context, filter *browser.Snap
 				snapshot.Truncated = true
 				break
 			}
+			element.Role = semanticLabel(role, maxSemanticRole)
+			element.Name = semanticLabel(name, maxSemanticName)
 			focusable := node.property("focusable") == true
 			if node.BackendID > 0 && !element.Disabled && (focusable || element.Editable) {
 				element.Ref = len(snapshot.Elements) + 1
@@ -307,12 +309,12 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 		if err := engine.request(ctx, "DOM.getNodeForLocation", documentPoint, &hit); err != nil {
 			return err
 		}
-		within, err := engine.clickHitWithinNode(ctx, node.BackendID, hit.BackendID)
-		if err != nil {
-			return err
-		}
-		if within {
-			return engine.callBoundElement(ctx, node, clickBoundElementFunction, pointerX, pointerY, nestedNativeClickControls)
+		if hit.BackendID > 0 {
+			err := engine.callBoundElement(ctx, node, clickBoundElementFunction,
+				pointerX, pointerY, nestedNativeClickControls, chromiumBoundNode(hit.BackendID))
+			if !errors.Is(err, errSemanticStale) {
+				return err
+			}
 		}
 	}
 	return errSemanticStale

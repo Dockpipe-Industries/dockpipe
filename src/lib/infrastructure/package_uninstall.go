@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -175,11 +176,11 @@ func withUserPackageArchiveFile(filename string, use func(*os.Root, string, *os.
 }
 
 func validateUserPackageArchiveIdentity(reader io.Reader, filename string) (string, error) {
-	return validateUserPackageArchiveIdentityBounded(reader, filename, maxReviewedPackageArchiveBytes)
+	return validateUserPackageArchiveIdentityBounded(context.Background(), reader, filename, maxReviewedPackageArchiveBytes)
 }
 
-func validateUserPackageArchiveIdentityBounded(reader io.Reader, filename string, limit int64) (string, error) {
-	manifest, err := inventoryArchiveManifestReaderBounded(reader, filename, limit)
+func validateUserPackageArchiveIdentityBounded(ctx context.Context, reader io.Reader, filename string, limit int64) (string, error) {
+	manifest, err := inventoryArchiveManifestReaderBounded(ctx, reader, filename, limit)
 	if err != nil {
 		return "", err
 	}

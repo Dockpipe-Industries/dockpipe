@@ -15,7 +15,7 @@ import (
 
 func registerPairedProfileReview(registry workflowapi.Capabilities, state string, service *workflowapi.Service) error {
 	err := registerRemoteCall(registry, state, "dockpipe.remote.workflow.prepare",
-		"Prepare an exact installed workflow or CLI profile and paired worker for operator approval. Supply arguments to require the worker to match the exact installed argv.",
+		"Prepare an exact installed workflow or CLI profile and paired worker for operator approval. Supply the exact arguments for installed CLI profiles.",
 		func(client *remote.Client, ctx context.Context, request api.PairedProfileRequest) (api.Validation, error) {
 			if request.Target.Validate() != nil || !contract.ValidID(request.Profile) {
 				return api.Validation{}, capabilityDenied()

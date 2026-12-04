@@ -208,7 +208,8 @@ func runCommandProfile(ctx context.Context, workspace string, profile commandPro
 		return commandResult{}, ctx.Err()
 	}
 
-	result := commandResult{Output: string(output.data), Truncated: output.truncated}
+	text, truncated := output.text()
+	result := commandResult{Output: text, Truncated: truncated}
 	if err == nil {
 		return result, nil
 	}

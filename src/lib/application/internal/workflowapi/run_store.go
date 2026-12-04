@@ -282,6 +282,11 @@ func (service *Service) validRetainedRevision(revision api.Revision) bool {
 	return revision.ID == workflowFingerprint(revision)
 }
 
+// stateAvailable is called under the service lock after pruning.
+func (service *Service) stateAvailable() bool {
+	return service.cleanupErr == nil && (service.publicationErr == nil || service.saveState())
+}
+
 // saveState runs under the service lock, except during startup. A write
 // failure stops new execution admission until publication succeeds or the service restarts.
 func (service *Service) saveState() bool {

@@ -109,7 +109,11 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 		featuresDone := make(chan struct{})
 		go func() {
 			defer close(featuresDone)
-			if err := runFeatureWorkerWithInstance(featureContext, root, config, client, instance); err != nil && featureContext.Err() == nil {
+			recoveryContext := featureContext
+			if local.containerEnvironment != nil {
+				recoveryContext = context.WithValue(recoveryContext, terminalContainerEnvironmentKey{}, local.containerEnvironment)
+			}
+			if err := runFeatureWorkerWithInstance(recoveryContext, root, config, client, instance); err != nil && featureContext.Err() == nil {
 				fmt.Fprintln(os.Stderr, "Remote features stopped; inspect the worker's feature journal and local configuration:", err)
 			}
 		}()
@@ -242,15 +246,14 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			return err
 		}
 		request := map[string]any{"id": job.ID, "session": journal.Session, "result": journal.Result}
-		delivery := ctx
-		cancelDelivery := func() {}
-		if local.roots != nil {
-			// Embedded shutdown cancels execution first and keeps the broker
-			// alive for one bounded attempt to deliver the journaled result.
-			delivery, cancelDelivery = context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+		err = client.callWithRetry(ctx, "/v1/result", request, nil)
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) && local.roots != nil {
+			// Embedded shutdown keeps the broker alive for one bounded delivery
+			// of the journaled result after the worker context is cancelled.
+			delivery, cancelDelivery := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+			err = client.Call(delivery, "/v1/result", request, nil)
+			cancelDelivery()
 		}
-		err = client.callWithRetry(delivery, "/v1/result", request, nil)
-		cancelDelivery()
 		if err != nil {
 			return err
 		}

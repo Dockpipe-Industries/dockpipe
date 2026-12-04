@@ -64,7 +64,12 @@ func cmdDependency(args []string) error {
 		return errors.New("dependency command requires named flags and a timeout from 5 to 120 seconds")
 	}
 	var invalidFlag string
+	var reportOutputProvided bool
 	flags.Visit(func(value *flag.Flag) {
+		if value.Name == "report-output" {
+			reportOutputProvided = true
+		}
+
 		inventoryFlag := value.Name == "resolver" || value.Name == "machine" || value.Name == "workdir" ||
 			value.Name == "timeout-seconds" || value.Name == "report-output"
 		planFlag := value.Name == "policy" || value.Name == "pin" || value.Name == "dry-run"
@@ -78,7 +83,7 @@ func cmdDependency(args []string) error {
 	if operation == "plan" && !*dryRun {
 		return errors.New("dependency plan requires --dry-run; execution is not implemented")
 	}
-	if *reportOutput != "" {
+	if reportOutputProvided {
 		if !filepath.IsAbs(*reportOutput) {
 			return errors.New("--report-output requires an absolute file path")
 		}
@@ -111,7 +116,7 @@ func cmdDependency(args []string) error {
 				if err != nil {
 					return err
 				}
-				if *reportOutput == "" {
+				if !reportOutputProvided {
 					return json.NewEncoder(os.Stdout).Encode(inventory)
 				}
 				if err := ctx.Err(); err != nil {
@@ -121,7 +126,10 @@ func cmdDependency(args []string) error {
 				if err != nil {
 					return fmt.Errorf("dependency inventory output: %w", err)
 				}
-				return json.NewEncoder(os.Stdout).Encode(published)
+				if err := json.NewEncoder(os.Stdout).Encode(published); err != nil {
+					return fmt.Errorf("dependency inventory published to %q (SHA-256 %s), but writing its receipt failed: %w", published.Path, published.SHA256, err)
+				}
+				return nil
 			}
 			if *report == "" {
 				return errors.New("--report is required")

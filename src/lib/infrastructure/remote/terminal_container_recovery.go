@@ -156,19 +156,23 @@ func executeTerminalRecoveryFeature(ctx context.Context, permissions FeaturePerm
 					}
 				}
 				receipt.ClientStopped = true
+				environment, ok := ctx.Value(terminalContainerEnvironmentKey{}).([]string)
+				if !ok {
+					environment = os.Environ()
+				}
 				if receipt.Resource.Phase == "planned" || receipt.Resource.Phase == "create-requested" {
 					// A durable start-requested phase is required before an attach
 					// request can be sent. Empty native scope fences old callers.
 					receipt.Reconciled = true
 				} else if receipt.Resource.Phase == "running" || receipt.Resource.Phase == "closed" {
-					if infrastructure.InspectContainerExecClosure(ctx, receipt.Resource) == nil {
+					if infrastructure.InspectContainerExecClosureWithEnvironment(ctx, receipt.Resource, environment) == nil {
 						receipt.Reconciled = true
 					}
 				}
 				if !receipt.Reconciled {
 					resource := receipt.Resource.ContainerLifecycleReceipt
 					resource.Completed = false
-					if err := infrastructure.RecoverContainerLifecycle(ctx, resource, payload.Retire); err != nil {
+					if err := infrastructure.RecoverContainerLifecycleWithEnvironment(ctx, resource, payload.Retire, environment); err != nil {
 						return nil, err
 					}
 					receipt.Reconciled = true
@@ -186,6 +190,7 @@ func executeTerminalRecoveryFeature(ctx context.Context, permissions FeaturePerm
 }
 
 type terminalStateRootKey struct{}
+type terminalContainerEnvironmentKey struct{}
 
 // WithTerminalStateRoot is trusted worker composition, never a caller-selected
 // host path. It routes recovery to the same private worker store as launches.

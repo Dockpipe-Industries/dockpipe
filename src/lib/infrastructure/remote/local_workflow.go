@@ -3,6 +3,7 @@ package remote
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -143,15 +144,15 @@ func StartLocalWorkflowMonitor(ctx context.Context, features LocalWorkerFeatures
 	} else {
 		go func() {
 			defer close(networkDone)
-			client, err := newLocalWorkflowClient(worker, roots)
-			if err != nil {
-				return
+			clearBrowserCatalog := func() {
+				broker.mutex.Lock()
+				delete(broker.networkState().catalogs, worker.Node)
+				broker.mutex.Unlock()
 			}
-			defer client.HTTP.CloseIdleConnections()
-			// Headless egress is authorized by the fixed service grant and
-			// shares its lifetime. It has no native desktop access.
-			_ = runNetworkWorkerWithFence(workerContext, workerRoot, worker, client, nil,
-				func(ctx context.Context) error { return ctx.Err() }, nil)
+			err := runEmbeddedBrowserNetwork(workerContext, workerRoot, worker, roots, clearBrowserCatalog)
+			if err != nil && workerContext.Err() == nil {
+				fmt.Fprintf(os.Stderr, "DockPipe workflow browser networking stopped (%s).\n", networkServiceStopReason(err))
+			}
 		}()
 	}
 
@@ -306,11 +307,6 @@ func newLocalWorkflowIdentity(node string, existing *remoteidentity.Identity) (c
 // AuthorizeSubmission binds the operator's approval to a single exact delivery.
 // A committed broker job becomes the record of that approval for future reads.
 func (monitor *LocalWorkflowMonitor) AuthorizeSubmission(submission contract.Submission) error {
-	select {
-	case <-monitor.workerDone:
-		return errors.New("local workflow worker has stopped; inspect the private journal before restarting DockPipe")
-	default:
-	}
 	if submission.Validate() != nil || submission.Target != monitor.Target || submission.Root != "" || submission.BundleHash == "" {
 		return errors.New("invalid local workflow authorization")
 	}
@@ -327,6 +323,11 @@ func (monitor *LocalWorkflowMonitor) AuthorizeSubmission(submission contract.Sub
 	}
 	if !os.IsNotExist(err) {
 		return err
+	}
+	select {
+	case <-monitor.workerDone:
+		return errors.New("local workflow worker has stopped; inspect the private journal before restarting DockPipe")
+	default:
 	}
 	now := time.Now()
 	maps.DeleteFunc(grants.pending, func(_ string, grant localWorkflowGrant) bool { return !now.Before(grant.expiresAt) })
@@ -348,19 +349,55 @@ func (b *Broker) localWorkflowAllows(client string, submission contract.Submissi
 	if grants == nil || grants.client != client || grants.target != submission.Target || grants.target.Fingerprint != fingerprint {
 		return false
 	}
+	// A retained job records its exact caller and submission, including after
+	// worker exit. Only a pending grant can authorize new work.
+	if job, _, err := b.lookupJob(submission.ID); err == nil {
+		return job.RequestedBy == client && job.Submission == submission
+	} else if !os.IsNotExist(err) {
+		return false
+	}
 	select {
 	case <-grants.workerDone:
 		return false
 	default:
 	}
-	if grant, exists := grants.pending[submission.ID]; exists && grant.submission == submission && time.Now().Before(grant.expiresAt) {
-		return true
-	}
-	job, _, err := b.lookupJob(submission.ID)
-	return err == nil && job.RequestedBy == client && job.Submission == submission
+	grant, exists := grants.pending[submission.ID]
+	return exists && grant.submission == submission && time.Now().Before(grant.expiresAt)
 }
 
 func (monitor *LocalWorkflowMonitor) Close() {
 	monitor.Client.HTTP.CloseIdleConnections()
 	monitor.close()
+}
+
+func runEmbeddedBrowserNetwork(ctx context.Context, root string, worker contract.WorkerConfig, roots *x509.CertPool, clearCatalog func()) error {
+	defer clearCatalog()
+
+	grant, err := LoadNetworkPermissions(root)
+	if err != nil {
+		return err
+	}
+	client, err := newLocalWorkflowClient(worker, roots)
+	if err != nil {
+		return err
+	}
+	defer client.HTTP.CloseIdleConnections()
+
+	for ctx.Err() == nil {
+		current, err := LoadNetworkPermissions(root)
+		if err != nil || current != grant {
+			return errNetworkGrantUnavailable
+		}
+		// Each transport restart has a new generation. Old stream tickets
+		// lose their catalog and can never attach to the replacement.
+		err = runNetworkWorkerWithFence(ctx, root, worker, client, nil, func(ctx context.Context) error {
+			return ctx.Err()
+		}, nil)
+		clearCatalog()
+
+		if !retryable(err) || !pause(ctx, time.Second) {
+			return err
+		}
+	}
+	return ctx.Err()
 }

@@ -103,6 +103,15 @@ access:
 		t.Fatalf("preview changed the saved access policy: %v", err)
 	}
 
+	for _, edit := range []map[string]any{{"grants": grants}, {"index": nil, "grants": grants}} {
+		data, err := json.Marshal(map[string]any{"reference": ref, "sha256": matrix.SHA256, "edits": []map[string]any{edit}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.Invoke(ctx, "dockpipe.environment.access.preview", data)
+		requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
+	}
+
 	duplicate := input
 	duplicate.Edits = []api.EnvironmentAccessGrantEdit{input.Edits[0], input.Edits[0]}
 	_, err = client.PreviewEnvironmentAccess(ctx, duplicate)

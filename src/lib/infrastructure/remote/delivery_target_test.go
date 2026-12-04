@@ -311,3 +311,25 @@ func TestScopedWorkflowWaitsForCatalogAndRechecksRetriedAssignment(t *testing.T)
 		t.Fatalf("regrant revived the cancelled assignment: %+v, %v", job, err)
 	}
 }
+
+func TestCapturedCLIProfileRequiresExactReviewedArguments(t *testing.T) {
+	_, _, _, config, root, permissions, _ := featureFixture(t)
+	const instance = "exact-test-instance"
+	const profileName = "reviewed-cli"
+	arguments := []string{"--version"}
+	config.Profiles = map[string]contract.Profile{profileName: {CLIArguments: arguments}}
+	target := contract.FeatureTarget{
+		Node: config.Node, Fingerprint: remoteidentity.Fingerprint(config.MachineKey),
+		Generation: Hash(instance + permissionFingerprint(permissions)),
+	}
+
+	submission := contract.Submission{Node: config.Node, Target: target, Profile: profileName}
+	if err := validateWorkerDeliveryTarget(root, config, instance, submission); err == nil || !strings.Contains(err.Error(), "reviewed arguments") {
+		t.Fatalf("CLI profile without reviewed arguments was accepted: %v", err)
+	}
+
+	submission.ProfileArgvSHA256 = contract.InstalledCLIArgumentsDigest(arguments)
+	if err := validateWorkerDeliveryTarget(root, config, instance, submission); err != nil {
+		t.Fatalf("CLI profile with exact reviewed arguments failed: %v", err)
+	}
+}

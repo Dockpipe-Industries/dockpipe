@@ -121,7 +121,7 @@ func snapshotUserPackageArchive(ctx context.Context, source, snapshot, expectedK
 	if err != nil {
 		return "", err
 	}
-	kind, inspectErr := validateUserPackageArchiveIdentityBounded(file, snapshot, limit)
+	kind, inspectErr := validateUserPackageArchiveIdentityBounded(ctx, file, snapshot, limit)
 	if err := errors.Join(inspectErr, file.Close()); err != nil {
 		return "", err
 	}

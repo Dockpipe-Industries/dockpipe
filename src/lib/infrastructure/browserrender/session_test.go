@@ -31,6 +31,35 @@ func TestBrowserViewFitsSignedRelayFrames(t *testing.T) {
 	}
 }
 
+func TestSessionKeepsConnectionAfterOversizedCommand(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	client, renderer := net.Pipe()
+	defer renderer.Close()
+	session := &Session{control: client, cancel: cancel, context: ctx}
+	defer session.Close()
+
+	if _, err := session.Run(ctx, Command{Kind: "input", Text: strings.Repeat("x", maxCommand)}); err == nil {
+		t.Fatal("oversized command passed validation")
+	}
+	reply := make(chan error, 1)
+	go func() {
+		var command Command
+		err := readMessage(renderer, maxCommand, &command)
+		if err == nil && command.Kind == "tabs" {
+			err = writeMessage(renderer, maxReply, View{Ready: true})
+		}
+		reply <- err
+	}()
+	view, err := session.Run(ctx, Command{Kind: "tabs"})
+	if err != nil || !view.Ready {
+		t.Fatalf("retry on the same session: %+v, %v", view, err)
+	}
+	if err := <-reply; err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOpenConnectionCancelsWhileWaitingForGreeting(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

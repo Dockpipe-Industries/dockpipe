@@ -70,13 +70,27 @@ func readMessage(reader io.Reader, limit uint32, output any) error {
 }
 
 func writeMessage(writer io.Writer, limit uint32, value any) error {
-	data, err := json.Marshal(value)
-	size := len(data)
-	if err != nil || size > maxReply || uint64(size) > uint64(limit) {
-		return errors.New("browser response is too large")
+	data, err := encodeMessage(limit, value)
+	if err != nil {
+		return err
 	}
+	return writeEncodedMessage(writer, data)
+}
+
+func encodeMessage(limit uint32, value any) ([]byte, error) {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxReply || uint64(len(data)) > uint64(limit) {
+		return nil, errors.New("browser message is too large")
+	}
+	return data, nil
+}
+
+func writeEncodedMessage(writer io.Writer, data []byte) error {
 	var prefix [4]byte
-	binary.BigEndian.PutUint32(prefix[:], uint32(size))
+	binary.BigEndian.PutUint32(prefix[:], uint32(len(data)))
 	if err := writeChunk(writer, prefix[:]); err != nil {
 		return err
 	}

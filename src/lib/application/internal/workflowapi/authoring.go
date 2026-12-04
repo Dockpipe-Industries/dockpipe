@@ -10,7 +10,7 @@ import (
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
-func registerWorkflowAuthoringRoutes(mux *http.ServeMux, service *Service, callerToken, operatorToken string) {
+func registerWorkflowAuthoringRoutes(mux routeRegistrar, service *Service, callerToken, operatorToken string) {
 	mux.Handle("GET /api/v1/workflow-plans/{id}", authenticatedTokens(
 		identifiedOperation(http.StatusOK, service.workflowPlan), callerToken, operatorToken,
 	))

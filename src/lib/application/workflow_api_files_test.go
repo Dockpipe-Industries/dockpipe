@@ -115,6 +115,10 @@ func TestRESTWorkspaceFilesLifecycle(t *testing.T) {
 		t.Fatal("write crossed the workspace symlink")
 	}
 
+	if _, err := os.Lstat(filepath.Join(paired, "escape")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("expected no file outside the served workspace, got %v", err)
+	}
+
 	var peers []contract.FeatureCatalog
 	for len(peers) == 0 {
 		peers = callWorkflowCapability[[]contract.FeatureCatalog](t, ctx, rest, "dockpipe.remote.catalog", struct{}{})

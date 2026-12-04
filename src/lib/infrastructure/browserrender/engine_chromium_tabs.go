@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"time"
 
 	"dockpipe/src/lib/domain/browser"
 )
@@ -21,7 +20,14 @@ func (engine *chromiumEngine) createTab(ctx context.Context) (chromiumTab, error
 	var target struct {
 		ID string `json:"targetId"`
 	}
-	if err := engine.control.request(ctx, "", "Target.createTarget", map[string]string{"url": "about:blank"}, &target); err != nil {
+	closeTarget := func(cleanup context.Context) error {
+		if target.ID == "" {
+			return errors.New("could not identify the Chromium tab")
+		}
+		return engine.closeTabTarget(cleanup, target.ID)
+	}
+	create := map[string]string{"url": "about:blank"}
+	if err := engine.acquireResource(ctx, "", "Target.createTarget", create, &target, closeTarget); err != nil {
 		return chromiumTab{}, err
 	}
 	if target.ID == "" {
@@ -40,9 +46,13 @@ func (engine *chromiumEngine) createTab(ctx context.Context) (chromiumTab, error
 		err = engine.setTabViewport(ctx, attachment.SessionID, engine.width, engine.height)
 	}
 	if err != nil {
-		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), chromiumCleanupTimeout)
 		defer stop()
-		return chromiumTab{}, errors.Join(err, engine.closeTabTarget(cleanup, target.ID))
+
+		if cleanupErr := closeTarget(cleanup); cleanupErr != nil {
+			return chromiumTab{}, errors.Join(err, cleanupErr, engine.Close())
+		}
+		return chromiumTab{}, err
 	}
 	engine.nextTab++
 	return chromiumTab{id: engine.nextTab, target: target.ID, session: attachment.SessionID}, nil
@@ -131,7 +141,8 @@ func (engine *chromiumEngine) closeTab(ctx context.Context, index int) error {
 		return errTabLast
 	}
 	tab := engine.tabs[index]
-	if tab.id == engine.activeTab {
+	wasActive := tab.id == engine.activeTab
+	if wasActive {
 		next := 0
 		if index == 0 {
 			next = 1
@@ -139,16 +150,48 @@ func (engine *chromiumEngine) closeTab(ctx context.Context, index int) error {
 		if err := engine.selectTab(ctx, engine.tabs[next]); err != nil {
 			return err
 		}
-		if err := engine.closeTabTarget(ctx, tab.target); err != nil {
-			restore, stop := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
-			defer stop()
-			return errors.Join(err, engine.selectTab(restore, tab))
-		}
-	} else if err := engine.closeTabTarget(ctx, tab.target); err != nil {
-		return err
 	}
+
+	err := engine.closeTabTarget(ctx, tab.target)
+	if err != nil {
+		restore, stop := context.WithTimeout(context.WithoutCancel(ctx), chromiumCleanupTimeout)
+		defer stop()
+
+		live, inspectErr := engine.tabTargetExists(restore, tab.target)
+		if inspectErr != nil {
+			return errors.Join(err, inspectErr, engine.Close())
+		}
+		if live {
+			if wasActive {
+				return errors.Join(err, engine.selectTab(restore, tab))
+			}
+			return err
+		}
+	}
+
 	engine.tabs = slices.Delete(engine.tabs, index, index+1)
-	return nil
+	return err
+}
+
+func (engine *chromiumEngine) tabTargetExists(ctx context.Context, target string) (bool, error) {
+	var result struct {
+		Info struct {
+			ID string `json:"targetId"`
+		} `json:"targetInfo"`
+	}
+	params := map[string]string{"targetId": target}
+	err := engine.control.request(ctx, "", "Target.getTargetInfo", params, &result)
+	var failure *engineCDPError
+	if errors.As(err, &failure) && failure.Code == -32602 && failure.Message == "No target with given id found" {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if result.Info.ID != target {
+		return false, errors.New("Chromium returned a different tab identity")
+	}
+	return true, nil
 }
 
 func (engine *chromiumEngine) closeTabTarget(ctx context.Context, target string) error {

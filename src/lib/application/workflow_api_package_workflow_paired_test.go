@@ -278,8 +278,12 @@ func verifyRESTPairedPackageWorkflow(t *testing.T, compiledPackage, withDependen
 		selection.Dependencies = slices.Clone(selection.Dependencies)
 		selection.Dependencies[2] = replacement
 		updated, err := caller.PreparePackageWorkflow(ctx, selection)
-		if err != nil || updated.RevisionID == "" || len(updated.Diagnostics) != 0 {
+		if err != nil || updated.RevisionID == "" || updated.RevisionID == review.RevisionID || len(updated.Diagnostics) != 0 {
 			t.Fatalf("could not prepare the original archive with the updated resolver digest: %+v, %v", updated, err)
+		}
+		updatedRevision, err := operator.Revision(ctx, updated.RevisionID)
+		if err != nil || updatedRevision.WorkspaceDelivery == nil || updatedRevision.WorkspaceDelivery.Bundle.PackageDependencyDigests["fixture-tools"] != replacement.SHA256 {
+			t.Fatalf("updated revision did not bind the replacement resolver: %+v, %v", updatedRevision, err)
 		}
 	}
 	writeRESTPackageWorkflowFile(t, source, "assets/message.txt", "replacement package asset")

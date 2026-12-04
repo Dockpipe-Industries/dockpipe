@@ -193,7 +193,7 @@ func registerRemoteWorkflows(registry workflowapi.Capabilities, state string) er
 		}); err != nil {
 		return err
 	}
-	if err := registerRemoteCall(registry, state, "dockpipe.remote.workflow.start", "Run a granted installed workflow or CLI profile on a captured worker identity.", startRemoteInstalledWorkflow); err != nil {
+	if err := registerRemoteCall(registry, state, "dockpipe.remote.workflow.start", "Run a granted installed profile on a captured worker. Installed CLI profiles require an exact reviewed argv digest.", startRemoteInstalledWorkflow); err != nil {
 		return err
 	}
 	if err := registerRemoteCall(registry, state, "dockpipe.remote.workflow.status", "Retrieve authorized remote workflow status and result metadata by job ID. Fetch artifact bytes through the artifact read capability.",
@@ -236,7 +236,7 @@ func remoteJobMetadata(job contract.Job) contract.Job {
 }
 
 func startRemoteInstalledWorkflow(client *remote.Client, ctx context.Context, request contract.Submission) (contract.Job, error) {
-	if request.Target.Validate() != nil || request.Profile == "" || request.BundleHash != "" || request.ProfileArgvSHA256 != "" || request.Validate() != nil {
+	if request.Target.Validate() != nil || request.Profile == "" || request.BundleHash != "" || request.Validate() != nil {
 		return contract.Job{}, errors.New("an exact worker and installed workflow profile are required")
 	}
 

@@ -61,11 +61,10 @@ func startEmbeddedWorkflowWorker(ctx context.Context, workspace, executable stri
 		if run.ExitCode != nil {
 			result.ExitCode = *run.ExitCode
 		}
-		result.Log = string(output.data)
+		result.Log, result.LogTruncated = output.text()
 		if result.Log == "" && run.FailureReason != "" {
 			result.Log = run.FailureReason
 		}
-		result.LogTruncated = output.truncated
 		result.FinishedAt = time.Now()
 		return result
 	})
@@ -110,6 +109,22 @@ func executeEmbeddedJob(ctx context.Context, workspace, executable string, profi
 		artifactRoot = profile.Workdir
 	}
 	return executeSubmittedWorkflow(ctx, workspace, source, id, artifactRoot, output)
+}
+
+func runEmbeddedWorkspaceBundle(ctx context.Context, monitor *remote.LocalWorkflowMonitor, bundle contract.Bundle, id string) api.Run {
+	if reservedWorkflowCarrier(bundle.WorkflowFile) {
+		return api.Run{Status: "failed", FailureReason: "the workspace workflow entry uses a reserved command carrier name"}
+	}
+	return runEmbeddedBundle(ctx, monitor, bundle, id)
+}
+
+func reservedWorkflowCarrier(entry string) bool {
+	switch filepath.Base(entry) {
+	case localCommandWorkflow, localProfileWorkflow:
+		return true
+	default:
+		return false
+	}
 }
 
 func runEmbeddedBundle(ctx context.Context, monitor *remote.LocalWorkflowMonitor, bundle contract.Bundle, id string) api.Run {

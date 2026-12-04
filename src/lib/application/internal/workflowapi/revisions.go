@@ -91,7 +91,7 @@ func (service *Service) retainRevision(revision api.Revision) api.Validation {
 
 	now := time.Now()
 	service.prune(now)
-	if service.cleanupErr != nil || service.publicationErr != nil {
+	if !service.stateAvailable() {
 		return api.Validation{Diagnostics: []string{"workflow state is unavailable"}}
 	}
 	if _, found := service.revisions[id]; !found {
@@ -128,7 +128,7 @@ func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.A
 
 	now := time.Now()
 	service.prune(now)
-	if service.cleanupErr != nil || service.publicationErr != nil {
+	if !service.stateAvailable() {
 		return api.Approval{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
 	}
 	record, found := service.revisions[input.RevisionID]

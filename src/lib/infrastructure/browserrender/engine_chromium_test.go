@@ -17,11 +17,13 @@ import (
 )
 
 type chromiumExpectation struct {
-	method  string
-	session string
-	params  map[string]any
-	result  any
-	failure *engineCDPError
+	method      string
+	session     string
+	params      map[string]any
+	result      any
+	failure     *engineCDPError
+	beforeReply func()
+	noReply     bool
 }
 
 func TestChromiumRendererUsesBoundedControlCommands(t *testing.T) {
@@ -161,6 +163,12 @@ func runChromiumPipeFixture(input, output *os.File, expectations []chromiumExpec
 				return fmt.Errorf("Chromium %s parameter %s = %v, want %v",
 					request.Method, name, request.Params[name], wanted)
 			}
+		}
+		if expected.beforeReply != nil {
+			expected.beforeReply()
+		}
+		if expected.noReply {
+			continue
 		}
 
 		result := expected.result

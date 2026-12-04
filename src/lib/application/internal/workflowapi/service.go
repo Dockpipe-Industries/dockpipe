@@ -132,7 +132,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 		return service.readRun(record)
 	}
 
-	if service.cleanupErr != nil || (service.publicationErr != nil && !service.saveState()) {
+	if !service.stateAvailable() {
 		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
 	}
 	if service.stopping || service.ctx.Err() != nil {

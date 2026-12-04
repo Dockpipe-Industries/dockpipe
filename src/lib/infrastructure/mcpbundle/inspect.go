@@ -98,7 +98,7 @@ func validExpectedDigest(expected string) bool {
 func inspectOpenFile(ctx context.Context, file *os.File, expected, platform, arch string, bindings Bindings) (Inspection, error) {
 	snapshot, err := os.CreateTemp("", "dockpipe-mcpb-inspect-*")
 	if err != nil {
-		return Inspection{}, err
+		return Inspection{}, fmt.Errorf("create MCPB inspection scratch snapshot: %w", err)
 	}
 	defer os.Remove(snapshot.Name())
 	defer snapshot.Close()
@@ -257,7 +257,7 @@ func copyArchiveSnapshot(ctx context.Context, snapshot io.Writer, source io.Read
 		return "", fmt.Errorf("MCPB exceeds archive budget")
 	}
 	hash := sha256.New()
-	size, err := copyContext(ctx, io.MultiWriter(snapshot, hash), io.LimitReader(source, declaredSize+1))
+	size, err := copyContext(ctx, io.MultiWriter(archiveSnapshotWriter{snapshot}, hash), io.LimitReader(source, declaredSize+1))
 	if err != nil {
 		return "", err
 	}
@@ -265,6 +265,21 @@ func copyArchiveSnapshot(ctx context.Context, snapshot io.Writer, source io.Read
 		return "", fmt.Errorf("MCPB archive size changed while reading")
 	}
 	return hex.EncodeToString(hash.Sum(nil)), nil
+}
+
+type archiveSnapshotWriter struct {
+	io.Writer
+}
+
+func (writer archiveSnapshotWriter) Write(data []byte) (int, error) {
+	count, err := writer.Writer.Write(data)
+	if err == nil && count != len(data) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		return count, fmt.Errorf("write MCPB scratch snapshot: %w", err)
+	}
+	return count, nil
 }
 
 func safePath(name string) bool {

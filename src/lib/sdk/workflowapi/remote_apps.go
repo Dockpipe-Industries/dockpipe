@@ -20,9 +20,10 @@ type RemoteAppPage struct {
 }
 
 type RemoteAppStartRequest struct {
-	Target  contract.FeatureTarget `json:"target" jsonschema:"Exact installed worker identity from app discovery"`
-	Profile string                 `json:"profile" jsonschema:"Installed app profile from discovery"`
-	JobID   string                 `json:"job_id" jsonschema:"Stable job identity to retain for retries and status"`
+	ProfileArgvSHA256 string                 `json:"profile_argv_sha256,omitempty"`
+	Target            contract.FeatureTarget `json:"target" jsonschema:"Exact installed worker identity from app discovery"`
+	Profile           string                 `json:"profile" jsonschema:"Installed app profile from discovery"`
+	JobID             string                 `json:"job_id" jsonschema:"Stable job identity to retain for retries and status"`
 }
 
 func (client *Client) RemoteApps(ctx context.Context, input RemoteAppListRequest) (RemoteAppPage, error) {

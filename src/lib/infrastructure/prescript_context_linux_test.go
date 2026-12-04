@@ -178,3 +178,49 @@ func TestLegacyHostCommandDoesNotWaitForBackgroundOutput(t *testing.T) {
 		t.Fatal("host command waited for a background writer after the root exited")
 	}
 }
+
+func TestHostCommandCancellationWithBlockedOutputReleasesRegistry(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	workdir := t.TempDir()
+	env := append(os.Environ(),
+		"DOCKPIPE_WORKDIR="+workdir,
+		"DOCKPIPE_HOST_SCRIPT_SPINNER=0",
+		"DOCKPIPE_OBSERVABILITY=off",
+		"DOCKPIPE_SKIP_HOST_CLEANUP=1",
+	)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	defer close(release)
+	writer := hostOutputWriterFunc(func(data []byte) (int, error) {
+		close(entered)
+		<-release
+		return len(data), nil
+	})
+
+	result := make(chan error, 1)
+	go func() {
+		result <- RunHostCommandWithOutput(ctx, "printf 'ready\\n'; sleep 30", env, "bash", writer)
+	}()
+	select {
+	case <-entered:
+	case err := <-result:
+		t.Fatalf("host command returned before writing: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("host command did not write its readiness output")
+	}
+
+	cancel()
+	select {
+	case err := <-result:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("host command lost cancellation: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("host command waited for the blocked writer")
+	}
+	entries, err := os.ReadDir(HostRunsDir(workdir))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("cancelled host command retained custody: %v, %v", entries, err)
+	}
+}

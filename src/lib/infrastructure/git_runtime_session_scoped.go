@@ -53,10 +53,16 @@ func ScopedGitSessions(ctx context.Context, workspace, id string) ([]*GitSession
 		}
 	}
 
+	current := scopedCurrentGitSession(root, id)
 	sessions := make([]*GitSession, 0, len(ids))
+
 	for _, sessionID := range ids {
 		if err := ctx.Err(); err != nil {
 			return nil, err
+		}
+
+		if current != nil && sessionID == current.SessionID {
+			continue
 		}
 
 		path := filepath.Join(sessionPath, sessionID, "session.json")
@@ -66,10 +72,7 @@ func ScopedGitSessions(ctx context.Context, workspace, id string) ([]*GitSession
 		}
 	}
 
-	current := scopedCurrentGitSession(root, id)
-	if current != nil && !slices.ContainsFunc(sessions, func(session *GitSession) bool {
-		return session.SessionID == current.SessionID
-	}) {
+	if current != nil {
 		sessions = append(sessions, current)
 		slices.SortFunc(sessions, func(left, right *GitSession) int {
 			return strings.Compare(left.SessionID, right.SessionID)
@@ -116,7 +119,7 @@ func scopedCurrentGitSession(workspaceRoot *os.Root, requested string) *GitSessi
 }
 
 func scopedGitSessionIDs(root *os.Root, path string) ([]string, error) {
-	dir, err := root.Open(path)
+	dir, err := openScopedSessionInventory(root, path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -150,14 +153,14 @@ func readScopedGitSession(root *os.Root, path, id string) *GitSession {
 		return nil
 	}
 
-	file, err := root.Open(path)
+	file, err := openScopedSessionRecord(root, path)
 	if err != nil {
 		return nil
 	}
 	defer file.Close()
 
 	opened, err := file.Stat()
-	if err != nil || !os.SameFile(info, opened) {
+	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
 		return nil
 	}
 	data, err := io.ReadAll(io.LimitReader(file, maxScopedSessionRecord+1))

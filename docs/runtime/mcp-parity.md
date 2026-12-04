@@ -37,6 +37,7 @@ credential. The MCP listener uses the caller credential.
 | — | `DELETE /approvals/{id}` | `RevokeApproval` | Operator revokes an unused approval. |
 | — | `GET /capabilities` | `Capabilities` | List the enabled capability schemas. MCP exposes its corresponding tools through tools/list. |
 | — | `GET /capabilities/{name}` | `Capability` | Read one enabled capability schema and its optional output image field when present. |
+| — | `POST /capabilities/{name}` | `Invoke` | Invoke an enabled operation using its published JSON input schema. |
 | `dockpipe.activity.list` | Capability | `Activity` | Page through the serving workspace's retained desktop execution activity. |
 | `dockpipe.activity.inspect` | Capability | `InspectActivity` | Inspect an exact execution and its sanitized operation summaries. |
 | `dockpipe.session.list` | Capability | `Sessions` | Page through scoped runtime Git session records and operator policies. |
@@ -80,8 +81,8 @@ credential. The MCP listener uses the caller credential.
 | `dockpipe.remote.app.desktop` | Capability | `ResolveRemoteAppDesktop` | Resolve a granted desktop app to its current provider target, epoch and authorized viewer mode. |
 | `dockpipe.remote.workflow.catalog` | Capability | `RemoteWorkflowCatalog` | List granted installed workflows and CLI jobs. |
 | `dockpipe.remote.cli.prepare` | Capability | `PreparePairedCLI` | Prepare exact CLI arguments for an operator-approved delivery to a paired worker. |
-| `dockpipe.remote.workflow.prepare` | Capability | `PreparePairedProfile` | Retain an installed profile review bound to the signed broker and exact worker generation, with optional exact argv verification at the worker. |
-| `dockpipe.remote.workflow.start` | Capability | `StartRemoteWorkflow` | Start the installed profile on the captured worker. |
+| `dockpipe.remote.workflow.prepare` | Capability | `PreparePairedProfile` | Retain an installed profile review bound to the signed broker and exact worker generation, with required exact argv verification for an installed CLI profile. |
+| `dockpipe.remote.workflow.start` | Capability | `StartRemoteWorkflow` | Start the installed profile on the captured worker. CLI profiles require an exact `profile_argv_sha256`. |
 | `dockpipe.remote.workflow.jobs` | Capability | `RemoteWorkflowJobs` | List jobs visible to the scoped caller. |
 | `dockpipe.remote.workflow.status` | Capability | `RemoteWorkflowStatus` | Read a retained broker job. |
 | `dockpipe.remote.workflow.log` | Capability | `RemoteWorkflowLog` | Poll its live output. |

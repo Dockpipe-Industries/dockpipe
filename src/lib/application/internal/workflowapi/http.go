@@ -26,6 +26,15 @@ func RESTHandler(service *Service, address, callerToken, operatorToken string, c
 
 func restMux(service *Service, callerToken, operatorToken string, capabilities Capabilities) *http.ServeMux {
 	mux := http.NewServeMux()
+	registerRESTRoutes(mux, service, callerToken, operatorToken, capabilities)
+	return mux
+}
+
+type routeRegistrar interface {
+	Handle(pattern string, handler http.Handler)
+}
+
+func registerRESTRoutes(mux routeRegistrar, service *Service, callerToken, operatorToken string, capabilities Capabilities) {
 	registerWorkflowAuthoringRoutes(mux, service, callerToken, operatorToken)
 	registerCapabilityRoutes(mux, callerToken, capabilities)
 	if service.commandRevisionsEnabled {
@@ -54,8 +63,6 @@ func restMux(service *Service, callerToken, operatorToken string, capabilities C
 	))
 	mux.Handle("POST /api/v1/approvals", authenticated(operatorToken, operation(http.StatusCreated, service.Approve)))
 	mux.Handle("DELETE /api/v1/approvals/{id}", authenticated(operatorToken, identifiedOperation(http.StatusOK, service.RevokeApproval)))
-
-	return mux
 }
 
 func protectListener(mux *http.ServeMux, address string) http.Handler {
@@ -82,7 +89,7 @@ func protectListener(mux *http.ServeMux, address string) http.Handler {
 	})
 }
 
-func registerCommandRoutes(mux *http.ServeMux, service *Service, token string) {
+func registerCommandRoutes(mux routeRegistrar, service *Service, token string) {
 	mux.Handle("GET /api/v1/cli/commands", authenticated(token, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		writeResult(w, http.StatusOK, service.commandHelp, nil)
 	})))

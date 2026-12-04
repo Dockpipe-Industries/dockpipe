@@ -53,7 +53,7 @@ func listRemoteApps(client *remote.Client, ctx context.Context, input api.Remote
 }
 
 func startRemoteApp(client *remote.Client, ctx context.Context, input api.RemoteAppStartRequest) (contract.Job, error) {
-	submission := contract.Submission{ID: input.JobID, Target: input.Target, Node: input.Target.Node, Profile: input.Profile}
+	submission := contract.Submission{ID: input.JobID, Target: input.Target, Node: input.Target.Node, Profile: input.Profile, ProfileArgvSHA256: input.ProfileArgvSHA256}
 	if input.Target.Validate() != nil || submission.Validate() != nil {
 		return contract.Job{}, &api.APIError{Status: http.StatusBadRequest, Message: "select an exact worker, an installed app profile, and a job ID"}
 	}

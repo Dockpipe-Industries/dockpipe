@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"dockpipe/src/lib/application/internal/workflowapi"
 	"dockpipe/src/lib/domain"
@@ -208,7 +209,7 @@ func serveWorkflowAPI(ctx context.Context, args []string, output io.Writer) erro
 			if monitor == nil {
 				return api.Run{Status: "failed", FailureReason: "the embedded workflow worker is unavailable"}
 			}
-			return runEmbeddedBundle(ctx, monitor, revision.WorkspaceDelivery.Bundle, id)
+			return runEmbeddedWorkspaceBundle(ctx, monitor, revision.WorkspaceDelivery.Bundle, id)
 		}
 		if executeConfigured != nil {
 			return executeConfigured(ctx, revision, id)
@@ -488,6 +489,27 @@ type workflowOutput struct {
 	mu        sync.Mutex
 	data      []byte
 	truncated bool
+}
+
+// text converts arbitrary process bytes into bounded JSON text after all writes
+// finish, so a rune split between writes is preserved.
+func (output *workflowOutput) text() (string, bool) {
+	output.mu.Lock()
+	defer output.mu.Unlock()
+
+	data := output.data
+	if output.truncated {
+		for end := len(data) - 1; end >= 0 && end >= len(data)-utf8.UTFMax; end-- {
+			if utf8.RuneStart(data[end]) {
+				if !utf8.FullRune(data[end:]) {
+					data = data[:end]
+				}
+				break
+			}
+		}
+	}
+
+	return boundedRunResultLog(strings.ToValidUTF8(string(data), "\uFFFD"), output.truncated)
 }
 
 func (output *workflowOutput) Write(data []byte) (int, error) {

@@ -176,7 +176,7 @@ func validateWorkspaceWorkflow(workspace, relative string, observe func(string, 
 	}
 	path := filepath.Join(workspace, filepath.FromSlash(relative))
 	var source []byte
-	workflow, fingerprint, err := loadWorkflowRevision(path, workspace, func(name string, data []byte) error {
+	workflow, fingerprint, err := loadWorkflowRevision(path, workspace, observe != nil, func(name string, data []byte) error {
 		if name == path {
 			source = data
 		}

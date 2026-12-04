@@ -23,10 +23,10 @@ func LoadWorkflow(path string) (*domain.Workflow, error) {
 // LoadWorkflowRevision fingerprints the source files read by the workflow parser.
 // The caller gets the parsed workflow from those same bytes.
 func LoadWorkflowRevision(path, workspace string) (*domain.Workflow, string, error) {
-	return loadWorkflowRevision(path, workspace, nil)
+	return loadWorkflowRevision(path, workspace, false, nil)
 }
 
-func loadWorkflowRevision(path, workspace string, captureSource func(string, []byte) error) (*domain.Workflow, string, error) {
+func loadWorkflowRevision(path, workspace string, captureDelivery bool, captureSource func(string, []byte) error) (*domain.Workflow, string, error) {
 	digest := sha256.New()
 	encoder := json.NewEncoder(digest)
 	if err := encoder.Encode(path); err != nil {
@@ -40,6 +40,9 @@ func loadWorkflowRevision(path, workspace string, captureSource func(string, []b
 		}
 		defer root.Close()
 		readFile = func(name string) ([]byte, error) {
+			if captureDelivery {
+				return readDeliveryWorkflowFile(root, name, MaxWorkspaceDeliveryBytes)
+			}
 			return readReviewedWorkflowFile(root, name)
 		}
 	}
@@ -130,7 +133,11 @@ func readBoundedReviewedWorkflowFile(root *os.Root, path string, limit int) ([]b
 	if err != nil || !filepath.IsLocal(relative) {
 		return nil, fmt.Errorf("workflow import is outside its reviewed source root")
 	}
-	before, err := root.Stat(relative)
+	return readReviewedFileRelative(root, relative, limit, root.Stat)
+}
+
+func readReviewedFileRelative(root *os.Root, relative string, limit int, stat func(string) (os.FileInfo, error)) ([]byte, error) {
+	before, err := stat(relative)
 	if err != nil {
 		return nil, err
 	}

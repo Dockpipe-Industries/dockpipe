@@ -43,14 +43,36 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 			<label for="moves">Moves focus</label>
 			<input id="moves" onbeforeinput="document.getElementById('message').focus()">
 			<button type="button" id="check-message">Check message</button>
+			<div id="shadow-message"></div><input type="hidden" id="shadow-value" name="shadow">
 			<label for="delivery">Delivery</label>
 			<select id="delivery" name="delivery"><option value="slow">Standard</option>
 				<option value="fast">Express</option><option value="blocked" disabled>Unavailable</option></select>
 			<label for="rerouted">Rerouted delivery</label>
 			<select id="rerouted"><option>Standard</option><option>Express</option></select>
 			<label><input type="checkbox" name="confirmed" value="yes">Confirm delivery</label>
-			<button type="submit"><span>Submit message</span></button></form>
+			<div role="button" tabindex="0" aria-label="Outer control" style="width: max-content">
+				<a href="#nested">Nested link</a>
+			</div>
+			<button type="submit" id="submit">Submit message</button></form>
 			<script>
+				const shadow = document.getElementById("shadow-message").attachShadow({mode: "closed"});
+				shadow.innerHTML = '<div role="textbox" aria-label="Shadow message" contenteditable="true"><span>prefix replace suffix</span></div>';
+				const editor = shadow.querySelector("[contenteditable]");
+				editor.onfocus = () => {
+					const text = editor.firstChild.firstChild;
+					shadow.getSelection().setBaseAndExtent(text, 7, text, 14);
+				};
+				editor.oninput = () => document.getElementById("shadow-value").value = editor.textContent;
+
+				const submit = document.getElementById("submit");
+				let contents = submit.firstChild;
+				for (let depth = 0; depth < 10; depth++) {
+					const wrapper = document.createElement("span");
+					contents.replaceWith(wrapper);
+					wrapper.append(contents);
+					contents = wrapper;
+				}
+
 				document.getElementById("check-message").onclick = function () {
 					this.textContent = document.getElementById("message").value === "clear me"
 						? "Message unchanged" : "Message changed";
@@ -169,6 +191,16 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 		t.Fatalf("type: %v (%s)", err, view.Message)
 	}
 
+	shadowField, err := waitSemanticElement(ctx, session, "textbox", "Shadow message")
+	if err != nil {
+		t.Fatal(err)
+	}
+	shadowField.Kind, shadowField.Text = "element-type", "inside"
+	view, err = session.Run(ctx, shadowField)
+	if err != nil || !view.Ready {
+		t.Fatalf("type in a closed shadow root: %v (%s)", err, view.Message)
+	}
+
 	delivery, err := waitSemanticElement(ctx, session, "combobox", "Delivery")
 	if err != nil {
 		t.Fatal(err)
@@ -219,6 +251,16 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 			t.Fatalf("%s: %v (%s)", action.kind, err, result.Message)
 		}
 	}
+	outer, err := waitSemanticElement(ctx, session, "button", "Outer control")
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer.Kind = "element-click"
+	view, err = session.Run(ctx, outer)
+	if err != nil || view.Ready {
+		t.Fatalf("a click on the outer control reached its nested link: %+v, %v", view, err)
+	}
+
 	button, err := waitSemanticElement(ctx, session, "button", "Submit message")
 	if err != nil {
 		t.Fatal(err)
@@ -238,7 +280,8 @@ func TestBrowserSemanticLiveForm(t *testing.T) {
 
 	select {
 	case values := <-submitted:
-		if values.Get("message") != "semantic fixture" || values.Get("delivery") != "fast" || values.Get("confirmed") != "yes" {
+		if values.Get("message") != "semantic fixture" || values.Get("shadow") != "prefix inside suffix" ||
+			values.Get("delivery") != "fast" || values.Get("confirmed") != "yes" {
 			t.Fatalf("unexpected submitted form: %+v", values)
 		}
 	case <-ctx.Done():

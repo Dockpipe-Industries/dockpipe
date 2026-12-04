@@ -105,9 +105,11 @@ func loadWorkflowCapabilities(workspace, path string) (workflowCapabilityConfig,
 	}
 	decoder := json.NewDecoder(strings.NewReader(source))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&config); err != nil || decoder.Decode(new(json.RawMessage)) != io.EOF {
-		return config, errors.New("expected one JSON capability configuration")
+	var decoded *workflowCapabilityConfig
+	if err := decoder.Decode(&decoded); err != nil || decoded == nil || decoder.Decode(new(json.RawMessage)) != io.EOF {
+		return config, errors.New("expected one JSON capability configuration object")
 	}
+	config = *decoded
 
 	if config.ScopedState != "" {
 		state, err := resolveStateOutsideWorkspace(workspace, config.ScopedState)

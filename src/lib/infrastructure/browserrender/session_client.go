@@ -129,13 +129,18 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 	if err := ctx.Err(); err != nil {
 		return view, err
 	}
+	data, err := encodeMessage(maxCommand, command)
+	if err != nil {
+		return view, err
+	}
+
 	stop := context.AfterFunc(ctx, session.Close)
 	defer stop()
 	if err := session.control.SetDeadline(time.Now().Add(20 * time.Second)); err != nil {
 		session.Close()
 		return view, err
 	}
-	if err := writeMessage(session.control, maxCommand, command); err != nil {
+	if err := writeEncodedMessage(session.control, data); err != nil {
 		session.Close()
 		return view, err
 	}

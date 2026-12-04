@@ -77,6 +77,9 @@ func registerWorkspaceWorkflowRun(registry workflowapi.Capabilities, workspace s
 }
 
 func preparePairedWorkspaceWorkflow(workspace string, service *workflowapi.Service, input api.WorkspaceWorkflowRunRequest) (api.Validation, error) {
+	if reservedWorkflowCarrier(input.Path) {
+		return api.Validation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "the workspace workflow entry uses a reserved command carrier name"}
+	}
 	bundle, sourceDigest, err := infrastructure.CaptureWorkspaceWorkflowBundle(workspace, input.Path, infrastructure.WorkspaceDeliverySelection{
 		Files: input.Files, Artifacts: input.Artifacts,
 	})

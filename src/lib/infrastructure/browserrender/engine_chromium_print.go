@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"time"
 
 	"dockpipe/src/lib/domain/browser"
 )
@@ -14,12 +13,21 @@ import (
 func (engine *chromiumEngine) PrintPDF(ctx context.Context, options browser.PrintOptions) ([]byte, error) {
 	var data []byte
 	err := engine.operate(ctx, func(ctx context.Context) error {
+		session := engine.sessionID
 		var response struct {
 			Stream string `json:"stream"`
 		}
-		err := engine.request(ctx, "Page.printToPDF", map[string]any{
+		closeStream := func(cleanup context.Context) error {
+			if response.Stream == "" {
+				return errors.New("no PDF stream from Chromium")
+			}
+			params := map[string]string{"handle": response.Stream}
+			return engine.control.request(cleanup, session, "IO.close", params, nil)
+		}
+		params := map[string]any{
 			"transferMode": "ReturnAsStream", "landscape": options.Landscape, "printBackground": options.Background,
-		}, &response)
+		}
+		err := engine.acquireResource(ctx, session, "Page.printToPDF", params, &response, closeStream)
 		if err != nil {
 			return err
 		}
@@ -27,9 +35,9 @@ func (engine *chromiumEngine) PrintPDF(ctx context.Context, options browser.Prin
 			return errors.New("no PDF stream from Chromium")
 		}
 		defer func() {
-			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
+			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), chromiumCleanupTimeout)
 			defer cancel()
-			_ = engine.request(cleanup, "IO.close", map[string]string{"handle": response.Stream}, nil)
+			_ = closeStream(cleanup)
 		}()
 
 		data, err = engine.readPDFStream(ctx, response.Stream)

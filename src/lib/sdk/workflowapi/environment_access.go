@@ -1,7 +1,10 @@
 package workflowapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 
 	contract "dockpipe/src/lib/domain/remote"
 )
@@ -24,6 +27,24 @@ type EnvironmentAccessMatrix struct {
 type EnvironmentAccessGrantEdit struct {
 	Index  int                    `json:"index" jsonschema:"Rule index from the reviewed Access Matrix"`
 	Grants []contract.AccessGrant `json:"grants" jsonschema:"Replacement grants for the exact existing rule"`
+}
+
+func (edit *EnvironmentAccessGrantEdit) UnmarshalJSON(data []byte) error {
+	var fields struct {
+		Index  *int                   `json:"index"`
+		Grants []contract.AccessGrant `json:"grants"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&fields); err != nil {
+		return err
+	}
+	if fields.Index == nil {
+		return errors.New("a grant edit requires an explicit index")
+	}
+
+	*edit = EnvironmentAccessGrantEdit{Index: *fields.Index, Grants: fields.Grants}
+	return nil
 }
 
 type EnvironmentAccessPreviewRequest struct {

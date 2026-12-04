@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"dockpipe/src/lib/application/internal/workflowapi"
@@ -51,13 +52,19 @@ func registerMCPAdministration(registry workflowapi.Capabilities, workspace stri
 		})
 }
 
+// The validator returns a summary and can inspect larger files than the editor.
+const maxMCPValidationBytes = 8 << 20
+
 func validateWorkspaceMCPConfig(ctx context.Context, workspace string) (mcpmodel.ProjectValidation, error) {
 	path := domain.DockpipeProjectConfigFileName
-	file, err := runWorkspaceFile(ctx, workspace, workspacefiles.Request{Action: "read", Path: path})
+	content, err := workspacefiles.ReadRootFile(ctx, workspace, path, maxMCPValidationBytes)
+	if errors.Is(err, workspacefiles.ErrLimit) {
+		return mcpmodel.ProjectValidation{}, &api.APIError{Status: http.StatusRequestEntityTooLarge, Message: "workspace MCP configuration exceeds the 8 MiB validation limit"}
+	}
 	if err != nil {
 		return mcpmodel.ProjectValidation{}, err
 	}
-	config, err := domain.ParseDockpipeProjectConfig(path, file.Content)
+	config, err := domain.ParseDockpipeProjectConfig(path, content)
 	if err != nil {
 		return mcpmodel.ProjectValidation{}, &api.APIError{Status: http.StatusUnprocessableEntity, Message: "workspace MCP configuration is invalid"}
 	}

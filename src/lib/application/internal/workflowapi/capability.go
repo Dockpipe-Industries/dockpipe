@@ -79,7 +79,7 @@ func Register[Input, Output any](registry Capabilities, name, description string
 	return nil
 }
 
-func registerCapabilityRoutes(mux *http.ServeMux, token string, registry Capabilities) {
+func registerCapabilityRoutes(mux routeRegistrar, token string, registry Capabilities) {
 	index := make([]api.Capability, 0, len(registry))
 	for _, entry := range registry {
 		index = append(index, entry.descriptor)

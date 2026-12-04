@@ -33,7 +33,7 @@ imports: [provision.yml]
 	const fixtureImport = `steps:
   - kind: host
     cmd: |
-      test -n "$DOCKPIPE_ENVIRONMENT_INSTANCE_ID"
+      test -n "$DOCKPIPE_ENVIRONMENT_INSTANCE_ID" || exit 1
       printf 'applied\n' >> "$DOCKPIPE_WORKDIR/provisioned"
 `
 	files := map[string]string{

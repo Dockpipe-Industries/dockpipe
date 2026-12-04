@@ -4,6 +4,7 @@ package application
 
 import (
 	"context"
+	"dockpipe/src/lib/application/internal/workflowapi"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	contract "dockpipe/src/lib/domain/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
@@ -25,6 +27,42 @@ steps:
       test -z "$DOCKPIPE_API_TOKEN$DOCKPIPE_API_OPERATOR_TOKEN" || exit 9
       printf 'dockpipe-api-marker\n'
 `
+
+func TestWorkflowOutputRemainsBoundedAfterJSONRoundTrip(t *testing.T) {
+	const limit = workflowapi.MaxOutputBytes
+	for _, test := range []struct {
+		name      string
+		writes    []string
+		want      string
+		truncated bool
+	}{
+		{"incomplete final rune", []string{strings.Repeat("a", limit-1), "€"}, strings.Repeat("a", limit-1), true},
+		{"rune split across writes", []string{"\xe2", "\x82\xac"}, "€", false},
+		{"binary output expands", []string{strings.Repeat("a", limit-1), "\xff"}, strings.Repeat("a", limit-1), true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var output workflowOutput
+			for _, data := range test.writes {
+				if _, err := output.Write([]byte(data)); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			result, truncated := output.text()
+			encoded, err := json.Marshal(result)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var restored string
+			if err := json.Unmarshal(encoded, &restored); err != nil {
+				t.Fatal(err)
+			}
+			if restored != test.want || !utf8.ValidString(result) || len(restored) > limit || truncated != test.truncated {
+				t.Fatalf("unexpected output after JSON round-trip: length %d, truncated %v", len(restored), truncated)
+			}
+		})
+	}
+}
 
 func TestWorkflowRESTSecondClientRetrievesResult(t *testing.T) {
 	const callerToken = "fixture-caller-token-000000000000000"

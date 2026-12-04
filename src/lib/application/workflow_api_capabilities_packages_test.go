@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -37,7 +38,7 @@ func TestRESTPackageInventoryMatchesDesktopCLI(t *testing.T) {
 	}
 	write("dockpipe.config.json", "{}")
 	write("capabilities.json", `{"enable":["packages.read"]}`)
-	write(filepath.Join(packages, "one", "package.yml"), "kind: workflow\nname: fixture.one\nversion: 1.0.0\n")
+	write(filepath.Join(packages, "one", "package.yml"), "kind: workflow\nname: fixture.one\nversion: 1.0.0\ndescription: "+strings.Repeat("x", maxPackageInventoryPageBytes)+"\n")
 	write(filepath.Join(packages, "two", "package.yml"), "kind: workflow\nname: fixture.two\nversion: 2.0.0\n")
 	write(filepath.Join(packages, "broken", "package.yml"), "kind: [")
 
@@ -61,6 +62,9 @@ func TestRESTPackageInventoryMatchesDesktopCLI(t *testing.T) {
 		"--capabilities-file", filepath.Join(workspace, "capabilities.json"))
 	client := api.NewClient(base, token, nil)
 	session := api.NewClient(base, token, nil)
+
+	_, err = client.ListInstalledPackages(ctx, api.PackageInventoryRequest{Limit: 32})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 
 	input := api.PackageInventoryRequest{Limit: 1}
 	actual := packagecontract.PackageInventory{Packages: []packagecontract.InstalledPackage{}, Warnings: []string{}}
