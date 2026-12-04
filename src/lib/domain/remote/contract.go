@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 const Version = "dockpipe.remote/v1"
@@ -100,7 +101,14 @@ type Profile struct {
 
 // InstalledCLIArgumentsDigest binds the order and byte representation of argv.
 // No command environment, shell expansion or worker-local path is implied.
+// It returns an empty digest if an argument cannot round-trip through JSON.
 func InstalledCLIArgumentsDigest(arguments []string) string {
+	for _, argument := range arguments {
+		if !utf8.ValidString(argument) {
+			return ""
+		}
+	}
+
 	data, _ := json.Marshal(arguments)
 	digest := sha256.Sum256(append([]byte("dockpipe-installed-cli-argv/v1\x00"), data...))
 	return hex.EncodeToString(digest[:])
