@@ -33,15 +33,16 @@ type Status struct {
 }
 
 type Viewer struct {
-	reference   contract.DesktopReference
-	done        chan struct{}
-	cancel      context.CancelFunc
-	mutex       sync.Mutex
-	status      Status
-	frame       Frame
-	frameChange chan struct{}
-	lease       time.Time
-	input       chan Input
+	reference       contract.DesktopReference
+	done            chan struct{}
+	cancel          context.CancelFunc
+	mutex           sync.Mutex
+	status          Status
+	frame           Frame
+	frameChange     chan struct{}
+	lease           time.Time
+	input           chan Input
+	checkInputScope func() error
 }
 
 func Targets(ctx context.Context, client *remote.Client) ([]Target, error) {
@@ -91,6 +92,7 @@ func Start(parent context.Context, client *remote.Client, target Target, mode st
 	desktop := &Viewer{reference: request.Reference(), done: make(chan struct{}), cancel: cancel, status: Status{State: "opening"}}
 	if mode == "control" {
 		desktop.input = make(chan Input, desktopInputCapacity)
+		desktop.checkInputScope = client.CheckScopedSession
 	}
 	go desktop.run(ctx, client, request, desktop.input)
 	return desktop, nil

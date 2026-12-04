@@ -15,6 +15,7 @@ import (
 	"dockpipe/src/lib/application/internal/workflowapi"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/desktopviewer"
+	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -222,7 +223,7 @@ func (service *desktopViewers) input(_ context.Context, request api.DesktopViewe
 		return api.DesktopViewerStatus{}, err
 	}
 	if err := viewer.SendInput(request.Events); err != nil {
-		return api.DesktopViewerStatus{}, err
+		return api.DesktopViewerStatus{}, desktopInputError(err)
 	}
 	return desktopViewerStatus(viewer), nil
 }
@@ -233,9 +234,16 @@ func (service *desktopViewers) releaseInput(_ context.Context, reference contrac
 		return api.DesktopViewerStatus{}, err
 	}
 	if err := viewer.ReleaseInput(); err != nil {
-		return api.DesktopViewerStatus{}, err
+		return api.DesktopViewerStatus{}, desktopInputError(err)
 	}
 	return desktopViewerStatus(viewer), nil
+}
+
+func desktopInputError(err error) error {
+	if errors.Is(err, remote.ErrOperatorLocked) {
+		return capabilityDenied()
+	}
+	return err
 }
 
 func (service *desktopViewers) close(_ context.Context, reference contract.DesktopReference) (api.DesktopViewerStatus, error) {

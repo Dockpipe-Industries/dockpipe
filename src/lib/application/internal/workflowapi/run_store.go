@@ -51,6 +51,7 @@ type savedRun struct {
 	RequestFingerprint string    `json:"request_fingerprint"`
 	ExpiresAt          time.Time `json:"expires_at,omitzero"`
 	CancelRequestedAt  time.Time `json:"cancel_requested_at,omitzero"`
+	CancelUncertain    *bool     `json:"cancel_uncertain,omitempty"`
 	ProfileBroker      string    `json:"profile_broker,omitempty"`
 	BrokerOwned        *bool     `json:"broker_owned,omitempty"`
 }
@@ -184,10 +185,15 @@ func (service *Service) RestoreState(store *RunStore) error {
 		} else if entry.ProfileBroker != "" {
 			return errors.New("unexpected saved paired profile broker")
 		}
+		// Older active broker runs may already have sent a cancellation.
+		// Without a recorded dispatch state, recovery only reads the job.
+		cancelUncertain := brokerOwned && run.Status == "running" &&
+			(entry.CancelUncertain == nil || *entry.CancelUncertain)
+
 		service.runs[run.ID] = runRecord{
 			run: run, key: entry.Key, requestFingerprint: entry.RequestFingerprint, expiresAt: entry.ExpiresAt, artifacts: entry.Artifacts, artifactDigest: entry.ArtifactDigest,
 			command: entry.Command || revision.Command != nil, kind: kind, profileBroker: entry.ProfileBroker,
-			cancelRequestedAt: entry.CancelRequestedAt, monitor: monitor, brokerOwned: brokerOwned,
+			cancelRequestedAt: entry.CancelRequestedAt, cancelUncertain: cancelUncertain, monitor: monitor, brokerOwned: brokerOwned,
 		}
 		service.keys[entry.Key] = run.ID
 	}
@@ -206,8 +212,8 @@ func (service *Service) RestoreState(store *RunStore) error {
 	return nil
 }
 
-// ResumeBrokerRuns starts read-only recovery after the run store and retention
-// readers have been configured, before the server accepts requests.
+// ResumeBrokerRuns starts recovery after the run store and retention readers
+// have been configured, before the server accepts requests.
 func (service *Service) ResumeBrokerRuns() {
 	if !service.active {
 		return
@@ -266,13 +272,17 @@ func (service *Service) saveState() bool {
 	}
 	writeLimit := int64(maxRunStoreBytes)
 	for _, record := range service.runs {
+		var cancelUncertain *bool
 		if record.run.Status == "running" {
 			writeLimit = maxRunStoreBytes - runCompletionReserve
+			if record.brokerOwned {
+				cancelUncertain = new(record.cancelUncertain)
+			}
 		}
 		state.Runs = append(state.Runs, savedRun{
 			Run: record.run, Key: record.key, RequestFingerprint: record.requestFingerprint, ExpiresAt: record.expiresAt,
 			Artifacts: record.artifacts, ArtifactDigest: record.artifactDigest, Command: record.command, Kind: record.kind, ProfileBroker: record.profileBroker,
-			CancelRequestedAt: record.cancelRequestedAt, BrokerOwned: new(record.brokerOwned),
+			CancelRequestedAt: record.cancelRequestedAt, CancelUncertain: cancelUncertain, BrokerOwned: new(record.brokerOwned),
 		})
 	}
 	sort.Slice(state.Revisions, func(i, j int) bool { return state.Revisions[i].Revision.ID < state.Revisions[j].Revision.ID })

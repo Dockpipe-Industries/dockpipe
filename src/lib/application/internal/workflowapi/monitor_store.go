@@ -20,7 +20,15 @@ type MonitorLoader func(context.Context, string) (contract.Job, error)
 type monitorObservationKey struct{}
 
 type monitorObservation struct {
-	job *contract.Job
+	job              *contract.Job
+	markCancellation func(uncertain bool) bool
+}
+
+// MarkBrokerCancellation reserves a cancel dispatch before it reaches HTTP.
+// The caller may clear the reservation only when it knows the write was never handed to HTTP.
+func MarkBrokerCancellation(ctx context.Context, uncertain bool) bool {
+	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	return observation == nil || observation.markCancellation == nil || observation.markCancellation(uncertain)
 }
 
 // ObserveTerminalJob carries the authenticated terminal response to retention.

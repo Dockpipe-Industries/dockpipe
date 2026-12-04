@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"testing"
@@ -35,9 +36,10 @@ func TestMonitoredWorkflowCancellationUsesTheExactSubmission(t *testing.T) {
 		err   error
 	}
 	for _, scenario := range []struct {
-		name    string
-		replies []brokerReply
-		status  string
+		name          string
+		replies       []brokerReply
+		beforeFailure int
+		status        string
 	}{
 		{
 			name: "lookup failure before cancellation",
@@ -49,11 +51,22 @@ func TestMonitoredWorkflowCancellationUsesTheExactSubmission(t *testing.T) {
 			status: "cancelled",
 		},
 		{
+			name:          "cancel failed before dispatch",
+			beforeFailure: 2,
+			replies: []brokerReply{
+				{route: "/v1/job", job: running},
+				{route: "/v1/job", job: running},
+				{route: "/v1/cancel", job: cancelled},
+			},
+			status: "cancelled",
+		},
+		{
 			name: "lost cancellation reply",
 			replies: []brokerReply{
 				{route: "/v1/job", job: running},
 				{route: "/v1/cancel", err: io.ErrUnexpectedEOF},
 				{route: "/v1/job", err: io.ErrUnexpectedEOF},
+				{route: "/v1/job", job: running},
 				{route: "/v1/job", job: cancelled},
 			},
 			status: "cancelled",
@@ -106,6 +119,14 @@ func TestMonitoredWorkflowCancellationUsesTheExactSubmission(t *testing.T) {
 				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(payload))}, nil
 			})
 			client := &remote.Client{Endpoint: "https://broker.example.invalid", HTTP: &http.Client{Transport: transport}}
+			calls := 0
+			client.CheckScopedSession = func() error {
+				calls++
+				if calls == scenario.beforeFailure {
+					return errors.New("temporary connection setup failure")
+				}
+				return nil
+			}
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 
@@ -115,5 +136,24 @@ func TestMonitoredWorkflowCancellationUsesTheExactSubmission(t *testing.T) {
 				t.Fatalf("unexpected cancellation result %+v, confirmed=%t, remaining replies=%d", run, confirmed, len(replies))
 			}
 		})
+	}
+}
+
+func TestMonitoredWorkflowSubmissionFailsWhenNeverDispatched(t *testing.T) {
+	client := &remote.Client{
+		Endpoint: "https://broker.example.invalid",
+		CheckScopedSession: func() error {
+			return remote.ErrOperatorLocked
+		},
+		HTTP: &http.Client{Transport: workflowCancellationTransport(func(request *http.Request) (*http.Response, error) {
+			t.Fatalf("undispatched submission attempted HTTP %s", request.URL.Path)
+			return nil, nil
+		})},
+	}
+
+	submission := contract.Submission{ID: "submission-fixture", Node: "worker"}
+	result := runMonitoredBundle(t.Context(), client, contract.SubmitRequest{Submission: submission})
+	if result.Status != "failed" || result.FailureReason != "could not send the workflow submission to the broker" {
+		t.Fatalf("submission that never reached HTTP remained unconfirmed: %+v", result)
 	}
 }

@@ -320,6 +320,24 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 			break
 		}
 	}
+	// Lock the fixture's local session while its broker lease is still valid.
+	activeSession := filepath.Join(state, "scoped-session.json")
+	heldSession := filepath.Join(state, "held-session.json")
+	if err := os.Rename(activeSession, heldSession); err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.SendDesktopViewerInput(ctx, api.DesktopViewerInput{Reference: ref, Events: []contract.DesktopInputEvent{{Kind: "move"}}})
+	if !errors.As(err, &failure) || failure.Status != http.StatusForbidden {
+		t.Fatalf("locked desktop accepted input or returned an unrelated failure: %v", err)
+	}
+	_, err = client.ReleaseDesktopViewerInput(ctx, ref)
+	if !errors.As(err, &failure) || failure.Status != http.StatusForbidden {
+		t.Fatalf("locked desktop accepted a release or returned an unrelated failure: %v", err)
+	}
+	if err := os.Rename(heldSession, activeSession); err != nil {
+		t.Fatal(err)
+	}
+
 	if err := brokerCaller.Call(ctx, remote.ScopedSignOutPath, struct{}{}, nil); err != nil {
 		t.Fatalf("revoke the fixture desktop caller lease: %v", err)
 	}
