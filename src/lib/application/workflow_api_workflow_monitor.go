@@ -297,10 +297,15 @@ func submitMonitoredJob(ctx context.Context, client *remote.Client, request cont
 	defer ticker.Stop()
 	for {
 		observed, lookupErr := readRemoteJob(lookup, client, "/v1/job", remoteJobRef{ID: request.ID})
-		if lookupErr == nil && observed.Submission == request.Submission {
-			return observed, nil
-		}
 		if lookupErr == nil {
+			if observed.Submission == request.Submission {
+				return observed, nil
+			}
+			// A signed rejection is definitive once the same broker
+			// proves the ID already belongs to a different submission.
+			if remote.IsAuthenticatedRejection(err) {
+				return contract.Job{}, err
+			}
 			return contract.Job{}, errUnconfirmedSubmission
 		}
 		select {
@@ -324,6 +329,9 @@ func runMonitoredBundle(ctx context.Context, client *remote.Client, request cont
 	}
 	if remote.IsWorkflowMutationNotDispatched(err) {
 		return api.Run{Status: "failed", FailureReason: "could not send the workflow submission to the broker"}
+	}
+	if remote.IsAuthenticatedRejection(err) {
+		return api.Run{Status: "failed", FailureReason: "the broker already bound this run ID to different work"}
 	}
 	if err != nil && ctx.Err() == nil {
 		return api.Run{Status: "unknown", FailureReason: err.Error()}
