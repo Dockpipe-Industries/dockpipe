@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"dockpipe/src/lib/infrastructure"
+	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 const scopeUsageText = `dockpipe scope — resolve workflow/package scope objects and paths
@@ -114,22 +115,7 @@ type scopeArgs struct {
 	suffix      []string
 }
 
-type scopeObject struct {
-	Kind         string `json:"kind"`
-	Name         string `json:"name,omitempty"`
-	Scope        string `json:"scope"`
-	Root         string `json:"root"`
-	DockpipeBin  string `json:"dockpipe_bin,omitempty"`
-	SourceRoot   string `json:"source_root,omitempty"`
-	ArtifactRoot string `json:"artifact_root,omitempty"`
-	EventLog     string `json:"event_log,omitempty"`
-	EventIndex   string `json:"event_index,omitempty"`
-	OutputRoot   string `json:"output_root,omitempty"`
-	StateRoot    string `json:"state_root,omitempty"`
-	Workdir      string `json:"workdir"`
-}
-
-func printScopeObject(obj scopeObject) error {
+func printScopeObject(obj api.Scope) error {
 	b, err := json.MarshalIndent(obj, "", "  ")
 	if err != nil {
 		return err
@@ -175,37 +161,37 @@ func parseScopeArgs(args []string) (scopeArgs, error) {
 	return parsed, nil
 }
 
-func workflowScopeObject(workdir string) (scopeObject, error) {
+func workflowScopeObject(workdir string) (api.Scope, error) {
 	outputRoot, err := resolveOutputRoot(workdir)
 	if err != nil {
-		return scopeObject{}, err
+		return api.Scope{}, err
 	}
 	stateRoot, err := infrastructure.WorkflowStateDir(workdir, strings.TrimSpace(os.Getenv("DOCKPIPE_WORKFLOW_NAME")))
 	if err != nil {
-		return scopeObject{}, err
+		return api.Scope{}, err
 	}
 	artifactRoot := strings.TrimSpace(os.Getenv("DOCKPIPE_ARTIFACT_ROOT"))
 	if artifactRoot == "" {
 		artifactRoot, err = workflowArtifactRoot(workdir, strings.TrimSpace(os.Getenv("DOCKPIPE_WORKFLOW_NAME")))
 		if err != nil {
-			return scopeObject{}, err
+			return api.Scope{}, err
 		}
 	}
 	eventLog, err := resolveEventLogPath(workdir)
 	if err != nil {
-		return scopeObject{}, err
+		return api.Scope{}, err
 	}
 	eventIndex, err := resolveEventIndexPath(workdir)
 	if err != nil {
-		return scopeObject{}, err
+		return api.Scope{}, err
 	}
 	sourceRoot := firstNonEmpty(strings.TrimSpace(os.Getenv("DOCKPIPE_SOURCE_ROOT")), workdir)
 	name := strings.TrimSpace(os.Getenv("DOCKPIPE_WORKFLOW_NAME"))
 	dockpipeBin, err := resolveDockpipeBinForSDK(workdir)
 	if err != nil {
-		return scopeObject{}, err
+		return api.Scope{}, err
 	}
-	return scopeObject{
+	return api.Scope{
 		Kind:         "workflow",
 		Name:         name,
 		Scope:        sanitizeWorkflowStateScope(name),
@@ -221,20 +207,20 @@ func workflowScopeObject(workdir string) (scopeObject, error) {
 	}, nil
 }
 
-func packageScopeObject(workdir, packageName string) (scopeObject, error) {
+func packageScopeObject(workdir, packageName string) (api.Scope, error) {
 	scope := infrastructure.SanitizePackageStateScope(packageName)
 	status, err := infrastructure.PreparePackageStateDir(workdir, strings.TrimSpace(packageName))
 	if err != nil {
-		return scopeObject{}, err
+		return api.Scope{}, err
 	}
 	if status.LegacyDiverged {
 		fmt.Fprintf(os.Stderr, "[dockpipe] package state: durable state is authoritative; legacy %q has diverged and was not merged\n", packageName)
 	}
 	dockpipeBin, err := resolveDockpipeBinForSDK(workdir)
 	if err != nil {
-		return scopeObject{}, err
+		return api.Scope{}, err
 	}
-	return scopeObject{
+	return api.Scope{
 		Kind:        "package",
 		Name:        packageName,
 		Scope:       scope,

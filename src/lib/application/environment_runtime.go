@@ -35,15 +35,7 @@ type environmentRuntimeRecord struct {
 	RunID      string `json:"run_id"`
 }
 
-type environmentRuntimeStatus struct {
-	Schema      string `json:"schema"`
-	InstanceID  string `json:"instance_id,omitempty"`
-	State       string `json:"state"`
-	Reason      string `json:"reason,omitempty"`
-	RunID       string `json:"run_id,omitempty"`
-	Workdir     string `json:"workdir,omitempty"`
-	ContainerID string `json:"container_id,omitempty"`
-}
+type environmentRuntimeStatus = managedenvironment.RuntimeStatus
 
 func recordEnvironmentRuntime(args, environ []string) error {
 	if len(args) != 1 || !managedenvironment.ValidName(args[0]) {
