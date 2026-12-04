@@ -25,7 +25,7 @@ func (engine *chromiumEngine) createTab(ctx context.Context) (chromiumTab, error
 		return chromiumTab{}, err
 	}
 	if target.ID == "" {
-		return chromiumTab{}, errors.New("Chromium did not create a tab")
+		return chromiumTab{}, errors.New("could not create a Chromium tab")
 	}
 
 	var attachment struct {
@@ -34,7 +34,7 @@ func (engine *chromiumEngine) createTab(ctx context.Context) (chromiumTab, error
 	params := map[string]any{"targetId": target.ID, "flatten": true}
 	err := engine.control.request(ctx, "", "Target.attachToTarget", params, &attachment)
 	if err == nil && attachment.SessionID == "" {
-		err = errors.New("Chromium did not attach to the tab")
+		err = errors.New("could not attach to the Chromium tab")
 	}
 	if err == nil {
 		err = engine.setTabViewport(ctx, attachment.SessionID, engine.width, engine.height)
@@ -159,7 +159,7 @@ func (engine *chromiumEngine) closeTabTarget(ctx context.Context, target string)
 		return err
 	}
 	if !result.Success {
-		return errors.New("Chromium did not close the tab")
+		return errors.New("could not close the Chromium tab")
 	}
 	return nil
 }
