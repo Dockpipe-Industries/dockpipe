@@ -43,8 +43,15 @@ func (j Job) Recover() Job {
 	return j
 }
 
+// JobCancelRequest can bind cancellation to the exact reviewed submission.
+// Legacy callers may cancel by ID using their existing broker authorization.
+type JobCancelRequest struct {
+	ID         string      `json:"id"`
+	Submission *Submission `json:"submission,omitempty"`
+}
+
 func (j Job) Cancel() (job Job, changed bool) {
-	if j.ResultHash != "" || j.HasAcknowledgedInterruption() {
+	if j.CancelRequested || j.ResultHash != "" || j.HasAcknowledgedInterruption() {
 		return j, false
 	}
 	j.CancelRequested = true

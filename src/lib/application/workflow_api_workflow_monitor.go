@@ -220,7 +220,7 @@ func reconcileBrokerRun(ctx context.Context, configuredState, profileState strin
 	}
 	defer client.HTTP.CloseIdleConnections()
 	if cancelRequested {
-		result, confirmed := cancelMonitoredWorkflow(ctx, client, request.Submission)
+		result, confirmed := cancelMonitoredWorkflow(ctx, client, request.Submission, true)
 		return result, confirmed && result.Status != "unknown"
 	}
 
@@ -301,7 +301,7 @@ func runMonitoredBundle(ctx context.Context, client *remote.Client, request cont
 		select {
 		case <-ctx.Done():
 			cancelCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			result, done := cancelMonitoredWorkflow(cancelCtx, client, submission)
+			result, done := cancelMonitoredWorkflow(cancelCtx, client, submission, false)
 			cancel()
 			if done {
 				return result
@@ -313,7 +313,7 @@ func runMonitoredBundle(ctx context.Context, client *remote.Client, request cont
 	}
 }
 
-func cancelMonitoredWorkflow(ctx context.Context, client *remote.Client, submission contract.Submission) (api.Run, bool) {
+func cancelMonitoredWorkflow(ctx context.Context, client *remote.Client, submission contract.Submission, allowReplay bool) (api.Run, bool) {
 	if !contract.ValidID(submission.ID) {
 		return api.Run{}, false
 	}
@@ -336,21 +336,33 @@ func cancelMonitoredWorkflow(ctx context.Context, client *remote.Client, submiss
 				return result, true
 			}
 
-			if !cancelSent && !job.Resolved() && !job.CancelRequested && workflowapi.MarkBrokerCancellation(ctx, true) {
-				cancelSent = true
-				var reply contract.Job
-				if err := client.Call(ctx, "/v1/cancel", reference, &reply); err != nil {
-					if remote.IsWorkflowMutationNotDispatched(err) && workflowapi.MarkBrokerCancellation(ctx, false) {
-						cancelSent = false
-					} else {
-						// Cancellation may have reached the broker. Read the exact
-						// submission again without replaying the write.
-						continue
+			if !cancelSent && !job.Resolved() && !job.CancelRequested {
+				cancelRequest := contract.JobCancelRequest{ID: submission.ID}
+				reserved := workflowapi.MarkBrokerCancellation(ctx, true)
+				replay := !reserved && allowReplay && workflowapi.BrokerCancellationMayHaveBeenSent(ctx)
+				if replay {
+					// Only a broker that checks this exact submission before
+					// mutation can resolve an uncertain earlier dispatch.
+					cancelRequest.Submission = &submission
+				}
+				if reserved || replay {
+					cancelSent = true
+					var reply contract.Job
+					if err := client.Call(ctx, "/v1/cancel", cancelRequest, &reply); err != nil {
+						if remote.IsWorkflowMutationNotDispatched(err) {
+							if reserved {
+								workflowapi.MarkBrokerCancellation(ctx, false)
+							}
+							cancelSent = false
+						} else {
+							// Re-read the exact submission after an ambiguous reply.
+							continue
+						}
+					} else if reply.Submission != submission {
+						return api.Run{}, false
+					} else if result, done := observedResult(ctx, reply); done {
+						return result, true
 					}
-				} else if reply.Submission != submission {
-					return api.Run{}, false
-				} else if result, done := observedResult(ctx, reply); done {
-					return result, true
 				}
 			}
 		}
