@@ -26,7 +26,7 @@ func (engine *chromiumEngine) FindText(ctx context.Context, options browser.Find
 			return err
 		}
 		if world.ID <= 0 {
-			return errors.New("Chromium did not create a document search world")
+			return errors.New("could not create a Chromium document search world")
 		}
 
 		// Keep caller input in protocol arguments. The isolated world protects
@@ -50,7 +50,7 @@ func (engine *chromiumEngine) FindText(ctx context.Context, options browser.Find
 			return err
 		}
 		if response.Result.Value == nil || len(response.Exception) != 0 {
-			return errors.New("Chromium did not return a find result")
+			return errors.New("no valid Chromium find result")
 		}
 
 		current, err := engine.document(ctx)

@@ -24,7 +24,7 @@ func (engine *chromiumEngine) PrintPDF(ctx context.Context, options browser.Prin
 			return err
 		}
 		if response.Stream == "" {
-			return errors.New("Chromium did not return a PDF stream")
+			return errors.New("no PDF stream from Chromium")
 		}
 		defer func() {
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Second)
@@ -62,7 +62,7 @@ func (engine *chromiumEngine) readPDFStream(ctx context.Context, handle string) 
 			return nil, errPDFTooLarge
 		}
 		if len(chunk) > size || (len(chunk) == 0 && !response.EOF) {
-			return nil, errors.New("Chromium returned an invalid PDF stream chunk")
+			return nil, errors.New("invalid Chromium PDF stream chunk")
 		}
 		data = append(data, chunk...)
 		if response.EOF {
