@@ -190,8 +190,12 @@ owns the store at a time, and it is bound to the configured workspace and
 workflow mode. Restarting expires unspent approvals. DockPipe reconciles a
 previously active external broker run by its exact submission and keeps new
 starts fenced until the broker confirms a terminal result. It never resubmits
-that run. Use `dockpipe.run.monitor.cancel` to cancel a recovering broker run.
-A local run interrupted by a service restart reports `interrupted`. Listing
+that run. Recovery delivers an accepted cancellation again only when the
+broker can verify the exact submission and apply the cancellation once.
+With an older broker, recovery continues observing the job.
+Use `dockpipe.run.monitor.cancel` to request a new cancellation for a
+recovering broker run. A local run interrupted by a service restart reports
+`interrupted`. Listing
 returns status and timing summaries. DockPipe records a cancellation request
 before signalling an active executor. Poll the run until the executor reports
 its terminal status and bounded combined process output.
