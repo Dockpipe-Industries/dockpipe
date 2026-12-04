@@ -21,8 +21,26 @@ type monitorObservationKey struct{}
 
 type monitorObservation struct {
 	job                         *contract.Job
+	bindSubmissionAuthority     func(authority string) bool
+	submissionAuthority         string
 	markCancellation            func(uncertain bool) bool
 	cancellationMayHaveBeenSent func() bool
+}
+
+// BindBrokerSubmission persists the exact broker and caller authority before dispatch.
+func BindBrokerSubmission(ctx context.Context, authority string) bool {
+	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	return observation == nil || observation.bindSubmissionAuthority == nil ||
+		observation.bindSubmissionAuthority(authority)
+}
+
+// BrokerSubmissionAuthority identifies the durable authority of a recovering run.
+func BrokerSubmissionAuthority(ctx context.Context) string {
+	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	if observation == nil {
+		return ""
+	}
+	return observation.submissionAuthority
 }
 
 // MarkBrokerCancellation reserves a cancel dispatch before it reaches HTTP.

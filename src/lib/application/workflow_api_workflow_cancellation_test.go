@@ -222,3 +222,75 @@ func TestMonitoredWorkflowRecoveryCancelsTheExactReservedSubmission(t *testing.T
 		t.Fatalf("recovery did not cancel the original job: %+v, %v", result, failure)
 	}
 }
+
+func TestMonitoredWorkflowRecoveryRequiresDurableFenceForMissingSubmission(t *testing.T) {
+	submission := contract.Submission{ID: "fence-fixture", Node: "worker", Profile: "fixture"}
+	for _, test := range []struct {
+		name            string
+		job             *contract.Job
+		fenceStatus     int
+		fenced          bool
+		legacyRun       bool
+		cancelRequested bool
+		runStatus       string
+	}{
+		{name: "missing job fenced", fenceStatus: http.StatusOK, fenced: true, runStatus: "failed"},
+		{name: "cancelled before admission", fenceStatus: http.StatusOK, fenced: true, cancelRequested: true, runStatus: "cancelled"},
+		{name: "broker already admitted the job", fenceStatus: http.StatusOK},
+		{name: "older broker", fenceStatus: http.StatusNotFound},
+		{name: "legacy run without recorded submission authority", legacyRun: true},
+		{name: "failed to persist fence", fenceStatus: http.StatusConflict},
+		{name: "known job uses its result", job: &contract.Job{
+			Submission: submission, Status: "success", Result: &contract.Result{Status: "success"},
+		}, runStatus: "succeeded"},
+		{name: "conflicting job is not fenced", job: &contract.Job{
+			Submission: contract.Submission{ID: submission.ID, Node: "different-worker"}, Status: "running",
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			fenceCalls := 0
+			transport := workflowCancellationTransport(func(request *http.Request) (*http.Response, error) {
+				defer request.Body.Close()
+
+				status := http.StatusOK
+				var body any
+				switch request.URL.Path {
+				case "/v1/job":
+					body = test.job
+					if test.job == nil {
+						status = http.StatusConflict
+					}
+				case contract.SubmissionFencePath:
+					fenceCalls++
+					var candidate contract.Submission
+					if err := json.NewDecoder(request.Body).Decode(&candidate); err != nil || candidate != submission {
+						t.Fatalf("unexpected fenced submission %+v: %v", candidate, err)
+					}
+					status = test.fenceStatus
+					body = contract.SubmissionFenceResult{Fenced: test.fenced}
+				default:
+					t.Fatalf("unexpected broker route %s", request.URL.Path)
+				}
+
+				encoded, err := json.Marshal(body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return &http.Response{StatusCode: status, Body: io.NopCloser(bytes.NewReader(encoded))}, nil
+			})
+			client := &remote.Client{Endpoint: "https://broker.example.invalid", HTTP: &http.Client{Transport: transport}}
+			run, confirmed := reconcileMonitoredSubmission(t.Context(), client, submission, test.cancelRequested, !test.legacyRun)
+			if confirmed != (test.runStatus != "") || run.Status != test.runStatus {
+				t.Fatalf("unexpected recovery result %+v, confirmed=%t", run, confirmed)
+			}
+
+			wantCalls := 0
+			if test.job == nil && !test.legacyRun {
+				wantCalls = 1
+			}
+			if fenceCalls != wantCalls {
+				t.Fatalf("expected %d broker fence calls, got %d", wantCalls, fenceCalls)
+			}
+		})
+	}
+}

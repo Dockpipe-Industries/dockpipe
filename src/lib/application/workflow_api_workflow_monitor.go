@@ -2,6 +2,8 @@ package application
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,6 +18,7 @@ import (
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/remote"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -219,16 +222,56 @@ func reconcileBrokerRun(ctx context.Context, configuredState, profileState strin
 		return api.Run{}, false
 	}
 	defer client.HTTP.CloseIdleConnections()
-	if cancelRequested {
-		result, confirmed := cancelMonitoredWorkflow(ctx, client, request.Submission, true)
-		return result, confirmed && result.Status != "unknown"
-	}
 
-	job, err := readRemoteJob(ctx, client, "/v1/job", remoteJobRef{ID: id})
-	if err != nil || job.Submission != request.Submission || job.Status == "unknown" {
+	authority := workflowapi.BrokerSubmissionAuthority(ctx)
+	if authority != "" && authority != brokerSubmissionAuthority(client) {
 		return api.Run{}, false
 	}
-	return observedResult(ctx, job)
+	return reconcileMonitoredSubmission(ctx, client, request.Submission, cancelRequested, authority != "")
+}
+
+func brokerSubmissionAuthority(client *remote.Client) string {
+	if client.Identity == nil {
+		return ""
+	}
+	broker := remoteidentity.Fingerprint(client.BrokerKey)
+	caller := remoteidentity.Fingerprint(client.Identity.PublicKey)
+	if broker == "" || caller == "" {
+		return ""
+	}
+	digest := sha256.Sum256([]byte(broker + caller))
+	return hex.EncodeToString(digest[:])
+}
+
+func reconcileMonitoredSubmission(ctx context.Context, client *remote.Client, submission contract.Submission, cancelRequested, allowFence bool) (api.Run, bool) {
+	job, err := readRemoteJob(ctx, client, "/v1/job", remoteJobRef{ID: submission.ID})
+	if err != nil {
+		if !allowFence {
+			return api.Run{}, false
+		}
+		// A missing or unconfirmed lookup cannot rule out late admission.
+		// Only the broker can durably close admission for this exact ID.
+		var receipt contract.SubmissionFenceResult
+		if err := client.Call(ctx, contract.SubmissionFencePath, submission, &receipt); err != nil || !receipt.Fenced {
+			return api.Run{}, false
+		}
+		if cancelRequested {
+			return api.Run{Status: "cancelled", CancelRequested: true}, true
+		}
+		return api.Run{Status: "failed", FailureReason: "the broker fenced the workflow submission before admission"}, true
+	}
+
+	if job.Submission != submission || job.Status == "unknown" {
+		return api.Run{}, false
+	}
+	if result, confirmed := observedResult(ctx, job); confirmed {
+		return result, true
+	}
+	if cancelRequested {
+		result, confirmed := cancelMonitoredWorkflow(ctx, client, submission, true)
+		return result, confirmed && result.Status != "unknown"
+	}
+	return api.Run{}, false
 }
 
 var errUnconfirmedSubmission = errors.New("broker submission could not be confirmed")
@@ -257,9 +300,6 @@ func submitMonitoredJob(ctx context.Context, client *remote.Client, request cont
 		if lookupErr == nil && observed.Submission == request.Submission {
 			return observed, nil
 		}
-		if remote.IsAuthenticatedRejection(err) {
-			return contract.Job{}, err
-		}
 		if lookupErr == nil {
 			return contract.Job{}, errUnconfirmedSubmission
 		}
@@ -272,14 +312,15 @@ func submitMonitoredJob(ctx context.Context, client *remote.Client, request cont
 }
 
 func runMonitoredBundle(ctx context.Context, client *remote.Client, request contract.SubmitRequest) api.Run {
+	if !workflowapi.BindBrokerSubmission(ctx, brokerSubmissionAuthority(client)) {
+		return api.Run{Status: "failed", FailureReason: "could not record the broker submission authority"}
+	}
+
 	submission := request.Submission
 	reference := remoteJobRef{ID: submission.ID}
 	job, err := submitMonitoredJob(ctx, client, request)
 	if remote.IsAccessDenied(err) {
 		return api.Run{Status: "failed", FailureReason: "broker denied the workflow grant"}
-	}
-	if remote.IsAuthenticatedRejection(err) {
-		return api.Run{Status: "failed", FailureReason: "broker rejected the reviewed workflow submission"}
 	}
 	if remote.IsWorkflowMutationNotDispatched(err) {
 		return api.Run{Status: "failed", FailureReason: "could not send the workflow submission to the broker"}

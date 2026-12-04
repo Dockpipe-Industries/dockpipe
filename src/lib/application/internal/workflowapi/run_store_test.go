@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -256,7 +257,11 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	executing := make(chan struct{})
+	const authority = "7777777777777777777777777777777777777777777777777777777777777777"
 	service := NewService(original, "", func(string) error { return nil }, func(ctx context.Context, _ api.Revision, _ string) api.Run {
+		if !BindBrokerSubmission(ctx, authority) {
+			t.Error("could not bind the original broker and caller")
+		}
 		close(executing)
 		<-ctx.Done()
 		if !MarkBrokerCancellation(ctx, true) {
@@ -317,6 +322,9 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 		}
 		if !cancelRequested {
 			t.Error("broker recovery lost the pending cancellation")
+		}
+		if BrokerSubmissionAuthority(ctx) != authority {
+			t.Error("broker recovery lost the original submission authority")
 		}
 		if !BrokerCancellationMayHaveBeenSent(ctx) || MarkBrokerCancellation(ctx, true) {
 			t.Error("broker recovery lost the uncertain cancellation reservation")
@@ -580,5 +588,60 @@ func TestRunStoreRetriesClearAfterKnownCancellationNonDispatch(t *testing.T) {
 	recovery := service.observeRun(id)
 	if !recovery.markCancellation(true) || recovery.markCancellation(true) {
 		t.Fatal("recovery could not clear and reserve exactly one new cancel")
+	}
+}
+
+func TestRunStoreReleasesRestartBeforeBrokerDispatch(t *testing.T) {
+	root, workspace := filepath.Join(t.TempDir(), "owner-state"), t.TempDir()
+	store, err := OpenRunStore(root, workspace, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var reachedExecutor atomic.Bool
+	service := NewService(t.Context(), "", func(string) error { return nil }, func(context.Context, api.Revision, string) api.Run {
+		reachedExecutor.Store(true)
+		return api.Run{Status: "unknown"}
+	}, infrastructure.NewWorkflowRunID)
+	service.brokerOwnsExecution = func(api.Revision) bool { return true }
+	if err := service.RestoreState(store); err != nil {
+		t.Fatal(err)
+	}
+	review := service.Validate(api.ValidateRequest{YAML: "broker workflow"})
+	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	request := api.StartRequest{Target: "local", RevisionID: review.RevisionID, ApprovalID: approval.ID, IdempotencyKey: "before-dispatch"}
+	// Simulate interruption with only the first, pre-dispatch state write durable.
+	service.reconcile = func(context.Context, api.Revision, string, bool) (api.Run, bool) {
+		return api.Run{}, false
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	service.ctx = ctx
+	run, failure := service.Start(request)
+	if failure != nil {
+		stop()
+		t.Fatal(failure)
+	}
+	stop()
+	service.Wait()
+	store.Close()
+	if !reachedExecutor.Load() {
+		t.Fatal("test did not enter the executor")
+	}
+
+	store, err = OpenRunStore(root, workspace, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	restarted := NewService(t.Context(), "", func(string) error { return nil }, nil, infrastructure.NewWorkflowRunID)
+	if err := restarted.RestoreState(store); err != nil {
+		t.Fatal(err)
+	}
+	result, failure := restarted.Get(run.ID)
+	if failure != nil || result.Status != "failed" || !strings.Contains(result.FailureReason, "before the workflow submission could be sent") || restarted.active {
+		t.Fatalf("restart did not release the unsent broker run: %+v, %v", result, failure)
 	}
 }
