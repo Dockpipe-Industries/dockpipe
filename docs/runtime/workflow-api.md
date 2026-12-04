@@ -187,12 +187,19 @@ bundle digest. Pass `--run-store /absolute/private/run-state` to retain workflow
 revisions, run results, and start deduplication across restarts. Keep the
 owner-only state directory outside the served workspace. A single process
 owns the store at a time, and it is bound to the configured workspace and
-workflow mode. Restarting expires unspent approvals. DockPipe reconciles a
-previously active external broker run by its exact submission and keeps new
-starts fenced until the broker confirms a terminal result. It never resubmits
-that run. Recovery delivers an accepted cancellation again only when the
-broker can verify the exact submission and apply the cancellation once.
-With an older broker, recovery continues observing the job.
+workflow mode. Restarting expires unspent approvals. Dockpipe records the
+broker and caller identities before sending an external submission. If
+admission is uncertain, recovery checks the exact submission with the same
+broker. When the broker durably fences the submission before admission, the
+listener records a terminal result and accepts new starts. The fence prevents
+the original submission from starting if it arrives later. If the broker
+already admitted the submission, recovery continues observing that job.
+Recovery never resubmits the workflow.
+
+Recovery delivers an accepted cancellation again only when the broker can
+verify the exact submission and apply the cancellation once. Older brokers,
+and older saved runs without recorded submission authority, can still be
+observed for a terminal broker result.
 Use `dockpipe.run.monitor.cancel` to request a new cancellation for a
 recovering broker run. A local run interrupted by a service restart reports
 `interrupted`. Listing
