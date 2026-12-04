@@ -83,9 +83,9 @@ func FeatureAccess(action string) string {
 	switch action {
 	case "terminal.host-recover":
 		return "write"
-	case "files.list", "files.read", "git.status", "git.diff", "git.review-status", "git.compare", "git.catalog", "git.history", "git.commit-review", "git.stash-list", "containers.snapshot", "containers.inspect", "containers.logs":
+	case "files.list", "files.read", "files.stat", "files.read-chunk", "files.find", "git.status", "git.diff", "git.review-status", "git.compare", "git.catalog", "git.history", "git.commit-review", "git.stash-list", "containers.snapshot", "containers.inspect", "containers.logs":
 		return "read"
-	case "files.write", "files.create", "files.rename", "files.delete", "files.mkdir",
+	case "files.write", "files.patch", "files.create", "files.rename", "files.delete", "files.mkdir",
 		"git.commit", "git.pull", "git.stage", "git.unstage", "git.discard", "git.commit-index", "git.branch-create", "git.branch-switch", "git.branch-delete", "git.fetch", "git.merge", "git.stash-save", "git.stash-apply", "git.stash-pop", "git.stash-drop", "git.revert", "git.cherry-pick", "git.operation-continue", "git.operation-skip", "git.operation-abort", "git.resolve-stage", "git.resolve-ours", "git.resolve-theirs", "git.resolve-delete", "containers.start", "containers.stop", "containers.restart", "containers.terminal-recover":
 		return "write"
 	case "git.push", "git.tag-publish":
@@ -112,11 +112,25 @@ type FeatureRoot struct {
 	RestrictedTerminalWrite bool   `json:"restricted_terminal_write,omitempty"`
 }
 
+// AllowsWorkspaceFeature checks the supported file and Git actions against
+// an advertised root, after the broker has scoped the catalog to the caller.
+func (root FeatureRoot) AllowsWorkspaceFeature(action string) bool {
+	access := FeatureAccess(action)
+	switch {
+	case strings.HasPrefix(action, "files."):
+		return access == "read" && root.FilesRead || access == "write" && root.FilesWrite
+	case strings.HasPrefix(action, "git."):
+		return access == "read" && root.GitRead || access == "write" && root.GitWrite || access == "publish" && root.GitPublish
+	}
+	return false
+}
+
 type FeatureCatalog struct {
 	Apps                     []RemoteApp                  `json:"apps,omitempty"`
 	AccessContainers         []FeatureContainerChoice     `json:"access_containers,omitempty"`
 	ScopedTerminalContainers []string                     `json:"scoped_terminal_containers,omitempty"`
 	ScopedContainerControls  []string                     `json:"scoped_container_controls,omitempty"`
+	ScopedContainerReads     []string                     `json:"scoped_container_reads,omitempty"`
 	WorkflowDelivery         bool                         `json:"workflow_delivery,omitempty"`
 	WorkflowProfiles         []string                     `json:"workflow_profiles,omitempty"`
 	Schema                   string                       `json:"schema"`
@@ -212,6 +226,10 @@ func (catalog FeatureCatalog) ValidateOperatorCatalog() error {
 	if !validAccessValues(catalog.ScopedContainerControls, featureDigest) ||
 		len(catalog.ScopedContainerControls) != 0 && !catalog.DockerControl {
 		return errors.New("invalid scoped container control selection")
+	}
+	if !validAccessValues(catalog.ScopedContainerReads, featureDigest) ||
+		len(catalog.ScopedContainerReads) != 0 && !catalog.DockerRead {
+		return errors.New("invalid scoped container read selection")
 	}
 	if err := catalog.validate(); err != nil {
 		return err
