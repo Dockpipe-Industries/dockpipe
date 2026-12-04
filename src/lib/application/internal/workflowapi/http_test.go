@@ -99,7 +99,21 @@ func TestDirectRouteInventoryCoversRouter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, inventory, found := strings.Cut(string(data), "\n## Exposed routes\n")
+
+	markdown := strings.ReplaceAll(string(data), "\r\n", "\n")
+	t.Run("LF", func(t *testing.T) {
+		assertDirectRouteInventory(t, registered, markdown)
+	})
+	t.Run("CRLF", func(t *testing.T) {
+		assertDirectRouteInventory(t, registered, strings.ReplaceAll(markdown, "\n", "\r\n"))
+	})
+}
+
+func assertDirectRouteInventory(t *testing.T, registered registeredRoutes, markdown string) {
+	t.Helper()
+
+	markdown = strings.ReplaceAll(markdown, "\r\n", "\n")
+	_, inventory, found := strings.Cut(markdown, "\n## Exposed routes\n")
 	if !found {
 		t.Fatal("missing exposed routes inventory")
 	}
