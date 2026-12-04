@@ -8,8 +8,32 @@ import (
 	"testing"
 	"time"
 
+	"dockpipe/src/lib/infrastructure"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
+
+func TestRunStoreRejectsProspectiveArtifactOutsideApprovedSelection(t *testing.T) {
+	store, service := openWorkflowTestStore(t, filepath.Join(t.TempDir(), "state"), t.TempDir(), nil)
+	defer store.Close()
+
+	const id = "recovering-run"
+	path, err := store.artifactPath(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := map[string][]byte{"unreviewed.txt": []byte("unreviewed output")}
+	if err := infrastructure.WritePrivateJSONExclusive(path, payload); err != nil {
+		t.Fatal(err)
+	}
+	service.RetainArtifacts(func(context.Context, string) (map[string][]byte, error) {
+		t.Error("recovery requested another copy despite an invalid private payload")
+		return nil, nil
+	}, nil)
+
+	if digest, err := service.retainArtifacts(id, []string{"report.txt"}, true); err == nil || digest != "" {
+		t.Fatalf("recovery accepted a payload outside the approved selection: %q, %v", digest, err)
+	}
+}
 
 func TestRunStoreRetriesExpiredArtifactCleanup(t *testing.T) {
 	store, service := openWorkflowTestStore(t, filepath.Join(t.TempDir(), "state"), t.TempDir(), func(context.Context, api.Revision, string) api.Run {
