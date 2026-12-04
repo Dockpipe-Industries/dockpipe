@@ -206,7 +206,7 @@ func rejectWindowsDevicePaths(paths ...string) error {
 		volume := filepath.ToSlash(filepath.VolumeName(path))
 		for _, namespace := range []string{"//?", "//.", "/??"} {
 			if volume == namespace || strings.HasPrefix(volume, namespace+"/") {
-				return errors.New("Windows device namespace paths cannot establish workflow workspace containment")
+				return errors.New("device namespace paths cannot establish Windows workspace containment")
 			}
 		}
 	}
