@@ -514,14 +514,17 @@ func testRESTBrowserPrint(t *testing.T, ctx context.Context, sdk *api.Client, cl
 	}
 	request := browser.PDFRead{SHA256: export.SHA256}
 	view = callRESTBrowserAction(t, ctx, client, session.ID, browser.Command{Kind: "print-read", ReadPDF: &request})
-	if !view.Ready || view.PDFChunk == nil || view.PDFChunk.PDFExport != export || !bytes.HasPrefix(view.PDFChunk.Data, []byte("%PDF-")) {
+	if !view.Ready || view.PDFChunk == nil || view.PDFChunk.PDFExport != export ||
+		view.PDFChunk.Offset != 0 || len(view.PDFChunk.Data) != browser.PDFChunkBytes ||
+		!bytes.HasPrefix(view.PDFChunk.Data, []byte("%PDF-")) {
 		t.Fatalf("read first PDF chunk through REST: %s, ready=%v", view.Message, view.Ready)
 	}
 	data := append([]byte(nil), view.PDFChunk.Data...)
 	for len(data) < export.Size {
 		request.Offset = len(data)
 		part, err := sdk.ReadBrowserPDF(ctx, session, request)
-		if err != nil || part.PDFExport != export || part.Offset != len(data) || len(part.Data) == 0 {
+		expectedSize := min(browser.PDFChunkBytes, export.Size-request.Offset)
+		if err != nil || part.PDFExport != export || part.Offset != request.Offset || len(part.Data) != expectedSize {
 			t.Fatalf("read remaining PDF through REST at %d: %v", request.Offset, err)
 		}
 		data = append(data, part.Data...)

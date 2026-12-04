@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"image/png"
+	"io"
 	"math/rand/v2"
 	"net"
 	"net/http"
@@ -267,18 +268,13 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 	if err := os.Rename(scopedSession, savedSession); err != nil {
 		t.Fatal(err)
 	}
-	lockedFrame, lockedErr := reconnected.DesktopViewerSnapshot(ctx, api.DesktopViewerRead{Reference: ref})
-	lockedChunk, chunkErr := reconnected.ReadDesktopViewerFrame(ctx, read)
+	assertDesktopMediaDenied(t, ctx, endpoint, callerToken, "snapshot",
+		api.DesktopViewerRead{Reference: ref}, http.StatusForbidden, "action not granted by this capability")
+	assertDesktopMediaDenied(t, ctx, endpoint, callerToken, "snapshot.read",
+		read, http.StatusNotFound, "the desktop frame export is unavailable for this viewer")
+
 	if err := os.Rename(savedSession, scopedSession); err != nil {
 		t.Fatal(err)
-	}
-
-	var lockedFailure *api.APIError
-	if !errors.As(lockedErr, &lockedFailure) || lockedFailure.Status != http.StatusForbidden || len(lockedFrame.PNG) != 0 {
-		t.Fatalf("local lock did not revoke the cached desktop frame: %v", lockedErr)
-	}
-	if !errors.As(chunkErr, &lockedFailure) || lockedFailure.Status != http.StatusNotFound || len(lockedChunk.Data) != 0 {
-		t.Fatalf("local lock did not revoke the retained desktop bytes: %v", chunkErr)
 	}
 
 	started := time.Now()
@@ -355,5 +351,38 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
+	}
+}
+
+func assertDesktopMediaDenied(t *testing.T, ctx context.Context, endpoint, token, method string, input any, status int, message string) {
+	t.Helper()
+
+	payload, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost,
+		endpoint+"/api/v1/capabilities/dockpipe.desktop.viewer."+method, bytes.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, 4096))
+	if err != nil {
+		t.Fatal(err)
+	}
+	expected, err := json.Marshal(api.APIError{Message: message})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if response.StatusCode != status || !bytes.Equal(bytes.TrimSpace(body), expected) {
+		t.Fatalf("%s returned HTTP %d without the expected error-only response", method, response.StatusCode)
 	}
 }

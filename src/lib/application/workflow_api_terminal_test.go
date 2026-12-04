@@ -347,7 +347,16 @@ func TestRESTEmbeddedContainerTerminalRejectsWorkspaceGrantConfiguration(t *test
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadWorkflowCapabilities(workspace, path); err == nil {
-		t.Fatal("the served workspace was allowed to own the embedded container execute grant")
+	const denial = "local_container_terminals requires a capability configuration outside the served workspace"
+	if _, err := loadWorkflowCapabilities(workspace, path); err == nil || err.Error() != denial {
+		t.Fatalf("expected the workspace-owned grant to be rejected: %v", err)
+	}
+
+	outside := filepath.Join(t.TempDir(), filepath.Base(path))
+	if err := os.Rename(path, outside); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadWorkflowCapabilities(workspace, outside); err != nil {
+		t.Fatalf("the same grant should load from an operator-owned path: %v", err)
 	}
 }
