@@ -21,7 +21,7 @@ func ValidateReviewedCLIArguments(arguments []string) error {
 	size := 0
 	for _, argument := range arguments {
 		if !utf8.ValidString(argument) {
-			return errors.New("Dockpipe arguments must be valid UTF-8")
+			return errors.New("command arguments must be valid UTF-8")
 		}
 		size += len(argument)
 		if len(argument) > 2048 || size > 16<<10 || strings.ContainsRune(argument, '\x00') {
