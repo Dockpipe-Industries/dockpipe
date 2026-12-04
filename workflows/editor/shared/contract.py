@@ -68,7 +68,9 @@ def clean_environment():
     environment = dict(os.environ)
     environment.pop("VSCE_PAT", None)
     environment["VSCE_STORE"] = "file"
-    environment["npm_config_cache"] = str(scope("npm-cache"))
+    scratch = environment.get("DOCKPIPE_CI_SCRATCH")
+    npm_cache = Path(scratch) / "editor-npm-cache" if scratch else scope("npm-cache")
+    environment["npm_config_cache"] = str(npm_cache)
     return environment
 
 

@@ -55,7 +55,7 @@ class LockedGoSDKTests(unittest.TestCase):
         self.assertIn('environment: release', workflow)
         self.assertIn('if: inputs.publish', workflow)
         self.assertIn('workflows/build/go-sdk/inspect.yml -- --output "$GITHUB_OUTPUT"', workflow)
-        self.assertIn('workflows/publish/go-sdk/config.yml -- --directory sdk-artifacts', workflow)
+        self.assertIn('workflows/publish/go-sdk/config.yml -- --directory "$DOCKPIPE_CI_SCRATCH/go-sdk"', workflow)
         self.assertNotIn('gh release create', workflow)
         self.assertNotIn("python3 - <<", workflow)
 

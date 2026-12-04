@@ -30,6 +30,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
@@ -45,17 +46,19 @@ jobs:
       - name: Verify locked SDK producer and publisher
         run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/build/go-sdk/tests --suite workflows/publish/go-sdk/tests --suite workflows/publish/shared/tests
       - name: Install the separate locked workflow bootstrap
-        run: python3 workflows/shared/bootstrap.py --output "$RUNNER_TEMP/dockpipe-bootstrap"
+        run: python3 workflows/shared/bootstrap.py --output "$DOCKPIPE_CI_SCRATCH/dockpipe-bootstrap"
       - name: Reproduce the exact SDK archive and manifest
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          "$DOCKPIPE_BOOTSTRAP_BIN" --workflow-file workflows/build/go-sdk/locked.yml --workdir "$GITHUB_WORKSPACE" -- --source-root build/sdk-source --output "$RUNNER_TEMP/go-sdk"
+          "$DOCKPIPE_BOOTSTRAP_BIN" --workflow-file workflows/build/go-sdk/locked.yml --workdir "$GITHUB_WORKSPACE" -- --source-root build/sdk-source --output "$DOCKPIPE_CI_SCRATCH/go-sdk"
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - uses: actions/upload-artifact@v7
         with:
           name: dockpipe-go-sdk
-          path: ${{ runner.temp }}/go-sdk/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/go-sdk/
           if-no-files-found: error
   publish:
     if: inputs.publish
@@ -69,13 +72,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/job-scratch
       - uses: actions/download-artifact@v8
         with:
           name: dockpipe-go-sdk
-          path: sdk-artifacts
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/go-sdk
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - name: Publish the immutable SDK release
         env:
           GH_TOKEN: ${{ github.token }}
           SDK_TAG: ${{ needs.reproduce.outputs.tag }}
           SDK_COMMIT: ${{ needs.reproduce.outputs.source_commit }}
-        run: python3 workflows/shared/launch.py workflows/publish/go-sdk/config.yml -- --directory sdk-artifacts
+        run: python3 workflows/shared/launch.py workflows/publish/go-sdk/config.yml -- --directory "$DOCKPIPE_CI_SCRATCH/go-sdk"

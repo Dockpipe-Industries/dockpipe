@@ -64,6 +64,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
@@ -229,12 +230,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: ${{ needs.meta.outputs.diagnose_layout == 'true' && '0' || '1' }}
+      - uses: ./.github/actions/job-scratch
       - name: Bind unchanged diagnostic product source
         if: needs.meta.outputs.diagnose_layout == 'true'
         env:
           PRODUCT_SOURCE: ${{ needs.meta.outputs.diagnostic_product_source }}
         shell: bash
-        run: python3 workflows/shared/launch.py workflows/build/desktop/layout-diagnostics.yml -- guard --product-source "$PRODUCT_SOURCE" --evidence "$RUNNER_TEMP/layout-diagnostic/preparation"
+        run: python3 workflows/shared/launch.py workflows/build/desktop/layout-diagnostics.yml -- guard --product-source "$PRODUCT_SOURCE" --evidence "$DOCKPIPE_CI_SCRATCH/layout-diagnostic/preparation"
       - uses: actions/setup-go@v7
         with:
           go-version: "1.26.11"
@@ -244,11 +246,11 @@ jobs:
       - name: Install macOS Qt
         if: runner.os == 'macOS'
         run: |
-          python3 -m venv "$RUNNER_TEMP/aqt"
-          "$RUNNER_TEMP/aqt/bin/python" -m pip install aqtinstall==3.3.0
-          "$RUNNER_TEMP/aqt/bin/python" -m aqt install-qt mac desktop 6.10.3 clang_64 --outputdir "$RUNNER_TEMP/Qt" --modules qtwebengine qtwebchannel qtpositioning
-          echo "$RUNNER_TEMP/Qt/6.10.3/macos/bin" >> "$GITHUB_PATH"
-          echo "CMAKE_PREFIX_PATH=$RUNNER_TEMP/Qt/6.10.3/macos" >> "$GITHUB_ENV"
+          python3 -m venv "$DOCKPIPE_CI_SCRATCH/aqt"
+          "$DOCKPIPE_CI_SCRATCH/aqt/bin/python" -m pip install aqtinstall==3.3.0
+          "$DOCKPIPE_CI_SCRATCH/aqt/bin/python" -m aqt install-qt mac desktop 6.10.3 clang_64 --outputdir "$DOCKPIPE_CI_SCRATCH/Qt" --modules qtwebengine qtwebchannel qtpositioning
+          echo "$DOCKPIPE_CI_SCRATCH/Qt/6.10.3/macos/bin" >> "$GITHUB_PATH"
+          echo "CMAKE_PREFIX_PATH=$DOCKPIPE_CI_SCRATCH/Qt/6.10.3/macos" >> "$GITHUB_ENV"
       - name: Prepare exact attested Browser SDK
         env:
           DOCKPIPE_ADAPTER_0: ${{ matrix.platform }}
@@ -258,10 +260,11 @@ jobs:
 
       - name: Build native CLI and installers
         shell: bash
-        run: python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}"
+        run: python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}" --output "$DOCKPIPE_CI_SCRATCH/artifacts"
       - name: Build Linux desktop against Ubuntu 22.04
         if: runner.os == 'Linux'
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
           DOCKPIPE_NATIVE_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
           DOCKPIPE_NATIVE_TEST_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '2' || '1' }}
@@ -272,13 +275,14 @@ jobs:
       - name: Build native macOS desktop installers
         if: runner.os == 'macOS'
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
           DOCKPIPE_NATIVE_BUILD_JOBS: ${{ matrix.platform == 'darwin-amd64' && runner.environment == 'github-hosted' && !github.event.repository.private && needs.meta.outputs.diagnose_layout != 'true' && '4' || '2' }}
           DOCKPIPE_NATIVE_TEST_JOBS: ${{ matrix.platform == 'darwin-amd64' && runner.environment == 'github-hosted' && !github.event.repository.private && needs.meta.outputs.diagnose_layout != 'true' && '2' || '1' }}
           QUALIFY_PACKAGE_DISPLAY: ${{ needs.meta.outputs.qualify_package_display }}
           DIAGNOSE_LAYOUT: ${{ needs.meta.outputs.diagnose_layout }}
           PRODUCT_SOURCE: ${{ needs.meta.outputs.diagnostic_product_source }}
-          DOCKPIPE_LAYOUT_DIAGNOSTICS: ${{ runner.temp }}/layout-diagnostic/desktop
+          DOCKPIPE_LAYOUT_DIAGNOSTICS: ${{ env.DOCKPIPE_CI_SCRATCH }}/layout-diagnostic/desktop
         shell: bash
         run: python3 workflows/shared/launch.py workflows/build/desktop/release-macos.yml
 
@@ -286,6 +290,7 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
           DOCKPIPE_LINUX_SMOKE_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '2' || '1' }}
         run: python3 workflows/shared/launch.py workflows/build/desktop/smoke-release-linux.yml
@@ -294,6 +299,7 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
         run: python3 workflows/shared/launch.py workflows/build/desktop/smoke-release-macos.yml
 
@@ -319,13 +325,13 @@ jobs:
         shell: bash
         run: |
           arch="$(dpkg --print-architecture)"
-          native_host_binary="$RUNNER_TEMP/dockpipe-dsm-host-${arch}"
+          native_host_binary="$DOCKPIPE_CI_SCRATCH/dockpipe-dsm-host-${arch}"
           CGO_ENABLED=0 GOOS=linux GOARCH="$arch" go build -trimpath -ldflags='-s -w' \
             -o "$native_host_binary" ./workflows/package/synology-desktop-spk/assets/native-host
           python3 workflows/shared/launch.py workflows/package/synology-desktop/config.yml -- \
-            --cli-deb "$PWD/release/artifacts/dockpipe_${RELEASE_VERSION}_${arch}.deb" \
-            --desktop-deb "$PWD/release/artifacts/dockpipe-desktop_${RELEASE_VERSION}_${arch}.deb" \
-            --arch "$arch" --output-dir "$PWD/release/artifacts"
+            --cli-deb "$DOCKPIPE_CI_SCRATCH/artifacts/dockpipe_${RELEASE_VERSION}_${arch}.deb" \
+            --desktop-deb "$DOCKPIPE_CI_SCRATCH/artifacts/dockpipe-desktop_${RELEASE_VERSION}_${arch}.deb" \
+            --arch "$arch" --output-dir "$DOCKPIPE_CI_SCRATCH/artifacts"
           compressor=()
           if [[ -x /usr/bin/pigz ]]; then
             compressor=(--pigz /usr/bin/pigz --gzip-workers "$SYNOLOGY_GZIP_WORKERS")
@@ -335,17 +341,19 @@ jobs:
             --repository "ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dockpipe-desktop" \
             --binary "$PWD/src/bin/dockpipe" \
             --native-host-binary "$native_host_binary" \
-            --cli-deb "$PWD/release/artifacts/dockpipe_${RELEASE_VERSION}_${arch}.deb" \
-            --desktop-deb "$PWD/release/artifacts/dockpipe-desktop_${RELEASE_VERSION}_${arch}.deb" \
-            --output "$PWD/release/artifacts" --image-directory "$PWD/release/synology-images" \
+            --cli-deb "$DOCKPIPE_CI_SCRATCH/artifacts/dockpipe_${RELEASE_VERSION}_${arch}.deb" \
+            --desktop-deb "$DOCKPIPE_CI_SCRATCH/artifacts/dockpipe-desktop_${RELEASE_VERSION}_${arch}.deb" \
+            --output "$DOCKPIPE_CI_SCRATCH/artifacts" --image-directory "$DOCKPIPE_CI_SCRATCH/synology-images" \
             "${compressor[@]}"
 
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - name: Retain verified Synology images for publication
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
           name: synology-image-${{ matrix.platform }}
-          path: release/synology-images/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/synology-images/
           if-no-files-found: error
 
       - name: Native CLI and workflow smoke test
@@ -372,7 +380,7 @@ jobs:
           compression-level: ${{ needs.meta.outputs.dry_run == 'false' && '0' || '6' }}
           # Zero preserves the repository default outside staging release pushes.
           retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 3 || 0 }}
-          path: release/artifacts/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
           if-no-files-found: error
 
       - name: Retain full-context layout diagnostic evidence
@@ -380,7 +388,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: layout-diagnostic-${{ github.sha }}
-          path: ${{ runner.temp }}/layout-diagnostic/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/layout-diagnostic/
           if-no-files-found: error
           retention-days: 7
 
@@ -395,6 +403,7 @@ jobs:
       DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION: '1'
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/job-scratch
 
       - uses: actions/setup-go@v7
         with:
@@ -406,7 +415,7 @@ jobs:
 
       - name: Build Windows CLI
         shell: bash
-        run: python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}"
+        run: python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}" --output "$DOCKPIPE_CI_SCRATCH/artifacts"
 
       - name: Native CLI and workflow smoke test
         shell: bash
@@ -429,10 +438,10 @@ jobs:
         shell: pwsh
         run: |
           python -m pip install aqtinstall==3.3.0
-          python -m aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 --outputdir "$env:RUNNER_TEMP/Qt" --modules qtwebengine qtwebchannel qtpositioning
+          python -m aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 --outputdir "$env:DOCKPIPE_CI_SCRATCH/Qt" --modules qtwebengine qtwebchannel qtpositioning
           if ($LASTEXITCODE -ne 0) { throw "Qt installation failed" }
-          "$env:RUNNER_TEMP/Qt/6.10.3/msvc2022_64/bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-          "CMAKE_PREFIX_PATH=$env:RUNNER_TEMP/Qt/6.10.3/msvc2022_64" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "$env:DOCKPIPE_CI_SCRATCH/Qt/6.10.3/msvc2022_64/bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+          "CMAKE_PREFIX_PATH=$env:DOCKPIPE_CI_SCRATCH/Qt/6.10.3/msvc2022_64" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
       - name: Prepare exact attested Windows Browser SDK
         if: needs.meta.outputs.build_msi == 'true'
         env:
@@ -447,6 +456,7 @@ jobs:
           DOCKPIPE_NATIVE_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
           DOCKPIPE_NATIVE_TEST_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '2' || '1' }}
           QUALIFY_PACKAGE_DISPLAY: ${{ needs.meta.outputs.qualify_package_display }}
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
         shell: pwsh
         run: python workflows/shared/launch.py workflows/build/desktop/release-windows.yml
 
@@ -454,6 +464,7 @@ jobs:
         if: needs.meta.outputs.build_msi == 'true'
         shell: pwsh
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
         run: python workflows/shared/launch.py workflows/package/windows-msi/release.yml
 
@@ -461,6 +472,7 @@ jobs:
         if: needs.meta.outputs.build_msi == 'true'
         shell: pwsh
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
         run: python workflows/shared/launch.py workflows/package/windows-msi/smoke-release.yml
 
@@ -469,14 +481,16 @@ jobs:
         shell: pwsh
         env:
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
-        run: Copy-Item -LiteralPath "bin/msi-dist/dockpipe_$($env:DOCKPIPE_ADAPTER_0)_windows_amd64.msi" -Destination release/artifacts/
+        run: Copy-Item -LiteralPath "$env:DOCKPIPE_CI_SCRATCH/msi-dist/dockpipe_$($env:DOCKPIPE_ADAPTER_0)_windows_amd64.msi" -Destination "$env:DOCKPIPE_CI_SCRATCH/artifacts/"
 
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - name: Upload MSI for signing
         if: needs.meta.outputs.build_msi == 'true' && needs.meta.outputs.dry_run == 'false'
         uses: actions/upload-artifact@v7
         with:
           name: unsigned-windows-msi
-          path: bin/msi-dist/dockpipe_${{ needs.meta.outputs.version }}_windows_amd64.msi
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/msi-dist/dockpipe_${{ needs.meta.outputs.version }}_windows_amd64.msi
           if-no-files-found: error
           retention-days: 7
 
@@ -485,7 +499,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: qualification-windows-boot-worker-amd64
-          path: bin/boot-worker-msi/dockpipe-boot-worker_${{ needs.meta.outputs.version }}_windows_amd64.msi
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/boot-worker-msi/dockpipe-boot-worker_${{ needs.meta.outputs.version }}_windows_amd64.msi
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
@@ -493,7 +507,7 @@ jobs:
           name: release-windows-amd64
           # Zero preserves the repository default outside staging release pushes.
           retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 3 || 0 }}
-          path: release/artifacts/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
           if-no-files-found: error
 
   sign-windows-msi:
@@ -513,7 +527,7 @@ jobs:
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: unsigned-windows-msi
-          path: signing-input
+          path: ${{ runner.temp }}/signing-input
 
       - name: Sign in to Azure with GitHub OIDC
         uses: Azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
@@ -530,7 +544,7 @@ jobs:
           endpoint: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
           signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
           certificate-profile-name: ${{ secrets.AZURE_SIGNING_PROFILE }}
-          files: ${{ github.workspace }}\signing-input\dockpipe_${{ needs.meta.outputs.version }}_windows_amd64.msi
+          files: ${{ runner.temp }}\signing-input\dockpipe_${{ needs.meta.outputs.version }}_windows_amd64.msi
           file-digest: SHA256
           timestamp-rfc3161: http://timestamp.acs.microsoft.com
           timestamp-digest: SHA256
@@ -542,7 +556,7 @@ jobs:
         env:
           RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          $msi = Join-Path $PWD "signing-input/dockpipe_${env:RELEASE_VERSION}_windows_amd64.msi"
+          $msi = Join-Path $env:RUNNER_TEMP "signing-input/dockpipe_${env:RELEASE_VERSION}_windows_amd64.msi"
           $signature = Get-AuthenticodeSignature -LiteralPath $msi -ErrorAction Stop
           if ($signature.Status -ne 'Valid' -or -not $signature.SignerCertificate -or -not $signature.TimeStamperCertificate) {
             throw "The release MSI requires a valid, timestamped Authenticode signature. Status: $($signature.Status)."
@@ -551,7 +565,7 @@ jobs:
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-windows-signed-msi
-          path: signing-input/dockpipe_${{ needs.meta.outputs.version }}_windows_amd64.msi
+          path: ${{ runner.temp }}/signing-input/dockpipe_${{ needs.meta.outputs.version }}_windows_amd64.msi
           if-no-files-found: error
 
   build-flatpak:
@@ -580,12 +594,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/job-scratch
 
       - uses: actions/download-artifact@v8
         with:
           pattern: release-*
           merge-multiple: true
-          path: release/artifacts
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
 
       - name: Prepare release notes body
         env:
@@ -595,18 +610,19 @@ jobs:
           python3 workflows/shared/launch.py workflows/release/metadata/notes.yml -- \
             --repository "$GITHUB_REPOSITORY" --source-sha "$GITHUB_SHA" \
             --tag "$RELEASE_TAG" --previous-tag "$PREVIOUS_TAG" \
-            --output release/artifacts/RELEASE_NOTES.md
+            --output "$DOCKPIPE_CI_SCRATCH/artifacts/RELEASE_NOTES.md"
 
       - name: Prepare installers and complete release catalog
         shell: bash
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
           DOCKPIPE_ADAPTER_1: ${{ needs.meta.outputs.candidate }}
           DOCKPIPE_ADAPTER_2: ${{ github.sha }}
         run: python3 workflows/shared/launch.py workflows/release/metadata/assemble.yml
 
       - name: Check public package contents
-        run: python3 workflows/shared/launch.py workflows/release/metadata/content.yml -- --store-root release/artifacts/stores
+        run: python3 workflows/shared/launch.py workflows/release/metadata/content.yml -- --store-root "$DOCKPIPE_CI_SCRATCH/artifacts/stores"
 
       - name: Install dry-run repository tools
         if: needs.meta.outputs.dry_run == 'true'
@@ -615,18 +631,22 @@ jobs:
           sudo apt-get install -y --no-install-recommends apt-utils gnupg
 
       - name: Build APT repository with a temporary test key
+        env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
         if: needs.meta.outputs.dry_run == 'true'
         shell: bash
         run: python3 workflows/shared/launch.py workflows/publish/apt/dry-run.yml
 
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - name: Upload dry-run artifacts
         if: needs.meta.outputs.dry_run == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: dockpipe-release-dry-run-${{ needs.meta.outputs.version }}
           path: |
-            release/artifacts/
-            release/apt/
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/apt/
           if-no-files-found: error
 
       - name: Upload prepared production artifacts
@@ -638,7 +658,7 @@ jobs:
           compression-level: 0
           # Zero preserves the repository default outside staging release pushes.
           retention-days: ${{ inputs.staging && github.event_name == 'push' && github.ref == 'refs/heads/staging' && 7 || 0 }}
-          path: release/artifacts/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/
           if-no-files-found: error
 
   publish:
@@ -652,11 +672,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/job-scratch
 
       - uses: actions/download-artifact@v8
         with:
           name: dockpipe-release-prepared-${{ needs.meta.outputs.version }}
-          path: release/artifacts
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
 
       - name: Install repository tools
         run: |
@@ -680,6 +701,7 @@ jobs:
 
       - name: Build signed APT repository
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
           APT_SIGNING_FINGERPRINT: ${{ vars.APT_SIGNING_FINGERPRINT }}
         shell: bash
@@ -690,7 +712,7 @@ jobs:
         with:
           pattern: synology-image-*
           merge-multiple: true
-          path: release/synology-images
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/synology-images
 
       - name: Publish exact desktop images and verify public access
         env:
@@ -699,39 +721,42 @@ jobs:
         shell: bash
         run: |
           python3 workflows/shared/launch.py workflows/package/synology-desktop-spk/publish-images.yml -- \
-            --directory "$PWD/release/synology-images" --artifacts "$PWD/release/artifacts" \
+            --directory "$DOCKPIPE_CI_SCRATCH/synology-images" --artifacts "$DOCKPIPE_CI_SCRATCH/artifacts" \
             --version "$RELEASE_VERSION" --source-sha "$GITHUB_SHA"
 
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - name: Create GitHub release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: ${{ needs.meta.outputs.tag }}
-          body_path: release/artifacts/RELEASE_NOTES.md
+          body_path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/RELEASE_NOTES.md
           generate_release_notes: true
           previous_tag: ${{ needs.meta.outputs.previous_tag }}
           # MSI is optional (build-msi may be skipped); do not fail when artifacts dir has no .msi
           fail_on_unmatched_files: false
           files: |
-            release/artifacts/*.tar.gz
-            release/artifacts/*.zip
-            release/artifacts/*.deb
-            release/artifacts/*.msi
-            release/artifacts/*.apk
-            release/artifacts/*.rpm
-            release/artifacts/*.pkg.tar.zst
-            release/artifacts/*.spk
-            release/artifacts/*.sha256
-            release/artifacts/*.image.json
-            release/artifacts/release-manifest.json
-            release/artifacts/install-manifest.json
-            release/artifacts/install.sh
-            release/artifacts/install.ps1
-            release/artifacts/SHA256SUMS.txt
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.tar.gz
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.zip
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.deb
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.msi
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.apk
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.rpm
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.pkg.tar.zst
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.spk
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.sha256
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.image.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/release-manifest.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/install-manifest.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/install.sh
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/install.ps1
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/SHA256SUMS.txt
 
       - name: Publish all packages and signed APT repository to R2
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
           DOCKPIPE_RELEASE_BUCKET: ${{ vars.DOCKPIPE_RELEASE_BUCKET }}
           R2_ENDPOINT_URL: ${{ vars.R2_ENDPOINT_URL }}
@@ -753,11 +778,12 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/job-scratch
 
       - uses: actions/download-artifact@v8
         with:
           name: dockpipe-release-prepared-${{ needs.meta.outputs.version }}
-          path: release/artifacts
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
 
       - name: Require the current staging head
         env:
@@ -791,6 +817,7 @@ jobs:
 
       - name: Build signed APT repository
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           APT_SUITE: staging
           APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
           APT_SIGNING_FINGERPRINT: ${{ vars.APT_SIGNING_FINGERPRINT }}
@@ -802,7 +829,7 @@ jobs:
         with:
           pattern: synology-image-*
           merge-multiple: true
-          path: release/synology-images
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/synology-images
 
       - name: Publish exact desktop images and verify public access
         env:
@@ -811,9 +838,11 @@ jobs:
         shell: bash
         run: |
           python3 workflows/shared/launch.py workflows/package/synology-desktop-spk/publish-images.yml -- \
-            --directory "$PWD/release/synology-images" --artifacts "$PWD/release/artifacts" \
+            --directory "$DOCKPIPE_CI_SCRATCH/synology-images" --artifacts "$DOCKPIPE_CI_SCRATCH/artifacts" \
             --version "$RELEASE_VERSION" --source-sha "$GITHUB_SHA"
 
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - name: Create GitHub release
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
         with:
@@ -822,30 +851,31 @@ jobs:
           tag_name: ${{ needs.meta.outputs.tag }}
           target_commitish: ${{ github.sha }}
           name: ${{ needs.meta.outputs.tag }}
-          body_path: release/artifacts/RELEASE_NOTES.md
+          body_path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/RELEASE_NOTES.md
           generate_release_notes: true
           previous_tag: ${{ needs.meta.outputs.previous_tag }}
           # MSI is optional (build-msi may be skipped); do not fail when artifacts dir has no .msi
           fail_on_unmatched_files: false
           files: |
-            release/artifacts/*.tar.gz
-            release/artifacts/*.zip
-            release/artifacts/*.deb
-            release/artifacts/*.msi
-            release/artifacts/*.apk
-            release/artifacts/*.rpm
-            release/artifacts/*.pkg.tar.zst
-            release/artifacts/*.spk
-            release/artifacts/*.sha256
-            release/artifacts/*.image.json
-            release/artifacts/release-manifest.json
-            release/artifacts/install-manifest.json
-            release/artifacts/install.sh
-            release/artifacts/install.ps1
-            release/artifacts/SHA256SUMS.txt
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.tar.gz
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.zip
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.deb
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.msi
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.apk
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.rpm
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.pkg.tar.zst
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.spk
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.sha256
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.image.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/release-manifest.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/install-manifest.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/install.sh
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/install.ps1
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/SHA256SUMS.txt
 
       - name: Publish all packages and signed APT repository to R2
         env:
+          DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
           DOCKPIPE_ADAPTER_1: ${{ needs.meta.outputs.candidate }}
           DOCKPIPE_RELEASE_BUCKET: ${{ vars.DOCKPIPE_RELEASE_BUCKET }}
@@ -866,6 +896,7 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/job-scratch
 
       - name: Publish to dev.to (main PUT + optional one-time POST)
         shell: bash

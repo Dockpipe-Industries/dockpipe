@@ -58,6 +58,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/job-scratch
       - name: Install SDK prerequisites
         run: |
           sudo apt-get update
@@ -67,7 +68,7 @@ jobs:
             libx11-dev libxcomposite-dev libxrender-dev libxres-dev libxext-dev \
             libxcb1-dev libnss3 libasound2 libopus0 libminizip1
       - name: Install matching Qt SDK
-        run: python3 workflows/shared/launch.py workflows/build/desktop/install-linux-qt.yml -- "$RUNNER_TEMP/Qt"
+        run: python3 workflows/shared/launch.py workflows/build/desktop/install-linux-qt.yml -- "$DOCKPIPE_CI_SCRATCH/Qt"
       - name: Qualify SDK archive producer
         run: |
           python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/dependencies/browser-sdk/tests --pattern test_prepare_browser_sdk.py
@@ -79,18 +80,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           python3 workflows/shared/launch.py workflows/dependencies/browser-sdk/config.yml -- --lock workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json \
-            --platform linux-amd64 --output "$RUNNER_TEMP/browser-sdk"
+            --platform linux-amd64 --output "$DOCKPIPE_CI_SCRATCH/browser-sdk"
       - name: Build and qualify relocated SDK
         run: |
           python3 workflows/shared/launch.py workflows/build/launcher-sdk/config.yml -- \
             --source-root "$GITHUB_WORKSPACE" --source-sha "$GITHUB_SHA" \
-            --qt-root "$RUNNER_TEMP/Qt/6.10.3/gcc_64" --browser-sdk "$RUNNER_TEMP/browser-sdk" \
-            --work-directory "$RUNNER_TEMP/launcher-sdk-build" \
-            --output "$RUNNER_TEMP/launcher-sdk" --jobs 2
+            --qt-root "$DOCKPIPE_CI_SCRATCH/Qt/6.10.3/gcc_64" --browser-sdk "$DOCKPIPE_CI_SCRATCH/browser-sdk" \
+            --work-directory "$DOCKPIPE_CI_SCRATCH/launcher-sdk-build" \
+            --output "$DOCKPIPE_CI_SCRATCH/launcher-sdk" --jobs 2
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: launcher-sdk-linux-amd64
-          path: ${{ runner.temp }}/launcher-sdk/
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/launcher-sdk/
           if-no-files-found: error
           retention-days: 3
 
@@ -107,18 +108,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/job-scratch
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: launcher-sdk-linux-amd64
-          path: ${{ runner.temp }}/launcher-sdk
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/launcher-sdk
       - name: Attest qualified SDK
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
-            ${{ runner.temp }}/launcher-sdk/*.tar.gz
-            ${{ runner.temp }}/launcher-sdk/sdk-files.json
-            ${{ runner.temp }}/launcher-sdk/sdk-release.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/launcher-sdk/*.tar.gz
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/launcher-sdk/sdk-files.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/launcher-sdk/sdk-release.json
       - name: Publish immutable SDK candidate
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 workflows/shared/launch.py workflows/publish/launcher-sdk/config.yml -- --directory "$RUNNER_TEMP/launcher-sdk"
+        run: python3 workflows/shared/launch.py workflows/publish/launcher-sdk/config.yml -- --directory "$DOCKPIPE_CI_SCRATCH/launcher-sdk"

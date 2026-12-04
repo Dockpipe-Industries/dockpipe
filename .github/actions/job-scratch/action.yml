@@ -1,0 +1,7 @@
+name: Dockpipe job scratch
+description: Allocate runner-owned scratch for this job and remove it after uploads and later action post steps.
+runs:
+  using: node24
+  main: setup.cjs
+  post: cleanup.cjs
+  post-if: always()

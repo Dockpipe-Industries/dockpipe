@@ -1,7 +1,11 @@
 $ErrorActionPreference = "Stop"
+$releaseRoot = $env:DOCKPIPE_RELEASE_ROOT
+if (-not $releaseRoot) {
+  $releaseRoot = Join-Path $PWD "bin"
+}
 $ProgressPreference = 'SilentlyContinue'
 
-$launcherStage = Join-Path $PWD "bin/desktop-stage"
+$launcherStage = Join-Path $releaseRoot "desktop-stage"
 foreach ($required in @("dockpipe-launcher.exe", "Qt6Core.dll", "platforms/qwindows.dll")) {
   if (-not (Test-Path -LiteralPath (Join-Path $launcherStage $required) -PathType Leaf)) {
     throw "Desktop MSI requires the deployed launcher runtime: $required"
@@ -12,7 +16,7 @@ $buildArgs = @{
   Version = $env:DOCKPIPE_ADAPTER_0
   SourceExe = Join-Path $PWD "src/bin/dockpipe.exe"
   LauncherStageDir = $launcherStage
-  OutDir = Join-Path $PWD "bin/msi-dist"
+  OutDir = Join-Path $releaseRoot "msi-dist"
 }
 if ($env:DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE) {
   $inputStage = (Resolve-Path -LiteralPath $env:DOCKPIPE_WINDOWS_DESKTOP_INPUT_STAGE).Path
@@ -42,7 +46,8 @@ if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ine $expectedWixSHA
 $dest = Join-Path $env:RUNNER_TEMP "wix314-expand"
 if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $dest | Out-Null
-Expand-Archive -Path $zip -DestinationPath $dest -Force
+Expand-Archive -LiteralPath $zip -DestinationPath $dest -Force
+Remove-Item -LiteralPath $zip -Force
 $destFull = (Resolve-Path -LiteralPath $dest).Path.TrimEnd('\')
 # wix314-binaries.zip puts candle.exe + light.exe at the extract root (not bin\). build.ps1 supports both layouts.
 $rootCandle = Join-Path $destFull "candle.exe"
@@ -59,7 +64,7 @@ if ($env:DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION -ceq '1') {
     BootWorker = $true
     Version = $buildArgs.Version
     SourceExe = Join-Path $PWD "src/bin/dockpipe.exe"
-    OutDir = Join-Path $PWD "bin/boot-worker-msi"
+    OutDir = Join-Path $releaseRoot "boot-worker-msi"
     WixRoot = $destFull
   }
   & $build @bootWorkerArgs

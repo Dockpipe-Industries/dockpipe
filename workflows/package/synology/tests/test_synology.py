@@ -121,7 +121,7 @@ class SynologyTests(unittest.TestCase):
         self.assertIn('workflows/package/synology/assets/scripts/build.py', phase)
         self.assertIn('--binary "$PLATFORM_BINARY" --output "$PLATFORM_OUTPUT"', phase)
         workflow = (ROOT / '.github/workflows/release.yml').read_text()
-        self.assertEqual(workflow.count('release/artifacts/*.spk'), 2)
+        self.assertEqual(workflow.count('${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/*.spk'), 2)
 
     def test_archive_failure_preserves_existing_package_and_removes_temporary_files(self):
         binary = self.binary('amd64')

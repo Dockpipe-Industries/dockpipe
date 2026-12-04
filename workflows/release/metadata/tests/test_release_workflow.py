@@ -217,7 +217,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                               if step.get("name") == "Upload dry-run artifacts")
         self.assertTrue(self.condition(dry_run_upload["if"], "refs/heads/js/pipelang", "true"))
         self.assertFalse(self.condition(dry_run_upload["if"], "refs/heads/master", "false"))
-        self.assertIn("release/apt/", dry_run_upload["with"]["path"])
+        self.assertIn("${{ env.DOCKPIPE_CI_SCRATCH }}/apt/", dry_run_upload["with"]["path"])
         self.assertNotIn("compression-level", dry_run_upload["with"])
         prepared = next(step for step in assembly["steps"]
                         if step.get("name") == "Upload prepared production artifacts")
@@ -233,7 +233,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             if step.get("uses", "").startswith("actions/upload-artifact@")
         }
         platform_packages = platform_uploads["release-${{ matrix.platform }}"]
-        self.assertEqual("release/artifacts/", platform_packages["path"])
+        self.assertEqual("${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/", platform_packages["path"])
         self.assertEqual("error", platform_packages["if-no-files-found"])
         self.assertEqual("${{ needs.meta.outputs.dry_run == 'false' && '0' || '6' }}",
                          platform_packages["compression-level"])
@@ -291,7 +291,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(native["runs-on"], "ubuntu-22.04")
         self.assertEqual(native["permissions"], {"contents": "read", "attestations": "read"})
         qt_install = next(step for step in native["steps"] if step.get("name") == "Install pinned Qt ABI")
-        self.assertIn('DOCKPIPE_QT_ROOT=$RUNNER_TEMP/Qt/6.10.3/gcc_64', expanded(qt_install["run"]))
+        self.assertIn('DOCKPIPE_QT_ROOT=$DOCKPIPE_CI_SCRATCH/Qt/6.10.3/gcc_64', expanded(qt_install["run"]))
         self.assertNotIn("DOCKPIPE_QT_ROOT", native["env"])
         qualification = next(step for step in native["steps"]
                              if step.get("name") == "Verify public publisher and qualify installed Cockpit")
@@ -443,7 +443,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             step = next(step for step in job["steps"] if step.get("name") == "Create GitHub release")
             self.assertEqual(step["with"]["generate_release_notes"], "true")
             self.assertEqual(step["with"]["previous_tag"], "${{ needs.meta.outputs.previous_tag }}")
-            self.assertEqual(step["with"]["body_path"], "release/artifacts/RELEASE_NOTES.md")
+            self.assertEqual(step["with"]["body_path"], "${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts/RELEASE_NOTES.md")
         self.assertEqual(self.jobs["assemble"]["permissions"]["contents"], "read")
         step = next(step for step in self.jobs["assemble"]["steps"]
                     if step.get("name") == "Prepare release notes body")

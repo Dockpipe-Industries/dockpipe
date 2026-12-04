@@ -8,4 +8,4 @@ fi
 if [[ "$DIAGNOSE_LAYOUT" == true ]]; then
   set -- "$@" --diagnose-layout "$PRODUCT_SOURCE"
 fi
-bash workflows/build/desktop/assets/scripts/build-unix.sh "$@" "${DOCKPIPE_ADAPTER_0}" release/artifacts
+bash workflows/build/desktop/assets/scripts/build-unix.sh "$@" "${DOCKPIPE_ADAPTER_0}" "${DOCKPIPE_RELEASE_ROOT:-release}/artifacts"

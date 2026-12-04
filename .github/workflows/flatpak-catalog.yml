@@ -55,6 +55,7 @@ jobs:
       DOCKPIPE_FLATPAK_VERSION: ''
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
@@ -64,7 +65,7 @@ jobs:
       - name: Install Flatpak SDK and runtime
         run: |
           set -euo pipefail
-          export FLATPAK_USER_DIR="$RUNNER_TEMP/dockpipe-flatpak-installation"
+          export FLATPAK_USER_DIR="$DOCKPIPE_CI_SCRATCH/dockpipe-flatpak-installation"
           printf 'FLATPAK_USER_DIR=%s\n' "$FLATPAK_USER_DIR" >> "$GITHUB_ENV"
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends flatpak python3-pil python3-yaml xvfb xauth
@@ -72,10 +73,10 @@ jobs:
           flatpak install --user --noninteractive --assumeyes flathub org.kde.Sdk//6.10 org.kde.Platform//6.10 io.qt.qtwebengine.BaseApp//6.10
           python3 -B workflows/build/flatpak/assets/scripts/prepare-flatpak-browser-sdk.py \
             --lock workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json \
-            --print-ref-pins > "$RUNNER_TEMP/flatpak-browser-ref-pins.tsv"
+            --print-ref-pins > "$DOCKPIPE_CI_SCRATCH/flatpak-browser-ref-pins.tsv"
           while IFS=$'\t' read -r ref commit; do
             flatpak update --user --noninteractive --assumeyes --commit="$commit" "$ref"
-          done < "$RUNNER_TEMP/flatpak-browser-ref-pins.tsv"
+          done < "$DOCKPIPE_CI_SCRATCH/flatpak-browser-ref-pins.tsv"
           # This is a software-rendering qualification input, not the SDK ABI.
           flatpak install --user --noninteractive --assumeyes --no-related flathub org.freedesktop.Platform.GL.default//25.08
           flatpak update --user --noninteractive --assumeyes \
@@ -122,24 +123,26 @@ jobs:
       - name: Qualify Marketplace-installed Cockpit lifecycle and rendering
         run: python3 workflows/shared/launch.py workflows/build/flatpak/qualify-marketplace.yml
 
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - uses: actions/upload-artifact@v7
         with:
           name: flatpak-optional-catalog-qualification-amd64
           compression-level: 0
           path: |
-            ${{ runner.temp }}/flatpak/*.flatpak
-            ${{ runner.temp }}/flatpak/*-commit.txt
-            ${{ runner.temp }}/flatpak-package/store/
-            ${{ runner.temp }}/flatpak-catalog/store/
-            ${{ runner.temp }}/flatpak-catalog/qualification.json
-            ${{ runner.temp }}/flatpak-cockpit-qualification/qualification.json
-            ${{ runner.temp }}/flatpak-cockpit-qualification/rendering.log
-            ${{ runner.temp }}/flatpak-cockpit-qualification/loaded-maps.txt
-            ${{ runner.temp }}/flatpak-cockpit-qualification/render.png
-            ${{ runner.temp }}/flatpak-marketplace-cockpit/qualification.json
-            ${{ runner.temp }}/flatpak-marketplace-cockpit/*.log
-            ${{ runner.temp }}/flatpak-marketplace-cockpit/*.stdout
-            ${{ runner.temp }}/flatpak-marketplace-cockpit/loaded-maps.txt
-            ${{ runner.temp }}/flatpak-marketplace-cockpit/render.png
-            ${{ runner.temp }}/flatpak-marketplace-cockpit/saved-project-state.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak/*.flatpak
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak/*-commit.txt
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-package/store/
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-catalog/store/
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-catalog/qualification.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-cockpit-qualification/qualification.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-cockpit-qualification/rendering.log
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-cockpit-qualification/loaded-maps.txt
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-cockpit-qualification/render.png
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-marketplace-cockpit/qualification.json
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-marketplace-cockpit/*.log
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-marketplace-cockpit/*.stdout
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-marketplace-cockpit/loaded-maps.txt
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-marketplace-cockpit/render.png
+            ${{ env.DOCKPIPE_CI_SCRATCH }}/flatpak-marketplace-cockpit/saved-project-state.json
           if-no-files-found: error

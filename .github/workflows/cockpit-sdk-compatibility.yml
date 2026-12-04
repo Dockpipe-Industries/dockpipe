@@ -47,6 +47,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
+      - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
@@ -62,13 +63,13 @@ jobs:
             libnss3 libasound2 libsdl2-2.0-0 libopus0 libminizip1
       - name: Install pinned Qt ABI
         run: |
-          python3 workflows/shared/launch.py workflows/build/desktop/install-linux-qt.yml -- "$RUNNER_TEMP/Qt"
-          echo "DOCKPIPE_QT_ROOT=$RUNNER_TEMP/Qt/6.10.3/gcc_64" >> "$GITHUB_ENV"
+          python3 workflows/shared/launch.py workflows/build/desktop/install-linux-qt.yml -- "$DOCKPIPE_CI_SCRATCH/Qt"
+          echo "DOCKPIPE_QT_ROOT=$DOCKPIPE_CI_SCRATCH/Qt/6.10.3/gcc_64" >> "$GITHUB_ENV"
       - name: Build the repository CLI
         run: python3 workflows/shared/launch.py workflows/build/cli/config.yml -- --output src/bin/dockpipe.bin --alias src/bin/dockpipe
       - name: Prepare exact attested Browser SDK
         run: |
           python3 workflows/shared/launch.py workflows/dependencies/browser-sdk/config.yml -- --lock workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json \
-            --platform linux-amd64 --output "$RUNNER_TEMP/browser-sdk"
+            --platform linux-amd64 --output "$DOCKPIPE_CI_SCRATCH/browser-sdk"
       - name: Verify public publisher and qualify installed Cockpit
         run: python3 workflows/shared/launch.py workflows/qualify/cockpit/qualify-native.yml
