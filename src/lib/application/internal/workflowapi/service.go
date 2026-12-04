@@ -128,7 +128,7 @@ func (service *Service) start(input api.StartRequest, requiredKind string) (api.
 		return service.readRun(record)
 	}
 
-	if service.cleanupErr != nil || service.publicationErr != nil && !service.saveState() {
+	if service.cleanupErr != nil || (service.publicationErr != nil && !service.saveState()) {
 		return api.Run{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
 	}
 	if service.stopping || service.ctx.Err() != nil {
@@ -385,12 +385,15 @@ func (service *Service) prune(now time.Time) {
 	for id, record := range service.runs {
 		if !record.pendingTerminal && !record.expiresAt.IsZero() && !now.Before(record.expiresAt) {
 			if service.store != nil {
-				// A broker run can retain a prospective payload before its
-				// record gets the digest. Expiration owns either form.
 				cleanup := runFileCleanup{
-					artifacts: record.artifactDigest != "" ||
-						record.brokerOwned && len(record.artifacts) != 0,
-					monitor: record.monitor != nil,
+					artifacts: record.artifactDigest != "",
+					monitor:   record.monitor != nil,
+				}
+				// A broker payload can exist before its digest is recorded.
+				// Older run IDs that cannot name a payload have nothing to remove.
+				if !cleanup.artifacts && record.brokerOwned && len(record.artifacts) != 0 {
+					_, err := service.store.artifactPath(id)
+					cleanup.artifacts = err == nil
 				}
 				if cleanup.artifacts || cleanup.monitor {
 					if service.pendingCleanup == nil {
