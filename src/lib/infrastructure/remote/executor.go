@@ -75,8 +75,8 @@ func ValidateProfiles(profiles map[string]contract.Profile) error {
 				return err
 			}
 		}
-		if (profile.Workflow == "") == (profile.WorkflowFile == "") {
-			return errors.New("profile must select exactly one workflow name or absolute workflow_file")
+		if err := validateProfileEntryPoint(profile); err != nil {
+			return err
 		}
 		if profile.Workflow != "" && (strings.HasPrefix(profile.Workflow, "-") || strings.ContainsAny(profile.Workflow, "\\/:\x00\r\n")) {
 			return errors.New("invalid workflow name")
@@ -100,6 +100,27 @@ func ValidateProfiles(profiles map[string]contract.Profile) error {
 	return nil
 }
 
+func validateProfileEntryPoint(profile contract.Profile) error {
+	if profile.CLIArguments == nil {
+		if (profile.Workflow == "") == (profile.WorkflowFile == "") {
+			return errors.New("profile requires a workflow name, workflow_file, or cli_arguments")
+		}
+		return nil
+	}
+	if profile.Workflow != "" || profile.WorkflowFile != "" || len(profile.CLIArguments) == 0 ||
+		len(profile.CLIArguments) > 64 || strings.TrimSpace(profile.CLIArguments[0]) == "" {
+		return errors.New("CLI profile requires one bounded argument vector")
+	}
+	var size int
+	for _, argument := range profile.CLIArguments {
+		size += len(argument)
+		if strings.ContainsRune(argument, 0) || len(argument) > 2048 || size > 16<<10 {
+			return errors.New("CLI profile argument vector exceeds its bounds")
+		}
+	}
+	return nil
+}
+
 // Execute invokes the existing local Dockpipe boundary, with argv fixed by a
 // locally approved profile. The broker has no generic remote-shell capability.
 func Execute(ctx context.Context, executable string, profile contract.Profile) contract.Result {
@@ -110,11 +131,14 @@ func execute(ctx context.Context, executable string, profile contract.Profile, l
 	result := contract.Result{Status: "failure", ExitCode: -1, StartedAt: time.Now().UTC(), OS: runtime.GOOS, Architecture: runtime.GOARCH}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(profile.TimeoutSeconds)*time.Second)
 	defer cancel()
-	arguments := []string{"--workdir", profile.Workdir}
-	if profile.WorkflowFile != "" {
-		arguments = append(arguments, "--workflow-file", profile.WorkflowFile)
-	} else {
-		arguments = append(arguments, "--workflow", profile.Workflow)
+	arguments := profile.CLIArguments
+	if arguments == nil {
+		arguments = []string{"--workdir", profile.Workdir}
+		if profile.WorkflowFile != "" {
+			arguments = append(arguments, "--workflow-file", profile.WorkflowFile)
+		} else {
+			arguments = append(arguments, "--workflow", profile.Workflow)
+		}
 	}
 	command := exec.CommandContext(ctx, executable, arguments...)
 	command.Dir = profile.Workdir
@@ -165,14 +189,21 @@ func execute(ctx context.Context, executable string, profile contract.Profile, l
 	result.Log = string(log.data)
 	result.LogTruncated = log.truncated
 	result.FinishedAt = time.Now().UTC()
-	if result.Status == "success" {
-		result.Artifacts, err = collectArtifacts(profile)
-		if err != nil {
-			result.Status = "failure"
-			result.ExitCode = -1
-			result.Log = "Workflow completed, but artifact collection failed: " + err.Error()
-		}
+	return completeWorkflowArtifacts(result, profile)
+}
+
+func completeWorkflowArtifacts(result contract.Result, profile contract.Profile) contract.Result {
+	if result.Status != "success" || len(profile.Artifacts) == 0 {
+		return result
 	}
+	artifacts, err := collectArtifacts(profile)
+	if err != nil {
+		result.Status = "failure"
+		result.ExitCode = -1
+		result.Log = "Workflow completed, but artifact collection failed: " + err.Error()
+		return result
+	}
+	result.Artifacts = artifacts
 	return result
 }
 
@@ -191,12 +222,16 @@ func collectArtifacts(profile contract.Profile) (map[string][]byte, error) {
 		if err := infrastructure.ValidateUnlinkedPath(filepath.Join(profile.Workdir, name)); err != nil {
 			return nil, errors.New("artifact is missing or linked")
 		}
+		before, err := root.Lstat(name)
+		if err != nil || !before.Mode().IsRegular() || before.Size() > int64(contract.MaxArtifacts-total) {
+			return nil, errors.New("artifact is not a bounded regular file")
+		}
 		file, err := root.Open(name)
 		if err != nil {
 			return nil, err
 		}
 		info, err := file.Stat()
-		if err != nil || !info.Mode().IsRegular() || info.Size() > int64(contract.MaxArtifacts-total) {
+		if err != nil || !info.Mode().IsRegular() || !os.SameFile(before, info) || info.Size() > int64(contract.MaxArtifacts-total) {
 			_ = file.Close()
 			return nil, errors.New("artifact is not a bounded regular file")
 		}

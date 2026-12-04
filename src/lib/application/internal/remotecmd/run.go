@@ -53,7 +53,8 @@ const usage = `dockpipe remote <command> [options]
   access-choices                                 List worker-advertised access choices for the network owner
   access-policy                                  Read the active access policy from the local broker
   pair    --endpoint <https-origin> --node <name> [--allow-delivery] [--allow-features]
-                                                 Request approval without transferring files
+          [--cli-delivery-workdir <directory>]    Request approval without transferring files
+  cli-delivery-digest -- <dockpipe arguments>    Calculate the exact CLI bundle grant without sending it
   invite  --node <name> --out <private-file>       Disabled; use hardware-key pairing
   pair    --invite <file> --allow-delivery        Trust this broker to send workflows
           [--profiles <json-file>]                Or approve installed profiles
@@ -133,6 +134,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return nil
 	}
 	command := args[0]
+	if command == "cli-delivery-digest" {
+		return writeCLIDeliveryDigest(args[1:], os.Stdout)
+	}
 	if command == "backup" || command == "backup-restore" {
 		return runBrokerBackup(command, args[1:], os.Stdin, os.Stdout, os.Stderr)
 	}
@@ -173,6 +177,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	invite := flags.String("invite", "", "pairing file")
 	profiles := flags.String("profiles", "", "locally approved profiles file")
 	allowDelivery := flags.Bool("allow-delivery", false, "approve execution of operator-supplied code as this user")
+	cliDeliveryWorkdir := flags.String("cli-delivery-workdir", "", "worker-owned absolute directory for separately granted CLI delivery")
 	allowFeatures := flags.Bool("allow-features", false, "opt in to separately configured managed features without granting workflow delivery")
 	monitorSystem := flags.Bool("system", false, "share system resources and process identities with this worker's broker")
 	monitorDocker := flags.Bool("docker", false, "share read-only Docker inventory with this worker's broker")
@@ -290,6 +295,18 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	if *allowDelivery && command != "pair" {
 		return errors.New("--allow-delivery must be approved on the worker with remote pair")
+	}
+	if *cliDeliveryWorkdir != "" && (command != "pair" || *endpoint == "" || !*allowDelivery) {
+		return errors.New("--cli-delivery-workdir requires online remote pair with --allow-delivery")
+	}
+	var delivery *contract.DeliveryPermission
+	if *allowDelivery {
+		delivery = &contract.DeliveryPermission{TimeoutSeconds: *timeout, CLIWorkdir: *cliDeliveryWorkdir}
+	}
+	if *cliDeliveryWorkdir != "" {
+		if err := validatePairingCLIWorkdir(*cliDeliveryWorkdir); err != nil {
+			return err
+		}
 	}
 	if *allowFeatures && (command != "pair" || *endpoint == "") {
 		return errors.New("--allow-features requires online remote pair with --endpoint")
@@ -418,9 +435,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 				if *invite != "" || *profiles != "" {
 					return errors.New("online pairing cannot be combined with invitation or profiles files")
 				}
-				return pairOnlineWithFeatures(ctx, root, *endpoint, *node, *allowDelivery, *allowFeatures, *timeout)
+				return pairOnlineWithFeatures(ctx, root, *endpoint, *node, delivery, *allowFeatures)
 			}
-			return pairWithDelivery(ctx, root, *invite, *profiles, *allowDelivery, *timeout)
+			return pairWithDelivery(ctx, root, *invite, *profiles, delivery)
 		case "worker":
 			var config contract.WorkerConfig
 			if err := remoteio.ReadPrivate(filepath.Join(root, "worker.json"), &config); err != nil {
@@ -539,7 +556,7 @@ func operator(ctx context.Context, root, command, node, profile, id, output stri
 	}
 }
 
-func pairWithDelivery(ctx context.Context, root, invitePath, profilesPath string, allowDelivery bool, timeout int) error {
+func pairWithDelivery(ctx context.Context, root, invitePath, profilesPath string, delivery *contract.DeliveryPermission) error {
 	if err := remoteio.PrivateDirectory(root); err != nil {
 		return err
 	}
@@ -570,10 +587,6 @@ func pairWithDelivery(ctx context.Context, root, invitePath, profilesPath string
 		if err := remoteio.Decode(data, &profiles); err != nil {
 			return err
 		}
-	}
-	var delivery *contract.DeliveryPermission
-	if allowDelivery {
-		delivery = &contract.DeliveryPermission{TimeoutSeconds: timeout}
 	}
 	if err := remoteio.ValidateWorkerAuthority(contract.WorkerConfig{Profiles: profiles, Delivery: delivery}); err != nil {
 		return fmt.Errorf("approve --allow-delivery or provide --profiles: %w", err)

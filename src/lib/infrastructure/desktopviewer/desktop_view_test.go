@@ -1,4 +1,4 @@
-package network
+package desktopviewer
 
 import (
 	"bytes"
@@ -30,7 +30,7 @@ func TestMobileDesktopScopedEncryptedViewAndCleanup(t *testing.T) {
 	defer stop()
 
 	session, worker, catalog := mobileDesktopFixture(t, ctx, true)
-	targets, err := session.MobileDesktopTargets(ctx)
+	targets, err := Targets(ctx, session)
 	if err != nil || len(targets) != 1 || targets[0].Target != catalog.Target ||
 		targets[0].Provider != catalog.Provider || targets[0].Epoch != catalog.Epoch || !targets[0].Input {
 		t.Fatalf("scoped desktop discovery: %+v, %v", targets, err)
@@ -38,7 +38,7 @@ func TestMobileDesktopScopedEncryptedViewAndCleanup(t *testing.T) {
 
 	workerResult := make(chan error, 1)
 	go func() { workerResult <- serveDesktopFixture(ctx, worker, catalog, "view", nil, nil) }()
-	desktop, err := session.StartMobileDesktop(ctx, targets[0])
+	desktop, err := Start(ctx, session, targets[0], "view", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestMobileDesktopScopedEncryptedViewAndCleanup(t *testing.T) {
 	if next := desktop.FrameAfter(frame.Sequence); next.Sequence != 0 {
 		t.Fatalf("same frame returned again: %d", next.Sequence)
 	}
-	if desktop.Status().Control || desktop.SendInput([]MobileDesktopInput{{Kind: "key", HIDUsage: 4, Down: true}}) == nil || desktop.ReleaseInput() == nil {
+	if desktop.Status().Control || desktop.SendInput([]Input{{Kind: "key", HIDUsage: 4, Down: true}}) == nil || desktop.ReleaseInput() == nil {
 		t.Fatal("default View session accepted control on a control-capable desktop")
 	}
 
@@ -78,7 +78,7 @@ func TestMobileDesktopScopedEncryptedControlAndRelease(t *testing.T) {
 	defer stop()
 
 	session, worker, catalog := mobileDesktopFixture(t, ctx, true)
-	targets, err := session.MobileDesktopTargets(ctx)
+	targets, err := Targets(ctx, session)
 	if err != nil || len(targets) != 1 || !targets[0].Input {
 		t.Fatalf("control capability was not published: %+v, %v", targets, err)
 	}
@@ -91,7 +91,7 @@ func TestMobileDesktopScopedEncryptedControlAndRelease(t *testing.T) {
 			workerChannel <- connection
 		}, viewerDisconnected)
 	}()
-	desktop, err := session.StartMobileDesktopControl(ctx, targets[0])
+	desktop, err := Start(ctx, session, targets[0], "control", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,10 +108,10 @@ func TestMobileDesktopScopedEncryptedControlAndRelease(t *testing.T) {
 	case connection = <-workerChannel:
 	}
 
-	if err := desktop.SendInput([]MobileDesktopInput{{Kind: "key", HIDUsage: 4, Down: true}, {Kind: "move", X: 2}}); err == nil {
+	if err := desktop.SendInput([]Input{{Kind: "key", HIDUsage: 4, Down: true}, {Kind: "move", X: 2}}); err == nil {
 		t.Fatal("invalid input batch was accepted")
 	}
-	inputs := []MobileDesktopInput{
+	inputs := []Input{
 		{Kind: "button", X: 0.25, Y: 0.5, Button: 0, Down: true},
 		{Kind: "move", X: 0.75, Y: 0.25},
 		{Kind: "scroll", X: 0.75, Y: 0.25, ScrollX: -120, ScrollY: 120},
@@ -124,7 +124,7 @@ func TestMobileDesktopScopedEncryptedControlAndRelease(t *testing.T) {
 	if err := desktop.ReleaseInput(); err != nil {
 		t.Fatal(err)
 	}
-	if err := desktop.SendInput([]MobileDesktopInput{{Kind: "key", HIDUsage: 5, Down: true}}); err != nil {
+	if err := desktop.SendInput([]Input{{Kind: "key", HIDUsage: 5, Down: true}}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -201,14 +201,14 @@ func TestMobileDesktopKeepsControlAfterOneSlowRenewal(t *testing.T) {
 	defer stop()
 
 	session, worker, catalog := mobileDesktopFixture(t, ctx, true)
-	transport := session.client.HTTP.Transport.(*http.Transport)
+	transport := session.HTTP.Transport.(*http.Transport)
 	t.Cleanup(transport.CloseIdleConnections)
 
 	var delayPulse atomic.Bool
 	failedPulse := make(chan time.Time, 1)
 	recovered := make(chan time.Time, 1)
-	var desktop *MobileDesktop
-	session.client.HTTP.Transport = desktopTestTransport(func(request *http.Request) (*http.Response, error) {
+	var desktop *Viewer
+	session.HTTP.Transport = desktopTestTransport(func(request *http.Request) (*http.Response, error) {
 		if request.URL.Path != "/v1/desktop-pulse" {
 			return transport.RoundTrip(request)
 		}
@@ -233,14 +233,14 @@ func TestMobileDesktopKeepsControlAfterOneSlowRenewal(t *testing.T) {
 		return response, err
 	})
 
-	targets, err := session.MobileDesktopTargets(ctx)
+	targets, err := Targets(ctx, session)
 	if err != nil || len(targets) != 1 {
 		t.Fatalf("desktop discovery: %+v, %v", targets, err)
 	}
 
 	workerResult := make(chan error, 1)
 	go func() { workerResult <- serveDesktopFixture(ctx, worker, catalog, "control", nil, nil) }()
-	desktop, err = session.StartMobileDesktopControl(ctx, targets[0])
+	desktop, err = Start(ctx, session, targets[0], "control", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -286,17 +286,17 @@ func TestMobileDesktopControlRejectsForgedCapability(t *testing.T) {
 	defer stop()
 
 	session, worker, catalog := mobileDesktopFixture(t, ctx, false)
-	targets, err := session.MobileDesktopTargets(ctx)
+	targets, err := Targets(ctx, session)
 	if err != nil || len(targets) != 1 || targets[0].Input || !catalog.Input {
 		t.Fatalf("unexpected view-only catalog: %+v, %v", targets, err)
 	}
-	if _, err := session.StartMobileDesktopControl(ctx, targets[0]); err == nil {
+	if _, err := Start(ctx, session, targets[0], "control", time.Time{}); err == nil {
 		t.Fatal("view-only target accepted an explicit control request")
 	}
 
 	forged := targets[0]
 	forged.Input = true
-	desktop, err := session.StartMobileDesktopControl(ctx, forged)
+	desktop, err := Start(ctx, session, forged, "control", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,14 +318,14 @@ func TestMobileDesktopControlRejectsStaleTarget(t *testing.T) {
 	defer stop()
 
 	session, worker, catalog := mobileDesktopFixture(t, ctx, true)
-	targets, err := session.MobileDesktopTargets(ctx)
+	targets, err := Targets(ctx, session)
 	if err != nil || len(targets) != 1 || !targets[0].Input {
 		t.Fatalf("unexpected control catalog: %+v, %v", targets, err)
 	}
 
 	stale := targets[0]
 	stale.Target.Generation = remote.Hash("previous desktop generation")
-	desktop, err := session.StartMobileDesktopControl(ctx, stale)
+	desktop, err := Start(ctx, session, stale, "control", time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,22 +344,22 @@ func TestMobileDesktopControlRejectsStaleTarget(t *testing.T) {
 	}
 }
 
-func TestMobileDesktopInputBatchExhaustionClosesControl(t *testing.T) {
+func TestInputBatchExhaustionClosesControl(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	queue := make(chan MobileDesktopInput, desktopInputCapacity)
-	desktop := &MobileDesktop{
+	queue := make(chan Input, desktopInputCapacity)
+	desktop := &Viewer{
 		cancel: cancel,
-		status: MobileDesktopStatus{State: "running", Control: true},
+		status: Status{State: "running", Control: true},
 		lease:  time.Now().Add(time.Minute),
 		input:  queue,
 	}
-	move := MobileDesktopInput{Kind: "move", X: 0.25, Y: 0.75}
+	move := Input{Kind: "move", X: 0.25, Y: 0.75}
 	for range cap(queue) - 1 {
 		queue <- move
 	}
 
-	if err := desktop.SendInput([]MobileDesktopInput{move, move}); err == nil {
+	if err := desktop.SendInput([]Input{move, move}); err == nil {
 		t.Fatal("oversubscribed input batch was accepted")
 	}
 	if len(queue) != cap(queue)-1 || ctx.Err() == nil || desktop.Status().State != "closing" || desktop.Status().Control {
@@ -367,13 +367,13 @@ func TestMobileDesktopInputBatchExhaustionClosesControl(t *testing.T) {
 	}
 }
 
-func TestMobileDesktopInputRejectsExpiredLease(t *testing.T) {
-	desktop := &MobileDesktop{
-		status: MobileDesktopStatus{State: "running", Control: true},
+func TestInputRejectsExpiredLease(t *testing.T) {
+	desktop := &Viewer{
+		status: Status{State: "running", Control: true},
 		lease:  time.Now().Add(-time.Second),
-		input:  make(chan MobileDesktopInput, desktopInputCapacity),
+		input:  make(chan Input, desktopInputCapacity),
 	}
-	if desktop.SendInput([]MobileDesktopInput{{Kind: "key", HIDUsage: 4, Down: true}}) == nil || desktop.ReleaseInput() == nil {
+	if desktop.SendInput([]Input{{Kind: "key", HIDUsage: 4, Down: true}}) == nil || desktop.ReleaseInput() == nil {
 		t.Fatal("expired lease accepted input")
 	}
 	if _, err := desktop.inputDeadline(); err == nil {
@@ -381,7 +381,7 @@ func TestMobileDesktopInputRejectsExpiredLease(t *testing.T) {
 	}
 }
 
-func awaitDesktopFixtureFrame(t *testing.T, ctx context.Context, desktop *MobileDesktop, workerResult <-chan error) DesktopFrame {
+func awaitDesktopFixtureFrame(t *testing.T, ctx context.Context, desktop *Viewer, workerResult <-chan error) Frame {
 	t.Helper()
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
@@ -402,7 +402,7 @@ func awaitDesktopFixtureFrame(t *testing.T, ctx context.Context, desktop *Mobile
 	}
 }
 
-func awaitDesktopFixtureClosed(t *testing.T, ctx context.Context, desktop *MobileDesktop) MobileDesktopStatus {
+func awaitDesktopFixtureClosed(t *testing.T, ctx context.Context, desktop *Viewer) Status {
 	t.Helper()
 	ticker := time.NewTicker(20 * time.Millisecond)
 	defer ticker.Stop()
@@ -418,7 +418,12 @@ func awaitDesktopFixtureClosed(t *testing.T, ctx context.Context, desktop *Mobil
 	}
 }
 
-func mobileDesktopFixture(t *testing.T, ctx context.Context, allowControl bool) (*Session, *remote.Client, contract.DesktopCatalog) {
+func mobileDesktopFixture(t *testing.T, ctx context.Context, allowControl bool) (*remote.Client, *remote.Client, contract.DesktopCatalog) {
+	t.Helper()
+	return desktopFixture(t, ctx, allowControl, "")
+}
+
+func desktopFixture(t *testing.T, ctx context.Context, allowControl bool, scopedState string, extraGrants ...contract.AccessGrant) (*remote.Client, *remote.Client, contract.DesktopCatalog) {
 	t.Helper()
 	brokerIdentity := testIdentity(t)
 	phoneIdentity := testIdentity(t)
@@ -430,6 +435,7 @@ func mobileDesktopFixture(t *testing.T, ctx context.Context, allowControl bool) 
 	workerMember := contract.ConnectionMember{Node: "worker", Fingerprint: fingerprint}
 	otherMember := contract.ConnectionMember{Node: "desktop-without-grant", Fingerprint: otherFingerprint}
 	grants := []contract.AccessGrant{{Feature: "desktop.view"}}
+	grants = append(grants, extraGrants...)
 	if allowControl {
 		grants = append(grants, contract.AccessGrant{Feature: "desktop.control"})
 	}
@@ -458,22 +464,38 @@ func mobileDesktopFixture(t *testing.T, ctx context.Context, allowControl bool) 
 		t.Fatal(err)
 	}
 	server := httptest.NewUnstartedServer(broker)
-	server.StartTLS()
+	if scopedState == "" {
+		server.StartTLS()
+	} else {
+		server.Start()
+	}
 	t.Cleanup(server.Close)
 	t.Cleanup(broker.CloseDesktopRelays)
 
-	invitation, err := json.Marshal(Invitation{
-		Schema: InvitationSchema, Endpoint: server.URL, Token: phoneToken, BrokerKey: brokerIdentity.PublicKey,
-		Identity: phoneIdentity, TestCertificate: server.Certificate().Raw,
+	session, err := remote.NewWorkerClient(contract.WorkerConfig{
+		Endpoint: server.URL, Token: phoneToken, BrokerKey: brokerIdentity.PublicKey,
+		MachineKey: phoneIdentity.PublicKey, MachinePrivateKey: phoneIdentity.PrivateKey,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, _, err := signIn(ctx, server.URL, invitation, remote.NewWorkerClient)
-	if err != nil {
+	session.HTTP.Transport = server.Client().Transport.(*http.Transport).Clone()
+	t.Cleanup(session.HTTP.CloseIdleConnections)
+	var signed remote.ScopedSession
+	if err := session.Call(ctx, remote.ScopedSignInPath, struct{}{}, &signed); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(session.client.HTTP.CloseIdleConnections)
+	session.Token = signed.Token
+	if scopedState != "" {
+		if err := remote.WritePrivate(filepath.Join(scopedState, "scoped-operator.json"), map[string]any{
+			"source": otherMember, "identity": phoneIdentity, "broker_key": brokerIdentity.PublicKey, "endpoint": server.URL, "token": phoneToken,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if err := remote.WritePrivate(filepath.Join(scopedState, "scoped-session.json"), signed); err != nil {
+			t.Fatal(err)
+		}
+	}
 
 	publish := func(member contract.ConnectionMember, identity remoteidentity.Identity, token string) (*remote.Client, contract.DesktopCatalog) {
 		t.Helper()
@@ -639,11 +661,15 @@ func startDesktopFixtureChannel(ctx context.Context, relay *remote.DesktopRelay,
 }
 
 func desktopFixtureFrame(pixels []byte) []byte {
+	return desktopFixtureSizedFrame(pixels, 2, 2, 1)
+}
+
+func desktopFixtureSizedFrame(pixels []byte, width, height uint32, sequence uint64) []byte {
 	var header [32]byte
 	copy(header[:], "DNP\x01\x01\x01")
-	binary.BigEndian.PutUint32(header[8:12], 2)
-	binary.BigEndian.PutUint32(header[12:16], 2)
-	binary.BigEndian.PutUint64(header[24:32], 1)
+	binary.BigEndian.PutUint32(header[8:12], width)
+	binary.BigEndian.PutUint32(header[12:16], height)
+	binary.BigEndian.PutUint64(header[24:32], sequence)
 	var output bytes.Buffer
 	output.Write(header[:])
 	encoder := zlib.NewWriter(&output)
@@ -675,12 +701,12 @@ func TestMobileDesktopLosslessRejectsExtraDataAndReplay(t *testing.T) {
 	}
 	for _, failure := range failureCases {
 		t.Run(failure.name, func(t *testing.T) {
-			if _, err := decodeDesktopFrame(failure.frame, failure.previous); err == nil {
+			if _, err := decodeFrame(failure.frame, failure.previous); err == nil {
 				t.Fatal("invalid frame was accepted")
 			}
 		})
 	}
-	if frame, err := decodeDesktopFrame(valid, 0); err != nil || frame.Sequence != 1 {
+	if frame, err := decodeFrame(valid, 0); err != nil || frame.Sequence != 1 {
 		t.Fatalf("valid frame rejected: %+v, %v", frame, err)
 	}
 }
@@ -762,7 +788,7 @@ func TestPinnedServerTrustValidatesCertificateUsageAndHostname(t *testing.T) {
 			}
 
 			digest := sha256.Sum256(der)
-			config, err := pinnedServerTrust(hex.EncodeToString(digest[:]), tc.hostname, nil)
+			config, err := remoteidentity.PinnedServerTrust(hex.EncodeToString(digest[:]), tc.hostname, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -772,4 +798,22 @@ func TestPinnedServerTrustValidatesCertificateUsageAndHostname(t *testing.T) {
 			}
 		})
 	}
+}
+
+func testIdentity(t *testing.T) remoteidentity.Identity {
+	t.Helper()
+	identity, err := remoteidentity.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return identity
+}
+
+func testSecret(t *testing.T) string {
+	t.Helper()
+	secret, err := remote.Secret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return secret
 }

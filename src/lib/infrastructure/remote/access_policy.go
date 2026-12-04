@@ -196,7 +196,7 @@ func (b *Broker) clientAllowsWorkflow(client string, submission contract.Submiss
 		return false
 	}
 	for _, grant := range b.accessGrants(client, submission.Node, fingerprint) {
-		if grant.AllowsWorkflow(submission) {
+		if grant.AllowsWorkflow(submission) || grant.Feature == "workflows.run" && b.localWorkflowAllows(client, submission, fingerprint) {
 			return true
 		}
 	}
@@ -326,6 +326,13 @@ func scopedCatalog(catalog contract.FeatureCatalog, grants []contract.AccessGran
 	catalog.Roots = roots
 	workerDockerRead := catalog.DockerRead
 	catalog.DockerRead = catalog.DockerRead && hasAccess(grants, "containers.read", "")
+	if catalog.DockerRead {
+		for _, grant := range grants {
+			if grant.Feature == "containers.read" && grant.Scope == "limit" {
+				catalog.ScopedContainerReads = slices.Clone(grant.Containers)
+			}
+		}
+	}
 	catalog.DockerControl = catalog.DockerControl && hasAccess(grants, "containers.control", "")
 	if catalog.DockerControl {
 		for _, grant := range grants {

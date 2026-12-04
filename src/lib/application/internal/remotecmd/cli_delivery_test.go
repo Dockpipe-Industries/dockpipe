@@ -1,0 +1,32 @@
+package remotecmd
+
+import (
+	"bytes"
+	"encoding/json"
+	"testing"
+
+	contract "dockpipe/src/lib/domain/remote"
+)
+
+func TestCLIDeliveryDigestMatchesReviewedBundle(t *testing.T) {
+	arguments := []string{"get", "workdir", "--workdir", "/fixture/path with spaces"}
+	digest, err := (contract.Bundle{CLIArguments: arguments}).Digest()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var output bytes.Buffer
+	err = writeCLIDeliveryDigest(append([]string{"--"}, arguments...), &output)
+	var grant struct {
+		BundleDigest string `json:"bundle_digest"`
+	}
+	if err != nil || json.Unmarshal(output.Bytes(), &grant) != nil || grant.BundleDigest != digest {
+		t.Fatalf("offline CLI digest did not match the prepared bundle: %s, %v", output.String(), err)
+	}
+
+	for _, invalid := range [][]string{nil, {"get"}, {"--", "__state"}, {"--", "mcp", "serve"}} {
+		if err := writeCLIDeliveryDigest(invalid, &output); err == nil {
+			t.Fatalf("digest accepted an invalid command: %q", invalid)
+		}
+	}
+}
