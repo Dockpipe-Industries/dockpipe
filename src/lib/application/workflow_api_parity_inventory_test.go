@@ -24,7 +24,7 @@ func TestWorkflowAPIRouteInventoryMatchesPublicRoutes(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 12*time.Second)
 	defer cancel()
 	workspace := t.TempDir()
-	config := writeWorkflowAPICapabilitiesFixture(t, workspace)
+	config := writeWorkflowAPICapabilitiesFixture(t)
 	base, _ := startWorkflowAPITestServer(t, ctx, "--workdir", workspace,
 		"--allow-submitted-workflows", "--allow-cli-invocations", "--capabilities-file", config)
 
@@ -80,10 +80,10 @@ func TestWorkflowAPIRouteInventoryMatchesPublicRoutes(t *testing.T) {
 	}
 }
 
-func writeWorkflowAPICapabilitiesFixture(t *testing.T, workspace string) string {
+func writeWorkflowAPICapabilitiesFixture(t *testing.T) string {
 	t.Helper()
 	state := t.TempDir()
-	config := filepath.Join(workspace, "capabilities.json")
+	config := filepath.Join(t.TempDir(), "capabilities.json")
 	scopedStateJSON, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)

@@ -67,7 +67,7 @@ func TestRESTActivityMatchesDesktopExecutionHistory(t *testing.T) {
 		t.Fatalf("desktop observation fixture failed: %v", err)
 	}
 
-	cfg := writeWorkflowAPICapabilitiesFixture(t, workspace)
+	cfg := writeWorkflowAPICapabilitiesFixture(t)
 	base, _ := startWorkflowAPITestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", cfg)
 	sdk := api.NewClient(base, token, nil)
 	session := api.NewClient(base, token, nil)

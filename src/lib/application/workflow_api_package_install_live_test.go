@@ -50,13 +50,14 @@ func TestRESTPackageInstallWithInstalledCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(workspace, "capabilities.json"), config, 0o600); err != nil {
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
+	if err := os.WriteFile(capabilities, config, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 35*time.Second)
 	defer cancel()
-	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
+	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), capabilities)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	session := api.NewClient(base, callerToken, nil)
@@ -262,13 +263,14 @@ func TestRESTPackageCatalogMatchesDesktopCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(workspace, "capabilities.json"), config, 0o600); err != nil {
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
+	if err := os.WriteFile(capabilities, config, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
+	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), capabilities)
 	client := api.NewClient(base, token, nil)
 	session := api.NewClient(base, token, nil)
 	input := api.PackageCatalogRequest{Source: "fixture", Limit: 1}

@@ -222,7 +222,11 @@ prompts still require their native operator.
 
 Add `--capabilities-file /absolute/capabilities.json` to publish selected
 Dockpipe operations through both MCP tool discovery and the REST SDK. The
-configuration defines the authority delegated to the caller credential:
+configuration defines the authority delegated to the caller credential.
+Use an absolute path with no symlink components in an operator-controlled
+directory outside the served workspace when it enables writes, command
+profiles, host-wide inspection, or paired resources. A workspace-local
+file may enable only workspace-scoped read operations.
 
 ```json
 {

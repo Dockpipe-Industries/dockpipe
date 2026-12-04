@@ -151,7 +151,7 @@ func testRESTBrowserLifecycle(t *testing.T, paired bool) {
 		config.ScopedState = t.TempDir()
 	}
 	workspace := t.TempDir()
-	capabilities := filepath.Join(workspace, "capabilities.json")
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
 	encoded, err := json.Marshal(config)
 	if err != nil {
 		t.Fatal(err)

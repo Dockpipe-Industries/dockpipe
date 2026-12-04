@@ -53,7 +53,7 @@ func testRESTEmbeddedWorkflowTest(t *testing.T, executable string, mixed bool) {
 	const workflow = "workflows/smoke/config.yml"
 	const script = "workflows/smoke/tests/run.sh"
 	const fixture = "workflows/smoke/fixture.txt"
-	write("capabilities.json", `{"enable":["workflows.read","workflows.run"]}`)
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["workflows.read","workflows.run"]}`)
 	write(workflow, "name: smoke\nsteps: [{kind: host, cmd: 'exit 19'}]\n")
 	write(script, `#!/bin/sh
 set -eu
@@ -70,7 +70,7 @@ echo embedded-reviewed-test
 		configured, options = configureEmbeddedTestPairedFixture(t, ctx, executable)
 	}
 	state := filepath.Join(t.TempDir(), "run-store")
-	base, shutdown := runRESTFixtureCLI(t, ctx, executable, workspace, state, options...)
+	base, shutdown := runRESTFixtureCLI(t, ctx, executable, workspace, state, capabilities, options...)
 	caller, operator := api.NewClient(base, token, nil), api.NewClient(base, operatorToken, nil)
 	first := api.NewClient(base, token, nil)
 	workflowReview, err := caller.ValidateWorkspaceWorkflow(ctx, api.WorkspaceWorkflowRequest{Path: workflow})
@@ -124,7 +124,7 @@ echo embedded-reviewed-test
 	}
 
 	shutdown()
-	restarted, _ := runRESTFixtureCLI(t, ctx, executable, workspace, state, options...)
+	restarted, _ := runRESTFixtureCLI(t, ctx, executable, workspace, state, capabilities, options...)
 	second := api.NewClient(restarted, token, nil)
 	replayed, err := second.Start(ctx, start)
 	if err != nil || replayed.ID != run.ID || replayed.Status != "succeeded" {

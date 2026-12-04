@@ -40,7 +40,7 @@ func TestWorkflowRESTSecondClientRetrievesResult(t *testing.T) {
 
 	ctx, stop := context.WithTimeout(context.Background(), 16*time.Second)
 	defer stop()
-	capabilities := filepath.Join(workspace, "capabilities.json")
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
 	scopedStateJSON, err := json.Marshal(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -281,7 +281,7 @@ func TestWorkflowRESTSecondClientRetrievesResult(t *testing.T) {
 
 func TestRESTCapabilitiesRejectScopedStateInsideWorkspace(t *testing.T) {
 	root := t.TempDir()
-	path := filepath.Join(root, "capabilities.json")
+	path := filepath.Join(t.TempDir(), "capabilities.json")
 	config, err := json.Marshal(workflowCapabilityConfig{Enable: []string{"files.read", "remote"}, ScopedState: root})
 	if err != nil {
 		t.Fatal(err)

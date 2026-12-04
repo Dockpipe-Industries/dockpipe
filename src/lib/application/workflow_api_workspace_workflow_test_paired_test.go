@@ -52,7 +52,7 @@ echo reviewed-test-success
 	write(workflow, "name: smoke\nsteps: [{kind: host, cmd: 'exit 19'}]\n")
 	write(script, source)
 	write(fixture, "reviewed-data")
-	write("capabilities.json", `{"enable":["workflows.read","workflows.run"]}`)
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["workflows.read","workflows.run"]}`)
 	files := []contract.BundleFileSelection{{Path: fixture}}
 	artifacts := []string{"result.txt"}
 	bundle, sourceDigest, err := infrastructure.CaptureWorkspaceWorkflowBundle(workspace, workflow, infrastructure.WorkspaceDeliverySelection{
@@ -87,7 +87,7 @@ echo reviewed-test-success
 		waitForRESTFixture(t, ctx)
 	}
 	base, _ := startWorkflowAPITestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file",
-		filepath.Join(workspace, "capabilities.json"), "--workflow-broker-state", state, "--workflow-worker", target.Node,
+		capabilities, "--workflow-broker-state", state, "--workflow-worker", target.Node,
 		"--workflow-worker-fingerprint", target.Fingerprint, "--workflow-worker-generation", target.Generation)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)

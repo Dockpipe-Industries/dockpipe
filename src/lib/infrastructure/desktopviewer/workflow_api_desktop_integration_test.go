@@ -50,7 +50,7 @@ func TestRESTDesktopViewerProviderChannel(t *testing.T) {
 		t.Fatal(err)
 	}
 	workspace := t.TempDir()
-	capabilities := filepath.Join(workspace, "capabilities.json")
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
 	data, err := json.Marshal(map[string]any{"enable": []string{"desktop", "remote"}, "scoped_remote_state": state})
 	if err != nil {
 		t.Fatal(err)

@@ -125,7 +125,7 @@ func verifyApprovedInventoryReport(t *testing.T, ctx context.Context, cli, root 
 	t.Setenv("DOCKPIPE_API_TOKEN", callerToken)
 	t.Setenv("DOCKPIPE_API_OPERATOR_TOKEN", operatorToken)
 	writeRESTPackageWorkflowFile(t, root, "capabilities.json", `{"enable":["files.read"]}`)
-	address, _ := runRESTFixtureCLI(t, ctx, cli, root, filepath.Join(t.TempDir(), "run-state"), "--allow-cli-invocations")
+	address, _ := runRESTFixtureCLI(t, ctx, cli, root, filepath.Join(t.TempDir(), "run-state"), filepath.Join(root, "capabilities.json"), "--allow-cli-invocations")
 	first := api.NewClient(address, callerToken, nil)
 
 	const relative = "reports/approved.json"

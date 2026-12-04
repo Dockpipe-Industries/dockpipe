@@ -85,7 +85,9 @@ func TestRESTEnvironmentDefinitionReviewAndSave(t *testing.T) {
 		t.Fatalf("reviewed edit did not save: %+v, %v", next, err)
 	}
 	_, err = caller.SaveEnvironment(ctx, api.EnvironmentSave{Reference: ref, YAML: source, Revision: created.Revision})
-	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+	_, err = caller.SaveEnvironment(ctx, api.EnvironmentSave{Reference: ref, YAML: source})
+	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
 	_, err = caller.PrepareEnvironmentApply(ctx, api.EnvironmentApply{Reference: ref, SHA256: created.SHA256})
 	requireWorkflowHTTPStatus(t, err, http.StatusConflict)
 	if _, err := readReviewedEnvironment(filepath.Join(workspace, ref.Path), workspace, created.SHA256); err == nil {

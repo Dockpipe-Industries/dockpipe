@@ -191,9 +191,9 @@ func verifyRESTPairedPackageWorkflow(t *testing.T, compiledPackage, withDependen
 	}
 
 	workspace := t.TempDir()
-	writeRESTPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["workflows.run"]}`)
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["workflows.run"]}`)
 	base, _ := startWorkflowAPITestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows",
-		"--capabilities-file", filepath.Join(workspace, "capabilities.json"), "--workflow-broker-state", state,
+		"--capabilities-file", capabilities, "--workflow-broker-state", state,
 		"--workflow-worker", target.Node, "--workflow-worker-fingerprint", target.Fingerprint, "--workflow-worker-generation", target.Generation)
 	first := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)

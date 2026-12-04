@@ -37,7 +37,7 @@ func TestRESTWorkspaceWorkflowRunWithInstalledCLI(t *testing.T) {
 		}
 	}
 	write("dockpipe.config.json", "{}")
-	write("capabilities.json", `{"enable":["workflows.read","workflows.run"]}`)
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["workflows.read","workflows.run"]}`)
 	const path = "fixture/config.yml"
 	const imported = "fixture/steps.yml"
 	write(path, "name: saved-workflow\nimports: [steps.yml]\n")
@@ -45,7 +45,7 @@ func TestRESTWorkspaceWorkflowRunWithInstalledCLI(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 26*time.Second)
 	defer cancel()
-	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
+	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), capabilities)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	first := api.NewClient(base, callerToken, nil)

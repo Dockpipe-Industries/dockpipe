@@ -53,7 +53,7 @@ printf reviewed-artifact > "$DOCKPIPE_WORKDIR/report.txt"
 			t.Fatal(err)
 		}
 	}
-	write("capabilities.json", `{"enable":["workflows.read","workflows.run"]}`)
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["workflows.read","workflows.run"]}`)
 	write(entry, "name: paired-saved-fixture\nimports: [steps.yml]\n")
 	write(imports, reviewedImport)
 	write(script, reviewedScript)
@@ -89,7 +89,7 @@ printf reviewed-artifact > "$DOCKPIPE_WORKDIR/report.txt"
 
 	store := filepath.Join(t.TempDir(), "run-store")
 	args := []string{"--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file",
-		filepath.Join(workspace, "capabilities.json"), "--run-store", store, "--workflow-broker-state", state,
+		capabilities, "--run-store", store, "--workflow-broker-state", state,
 		"--workflow-worker", target.Node, "--workflow-worker-fingerprint", target.Fingerprint, "--workflow-worker-generation", target.Generation}
 	base, shutdown := startWorkflowAPITestServer(t, ctx, args...)
 	first := api.NewClient(base, callerToken, nil)

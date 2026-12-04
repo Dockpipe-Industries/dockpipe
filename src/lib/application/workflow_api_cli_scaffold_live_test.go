@@ -41,7 +41,7 @@ func TestRESTCLIScaffoldsWithInstalledCLI(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), "--allow-cli-invocations")
+	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), filepath.Join(workspace, "capabilities.json"), "--allow-cli-invocations")
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	commands := []struct {

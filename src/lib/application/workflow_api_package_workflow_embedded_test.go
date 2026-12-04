@@ -56,14 +56,14 @@ cat "$DOCKPIPE_WORKDIR/report.txt"
 	archive := writeReviewedWorkflowArchive(t, global, parent, "fixture")
 	dependency := writeReviewedFixtureArchive(t, global, child, "resolver", "dep-local")
 	workspace := t.TempDir()
-	writeRESTPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["workflows.run"]}`)
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["workflows.run"]}`)
 	var paired contract.FeatureTarget
 	var options []string
 	if configuredBroker {
 		paired, options = configureEmbeddedTestPairedFixture(t, ctx, executable)
 	}
 	state := filepath.Join(t.TempDir(), "run-store")
-	base, shutdown := runRESTFixtureCLI(t, ctx, executable, workspace, state, options...)
+	base, shutdown := runRESTFixtureCLI(t, ctx, executable, workspace, state, capabilities, options...)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	first := api.NewClient(base, callerToken, nil)
@@ -121,7 +121,7 @@ cat "$DOCKPIPE_WORKDIR/report.txt"
 	}
 
 	shutdown()
-	restarted, _ := runRESTFixtureCLI(t, ctx, executable, workspace, state, options...)
+	restarted, _ := runRESTFixtureCLI(t, ctx, executable, workspace, state, capabilities, options...)
 	second := api.NewClient(restarted, callerToken, nil)
 	replayed, err := second.Start(ctx, start)
 	if err != nil || replayed.ID != run.ID || replayed.Status != "succeeded" {

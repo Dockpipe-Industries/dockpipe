@@ -59,7 +59,7 @@ steps:
 		waitForRESTFixture(t, ctx)
 	}
 	workspace := t.TempDir()
-	config := filepath.Join(workspace, "capabilities.json")
+	config := filepath.Join(t.TempDir(), "capabilities.json")
 	if err := os.WriteFile(config, []byte(`{"enable":["commands"],"command_profiles":{"probe":{"executable":"/bin/echo","arguments":["embedded worker result"]}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}

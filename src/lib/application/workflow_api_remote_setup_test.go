@@ -148,7 +148,7 @@ func TestRESTDesktopSetupDoesNotRequirePairedState(t *testing.T) {
 	t.Setenv("DOCKPIPE_API_TOKEN", mcpRemoteSetupToken)
 	t.Setenv("DOCKPIPE_API_OPERATOR_TOKEN", "fixture-setup-operator-00000000000000")
 	workspace := t.TempDir()
-	config := filepath.Join(workspace, "capabilities.json")
+	config := filepath.Join(t.TempDir(), "capabilities.json")
 	if err := os.WriteFile(config, []byte(`{"enable":["desktop"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func startRemoteSetupFixture(t *testing.T, ctx context.Context, state string) st
 	t.Setenv("DOCKPIPE_API_TOKEN", mcpRemoteSetupToken)
 	t.Setenv("DOCKPIPE_API_OPERATOR_TOKEN", "fixture-setup-operator-00000000000000")
 	workspace := t.TempDir()
-	config := filepath.Join(workspace, "capabilities.json")
+	config := filepath.Join(t.TempDir(), "capabilities.json")
 	scopedStateJSON, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)

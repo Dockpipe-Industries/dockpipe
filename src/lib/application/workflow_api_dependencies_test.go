@@ -40,7 +40,7 @@ func TestRESTDependencyReviewMatchesCLI(t *testing.T) {
 		"DOCKPIPE_DEPENDENCY_LIFECYCLE_PROTOCOL="+dependency.InventorySchema+"\nDOCKPIPE_DEPENDENCY_LIFECYCLE_WORKFLOW=inspect.yml\n")
 	writeRESTPackageWorkflowFile(t, workspace, "authoring/fixture.provider/inspect.yml",
 		"name: inventory-fixture\nsteps: [{kind: host, cmd: 'touch provider-executed'}]\n")
-	address, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "state"))
+	address, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "state"), filepath.Join(workspace, "capabilities.json"))
 	sdk := api.NewClient(address, caller, nil)
 	session := api.NewClient(address, caller, nil)
 

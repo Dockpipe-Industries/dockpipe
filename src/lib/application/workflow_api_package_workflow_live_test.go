@@ -56,14 +56,14 @@ func TestRESTPackageWorkflowWithInstalledCLI(t *testing.T) {
 		return digest
 	}
 	digest := buildArchive()
-	writeRESTPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["packages.read","workflows.run"]}`)
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["packages.read","workflows.run"]}`)
 	writeRESTPackageWorkflowFile(t, workspace, "dockpipe.config.json", "{}")
 	writeRESTPackageWorkflowFile(t, workspace, "workflows/fixture/config.yml",
 		"steps: [{kind: host, cmd: 'echo the project copy did not come from the package'}]\n")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
+	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), capabilities)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	first := api.NewClient(base, callerToken, nil)

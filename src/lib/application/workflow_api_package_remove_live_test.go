@@ -30,15 +30,13 @@ func TestRESTPackageRemovalWithInstalledCLI(t *testing.T) {
 	t.Setenv("DOCKPIPE_SYSTEM_ROOT", t.TempDir())
 
 	workspace := t.TempDir()
-	if err := os.WriteFile(filepath.Join(workspace, "capabilities.json"), []byte(`{"enable":["packages.remove"]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["packages.remove"]}`)
 	archive := filepath.Join(global, "packages", "workflows", "dockpipe-workflow-fixture-1.0.0.tar.gz")
 	writeRESTPackageArchiveFixture(t, archive, "1.0.0", "Original archive")
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
-	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
+	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), capabilities)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	session := api.NewClient(base, callerToken, nil)

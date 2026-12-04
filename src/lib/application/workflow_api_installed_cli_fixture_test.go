@@ -22,11 +22,11 @@ import (
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
-func runRESTFixtureCLI(t *testing.T, parent context.Context, executable, workspace, state string, options ...string) (string, func()) {
+func runRESTFixtureCLI(t *testing.T, parent context.Context, executable, workspace, state, capabilities string, options ...string) (string, func()) {
 	t.Helper()
 	ctx, stop := context.WithCancel(parent)
 	args := []string{"workflow", "serve", "--workdir", workspace,
-		"--allow-submitted-workflows", "--run-store", state, "--capabilities-file", filepath.Join(workspace, "capabilities.json")}
+		"--allow-submitted-workflows", "--run-store", state, "--capabilities-file", capabilities}
 	command := exec.CommandContext(ctx, restFixtureExecutable(t, executable), append(args, options...)...)
 	command.Dir = workspace
 	if runtime.GOOS != "windows" {
@@ -118,6 +118,14 @@ func waitRESTRun(t *testing.T, ctx context.Context, client *api.Client, id strin
 		case <-ticker.C:
 		}
 	}
+}
+
+func writeRESTCapabilityConfig(t *testing.T, content string) string {
+	t.Helper()
+	directory := t.TempDir()
+	const name = "capabilities.json"
+	writeRESTPackageWorkflowFile(t, directory, name, content)
+	return filepath.Join(directory, name)
 }
 
 func writeRESTPackageWorkflowFile(t *testing.T, root, path, content string) {

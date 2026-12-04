@@ -74,7 +74,7 @@ steps:
 		Profiles: []string{"workspace", "hold", "report"}, Bundles: []string{digest},
 	}}
 	state := startPairedWorkerFixture(t, ctx, filepath.Join(t.TempDir(), "worker"), pairedCLIWorkerExecutable(t), worker, grants)
-	capabilities := filepath.Join(workspace, "capabilities.json")
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
 	scopedStateJSON, err := json.Marshal(state)
 	if err != nil {
 		t.Fatal(err)

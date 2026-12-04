@@ -38,7 +38,6 @@ imports: [provision.yml]
 `
 	files := map[string]string{
 		"dockpipe.config.json":             "{}",
-		"capabilities.json":                `{"enable":["environments","environments.write","environments.apply"]}`,
 		"workflows/harmless/config.yml":    fixtureWorkflow,
 		"workflows/harmless/provision.yml": fixtureImport,
 	}
@@ -54,8 +53,9 @@ imports: [provision.yml]
 
 	ctx, cancel := context.WithTimeout(t.Context(), 22*time.Second)
 	defer cancel()
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["environments","environments.write","environments.apply"]}`)
 	state := filepath.Join(t.TempDir(), "run-store")
-	base, shutdown := runRESTFixtureCLI(t, ctx, executable, workspace, state)
+	base, shutdown := runRESTFixtureCLI(t, ctx, executable, workspace, state, capabilities)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	session := api.NewClient(base, callerToken, nil)
@@ -143,7 +143,7 @@ imports: [provision.yml]
 		t.Fatalf("environment instance did not get a stable identity: %+v, %v", observed, err)
 	}
 	shutdown()
-	restarted, _ := runRESTFixtureCLI(t, ctx, executable, workspace, state)
+	restarted, _ := runRESTFixtureCLI(t, ctx, executable, workspace, state, capabilities)
 	restored := api.NewClient(restarted, callerToken, nil)
 	retry, err = restored.ApplyEnvironment(ctx, request)
 	if err != nil || retry.ID != finished.ID || retry.Status != finished.Status {

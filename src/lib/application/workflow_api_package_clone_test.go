@@ -40,8 +40,8 @@ func TestRESTPackageCloneUsesReviewedArchive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeRESTPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["packages.clone"]}`)
-	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
+	capabilities := writeRESTCapabilityConfig(t, `{"enable":["packages.clone"]}`)
+	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"), capabilities)
 	caller := api.NewClient(base, callerToken, nil)
 	operator := api.NewClient(base, operatorToken, nil)
 	first := api.NewClient(base, callerToken, nil)

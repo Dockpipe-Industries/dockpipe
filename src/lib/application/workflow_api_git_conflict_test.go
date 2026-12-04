@@ -87,7 +87,7 @@ func TestRESTPairedGitConflictResolution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	configPath := filepath.Join(workspace, "capabilities.json")
+	configPath := filepath.Join(t.TempDir(), "capabilities.json")
 	if err := os.WriteFile(configPath, config, 0o600); err != nil {
 		t.Fatal(err)
 	}

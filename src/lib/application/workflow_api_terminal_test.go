@@ -37,7 +37,7 @@ func testRESTTerminalLifecycle(t *testing.T, paired bool) {
 	ctx, stop := context.WithTimeout(t.Context(), 18*time.Second)
 	defer stop()
 	workspace := t.TempDir()
-	capabilities := filepath.Join(workspace, "capabilities.json")
+	capabilities := filepath.Join(t.TempDir(), "capabilities.json")
 	config := workflowCapabilityConfig{Enable: []string{"terminal"}}
 	root := "workspace"
 	if paired {
