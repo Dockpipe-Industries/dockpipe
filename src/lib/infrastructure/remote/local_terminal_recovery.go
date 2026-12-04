@@ -114,7 +114,7 @@ func confirmLocalTerminalCleanup(ctx context.Context, receipt containerTerminalR
 		return err
 	}
 	if receipt.Resource.Phase == "start-requested" {
-		return errors.New("Docker exec start is unconfirmed; the recovery receipt was retained")
+		return errors.New("the recovery receipt was retained because Docker exec start is unconfirmed")
 	}
 	if receipt.Scope != nil {
 		if err := process.StopScope(ctx, *receipt.Scope); err != nil {

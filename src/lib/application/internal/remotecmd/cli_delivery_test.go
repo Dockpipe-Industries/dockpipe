@@ -24,7 +24,7 @@ func TestCLIDeliveryDigestMatchesReviewedBundle(t *testing.T) {
 		t.Fatalf("offline CLI digest did not match the prepared bundle: %s, %v", output.String(), err)
 	}
 
-	for _, invalid := range [][]string{nil, {"get"}, {"--", "__state"}, {"--", "mcp", "serve"}} {
+	for _, invalid := range [][]string{nil, {"get"}, {"--", "__state"}, {"--", "workflow", "serve"}, {"--", "terminal", "recovery"}} {
 		if err := writeCLIDeliveryDigest(invalid, &output); err == nil {
 			t.Fatalf("digest accepted an invalid command: %q", invalid)
 		}
