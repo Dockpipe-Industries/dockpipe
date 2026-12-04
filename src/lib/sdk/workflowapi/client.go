@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -127,6 +128,7 @@ type Client struct {
 	transport *http.Client
 }
 
+// NewClient accepts HTTPS and plaintext HTTP on literal loopback addresses.
 func NewClient(baseURL, token string, transport *http.Client) *Client {
 	if transport == nil {
 		transport = http.DefaultClient
@@ -213,6 +215,12 @@ func (client *Client) call(ctx context.Context, method, path string, input, outp
 	if err != nil {
 		return err
 	}
+	hostname := req.URL.Hostname()
+	if hostname == "" || req.URL.Scheme != "https" &&
+		(req.URL.Scheme != "http" || !net.ParseIP(hostname).IsLoopback()) {
+		return fmt.Errorf("Dockpipe workflow API requires HTTPS or an HTTP loopback address")
+	}
+
 	req.Header.Set("Authorization", "Bearer "+client.token)
 	if input != nil {
 		req.Header.Set("Content-Type", "application/json")

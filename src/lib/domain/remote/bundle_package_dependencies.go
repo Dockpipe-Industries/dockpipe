@@ -45,7 +45,7 @@ func ValidatePackageDependencyClosure(main *packagemodel.PackageManifest, delive
 		for _, dependencies := range [][]string{manifest.Depends, manifest.RequiresResolvers} {
 			for _, name := range dependencies {
 				dependency := delivered[name]
-				if dependency == nil || name == main.Name {
+				if dependency == nil || dependency.Name != name || name == main.Name {
 					return fmt.Errorf("select an exact archive for declared dependency %q", name)
 				}
 				if !seen[name] {

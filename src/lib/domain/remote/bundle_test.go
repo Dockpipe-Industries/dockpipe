@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"testing"
+
+	packagemodel "dockpipe/src/lib/model/package"
 )
 
 func TestBundleRejectsUnsafePathsAndBounds(t *testing.T) {
@@ -124,5 +126,20 @@ func TestBundleOrdinaryDeliveryDigestIsWireCompatible(t *testing.T) {
 	digest, err := bundle.Digest()
 	if err != nil || digest != hex.EncodeToString(before[:]) {
 		t.Fatalf("ordinary bundle digest changed: %q, %v", digest, err)
+	}
+}
+
+func TestPackageDependencyClosureRejectsMismatchedManifestName(t *testing.T) {
+	main := &packagemodel.PackageManifest{Name: "workflow", RequiresResolvers: []string{"db"}}
+	delivered := map[string]*packagemodel.PackageManifest{
+		"db": {Name: "other", Kind: "resolver"},
+	}
+	if err := ValidatePackageDependencyClosure(main, delivered); err == nil {
+		t.Fatal("accepted an archive whose manifest did not name the requested dependency")
+	}
+
+	delivered["db"].Name = "db"
+	if err := ValidatePackageDependencyClosure(main, delivered); err != nil {
+		t.Fatal(err)
 	}
 }

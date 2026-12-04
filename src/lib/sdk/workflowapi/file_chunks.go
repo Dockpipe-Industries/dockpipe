@@ -10,11 +10,11 @@ import (
 )
 
 func (client *Client) StatWorkspaceFile(ctx context.Context, path string) (FileResult, error) {
-	return client.FilesRead(ctx, FileRequest{Action: "stat", Path: path})
+	return client.FilesRead(ctx, FileRequest{Schema: workspacefiles.Schema, Action: "stat", Path: path})
 }
 
 func (client *Client) ReadWorkspaceFileChunk(ctx context.Context, path, revision string, offset int) (FileResult, error) {
-	return client.FilesRead(ctx, FileRequest{Action: "read-chunk", Path: path, Revision: revision, Offset: offset})
+	return client.FilesRead(ctx, FileRequest{Schema: workspacefiles.Schema, Action: "read-chunk", Path: path, Revision: revision, Offset: offset})
 }
 
 // DownloadWorkspaceFile reads one retained revision and verifies the assembled bytes.

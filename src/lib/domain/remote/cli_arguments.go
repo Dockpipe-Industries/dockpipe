@@ -3,6 +3,7 @@ package remote
 import (
 	"errors"
 	"strings"
+	"unicode/utf8"
 )
 
 // ValidateReviewedCLIArguments applies the same public argv bounds to local and paired reviews.
@@ -19,6 +20,9 @@ func ValidateReviewedCLIArguments(arguments []string) error {
 
 	size := 0
 	for _, argument := range arguments {
+		if !utf8.ValidString(argument) {
+			return errors.New("Dockpipe arguments must be valid UTF-8")
+		}
 		size += len(argument)
 		if len(argument) > 2048 || size > 16<<10 || strings.ContainsRune(argument, '\x00') {
 			return errors.New("the command argument vector exceeds its bounds")
