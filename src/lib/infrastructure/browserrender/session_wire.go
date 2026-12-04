@@ -89,8 +89,12 @@ func encodeMessage(limit uint32, value any) ([]byte, error) {
 }
 
 func writeEncodedMessage(writer io.Writer, data []byte) error {
+	size := len(data)
+	if size > maxReply {
+		return errors.New("browser message is too large")
+	}
 	var prefix [4]byte
-	binary.BigEndian.PutUint32(prefix[:], uint32(len(data)))
+	binary.BigEndian.PutUint32(prefix[:], uint32(size))
 	if err := writeChunk(writer, prefix[:]); err != nil {
 		return err
 	}
