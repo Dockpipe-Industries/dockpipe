@@ -11,6 +11,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -66,7 +67,7 @@ func verifyRESTPairedPackageWorkflow(t *testing.T, compiledPackage, withDependen
     cmd: '"$DOCKPIPE_WORKFLOW_DIR/assets/scripts/report.sh"'
 `
 	var dependencies []contract.PackageArchiveSelection
-	var replaceDependency func()
+	var replaceDependency func() contract.PackageArchiveSelection
 	if withDependencies {
 		packageManifest += "depends: [dep-helper]\n"
 		helper := filepath.Join(project, "workflows", "dep-helper")
@@ -83,9 +84,9 @@ func verifyRESTPairedPackageWorkflow(t *testing.T, compiledPackage, withDependen
 		leafSelection := writeReviewedWorkflowArchive(t, global, leaf, "dep-leaf")
 		resolverSelection := writeReviewedFixtureArchive(t, global, resolver, "resolver", "fixture-tools")
 		dependencies = []contract.PackageArchiveSelection{leafSelection, helperSelection, resolverSelection}
-		replaceDependency = func() {
+		replaceDependency = func() contract.PackageArchiveSelection {
 			writeRESTPackageWorkflowFile(t, resolver, "assets/scripts/report.sh", "#!/bin/sh\necho replacement-transitive-resolver\n")
-			writeReviewedFixtureArchive(t, global, resolver, "resolver", "fixture-tools")
+			return writeReviewedFixtureArchive(t, global, resolver, "resolver", "fixture-tools")
 		}
 	}
 	if containerImage != "" {
@@ -223,11 +224,13 @@ func verifyRESTPairedPackageWorkflow(t *testing.T, compiledPackage, withDependen
 		stored.WorkspaceDelivery.BundleDigest != bundleDigest || stored.Worker.Fingerprint != target.Fingerprint {
 		t.Fatalf("operator review omitted the archive, bundle, or exact target: %+v, %v", stored, err)
 	}
+	if !slices.ContainsFunc(stored.WorkspaceDelivery.Bundle.Files, func(file contract.BundleFile) bool {
+		return file.Path == "workflows/fixture/"+script && file.Executable && string(file.Data) == original
+	}) {
+		t.Fatal("operator review did not include the packaged script and its executable mode")
+	}
 	retainedManifest := false
 	for _, file := range stored.WorkspaceDelivery.Bundle.Files {
-		if file.Path == "workflows/fixture/"+script && (!file.Executable || string(file.Data) != original) {
-			t.Fatalf("review lost the packaged script or its executable mode: %+v", file)
-		}
 		if file.Path == manifestPath {
 			retainedManifest = !file.Executable && string(file.Data) == string(manifest)
 		}
@@ -263,9 +266,15 @@ func verifyRESTPairedPackageWorkflow(t *testing.T, compiledPackage, withDependen
 		t.Fatal(err)
 	}
 	if withDependencies {
-		replaceDependency()
+		replacement := replaceDependency()
 		_, err := caller.PreparePackageWorkflow(ctx, selection)
 		requireWorkflowHTTPStatus(t, err, http.StatusConflict)
+
+		selection.Dependencies = slices.Clone(selection.Dependencies)
+		selection.Dependencies[2] = replacement
+		if _, err := caller.PreparePackageWorkflow(ctx, selection); err != nil {
+			t.Fatalf("could not prepare the original archive with the updated resolver digest: %v", err)
+		}
 	}
 	writeRESTPackageWorkflowFile(t, source, "assets/message.txt", "replacement package asset")
 	build()

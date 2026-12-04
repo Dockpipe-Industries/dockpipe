@@ -4,7 +4,10 @@ package application
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/json"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -24,7 +27,7 @@ func runRESTFixtureCLI(t *testing.T, parent context.Context, executable, workspa
 	ctx, stop := context.WithCancel(parent)
 	args := []string{"workflow", "serve", "--workdir", workspace,
 		"--allow-submitted-workflows", "--run-store", state, "--capabilities-file", filepath.Join(workspace, "capabilities.json")}
-	command := exec.CommandContext(ctx, executable, append(args, options...)...)
+	command := exec.CommandContext(ctx, restFixtureExecutable(t, executable), append(args, options...)...)
 	command.Dir = workspace
 	if runtime.GOOS != "windows" {
 		command.Cancel = func() error { return command.Process.Signal(os.Interrupt) }
@@ -50,6 +53,49 @@ func runRESTFixtureCLI(t *testing.T, parent context.Context, executable, workspa
 		t.Fatalf("could not read the CLI workflow API listener address: %q, %v", line, err)
 	}
 	return strings.TrimSpace(line), shutdown
+}
+
+func restFixtureExecutable(t *testing.T, executable string) string {
+	t.Helper()
+	if filepath.IsAbs(executable) || filepath.Base(executable) == executable {
+		return executable
+	}
+
+	path, err := filepath.Abs(executable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func prepareRawRESTCommand(t *testing.T, ctx context.Context, base, token string, arguments []string) api.Validation {
+	t.Helper()
+	payload, err := json.Marshal(struct {
+		Arguments []string `json:"arguments"`
+	}{Arguments: arguments})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/v1/command-revisions", bytes.NewReader(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Authorization", "Bearer "+token)
+	request.Header.Set("Content-Type", "application/json")
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("raw command preparation returned %s", response.Status)
+	}
+	var revision api.Validation
+	if err := json.NewDecoder(response.Body).Decode(&revision); err != nil {
+		t.Fatal(err)
+	}
+	return revision
 }
 
 func waitRESTRun(t *testing.T, ctx context.Context, client *api.Client, id string) api.Run {

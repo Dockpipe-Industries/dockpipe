@@ -5,6 +5,7 @@ package application
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"net/http"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"dockpipe/src/lib/application/internal/remotecmd"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/domain/telemetry"
 	"dockpipe/src/lib/infrastructure/remote"
@@ -104,7 +106,13 @@ func TestRESTDockerNativeLifecycle(t *testing.T) {
 		t.Fatalf("unexpected paired Docker grant: %+v", targets)
 	}
 	target := targets[0].Target
-	qualifyDockerTerminal(t, ctx, sdk, base, token, target, allowed, ungranted)
+	broker, err := remotecmd.OpenScopedClient(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer broker.HTTP.CloseIdleConnections()
+
+	qualifyDockerTerminal(t, ctx, sdk, broker, base, token, target, allowed, ungranted)
 	_, err = sdk.PrepareRemoteContainer(ctx, api.RemoteContainerRequest{Target: target, Action: "start", Container: ungranted})
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 	_, err = sdk.PrepareRemoteContainer(ctx, api.RemoteContainerRequest{Target: target, Action: "inspect", Kind: "container", Object: ungranted})
@@ -180,10 +188,10 @@ func qualifyEmbeddedDockerTerminal(t *testing.T, ctx context.Context, token, all
 		Target: catalog[0].Target, Epoch: catalog[0].Epoch, Root: "workspace", Columns: 80, Rows: 24,
 	})
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
-	qualifyDockerTerminal(t, ctx, sdk, base, token, catalog[0].Target, allowed, ungranted)
+	qualifyDockerTerminal(t, ctx, sdk, nil, base, token, catalog[0].Target, allowed, ungranted)
 }
 
-func qualifyDockerTerminal(t *testing.T, ctx context.Context, sdk *api.Client, endpoint, token string,
+func qualifyDockerTerminal(t *testing.T, ctx context.Context, sdk *api.Client, broker *remote.Client, endpoint, token string,
 	target contract.FeatureTarget, allowed, ungranted string) {
 	t.Helper()
 	first := api.NewClient(endpoint, token, nil)
@@ -214,8 +222,14 @@ func qualifyDockerTerminal(t *testing.T, ctx context.Context, sdk *api.Client, e
 	if err != nil || forged.Validate() != nil {
 		t.Fatalf("could not construct a valid but ungranted terminal intent: %v", err)
 	}
-	if view, err := sdk.OpenTerminal(ctx, forged); err == nil {
-		t.Fatalf("broker accepted an ungranted container without preparation: %+v", view)
+	// REST intentionally uses a generic rejection for broker operation failures.
+	_, err = sdk.OpenTerminal(ctx, forged)
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+	if broker != nil {
+		_, err := broker.OpenTerminal(ctx, forged)
+		if !remote.IsAccessDenied(err) {
+			t.Fatalf("paired broker did not deny the ungranted container: %v", err)
+		}
 	}
 	opened := callRESTTerminal(t, ctx, first, "open", intent)
 	ref := opened.Reference
@@ -275,28 +289,56 @@ func verifyRESTDockerRestart(t *testing.T, ctx context.Context, session *api.Cli
 
 func createDockerLifecycleContainer(t *testing.T, ctx context.Context, docker, socket, image string) string {
 	t.Helper()
-	command := exec.CommandContext(ctx, docker, "--host", socket, "create",
-		"--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL",
-		"--security-opt", "no-new-privileges", "--pids-limit", "16", "--memory", "32m",
-		"--user", "65534:65534", "--stop-timeout", "2", "--label", "com.dockpipe.fixture=mcp-native-lifecycle",
-		"--entrypoint", "/bin/sh", image, "-c", "trap 'exit 0' TERM INT; printf 'dockpipe-mcp-docker-ready\\n'; while :; do sleep 1; done")
-	output, err := command.CombinedOutput()
-	if err != nil {
-		t.Fatalf("could not create a network-isolated Docker fixture: %v: %s", err, output)
-	}
-	id := strings.TrimSpace(string(output))
-	if len(id) != 64 || strings.Trim(id, "0123456789abcdef") != "" {
-		t.Fatalf("Docker did not return an exact container ID: %q", id)
-	}
+	name := "dockpipe-mcp-native-lifecycle-" + strings.ToLower(rand.Text())
+	label := "com.dockpipe.fixture=" + name
 	t.Cleanup(func() {
 		cleanup, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 		defer cancel()
-		output, err := exec.CommandContext(cleanup, docker, "--host", socket, "container", "rm", "--force", id).CombinedOutput()
+
+		find := exec.CommandContext(cleanup, docker, "--host", socket, "container", "ls", "--all", "--quiet", "--no-trunc",
+			"--filter", "name=^/"+name+"$", "--filter", "label="+label)
+		var diagnostics bytes.Buffer
+		find.Stderr = &diagnostics
+		output, err := find.Output()
+		if err != nil {
+			t.Errorf("could not locate the disposable Docker fixture %s: %v: %s", name, err, &diagnostics)
+			return
+		}
+
+		id := strings.TrimSpace(string(output))
+		if id == "" {
+			return
+		}
+		if !validDockerFixtureID(id) {
+			t.Errorf("Docker did not identify exactly one disposable fixture %s: %q", name, id)
+			return
+		}
+		output, err = exec.CommandContext(cleanup, docker, "--host", socket, "container", "rm", "--force", id).CombinedOutput()
 		if err != nil {
 			t.Errorf("could not remove the disposable Docker fixture %s: %v: %s", id, err, output)
 		}
 	})
+
+	command := exec.CommandContext(ctx, docker, "--host", socket, "create", "--name", name,
+		"--pull", "never", "--network", "none", "--read-only", "--cap-drop", "ALL",
+		"--security-opt", "no-new-privileges", "--pids-limit", "16", "--memory", "32m",
+		"--user", "65534:65534", "--stop-timeout", "2", "--label", label,
+		"--entrypoint", "/bin/sh", image, "-c", "trap 'exit 0' TERM INT; printf 'dockpipe-mcp-docker-ready\\n'; while :; do sleep 1; done")
+	var diagnostics bytes.Buffer
+	command.Stderr = &diagnostics
+	output, err := command.Output()
+	if err != nil {
+		t.Fatalf("could not create a network-isolated Docker fixture: %v: %s", err, &diagnostics)
+	}
+	id := strings.TrimSpace(string(output))
+	if !validDockerFixtureID(id) {
+		t.Fatalf("Docker did not return an exact container ID: %q (stderr: %s)", id, &diagnostics)
+	}
 	return id
+}
+
+func validDockerFixtureID(id string) bool {
+	return len(id) == 64 && strings.Trim(id, "0123456789abcdef") == ""
 }
 
 func assertRESTDockerFixtureState(t *testing.T, ctx context.Context, sdk *api.Client, id, state string) {

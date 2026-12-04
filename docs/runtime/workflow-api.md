@@ -2,7 +2,9 @@
 
 `dockpipe workflow serve` listens on loopback under `/api/v1` on Linux,
 macOS, and Windows. Capabilities may have their own platform requirements.
-The Go client is in `src/lib/sdk/workflowapi`. The separately installed
+The Go client is in `src/lib/sdk/workflowapi`. Use a literal loopback address
+such as `http://127.0.0.1:47845` for the local listener. The client requires
+HTTPS for non-loopback requests. The separately installed
 [dockpipe-mcp package](https://github.com/Dockpipe-Industries/dockpipe-mcp)
 uses these REST routes when serving MCP clients.
 

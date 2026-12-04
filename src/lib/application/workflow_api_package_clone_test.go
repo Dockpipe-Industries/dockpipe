@@ -36,7 +36,10 @@ func TestRESTPackageCloneUsesReviewedArchive(t *testing.T) {
 	writeRESTPackageWorkflowFile(t, source, "config.yml", "name: fixture\nsteps: [{kind: host, cmd: 'echo unused'}]\n")
 	writeRESTPackageWorkflowFile(t, source, "assets/notes.txt", "first authored version\n")
 	archive := writeReviewedWorkflowArchive(t, global, source, "fixture")
-	workspace := t.TempDir()
+	workspace, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	writeRESTPackageWorkflowFile(t, workspace, "capabilities.json", `{"enable":["packages.clone"]}`)
 	base, _ := runRESTFixtureCLI(t, ctx, executable, workspace, filepath.Join(t.TempDir(), "run-store"))
 	caller := api.NewClient(base, callerToken, nil)
@@ -46,7 +49,7 @@ func TestRESTPackageCloneUsesReviewedArchive(t *testing.T) {
 	selection := api.PackageCloneRequest{Archive: archive.Archive, Entry: "workflows/fixture/config.yml", ArchiveSHA256: archive.SHA256, Name: "my-workflow"}
 	invalid := selection
 	invalid.Name = "../outside"
-	_, err := caller.PreparePackageClone(ctx, invalid)
+	_, err = caller.PreparePackageClone(ctx, invalid)
 	requireWorkflowHTTPStatus(t, err, http.StatusBadRequest)
 	review := callWorkflowCapability[api.Validation](t, ctx, first, "dockpipe.package.prepare_clone", selection)
 	rest, err := caller.PreparePackageClone(ctx, selection)
@@ -105,7 +108,7 @@ func TestRESTPackageCloneUsesReviewedArchive(t *testing.T) {
 	}
 
 	native := t.TempDir()
-	command := exec.CommandContext(ctx, executable, "clone", "fixture", "--workdir", native, "--to", filepath.Join(native, "copy"))
+	command := exec.CommandContext(ctx, restFixtureExecutable(t, executable), "clone", "fixture", "--workdir", native, "--to", filepath.Join(native, "copy"))
 	if output, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("native clone failed: %v, %s", err, output)
 	}

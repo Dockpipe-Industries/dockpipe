@@ -58,11 +58,8 @@ printf 'selected fixture output\n'
 	first := api.NewClient(base, callerToken, nil)
 
 	pass := api.CommandRequest{Arguments: []string{"workflow", "test", "--only", "pass"}}
-	prepared, preparedErr := first.PrepareCommand(ctx, pass)
-	if preparedErr != nil {
-		t.Fatal(preparedErr)
-	}
-	restPrepared, err := caller.PrepareCommand(ctx, pass)
+	restPrepared := prepareRawRESTCommand(t, ctx, base, callerToken, pass.Arguments)
+	prepared, err := caller.PrepareCommand(ctx, pass)
 	if err != nil || prepared.RevisionID == "" || restPrepared.RevisionID != prepared.RevisionID || restPrepared.Digest != prepared.Digest {
 		t.Fatalf("workflow test review differs between typed and raw REST: %+v vs %+v, %v", restPrepared, prepared, err)
 	}

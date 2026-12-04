@@ -71,7 +71,7 @@ func TestRESTCLIScaffoldsWithInstalledCLI(t *testing.T) {
 				}
 			}
 
-			native := exec.CommandContext(ctx, executable, command.arguments...)
+			native := exec.CommandContext(ctx, restFixtureExecutable(t, executable), command.arguments...)
 			native.Dir = baseline
 			output, nativeErr := native.CombinedOutput()
 			wantExit := 0
@@ -87,10 +87,7 @@ func TestRESTCLIScaffoldsWithInstalledCLI(t *testing.T) {
 
 			first := api.NewClient(base, callerToken, nil)
 			input := api.CommandRequest{Arguments: command.arguments}
-			revision, revisionErr := first.PrepareCommand(ctx, input)
-			if revisionErr != nil {
-				t.Fatal(revisionErr)
-			}
+			revision := prepareRawRESTCommand(t, ctx, base, callerToken, command.arguments)
 			sdkRevision, err := caller.PrepareCommand(ctx, input)
 			if err != nil || revision.RevisionID == "" || revision.RevisionID != sdkRevision.RevisionID || revision.Digest != sdkRevision.Digest {
 				t.Fatalf("raw and typed REST did not prepare the same command: %+v / %+v, %v", revision, sdkRevision, err)
@@ -123,7 +120,9 @@ func TestRESTCLIScaffoldsWithInstalledCLI(t *testing.T) {
 			}
 
 			result := waitRESTRun(t, ctx, caller, started.ID)
-			second := api.NewClient(base, callerToken, nil)
+			transport := &http.Transport{}
+			defer transport.CloseIdleConnections()
+			second := api.NewClient(base, callerToken, &http.Client{Transport: transport})
 			reconnected, reconnectedErr := second.Get(ctx, result.ID)
 			if reconnectedErr != nil {
 				t.Fatal(reconnectedErr)

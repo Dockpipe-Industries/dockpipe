@@ -30,7 +30,8 @@ steps:
   - kind: host
     cmd: |
       printf 'configured worker running\n'
-      sleep 20
+      # The worker's delivery deadline bounds this loop if cancellation fails.
+      while :; do sleep 0.1; done
 `
 	digest, err := inlineWorkflowBundle(api.Revision{YAML: source}).Digest()
 	if err != nil {

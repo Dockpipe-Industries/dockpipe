@@ -4,6 +4,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -26,7 +27,8 @@ func TestRESTWorkspaceWorkflowDeliversReviewedImports(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
-	workspace := t.TempDir()
+	parent := t.TempDir()
+	workspace := filepath.Join(parent, "workspace")
 	const entry = "fixture/config.yml"
 	const imports = "fixture/steps.yml"
 	const script = "fixture/reviewed.sh"
@@ -162,18 +164,31 @@ printf reviewed-artifact > "$DOCKPIPE_WORKDIR/report.txt"
 		t.Fatalf("could not validate the changed workflow: %+v, %v", changed, err)
 	}
 	write(imports, reviewedImport)
-	outside := filepath.Join(t.TempDir(), "outside.sh")
+	write("fixture/.env", "FIXTURE_VALUE=public\n")
+	outside := filepath.Join(parent, "outside.sh")
 	if err := os.WriteFile(outside, []byte("#!/bin/sh\necho outside\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(outside, filepath.Join(workspace, "fixture", "outside.sh")); err != nil {
 		t.Fatal(err)
 	}
-	for _, filename := range []string{imports, "fixture/outside.sh", "../outside.sh", "fixture/.env"} {
+	for _, denial := range []struct {
+		path       string
+		diagnostic string
+	}{
+		{imports, "duplicate delivery file"},
+		{"fixture/outside.sh", "read additional delivery file"},
+		{"../outside.sh", "invalid additional delivery file path"},
+		{"fixture/.env", "invalid additional delivery file path"},
+	} {
 		unsafe := request
-		unsafe.Files = []contract.BundleFileSelection{{Path: filename}}
+		unsafe.Files = []contract.BundleFileSelection{{Path: denial.path}}
 		_, err := sdk.PrepareWorkspaceWorkflow(ctx, unsafe)
 		requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
+		var failure *api.APIError
+		if !errors.As(err, &failure) || !strings.Contains(failure.Message, denial.diagnostic) {
+			t.Fatalf("supporting file %q missed the policy diagnostic %q: %v", denial.path, denial.diagnostic, err)
+		}
 	}
 	changedReview, err := sdk.PrepareWorkspaceWorkflow(ctx, request)
 	if err != nil || changedReview.RevisionID == "" || changedReview.RevisionID == review.RevisionID {

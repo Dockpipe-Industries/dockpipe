@@ -51,6 +51,9 @@ func TestRESTWorkspaceGitPermissions(t *testing.T) {
 	git(root, "add", "sample.txt")
 	git(root, "commit", "-m", "Initial fixture")
 	hooks := filepath.Join(root, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	git(root, "config", "core.hooksPath", hooks)
 	hook := "#!/bin/sh\n[ -z \"$DOCKPIPE_API_TOKEN$DOCKPIPE_API_OPERATOR_TOKEN\" ] || exit 1\nprintf verified > .git/git-hook-fixture\n"
 	if err := os.WriteFile(filepath.Join(hooks, "pre-commit"), []byte(hook), 0o700); err != nil {

@@ -93,12 +93,15 @@ func TestRESTEnvironmentDefinitionReviewAndSave(t *testing.T) {
 	if read, err := readReviewedEnvironment(filepath.Join(workspace, ref.Path), workspace, next.SHA256); err != nil || read.Provision == nil || read.Provision.Workflow != "other" {
 		t.Fatalf("native apply did not resolve the reviewed environment: %+v, %v", read, err)
 	}
+	shown, err := caller.EnvironmentShow(ctx, ref)
+	if err != nil || !reflect.DeepEqual(shown, next) {
+		t.Fatalf("REST show did not return the saved definition: %+v, %v", shown, err)
+	}
 	if err := os.Symlink(filepath.Join(workspace, ref.Path), filepath.Join(workspace, "linked.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := caller.EnvironmentShow(ctx, api.EnvironmentReference{Path: "linked.yaml"}); err == nil {
-		t.Fatal("environment show accepted a workspace symlink")
-	}
+	_, err = caller.EnvironmentShow(ctx, api.EnvironmentReference{Path: "linked.yaml"})
+	requireWorkflowHTTPStatus(t, err, http.StatusUnprocessableEntity)
 	if _, err := caller.ValidateEnvironment(ctx, api.EnvironmentSource{YAML: strings.Replace(source, "container", managedenvironment.AccessPolicy, 1)}); err == nil {
 		t.Fatal("environment validation accepted an invalid access policy")
 	}
