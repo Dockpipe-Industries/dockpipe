@@ -85,12 +85,8 @@ func Run(args []string) error {
 	if err := yaml.Unmarshal(b, &m); err != nil {
 		return fmt.Errorf("parse package manifest: %w", err)
 	}
-	if !m.AllowClone {
-		return fmt.Errorf(
-			`package %q does not allow cloning (allow_clone is false or omitted in package.yml inside the tarball). `+
-				`Authors who publish commercial or binary-only artifacts should keep allow_clone false; `+
-				`set allow_clone: true in package.yml to permit dockpipe clone for education or source recovery`,
-			name)
+	if err := requireClonePermission(name, m.AllowClone); err != nil {
+		return err
 	}
 	if strings.TrimSpace(to) == "" {
 		to = filepath.Join(workdir, infrastructure.DefaultUserWorkflowsDirRel, name)
@@ -134,6 +130,17 @@ func Run(args []string) error {
 			return nil
 		},
 	)
+}
+
+func requireClonePermission(name string, allowed bool) error {
+	if allowed {
+		return nil
+	}
+	return fmt.Errorf(
+		`package %q does not allow cloning (allow_clone is false or omitted in package.yml inside the tarball). `+
+			`Authors who publish commercial or binary-only artifacts should keep allow_clone false; `+
+			`set allow_clone: true in package.yml to permit dockpipe clone for education or source recovery`,
+		name)
 }
 
 const cloneUsageText = `dockpipe clone

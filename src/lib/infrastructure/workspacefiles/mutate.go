@@ -41,6 +41,12 @@ func mutate(ctx context.Context, root *os.Root, request Request) (Result, error)
 	switch request.Action {
 	case "write":
 		return publish(ctx, selected, name, request, info)
+	case "patch":
+		request.Content, err = applyFilePatches(content, request.Patches)
+		if err != nil {
+			return Result{}, err
+		}
+		return publish(ctx, selected, name, request, info)
 	case "delete":
 		if err := unchanged(ctx, selected, name, info); err != nil {
 			return Result{}, err

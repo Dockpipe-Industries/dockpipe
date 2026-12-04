@@ -373,3 +373,30 @@ func TestDockerTerminalEOFInterruptsPendingInputWithoutInterleaving(t *testing.T
 		t.Fatal("an input deadline callback could overwrite the cleanup deadline")
 	}
 }
+
+func TestInspectContainerExecClosureUsesCapturedProviderAndExactExec(t *testing.T) {
+	root := nativeDockerEngineFixture(t, "stubborn")
+	provider := os.Getenv("DOCKPIPE_DOCKER_BIN")
+	environment := os.Environ()
+	receipt := DockerExecReceipt{ContainerLifecycleReceipt: ContainerLifecycleReceipt{
+		Container: strings.Repeat("a", 64), Provider: ContainerProviderBinding(provider, environment),
+		Daemon: ContainerDaemonDigest("fixture-daemon"),
+	}, ExecID: strings.Repeat("b", 64), Phase: "running"}
+	t.Setenv("DOCKPIPE_DOCKER_BIN", "/missing/other-provider")
+	if err := InspectContainerExecClosureWithEnvironment(context.Background(), receipt, environment); err != nil {
+		t.Fatalf("exact finished exec could not be verified through its captured provider: %v", err)
+	}
+	if err := InspectContainerExecClosure(context.Background(), receipt); err == nil {
+		t.Fatal("closure inspection accepted a changed Docker provider")
+	}
+	if err := os.WriteFile(filepath.Join(root, "state.json"), []byte(`{"running":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := InspectContainerExecClosureWithEnvironment(context.Background(), receipt, environment); !errors.Is(err, terminalsession.ErrCleanupIncomplete) {
+		t.Fatalf("running exec was treated as closed: %v", err)
+	}
+	receipt.ExecID = strings.Repeat("c", 64)
+	if err := InspectContainerExecClosureWithEnvironment(context.Background(), receipt, environment); !errors.Is(err, terminalsession.ErrCleanupIncomplete) {
+		t.Fatalf("mismatched exec identity was treated as closed: %v", err)
+	}
+}

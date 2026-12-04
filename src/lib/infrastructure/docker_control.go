@@ -9,20 +9,13 @@ import (
 	"time"
 
 	"dockpipe/src/lib/domain/invocation"
+	telemetrycontract "dockpipe/src/lib/domain/telemetry"
 	"dockpipe/src/lib/infrastructure/nativeinvocation"
 	"dockpipe/src/lib/infrastructure/process"
 )
 
-type ContainerControlRequest struct {
-	Action    string `json:"action"`
-	Container string `json:"container"`
-}
-
-type ContainerControlResult struct {
-	Schema    string `json:"schema"`
-	Action    string `json:"action"`
-	Container string `json:"container"`
-}
+type ContainerControlRequest = telemetrycontract.ContainerControlRequest
+type ContainerControlResult = telemetrycontract.ContainerControlResult
 
 func ControlContainer(ctx context.Context, request ContainerControlRequest) (ContainerControlResult, error) {
 	target, identity := nativeinvocation.Local()

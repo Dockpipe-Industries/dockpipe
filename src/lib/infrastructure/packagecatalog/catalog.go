@@ -3,6 +3,7 @@ package packagecatalog
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/domain/packagecontract"
 	"dockpipe/src/lib/infrastructure/archivecodec"
 	"dockpipe/src/lib/infrastructure/engineversion"
 	"dockpipe/src/lib/infrastructure/packagebuild"
@@ -24,15 +26,21 @@ const maxManifestBytes = 8 << 20
 
 var safeToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._+-]*$`)
 
-type Entry struct {
-	packagebuild.StoreArtifact
-	Kind string `json:"kind"`
+type Entry = packagecontract.RemoteCatalogEntry
+
+type Catalog packagecontract.RemoteCatalog
+
+// Fingerprint binds package selection and dependency resolution to the complete
+// platform catalog, including hidden entries.
+func (catalog Catalog) Fingerprint() string {
+	data, _ := json.Marshal(catalog)
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
-type Catalog struct {
-	Manifest string  `json:"manifest"`
-	Platform string  `json:"platform"`
-	Packages []Entry `json:"packages"`
+func ValidateRemote(remote string) error {
+	_, err := parseURL(remote)
+	return err
 }
 
 // Client owns request policy; callers supply no transport options through catalog data.

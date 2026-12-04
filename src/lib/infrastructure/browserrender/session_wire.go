@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	browsercontract "dockpipe/src/lib/domain/browser"
 	contract "dockpipe/src/lib/domain/remote"
 )
 
@@ -24,29 +25,8 @@ const maxReply = 3 << 20
 const sessionLimit = 25 * time.Minute
 const exchangeTimeout = 10 * time.Second
 
-type Command struct {
-	Kind    string  `json:"kind"`
-	Address string  `json:"address,omitempty"`
-	X       float64 `json:"x,omitempty"`
-	Y       float64 `json:"y,omitempty"`
-	DeltaX  float64 `json:"delta_x,omitempty"`
-	DeltaY  float64 `json:"delta_y,omitempty"`
-	Key     string  `json:"key,omitempty"`
-	Text    string  `json:"text,omitempty"`
-	Width   int     `json:"width,omitempty"`
-	Height  int     `json:"height,omitempty"`
-}
-
-type View struct {
-	Ready    bool   `json:"ready,omitempty"`
-	Image    []byte `json:"image,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
-	Address  string `json:"address,omitempty"`
-	Message  string `json:"message,omitempty"`
-	Adaptive bool   `json:"adaptive,omitempty"`
-	Editor   string `json:"editor,omitempty"`
-}
+type Command = browsercontract.Command
+type View = browsercontract.View
 
 type hello struct {
 	Schema string `json:"schema"`

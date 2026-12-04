@@ -59,8 +59,18 @@ func OpenSession(parent context.Context, renderer string, width, height int, dia
 }
 
 func openConnection(ctx context.Context, dial DialDestination, renderer string, greeting hello, role string) (net.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, exchangeTimeout)
-	defer cancel()
+	// A relayed connection stays bound to its dial context. Stop the
+	// exchange timer after the handshake and keep the session as its parent.
+	ctx, cancel := context.WithCancel(ctx)
+	deadline := time.Now().Add(exchangeTimeout)
+	timer := time.AfterFunc(time.Until(deadline), cancel)
+	opened := false
+	defer func() {
+		timer.Stop()
+		if !opened {
+			cancel()
+		}
+	}()
 
 	greeting.Role = role
 	conn, err := dial(ctx, renderer)
@@ -71,7 +81,6 @@ func openConnection(ctx context.Context, dial DialDestination, renderer string, 
 	stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
 	defer stop()
 
-	deadline, _ := ctx.Deadline()
 	if err := conn.SetDeadline(deadline); err != nil {
 		_ = conn.Close()
 		return nil, err
@@ -79,6 +88,10 @@ func openConnection(ctx context.Context, dial DialDestination, renderer string, 
 	var response View
 	if err = writeMessage(conn, maxCommand, greeting); err == nil {
 		err = readMessage(conn, maxCommand, &response)
+	}
+	if !timer.Stop() {
+		_ = conn.Close()
+		return nil, context.DeadlineExceeded
 	}
 	stop()
 	if ctx.Err() != nil {
@@ -93,6 +106,7 @@ func openConnection(ctx context.Context, dial DialDestination, renderer string, 
 		_ = conn.Close()
 		return nil, err
 	}
+	opened = true
 	return conn, nil
 }
 
@@ -123,6 +137,66 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		session.Close()
 		return View{}, errors.New("browser renderer returned an oversized or invalid view")
 	}
+	if view.Snapshot != nil && (command.Kind != "snapshot" && command.Kind != "snapshot-controls" || !view.Ready || !validSemanticSnapshot(command, *view.Snapshot)) {
+		session.Close()
+		return View{}, errors.New("browser renderer returned an invalid semantic snapshot")
+	}
+	if (command.Kind == "snapshot" || command.Kind == "snapshot-controls") && view.Ready && view.Snapshot == nil {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its semantic snapshot")
+	}
+	startRequested := command.Kind == "navigation-go"
+	if view.NavigationStart != nil {
+		if !startRequested || !view.Ready || view.NavigationStart.RequestedAddress != command.Address ||
+			!validAddress(view.NavigationStart.RequestedAddress) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned an invalid navigation start")
+		}
+	} else if startRequested && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its navigation start")
+	}
+	_, navigation := navigationAction(command.Kind)
+	if view.Navigation != nil {
+		if !navigation || !view.Ready || view.Navigation.Address != "" && !validAddress(view.Navigation.Address) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned invalid navigation state")
+		}
+	} else if navigation && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its navigation state")
+	}
+	historyRequested := command.Kind == "navigation-history"
+	if view.History != nil {
+		if !historyRequested || !view.Ready || !validNavigationHistory(*view.History) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned invalid tab history")
+		}
+	} else if historyRequested && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its tab history")
+	}
+	viewportRequested := command.Kind == "viewport" || command.Kind == "viewport-resize"
+	if view.Viewport != nil {
+		viewport := view.Viewport
+		if !viewportRequested || !view.Ready || viewport.Width < 1 || viewport.Width > maxViewportWidth ||
+			viewport.Height < 1 || viewport.Height > maxViewportHeight ||
+			(command.Kind == "viewport-resize" && (viewport.Width != command.Width || viewport.Height != command.Height)) {
+			session.Close()
+			return View{}, errors.New("browser renderer returned an invalid viewport")
+		}
+	} else if viewportRequested && view.Ready {
+		session.Close()
+		return View{}, errors.New("browser renderer omitted its viewport")
+	}
+	if !validScreenshotResult(command, view) {
+		session.Close()
+		return View{}, errors.New("browser renderer returned an invalid screenshot export")
+	}
+	if !validPrintResult(command, view) {
+		session.Close()
+		return View{}, errors.New("browser renderer returned an invalid PDF response")
+	}
 	if view.Address != "" && !validAddress(view.Address) {
 		session.Close()
 		return View{}, errors.New("browser renderer returned an invalid address")
@@ -140,6 +214,25 @@ func (session *Session) Run(ctx context.Context, command Command) (View, error) 
 		return View{}, ctx.Err()
 	}
 	return view, nil
+}
+
+func validSemanticSnapshot(command Command, snapshot SemanticSnapshot) bool {
+	if !snapshot.Valid() {
+		return false
+	}
+	filter := command.SnapshotFilter
+	if filter == nil {
+		return true
+	}
+	if !filter.Valid() || len(snapshot.Elements) > filter.ResultLimit() {
+		return false
+	}
+	for _, element := range snapshot.Elements {
+		if !filter.Matches(element) {
+			return false
+		}
+	}
+	return true
 }
 
 func (session *Session) OnClose(close func()) {

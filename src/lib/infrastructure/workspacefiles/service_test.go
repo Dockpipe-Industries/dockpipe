@@ -353,3 +353,32 @@ func TestFileOnlyRemovalAndPrivateTemporaryOwnership(t *testing.T) {
 		t.Fatalf("cleanup removed another writer's file: %q %v", content, err)
 	}
 }
+
+func TestConcurrentServicesCannotOverwriteOneReviewedRevision(t *testing.T) {
+	root := t.TempDir()
+	first, second := localService(t, root), localService(t, root)
+	initial := []byte("original")
+	fixtureFile(t, root, "workflow.yml", initial)
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for index, service := range []*Service{first, second} {
+		go func() {
+			write := request("write", "workflow.yml")
+			write.Revision = revision(initial)
+			write.Content = []byte(fmt.Sprintf("edit %d", index))
+			<-start
+			_, err := service.Run(t.Context(), write)
+			results <- err
+		}()
+	}
+	close(start)
+
+	firstResult, secondResult := <-results, <-results
+	if firstResult == nil {
+		firstResult, secondResult = secondResult, firstResult
+	}
+	if !errors.Is(firstResult, ErrChanged) || secondResult != nil {
+		t.Fatalf("expected one successful edit and one revision conflict: %v, %v", firstResult, secondResult)
+	}
+}

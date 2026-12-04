@@ -101,12 +101,16 @@ func ReadGitSessionFile(path string) (*GitSession, error) {
 	if err != nil {
 		return nil, err
 	}
+	return decodeGitSession(b, filepath.Dir(path))
+}
+
+func decodeGitSession(data []byte, metadataDir string) (*GitSession, error) {
 	var session GitSession
-	if err := json.Unmarshal(b, &session); err != nil {
+	if err := json.Unmarshal(data, &session); err != nil {
 		return nil, err
 	}
 	if strings.TrimSpace(session.Storage.Metadata) == "" {
-		session.Storage.Metadata = filepath.Dir(path)
+		session.Storage.Metadata = metadataDir
 	}
 	ensureGitSessionDerivedStorage(&session)
 	return &session, nil

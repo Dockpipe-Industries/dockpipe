@@ -119,8 +119,10 @@ func startOperationProgressLogger(stderr *os.File, unit, message string, ids map
 		return func() {}
 	}
 	done := make(chan struct{})
+	stopped := make(chan struct{})
 	var once sync.Once
 	go func() {
+		defer close(stopped)
 		ticker := time.NewTicker(every)
 		defer ticker.Stop()
 		for {
@@ -143,6 +145,7 @@ func startOperationProgressLogger(stderr *os.File, unit, message string, ids map
 	}()
 	return func() {
 		once.Do(func() { close(done) })
+		<-stopped
 	}
 }
 
