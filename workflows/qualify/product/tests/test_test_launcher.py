@@ -14,7 +14,8 @@ LAUNCHER = Path(__file__).resolve().parents[1] / "assets/scripts/test-launcher.p
 @unittest.skipUnless(sys.platform in ("linux", "darwin"), "requires Unix sockets")
 class TestLauncher(unittest.TestCase):
     def setUp(self):
-        directory = tempfile.TemporaryDirectory()
+        # The supervisor binds a Unix socket below each fixture slot.
+        directory = tempfile.TemporaryDirectory(dir="/tmp")
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.child = self.root / "candidate"

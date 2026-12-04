@@ -17,19 +17,20 @@ NODE = shutil.which("node")
 
 @unittest.skipUnless(NODE, "Node is required to replay Actions JavaScript entry points")
 class JobScratchTest(unittest.TestCase):
-    def start(self, runner_temp, commands, run_id):
+    def start(self, runner_temp, commands, run_id, cleanup_failure="error"):
         commands.mkdir()
         environment = dict(os.environ, RUNNER_TEMP=str(runner_temp),
                            GITHUB_ENV=str(commands / "env"), GITHUB_STATE=str(commands / "state"),
                            GITHUB_RUN_ID=str(run_id), GITHUB_RUN_ATTEMPT="1", GITHUB_JOB="fixture",
                            GITHUB_STEP_SUMMARY=str(commands / "summary"))
+        environment["INPUT_CLEANUP-FAILURE"] = cleanup_failure
         self.run_action("setup.cjs", environment)
         for line in (commands / "env").read_text().splitlines():
             key, value = line.split("=", 1)
             environment[key] = value
-        state = (commands / "state").read_text().strip()
-        self.assertTrue(state.startswith("scratch="))
-        environment["STATE_scratch"] = state.removeprefix("scratch=")
+        for line in (commands / "state").read_text().splitlines():
+            key, value = line.split("=", 1)
+            environment[f"STATE_{key}"] = value
         return environment
 
     def run_action(self, script, environment, check=True):
@@ -118,3 +119,29 @@ class JobScratchTest(unittest.TestCase):
                 self.assertIn("Refusing to remove", result.stderr)
                 self.assertTrue(outside.is_dir())
             self.run_action("cleanup.cjs", environment)
+
+    @unittest.skipUnless(os.name == "posix" and os.geteuid() != 0, "Requires Unix permissions")
+    def test_publication_cleanup_failure_warns_and_keeps_the_job_result(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runner = root / "runner"
+            runner.mkdir()
+            for policy in ("error", "warn"):
+                with self.subTest(policy=policy):
+                    environment = self.start(runner, root / policy, 371, cleanup_failure=policy)
+                    scratch = Path(environment["STATE_scratch"])
+                    cache = scratch / "cache"
+                    cache.mkdir()
+                    (cache / "entry").write_text("read-only module")
+                    cache.chmod(0o500)
+                    try:
+                        result = self.run_action("cleanup.cjs", environment, check=False)
+                        self.assertTrue(cache.exists())
+                        if policy == "warn":
+                            self.assertEqual(result.returncode, 0)
+                            self.assertIn("::warning title=Job scratch cleanup failed", result.stdout)
+                        else:
+                            self.assertNotEqual(result.returncode, 0)
+                    finally:
+                        cache.chmod(0o700)
+                        self.run_action("cleanup.cjs", environment)

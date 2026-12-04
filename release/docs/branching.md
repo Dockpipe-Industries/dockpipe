@@ -77,11 +77,15 @@ GitHub Actions cleans that runner's temp directory when it next initializes a jo
 Sharing one runner work directory between concurrent runner services is outside
 this pipeline's recovery contract.
 
+The staging and production publication jobs report scratch cleanup failures as
+warnings so their result reflects the publication steps. If a warning appears,
+check the recorded publication result before retrying an immutable release.
+
 | Lane | Job-owned files | Retained results |
 | --- | --- | --- |
 | Linux and Windows CI | Bootstrap downloads, test temporary files, Debian install input, scan receipts and CLI observation bundle | Scan evidence and the successful protected-dev candidate. The compiler and test entry points still use the checkout-built CLI in `src/bin`. |
 | Native macOS and Windows qualification | Qt and Browser SDK installs, native builds, test homes and installer probes | Logs and the selected Windows loader diagnostic upload. The M6 admission policy is unchanged. |
-| Required Flatpak and optional Catalog | Isolated Flatpak user installation, browser and package tools, exported repo, bundles and runtime evidence | The release bundle is uploaded directly after qualification. Qualification runs retain their existing bundles and selected evidence. Linux GUI fixtures use short Unix socket paths under `/tmp` and own their process cleanup. |
+| Required Flatpak and optional Catalog | Isolated Flatpak user installation, browser and package tools, exported repo, bundles and runtime evidence | The release bundle is uploaded directly after qualification. Qualification runs retain their existing bundles and selected evidence. GUI and DSM fixtures use short Unix socket paths under `/tmp` and own their cleanup. |
 | CLI, Launcher, Display, Go SDK, editor, compiler and ForgePipe artifact jobs | Downloaded inputs, extracted tools, package outputs and restored candidate archives | Candidate or immutable release artifacts, with existing checksum and attestation gates. The Go SDK's locked source checkout uses the checkout action's own lifecycle. |
 | Release, dry run and staging publication | Platform packages, Synology image inputs, assembled artifacts and APT staging. Azure signing uses the Actions-managed temp directory directly. | Signed MSI, release inputs, diagnostic uploads, dry-run archives and published releases. Downloads retain their original artifact names and internal layouts. |
 

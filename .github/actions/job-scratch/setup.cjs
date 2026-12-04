@@ -2,9 +2,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { reportFreeBytes } = require('./storage.cjs');
 
+const cleanupFailure = process.env['INPUT_CLEANUP-FAILURE'] || 'error';
+if (cleanupFailure !== 'error' && cleanupFailure !== 'warn')
+  throw new Error('cleanup-failure must be error or warn');
+
 const runnerTemp = fs.realpathSync(process.env.RUNNER_TEMP);
 const scratch = fs.mkdtempSync(path.join(runnerTemp, 'dockpipe-job-'));
-fs.appendFileSync(process.env.GITHUB_STATE, `scratch=${scratch}\n`);
+fs.appendFileSync(process.env.GITHUB_STATE, `scratch=${scratch}\ncleanup_failure=${cleanupFailure}\n`);
 
 const temporary = path.join(scratch, 'tmp');
 fs.mkdirSync(temporary);

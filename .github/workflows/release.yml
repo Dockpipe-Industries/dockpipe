@@ -673,6 +673,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/job-scratch
+        with:
+          cleanup-failure: warn
 
       - uses: actions/download-artifact@v8
         with:
@@ -779,6 +781,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/job-scratch
+        with:
+          cleanup-failure: warn
 
       - uses: actions/download-artifact@v8
         with:

@@ -1,5 +1,9 @@
 name: Dockpipe job scratch
 description: Allocate runner-owned scratch for this job and remove it after uploads and later action post steps.
+inputs:
+  cleanup-failure:
+    description: Report cleanup failure as an error or as a warning for jobs with immutable publication.
+    default: error
 runs:
   using: node24
   main: setup.cjs

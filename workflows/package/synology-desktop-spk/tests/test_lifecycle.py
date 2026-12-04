@@ -23,7 +23,8 @@ CONTROL_ACTIONS = (
 
 class PackageLifecycleTests(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix="dockpipe lifecycle spaces ")
+        # DSM socket paths must fit the AF_UNIX address even when CI TMPDIR is deep.
+        self.temporary = tempfile.TemporaryDirectory(prefix="dockpipe lifecycle spaces ", dir="/tmp")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
         self.home = self.root / "package home"

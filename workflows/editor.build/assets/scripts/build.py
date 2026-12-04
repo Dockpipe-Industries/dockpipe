@@ -29,7 +29,7 @@ def main():
                 raise ValueError("Editor schema must match the actual runtime source: " + name)
     environment = contract.clean_environment()
     contract.run([sys.executable, contract.ROOT / "workflows/editor/shared/test_contract.py"], contract.ROOT, environment, 60)
-    build_root = output.parent if options.out else contract.scope("build")
+    build_root = output if options.out else contract.scope("build")
     with tempfile.TemporaryDirectory(prefix="editor-build-", dir=build_root) as temporary:
         temporary = Path(temporary)
         staging = contract.stage(temporary)
