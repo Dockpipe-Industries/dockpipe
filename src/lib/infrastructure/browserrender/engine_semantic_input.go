@@ -4,6 +4,7 @@ package browserrender
 
 import (
 	"context"
+	"slices"
 	"time"
 )
 
@@ -66,14 +67,20 @@ const insertBoundTextFunction = `function (text, clear) {
 	return true;
 }`
 
+var nestedNativeClickControls = [...]string{"A", "AREA", "BUTTON", "INPUT", "LABEL", "SELECT", "TEXTAREA", "SUMMARY"}
+
 // Check the hit and dispatch activation in the same browser task. Native
 // coordinate input remains available through the separate pointer action.
-const clickBoundElementFunction = `function (x, y) {
+const clickBoundElementFunction = `function (x, y, nativeControls) {
 	const field = this;
 	if (!field.isConnected || field.matches(":disabled")) return false;
 	const root = field.getRootNode();
 	const hit = root.elementFromPoint(x, y);
 	if (!hit || !field.contains(hit)) return false;
+	for (let node = hit; node !== field; node = node.parentElement) {
+		if (nativeControls.includes(node.nodeName)) return false;
+	}
+
 	if (hit instanceof HTMLElement) {
 		HTMLElement.prototype.click.call(hit);
 	} else {
@@ -89,12 +96,12 @@ const selectBoundOptionFunction = `function (label) {
 	if (!field.isConnected || !(field instanceof HTMLSelectElement) || field.multiple || field.matches(":disabled")) return false;
 	const choices = Array.from(field.options).filter(option => option.label === label && !option.matches(":disabled") && !option.hidden);
 	if (choices.length !== 1) return false;
-	const index = choices[0].index;
-	if (field.selectedIndex === index) return true;
-	Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex").set.call(field, index);
+	const option = choices[0];
+	if (field.selectedOptions[0] === option) return true;
+	Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "selectedIndex").set.call(field, option.index);
 	field.dispatchEvent(new Event("input", {bubbles: true, composed: true}));
 	if (field.isConnected) field.dispatchEvent(new Event("change", {bubbles: true}));
-	return field.isConnected && field.selectedIndex === index;
+	return field.isConnected && field.selectedOptions[0] === option;
 }`
 
 const setBoundCheckboxFunction = `function (checked) {
@@ -204,8 +211,7 @@ func containsClickHit(children []chromiumClickNode, hit int) bool {
 	for _, child := range children {
 		// A nested native control could handle the action independently of
 		// the element that was selected in the semantic snapshot.
-		switch child.Name {
-		case "A", "AREA", "BUTTON", "INPUT", "LABEL", "SELECT", "TEXTAREA", "SUMMARY":
+		if slices.Contains(nestedNativeClickControls[:], child.Name) {
 			continue
 		}
 		if child.BackendID == hit || containsClickHit(child.Children, hit) {

@@ -312,7 +312,7 @@ func (engine *chromiumEngine) clickSemanticNode(ctx context.Context, node chromi
 			return err
 		}
 		if within {
-			return engine.callBoundElement(ctx, node, clickBoundElementFunction, pointerX, pointerY)
+			return engine.callBoundElement(ctx, node, clickBoundElementFunction, pointerX, pointerY, nestedNativeClickControls)
 		}
 	}
 	return errSemanticStale
