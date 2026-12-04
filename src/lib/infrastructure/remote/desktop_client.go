@@ -59,6 +59,19 @@ func (client *Client) CloseDesktop(ctx context.Context, reference contract.Deskt
 	return client.desktopCall(ctx, "/v1/desktop-close", reference, reference)
 }
 
+// CloseDesktopIntent also fences an open that has not reached the broker yet.
+// Established sessions use the reference-only close supported by older brokers.
+func (client *Client) CloseDesktopIntent(ctx context.Context, request contract.DesktopOpen) (contract.DesktopView, error) {
+	if err := request.Validate(); err != nil {
+		return contract.DesktopView{}, err
+	}
+	view, err := client.CloseDesktop(ctx, request.Reference())
+	if !IsAuthenticatedRejection(err) || IsAccessDenied(err) {
+		return view, err
+	}
+	return client.desktopCall(ctx, "/v1/desktop-close", request.Reference(), request)
+}
+
 func (client *Client) SignalDesktop(ctx context.Context, signal contract.DesktopSignal) (contract.DesktopView, error) {
 	if err := signal.Validate(); err != nil {
 		return contract.DesktopView{}, err

@@ -376,6 +376,7 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 			IncludeWorkflowProfiles   bool   `json:"include_workflow_profiles,omitempty"`
 			IncludeAccessChoices      bool   `json:"include_access_choices,omitempty"`
 			IncludeScopedControls     bool   `json:"include_scoped_container_controls,omitempty"`
+			IncludeScopedReads        bool   `json:"include_scoped_container_reads,omitempty"`
 			IncludeRestrictedTerminal bool   `json:"include_restricted_terminals,omitempty"`
 		}
 		if decodeFeature(raw, &request) != nil || request.Schema != contract.FeatureVersion {
@@ -416,6 +417,9 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 						continue
 					}
 					catalog = scopedCatalog(catalog, grants, request.IncludeWorkflowProfiles)
+					if !request.IncludeScopedReads {
+						catalog.ScopedContainerReads = nil
+					}
 					if !request.IncludeScopedControls && len(catalog.ScopedContainerControls) != 0 {
 						catalog.DockerControl = false
 						catalog.ScopedContainerControls = nil
@@ -640,10 +644,7 @@ func featureCatalogAllows(catalog contract.FeatureCatalog, request contract.Feat
 		if root.ID != request.Root {
 			continue
 		}
-		if strings.HasPrefix(request.Action, "files.") {
-			return access == "read" && root.FilesRead || access == "write" && root.FilesWrite
-		}
-		return access == "read" && root.GitRead || access == "write" && root.GitWrite || access == "publish" && root.GitPublish
+		return root.AllowsWorkspaceFeature(request.Action)
 	}
 	return false
 }
@@ -682,7 +683,7 @@ func (broker *Broker) featureWorker(node, path string, raw []byte) (any, error) 
 	if path == "/v1/features-next" {
 		broker.reclaimFeatures(time.Now())
 		var catalog contract.FeatureCatalog
-		if decodeFeature(raw, &catalog) != nil || catalog.Validate() != nil || len(catalog.ScopedTerminalContainers)+len(catalog.AccessContainers)+len(catalog.ScopedContainerControls) != 0 || catalog.Target.Node != node || catalog.Target.Fingerprint != remoteidentity.Fingerprint(enrollment.MachineKey) {
+		if decodeFeature(raw, &catalog) != nil || catalog.Validate() != nil || len(catalog.ScopedTerminalContainers)+len(catalog.AccessContainers)+len(catalog.ScopedContainerControls)+len(catalog.ScopedContainerReads) != 0 || catalog.Target.Node != node || catalog.Target.Fingerprint != remoteidentity.Fingerprint(enrollment.MachineKey) {
 			return nil, errors.New("invalid authenticated feature catalog")
 		}
 		if enrollment.GuestGrant != "" && (!catalog.WorkflowOnly || len(catalog.Apps) != 0) {

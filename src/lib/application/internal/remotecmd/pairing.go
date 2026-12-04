@@ -15,8 +15,8 @@ import (
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
-func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, allowDelivery, allowFeatures bool, timeout int) error {
-	return pairOnlineAwaitingApproval(ctx, root, endpoint, node, allowDelivery, allowFeatures, timeout,
+func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, permission *contract.DeliveryPermission, allowFeatures bool) error {
+	return pairOnlineAwaitingApproval(ctx, root, endpoint, node, permission, allowFeatures,
 		func(ctx context.Context) error {
 			select {
 			case <-ctx.Done():
@@ -27,20 +27,16 @@ func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, al
 		})
 }
 
-func pairOnlineAwaitingApproval(ctx context.Context, root, endpoint, node string, allowDelivery, allowFeatures bool, timeout int, waitForApproval func(context.Context) error) error {
+func pairOnlineAwaitingApproval(ctx context.Context, root, endpoint, node string, permission *contract.DeliveryPermission, allowFeatures bool, waitForApproval func(context.Context) error) error {
 	if err := contract.Endpoint(endpoint); err != nil {
 		return err
 	}
 	if !contract.ValidID(node) {
 		return errors.New("online pairing requires a valid --node")
 	}
-	var permission *contract.DeliveryPermission
-	if allowDelivery {
-		permission = &contract.DeliveryPermission{TimeoutSeconds: timeout}
-	}
 	config := contract.WorkerConfig{Schema: contract.Version, Endpoint: endpoint, Node: node,
 		Profiles: map[string]contract.Profile{}, Delivery: permission, Features: allowFeatures}
-	receivesWork := allowDelivery || allowFeatures
+	receivesWork := permission != nil || allowFeatures
 	if receivesWork {
 		if err := remoteio.ValidateWorkerAuthority(config); err != nil {
 			return err

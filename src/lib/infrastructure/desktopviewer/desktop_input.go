@@ -1,4 +1,4 @@
-package network
+package desktopviewer
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net"
 	"time"
+
+	contract "dockpipe/src/lib/domain/remote"
 )
 
 const desktopInputBatchLimit = 32
@@ -17,32 +19,21 @@ const desktopInputWriteTimeout = time.Second
 const desktopMouseButtons = 3
 const desktopReleaseInput = "release"
 
-// MobileDesktopInput is a local input event. The encrypted writer assigns the
-// provider sequence only when it sends the event.
-type MobileDesktopInput struct {
-	Kind     string  `json:"kind"`
-	HIDUsage uint8   `json:"hid_usage"`
-	X        float64 `json:"x"`
-	Y        float64 `json:"y"`
-	Button   uint8   `json:"button"`
-	Down     bool    `json:"down"`
-	ScrollX  int16   `json:"scroll_x"`
-	ScrollY  int16   `json:"scroll_y"`
-}
+type Input = contract.DesktopInputEvent
 
-func (desktop *MobileDesktop) SendInput(events []MobileDesktopInput) error {
+func (desktop *Viewer) SendInput(events []Input) error {
 	if len(events) == 0 || len(events) > desktopInputBatchLimit {
 		return errors.New("invalid desktop input batch size")
 	}
 	for _, event := range events {
-		if !event.valid() {
+		if !validInput(event) {
 			return errors.New("invalid desktop input event")
 		}
 	}
 	return desktop.enqueueInput(events)
 }
 
-func (event MobileDesktopInput) valid() bool {
+func validInput(event Input) bool {
 	inside := event.X >= 0 && event.X <= 1 && event.Y >= 0 && event.Y <= 1
 	switch event.Kind {
 	case "key":
@@ -55,11 +46,11 @@ func (event MobileDesktopInput) valid() bool {
 	return false
 }
 
-func (desktop *MobileDesktop) ReleaseInput() error {
-	return desktop.enqueueInput([]MobileDesktopInput{{Kind: desktopReleaseInput}})
+func (desktop *Viewer) ReleaseInput() error {
+	return desktop.enqueueInput([]Input{{Kind: desktopReleaseInput}})
 }
 
-func (desktop *MobileDesktop) enqueueInput(events []MobileDesktopInput) error {
+func (desktop *Viewer) enqueueInput(events []Input) error {
 	desktop.mutex.Lock()
 	defer desktop.mutex.Unlock()
 	if err := desktop.checkInputLocked(); err != nil {
@@ -78,7 +69,7 @@ func (desktop *MobileDesktop) enqueueInput(events []MobileDesktopInput) error {
 	return nil
 }
 
-func (desktop *MobileDesktop) inputDeadline() (time.Time, error) {
+func (desktop *Viewer) inputDeadline() (time.Time, error) {
 	desktop.mutex.Lock()
 	defer desktop.mutex.Unlock()
 	if err := desktop.checkInputLocked(); err != nil {
@@ -87,7 +78,15 @@ func (desktop *MobileDesktop) inputDeadline() (time.Time, error) {
 	return minTime(desktop.lease, time.Now().Add(desktopInputWriteTimeout)), nil
 }
 
-func (desktop *MobileDesktop) checkInputLocked() error {
+func (desktop *Viewer) checkInputLocked() error {
+	if desktop.checkInputScope != nil {
+		if err := desktop.checkInputScope(); err != nil {
+			desktop.stopLocked()
+			desktop.cancel()
+			return err
+		}
+	}
+
 	if desktop.input == nil || !desktop.status.Control || desktop.status.State != "running" {
 		return errors.New("desktop control is not active")
 	}
@@ -97,7 +96,7 @@ func (desktop *MobileDesktop) checkInputLocked() error {
 	return nil
 }
 
-func writeDesktopRecords(ctx context.Context, connection net.Conn, input <-chan MobileDesktopInput, inputDeadline func() (time.Time, error)) error {
+func writeDesktopRecords(ctx context.Context, connection net.Conn, input <-chan Input, inputDeadline func() (time.Time, error)) error {
 	writer := desktopRecordWriter{connection: connection, envelopeSequence: 4, inputDeadline: inputDeadline}
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -136,12 +135,7 @@ type desktopRecordWriter struct {
 	x, y             float64
 }
 
-func (writer *desktopRecordWriter) sendInput(event MobileDesktopInput) error {
-	deadline, err := writer.inputDeadline()
-	if err != nil {
-		return err
-	}
-
+func (writer *desktopRecordWriter) sendInput(event Input) error {
 	// The provider accepts exactly the fields for the selected input kind.
 	fields := map[string]any{"sequence": writer.inputSequence + 1, "kind": event.Kind}
 	if event.Kind == "key" {
@@ -159,6 +153,11 @@ func (writer *desktopRecordWriter) sendInput(event MobileDesktopInput) error {
 	payload, err := json.Marshal(fields)
 	if err != nil {
 		return errors.New("could not encode desktop input")
+	}
+	// The session may have locked after this event entered the queue.
+	deadline, err := writer.inputDeadline()
+	if err != nil {
+		return err
 	}
 	if err := writer.send(desktopInput, payload, deadline); err != nil {
 		return err
@@ -193,7 +192,7 @@ func (writer *desktopRecordWriter) send(kind byte, payload []byte, deadline time
 func (writer *desktopRecordWriter) release() error {
 	for button, held := range writer.buttons {
 		if held {
-			event := MobileDesktopInput{Kind: "button", X: writer.x, Y: writer.y, Button: uint8(button)}
+			event := Input{Kind: "button", X: writer.x, Y: writer.y, Button: uint8(button)}
 			if err := writer.sendInput(event); err != nil {
 				return err
 			}
@@ -201,7 +200,7 @@ func (writer *desktopRecordWriter) release() error {
 	}
 	for usage, held := range writer.keys {
 		if held {
-			event := MobileDesktopInput{Kind: "key", HIDUsage: uint8(usage)}
+			event := Input{Kind: "key", HIDUsage: uint8(usage)}
 			if err := writer.sendInput(event); err != nil {
 				return err
 			}

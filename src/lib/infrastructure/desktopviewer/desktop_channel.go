@@ -1,4 +1,4 @@
-package network
+package desktopviewer
 
 import (
 	"context"
@@ -19,6 +19,7 @@ import (
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
 // The mobile viewer speaks the remote-desktop provider's encrypted channel and
@@ -72,7 +73,7 @@ func newDesktopIdentity() (tls.Certificate, string, error) {
 }
 
 func desktopClientTLS(identity tls.Certificate, peerPin string) (*tls.Config, error) {
-	config, err := pinnedServerTrust(peerPin, "", func(state tls.ConnectionState) error {
+	config, err := remoteidentity.PinnedServerTrust(peerPin, "", func(state tls.ConnectionState) error {
 		if state.Version != tls.VersionTLS13 || state.DidResume ||
 			state.NegotiatedProtocol != desktopLosslessALPN || len(state.PeerCertificates) != 1 ||
 			state.PeerCertificates[0].PublicKeyAlgorithm != x509.Ed25519 {
@@ -188,8 +189,8 @@ func (address desktopRelayAddress) String() string  { return string(address) }
 
 func receiveDesktopMedia(
 	parent context.Context, relay desktopBinaryRelay, open contract.DesktopOpen,
-	identity tls.Certificate, peerPin string, frames chan<- DesktopFrame,
-	input <-chan MobileDesktopInput, inputDeadline func() (time.Time, error),
+	identity tls.Certificate, peerPin string, frames chan<- Frame,
+	input <-chan Input, inputDeadline func() (time.Time, error),
 ) error {
 	config, err := desktopClientTLS(identity, peerPin)
 	if err != nil {
@@ -235,7 +236,7 @@ func receiveDesktopMedia(
 			return errors.New("the desktop received an unexpected record")
 		}
 
-		frame, err := decodeDesktopFrame(payload, previousSequence)
+		frame, err := decodeFrame(payload, previousSequence)
 		if err != nil {
 			return err
 		}

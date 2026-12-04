@@ -31,6 +31,31 @@ before more modules depend on them.
 | | **MIG-402** Retire old implementations after their consumers move. | Confirm supported callers, persisted data, and package extensions work through the replacement. Record remaining platform dependencies and remove the legacy path only after the replacement and rollback gates pass. |
 | **MIG-F05 Full product cutover** | **MIG-801–816** Port the core, CLI, runtime services, package tooling, workers, and distribution. | A full installed release passes the common service contracts and platform qualification gates. Every in-scope legacy path has a removal result or a reviewed retained-native decision. |
 
+## DockPipe MCP and REST SDK
+
+[The MCP and REST SDK story](https://github.com/Dockpipe-Industries/dockpipe-packages/issues/34)
+uses the Go service as the compatibility baseline for this port. Keep the
+versioned REST routes, MCP tool schemas, and result and error shapes in the
+[public contract](../../../runtime/workflow-api.md). Use the CLI inventories
+in [core and CLI](core-and-cli.md) and the GUI inventories in the
+[module plan](module-plan.md) to map public operations to that contract.
+
+Run the same acceptance fixtures against the Go host and the PipeServe
+candidate before changing the default. Cover operator approval for the exact
+workflow and target, reconnect by stable run ID, cancellation after live
+worker output, and equivalent monitoring with the embedded and configured brokers. Include
+scoped paired operations and their denial paths as each service ports.
+Verify that completed embedded monitor summaries survive a listener restart
+with the original worker and bundle identity.
+Preserve the signed delivery digest for ordinary bundles. For compiled package
+deliveries, verify that the reviewed digest includes the generated runtime
+metadata and that the paired worker loads that policy before executing.
+Verify that selecting declared package dependencies binds their archive
+digests and that embedded and paired workers stage the same reviewed closure.
+DockPipe owns authorization, execution and state in both hosts.
+See the [wire fixture and measured PipeServe limits](../../../runtime/mcp-pipeserve-contract.md)
+for the shared acceptance command and current transport gaps.
+
 ## How fixes enter a port
 
 - **Fix before porting** when a security or reliability issue affects current users and has a safe bounded repair. Carry its regression check into the new implementation.
