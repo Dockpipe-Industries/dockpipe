@@ -189,7 +189,7 @@ func (engine *chromiumEngine) tabTargetExists(ctx context.Context, target string
 		return false, err
 	}
 	if result.Info.ID != target {
-		return false, errors.New("Chromium returned a different tab identity")
+		return false, errors.New("browser returned a different tab identity")
 	}
 	return true, nil
 }
