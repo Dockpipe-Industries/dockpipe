@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"dockpipe/src/lib/application/internal/workflowapi"
@@ -69,6 +70,9 @@ func loadWorkflowCapabilities(workspace, path string) (workflowCapabilityConfig,
 	if !filepath.IsAbs(path) {
 		return config, errors.New("capability configuration path must be absolute")
 	}
+	if err := rejectWindowsDevicePaths(workspace, path); err != nil {
+		return config, err
+	}
 	path = filepath.Clean(path)
 
 	info, err := os.Lstat(path)
@@ -80,6 +84,9 @@ func loadWorkflowCapabilities(workspace, path string) (workflowCapabilityConfig,
 	}
 	canonicalPath, err := filepath.EvalSymlinks(path)
 	if err != nil {
+		return config, err
+	}
+	if err := rejectWindowsDevicePaths(canonicalPath); err != nil {
 		return config, err
 	}
 	resolved, err := os.Lstat(canonicalPath)
@@ -191,9 +198,27 @@ func pathContains(parent, target string) bool {
 	return err == nil && filepath.IsLocal(relative)
 }
 
+func rejectWindowsDevicePaths(paths ...string) error {
+	if runtime.GOOS != "windows" {
+		return nil
+	}
+	for _, path := range paths {
+		volume := filepath.ToSlash(filepath.VolumeName(path))
+		for _, namespace := range []string{"//?", "//.", "/??"} {
+			if volume == namespace || strings.HasPrefix(volume, namespace+"/") {
+				return errors.New("Windows device namespace paths cannot establish workflow workspace containment")
+			}
+		}
+	}
+	return nil
+}
+
 func resolveStateOutsideWorkspace(workspace, path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", errors.New("state path must be absolute")
+	}
+	if err := rejectWindowsDevicePaths(workspace, path); err != nil {
+		return "", err
 	}
 	// Walk to an existing ancestor so new private directories can be
 	// created without following a symlink into the served workspace.
@@ -206,6 +231,9 @@ func resolveStateOutsideWorkspace(workspace, path string) (string, error) {
 				return "", err
 			}
 			candidate := filepath.Join(real, suffix)
+			if err := rejectWindowsDevicePaths(candidate); err != nil {
+				return "", err
+			}
 			workspaceVolume := filepath.VolumeName(workspace)
 			stateVolume := filepath.VolumeName(candidate)
 			if workspaceVolume != "" && stateVolume != "" && !strings.EqualFold(workspaceVolume, stateVolume) {
