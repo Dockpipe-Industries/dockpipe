@@ -116,6 +116,55 @@ func TestWorkflowStateLocationAcceptsSeparateWindowsVolume(t *testing.T) {
 	}
 }
 
+func TestWorkflowStateLocationRejectsWindowsDeviceNamespace(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("device namespaces are a Windows path property")
+	}
+
+	const workspace = `C:\workspace`
+	const descendant = `C:\workspace\state`
+	const extended = `\\?\`
+
+	for _, test := range []struct {
+		workspace string
+		state     string
+	}{
+		{workspace, extended + descendant},
+		{extended + workspace, descendant},
+		{extended + workspace, extended + descendant},
+		{workspace, `\\.\` + descendant},
+		{workspace, `\??\` + descendant},
+	} {
+		if _, err := resolveStateOutsideWorkspace(test.workspace, test.state); err == nil ||
+			!strings.Contains(err.Error(), "device namespace") {
+			t.Errorf("device path was not rejected: workspace %q, state %q, error %v", test.workspace, test.state, err)
+		}
+	}
+}
+
+func TestWorkflowCapabilityConfigurationRejectsWindowsDeviceNamespace(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("device namespaces are a Windows path property")
+	}
+
+	const workspace = `C:\workspace`
+	const config = `C:\workspace\capabilities.json`
+	const extended = `\\?\`
+
+	for _, test := range []struct {
+		workspace string
+		config    string
+	}{
+		{workspace, extended + config},
+		{extended + workspace, config},
+	} {
+		if _, err := loadWorkflowCapabilities(test.workspace, test.config); err == nil ||
+			!strings.Contains(err.Error(), "device namespace") {
+			t.Errorf("device path was not rejected: workspace %q, config %q, error %v", test.workspace, test.config, err)
+		}
+	}
+}
+
 func canonicalCapabilityTestDirectory(t *testing.T) string {
 	t.Helper()
 	directory, err := filepath.EvalSymlinks(t.TempDir())
