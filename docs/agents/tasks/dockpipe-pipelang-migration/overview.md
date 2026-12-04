@@ -36,7 +36,7 @@ before more modules depend on them.
 [The MCP and REST SDK story](https://github.com/Dockpipe-Industries/dockpipe-packages/issues/34)
 uses the Go service as the compatibility baseline for this port. Keep the
 versioned REST routes, MCP tool schemas, and result and error shapes in the
-[public contract](../../../runtime/mcp-registry.md). Use the CLI inventories
+[public contract](../../../runtime/workflow-api.md). Use the CLI inventories
 in [core and CLI](core-and-cli.md) and the GUI inventories in the
 [module plan](module-plan.md) to map public operations to that contract.
 

@@ -27,9 +27,9 @@ import (
 const mcpAdminTestToken = "fixture-mcp-admin-caller-00000000000000"
 const mcpAdminOperatorToken = "fixture-mcp-admin-operator-00000000000"
 
-func TestMCPAdministrationInspectsWorkspaceWithoutActivation(t *testing.T) {
-	t.Setenv("DOCKPIPE_MCP_TOKEN", mcpAdminTestToken)
-	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", mcpAdminOperatorToken)
+func TestRESTAdministrationInspectsWorkspaceWithoutActivation(t *testing.T) {
+	t.Setenv("DOCKPIPE_API_TOKEN", mcpAdminTestToken)
+	t.Setenv("DOCKPIPE_API_OPERATOR_TOKEN", mcpAdminOperatorToken)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 
@@ -46,19 +46,18 @@ func TestMCPAdministrationInspectsWorkspaceWithoutActivation(t *testing.T) {
 		t.Fatal(err)
 	}
 	archive := filepath.Join(workspace, "fixture.mcpb")
-	digest := writeMCPAdministrationFixture(t, archive)
-	base, _ := startWorkflowMCPTestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", config)
+	digest := writeRESTAdministrationFixture(t, archive)
+	base, _ := startWorkflowAPITestServer(t, ctx, "--workdir", workspace, "--allow-submitted-workflows", "--capabilities-file", config)
 	sdk := api.NewClient(base, mcpAdminTestToken, nil)
-	session := connectWorkflowMCP(t, ctx, base, mcpAdminTestToken)
-	defer session.Close()
+	session := api.NewClient(base, mcpAdminTestToken, nil)
 
 	result, err := sdk.ValidateMCPConfig(ctx)
 	if err != nil || !result.Valid || result.ConfiguredServers != 1 || result.ServersStarted {
 		t.Fatalf("unexpected validation result: %+v, %v", result, err)
 	}
-	fromMCP := callWorkflowMCP[struct{ Result mcpmodel.ProjectValidation }](t, ctx, session, "dockpipe.mcp.config.validate", struct{}{}).Result
-	if result != fromMCP {
-		t.Fatalf("MCP and REST validation differed: %+v, %+v", fromMCP, result)
+	fromCapability := callWorkflowCapability[mcpmodel.ProjectValidation](t, ctx, session, "dockpipe.mcp.config.validate", struct{}{})
+	if result != fromCapability {
+		t.Fatalf("MCP and REST validation differed: %+v, %+v", fromCapability, result)
 	}
 	var cli bytes.Buffer
 	if err := runMCP(ctx, []string{"config", "validate", "--workdir", workspace}, &cli, nil); err != nil {
@@ -74,9 +73,9 @@ func TestMCPAdministrationInspectsWorkspaceWithoutActivation(t *testing.T) {
 	if err != nil || bundle.Executed || bundle.Name != "fixture" || bundle.SHA256 != digest || bundle.EntryPoint != "server" {
 		t.Fatalf("unexpected bundle inspection: %+v, %v", bundle, err)
 	}
-	mcpBundle := callWorkflowMCP[struct{ Result mcpmodel.BundleInspection }](t, ctx, session, "dockpipe.mcp.bundle.inspect", input).Result
-	if !reflect.DeepEqual(mcpBundle, bundle) {
-		t.Fatalf("MCP and REST bundle results differed: %+v, %+v", mcpBundle, bundle)
+	capabilityBundle := callWorkflowCapability[mcpmodel.BundleInspection](t, ctx, session, "dockpipe.mcp.bundle.inspect", input)
+	if !reflect.DeepEqual(capabilityBundle, bundle) {
+		t.Fatalf("MCP and REST bundle results differed: %+v, %+v", capabilityBundle, bundle)
 	}
 	cli.Reset()
 	if err := runMCP(ctx, []string{"bundle", "inspect", "--path", archive, "--sha256", digest, "--platform", "linux", "--arch", "amd64"}, &cli, nil); err != nil {
@@ -88,7 +87,7 @@ func TestMCPAdministrationInspectsWorkspaceWithoutActivation(t *testing.T) {
 	}
 
 	outside := t.TempDir()
-	outsideDigest := writeMCPAdministrationFixture(t, filepath.Join(outside, "outside.mcpb"))
+	outsideDigest := writeRESTAdministrationFixture(t, filepath.Join(outside, "outside.mcpb"))
 	if err := os.Symlink(outside, filepath.Join(workspace, "linked")); err != nil {
 		t.Fatal(err)
 	}
@@ -114,7 +113,7 @@ func TestMCPAdministrationInspectsWorkspaceWithoutActivation(t *testing.T) {
 	}
 }
 
-func writeMCPAdministrationFixture(t *testing.T, path string) string {
+func writeRESTAdministrationFixture(t *testing.T, path string) string {
 	t.Helper()
 	var archive bytes.Buffer
 	writer := zip.NewWriter(&archive)
@@ -172,7 +171,7 @@ func (mcpAdministrationRegistryFixture) Version(_ context.Context, name, version
 	return mcpmodel.RegistryRecord{Name: name, Version: version}, nil
 }
 
-func TestMCPAdministrationRegistryUsesTypedRequests(t *testing.T) {
+func TestRESTAdministrationRegistryUsesTypedRequests(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	registry := make(workflowapi.Capabilities)
@@ -184,11 +183,10 @@ func TestMCPAdministrationRegistryUsesTypedRequests(t *testing.T) {
 	base := "http://" + address
 	sdk := api.NewClient(base, mcpAdminTestToken, nil)
 	service := workflowapi.NewService(ctx, "", nil, nil, nil)
-	server.Config.Handler = workflowapi.Handler(service, sdk, address, mcpAdminTestToken, mcpAdminOperatorToken, registry)
+	server.Config.Handler = workflowapi.RESTHandler(service, address, mcpAdminTestToken, mcpAdminOperatorToken, registry)
 	server.Start()
 	defer server.Close()
-	session := connectWorkflowMCP(t, ctx, base, mcpAdminTestToken)
-	defer session.Close()
+	session := api.NewClient(base, mcpAdminTestToken, nil)
 
 	const name = "example.org/fixture"
 	query := mcpmodel.RegistrySearch{Search: name, Cursor: "page-next", Limit: 5}
@@ -200,7 +198,7 @@ func TestMCPAdministrationRegistryUsesTypedRequests(t *testing.T) {
 	if err != nil || len(history.Servers) != 1 || history.Servers[0].Version != "1.0.0" || history.Servers[0].Name != name {
 		t.Fatalf("typed registry history: %+v, %v", history, err)
 	}
-	latest := callWorkflowMCP[struct{ Result mcpmodel.RegistryRecord }](t, ctx, session, "dockpipe.mcp.registry.show", mcpmodel.RegistryVersion{Name: name}).Result
+	latest := callWorkflowCapability[mcpmodel.RegistryRecord](t, ctx, session, "dockpipe.mcp.registry.show", mcpmodel.RegistryVersion{Name: name})
 	if latest.Name != name || latest.Version != "latest" {
 		t.Fatalf("MCP registry latest did not reach the registry reader: %+v", latest)
 	}

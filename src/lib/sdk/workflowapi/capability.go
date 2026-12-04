@@ -21,7 +21,8 @@ func (client *Client) Capabilities(ctx context.Context) ([]Capability, error) {
 
 type CapabilityContract struct {
 	Capability
-	MCPImageField string `json:"mcp_image_field,omitempty"`
+	// OutputImageField names the optional base64-encoded PNG field in the response.
+	OutputImageField string `json:"output_image_field,omitempty"`
 }
 
 // Capability reads the contract of one enabled capability.

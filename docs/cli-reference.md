@@ -419,6 +419,14 @@ and workflow-backed definitions.
 
 Use `--secret-environment NAME` with a named entry in `dockpipe.config.json` → `secrets.environments`. `vault: environment` requires the selected/default environment; a missing selection or failed load stops execution. `--no-vault` disables both environment resolution and legacy template injection. See [Secret environments](runtime/vault.md) for 1Password, AWS Secrets Manager, Azure Key Vault, and Infisical configuration.
 
+### Workflow REST service
+
+`dockpipe workflow serve --workdir <absolute path>` starts the versioned REST
+service on loopback. Select one of `--workflow-file <absolute path>` or
+`--allow-submitted-workflows`, and supply distinct caller and operator bearer
+credentials. See the [workflow REST API](runtime/workflow-api.md) for approvals,
+broker configuration, retained runs, and capability settings.
+
 ### MCP registry, configuration and local bundles
 
 `dockpipe mcp registry search`, `versions`, and `show` read Official MCP Registry

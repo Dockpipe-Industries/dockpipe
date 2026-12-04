@@ -26,7 +26,7 @@ func readReviewedEnvironment(path, root, expectedSHA256 string) (managedenvironm
 	if err != nil || !filepath.IsLocal(relative) {
 		return managedenvironment.Definition{}, errors.New("the reviewed environment is outside its definition root")
 	}
-	document, err := readMCPEnvironmentFile(context.Background(), root, filepath.ToSlash(relative), api.EnvironmentReference{})
+	document, err := readEnvironmentFile(context.Background(), root, filepath.ToSlash(relative), api.EnvironmentReference{})
 	if err != nil {
 		return managedenvironment.Definition{}, err
 	}

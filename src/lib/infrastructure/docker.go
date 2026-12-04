@@ -217,7 +217,12 @@ func dockerBuildEnv(env []string, dockerCmd string) []string {
 func dockerCommandEnv(env []string, dockerCmd string) []string {
 	listenerCredential := func(variable string) bool {
 		name, _, _ := strings.Cut(variable, "=")
-		return strings.EqualFold(name, "DOCKPIPE_MCP_TOKEN") || strings.EqualFold(name, "DOCKPIPE_MCP_OPERATOR_TOKEN")
+		switch strings.ToUpper(name) {
+		case "DOCKPIPE_API_TOKEN", "DOCKPIPE_API_OPERATOR_TOKEN", "DOCKPIPE_MCP_TOKEN", "DOCKPIPE_MCP_OPERATOR_TOKEN":
+			return true
+		default:
+			return false
+		}
 	}
 	if slices.ContainsFunc(env, listenerCredential) {
 		env = slices.DeleteFunc(slices.Clone(env), listenerCredential)

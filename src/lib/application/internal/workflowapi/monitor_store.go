@@ -11,6 +11,7 @@ import (
 
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
@@ -119,7 +120,7 @@ func MonitorSummary(job contract.Job) contract.Job {
 
 func validMonitorSummary(id string, revision api.Revision, job *contract.Job) bool {
 	if job.ID != id || job.Submission.Validate() != nil || job.Target.Validate() != nil ||
-		job.CreatedAt.IsZero() || !contract.ValidID(job.RequestedBy) {
+		job.CreatedAt.IsZero() || remoteidentity.Fingerprint(job.RequestedBy) == "" {
 		return false
 	}
 	if revision.Worker != (api.WorkflowWorker{}) &&

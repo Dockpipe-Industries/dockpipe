@@ -50,6 +50,9 @@ func dispatchCommand(argv, baseEnviron []string) (bool, error) {
 	case "remote":
 		return true, cmdRemote(argv[1:])
 	case "terminal":
+		if len(argv) > 1 && argv[1] == "recovery" {
+			return true, cmdTerminalRecovery(argv[2:])
+		}
 		return true, terminalcmd.Run(argv[1:])
 	case "machine":
 		return true, machinecmd.Run(argv[1:])

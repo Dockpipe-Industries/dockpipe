@@ -19,12 +19,15 @@ func TestRunStoreRetainsObservedWorkerWithoutASecondBrokerRead(t *testing.T) {
 		Node: "local-worker", Fingerprint: strings.Repeat("a", 64), Generation: strings.Repeat("b", 64),
 	}
 
+	// This test public key starts with an underscore in base64url.
+	const callerKey = "_RckOFqgx1tk-3jNYC-h2ZH96_drE8WO1wLqyDXp9hg"
+
 	execute := func(ctx context.Context, _ api.Revision, id string) api.Run {
 		job := contract.Job{
 			Submission: contract.Submission{
 				Target: target, ID: id, Node: target.Node, BundleHash: strings.Repeat("c", 64),
 			},
-			RequestedBy: "local-caller", CreatedAt: time.Now(),
+			RequestedBy: callerKey, CreatedAt: time.Now(),
 			Status: "success", ResultHash: strings.Repeat("d", 64),
 			Result: &contract.Result{Status: "success", Log: "worker output"},
 		}
@@ -65,7 +68,7 @@ func TestRunStoreRetainsObservedWorkerWithoutASecondBrokerRead(t *testing.T) {
 	}
 	summary, found := service.RetainedMonitorSummary(started.ID)
 	if !found || summary.ID != started.ID || summary.Target != target ||
-		summary.Status != "success" || summary.Result == nil || summary.Result.Log != "" {
+		summary.RequestedBy != callerKey || summary.Status != "success" || summary.Result == nil || summary.Result.Log != "" {
 		t.Fatalf("restart lost the sanitized identity of the terminal worker: %+v", summary)
 	}
 }

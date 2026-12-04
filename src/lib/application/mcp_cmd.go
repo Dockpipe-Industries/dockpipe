@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"syscall"
 
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/infrastructure"
@@ -17,13 +16,10 @@ import (
 	mcpmodel "dockpipe/src/lib/model/mcp"
 )
 
-const mcpUsage = `dockpipe mcp serve --workdir /absolute/workspace (--workflow-file /absolute/config.yml | --allow-submitted-workflows) [--port port] [--allow-cli-invocations]
-dockpipe mcp registry search [--search text] [--cursor cursor] [--limit 1..100]
+const mcpUsage = `dockpipe mcp registry search [--search text] [--cursor cursor] [--limit 1..100]
 dockpipe mcp registry versions --name namespace/server
 dockpipe mcp registry show --name namespace/server [--version version|latest]
 dockpipe mcp config validate [--workdir path]
-dockpipe mcp terminal-recovery list --workdir /absolute/workspace --capabilities-file /absolute/capabilities.json
-dockpipe mcp terminal-recovery reconcile --workdir /absolute/workspace --capabilities-file /absolute/capabilities.json --receipt ID --expected-sha256 SHA256
 dockpipe mcp bundle inspect --path archive.mcpb --sha256 digest --platform linux|darwin|win32 --arch amd64|arm64
 dockpipe mcp bundle install --workdir project --path archive.mcpb --sha256 digest --platform linux|darwin|win32 --arch amd64|arm64
 
@@ -40,11 +36,8 @@ type mcpRegistryReader interface {
 }
 
 func cmdMCP(args []string) error {
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
-	if len(args) > 0 && args[0] == "serve" {
-		return serveWorkflowMCP(ctx, args[1:], os.Stdout)
-	}
 	return runMCP(ctx, args, os.Stdout, mcpregistry.NewClient())
 }
 
@@ -55,9 +48,6 @@ func runMCP(ctx context.Context, args []string, output io.Writer, client mcpRegi
 	}
 	if len(args) < 2 {
 		return usageError(mcpUsage)
-	}
-	if args[0] == "terminal-recovery" {
-		return runMCPTerminalRecovery(ctx, args[1:], output)
 	}
 	if args[0] == "bundle" && (args[1] == "inspect" || args[1] == "install") {
 		return inspectMCPBundle(ctx, args[2:], output, args[1] == "install")

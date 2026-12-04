@@ -1,0 +1,103 @@
+//go:build linux || darwin || windows
+
+package application
+
+import (
+	"bufio"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/infrastructure/packagebuild"
+	api "dockpipe/src/lib/sdk/workflowapi"
+)
+
+func runRESTFixtureCLI(t *testing.T, parent context.Context, executable, workspace, state string, options ...string) (string, func()) {
+	t.Helper()
+	ctx, stop := context.WithCancel(parent)
+	args := []string{"workflow", "serve", "--workdir", workspace,
+		"--allow-submitted-workflows", "--run-store", state, "--capabilities-file", filepath.Join(workspace, "capabilities.json")}
+	command := exec.CommandContext(ctx, executable, append(args, options...)...)
+	command.Dir = workspace
+	if runtime.GOOS != "windows" {
+		command.Cancel = func() error { return command.Process.Signal(os.Interrupt) }
+	}
+	command.WaitDelay = 2 * time.Second
+	command.Stderr = os.Stderr
+	stdout, err := command.StdoutPipe()
+	if err != nil {
+		stop()
+		t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		stop()
+		t.Fatal(err)
+	}
+	shutdown := sync.OnceFunc(func() {
+		stop()
+		_ = command.Wait()
+	})
+	t.Cleanup(shutdown)
+	line, err := bufio.NewReader(stdout).ReadString('\n')
+	if err != nil || !strings.HasPrefix(line, "http://127.0.0.1:") {
+		t.Fatalf("could not read the CLI workflow API listener address: %q, %v", line, err)
+	}
+	return strings.TrimSpace(line), shutdown
+}
+
+func waitRESTRun(t *testing.T, ctx context.Context, client *api.Client, id string) api.Run {
+	t.Helper()
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		run, err := client.Get(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if run.Status != "running" {
+			return run
+		}
+
+		select {
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
+func writeRESTPackageWorkflowFile(t *testing.T, root, path, content string) {
+	t.Helper()
+	filename := filepath.Join(root, path)
+	if err := os.MkdirAll(filepath.Dir(filename), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filename, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeReviewedWorkflowArchive(t *testing.T, global, source, name string) contract.PackageArchiveSelection {
+	return writeReviewedFixtureArchive(t, global, source, "workflow", name)
+}
+
+func writeReviewedFixtureArchive(t *testing.T, global, source, kind, name string) contract.PackageArchiveSelection {
+	t.Helper()
+	archive := filepath.Join(global, "packages", kind+"s", "dockpipe-"+kind+"-"+name+"-1.0.0.tar.gz")
+	if err := os.MkdirAll(filepath.Dir(archive), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	digest, err := packagebuild.WriteDirTarGzWithPrefix(source, archive, kind+"s/"+name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return contract.PackageArchiveSelection{Archive: archive, SHA256: digest}
+}

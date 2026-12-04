@@ -33,12 +33,12 @@ func TestDependencyInventoryWritesFullPrivateReport(t *testing.T) {
 	t.Setenv("XDG_STATE_HOME", filepath.Join(root, "state"))
 	t.Setenv("DOCKPIPE_GLOBAL_ROOT", filepath.Join(root, "global"))
 	t.Setenv("DOCKPIPE_SYSTEM_ROOT", filepath.Join(root, "system"))
-	writeMCPPackageWorkflowFile(t, root, "dockpipe.config.json", `{"schema":1,"compile":{"workflows":["authoring"]}}`)
-	writeMCPPackageWorkflowFile(t, root, "authoring/fixture.provider/package.yml",
+	writeRESTPackageWorkflowFile(t, root, "dockpipe.config.json", `{"schema":1,"compile":{"workflows":["authoring"]}}`)
+	writeRESTPackageWorkflowFile(t, root, "authoring/fixture.provider/package.yml",
 		"schema: 1\nkind: resolver\nname: fixture.provider\nversion: 1.0.0\n")
-	writeMCPPackageWorkflowFile(t, root, "authoring/fixture.provider/profile",
+	writeRESTPackageWorkflowFile(t, root, "authoring/fixture.provider/profile",
 		"DOCKPIPE_DEPENDENCY_LIFECYCLE_PROTOCOL="+dependency.InventorySchema+"\nDOCKPIPE_DEPENDENCY_LIFECYCLE_WORKFLOW=inspect.yml\n")
-	writeMCPPackageWorkflowFile(t, root, "authoring/fixture.provider/inspect.yml", `name: inventory-fixture
+	writeRESTPackageWorkflowFile(t, root, "authoring/fixture.provider/inspect.yml", `name: inventory-fixture
 steps:
   - kind: host
     cmd: |
@@ -59,7 +59,7 @@ steps:
 	if err != nil {
 		t.Fatal(err)
 	}
-	writeMCPPackageWorkflowFile(t, root, "fixture-inventory.json", string(encoded))
+	writeRESTPackageWorkflowFile(t, root, "fixture-inventory.json", string(encoded))
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -122,18 +122,20 @@ func verifyApprovedInventoryReport(t *testing.T, ctx context.Context, cli, root 
 	t.Helper()
 	const callerToken = "fixture-inventory-caller-0000000000"
 	const operatorToken = "fixture-inventory-operator-00000000"
-	t.Setenv("DOCKPIPE_MCP_TOKEN", callerToken)
-	t.Setenv("DOCKPIPE_MCP_OPERATOR_TOKEN", operatorToken)
-	writeMCPPackageWorkflowFile(t, root, "capabilities.json", `{"enable":["files.read"]}`)
-	address, _ := runMCPFixtureCLI(t, ctx, cli, root, filepath.Join(t.TempDir(), "run-state"), "--allow-cli-invocations")
-	first := connectWorkflowMCP(t, ctx, address, callerToken)
-	defer first.Close()
+	t.Setenv("DOCKPIPE_API_TOKEN", callerToken)
+	t.Setenv("DOCKPIPE_API_OPERATOR_TOKEN", operatorToken)
+	writeRESTPackageWorkflowFile(t, root, "capabilities.json", `{"enable":["files.read"]}`)
+	address, _ := runRESTFixtureCLI(t, ctx, cli, root, filepath.Join(t.TempDir(), "run-state"), "--allow-cli-invocations")
+	first := api.NewClient(address, callerToken, nil)
 
 	const relative = "reports/approved.json"
 	destination := filepath.Join(root, filepath.FromSlash(relative))
 	argv := append([]string{"dependency"}, arguments...)
 	argv = append(argv, "--report-output", destination)
-	review := callWorkflowMCP[api.Validation](t, ctx, first, "dockpipe.cli.prepare", api.CommandRequest{Arguments: argv})
+	review, reviewErr := first.PrepareCommand(ctx, api.CommandRequest{Arguments: argv})
+	if reviewErr != nil {
+		t.Fatal(reviewErr)
+	}
 	if review.RevisionID == "" {
 		t.Fatalf("did not prepare approved inventory: %+v", review)
 	}
@@ -148,13 +150,13 @@ func verifyApprovedInventoryReport(t *testing.T, ctx context.Context, cli, root 
 		t.Fatal(err)
 	}
 	request.ApprovalID = approval.ID
-	run := callWorkflowMCP[api.Run](t, ctx, first, "dockpipe.cli.run", request)
-	if err := first.Close(); err != nil {
-		t.Fatal(err)
+	run, runErr := first.Start(ctx, request)
+	if runErr != nil {
+		t.Fatal(runErr)
 	}
 
 	second := api.NewClient(address, callerToken, nil)
-	completed := waitMCPRun(t, ctx, second, run.ID)
+	completed := waitRESTRun(t, ctx, second, run.ID)
 	if completed.Status != "succeeded" || completed.Truncated {
 		t.Fatalf("approved inventory did not return its bounded receipt: %+v", completed)
 	}

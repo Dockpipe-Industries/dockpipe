@@ -1,7 +1,6 @@
 package workflowapi
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 
@@ -9,30 +8,7 @@ import (
 	"dockpipe/src/lib/domain/workflowdocument"
 	"dockpipe/src/lib/infrastructure"
 	api "dockpipe/src/lib/sdk/workflowapi"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
-
-func registerMCPWorkflowAuthoring(server *mcp.Server, sdk *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.workflow.plan", Description: "Preview the ordered steps and exact worker of a validated inline host workflow revision.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RevisionRequest) (*mcp.CallToolResult, api.WorkflowPlan, error) {
-		result, err := sdk.WorkflowPlan(ctx, input.RevisionID)
-		return nil, result, toolError(err)
-	})
-	documentSchema, err := inputSchema[workflowdocument.WorkflowDocumentRequest]()
-	if err != nil {
-		panic(err)
-	}
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.workflow.document.edit", Description: "Read or edit a YAML buffer with the Workflow Studio editor. Returns the edited source and document without saving or executing.",
-		InputSchema: documentSchema,
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input workflowdocument.WorkflowDocumentRequest) (*mcp.CallToolResult, *workflowdocument.WorkflowDocumentResult, error) {
-		result, err := sdk.EditWorkflowDocument(ctx, input)
-		return nil, result, toolError(err)
-	})
-
-}
 
 func registerWorkflowAuthoringRoutes(mux *http.ServeMux, service *Service, callerToken, operatorToken string) {
 	mux.Handle("GET /api/v1/workflow-plans/{id}", authenticatedTokens(

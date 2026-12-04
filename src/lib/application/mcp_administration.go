@@ -39,7 +39,7 @@ func registerMCPAdministration(registry workflowapi.Capabilities, workspace stri
 	}
 	if err := workflowapi.Register(registry, "dockpipe.mcp.config.validate",
 		"Validate the served workspace's MCP configuration and return a credential-free summary.",
-		func(ctx context.Context, _ mcpNoArguments) (mcpmodel.ProjectValidation, error) {
+		func(ctx context.Context, _ noCapabilityArguments) (mcpmodel.ProjectValidation, error) {
 			return validateWorkspaceMCPConfig(ctx, workspace)
 		}); err != nil {
 		return err
@@ -53,7 +53,7 @@ func registerMCPAdministration(registry workflowapi.Capabilities, workspace stri
 
 func validateWorkspaceMCPConfig(ctx context.Context, workspace string) (mcpmodel.ProjectValidation, error) {
 	path := domain.DockpipeProjectConfigFileName
-	file, err := runMCPWorkspaceFile(ctx, workspace, workspacefiles.Request{Action: "read", Path: path})
+	file, err := runWorkspaceFile(ctx, workspace, workspacefiles.Request{Action: "read", Path: path})
 	if err != nil {
 		return mcpmodel.ProjectValidation{}, err
 	}

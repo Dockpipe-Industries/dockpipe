@@ -22,12 +22,12 @@ type ExecuteCommand func(context.Context, []string, string) api.Run
 // listener composition. Exact operator approval is still required per run.
 func (service *Service) EnableCommands(execute ExecuteCommand, help api.CommandHelp, worker api.WorkflowWorker) {
 	service.UseCommandExecutor(execute, worker)
-	service.commandTools = true
+	service.commandRevisionsEnabled = true
 	service.commandHelp = help
 }
 
 // UseCommandExecutor enables approved command revisions created by typed
-// application capabilities without publishing arbitrary command tools.
+// application capabilities without enabling the raw command revision routes.
 func (service *Service) UseCommandExecutor(execute ExecuteCommand, worker api.WorkflowWorker) {
 	service.executeCommand = execute
 	service.commandWorker = worker
@@ -48,7 +48,7 @@ func (service *Service) PrepareCommand(request api.CommandRequest) api.Validatio
 
 // EnableEnvironmentApply exposes the dedicated start operation for reviewed environment revisions.
 func (service *Service) EnableEnvironmentApply() {
-	service.environmentApplyTools = true
+	service.environmentAppliesEnabled = true
 }
 
 func (service *Service) PrepareEnvironmentApply(arguments []string, source string, provisioning *api.WorkflowSourceReview) api.Validation {

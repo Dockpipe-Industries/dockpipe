@@ -1,11 +1,14 @@
 package application
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"dockpipe/src/lib/application/internal/clonecmd"
 	"dockpipe/src/lib/application/internal/workflowdocumentcmd"
@@ -39,6 +42,7 @@ func cmdWorkflow(args []string, baseEnviron []string) error {
 	if len(args) == 0 {
 		return usageError(`usage: dockpipe workflow build-control <config.yml> --sdk <prefix> --sdk-sha256 <digest>
        dockpipe workflow validate [path]
+       dockpipe workflow serve --workdir <absolute path> (--workflow-file <absolute path> | --allow-submitted-workflows)
        dockpipe workflow run-reviewed --path <workspace-relative YAML> --workdir <path> --expected-sha256 <digest>
        dockpipe workflow run-package-reviewed --archive <file> --entry <member> --workdir <path> --expected-sha256 <digest>
        dockpipe workflow test [--workdir <path>] [--only <workflow>]
@@ -61,6 +65,11 @@ func cmdWorkflow(args []string, baseEnviron []string) error {
 		return cmdWorkflowRunReviewed(args[1:], baseEnviron)
 	case "run-package-reviewed":
 		return cmdWorkflowRunReviewedPackage(args[1:], baseEnviron)
+	case "serve":
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer cancel()
+
+		return serveWorkflowAPI(ctx, args[1:], os.Stdout)
 	case "validate":
 		path := ""
 		if len(args) > 1 {
@@ -130,6 +139,6 @@ Print the workflow catalog resolved by Dockpipe for the given project/workdir.
 	case "test-delivered":
 		return cmdWorkflowTestDelivered(args[1:])
 	default:
-		return fmt.Errorf("unknown workflow subcommand %q (try: build-control, validate, run-reviewed, test, list, clone, or document)", args[0])
+		return fmt.Errorf("unknown workflow subcommand %q (try: build-control, validate, serve, run-reviewed, test, list, clone, or document)", args[0])
 	}
 }

@@ -1,117 +1,32 @@
 package workflowapi
 
 import (
-	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/json"
-	"errors"
 	"io"
 	"net"
 	"net/http"
 	"strings"
 
 	api "dockpipe/src/lib/sdk/workflowapi"
-
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-const (
-	maxRequestBytes       = 2 << 20
-	toolDiscoveryPageSize = 24
-)
+const maxRequestBytes = 2 << 20
 
-func Handler(service *Service, sdk *api.Client, address, callerToken, operatorToken string, capabilities Capabilities) http.Handler {
-	mux := restMux(service, callerToken, operatorToken, capabilities)
-	registerMCP(mux, service, sdk, callerToken, capabilities)
-	return protectListener(mux, address)
-}
-
-// RESTHandler exposes DockPipe's application routes without an MCP server.
+// RESTHandler exposes the versioned Dockpipe REST API.
 func RESTHandler(service *Service, address, callerToken, operatorToken string, capabilities Capabilities) http.Handler {
 	return protectListener(restMux(service, callerToken, operatorToken, capabilities), address)
-}
-
-func registerMCP(mux *http.ServeMux, service *Service, sdk *api.Client, callerToken string, capabilities Capabilities) {
-	server := mcp.NewServer(&mcp.Implementation{Name: "dockpipe", Version: "1"}, &mcp.ServerOptions{PageSize: toolDiscoveryPageSize})
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.workflow.validate", Description: "Validate a self-contained Dockpipe workflow revision.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.ValidateRequest) (*mcp.CallToolResult, api.Validation, error) {
-		result, err := sdk.Validate(ctx, input)
-		return nil, result, toolError(err)
-	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.workflow.run", Description: "Start an approved workflow revision on its reviewed target.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.StartRequest) (*mcp.CallToolResult, api.Run, error) {
-		result, err := sdk.Start(ctx, input)
-		return nil, result, toolError(err)
-	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.run.get", Description: "Read an existing Dockpipe workflow run by ID.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RunRequest) (*mcp.CallToolResult, api.Run, error) {
-		result, err := sdk.Get(ctx, input.RunID)
-		return nil, result, toolError(err)
-	})
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.workflow.revision.get", Description: "Read the exact YAML or arguments of a retained revision.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RevisionRequest) (*mcp.CallToolResult, api.Revision, error) {
-		result, err := sdk.Revision(ctx, input.RevisionID)
-		return nil, result, toolError(err)
-	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.approval.status", Description: "Read the operator review state for a validated revision. Approval credentials are separate.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RevisionRequest) (*mcp.CallToolResult, api.ApprovalStatus, error) {
-		result, err := sdk.ApprovalStatus(ctx, input.RevisionID)
-		return nil, result, toolError(err)
-	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.run.list", Description: "List active and retained local workflow runs.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, api.RunList, error) {
-		result, err := sdk.List(ctx)
-		return nil, result, toolError(err)
-	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.run.events", Description: "Read retained workflow run lifecycle events after a run-local sequence.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RunEventsRequest) (*mcp.CallToolResult, api.RunEventsPage, error) {
-		result, err := sdk.ReadRunEvents(ctx, input)
-		return nil, result, toolError(err)
-	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.run.cancel", Description: "Request cancellation of a local workflow run. Read the run to observe its terminal result.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.RunRequest) (*mcp.CallToolResult, api.Run, error) {
-		result, err := sdk.Cancel(ctx, input.RunID)
-		return nil, result, toolError(err)
-	})
-
-	registerMCPWorkflowAuthoring(server, sdk)
-	if service.commandTools {
-		registerCommandTools(server, sdk)
-	}
-	if service.environmentApplyTools {
-		mcp.AddTool(server, &mcp.Tool{
-			Name: "dockpipe.environment.apply", Description: "Start an approved environment apply revision and return its monitored run ID.",
-		}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.StartRequest) (*mcp.CallToolResult, api.Run, error) {
-			result, err := sdk.ApplyEnvironment(ctx, input)
-			return nil, result, toolError(err)
-		})
-	}
-	registerMCPCapabilities(server, sdk, capabilities)
-	mux.Handle("/mcp", authenticated(callerToken, mcp.NewStreamableHTTPHandler(
-		func(*http.Request) *mcp.Server { return server },
-		&mcp.StreamableHTTPOptions{Stateless: true, JSONResponse: true},
-	)))
 }
 
 func restMux(service *Service, callerToken, operatorToken string, capabilities Capabilities) *http.ServeMux {
 	mux := http.NewServeMux()
 	registerWorkflowAuthoringRoutes(mux, service, callerToken, operatorToken)
 	registerCapabilityRoutes(mux, callerToken, capabilities)
-	if service.commandTools {
+	if service.commandRevisionsEnabled {
 		registerCommandRoutes(mux, service, callerToken)
 	}
-	if service.environmentApplyTools {
+	if service.environmentAppliesEnabled {
 		mux.Handle("POST /api/v1/environment-applies", authenticated(callerToken, operation(http.StatusAccepted, service.StartEnvironmentApply)))
 	}
 	mux.Handle("POST /api/v1/workflow-revisions", authenticated(callerToken, operation(
@@ -155,28 +70,6 @@ func protectListener(mux *http.ServeMux, address string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		r.Body = http.MaxBytesReader(w, r.Body, maxRequestBytes)
 		mux.ServeHTTP(w, r)
-	})
-}
-
-func registerCommandTools(server *mcp.Server, sdk *api.Client) {
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.cli.prepare", Description: "Create an immutable Dockpipe argument revision for operator approval.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.CommandRequest) (*mcp.CallToolResult, api.Validation, error) {
-		result, err := sdk.PrepareCommand(ctx, input)
-		return nil, result, toolError(err)
-	})
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.cli.run", Description: "Start an approved Dockpipe command revision. Poll the shared run ID for output and exit status.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, input api.StartRequest) (*mcp.CallToolResult, api.Run, error) {
-		result, err := sdk.Start(ctx, input)
-		return nil, result, toolError(err)
-	})
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name: "dockpipe.cli.commands", Description: "Read the running Dockpipe binary's public command and option guide.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, api.CommandHelp, error) {
-		result, err := sdk.CommandHelp(ctx)
-		return nil, result, toolError(err)
 	})
 }
 
@@ -254,15 +147,4 @@ func writeResult(w http.ResponseWriter, status int, result any, failure *api.API
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(result)
-}
-
-func toolError(err error) error {
-	if err == nil {
-		return nil
-	}
-	var failure *api.APIError
-	if errors.As(err, &failure) {
-		return failure
-	}
-	return errors.New("workflow REST service is unavailable")
 }

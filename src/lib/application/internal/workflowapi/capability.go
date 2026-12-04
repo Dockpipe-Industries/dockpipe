@@ -14,7 +14,6 @@ import (
 	api "dockpipe/src/lib/sdk/workflowapi"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 // Capabilities contains the operator-enabled actions for the current service.
@@ -77,25 +76,6 @@ func Register[Input, Output any](registry Capabilities, name, description string
 	return nil
 }
 
-func registerMCPCapabilities(server *mcp.Server, sdk *api.Client, registry Capabilities) {
-	for name, entry := range registry {
-		server.AddTool(&mcp.Tool{
-			Name: name, Description: entry.descriptor.Description, InputSchema: entry.descriptor.InputSchema,
-		}, func(ctx context.Context, request *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			input := request.Params.Arguments
-			if len(input) == 0 {
-				input = json.RawMessage("{}")
-			}
-
-			result, err := sdk.Invoke(ctx, name, input)
-			if err != nil {
-				return nil, toolError(err)
-			}
-			return capabilityToolResult(result, entry.pngField)
-		})
-	}
-}
-
 func registerCapabilityRoutes(mux *http.ServeMux, token string, registry Capabilities) {
 	index := make([]api.Capability, 0, len(registry))
 	for _, entry := range registry {
@@ -111,7 +91,7 @@ func registerCapabilityRoutes(mux *http.ServeMux, token string, registry Capabil
 			if !exists {
 				return api.CapabilityContract{}, problem(http.StatusNotFound, "capability not enabled")
 			}
-			return api.CapabilityContract{Capability: entry.descriptor, MCPImageField: entry.pngField}, nil
+			return api.CapabilityContract{Capability: entry.descriptor, OutputImageField: entry.pngField}, nil
 		},
 	)))
 	mux.Handle("POST /api/v1/capabilities/{name}", authenticated(token, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -139,34 +119,4 @@ func registerCapabilityRoutes(mux *http.ServeMux, token string, registry Capabil
 
 		writeResult(w, http.StatusOK, json.RawMessage(encoded), nil)
 	})))
-}
-
-func capabilityToolResult(result json.RawMessage, pngField string) (*mcp.CallToolResult, error) {
-	var contents []mcp.Content
-	if pngField != "" {
-		var metadata map[string]json.RawMessage
-		if err := json.Unmarshal(result, &metadata); err != nil {
-			return nil, err
-		}
-		if value, ok := metadata[pngField]; ok {
-			var png []byte
-			if err := json.Unmarshal(value, &png); err != nil {
-				return nil, err
-			}
-			if len(png) > 0 {
-				contents = append(contents, &mcp.ImageContent{Data: png, MIMEType: "image/png"})
-			}
-			delete(metadata, pngField)
-			encoded, err := json.Marshal(metadata)
-			if err != nil {
-				return nil, err
-			}
-			result = encoded
-		}
-	}
-
-	return &mcp.CallToolResult{
-		Content:           append(contents, &mcp.TextContent{Text: string(result)}),
-		StructuredContent: map[string]any{"result": result},
-	}, nil
 }

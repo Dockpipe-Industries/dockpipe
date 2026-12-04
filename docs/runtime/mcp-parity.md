@@ -2,7 +2,7 @@
 
 Tracks [dockpipe-packages #34](https://github.com/Dockpipe-Industries/dockpipe-packages/issues/34)
 and qualifies the Go service contract for [TASK-060](../agents/tasks/dockpipe-pipelang-migration/overview.md).
-The [MCP registry reference](mcp-registry.md) documents setup, authorization,
+The [workflow REST API reference](workflow-api.md) documents setup, authorization,
 request payloads, and limits. The [CLI reference](../cli-reference.md) and
 [desktop application inventory](../../src/dockpipe-app/README.md) define the
 operator surfaces. An exposed route is evidence of a callable contract.
@@ -11,8 +11,8 @@ Runtime proof and remaining gaps are recorded below.
 ## Exposed routes
 
 REST paths are relative to `/api/v1`. **Capability** means
-`POST /capabilities/{tool}`, with the MCP tool name as the path member.
-The service advertises enabled operations through `GET /capabilities`. Inspect a single schema and its MCP image field through `GET /capabilities/{name}`.
+`POST /capabilities/{name}`, using the operation identifier as the path member.
+The service advertises enabled operations through `GET /capabilities`. Inspect a single schema and its optional output image field through `GET /capabilities/{name}`.
 **Operator** means the REST operation requires the separate operator
 credential. The MCP listener uses the caller credential.
 
@@ -36,7 +36,7 @@ credential. The MCP listener uses the caller credential.
 | — | `POST /approvals` | `Approve` | Operator issues approval for the reviewed digest. |
 | — | `DELETE /approvals/{id}` | `RevokeApproval` | Operator revokes an unused approval. |
 | — | `GET /capabilities` | `Capabilities` | List the enabled capability schemas. MCP exposes its corresponding tools through tools/list. |
-| — | `GET /capabilities/{name}` | `Capability` | Read one enabled capability schema and its MCP image result field when present. |
+| — | `GET /capabilities/{name}` | `Capability` | Read one enabled capability schema and its optional output image field when present. |
 | `dockpipe.activity.list` | Capability | `Activity` | Page through the serving workspace's retained desktop execution activity. |
 | `dockpipe.activity.inspect` | Capability | `InspectActivity` | Inspect an exact execution and its sanitized operation summaries. |
 | `dockpipe.session.list` | Capability | `Sessions` | Page through scoped runtime Git session records and operator policies. |
@@ -195,7 +195,7 @@ reference to keep the operator review tied to the exact request.
 | Approve or revoke a workflow, exact CLI argv or environment apply | Use `ApprovalStatus` or `dockpipe.approval.status` to check whether the revision awaits approval. Have the operator read the immutable revision through `GET /api/v1/workflow-revisions/{id}` and compare the digest and worker. The trusted operator client can call `POST /api/v1/approvals` or revoke the approval by ID. |
 | Register pairing keys, pair, change grants or replace a worker | Send the requested broker/worker identity and required capability to the operator. They complete the native ceremony in [remote setup](remote-nodes.md#pair-and-run) or configure the [access policy](environments.md#broker-access-policies). Refresh discovery to obtain the resulting worker identity. |
 | Unlock a scoped broker session | The operator completes native authentication through the [existing remote unlock flow](remote-nodes.md#os-authentication-and-global-remote-auto-lock). Retry discovery before sending a new operation. Preserve the original ID when reconciling an uncertain result. |
-| Reconcile an embedded Docker terminal receipt | Stop the listener and use `dockpipe mcp terminal-recovery list` and `reconcile` with the reviewed receipt digest. DockPipe preserves unconfirmed receipts. |
+| Reconcile an embedded Docker terminal receipt | Stop the listener and use `dockpipe terminal recovery list` and `reconcile` with the reviewed receipt digest. DockPipe preserves unconfirmed receipts. |
 | Grant native desktop permissions or administrator input | The operator enables the required provider permissions and completes the native consent flow described by the [desktop provider contract](../architecture/native-remote-desktop.md). Read the resulting provider readiness and identity before requesting a session. |
 | Resolve an interrupted remote job | Give the operator the original job ID, worker identity and observed result. Use [remote job recovery](remote-nodes.md#recovery-and-bounds) before attempting replacement work. |
 

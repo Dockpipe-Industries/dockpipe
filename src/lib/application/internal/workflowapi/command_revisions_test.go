@@ -97,7 +97,7 @@ func TestCommandRevisionRejectsInvalidAndInternalArguments(t *testing.T) {
 	service := NewService(context.Background(), "", nil, nil, nil)
 	service.EnableCommands(func(context.Context, []string, string) api.Run { return api.Run{} }, api.CommandHelp{}, api.WorkflowWorker{})
 
-	for _, arguments := range [][]string{nil, {"__state"}, {"mcp", "serve"}, {"get", "a\x00b"}} {
+	for _, arguments := range [][]string{nil, {"__state"}, {"workflow", "serve"}, {"terminal", "recovery"}, {"get", "a\x00b"}} {
 		result := service.PrepareCommand(api.CommandRequest{Arguments: arguments})
 		if result.RevisionID != "" || len(result.Diagnostics) == 0 {
 			t.Fatalf("unexpectedly accepted %q: %+v", arguments, result)

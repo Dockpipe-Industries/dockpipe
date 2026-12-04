@@ -43,34 +43,34 @@ type runRecord struct {
 }
 
 type Service struct {
-	ctx                   context.Context
-	fixedSource           string
-	validate              func(string) error
-	execute               Execute
-	executeCommand        ExecuteCommand
-	commandTools          bool
-	pairedProfilesEnabled bool
-	environmentApplyTools bool
-	commandHelp           api.CommandHelp
-	commandWorker         api.WorkflowWorker
-	worker                api.WorkflowWorker
-	newRunID              func() (string, error)
-	mu                    sync.Mutex
-	revisions             map[string]revisionRecord
-	active                bool
-	stopping              bool
-	runs                  map[string]runRecord
-	keys                  map[string]string
-	workers               sync.WaitGroup
-	store                 *RunStore
-	cleanupErr            error
-	publicationErr        error
-	loadArtifacts         ArtifactLoader
-	retainArtifactsFor    func(api.Revision) bool
-	loadMonitor           MonitorLoader
-	retainMonitorFor      func(api.Revision) bool
-	brokerOwnsExecution   func(api.Revision) bool
-	reconcile             Reconcile
+	ctx                       context.Context
+	fixedSource               string
+	validate                  func(string) error
+	execute                   Execute
+	executeCommand            ExecuteCommand
+	commandRevisionsEnabled   bool
+	pairedProfilesEnabled     bool
+	environmentAppliesEnabled bool
+	commandHelp               api.CommandHelp
+	commandWorker             api.WorkflowWorker
+	worker                    api.WorkflowWorker
+	newRunID                  func() (string, error)
+	mu                        sync.Mutex
+	revisions                 map[string]revisionRecord
+	active                    bool
+	stopping                  bool
+	runs                      map[string]runRecord
+	keys                      map[string]string
+	workers                   sync.WaitGroup
+	store                     *RunStore
+	cleanupErr                error
+	publicationErr            error
+	loadArtifacts             ArtifactLoader
+	retainArtifactsFor        func(api.Revision) bool
+	loadMonitor               MonitorLoader
+	retainMonitorFor          func(api.Revision) bool
+	brokerOwnsExecution       func(api.Revision) bool
+	reconcile                 Reconcile
 }
 
 // UseWorkflowWorker binds subsequent workflow revisions to a fixed broker target.

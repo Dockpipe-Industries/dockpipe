@@ -467,7 +467,7 @@ dockpipe remote cli-delivery-digest -- get workdir
 
 Add the resulting `bundle_digest` to the intended client's `workflows.run`
 bundle list. New argv also needs per-run approval. The
-[paired CLI contract](mcp-registry.md#paired-workflow-and-cli-jobs) describes
+[paired CLI contract](workflow-api.md#paired-workflow-and-cli-jobs) describes
 preparation in MCP and the REST SDK.
 
 The worker prints a verification code and waits. On the broker, list requests and
