@@ -157,13 +157,13 @@ func (c *Client) Load(ctx context.Context, remote, platform string) (Catalog, er
 			}
 			out.Manifest = target.String()
 			if document.Packages.Core != nil {
-				out.Packages = append(out.Packages, Entry{*document.Packages.Core, "core"})
+				out.Packages = append(out.Packages, Entry{StoreArtifact: *document.Packages.Core, Kind: "core"})
 			}
 			for _, entry := range document.Packages.Workflows {
-				out.Packages = append(out.Packages, Entry{entry, "workflow"})
+				out.Packages = append(out.Packages, Entry{StoreArtifact: entry, Kind: "workflow"})
 			}
 			for _, entry := range document.Packages.Resolvers {
-				out.Packages = append(out.Packages, Entry{entry, "resolver"})
+				out.Packages = append(out.Packages, Entry{StoreArtifact: entry, Kind: "resolver"})
 			}
 			seen := make(map[string]bool)
 			for _, entry := range out.Packages {

@@ -54,7 +54,7 @@ func testArchive(t *testing.T, extra *tar.Header) []byte {
 func fixture(t *testing.T, archive []byte) (*Client, *httptest.Server, Entry) {
 	t.Helper()
 	digest := sha256.Sum256(archive)
-	entry := Entry{packagebuild.StoreArtifact{Name: "sample", Version: "1.2.3", Tarball: "dockpipe-workflow-sample-1.2.3.tar.gz", SHA256: hex.EncodeToString(digest[:])}, "workflow"}
+	entry := Entry{StoreArtifact: packagebuild.StoreArtifact{Name: "sample", Version: "1.2.3", Tarball: "dockpipe-workflow-sample-1.2.3.tar.gz", SHA256: hex.EncodeToString(digest[:])}, Kind: "workflow"}
 	entry.SizeBytes = int64(len(archive))
 	mux := http.NewServeMux()
 	mux.HandleFunc("/packages/latest.json", func(w http.ResponseWriter, r *http.Request) {
@@ -201,7 +201,7 @@ func TestRedirectPolicy(t *testing.T) {
 
 func TestArchiveIdentityMismatch(t *testing.T) {
 	archive := testArchive(t, nil)
-	entry := Entry{packagebuild.StoreArtifact{Name: "sample", Version: "9.0.0"}, "workflow"}
+	entry := Entry{StoreArtifact: packagebuild.StoreArtifact{Name: "sample", Version: "9.0.0"}, Kind: "workflow"}
 	if err := validateArchiveForEngine(context.Background(), bytes.NewReader(archive), entry, "dev"); err == nil || !strings.Contains(err.Error(), "identity") {
 		t.Fatalf("identity mismatch: %v", err)
 	}
@@ -240,7 +240,7 @@ func TestInstallRejectsStoreSymlinkEscape(t *testing.T) {
 }
 
 func TestEntryValidation(t *testing.T) {
-	valid := Entry{packagebuild.StoreArtifact{Name: "sample", Version: "1.0.0", Tarball: "dockpipe-workflow-sample-1.0.0.tar.gz", SHA256: strings.Repeat("a", 64)}, "workflow"}
+	valid := Entry{StoreArtifact: packagebuild.StoreArtifact{Name: "sample", Version: "1.0.0", Tarball: "dockpipe-workflow-sample-1.0.0.tar.gz", SHA256: strings.Repeat("a", 64)}, Kind: "workflow"}
 	for _, change := range []func(*Entry){
 		func(entry *Entry) { entry.Name = "../sample" },
 		func(entry *Entry) { entry.Name = "a..b" },
