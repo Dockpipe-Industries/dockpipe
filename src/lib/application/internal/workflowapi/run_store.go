@@ -186,7 +186,7 @@ func (service *Service) RestoreState(store *RunStore) error {
 			return errors.New("unexpected saved paired profile broker")
 		}
 		// Older active broker runs may already have sent a cancellation.
-		// Without a recorded dispatch state, recovery only reads the job.
+		// Recovery can resolve that uncertainty only with an exact broker cancellation.
 		cancelUncertain := brokerOwned && run.Status == "running" &&
 			(entry.CancelUncertain == nil || *entry.CancelUncertain)
 

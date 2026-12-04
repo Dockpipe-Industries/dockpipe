@@ -587,10 +587,8 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 	case contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
 		return b.jobInterruption(raw, path == contract.JobInterruptionAcknowledgePath)
 	case "/v1/job", "/v1/cancel", "/v1/revoke":
-		var request struct {
-			ID string `json:"id"`
-		}
-		if err := Decode(raw, &request); err != nil {
+		request, err := decodeJobOperatorRequest(path, raw)
+		if err != nil {
 			return nil, err
 		}
 		if path == "/v1/revoke" {
@@ -617,15 +615,41 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		if err != nil {
 			return nil, err
 		}
+		if request.Submission != nil && job.Submission != *request.Submission {
+			return nil, errAccessDenied
+		}
 		if path == "/v1/cancel" && !archived {
 			if cancelled, changed := job.Cancel(); changed {
 				b.state.Jobs[job.ID] = cancelled
-				return cancelled, b.save()
+				if err := b.save(); err != nil {
+					b.state.Jobs[job.ID] = job
+					return nil, err
+				}
+				return cancelled, nil
 			}
 		}
 		return b.withResult(job)
 	}
 	return nil, errors.New("unknown operator operation")
+}
+
+func decodeJobOperatorRequest(path string, raw []byte) (contract.JobCancelRequest, error) {
+	if path != "/v1/cancel" {
+		var reference struct {
+			ID string `json:"id"`
+		}
+		err := Decode(raw, &reference)
+		return contract.JobCancelRequest{ID: reference.ID}, err
+	}
+
+	var request contract.JobCancelRequest
+	if err := Decode(raw, &request); err != nil {
+		return contract.JobCancelRequest{}, err
+	}
+	if request.Submission != nil && request.Submission.ID != request.ID {
+		return contract.JobCancelRequest{}, errAccessDenied
+	}
+	return request, nil
 }
 
 func (b *Broker) worker(node, path string, raw []byte) (any, error) {

@@ -20,8 +20,9 @@ type MonitorLoader func(context.Context, string) (contract.Job, error)
 type monitorObservationKey struct{}
 
 type monitorObservation struct {
-	job              *contract.Job
-	markCancellation func(uncertain bool) bool
+	job                         *contract.Job
+	markCancellation            func(uncertain bool) bool
+	cancellationMayHaveBeenSent func() bool
 }
 
 // MarkBrokerCancellation reserves a cancel dispatch before it reaches HTTP.
@@ -29,6 +30,13 @@ type monitorObservation struct {
 func MarkBrokerCancellation(ctx context.Context, uncertain bool) bool {
 	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
 	return observation == nil || observation.markCancellation == nil || observation.markCancellation(uncertain)
+}
+
+// BrokerCancellationMayHaveBeenSent reports an unresolved dispatch reservation
+// that cannot be reopened by the client without broker-side duplicate protection.
+func BrokerCancellationMayHaveBeenSent(ctx context.Context) bool {
+	observation, _ := ctx.Value(monitorObservationKey{}).(*monitorObservation)
+	return observation != nil && observation.cancellationMayHaveBeenSent != nil && observation.cancellationMayHaveBeenSent()
 }
 
 // ObserveTerminalJob carries the authenticated terminal response to retention.

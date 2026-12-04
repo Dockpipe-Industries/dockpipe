@@ -38,6 +38,7 @@ type runRecord struct {
 	expiresAt          time.Time
 	cancelRequestedAt  time.Time
 	cancelUncertain    bool
+	cancelKnownUnsent  bool
 	cancel             context.CancelFunc
 	pendingTerminal    bool
 	brokerOwned        bool
@@ -245,30 +246,60 @@ func (service *Service) reconcileRun(id string, revision api.Revision) {
 func (service *Service) observeRun(id string) monitorObservation {
 	return monitorObservation{
 		markCancellation: func(uncertain bool) bool {
+			return service.markBrokerCancellation(id, uncertain)
+		},
+		cancellationMayHaveBeenSent: func() bool {
 			service.mu.Lock()
 			defer service.mu.Unlock()
 
-			record, found := service.runs[id]
-			if !found || record.run.Status != "running" {
-				return false
-			}
-			if !record.brokerOwned {
-				return true
-			}
-			if record.cancelUncertain == uncertain {
-				return !uncertain
-			}
-
-			updated := record
-			updated.cancelUncertain = uncertain
-			service.runs[id] = updated
-			if !service.saveState() {
-				service.runs[id] = record
-				return false
-			}
-			return true
+			record := service.runs[id]
+			return record.cancelUncertain && !record.cancelKnownUnsent
 		},
 	}
+}
+
+func (service *Service) markBrokerCancellation(id string, uncertain bool) bool {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	record, found := service.runs[id]
+	if !found || record.run.Status != "running" {
+		return false
+	}
+	if !record.brokerOwned {
+		return true
+	}
+	if !uncertain && record.cancelUncertain {
+		// Keep the proof in memory if a transient store error prevents the
+		// clear. The saved uncertainty still fences a restart before recovery.
+		record.cancelKnownUnsent = true
+		service.runs[id] = record
+	}
+	if record.cancelKnownUnsent {
+		cleared := record
+		cleared.cancelUncertain = false
+		cleared.cancelKnownUnsent = false
+		if !service.saveBrokerCancellation(id, record, cleared) {
+			return false
+		}
+		record = cleared
+	}
+	if record.cancelUncertain == uncertain {
+		return !uncertain
+	}
+
+	updated := record
+	updated.cancelUncertain = uncertain
+	return service.saveBrokerCancellation(id, record, updated)
+}
+
+func (service *Service) saveBrokerCancellation(id string, previous, updated runRecord) bool {
+	service.runs[id] = updated
+	if !service.saveState() {
+		service.runs[id] = previous
+		return false
+	}
+	return true
 }
 
 func (service *Service) finishRun(id string, revision api.Revision, result api.Run, job *contract.Job, recovering bool) {

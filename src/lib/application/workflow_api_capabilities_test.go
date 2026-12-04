@@ -3,12 +3,13 @@ package application
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
 
 func TestWorkflowCapabilityConfigurationRequiresOperatorLocationForAuthority(t *testing.T) {
-	workspace := t.TempDir()
+	workspace := canonicalCapabilityTestDirectory(t)
 	for _, test := range []struct {
 		name          string
 		config        string
@@ -25,7 +26,7 @@ func TestWorkflowCapabilityConfigurationRequiresOperatorLocationForAuthority(t *
 		{name: "administrator fields without grants", config: `{"enable":["files.read"],"package_sources":{"fixture":"https://example.invalid"}}`},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			for _, location := range []string{workspace, t.TempDir()} {
+			for _, location := range []string{workspace, canonicalCapabilityTestDirectory(t)} {
 				path := filepath.Join(location, "capabilities.json")
 				if err := os.WriteFile(path, []byte(test.config), 0o600); err != nil {
 					t.Fatal(err)
@@ -45,7 +46,7 @@ func TestWorkflowCapabilityConfigurationRequiresOperatorLocationForAuthority(t *
 }
 
 func TestWorkflowCapabilityConfigurationChecksResolvedLocation(t *testing.T) {
-	workspace := t.TempDir()
+	workspace := canonicalCapabilityTestDirectory(t)
 	path := filepath.Join(workspace, "capabilities.json")
 	if err := os.WriteFile(path, []byte(`{"enable":["files.write"]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -62,8 +63,8 @@ func TestWorkflowCapabilityConfigurationChecksResolvedLocation(t *testing.T) {
 }
 
 func TestWorkflowCapabilityConfigurationRejectsLinkedOperatorLocation(t *testing.T) {
-	workspace := t.TempDir()
-	operator := t.TempDir()
+	workspace := canonicalCapabilityTestDirectory(t)
+	operator := canonicalCapabilityTestDirectory(t)
 	path := filepath.Join(operator, "capabilities.json")
 	if err := os.WriteFile(path, []byte(`{"enable":["files.write"]}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -77,4 +78,49 @@ func TestWorkflowCapabilityConfigurationRejectsLinkedOperatorLocation(t *testing
 	if err == nil || !strings.Contains(err.Error(), "unlinked path") {
 		t.Fatalf("capability configuration reached through a linked operator path was not denied: %v", err)
 	}
+}
+
+func TestWorkflowStateLocationRejectsWorkspaceDescendants(t *testing.T) {
+	root := canonicalCapabilityTestDirectory(t)
+	workspace := filepath.Join(root, "workspace")
+	if err := os.Mkdir(workspace, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{workspace, filepath.Join(workspace, "new-state")} {
+		if _, err := resolveStateOutsideWorkspace(workspace, path); err == nil {
+			t.Fatalf("accepted a state path inside the workspace: %s", path)
+		}
+	}
+	sibling := filepath.Join(root, "workspace-state", "new-state")
+	if path, err := resolveStateOutsideWorkspace(workspace, sibling); err != nil || path != sibling {
+		t.Fatalf("did not accept a state path outside the workspace: %q, %v", path, err)
+	}
+}
+
+func TestWorkflowStateLocationAcceptsSeparateWindowsVolume(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("separate drive letters are a Windows path property")
+	}
+
+	directory := canonicalCapabilityTestDirectory(t)
+	otherDrive := `C:\`
+	if strings.EqualFold(filepath.VolumeName(directory), "C:") {
+		otherDrive = `D:\`
+	}
+	// The listener supplies its already-resolved workspace. The helper
+	// only needs to look up existing ancestors of the proposed state path.
+	workspace := filepath.Join(otherDrive, "workspace")
+	state := filepath.Join(directory, "state")
+	if path, err := resolveStateOutsideWorkspace(workspace, state); err != nil || path != state {
+		t.Fatalf("did not accept a state path on a separate volume: %q, %v", path, err)
+	}
+}
+
+func canonicalCapabilityTestDirectory(t *testing.T) string {
+	t.Helper()
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return directory
 }

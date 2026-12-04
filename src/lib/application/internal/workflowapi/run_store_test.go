@@ -318,8 +318,8 @@ func TestRunStoreRecoversBrokerResultWithoutDispatch(t *testing.T) {
 		if !cancelRequested {
 			t.Error("broker recovery lost the pending cancellation")
 		}
-		if MarkBrokerCancellation(ctx, true) {
-			t.Error("broker recovery reopened a possibly dispatched cancellation")
+		if !BrokerCancellationMayHaveBeenSent(ctx) || MarkBrokerCancellation(ctx, true) {
+			t.Error("broker recovery lost the uncertain cancellation reservation")
 		}
 		select {
 		case <-ctx.Done():
@@ -542,5 +542,43 @@ func TestReconciliationCanDispatchPendingCancellation(t *testing.T) {
 	result, failure := service.Get(run.ID)
 	if failure != nil || result.Status != "cancelled" || !result.CancelRequested {
 		t.Fatalf("recovery did not complete the accepted cancellation: %+v, %v", result, failure)
+	}
+}
+
+func TestRunStoreRetriesClearAfterKnownCancellationNonDispatch(t *testing.T) {
+	store, service := openWorkflowTestStore(t, filepath.Join(t.TempDir(), "owner-state"), t.TempDir(), nil)
+	defer store.Close()
+
+	const id = "broker-run"
+	service.runs[id] = runRecord{run: api.Run{ID: id, Status: "running"}, brokerOwned: true}
+	observation := service.observeRun(id)
+	if !observation.markCancellation(true) {
+		t.Fatal("could not reserve cancellation")
+	}
+
+	// Make the atomic publication fail until the original store is restored.
+	parked := store.path + ".parked"
+	if err := os.Rename(store.path, parked); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(store.path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if observation.markCancellation(false) || observation.cancellationMayHaveBeenSent() {
+		t.Fatal("failed to keep the proven non-dispatch distinct from an uncertain write")
+	}
+	if observation.markCancellation(true) {
+		t.Fatal("another cancel was authorized before the durable clear")
+	}
+
+	if err := os.Remove(store.path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(parked, store.path); err != nil {
+		t.Fatal(err)
+	}
+	recovery := service.observeRun(id)
+	if !recovery.markCancellation(true) || recovery.markCancellation(true) {
+		t.Fatal("recovery could not clear and reserve exactly one new cancel")
 	}
 }

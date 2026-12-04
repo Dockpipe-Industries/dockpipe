@@ -206,6 +206,11 @@ func resolveStateOutsideWorkspace(workspace, path string) (string, error) {
 				return "", err
 			}
 			candidate := filepath.Join(real, suffix)
+			workspaceVolume := filepath.VolumeName(workspace)
+			stateVolume := filepath.VolumeName(candidate)
+			if workspaceVolume != "" && stateVolume != "" && !strings.EqualFold(workspaceVolume, stateVolume) {
+				return candidate, nil
+			}
 			relative, err := filepath.Rel(workspace, candidate)
 			if err != nil {
 				return "", err

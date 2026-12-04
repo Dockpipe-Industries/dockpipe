@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"dockpipe/src/lib/application/internal/workflowapi"
 	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/remote"
+	api "dockpipe/src/lib/sdk/workflowapi"
 )
 
 type workflowCancellationTransport func(*http.Request) (*http.Response, error)
@@ -130,7 +132,7 @@ func TestMonitoredWorkflowCancellationUsesTheExactSubmission(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 
-			run, confirmed := cancelMonitoredWorkflow(ctx, client, submission)
+			run, confirmed := cancelMonitoredWorkflow(ctx, client, submission, false)
 			if len(replies) != 0 || confirmed != (scenario.status != "") || run.Status != scenario.status ||
 				run.CancelRequested != (scenario.status == "cancelled") {
 				t.Fatalf("unexpected cancellation result %+v, confirmed=%t, remaining replies=%d", run, confirmed, len(replies))
@@ -155,5 +157,68 @@ func TestMonitoredWorkflowSubmissionFailsWhenNeverDispatched(t *testing.T) {
 	result := runMonitoredBundle(t.Context(), client, contract.SubmitRequest{Submission: submission})
 	if result.Status != "failed" || result.FailureReason != "could not send the workflow submission to the broker" {
 		t.Fatalf("submission that never reached HTTP remained unconfirmed: %+v", result)
+	}
+}
+
+func TestMonitoredWorkflowRecoveryCancelsTheExactReservedSubmission(t *testing.T) {
+	const id = "recovered-cancel"
+	submission := contract.Submission{ID: id, Node: "worker", Profile: "reviewed"}
+	transport := workflowCancellationTransport(func(request *http.Request) (*http.Response, error) {
+		var cancelRequest contract.JobCancelRequest
+		err := json.NewDecoder(request.Body).Decode(&cancelRequest)
+		_ = request.Body.Close()
+		if err != nil || cancelRequest.ID != id {
+			t.Fatalf("unexpected cancellation target: %+v, %v", cancelRequest, err)
+		}
+
+		job := contract.Job{Submission: submission, Status: "running"}
+		if request.URL.Path == "/v1/cancel" {
+			if cancelRequest.Submission == nil || *cancelRequest.Submission != submission {
+				t.Fatalf("recovery sent a cancellation without the exact submission: %+v", cancelRequest)
+			}
+			job.Status, job.CancelRequested = "cancelled", true
+		}
+		payload, err := json.Marshal(job)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(bytes.NewReader(payload))}, nil
+	})
+	client := &remote.Client{Endpoint: "https://broker.example.invalid", HTTP: &http.Client{Transport: transport}}
+
+	ctx, stop := context.WithTimeout(t.Context(), 3*time.Second)
+	defer stop()
+	service := workflowapi.NewService(ctx, "", func(string) error { return nil }, func(ctx context.Context, _ api.Revision, _ string) api.Run {
+		<-ctx.Done()
+		if !workflowapi.MarkBrokerCancellation(ctx, true) {
+			t.Error("could not simulate the persisted reservation before dispatch")
+		}
+		return api.Run{Status: "unknown"}
+	}, func() (string, error) { return id, nil })
+	service.ReconcileBrokerRuns(func(api.Revision) bool { return true }, func(ctx context.Context, _ api.Revision, _ string, pending bool) (api.Run, bool) {
+		if !pending {
+			t.Error("recovery did not receive the accepted cancellation")
+		}
+		return cancelMonitoredWorkflow(ctx, client, submission, true)
+	})
+	review := service.Validate(api.ValidateRequest{YAML: "broker workflow"})
+	approval, failure := service.Approve(api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	run, failure := service.Start(api.StartRequest{
+		Target: "local", RevisionID: review.RevisionID, ApprovalID: approval.ID, IdempotencyKey: id,
+	})
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	if _, failure := service.Cancel(run.ID); failure != nil {
+		t.Fatal(failure)
+	}
+
+	service.Wait()
+	result, failure := service.Get(id)
+	if failure != nil || result.Status != "cancelled" || !result.CancelRequested {
+		t.Fatalf("recovery did not cancel the original job: %+v, %v", result, failure)
 	}
 }

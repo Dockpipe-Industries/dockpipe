@@ -288,10 +288,8 @@ func (b *Broker) scopedOperator(ctx context.Context, admission operatorAdmission
 		}
 		return b.resolveGroupFor(request, client)
 	case "/v1/job", "/v1/job-log", "/v1/cancel":
-		var request struct {
-			ID string `json:"id"`
-		}
-		if Decode(raw, &request) != nil {
+		request, err := decodeJobOperatorRequest(path, raw)
+		if err != nil {
 			return nil, errAccessDenied
 		}
 		job, _, err := b.lookupJob(request.ID)
