@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -25,6 +26,8 @@ import (
 	"dockpipe/src/lib/infrastructure/remote"
 	api "dockpipe/src/lib/sdk/workflowapi"
 )
+
+const pairedReportTail = "paired report final chunk"
 
 func TestRESTPairedCLIJobs(t *testing.T) {
 	const callerToken = "fixture-paired-cli-caller-000000000000"
@@ -43,13 +46,14 @@ func TestRESTPairedCLIJobs(t *testing.T) {
 		t.Fatal(err)
 	}
 	reportWorkflow := filepath.Join(workspace, "report.yml")
-	const reportYAML = `name: report
+	reportYAML := fmt.Sprintf(`name: report
 steps:
   - kind: host
     cmd: |
-      head -c 270000 /dev/zero > report.bin
+      head -c %d /dev/zero > report.bin
+      printf '%s' >> report.bin
       printf 'dockpipe report' > summary.txt
-`
+`, maxArtifactChunk, pairedReportTail)
 	if err := os.WriteFile(reportWorkflow, []byte(reportYAML), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -209,7 +213,7 @@ func verifyRESTPairedWorkflowArtifacts(t *testing.T, ctx context.Context, sessio
 	artifacts := callWorkflowCapability[[]api.RemoteArtifact](t, ctx, session, "dockpipe.remote.workflow.artifacts.list", ref)
 	sdkArtifacts, err := caller.RemoteWorkflowArtifacts(ctx, ref)
 	if err != nil || !slices.Equal(artifacts, sdkArtifacts) || len(artifacts) != 2 ||
-		artifacts[0].Path != "report.bin" || artifacts[0].Size != 270000 || artifacts[1].Path != "summary.txt" {
+		artifacts[0].Path != "report.bin" || artifacts[0].Size != maxArtifactChunk+len(pairedReportTail) || artifacts[1].Path != "summary.txt" {
 		t.Fatalf("unexpected artifact manifest: %+v, %+v, %v", artifacts, sdkArtifacts, err)
 	}
 	read := api.RemoteArtifactRequest{ID: request.ID, Path: artifacts[0].Path}
@@ -223,8 +227,9 @@ func verifyRESTPairedWorkflowArtifacts(t *testing.T, ctx context.Context, sessio
 		t.Fatalf("read final artifact chunk: offset=%d next=%d done=%t", last.Offset, last.NextOffset, last.Done)
 	}
 	data := append(first.Data, last.Data...)
+	expected := append(make([]byte, maxArtifactChunk), pairedReportTail...)
 	digest := sha256.Sum256(data)
-	if hex.EncodeToString(digest[:]) != artifacts[0].SHA256 || !bytes.Equal(data, make([]byte, artifacts[0].Size)) {
+	if hex.EncodeToString(digest[:]) != artifacts[0].SHA256 || !bytes.Equal(data, expected) {
 		t.Fatal("artifact bytes did not match the retained broker result")
 	}
 	read.Offset = last.NextOffset + 1

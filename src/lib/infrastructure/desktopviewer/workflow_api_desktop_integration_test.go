@@ -387,14 +387,21 @@ func assertDesktopMediaDenied(t *testing.T, ctx context.Context, endpoint, token
 	request.Header.Set("Authorization", "Bearer "+token)
 	request.Header.Set("Content-Type", "application/json")
 
-	response, err := http.DefaultClient.Do(request)
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	response, err := client.Do(request)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, 4096))
+	const maxDenialBytes = 4096
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxDenialBytes+1))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if len(body) > maxDenialBytes {
+		t.Fatalf("%s returned a denial larger than %d bytes", method, maxDenialBytes)
 	}
 	expected, err := json.Marshal(api.APIError{Message: message})
 	if err != nil {

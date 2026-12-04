@@ -122,10 +122,21 @@ func waitRESTRun(t *testing.T, ctx context.Context, client *api.Client, id strin
 
 func writeRESTCapabilityConfig(t *testing.T, content string) string {
 	t.Helper()
-	directory := t.TempDir()
+	directory, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	const name = "capabilities.json"
 	writeRESTPackageWorkflowFile(t, directory, name, content)
 	return filepath.Join(directory, name)
+}
+
+func TestRESTCapabilityFixtureUsesCanonicalPath(t *testing.T) {
+	path := writeRESTCapabilityConfig(t, `{"enable":["files.write"]}`)
+	canonical, err := filepath.EvalSymlinks(path)
+	if err != nil || path != canonical {
+		t.Fatalf("capability fixture returned a linked path: %q, canonical %q, %v", path, canonical, err)
+	}
 }
 
 func writeRESTPackageWorkflowFile(t *testing.T, root, path, content string) {

@@ -4,6 +4,7 @@ package application
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"net/http"
@@ -33,6 +34,10 @@ func TestRESTPackageRemovalWithInstalledCLI(t *testing.T) {
 	capabilities := writeRESTCapabilityConfig(t, `{"enable":["packages.remove"]}`)
 	archive := filepath.Join(global, "packages", "workflows", "dockpipe-workflow-fixture-1.0.0.tar.gz")
 	writeRESTPackageArchiveFixture(t, archive, "1.0.0", "Original archive")
+	originalArchive, err := os.ReadFile(archive)
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
@@ -52,6 +57,11 @@ func TestRESTPackageRemovalWithInstalledCLI(t *testing.T) {
 	}
 	_, err = caller.Start(ctx, api.StartRequest{RevisionID: review.RevisionID, Target: "local", IdempotencyKey: "unapproved"})
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+	currentArchive, err := os.ReadFile(archive)
+	if err != nil || !bytes.Equal(currentArchive, originalArchive) {
+		t.Fatalf("unapproved removal changed the archive: %v", err)
+	}
+
 	approve := func(review api.Validation, key string) api.StartRequest {
 		t.Helper()
 		approval, err := operator.Approve(ctx, api.ApprovalRequest{RevisionID: review.RevisionID, Digest: review.Digest})

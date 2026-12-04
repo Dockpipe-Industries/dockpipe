@@ -328,9 +328,21 @@ func TestRESTEmbeddedTerminalWorkerIdentitySurvivesRestart(t *testing.T) {
 		restarted[0].Target.Generation == initial[0].Target.Generation || restarted[0].Epoch == initial[0].Epoch {
 		t.Fatalf("worker identity did not survive with a fresh generation and epoch: %+v, %+v, %v", initial, restarted, err)
 	}
-	_, err = second.PrepareTerminal(ctx, api.TerminalOpenInput{
-		Target: initial[0].Target, Epoch: initial[0].Epoch, Root: "workspace", Columns: 80, Rows: 24,
-	})
+	current := api.TerminalOpenInput{
+		Target: restarted[0].Target, Epoch: restarted[0].Epoch, Root: "workspace", Columns: 80, Rows: 24,
+	}
+	if _, err := second.PrepareTerminal(ctx, current); err != nil {
+		t.Fatalf("current terminal identity and epoch were rejected: %v", err)
+	}
+
+	staleTarget := current
+	staleTarget.Target = initial[0].Target
+	_, err = second.PrepareTerminal(ctx, staleTarget)
+	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
+
+	staleEpoch := current
+	staleEpoch.Epoch = initial[0].Epoch
+	_, err = second.PrepareTerminal(ctx, staleEpoch)
 	requireWorkflowHTTPStatus(t, err, http.StatusForbidden)
 }
 

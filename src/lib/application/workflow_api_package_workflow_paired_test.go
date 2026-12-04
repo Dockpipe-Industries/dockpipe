@@ -277,8 +277,9 @@ func verifyRESTPairedPackageWorkflow(t *testing.T, compiledPackage, withDependen
 
 		selection.Dependencies = slices.Clone(selection.Dependencies)
 		selection.Dependencies[2] = replacement
-		if _, err := caller.PreparePackageWorkflow(ctx, selection); err != nil {
-			t.Fatalf("could not prepare the original archive with the updated resolver digest: %v", err)
+		updated, err := caller.PreparePackageWorkflow(ctx, selection)
+		if err != nil || updated.RevisionID == "" || len(updated.Diagnostics) != 0 {
+			t.Fatalf("could not prepare the original archive with the updated resolver digest: %+v, %v", updated, err)
 		}
 	}
 	writeRESTPackageWorkflowFile(t, source, "assets/message.txt", "replacement package asset")
