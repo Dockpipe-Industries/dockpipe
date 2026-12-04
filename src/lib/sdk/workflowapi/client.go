@@ -218,7 +218,7 @@ func (client *Client) call(ctx context.Context, method, path string, input, outp
 	hostname := req.URL.Hostname()
 	if hostname == "" || req.URL.Scheme != "https" &&
 		(req.URL.Scheme != "http" || !net.ParseIP(hostname).IsLoopback()) {
-		return fmt.Errorf("Dockpipe workflow API requires HTTPS or an HTTP loopback address")
+		return fmt.Errorf("workflow API requires HTTPS or an HTTP loopback address")
 	}
 
 	req.Header.Set("Authorization", "Bearer "+client.token)
