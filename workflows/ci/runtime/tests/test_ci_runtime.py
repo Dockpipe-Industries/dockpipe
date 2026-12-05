@@ -380,7 +380,8 @@ class RuntimeCITests(unittest.TestCase):
     def test_host_security_and_its_prerequisites_run_for_every_scope(self):
         ci = yaml.load((REPOSITORY / '.github/workflows/ci.yml').read_text(), Loader=yaml.BaseLoader)
         steps = ci['jobs']['test']['steps']
-        go_setup = next(step for step in steps if step.get('uses') == 'actions/setup-go@v7')
+        go_setup = next(step for step in steps if step.get('uses', '').startswith('actions/setup-go@'))
+        self.assertRegex(go_setup['uses'], r'^actions/setup-go@[0-9a-f]{40}$')
         cli = next(step for step in steps if step.get('id') == 'build_cli')
         security = next(step for step in steps if step.get('id') == 'security')
 
