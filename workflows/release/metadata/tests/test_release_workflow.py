@@ -195,7 +195,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertEqual(article["needs"], ["meta", "publish"])
         self.assertFalse(any(step.get("uses", "").startswith("actions/download-artifact@")
                              for step in article["steps"]))
-        self.assertEqual(article["steps"][0]["uses"], "actions/checkout@v7")
+        self.assertRegex(article["steps"][0]["uses"], r"^actions/checkout@[0-9a-f]{40}$")
         publisher = article["steps"][-1]
         self.assertIn("workflows/publish/release-article/release.yml", publisher["run"])
         self.assertEqual(publisher["env"]["ARTICLE_SOURCE_SHA"], "${{ github.sha }}")
