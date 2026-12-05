@@ -61,11 +61,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
       - uses: ./.github/actions/job-scratch
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.26.11'
           cache: false
@@ -91,7 +91,7 @@ jobs:
       diagnose_layout: ${{ steps.m.outputs.diagnose_layout }}
       diagnostic_product_source: ${{ steps.m.outputs.diagnostic_product_source }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Public repository configuration boundary
         run: python3 workflows/shared/launch.py workflows/release/metadata/content.yml --
@@ -227,7 +227,7 @@ jobs:
       contents: read
       attestations: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: ${{ needs.meta.outputs.diagnose_layout == 'true' && '0' || '1' }}
       - uses: ./.github/actions/job-scratch
@@ -237,10 +237,10 @@ jobs:
           PRODUCT_SOURCE: ${{ needs.meta.outputs.diagnostic_product_source }}
         shell: bash
         run: python3 workflows/shared/launch.py workflows/build/desktop/layout-diagnostics.yml -- guard --product-source "$PRODUCT_SOURCE" --evidence "$DOCKPIPE_CI_SCRATCH/layout-diagnostic/preparation"
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26.11"
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
       - name: Install macOS Qt
@@ -350,7 +350,7 @@ jobs:
         run: node .github/actions/job-scratch/storage.cjs
       - name: Retain verified Synology images for publication
         if: runner.os == 'Linux'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: synology-image-${{ matrix.platform }}
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/synology-images/
@@ -373,7 +373,7 @@ jobs:
             python3 workflows/shared/launch.py workflows/ci/runtime/regressions-release.yml
             PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml
           fi
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-${{ matrix.platform }}
           # Release packages are already compressed.
@@ -385,7 +385,7 @@ jobs:
 
       - name: Retain full-context layout diagnostic evidence
         if: ${{ always() && needs.meta.outputs.diagnose_layout == 'true' }}
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: layout-diagnostic-${{ github.sha }}
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/layout-diagnostic/
@@ -402,14 +402,14 @@ jobs:
     env:
       DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION: '1'
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/job-scratch
 
-      - uses: actions/setup-go@v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26.11"
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
 
@@ -487,7 +487,7 @@ jobs:
         run: node .github/actions/job-scratch/storage.cjs
       - name: Upload MSI for signing
         if: needs.meta.outputs.build_msi == 'true' && needs.meta.outputs.dry_run == 'false'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: unsigned-windows-msi
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/msi-dist/dockpipe_${{ needs.meta.outputs.version }}_windows_amd64.msi
@@ -496,13 +496,13 @@ jobs:
 
       - name: Upload Windows boot-worker qualification MSI
         if: needs.meta.outputs.build_msi == 'true' && env.DOCKPIPE_WINDOWS_BOOT_WORKER_QUALIFICATION == '1'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: qualification-windows-boot-worker-amd64
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/boot-worker-msi/dockpipe-boot-worker_${{ needs.meta.outputs.version }}_windows_amd64.msi
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-windows-amd64
           # Zero preserves the repository default outside staging release pushes.
@@ -593,10 +593,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/job-scratch
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: release-*
           merge-multiple: true
@@ -641,7 +641,7 @@ jobs:
         run: node .github/actions/job-scratch/storage.cjs
       - name: Upload dry-run artifacts
         if: needs.meta.outputs.dry_run == 'true'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dockpipe-release-dry-run-${{ needs.meta.outputs.version }}
           path: |
@@ -651,7 +651,7 @@ jobs:
 
       - name: Upload prepared production artifacts
         if: needs.meta.outputs.dry_run == 'false'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dockpipe-release-prepared-${{ needs.meta.outputs.version }}
           # The prepared archive contains already-compressed release packages.
@@ -671,12 +671,12 @@ jobs:
       contents: write
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/job-scratch
         with:
           cleanup-failure: warn
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dockpipe-release-prepared-${{ needs.meta.outputs.version }}
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
@@ -710,7 +710,7 @@ jobs:
         run: python3 workflows/shared/launch.py workflows/publish/apt/release.yml
 
       - name: Download prebuilt Synology images
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: synology-image-*
           merge-multiple: true
@@ -779,12 +779,12 @@ jobs:
       contents: write
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/job-scratch
         with:
           cleanup-failure: warn
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dockpipe-release-prepared-${{ needs.meta.outputs.version }}
           path: ${{ env.DOCKPIPE_CI_SCRATCH }}/artifacts
@@ -829,7 +829,7 @@ jobs:
         run: python3 workflows/shared/launch.py workflows/publish/apt/staging.yml
 
       - name: Download prebuilt Synology images
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: synology-image-*
           merge-multiple: true
@@ -899,7 +899,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/job-scratch
         with:
           cleanup-failure: warn
