@@ -13,6 +13,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"dockpipe/src/lib/domain"
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure/engineversion"
 	"dockpipe/src/lib/infrastructure/packagebuild"
 )
@@ -159,6 +160,60 @@ func ValidateResolvedWorkflowYAML(absPath string) error {
 	if err := CheckWorkflowResolverScriptDependencies(projectRoot, repoRoot, wf, filepath.Dir(absPath), absPath); err != nil {
 		return err
 	}
+	return validateWorkflowSchema(data)
+}
+
+// ValidateWorkspaceWorkflow checks the source and imports under the opened
+// workspace. It returns the fingerprint of exactly the parsed source closure.
+// Resolver and package readiness remain execution-time checks.
+func ValidateWorkspaceWorkflow(workspace, relative string) (*domain.Workflow, string, error) {
+	return validateWorkspaceWorkflow(workspace, relative, nil)
+}
+
+func validateWorkspaceWorkflow(workspace, relative string, observe func(string, []byte) error) (*domain.Workflow, string, error) {
+	if !filepath.IsAbs(workspace) || !contract.SafeRelative(relative) {
+		return nil, "", fmt.Errorf("workflow validation requires a workspace-relative path")
+	}
+	path := filepath.Join(workspace, filepath.FromSlash(relative))
+	var source []byte
+	workflow, fingerprint, err := loadWorkflowRevision(path, workspace, observe != nil, func(name string, data []byte) error {
+		if name == path {
+			source = data
+		}
+		if observe != nil {
+			return observe(name, data)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, "", fmt.Errorf("parse workflow: %w", err)
+	}
+	if err := domain.ValidateLoadedWorkflow(workflow); err != nil {
+		return nil, "", err
+	}
+	if err := validateWorkflowSchema(source); err != nil {
+		return nil, "", err
+	}
+	return workflow, fingerprint, nil
+}
+
+// ValidateInlineWorkflow validates a self-contained workflow without resolving
+// imports or reading files. Callers supply their own execution scope.
+func ValidateInlineWorkflow(data []byte) (*domain.Workflow, error) {
+	wf, err := domain.ParseWorkflowYAML(data)
+	if err != nil {
+		return nil, err
+	}
+	if err := domain.ValidateLoadedWorkflow(wf); err != nil {
+		return nil, err
+	}
+	if err := validateWorkflowSchema(data); err != nil {
+		return nil, err
+	}
+	return wf, nil
+}
+
+func validateWorkflowSchema(data []byte) error {
 	var raw interface{}
 	if err := yaml.Unmarshal(data, &raw); err != nil {
 		return fmt.Errorf("yaml: %w", err)

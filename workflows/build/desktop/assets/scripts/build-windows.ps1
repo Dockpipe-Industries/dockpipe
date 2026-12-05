@@ -5,6 +5,22 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
+$buildJobs = $env:DOCKPIPE_NATIVE_BUILD_JOBS
+if (-not $buildJobs) {
+    $buildJobs = "2"
+}
+if ($buildJobs -notmatch "\A[1-4]\z") {
+    throw "DOCKPIPE_NATIVE_BUILD_JOBS must be between 1 and 4."
+}
+
+$testJobs = $env:DOCKPIPE_NATIVE_TEST_JOBS
+if (-not $testJobs) {
+    $testJobs = "1"
+}
+if ($testJobs -notmatch "\A[1-2]\z") {
+    throw "DOCKPIPE_NATIVE_TEST_JOBS must be between 1 and 2."
+}
+
 function Assert-PublicDesktopRuntime {
     param([Parameter(Mandatory = $true)][string]$RuntimeDirectory)
     # The MSI harvests the whole stage. Fail before harvesting private build state.
@@ -41,17 +57,32 @@ if (-not $env:VCToolsInstallDir -or -not $env:VCToolsRedistDir) {
     throw "Visual Studio developer environment is incomplete"
 }
 
+$ninja = Get-Command ninja.exe -CommandType Application -ErrorAction SilentlyContinue
+if ($ninja) {
+    $generator = @("-G", "Ninja", "-DCMAKE_MAKE_PROGRAM=$($ninja.Source)")
+    $parallel = @("--parallel", $buildJobs)
+    $buildDescription = "Ninja with $buildJobs compile workers"
+} else {
+    $generator = @("-G", "NMake Makefiles")
+    $parallel = @()
+    $buildDescription = "NMake"
+}
+
 try {
     $qualification = if ($EnableQualification) { "ON" } else { "OFF" }
-    cmake -S (Join-Path $root "src/dockpipe-app") -B $build -G "NMake Makefiles" `
+    cmake -S (Join-Path $root "src/dockpipe-app") -B $build @generator `
         -DCMAKE_BUILD_TYPE=Release "-DDOCKPIPE_ENABLE_QUALIFICATION=$qualification" -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL "-DCMAKE_PREFIX_PATH=$prefixes" "-DDOCKPIPE_RELEASE_VERSION=$Version"
     if ($LASTEXITCODE -ne 0) {
         throw "Desktop configure failed"
     }
-    cmake --build $build
+    $buildTimer = [System.Diagnostics.Stopwatch]::StartNew()
+    cmake --build $build @parallel
     if ($LASTEXITCODE -ne 0) {
         throw "Desktop build failed"
     }
+    $buildTimer.Stop()
+    Write-Host ("Native desktop build took {0:F1} seconds using {1}." -f $buildTimer.Elapsed.TotalSeconds, $buildDescription)
+
     # Match the installed application before standard-user embedding fixtures run.
     # The verified app-local copy inherits the build directory's access rights.
     & python (Join-Path $PSScriptRoot "../../../../dependencies/browser-sdk/assets/scripts/browser-runtime.py") --sdk $browserSdk `
@@ -67,24 +98,29 @@ try {
     Copy-Item -LiteralPath (Join-Path $build "dockpipe-terminal-host.exe") -Destination $testBin
     $testPath = $env:PATH
     $testCli = $env:DOCKPIPE_BIN
+    $testGitCli = $env:DOCKPIPE_GIT_TEST_CLI
     try {
         $env:PATH = @($testBin, (Join-Path $browserSdk "bin"), $testPath) -join [IO.Path]::PathSeparator
         $env:DOCKPIPE_BIN = $null
+        $env:DOCKPIPE_GIT_TEST_CLI = Join-Path $testBin "dockpipe.exe"
         $testReport = Join-Path $build ("desktop-regression-" + [guid]::NewGuid().ToString("N") + ".xml")
         if (Test-Path -LiteralPath $testReport) {
             throw "CTest report must be fresh"
         }
-        ctest --test-dir $build --output-on-failure --timeout 120 --stop-on-failure --no-tests=error --output-junit $testReport
+        Write-Host "Windows desktop regression tests use $testJobs CTest workers."
+        ctest --test-dir $build --parallel $testJobs --output-on-failure --timeout 120 --stop-on-failure --no-tests=error --output-junit $testReport
         if ($LASTEXITCODE -ne 0) {
             throw "Desktop regression tests failed"
         }
-        & python (Join-Path $root "workflows/shared/ctest_result.py") --report $testReport --require desktop-app-window-win
+        & python (Join-Path $root "workflows/shared/ctest_result.py") --report $testReport `
+            --require desktop-app-window-win --require project-git --require project-git-responsive
         if ($LASTEXITCODE -ne 0) {
-            throw "Required native desktop embedding did not produce a non-skipped PASS"
+            throw "Required native desktop regression did not produce a non-skipped PASS"
         }
     } finally {
         $env:PATH = $testPath
         $env:DOCKPIPE_BIN = $testCli
+        $env:DOCKPIPE_GIT_TEST_CLI = $testGitCli
     }
     New-Item -ItemType Directory -Path $StageDir | Out-Null
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot "../licenses") -Destination $StageDir -Recurse

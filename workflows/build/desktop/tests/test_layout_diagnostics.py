@@ -197,7 +197,7 @@ class BuildUnixDiagnosticTests(unittest.TestCase):
             evidence = root / 'private-evidence'
             environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ['PATH'],
                                COMMANDS=str(root / 'commands.jsonl'), DOCKPIPE_BROWSER_SDK=str(sdk),
-                               DOCKPIPE_LAYOUT_DIAGNOSTICS=str(evidence))
+                               DOCKPIPE_LAYOUT_DIAGNOSTICS=str(evidence), DOCKPIPE_NATIVE_BUILD_JOBS='4')
             result = subprocess.run(['bash', str(desktop / 'build-unix.sh'), '--enable-qualification',
                                      '--diagnose-layout', 'a' * 40, '0.6.27', str(root / 'artifacts')],
                                     env=environment, capture_output=True, text=True)
@@ -269,7 +269,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('fromJSON(\'[{"runner":"macos-15-intel","platform":"darwin-amd64"}]\')', include)
         steps = jobs['build-unix']['steps']
         prepare = next(step for step in steps if step.get('name') == 'Build native CLI and installers')
-        self.assertEqual(prepare['run'], 'python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}"')
+        self.assertEqual(prepare['run'], 'python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}" --output "$DOCKPIPE_CI_SCRATCH/artifacts"')
         self.assertIn("needs.meta.outputs.diagnose_layout != 'true'", jobs['assemble']['if'])
         for name in ['build-msi', 'build-flatpak']:
             self.assertEqual(jobs[name]['if'], "needs.meta.outputs.diagnose_layout != 'true'")
@@ -279,7 +279,7 @@ class WorkflowTests(unittest.TestCase):
 
     def test_full_build_and_original_ctest_remain_default_and_logs_private(self):
         script = (Path(__file__).resolve().parents[4] / 'workflows/build/desktop/assets/scripts/build-unix.sh').read_text()
-        self.assertIn('cmake --build "$build" --parallel 2\n', script)
+        self.assertIn('cmake --build "$build" --parallel "$build_jobs"\n', script)
         self.assertIn('ctest --test-dir "$build" --output-on-failure', script)
         self.assertIn('args+=(-DCMAKE_CXX_FLAGS=-DDOCKPIPE_PROFILE_DASHBOARD_LAYOUT)', script)
         self.assertIn('"$enable_qualification" == ON', script)

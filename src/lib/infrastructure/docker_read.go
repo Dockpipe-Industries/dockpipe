@@ -12,26 +12,13 @@ import (
 	"time"
 
 	"dockpipe/src/lib/domain/invocation"
+	telemetrycontract "dockpipe/src/lib/domain/telemetry"
 	"dockpipe/src/lib/infrastructure/nativeinvocation"
 	"dockpipe/src/lib/infrastructure/process"
 )
 
-// ContainerReadRequest selects one exact Docker object. The adapter,
-// not the request, chooses the executable, endpoint, arguments and log tail.
-type ContainerReadRequest struct {
-	Action string `json:"action"`
-	Kind   string `json:"kind"`
-	Object string `json:"object"`
-}
-
-type ContainerReadResult struct {
-	Schema  string          `json:"schema"`
-	Action  string          `json:"action"`
-	Kind    string          `json:"kind"`
-	Object  string          `json:"object"`
-	Inspect json.RawMessage `json:"inspect,omitempty"`
-	Logs    string          `json:"logs,omitempty"`
-}
+type ContainerReadRequest = telemetrycontract.ContainerReadRequest
+type ContainerReadResult = telemetrycontract.ContainerReadResult
 
 // Detailed reads use the same 512-KiB output budget as inventory. This allows
 // complete inspection of one object or a 200-line diagnostic tail while keeping

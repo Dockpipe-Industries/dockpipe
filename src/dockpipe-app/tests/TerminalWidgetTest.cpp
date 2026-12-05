@@ -17,6 +17,7 @@
 #include <QAction>
 #include <QComboBox>
 #include <QElapsedTimer>
+#include <QEvent>
 #include <QDialog>
 #include <QEventLoop>
 #include <QProcess>
@@ -48,6 +49,34 @@
 namespace {
 constexpr int heartbeatIntervalMs = 10;
 constexpr int floodDurationMs = 350;
+
+class TerminalIdleObserver final : public QObject {
+public:
+    TerminalIdleObserver()
+    {
+        m_quiet.start();
+        qApp->installEventFilter(this);
+    }
+
+    ~TerminalIdleObserver() override
+    {
+        qApp->removeEventFilter(this);
+    }
+
+    void activity() { m_quiet.restart(); }
+    qint64 quietMilliseconds() const { return m_quiet.elapsed(); }
+
+protected:
+    bool eventFilter(QObject *, QEvent *event) override
+    {
+        if (event->type() == QEvent::Paint || event->type() == QEvent::UpdateRequest)
+            activity();
+        return false;
+    }
+
+private:
+    QElapsedTimer m_quiet;
+};
 
 int runHeartbeatSource(int argc, char **argv)
 {
@@ -915,31 +944,30 @@ void TerminalWidgetTest::terminalAndComposer()
     QVERIFY(chunk.size() <= 32 * 1024);
     workspace.show();
     QTRY_VERIFY_WITH_TIMEOUT(outputFrames.size() > 0, 3000);
-    // Ctrl-C completion, the shell prompt and WebChannel replay are asynchronous.
-    // Observe a command after the flood in the actual renderer, then require a
-    // bounded quiet interval before measuring idle work. A fixed sleep can end
-    // before the prompt is delivered on a busy native host.
+    // The prompt can reach the renderer while Qt is still repainting the restored workspace.
     QVERIFY(hub.send(second, "printf '\\nIDLE_%s\\n' settled"));
     QTRY_VERIFY_WITH_TIMEOUT(readScreen() && rendered.contains("IDLE_settled"), 3000);
-    QElapsedTimer quietElapsed;
-    quietElapsed.start();
-    QObject quietObserver;
-    const auto renderedTail = connect(terminal, &TerminalWidget::renderOutput, &quietObserver,
-        [&quietElapsed]() { quietElapsed.restart(); });
-    const auto nativeTail = connect(&hub, &TerminalHub::outputAvailable, &quietObserver,
-        [&quietElapsed, &second](const QString &id) {
+    {
+        TerminalIdleObserver quiet;
+        connect(terminal, &TerminalWidget::renderOutput, &quiet, &TerminalIdleObserver::activity);
+        connect(&hub, &TerminalHub::outputAvailable, &quiet, [&](const QString &id) {
             if (id == second)
-                quietElapsed.restart();
+                quiet.activity();
         });
-    QTRY_VERIFY_WITH_TIMEOUT(quietElapsed.elapsed() >= 250, 3000);
-    disconnect(renderedTail);
-    disconnect(nativeTail);
+        QTRY_VERIFY2_WITH_TIMEOUT(quiet.quietMilliseconds() >= 250,
+            "Terminal output and Qt painting must settle before sampling idle CPU.", 3000);
+    }
+
     outputFrames.clear();
-    const std::clock_t idleStart = std::clock();
     QEventLoop idle;
-    QTimer::singleShot(700, &idle, &QEventLoop::quit);
+    QElapsedTimer sampleDuration;
+    QTimer::singleShot(700, Qt::PreciseTimer, &idle, &QEventLoop::quit);
+    sampleDuration.start();
+    const std::clock_t idleStart = std::clock();
     idle.exec();
-    const double idleCpuPercent = 100.0 * double(std::clock() - idleStart) / CLOCKS_PER_SEC / 0.7;
+    const double cpuSeconds = double(std::clock() - idleStart) / CLOCKS_PER_SEC;
+    const double elapsedSeconds = double(sampleDuration.nsecsElapsed()) / 1000000000.0;
+    const double idleCpuPercent = 100.0 * cpuSeconds / elapsedSeconds;
     QCOMPARE(outputFrames.size(), 0);
     qInfo("Terminal: 40 layout switches %lld ms; hidden flood heartbeat %d; idle parent CPU %.2f%%",
         static_cast<long long>(switchDuration), timerTicks, idleCpuPercent);

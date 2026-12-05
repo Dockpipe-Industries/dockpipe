@@ -107,11 +107,20 @@ func observeContainerCompletion(ctx context.Context, receipt *ContainerLifecycle
 // daemon request from starting that object again. A current inspect alone is
 // not a fence for Docker's cancellation-independent restart handler.
 func RecoverContainerLifecycle(ctx context.Context, receipt ContainerLifecycleReceipt, retire bool) error {
+	return RecoverContainerLifecycleWithEnvironment(ctx, receipt, retire, os.Environ())
+}
+
+// RecoverContainerLifecycleWithEnvironment preserves the provider used at launch.
+func RecoverContainerLifecycleWithEnvironment(ctx context.Context, receipt ContainerLifecycleReceipt, retire bool, environment []string) error {
 	target, identity := nativeinvocation.Local()
-	return RecoverContainerLifecycleWithAuthority(ctx, receipt, retire, target, identity, nil)
+	return recoverContainerLifecycleWithAuthority(ctx, receipt, retire, target, identity, nil, environment)
 }
 
 func RecoverContainerLifecycleWithAuthority(ctx context.Context, receipt ContainerLifecycleReceipt, retire bool, target invocation.Target, identity invocation.Identity, authorize invocation.Authorize) error {
+	return recoverContainerLifecycleWithAuthority(ctx, receipt, retire, target, identity, authorize, os.Environ())
+}
+
+func recoverContainerLifecycleWithAuthority(ctx context.Context, receipt ContainerLifecycleReceipt, retire bool, target invocation.Target, identity invocation.Identity, authorize invocation.Authorize, environment []string) error {
 	action := "recover"
 	if retire {
 		action = "retire"
@@ -128,7 +137,7 @@ func RecoverContainerLifecycleWithAuthority(ctx context.Context, receipt Contain
 		}{owned, retire})
 		digest := sha256.Sum256(data)
 		return invocation.Prepared[bool]{Digest: hex.EncodeToString(digest[:]), Execute: func(ctx context.Context) (bool, error) {
-			err := recoverContainerLifecycle(ctx, owned, retire)
+			err := recoverContainerLifecycle(ctx, owned, retire, environment)
 			return err == nil, err
 		}}, nil
 	}, authorize)
@@ -139,11 +148,10 @@ func RecoverContainerLifecycleWithAuthority(ctx context.Context, receipt Contain
 	return err
 }
 
-func recoverContainerLifecycle(ctx context.Context, receipt ContainerLifecycleReceipt, retire bool) error {
+func recoverContainerLifecycle(ctx context.Context, receipt ContainerLifecycleReceipt, retire bool, environment []string) error {
 	if !isFullContainerID(receipt.Container) || len(receipt.Provider) != 64 || len(receipt.Daemon) != 64 {
 		return errors.New("the original Docker provider/resource receipt is unavailable")
 	}
-	environment := os.Environ()
 	name, err := resolveDockerCommandFromEnvironment(environment)
 	if err != nil || ContainerProviderBinding(name, environment) != receipt.Provider {
 		return errors.New("the original Docker provider selection changed")

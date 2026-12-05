@@ -65,6 +65,18 @@ in `dpkg-shlibdeps`; bundled SONAMEs resolve to this package rather than distro 
 The installed-runtime check verifies hashes, dependency resolution, Qt isolation
 and absence of debug sections.
 
+Native desktop compilation defaults to two workers. Set
+`DOCKPIPE_NATIVE_BUILD_JOBS` to a value from one through four to tune CMake
+compilation. Public GitHub-hosted Linux, Windows, and Intel macOS release jobs
+request four workers. Windows uses Ninja from the Visual Studio environment
+when available and falls back to serial NMake. ARM64 macOS release jobs and
+the controlled layout diagnostic use two workers.
+
+Linux desktop release builds can set `DOCKPIPE_NATIVE_TEST_JOBS` to one or two.
+Public GitHub-hosted Linux amd64 jobs request two CTest workers. Other release
+runners keep serial execution. The Linux suite still uses its X11 compositor,
+and the terminal idle CPU and dashboard latency checks each run alone.
+
 Native Linux amd64 Release builds retain optimized private symbols before stripping
 the public GUI shell and UI library. Set `DOCKPIPE_PRIVATE_DEBUG_DIR` to private storage
 outside the artifact directory; the default is the sibling `ARTIFACT_DIRECTORY.private-debug`.
@@ -106,9 +118,14 @@ On disposable macOS CI runners, `smoke-unix.sh` mounts the DMG, uses Apple's rea
 Installer, runs a host workflow through the installed CLI, checks the desktop,
 and exercises a second installation. It refuses that system-install test outside
 GitHub Actions. `smoke-linux.sh VERSION [ARTIFACT_DIRECTORY]` installs the same CLI
-and GUI shell DEBs with APT in clean Ubuntu 22.04/24.04 and Debian 12/13 containers on amd64, and Ubuntu 24.04 on ARM64. Neither container has the build toolchain or preinstalled Qt. It
-checks runtime closure and licenses on both architectures, dependency resolution, core-only inventory, GUI shell startup, a host
-workflow, and desktop removal preserving the CLI. The host OS is not modified.
+and GUI shell DEBs with APT in clean Ubuntu 22.04/24.04 and Debian 12/13
+containers on amd64, and Ubuntu 24.04 on ARM64. Each runtime container starts
+without the build toolchain or preinstalled Qt. The smoke test checks runtime
+closure and licenses, dependency resolution, core-only inventory, GUI shell
+startup, a host workflow, and desktop removal preserving the CLI.
+Public GitHub-hosted release jobs run up to two distributions at once.
+Set `DOCKPIPE_LINUX_SMOKE_JOBS` from one to four to adjust local concurrency.
+The script defaults to one worker, and each distribution must pass.
 An additional native Qt probe loads a page and executes JavaScript through the installed
 WebEngine helper. Docker build tests and this probe disable Chromium's inner
 sandbox only inside disposable test containers, whose namespace restrictions

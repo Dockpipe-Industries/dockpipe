@@ -221,6 +221,7 @@ class CLIBootstrapTests(unittest.TestCase):
         self.assertEqual(environment["GOPROXY"], "https://proxy.golang.org")
         self.assertEqual(environment["GOSUMDB"], "sum.golang.org")
         self.assertEqual(environment["GOMODCACHE"], "/fresh/modules")
+        self.assertEqual(environment["GOFLAGS"], "-mod=readonly -modcacherw")
         self.assertEqual(environment["GOWORK"], "off")
         self.assertEqual(environment["CGO_ENABLED"], "0")
         self.assertEqual(environment["GOAUTH"], "off")

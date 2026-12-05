@@ -9,83 +9,19 @@ import (
 	"strings"
 
 	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/domain/packagecontract"
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/packagebuild"
 )
 
-type catalogWorkflowRecord struct {
-	WorkflowID        string                       `json:"workflow_id"`
-	DisplayName       string                       `json:"display_name,omitempty"`
-	Description       string                       `json:"description,omitempty"`
-	Category          string                       `json:"category,omitempty"`
-	IconPath          string                       `json:"icon_path,omitempty"`
-	ConfigPath        string                       `json:"config_path,omitempty"`
-	Vars              map[string]string            `json:"vars,omitempty"`
-	Inputs            []catalogWorkflowInputRecord `json:"inputs,omitempty"`
-	View              *catalogWorkflowViewRecord   `json:"view,omitempty"`
-	Types             []string                     `json:"types,omitempty"`
-	Source            string                       `json:"source,omitempty"`
-	SourceKind        string                       `json:"source_kind,omitempty"`
-	SourcePath        string                       `json:"source_path,omitempty"`
-	SourceName        string                       `json:"source_name,omitempty"`
-	Cloneable         bool                         `json:"cloneable,omitempty"`
-	Supported         *bool                        `json:"supported,omitempty"`
-	UnsupportedReason string                       `json:"unsupported_reason,omitempty"`
-	Warnings          []string                     `json:"warnings,omitempty"`
-}
-
-type catalogWorkflowInputRecord struct {
-	FieldName    string                       `json:"field_name"`
-	EnvName      string                       `json:"env_name"`
-	Type         string                       `json:"type,omitempty"`
-	ElementType  string                       `json:"element_type,omitempty"`
-	Description  string                       `json:"description,omitempty"`
-	DefaultValue string                       `json:"default_value,omitempty"`
-	Attributes   map[string]string            `json:"attributes,omitempty"`
-	Children     []catalogWorkflowInputRecord `json:"children,omitempty"`
-}
-
-type catalogWorkflowViewRecord struct {
-	Entry *catalogWorkflowViewEntryRecord `json:"entry,omitempty"`
-	Pages []catalogWorkflowViewPageRecord `json:"pages,omitempty"`
-}
-
-type catalogWorkflowViewEntryRecord struct {
-	Type        string                                 `json:"type,omitempty"`
-	Field       string                                 `json:"field,omitempty"`
-	Title       string                                 `json:"title,omitempty"`
-	Description string                                 `json:"description,omitempty"`
-	Options     []catalogWorkflowViewEntryOptionRecord `json:"options,omitempty"`
-}
-
-type catalogWorkflowViewEntryOptionRecord struct {
-	Value string   `json:"value,omitempty"`
-	Label string   `json:"label,omitempty"`
-	Next  string   `json:"next,omitempty"`
-	Pages []string `json:"pages,omitempty"`
-}
-
-type catalogWorkflowViewPageRecord struct {
-	ID          string                             `json:"id,omitempty"`
-	Title       string                             `json:"title,omitempty"`
-	Description string                             `json:"description,omitempty"`
-	Sections    []catalogWorkflowViewSectionRecord `json:"sections,omitempty"`
-}
-
-type catalogWorkflowViewSectionRecord struct {
-	ID          string   `json:"id,omitempty"`
-	Title       string   `json:"title,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Fields      []string `json:"fields,omitempty"`
-}
-
-type catalogListOutput struct {
-	ResolverDetails []infrastructure.ResolverMetadata `json:"resolver_details"`
-	Workflows       []catalogWorkflowRecord           `json:"workflows"`
-	Resolvers       []string                          `json:"resolvers"`
-	Strategies      []string                          `json:"strategies"`
-	Runtimes        []string                          `json:"runtimes"`
-}
+type catalogWorkflowRecord = packagecontract.CatalogWorkflow
+type catalogWorkflowInputRecord = packagecontract.CatalogWorkflowInput
+type catalogWorkflowViewRecord = packagecontract.CatalogWorkflowView
+type catalogWorkflowViewEntryRecord = packagecontract.CatalogWorkflowViewEntry
+type catalogWorkflowViewEntryOptionRecord = packagecontract.CatalogWorkflowViewEntryOption
+type catalogWorkflowViewPageRecord = packagecontract.CatalogWorkflowViewPage
+type catalogWorkflowViewSectionRecord = packagecontract.CatalogWorkflowViewSection
+type catalogListOutput = packagecontract.Catalog
 
 type usageError string
 

@@ -210,10 +210,16 @@ class OwnedWindowCaptureTests(unittest.TestCase):
             marker = Path(temporary) / 'child.pid'
             script = """import os, sys, time
 from pathlib import Path
+
 child = os.fork()
 if child:
     os._exit(0)
-Path(sys.argv[1]).write_text(str(os.getpid()))
+
+marker = Path(sys.argv[1])
+pending_marker = marker.with_suffix('.pending')
+pending_marker.write_text(str(os.getpid()))
+pending_marker.replace(marker)
+
 time.sleep(10)
 """
             with self.assertRaises(UI.CaptureCancelled):
@@ -221,9 +227,13 @@ time.sleep(10)
                                     marker.exists, time.monotonic() + 5)
             child = int(marker.read_text())
             status = Path('/proc') / str(child) / 'stat'
-            if status.exists():
-                # An orphan zombie can await PID1 reaping, but cannot execute or hold pipes.
-                self.assertEqual(status.read_text().rsplit(')', 1)[1].split()[0], 'Z')
+            try:
+                child_state = status.read_text().rsplit(')', 1)[1].split()[0]
+            except FileNotFoundError:
+                return
+
+            # An orphan zombie can await PID1 reaping, but cannot execute or hold pipes.
+            self.assertEqual(child_state, 'Z')
 
     def test_publication_is_atomic_private_and_never_replaces_raced_preimage(self):
         with tempfile.TemporaryDirectory() as temporary:

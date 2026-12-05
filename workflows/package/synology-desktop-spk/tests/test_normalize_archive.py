@@ -1,9 +1,12 @@
 """Normalize Skopeo's legacy aliases while preserving immutable image bytes."""
 
+import gzip
 import importlib.util
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -70,6 +73,32 @@ class NormalizeArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "nonregular"):
             self.normalize()
         self.assertFalse(self.destination.exists())
+
+    def test_parallel_gzip_preserves_tar_bytes_and_removes_incomplete_output(self):
+        self.normalize()
+        serial = gzip.decompress(self.destination.read_bytes())
+        parallel = self.root / "parallel.tar.gz"
+        compressor = self.root / "pigz-fixture"
+        compressor.write_text(
+            f"#!{sys.executable}\n"
+            "import gzip, shutil, sys\n"
+            "assert sys.argv[1:] == ['-n', '-1', '-p', '4', '-c']\n"
+            "with gzip.GzipFile(filename='', fileobj=sys.stdout.buffer, mode='wb', mtime=0, compresslevel=1) as output:\n"
+            "    shutil.copyfileobj(sys.stdin.buffer, output)\n"
+        )
+        compressor.chmod(0o755)
+        NORMALIZE.write_loadable_archive(self.source, parallel, pigz=compressor, gzip_workers=4)
+        self.assertEqual(gzip.decompress(parallel.read_bytes()), serial)
+
+        compressor.write_text(
+            f"#!{sys.executable}\n"
+            "import sys\nsys.stdin.buffer.read()\nsys.stdout.buffer.write(b'partial')\nraise SystemExit(17)\n"
+        )
+        incomplete = self.root / "incomplete.tar.gz"
+        with self.assertRaises(subprocess.CalledProcessError) as failure:
+            NORMALIZE.write_loadable_archive(self.source, incomplete, pigz=compressor, gzip_workers=4)
+        self.assertEqual(failure.exception.returncode, 17)
+        self.assertFalse(incomplete.exists())
 
     def test_rejects_missing_and_unsafe_references(self):
         for reference in ("missing.tar", "../escape", "/absolute", None):

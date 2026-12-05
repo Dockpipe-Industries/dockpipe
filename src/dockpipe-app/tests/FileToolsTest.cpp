@@ -132,7 +132,19 @@ void FileToolsTest::closingCancelsSession()
     QTRY_COMPARE_WITH_TIMEOUT(started.count(), 1, 5000);
     QTRY_VERIFY_WITH_TIMEOUT(dialog->findChild<QPlainTextEdit *>("fileToolDetails")->toPlainText().contains("fixture-ready"), 5000);
     dialog->close();
+    QVERIFY(lifetime && lifetime->isHidden());
+    QCOMPARE(stopped.count(), 0);
+#ifdef Q_OS_UNIX
+    auto *stopDeadline = sessions->findChild<QTimer *>(QStringLiteral("sessionStopDeadline"));
+    QVERIFY(stopDeadline && stopDeadline->isActive() && stopDeadline->isSingleShot());
+    QCOMPARE(stopDeadline->interval(), 12000);
+    // Exercise the real escalation without spending the grace period in CI.
+    stopDeadline->start(0);
+#endif
     QTRY_COMPARE_WITH_TIMEOUT(stopped.count(), 1, 15000);
+#ifdef Q_OS_UNIX
+    QCOMPARE(stopped.first().at(2).value<QProcess::ExitStatus>(), QProcess::CrashExit);
+#endif
     QTRY_VERIFY(lifetime.isNull());
 }
 

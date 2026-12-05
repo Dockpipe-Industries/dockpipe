@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -73,5 +74,21 @@ func writeTarGzForTest(t *testing.T, out string, files map[string]struct {
 		if _, err := tw.Write([]byte(file.body)); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestExtractTarGzToDirRejectsDuplicateManifest(t *testing.T) {
+	tgz := filepath.Join(t.TempDir(), "payload.tar.gz")
+	writeTarGzForTest(t, tgz, map[string]struct {
+		body string
+		mode int64
+	}{
+		"workflows/demo/package.yml":   {body: "version: 1.0.0", mode: 0o644},
+		"./workflows/demo/package.yml": {body: "version: 2.0.0", mode: 0o644},
+	})
+
+	err := ExtractTarGzToDir(tgz, t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "duplicate package manifest") {
+		t.Fatalf("duplicate package manifest was not reported: %v", err)
 	}
 }

@@ -110,7 +110,8 @@ func TestWorkflowControlCancellationJoinsActiveCallback(t *testing.T) {
 	definition := controlTestWorkflow(t)
 	script := "#!/bin/sh\n/bin/dd bs=1 count=13 of=/dev/null 2>/dev/null\n"
 	script += shellControlFrame(controlCall(1, "test"))
-	script += "/bin/sleep 30\n"
+	// Keep the controller alive without starting a separate child that holds its pipes open.
+	script += "exec /bin/sleep 30\n"
 	publishControlTestArtifact(t, root, definition, []byte(script))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

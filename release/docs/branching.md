@@ -37,6 +37,12 @@ Turn off **“allow administrators to bypass”** if you want **your own** chang
 4. **PR `staging` → `master`:** CI qualifies the ship PR; merging starts **Release** without a separate notes-change gate.
 5. **Release dry run:** **Actions → Release → Run workflow** → branch + **dry_run: true**.
 
+### CI change scope
+
+On `dev`, verified documentation and isolated Go or Docker test changes run the
+checks for those inputs. Promotion branches and manual full runs execute the full
+suite. See the [change scope, baseline, and build-reuse probe](../../docs/ci-efficiency-pilot.md).
+
 ### Dependabot
 
 **`.github/dependabot.yml`** runs **weekly** version updates for **`gomod`**
@@ -60,10 +66,59 @@ qualification alone does not cover this optional Tauri desktop shell.
 
 ---
 
+## GitHub Actions scratch and artifact lifetimes
+
+The repository's build and qualification jobs allocate a unique directory directly
+under `RUNNER_TEMP` after checkout. They use it for subprocess temporary files,
+downloaded SDKs, native build and installer staging, and local copies of artifacts.
+The scratch action removes its own allocation in an always-run post phase after
+artifact uploads and later action post steps. After a runner crash before post,
+GitHub Actions cleans that runner's temp directory when it next initializes a job.
+Sharing one runner work directory between concurrent runner services is outside
+this pipeline's recovery contract.
+
+Release, SDK, Marketplace, dev.to, and provenance publication jobs report
+scratch cleanup failures as warnings so their results reflect the publication
+steps. If a warning appears, check the recorded publication result before
+retrying the job.
+
+| Lane | Job-owned files | Retained results |
+| --- | --- | --- |
+| Linux and Windows CI | Bootstrap downloads, test temporary files, Debian install input, scan receipts and CLI observation bundle | Scan evidence and the successful protected-dev candidate. The compiler and test entry points still use the checkout-built CLI in `src/bin`. |
+| Native macOS and Windows qualification | Qt and Browser SDK installs, native builds, test homes and installer probes | Logs and the selected Windows loader diagnostic upload. The M6 admission policy is unchanged. |
+| Required Flatpak and optional Catalog | Isolated Flatpak user installation, browser and package tools, exported repo, bundles and runtime evidence | The release bundle is uploaded directly after qualification. Qualification runs retain their existing bundles and selected evidence. GUI and DSM fixtures use short Unix socket paths under `/tmp` and own their cleanup. |
+| CLI, Launcher, Display, Go SDK, editor, compiler and ForgePipe artifact jobs | Downloaded inputs, extracted tools, package outputs and restored candidate archives | Candidate or immutable release artifacts, with existing checksum and attestation gates. The Go SDK's locked source checkout uses the checkout action's own lifecycle. |
+| Release, dry run and staging publication | Platform packages, Synology image inputs, assembled artifacts and APT staging. Azure signing uses the Actions-managed temp directory directly. | Signed MSI, release inputs, diagnostic uploads, dry-run archives and published releases. Downloads retain their original artifact names and internal layouts. |
+
+Release archives stay available through the last verification, upload, or
+publication step. The pinned bootstrap removes its local archive as part of
+verified extraction, and Windows packaging removes the WiX archive after
+checksum verification and extraction. The Flatpak release path avoids a second
+local copy of the bundle.
+
+Go dependencies and compiler caches managed by setup-go, the runner tool cache,
+OS package storage, and Docker's daemon-managed images and layers have independent
+lifetimes. The scratch action leaves those and the checkout alone. Dockpipe's
+project state and user-level runtime storage continue to follow the runtime's
+own lifecycle.
+
+The scratch action reports filesystem free bytes before downloads, before
+cleanup and after cleanup, identified by run ID, attempt and job. Large build and
+publication lanes add a sample after build or restore. These are filesystem
+samples, so concurrent jobs can affect the readings and a sample can miss
+a short-lived peak. Track hosted samples and downstream restore alongside
+the CI performance evidence for [#332](https://github.com/Dockpipe-Industries/dockpipe/issues/332).
+The persistent-filesystem regression replays the allocation and post phases
+with a failed step and a killed worker, keeps an active sibling allocation
+and protected paths intact, and checks a downstream artifact's SHA-256.
+[Story #366](https://github.com/Dockpipe-Industries/dockpipe/issues/366)
+
+---
+
 ## `VERSION` and generated release notes
 
 - **[`VERSION`](../../VERSION)** — single line, semver **`X.Y.Z`** (no `v` prefix). This selects the major/minor release line and minimum patch. Publication generates the next unused numeric patch across stable and staging tags.
-- **`release/artifacts/RELEASE_NOTES.md`** — generated header containing the exact release tag, source commit, pinned install-guide link and comparison link when a previous tag exists.
+- **`artifacts/RELEASE_NOTES.md` in the release job scratch directory** — generated header containing the exact release tag, source commit, pinned install-guide link and comparison link when a previous tag exists.
 
 The publisher appends GitHub's merged-PR changelog. Production compares from the
 preceding stable release tag; staging compares from the latest valid host release
@@ -79,15 +134,18 @@ supply the changelog context rather than a separate per-version Markdown file.
 
 ---
 
-## One PR → one CI workflow run (three jobs)
+## CI and required checks
 
-**`.github/workflows/ci.yml`** is a single workflow named **CI**. Each trigger creates **one** run in the Actions list. Inside it, three **jobs** run in parallel:
+The **CI** workflow reports **`test`** on Ubuntu and **`test-windows`** on
+Windows. Linux covers security scans, Go, Debian packaging, and shell and Docker
+integration. Windows covers Go, the pinned package-store composition, and Git
+worktree fixtures. Go tests that run use `-count=1` and retain the compiler cache.
+Only a successful unfiltered run records the fresh full Go coverage receipt
+used to verify unchanged-tree qualification.
 
-- **`test`** (Ubuntu) — **`govulncheck`**, **`gosec`**, **`go test`**, **`make`**, **`.deb`**, shell + integration tests.
-- **`test-windows`** (Windows) — **`go test ./...`** and **`test_clone_worktree_include.sh`** (bash + git; host pre-script–like coverage). Does **not** run Docker integration tests or full **`tests/run_tests.sh`** (those stay on Linux).
-- **`codeql`** — **CodeQL** (Go, **`security-extended`** via **`.github/codeql/codeql-config.yml`**), uploads to **Security → Code scanning** when allowed.
-
-On the **weekly schedule**, only **`codeql`** runs (**`test`** and **`test-windows`** are skipped).
+The separate **CodeQL** workflow reports **CodeQL (Go)** and **CodeQL (Actions)**.
+The native desktop workflow reports **Native desktop host qualification**, which
+branch rules require on `dev` and `staging`.
 
 ---
 
@@ -95,11 +153,10 @@ On the **weekly schedule**, only **`codeql`** runs (**`test`** and **`test-windo
 
 | Event | Workflow | What it does |
 |--------|-----------|----------------|
-| **PR** → **`staging`** | **`ci.yml`** | Jobs **`test`** + **`test-windows`** + **`codeql`** |
-| **PR** → **`master`** | **`ci.yml`** | Same qualification; no source release-notes requirement |
-| **Push** **`staging`** / **`master`** | **`ci.yml`** | **`test`** + **`test-windows`** (no VERSION gate on push); staging then builds and publishes a candidate. CodeQL runs separately. |
-| **workflow_dispatch** | **`ci.yml`** | **`test`** + **`test-windows`** + **`codeql`** (no VERSION gate) |
-| **Schedule** (weekly) | **`ci.yml`** | **`codeql`** only |
+| **PR** → **`dev`**, **`staging`**, or **`master`** | **CI**, **CodeQL**, **Native desktop qualification** | All three workflows report their checks. CI can select affected tests on `dev`. |
+| **Push** to **`dev`**, **`staging`**, or **`master`** | **CI**, **CodeQL** | Both workflows run. With staging releases enabled, successful staging CI calls the release workflow. |
+| **workflow_dispatch** on **CI** | **`ci.yml`** | Full Linux and Windows tests by default. The Go SDK inputs select the SDK workflow. |
+| **Schedule** (weekly) | **`codeql.yml`** | CodeQL scans Go and Actions. |
 | **Push** **`master`** (merge) | **`release.yml`** | Full build + **GitHub Release** with generated `vX.Y.Z`; optional **dev.to** ([devto.md](devto.md)) |
 | **workflow_dispatch** on Release | **`release.yml`** | Defaults to **dry_run=true**, without deployment approval; **dry_run=false** requires **`master`** |
 
@@ -147,12 +204,13 @@ for operator settings and examples.
 
 The required `Native desktop host qualification` check runs for pull requests to
 `dev`, `staging` and `master`, and for explicit workflow dispatch. It succeeds
-only after the existing Windows native host tests, both macOS architecture jobs,
-and the standalone runtime Flatpak desktop workflow actually succeed. Failed, skipped,
-cancelled or missing qualification results fail the final always-reported gateway.
+after the existing Windows native host tests, both macOS architecture jobs, and
+the runtime Flatpak desktop workflow succeed. For a verified docs-only PR targeting
+`dev`, the required gateway accepts a successful scope check and three skipped
+platform jobs. Failed, skipped, cancelled or missing platform results fail the
+gateway on every full-coverage run.
 The generic extension, Browser, terminal, embedding and platform assertions remain
 inside those owning jobs; SDK consumer compilation alone does not replace them.
-This deliberately runs all host platforms even for documentation-only PRs.
 
 Cockpit SDK/rendering and optional Flatpak catalog integration retain independent
 strict package checks and dispatch entrypoints. They are not global prerequisites

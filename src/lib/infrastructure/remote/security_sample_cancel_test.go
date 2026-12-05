@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"dockpipe/src/lib/infrastructure/osauth"
@@ -128,38 +129,40 @@ func TestSecuritySampleCallerAbortKeepsPositiveEvidence(t *testing.T) {
 func TestSecuritySampleGenuineFailureStillLocksAfterCallerAbort(t *testing.T) {
 	for _, kind := range []string{"native-error", "independent-context-error", "nil-error-locked", "nil-error-unknown", "negative-idle", "own-timeout-parent-late-cancel", "own-timeout-nil-error-parent-late-cancel"} {
 		t.Run(kind, func(t *testing.T) {
-			authority, platform := securitySampleCancellationFixture(t)
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			platform.take = func(query context.Context) (osauth.Snapshot, error) {
-				if kind == "independent-context-error" {
-					return osauth.Snapshot{}, context.Canceled
-				}
-				if kind == "own-timeout-parent-late-cancel" || kind == "own-timeout-nil-error-parent-late-cancel" {
-					<-query.Done()
-					cancel()
-					if kind == "own-timeout-nil-error-parent-late-cancel" {
-						return osauth.Snapshot{LockKnown: true, SleepKnown: true}, nil
+			synctest.Test(t, func(t *testing.T) {
+				authority, platform := securitySampleCancellationFixture(t)
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				platform.take = func(query context.Context) (osauth.Snapshot, error) {
+					if kind == "independent-context-error" {
+						return osauth.Snapshot{}, context.Canceled
 					}
-					return osauth.Snapshot{}, query.Err()
+					if kind == "own-timeout-parent-late-cancel" || kind == "own-timeout-nil-error-parent-late-cancel" {
+						<-query.Done()
+						cancel()
+						if kind == "own-timeout-nil-error-parent-late-cancel" {
+							return osauth.Snapshot{LockKnown: true, SleepKnown: true}, nil
+						}
+						return osauth.Snapshot{}, query.Err()
+					}
+					cancel()
+					switch kind {
+					case "native-error":
+						return osauth.Snapshot{}, errors.New("genuine OS service failure")
+					case "nil-error-locked":
+						return osauth.Snapshot{LockKnown: true, Locked: true, SleepKnown: true}, nil
+					case "nil-error-unknown":
+						return osauth.Snapshot{Locked: true}, nil
+					case "negative-idle":
+						return osauth.Snapshot{IdleKnown: true, Idle: -time.Second}, query.Err()
+					}
+					panic("unhandled fixture")
 				}
-				cancel()
-				switch kind {
-				case "native-error":
-					return osauth.Snapshot{}, errors.New("genuine OS service failure")
-				case "nil-error-locked":
-					return osauth.Snapshot{LockKnown: true, Locked: true, SleepKnown: true}, nil
-				case "nil-error-unknown":
-					return osauth.Snapshot{Locked: true}, nil
-				case "negative-idle":
-					return osauth.Snapshot{IdleKnown: true, Idle: -time.Second}, query.Err()
+				authority.Sample(ctx)
+				if securityAuthorityActive(authority) {
+					t.Fatal("caller cancellation bypassed genuine OS failure or the sampler-owned deadline")
 				}
-				panic("unhandled fixture")
-			}
-			authority.Sample(ctx)
-			if securityAuthorityActive(authority) {
-				t.Fatal("caller cancellation bypassed genuine OS failure or the sampler-owned deadline")
-			}
+			})
 		})
 	}
 }

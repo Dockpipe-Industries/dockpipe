@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/term"
 
@@ -127,6 +128,8 @@ type hostScriptProcessIO struct {
 	preserveCommandEnvironment bool
 }
 
+const legacyHostOutputDrainTimeout = time.Second
+
 // Private destinations let sourced scripts collect their env0 output without
 // exposing it on the console. Process ownership and registry cleanup are shared.
 func runHostScriptProcessObservedOutput(scriptPath string, cmd *exec.Cmd, env []string, run hostScriptOutputProcessRunner, cancelStarted func(*exec.Cmd) error, ownOutput bool, contextError func() error, streams hostScriptProcessIO) error {
@@ -157,7 +160,7 @@ func runHostScriptProcessObservedOutput(scriptPath string, cmd *exec.Cmd, env []
 	cmd.Stdin = streams.stdin
 	setRunHostProcAttrs(cmd)
 
-	stdoutPipe, stderrPipe, closeWriters, closeOutput, err := hostScriptOutputPipes(cmd, ownOutput)
+	stdoutPipe, stderrPipe, closeWriters, closeOutput, err := hostScriptOutputPipes(cmd)
 	if err != nil {
 		return fmt.Errorf("host script output pipes %s: %w", scriptPath, err)
 	}
@@ -167,8 +170,8 @@ func runHostScriptProcessObservedOutput(scriptPath string, cmd *exec.Cmd, env []
 	var outcome error
 	joinOutput := func() {}
 	err = run(cmd, func(actual *exec.Cmd) func(error) error {
-		// A Windows child inherits its own writer handles. Retire both parent
-		// copies after Start (or failed Start) so readers observe genuine EOF.
+		// Retire both parent writer copies after Start (or failed Start) so
+		// readers see EOF when the child closes its writers.
 		closeWriters()
 		observation := ObserveExecution(runID, actual, env, envGet(env, "DOCKPIPE_WORKDIR"), "host", "")
 		stopSpinnerOnce := func() {}
@@ -223,6 +226,10 @@ func runHostScriptProcessObservedOutput(scriptPath string, cmd *exec.Cmd, env []
 			observation.Finish(actual, outcome)
 			if !ownOutput {
 				stopSpinnerOnce()
+				// Drain bytes already written by the root without waiting
+				// indefinitely for descendants that inherited its pipes.
+				deadline := time.AfterFunc(legacyHostOutputDrainTimeout, closeOutput)
+				defer deadline.Stop()
 				joinOutput()
 			}
 			return completionErr
@@ -250,25 +257,9 @@ func runLegacyHostScriptProcess(cmd *exec.Cmd, observer ownedprocess.HostStarted
 	return errors.Join(err, finish(err))
 }
 
-// Explicit files avoid exec.Cmd closing a reader on root Wait. The Windows
-// host owner remains cancellable until these readers observe genuine EOF.
-func hostScriptOutputPipes(cmd *exec.Cmd, owned bool) (io.ReadCloser, io.ReadCloser, func(), func(), error) {
-	if !owned {
-		stdout, err := cmd.StdoutPipe()
-		if err != nil {
-			return nil, nil, nil, nil, err
-		}
-		stderr, err := cmd.StderrPipe()
-		if err != nil {
-			_ = stdout.Close()
-			return nil, nil, nil, nil, err
-		}
-		return stdout, stderr, func() {}, func() {
-			_ = stdout.Close()
-			_ = stderr.Close()
-		}, nil
-	}
-
+// Keep the readers under the supervisor's ownership so exec.Cmd does not
+// close them when it reaps the root process.
+func hostScriptOutputPipes(cmd *exec.Cmd) (io.ReadCloser, io.ReadCloser, func(), func(), error) {
 	stdout, stdoutWriter, err := os.Pipe()
 	if err != nil {
 		return nil, nil, nil, nil, err
@@ -285,11 +276,12 @@ func hostScriptOutputPipes(cmd *exec.Cmd, owned bool) (io.ReadCloser, io.ReadClo
 		_ = stdoutWriter.Close()
 		_ = stderrWriter.Close()
 	})
-	return stdout, stderr, closeWriters, func() {
+	closeOutput := sync.OnceFunc(func() {
 		closeWriters()
 		_ = stdout.Close()
 		_ = stderr.Close()
-	}, nil
+	})
+	return stdout, stderr, closeWriters, closeOutput, nil
 }
 
 func hostScriptSpinnerEnabled(env []string) bool {

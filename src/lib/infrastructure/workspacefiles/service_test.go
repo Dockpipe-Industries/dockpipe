@@ -43,7 +43,15 @@ func TestReadAndMutationsPreserveBytesAndReviewedRevision(t *testing.T) {
 	root := t.TempDir()
 	service := localService(t, root)
 	original := []byte("\xef\xbb\xbfhello\r\n")
+	document := filepath.Join(root, "document.md")
 	fixtureFile(t, root, "document.md", original)
+	if runtime.GOOS != "windows" {
+		// Give the preservation check the same starting mode under any umask.
+		if err := os.Chmod(document, 0640); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	ctx := context.Background()
 	opened, err := service.Run(ctx, request("read", "document.md"))
 	if err != nil || !bytes.Equal(opened.Content, original) || opened.Revision != revision(original) {
@@ -56,12 +64,12 @@ func TestReadAndMutationsPreserveBytesAndReviewedRevision(t *testing.T) {
 	if err != nil || saved.Revision != revision(write.Content) {
 		t.Fatalf("reviewed write: %+v %v", saved, err)
 	}
-	content, err := os.ReadFile(filepath.Join(root, "document.md"))
+	content, err := os.ReadFile(document)
 	if err != nil || !bytes.Equal(content, write.Content) {
 		t.Fatalf("published bytes: %q %v", content, err)
 	}
 	if runtime.GOOS != "windows" {
-		info, err := os.Stat(filepath.Join(root, "document.md"))
+		info, err := os.Stat(document)
 		if err != nil || info.Mode().Perm() != 0640 {
 			t.Fatalf("file permissions changed: %v %v", info, err)
 		}
@@ -343,5 +351,34 @@ func TestFileOnlyRemovalAndPrivateTemporaryOwnership(t *testing.T) {
 	content, err := root.ReadFile("private-save")
 	if err != nil || string(content) != "another writer" {
 		t.Fatalf("cleanup removed another writer's file: %q %v", content, err)
+	}
+}
+
+func TestConcurrentServicesCannotOverwriteOneReviewedRevision(t *testing.T) {
+	root := t.TempDir()
+	first, second := localService(t, root), localService(t, root)
+	initial := []byte("original")
+	fixtureFile(t, root, "workflow.yml", initial)
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for index, service := range []*Service{first, second} {
+		go func() {
+			write := request("write", "workflow.yml")
+			write.Revision = revision(initial)
+			write.Content = []byte(fmt.Sprintf("edit %d", index))
+			<-start
+			_, err := service.Run(t.Context(), write)
+			results <- err
+		}()
+	}
+	close(start)
+
+	firstResult, secondResult := <-results, <-results
+	if firstResult == nil {
+		firstResult, secondResult = secondResult, firstResult
+	}
+	if !errors.Is(firstResult, ErrChanged) || secondResult != nil {
+		t.Fatalf("expected one successful edit and one revision conflict: %v, %v", firstResult, secondResult)
 	}
 }

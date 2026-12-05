@@ -38,3 +38,19 @@ func TestNetworkLoopbackPermissionRequiresLiteralIPAndExactPort(t *testing.T) {
 		t.Error("disabled permission admitted a destination")
 	}
 }
+
+func TestBrowserNetworkPermissionsPinExactDestination(t *testing.T) {
+	permission := NetworkPermissions{
+		Schema: NetworkVersion, Enabled: true,
+		BrowserRenderer: "127.0.0.1:4040", BrowserDestination: "example.invalid:443",
+	}
+	if err := permission.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if !permission.AllowsDestination(permission.BrowserDestination) || !permission.AllowsDestination(permission.BrowserRenderer) {
+		t.Fatal("browser could not reach its reviewed destination and renderer")
+	}
+	if permission.AllowsDestination("other.invalid:443") {
+		t.Fatal("browser could reach a destination outside the grant")
+	}
+}

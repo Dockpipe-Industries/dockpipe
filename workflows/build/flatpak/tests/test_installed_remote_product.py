@@ -195,8 +195,8 @@ class ProductEvidenceTests(unittest.TestCase):
             owner.write_json(operation / 'watchdog-cleanup.json', {'tokens': [{'pid': 99999999}]})
             desktop = operation / 'normal-gui/desktop'
             desktop.mkdir(parents=True)
-            with tempfile.TemporaryDirectory(prefix='dockpipe-remote-runtime-') as runtime_name, \
-                    tempfile.TemporaryDirectory(prefix='dockpipe-bus-') as bus_name:
+            with tempfile.TemporaryDirectory(prefix='dockpipe-remote-runtime-', dir='/tmp') as runtime_name, \
+                    tempfile.TemporaryDirectory(prefix='dockpipe-bus-', dir='/tmp') as bus_name:
                 runtime, bus = Path(runtime_name), Path(bus_name)
                 runtime.rmdir()
                 bus.rmdir()

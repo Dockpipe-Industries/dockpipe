@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
-CI_RAW_DIR="$(./src/bin/dockpipe scope artifacts ci-raw --workdir "$DOCKPIPE_WORKDIR")"
+if [[ -n "${DOCKPIPE_CI_SCRATCH:-}" ]]; then
+  CI_RAW_DIR="$DOCKPIPE_CI_SCRATCH/ci-raw"
+else
+  CI_RAW_DIR="$(./src/bin/dockpipe scope artifacts ci-raw --workdir "$DOCKPIPE_WORKDIR")"
+fi
 export DOCKPIPE_CI_RAW_DIR="$CI_RAW_DIR"
 if [[ -n "${GITHUB_ENV:-}" ]]; then
   printf 'DOCKPIPE_CI_RAW_DIR=%s\n' "$CI_RAW_DIR" >> "$GITHUB_ENV"

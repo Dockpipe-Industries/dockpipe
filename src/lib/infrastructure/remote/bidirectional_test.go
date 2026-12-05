@@ -15,6 +15,8 @@ import (
 )
 
 func TestBidirectionalClientsShareOneBrokerWithoutSharingAuthority(t *testing.T) {
+	t.Parallel()
+
 	broker, owner, _, _, _, _, _ := featureFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()

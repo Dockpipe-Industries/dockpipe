@@ -100,6 +100,15 @@ func TestReadAndExtractZstdPackageArchive(t *testing.T) {
 	if err != nil || len(members) != 1 || members[0] != entry {
 		t.Fatalf("zstd members: %v, %v", members, err)
 	}
+	index, err := IndexArchiveMembers(zstdPath, func(name string) bool { return name == entry })
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err = index.ReadFile(entry)
+	if err != nil || string(data) != "name: demo\n" {
+		t.Fatalf("indexed zstd member: %q, %v", data, err)
+	}
+
 	destination := filepath.Join(directory, "extracted")
 	if err := ExtractTarGzToDir(zstdPath, destination); err != nil {
 		t.Fatal(err)

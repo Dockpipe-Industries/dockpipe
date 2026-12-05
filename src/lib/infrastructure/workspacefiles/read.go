@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path"
 	"strings"
@@ -67,7 +68,30 @@ func read(ctx context.Context, root *os.Root, name string) ([]byte, os.FileInfo,
 	return readAt(ctx, selected, base)
 }
 
+// ReadRootFile reads a named configuration file with a caller-selected byte
+// budget and the same file identity checks as workspace editor reads.
+func ReadRootFile(ctx context.Context, workspace, name string, limit int) ([]byte, error) {
+	if limit <= 0 || limit == math.MaxInt || path.Base(name) != name {
+		return nil, ErrInvalidRequest
+	}
+	if err := (Request{Schema: Schema, Action: "read", Path: name}).Validate(); err != nil {
+		return nil, err
+	}
+	root, err := openWorkspaceRoot(workspace)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+
+	content, _, err := readAtLimit(ctx, root, name, limit)
+	return content, err
+}
+
 func readAt(ctx context.Context, root *os.Root, name string) ([]byte, os.FileInfo, error) {
+	return readAtLimit(ctx, root, name, MaxFileBytes)
+}
+
+func readAtLimit(ctx context.Context, root *os.Root, name string, limit int) ([]byte, os.FileInfo, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, nil, err
 	}
@@ -78,7 +102,7 @@ func readAt(ctx context.Context, root *os.Root, name string) ([]byte, os.FileInf
 	if !before.Mode().IsRegular() {
 		return nil, nil, ErrNotRegular
 	}
-	if before.Size() > MaxFileBytes {
+	if before.Size() > int64(limit) {
 		return nil, nil, ErrLimit
 	}
 	file, err := openRead(root, name)
@@ -90,11 +114,11 @@ func readAt(ctx context.Context, root *os.Root, name string) ([]byte, os.FileInf
 	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(before, opened) {
 		return nil, nil, ErrChanged
 	}
-	content, err := io.ReadAll(io.LimitReader(file, MaxFileBytes+1))
+	content, err := io.ReadAll(io.LimitReader(file, int64(limit)+1))
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(content) > MaxFileBytes {
+	if len(content) > limit {
 		return nil, nil, ErrLimit
 	}
 	after, err := file.Stat()

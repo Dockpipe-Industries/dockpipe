@@ -1,9 +1,11 @@
 package application
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 
 	"dockpipe/src/lib/application/internal/compileconfig"
 	"dockpipe/src/lib/domain"
+	contract "dockpipe/src/lib/domain/remote"
 	"dockpipe/src/lib/infrastructure"
 )
 
@@ -113,69 +116,93 @@ func discoverWorkflowTestTargets(workdir, only string) ([]workflowTestTarget, er
 	if err != nil {
 		return nil, err
 	}
-	roots := compileconfig.WorkflowRoots(cfg, workdir)
-	seen := make(map[string]struct{})
-	var targets []workflowTestTarget
-	for _, root := range roots {
-		rootAbs, err := filepath.Abs(filepath.Clean(root))
+	discovery := workflowTestDiscovery{only: only, seen: make(map[string]struct{})}
+	for _, root := range compileconfig.WorkflowRoots(cfg, workdir) {
+		absolute, err := filepath.Abs(filepath.Clean(root))
 		if err != nil {
 			return nil, err
 		}
-		if _, err := os.Stat(rootAbs); err != nil {
-			if os.IsNotExist(err) {
-				continue
-			}
+		info, err := os.Lstat(absolute)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
 			return nil, err
 		}
-		if err := filepath.WalkDir(rootAbs, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() || d.Name() != "config.yml" {
-				return nil
-			}
-			wfDir := filepath.Dir(path)
-			wfName := filepath.Base(wfDir)
-			if strings.HasPrefix(wfName, ".") {
-				return nil
-			}
-			if only != "" && wfName != only {
-				return nil
-			}
-			if _, ok := seen[wfName]; ok {
-				return nil
-			}
-			scriptRel, scriptAbs := resolveWorkflowTestScript(wfDir)
-			if scriptAbs == "" {
-				return nil
-			}
-			seen[wfName] = struct{}{}
-			targets = append(targets, workflowTestTarget{
-				Name:        wfName,
-				WorkflowDir: wfDir,
-				ConfigPath:  path,
-				ScriptRel:   scriptRel,
-				ScriptAbs:   scriptAbs,
-			})
-			return nil
-		}); err != nil {
+		if !info.IsDir() {
+			continue
+		}
+		if err := discovery.scan(context.Background(), os.DirFS(absolute), ".", absolute); err != nil {
 			return nil, err
 		}
 	}
-	sort.Slice(targets, func(i, j int) bool {
-		return targets[i].Name < targets[j].Name
-	})
-	return targets, nil
+	return discovery.sorted(), nil
 }
 
-func resolveWorkflowTestScript(workflowDir string) (string, string) {
-	for _, rel := range []string{"tests/run.sh", "tests/run.ps1", "tests/run.cmd", "tests/run.bat"} {
-		abs := filepath.Join(workflowDir, filepath.FromSlash(rel))
-		if fi, err := os.Stat(abs); err == nil && !fi.IsDir() {
-			return rel, abs
+type workflowTestDiscovery struct {
+	only       string
+	seen       map[string]struct{}
+	targets    []workflowTestTarget
+	visitLimit int
+	visited    int
+}
+
+func (discovery *workflowTestDiscovery) scan(ctx context.Context, filesystem fs.FS, start, base string) error {
+	visit := func(filename string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if entry.IsDir() || entry.Name() != "config.yml" {
+			return nil
+		}
+
+		directory := path.Dir(filename)
+		workflowDir := filepath.Join(base, filepath.FromSlash(directory))
+		name := filepath.Base(workflowDir)
+		if strings.HasPrefix(name, ".") || (discovery.only != "" && name != discovery.only) {
+			return nil
+		}
+		if _, found := discovery.seen[name]; found {
+			return nil
+		}
+		if discovery.visitLimit != 0 {
+			info, err := fs.Stat(filesystem, filename)
+			if err != nil || !info.Mode().IsRegular() {
+				return nil
+			}
+		}
+		for _, script := range contract.WorkflowTestScripts() {
+			candidate := path.Join(directory, script)
+			info, err := fs.Stat(filesystem, candidate)
+			if err != nil || info.IsDir() || (discovery.visitLimit != 0 && !info.Mode().IsRegular()) {
+				continue
+			}
+			discovery.seen[name] = struct{}{}
+			discovery.targets = append(discovery.targets, workflowTestTarget{
+				Name:        name,
+				WorkflowDir: workflowDir,
+				ConfigPath:  filepath.Join(base, filepath.FromSlash(filename)),
+				ScriptRel:   script,
+				ScriptAbs:   filepath.Join(base, filepath.FromSlash(candidate)),
+			})
+			break
+		}
+		return nil
 	}
-	return "", ""
+	if discovery.visitLimit != 0 {
+		return discovery.scanBounded(ctx, filesystem, start, visit)
+	}
+	return fs.WalkDir(filesystem, start, visit)
+}
+
+func (discovery *workflowTestDiscovery) sorted() []workflowTestTarget {
+	sort.Slice(discovery.targets, func(i, j int) bool {
+		return discovery.targets[i].Name < discovery.targets[j].Name
+	})
+	return discovery.targets
 }
 
 func runWorkflowTestTarget(workdir string, target workflowTestTarget, exe string) error {

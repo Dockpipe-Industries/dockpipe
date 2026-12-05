@@ -84,6 +84,35 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(child.call_args.args[0], ["node", "locked-vsce", "publish", "--packagePath", artifact])
             self.assertEqual(child.call_args.args[2]["VSCE_PAT"], "test-reference")
 
+    def test_explicit_output_contains_the_build_staging_directory(self):
+        path = contract.ROOT / "workflows/editor.build/assets/scripts/build.py"
+        spec = importlib.util.spec_from_file_location("editor_builder", path)
+        builder = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(builder)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            extension, output, artifact = self.fixture(root)
+            original = artifact.read_bytes()
+            artifact.unlink()
+
+            def run(arguments, *_):
+                if arguments[:3] == ["node", "locked-vsce", "package"]:
+                    candidate = arguments[-1]
+                    self.assertEqual(candidate.parent.parent, output)
+                    candidate.write_bytes(original)
+
+            arguments = json.dumps(["--out", str(output)])
+            with mock.patch.dict(os.environ, {"DOCKPIPE_ARGS_JSON": arguments, "GITHUB_OUTPUT": ""}), \
+                    mock.patch.object(contract, "EXTENSION", extension), \
+                    mock.patch.object(contract, "clean_environment", return_value={}), \
+                    mock.patch.object(contract, "install_tools", return_value=("node", "locked-vsce")), \
+                    mock.patch.object(contract, "run", side_effect=run):
+                builder.main()
+
+            self.assertEqual(artifact.read_bytes(), original)
+            self.assertEqual({path.name for path in output.iterdir()}, {artifact.name, "extension.json"})
+
 
 if __name__ == "__main__":
     unittest.main()
