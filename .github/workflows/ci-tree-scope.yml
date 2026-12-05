@@ -23,8 +23,15 @@ jobs:
     outputs:
       unchanged: ${{ steps.compare.outputs.unchanged }}
     steps:
+      - name: Start comparison budget
+        shell: bash
+        run: |
+          # Leave a minute of the job timeout for reporting and cleanup.
+          python3 -I -B -c 'import time; print(f"CI_TREE_DEADLINE={time.monotonic() + 240}")' >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         id: checkout
+        timeout-minutes: 2
         continue-on-error: true
         with:
           ref: ${{ github.sha }}
@@ -71,10 +78,22 @@ jobs:
               'catalog': ('flatpak-catalog.yml', 'workflow_dispatch', {'catalog': set()}),
           }
 
+          API_TIMEOUT = 8
+          POLL_INTERVAL = 15
+
+          class ComparisonBudgetExhausted(RuntimeError):
+              pass
+
+          def remaining_time(reserve=0):
+              remaining = float(os.environ['CI_TREE_DEADLINE']) - time.monotonic()
+              if remaining <= reserve:
+                  raise ComparisonBudgetExhausted('comparison time budget exhausted')
+              return remaining
+
           def git(*args):
               return subprocess.check_output(
                   ['git', '--no-replace-objects', *args], text=True,
-                  stderr=subprocess.DEVNULL, timeout=30,
+                  stderr=subprocess.DEVNULL, timeout=min(30, remaining_time()),
               ).strip()
 
           def commit(value):
@@ -88,8 +107,11 @@ jobs:
               url = f'{api}/repos/{repository}/{path}?{urllib.parse.urlencode(query)}'
               # These public receipts require no token, including on fork pull requests.
               request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json'})
-              with urllib.request.urlopen(request, timeout=8) as response:
-                  return json.load(response)
+              remaining_time(API_TIMEOUT)
+              with urllib.request.urlopen(request, timeout=API_TIMEOUT) as response:
+                  result = json.load(response)
+              remaining_time()
+              return result
 
           def latest_run(workflow, event, base, branch):
               listing = api_json(f'actions/workflows/{workflow}/runs', head_sha=base, branch=branch,
@@ -135,17 +157,19 @@ jobs:
               }
               return all(job in passed and steps <= passed[job] for job, steps in required_jobs.items())
 
-          def native_pull_candidate(run, base, branch, tree, consumer_number):
+          def pull_run_candidate(run, workflow, source, branch, tree, consumer_number, *, native):
               repository = os.environ['GITHUB_REPOSITORY']
-              workflow = '.github/workflows/native-macos-symbols.yml'
-              if (run['path'] != workflow or run['event'] != 'pull_request' or run['head_sha'] != base
-                      or run['head_branch'] != branch or run['head_repository']['full_name'] != repository):
+              if (run['path'] != f'.github/workflows/{workflow}' or run['event'] != 'pull_request'
+                      or run['head_sha'] != source or run['head_branch'] != branch
+                      or run['head_repository']['full_name'] != repository):
                   return None
 
-              # GitHub reports the PR head as head_sha. The repository-local
-              # reusable workflows bind the attempt to its actual merge commit.
-              expected_calls = {f'{repository}/.github/workflows/{name}.yml'
-                                for name in ('ci-tree-scope', 'flatpak')}
+              # A pull-request run records the head SHA, while the reusable
+              # workflows identify the synthetic merge the checks executed.
+              scope_path = f'{repository}/.github/workflows/ci-tree-scope.yml'
+              expected_calls = {scope_path}
+              if native:
+                  expected_calls.add(f'{repository}/.github/workflows/flatpak.yml')
               calls = {}
               for reference in run['referenced_workflows']:
                   path = reference['path'].split('@', 1)[0]
@@ -156,7 +180,7 @@ jobs:
               if set(calls) != expected_calls:
                   return None
 
-              scope = calls[f'{repository}/.github/workflows/ci-tree-scope.yml']
+              scope = calls[scope_path]
               producer_ref = re.fullmatch(r'refs/pull/([1-9][0-9]*)/merge', scope['ref'])
               merge_sha = commit(scope['sha'])
               if not producer_ref:
@@ -169,17 +193,54 @@ jobs:
                   return None
 
               pull = api_json(f'pulls/{producer_number}')
-              if (pull['number'] != producer_number or pull['head']['sha'] != base
+              if (pull['number'] != producer_number or pull['head']['sha'] != source
                       or pull['head']['ref'] != branch or pull['head']['repo']['full_name'] != repository
                       or pull['base']['ref'] not in ('dev', 'staging', 'master')
-                      or pull['base']['ref'] == branch or pull['base']['repo']['full_name'] != repository):
+                      or pull['base']['repo']['full_name'] != repository):
                   return None
               merge = api_json(f'git/commits/{merge_sha}')
-              expected_parents = [commit(pull['base']['sha']), base]
+              expected_parents = [commit(pull['base']['sha']), source]
               if (merge['sha'] == merge_sha and commit(merge['tree']['sha']) == tree
                       and [parent['sha'] for parent in merge['parents']] == expected_parents):
-                  return producer_number, merge_sha
+                  return pull, merge_sha
               return None
+
+          def merged_pull_qualification(base, branch, tree, consumer_number):
+              qualification = os.environ['CI_QUALIFICATION']
+              workflow, _, required_jobs = QUALIFICATIONS[qualification]
+              parents = git('show', '-s', '--format=%P', base).split()
+              if len(parents) != 2:
+                  return None
+              source = commit(parents[1])
+
+              associated = api_json(f'commits/{base}/pulls', per_page=100)
+              producers = [pull for pull in associated
+                           if pull['merge_commit_sha'] == base and pull['merged_at'] is not None]
+              if len(producers) != 1:
+                  return None
+              producer = producers[0]
+              source_branch = producer['head']['ref']
+              run = latest_run(workflow, 'pull_request', source, source_branch)
+              if (run is None or run['status'] != 'completed' or run['conclusion'] != 'success'
+                      or type(run['id']) is not int or type(run['run_attempt']) is not int):
+                  return None
+              created = datetime.fromisoformat(run['created_at'].replace('Z', '+00:00'))
+              if not timedelta(0) <= datetime.now(timezone.utc) - created <= timedelta(days=1):
+                  return None
+
+              candidate = pull_run_candidate(run, workflow, source, source_branch, tree,
+                                             consumer_number, native=qualification == 'native')
+              if candidate is None:
+                  return None
+              pull, merge_sha = candidate
+              if (pull['number'] != producer['number'] or pull['merged'] is not True
+                      or pull['merge_commit_sha'] != base or pull['base']['ref'] != branch
+                      or pull['base']['sha'] != parents[0]):
+                  return None
+              run_id, attempt = run['id'], run['run_attempt']
+              if not jobs_passed(qualification_jobs(run_id, attempt), required_jobs):
+                  return None
+              return run_id, attempt, pull['number'], merge_sha
 
           def native_pull_qualification(base, branch, tree, consumer_number):
               workflow, _, required_jobs = QUALIFICATIONS['native']
@@ -198,8 +259,12 @@ jobs:
               if not timedelta(0) <= datetime.now(timezone.utc) - created <= timedelta(days=1):
                   return None
 
-              producer = native_pull_candidate(run, base, branch, tree, consumer_number)
-              if producer is None:
+              candidate = pull_run_candidate(run, workflow, base, branch, tree,
+                                             consumer_number, native=True)
+              if candidate is None:
+                  return None
+              pull, merge_sha = candidate
+              if pull['base']['ref'] == branch:
                   return None
               if run['status'] == 'in_progress':
                   # Wait only for the final platform or the aggregate gate.
@@ -213,9 +278,11 @@ jobs:
                       return None
                   if sum(job['status'] == 'in_progress' for job in platform_jobs) > 1:
                       return None
-                  deadline = time.monotonic() + 210
-                  while time.monotonic() + 15 <= deadline:
-                      time.sleep(15)
+                  wait_deadline = time.monotonic() + 210
+                  while time.monotonic() + POLL_INTERVAL <= wait_deadline:
+                      # Reserve the poll, the latest-run check, and the job receipt.
+                      remaining_time(POLL_INTERVAL + 3 * API_TIMEOUT)
+                      time.sleep(POLL_INTERVAL)
                       refreshed = api_json(f'actions/runs/{run_id}')
                       if (refreshed['id'] != run_id or refreshed['run_attempt'] != attempt
                               or refreshed['referenced_workflows'] != run['referenced_workflows']):
@@ -229,7 +296,7 @@ jobs:
 
               if (run['status'] == 'completed' and run['conclusion'] == 'success'
                       and jobs_passed(qualification_jobs(run_id, attempt), required_jobs)):
-                  return run_id, attempt, *producer
+                  return run_id, attempt, pull['number'], merge_sha
               return None
 
           def compare():
@@ -284,9 +351,23 @@ jobs:
                       f'- Trees match. Base run `{run_id}` attempt `{attempt}` passed the gated checks.',
                   ]
 
-              if (os.environ['CI_QUALIFICATION'] == 'native' and event_name == 'pull_request'
-                      and branch in ('dev', 'staging', 'master')
-                      and ((pull['head'].get('repo') or {}).get('full_name') == os.environ['GITHUB_REPOSITORY'])):
+              same_repo_pull = (
+                  event_name == 'pull_request' and branch in ('dev', 'staging', 'master')
+                  and (pull['head'].get('repo') or {}).get('full_name') == os.environ['GITHUB_REPOSITORY']
+              )
+              if same_repo_pull and os.environ['CI_QUALIFICATION'] in ('ci', 'native'):
+                  try:
+                      merged_receipt = merged_pull_qualification(base, branch, base_tree, event['number'])
+                  except (AttributeError, KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
+                      merged_receipt = None
+                  if merged_receipt is not None:
+                      run_id, attempt, producer_number, producer_sha = merged_receipt
+                      return True, proof + [
+                          f'- Trees match. Run `{run_id}` attempt `{attempt}` passed the gated checks.',
+                          f'- Merged PR #{producer_number} qualified merge `{producer_sha}` with tree `{base_tree}`.',
+                      ]
+
+              if same_repo_pull and os.environ['CI_QUALIFICATION'] == 'native':
                   try:
                       native_receipt = native_pull_qualification(base, branch, base_tree, event['number'])
                   except (AttributeError, KeyError, OSError, TypeError, ValueError):
@@ -301,9 +382,10 @@ jobs:
 
           try:
               unchanged, proof = compare()
-          except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
+          except (ComparisonBudgetExhausted, KeyError, OSError, TypeError, ValueError,
+                  subprocess.SubprocessError) as error:
               unchanged = False
-              detail = str(error) if type(error) is ValueError else 'Git or event evidence unavailable'
+              detail = str(error) if type(error) in (ComparisonBudgetExhausted, ValueError) else 'Git or event evidence unavailable'
               proof = [f'- Comparison could not be verified ({detail}). Existing qualification applies.']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
               summary.write('### CI tree comparison\n\n' + '\n'.join(proof) + '\n')
