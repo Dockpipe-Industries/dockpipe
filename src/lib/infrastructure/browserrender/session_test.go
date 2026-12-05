@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	browsercontract "dockpipe/src/lib/domain/browser"
 	contract "dockpipe/src/lib/domain/remote"
 )
 
@@ -28,6 +29,35 @@ func TestBrowserViewFitsSignedRelayFrames(t *testing.T) {
 	var result View
 	if err := readMessage(&writer, maxReply, &result); err != nil || !bytes.Equal(result.Image, original.Image) {
 		t.Fatalf("large view did not round-trip: %v", err)
+	}
+}
+
+func TestSessionKeepsConnectionAfterOversizedCommand(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+	client, renderer := net.Pipe()
+	defer renderer.Close()
+	session := &Session{control: client, cancel: cancel, context: ctx}
+	defer session.Close()
+
+	if _, err := session.Run(ctx, Command{Kind: "input", Text: strings.Repeat("x", maxCommand)}); err == nil {
+		t.Fatal("oversized command passed validation")
+	}
+	reply := make(chan error, 1)
+	go func() {
+		var command Command
+		err := readMessage(renderer, maxCommand, &command)
+		if err == nil && command.Kind == "tabs" {
+			err = writeMessage(renderer, maxReply, View{Ready: true})
+		}
+		reply <- err
+	}()
+	view, err := session.Run(ctx, Command{Kind: "tabs"})
+	if err != nil || !view.Ready {
+		t.Fatalf("retry on the same session: %+v, %v", view, err)
+	}
+	if err := <-reply; err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -75,6 +105,64 @@ func (writer *relaySizedWriter) Write(data []byte) (int, error) {
 	return writer.Buffer.Write(data)
 }
 
+func TestAuthenticatedRendererRequiresCredentialBeforeStarting(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+
+	var listenerConfig net.ListenConfig
+	listener, err := listenerConfig.Listen(ctx, "tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+
+	const secret = "fixture-renderer-authentication-key-000000"
+	var starts atomic.Int32
+	served := make(chan error, 1)
+	go func() {
+		served <- ServeAuthenticatedRenderer(ctx, listener, 8, 8, secret, func(_ context.Context, dial ProxyDial, width, height int) (Engine, error) {
+			starts.Add(1)
+			return &fixtureEngine{dial: dial, closed: make(chan struct{}), width: width, height: height}, nil
+		})
+	}()
+
+	dial := func(ctx context.Context, address string) (net.Conn, error) {
+		var dialer net.Dialer
+		return dialer.DialContext(ctx, "tcp4", address)
+	}
+	if session, err := OpenSession(ctx, address, 0, 0, dial); err == nil {
+		session.Close()
+		t.Fatal("unauthenticated renderer session was accepted")
+	}
+	if session, err := OpenAuthenticatedSession(ctx, address, 0, 0, strings.Repeat("x", len(secret)), dial); err == nil {
+		session.Close()
+		t.Fatal("renderer session with wrong credential was accepted")
+	}
+	if starts.Load() != 0 {
+		t.Fatal("an unauthorized browser engine was started")
+	}
+
+	session, err := OpenAuthenticatedSession(ctx, address, 0, 0, secret, dial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	view, err := session.Run(ctx, Command{Kind: "viewport"})
+	if err != nil || !view.Ready || starts.Load() != 1 {
+		t.Fatalf("authorized renderer did not become ready: %+v, %v", view, err)
+	}
+
+	cancel()
+	select {
+	case err := <-served:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("renderer did not stop after cancellation")
+	}
+}
+
 func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -114,7 +202,12 @@ func TestRendererSessionPreservesDestinationPolicy(t *testing.T) {
 			return nil, errors.New("destination denied")
 		}
 		var dialer net.Dialer
-		return dialer.DialContext(ctx, "tcp", address)
+		connection, err := dialer.DialContext(ctx, "tcp", address)
+		if err == nil {
+			// A broker WebSocket relay closes when its dial context ends.
+			context.AfterFunc(ctx, func() { _ = connection.Close() })
+		}
+		return connection, err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -233,4 +326,45 @@ func (engine *fixtureEngine) Location(context.Context) (string, error) {
 func (engine *fixtureEngine) Close() error {
 	close(engine.closed)
 	return nil
+}
+
+func TestSessionAcceptsFilteredSnapshotWithTruncatedLabel(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+
+	client, renderer := net.Pipe()
+	defer renderer.Close()
+	session := &Session{control: client, cancel: cancel, context: ctx}
+	defer session.Close()
+
+	displayLabel := strings.Repeat("é", maxSemanticName/len("é"))
+	reply := make(chan error, 1)
+	go func() {
+		var request Command
+		if err := readMessage(renderer, maxCommand, &request); err != nil {
+			reply <- err
+			return
+		}
+		snapshot := SemanticSnapshot{ID: 1, Elements: []SemanticElement{
+			{Ref: 1, Role: "button", Name: displayLabel},
+		}}
+		reply <- writeMessage(renderer, maxReply, View{Ready: true, Snapshot: &snapshot})
+	}()
+
+	command := Command{Kind: "snapshot", SnapshotFilter: &browsercontract.SnapshotFilter{
+		Role: "Button", NameContains: "Save changes", Limit: 1,
+	}}
+	view, err := session.Run(ctx, command)
+	if err != nil {
+		t.Fatalf("renderer result with a bounded label closed the session: %v", err)
+	}
+	if view.Snapshot == nil || len(view.Snapshot.Elements) != 1 || view.Snapshot.Elements[0].Name != displayLabel {
+		t.Fatalf("unexpected filtered snapshot: %+v", view.Snapshot)
+	}
+	if err := <-reply; err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("session closed after accepting the snapshot: %v", ctx.Err())
+	}
 }

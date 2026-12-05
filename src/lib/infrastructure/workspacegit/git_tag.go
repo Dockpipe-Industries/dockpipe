@@ -13,18 +13,6 @@ import (
 	"time"
 )
 
-// WorkspaceGitTagPublication records an exact remote observation, not a local tag.
-type WorkspaceGitTagPublication struct {
-	Name             string `json:"name"`
-	Commit           string `json:"commit"`
-	Remote           string `json:"remote"`
-	RemoteIdentity   string `json:"remote_identity"`
-	DestinationRef   string `json:"destination_ref"`
-	ObservedCommit   string `json:"observed_commit"`
-	AlreadyPublished bool   `json:"already_published"`
-	Recovered        bool   `json:"recovered"`
-}
-
 type workspaceGitTagCommand func(context.Context, string, ...string) ([]byte, error)
 
 func publishWorkspaceGitTag(ctx context.Context, current *WorkspaceGitSnapshot, request WorkspaceGitRequest) (*WorkspaceGitSnapshot, error) {
@@ -38,7 +26,7 @@ func publishWorkspaceGitTagWithCommand(ctx context.Context, current *WorkspaceGi
 		return nil, errors.New("tag publication requires explicit confirmation")
 	}
 	if request.Snapshot == "" || request.Snapshot != current.Snapshot {
-		return nil, errors.New("the project changed since review; refresh before continuing")
+		return nil, ErrSnapshotChanged
 	}
 	if len(current.Changes) != 0 || current.Operation != nil {
 		return nil, errors.New("tag publication requires a clean project with no active Git operation")

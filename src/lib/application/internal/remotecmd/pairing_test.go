@@ -125,8 +125,16 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	approvalRecorded := make(chan struct{})
+	cliWorkdir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	pair := func(root, node string, allowDelivery bool, timeout int) error {
-		return pairOnlineAwaitingApproval(ctx, root, server.URL, node, allowDelivery, false, timeout,
+		var delivery *contract.DeliveryPermission
+		if allowDelivery {
+			delivery = &contract.DeliveryPermission{TimeoutSeconds: timeout, CLIWorkdir: cliWorkdir}
+		}
+		return pairOnlineAwaitingApproval(ctx, root, server.URL, node, delivery, false,
 			func(ctx context.Context) error {
 				select {
 				case <-approvalRecorded:
@@ -187,6 +195,16 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	}
 	if retried.Token != saved.Token {
 		t.Fatal("retry changed credential")
+	}
+	if retried.Delivery == nil || retried.Delivery.CLIWorkdir != cliWorkdir {
+		t.Fatal("pairing lost the worker-selected CLI directory")
+	}
+	otherDirectory := &contract.DeliveryPermission{TimeoutSeconds: 60, CLIWorkdir: t.TempDir()}
+	err = pairOnlineAwaitingApproval(ctx, root, server.URL, "worker", otherDirectory, false, func(context.Context) error {
+		return errors.New("unexpected approval request")
+	})
+	if err == nil || !strings.Contains(err.Error(), "saved worker identity or authority differs") {
+		t.Fatalf("pairing retry did not preserve the CLI working directory: %v", err)
 	}
 	if err := pair(root, "worker", true, 600); err == nil {
 		t.Fatal("retry widened worker authority")

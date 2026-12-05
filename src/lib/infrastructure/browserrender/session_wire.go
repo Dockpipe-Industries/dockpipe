@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	browsercontract "dockpipe/src/lib/domain/browser"
 	contract "dockpipe/src/lib/domain/remote"
 )
 
@@ -24,36 +25,16 @@ const maxReply = 3 << 20
 const sessionLimit = 25 * time.Minute
 const exchangeTimeout = 10 * time.Second
 
-type Command struct {
-	Kind    string  `json:"kind"`
-	Address string  `json:"address,omitempty"`
-	X       float64 `json:"x,omitempty"`
-	Y       float64 `json:"y,omitempty"`
-	DeltaX  float64 `json:"delta_x,omitempty"`
-	DeltaY  float64 `json:"delta_y,omitempty"`
-	Key     string  `json:"key,omitempty"`
-	Text    string  `json:"text,omitempty"`
-	Width   int     `json:"width,omitempty"`
-	Height  int     `json:"height,omitempty"`
-}
-
-type View struct {
-	Ready    bool   `json:"ready,omitempty"`
-	Image    []byte `json:"image,omitempty"`
-	Width    int    `json:"width,omitempty"`
-	Height   int    `json:"height,omitempty"`
-	Address  string `json:"address,omitempty"`
-	Message  string `json:"message,omitempty"`
-	Adaptive bool   `json:"adaptive,omitempty"`
-	Editor   string `json:"editor,omitempty"`
-}
+type Command = browsercontract.Command
+type View = browsercontract.View
 
 type hello struct {
-	Schema string `json:"schema"`
-	Role   string `json:"role"`
-	Secret string `json:"secret"`
-	Width  int    `json:"width,omitempty"`
-	Height int    `json:"height,omitempty"`
+	Schema     string `json:"schema"`
+	Role       string `json:"role"`
+	Secret     string `json:"secret"`
+	Credential string `json:"credential,omitempty"`
+	Width      int    `json:"width,omitempty"`
+	Height     int    `json:"height,omitempty"`
 }
 
 func (greeting hello) valid() bool {
@@ -89,10 +70,28 @@ func readMessage(reader io.Reader, limit uint32, output any) error {
 }
 
 func writeMessage(writer io.Writer, limit uint32, value any) error {
+	data, err := encodeMessage(limit, value)
+	if err != nil {
+		return err
+	}
+	return writeEncodedMessage(writer, data)
+}
+
+func encodeMessage(limit uint32, value any) ([]byte, error) {
 	data, err := json.Marshal(value)
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > maxReply || uint64(len(data)) > uint64(limit) {
+		return nil, errors.New("browser message is too large")
+	}
+	return data, nil
+}
+
+func writeEncodedMessage(writer io.Writer, data []byte) error {
 	size := len(data)
-	if err != nil || size > maxReply || uint64(size) > uint64(limit) {
-		return errors.New("browser response is too large")
+	if size > maxReply {
+		return errors.New("browser message is too large")
 	}
 	var prefix [4]byte
 	binary.BigEndian.PutUint32(prefix[:], uint32(size))

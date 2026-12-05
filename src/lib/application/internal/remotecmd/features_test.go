@@ -292,7 +292,7 @@ func TestFeatureOnlyPairingNeverGrantsWorkflowDelivery(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "remote")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := pairOnlineWithFeatures(ctx, root, "http://127.0.0.1:47831", "fixture", false, true, 3600); err == nil {
+	if err := pairOnlineWithFeatures(ctx, root, "http://127.0.0.1:47831", "fixture", nil, true); err == nil {
 		t.Fatal("cancelled pairing unexpectedly succeeded")
 	}
 	var worker contract.WorkerConfig
@@ -302,7 +302,7 @@ func TestFeatureOnlyPairingNeverGrantsWorkflowDelivery(t *testing.T) {
 	if !worker.Features || worker.Delivery != nil || len(worker.Profiles) != 0 || worker.MachineKey == "" || len(worker.MachinePrivateKey) == 0 {
 		t.Fatal("feature-only enrollment created delivery authority or omitted machine keys")
 	}
-	if err := pairOnlineWithFeatures(ctx, root, worker.Endpoint, worker.Node, true, true, 3600); err == nil || !strings.Contains(err.Error(), "saved worker identity or authority differs") {
+	if err := pairOnlineWithFeatures(ctx, root, worker.Endpoint, worker.Node, &contract.DeliveryPermission{TimeoutSeconds: 3600}, true); err == nil || !strings.Contains(err.Error(), "saved worker identity or authority differs") {
 		t.Fatal("pairing retry silently broadened workflow authority", err)
 	}
 	if err := Run([]string{"pair", "--allow-features"}, nil); err == nil {

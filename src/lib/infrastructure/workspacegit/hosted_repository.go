@@ -8,14 +8,6 @@ import (
 	"strings"
 )
 
-// HostedRepository describes a recognized Git hosting repository. It carries
-// its canonical web URL, never the checkout's clone URL or authentication data.
-type HostedRepository struct {
-	Remote   string `json:"remote"`
-	Provider string `json:"provider"`
-	WebURL   string `json:"web_url"`
-}
-
 var hostedPathPart = regexp.MustCompile(`^[A-Za-z0-9_.-]+$`)
 var azurePathPart = regexp.MustCompile(`^[\pL\pN_. -]+$`)
 

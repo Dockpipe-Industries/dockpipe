@@ -2,6 +2,7 @@ package application
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,11 +11,30 @@ import (
 
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/model/managedenvironment"
+	api "dockpipe/src/lib/sdk/workflowapi"
 
 	"gopkg.in/yaml.v3"
 )
 
-const maxEnvironmentDefinitionBytes = 64 << 10
+const maxEnvironmentDefinitionBytes = managedenvironment.MaxDefinitionBytes
+
+func readReviewedEnvironment(path, root, expectedSHA256 string) (managedenvironment.Definition, error) {
+	if !filepath.IsAbs(path) || !filepath.IsAbs(root) {
+		return managedenvironment.Definition{}, errors.New("reviewed environment paths must be absolute")
+	}
+	relative, err := filepath.Rel(root, path)
+	if err != nil || !filepath.IsLocal(relative) {
+		return managedenvironment.Definition{}, errors.New("the reviewed environment is outside its definition root")
+	}
+	document, err := readEnvironmentFile(context.Background(), root, filepath.ToSlash(relative), api.EnvironmentReference{})
+	if err != nil {
+		return managedenvironment.Definition{}, err
+	}
+	if document.SHA256 != expectedSHA256 {
+		return managedenvironment.Definition{}, errors.New("the environment definition changed after approval")
+	}
+	return document.Definition, nil
+}
 
 func personalEnvironmentPath(name string, createDirectory bool) (string, error) {
 	if !managedenvironment.ValidName(name) {

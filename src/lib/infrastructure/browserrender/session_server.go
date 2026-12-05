@@ -3,11 +3,14 @@ package browserrender
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"errors"
 	"net"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	browsercontract "dockpipe/src/lib/domain/browser"
 )
 
 type StartRenderer func(context.Context, ProxyDial, int, int) (Engine, error)
@@ -15,12 +18,13 @@ type StartRenderer func(context.Context, ProxyDial, int, int) (Engine, error)
 var errRendererViewportLost = errors.New("the browser viewport could not be restored")
 
 type Renderer struct {
-	start    StartRenderer
-	width    int
-	height   int
-	mutex    sync.Mutex
-	pending  map[string]pendingRenderer
-	sessions chan struct{}
+	start      StartRenderer
+	width      int
+	height     int
+	mutex      sync.Mutex
+	pending    map[string]pendingRenderer
+	sessions   chan struct{}
+	credential string
 }
 
 type pendingRenderer struct {
@@ -28,12 +32,28 @@ type pendingRenderer struct {
 	link chan net.Conn
 }
 
+// MaxRendererSessions bounds simultaneous isolated Chromium sessions per renderer.
+const MaxRendererSessions = 2
+
 func ServeRenderer(ctx context.Context, listener net.Listener, width, height int, start StartRenderer) error {
+	return serveRenderer(ctx, listener, width, height, "", start)
+}
+
+// ServeAuthenticatedRenderer requires a process-owned credential in addition
+// to the per-session secret that associates the two browser streams.
+func ServeAuthenticatedRenderer(ctx context.Context, listener net.Listener, width, height int, credential string, start StartRenderer) error {
+	if len(credential) < 32 {
+		return errors.New("browser renderer credential is too short")
+	}
+	return serveRenderer(ctx, listener, width, height, credential, start)
+}
+
+func serveRenderer(ctx context.Context, listener net.Listener, width, height int, credential string, start StartRenderer) error {
 	if width < 1 || width > 1280 || height < 1 || height > 800 || start == nil {
 		return errors.New("invalid browser renderer configuration")
 	}
 	server := &Renderer{start: start, width: width, height: height, pending: make(map[string]pendingRenderer),
-		sessions: make(chan struct{}, 2)}
+		sessions: make(chan struct{}, MaxRendererSessions), credential: credential}
 	defer listener.Close()
 	stop := context.AfterFunc(ctx, func() { _ = listener.Close() })
 	defer stop()
@@ -78,6 +98,9 @@ func (server *Renderer) accept(ctx context.Context, conn net.Conn) {
 	_ = conn.SetDeadline(time.Now().Add(exchangeTimeout))
 	var greeting hello
 	if readMessage(conn, maxCommand, &greeting) != nil || !greeting.valid() {
+		return
+	}
+	if server.credential != "" && subtle.ConstantTimeCompare([]byte(greeting.Credential), []byte(server.credential)) != 1 {
 		return
 	}
 	if greeting.Role == "egress" {
@@ -180,13 +203,17 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 	defer engine.Close()
 
 	var previousFrame [sha256.Size]byte
+	var pdf rendererPDF
+	var screenshot rendererScreenshot
 	adaptive, supportsAdaptive := engine.(interface {
 		Resize(context.Context, int, int) error
 		EditingHint(context.Context) string
 	})
 	adaptiveEnabled := false
+	// Keep idle sessions available until their context ends. The action
+	// client and renderer still bound command execution and reply writes.
+	_ = control.SetReadDeadline(time.Time{})
 	for {
-		_ = control.SetReadDeadline(time.Now().Add(20 * time.Second))
 		var request Command
 		if readMessage(control, maxCommand, &request) != nil {
 			return
@@ -194,10 +221,20 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 		call, stop := context.WithTimeout(ctx, 8*time.Second)
 		var result View
 		switch {
+		case request.Kind == "capture-export":
+			result = screenshot.capture(call, engine, width, height)
+		case request.Kind == "capture-read":
+			result = screenshot.read(request.ReadScreenshot)
+		case request.Kind == "print":
+			result = pdf.print(call, engine, request.Print)
+		case request.Kind == "print-read":
+			result = pdf.read(request.ReadPDF)
 		case request.Kind == "adaptive":
 			adaptiveEnabled = supportsAdaptive
 			result = View{Ready: true, Adaptive: adaptiveEnabled}
-		case request.Kind == "resize" && adaptiveEnabled:
+		case request.Kind == "viewport":
+			result = rendererViewport(width, height)
+		case request.Kind == "viewport-resize" && supportsAdaptive, request.Kind == "resize" && adaptiveEnabled:
 			newWidth, newHeight, err := (EngineConfig{Width: request.Width, Height: request.Height}).viewport()
 			if err == nil && request.Width != 0 {
 				err = adaptive.Resize(call, newWidth, newHeight)
@@ -210,7 +247,11 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 				result.Message = "The browser could not resize the page."
 			} else {
 				width, height = newWidth, newHeight
-				result = renderCommand(call, engine, Command{Kind: "view"}, width, height)
+				if request.Kind == "viewport-resize" {
+					result = rendererViewport(width, height)
+				} else {
+					result = renderCommand(call, engine, Command{Kind: "view"}, width, height)
+				}
 			}
 		default:
 			result = renderCommand(call, engine, request, width, height)
@@ -233,9 +274,27 @@ func (server *Renderer) control(parent context.Context, greeting hello, control 
 	}
 }
 
+func rendererViewport(width, height int) View {
+	return View{Ready: true, Viewport: &browsercontract.Viewport{Width: width, Height: height}}
+}
+
 func renderCommand(ctx context.Context, engine Engine, request Command, width, height int) View {
+	if action, ok := navigationAction(request.Kind); ok {
+		return renderNavigation(ctx, engine, action)
+	}
+
 	var err error
 	switch request.Kind {
+	case "navigation-go":
+		return renderNavigationStart(ctx, engine, request.Address)
+	case "navigation-history":
+		return renderNavigationHistory(ctx, engine, request.HistoryCursor)
+	case "find":
+		return renderFindText(ctx, engine, request.Find)
+	case "tab-list", "tab-open", "tab-select", "tab-close":
+		return renderTabCommand(ctx, engine, request)
+	case "snapshot", "snapshot-controls", "element-click", "element-type", "element-clear", "element-select", "element-check", "element-uncheck", "element-scroll":
+		return renderSemanticCommand(ctx, engine, request)
 	case "navigate":
 		if !validAddress(request.Address) {
 			return View{Message: "Enter an HTTP or HTTPS address without credentials."}

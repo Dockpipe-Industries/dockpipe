@@ -33,10 +33,11 @@ type NetworkPermissions struct {
 	ShareTLSTrust       bool   `json:"share_tls_trust,omitempty"`
 	LoopbackDestination string `json:"loopback_destination,omitempty"`
 	BrowserRenderer     string `json:"browser_renderer,omitempty"`
+	BrowserDestination  string `json:"browser_destination,omitempty"`
 }
 
 func (permission NetworkPermissions) Validate() error {
-	if permission.Schema != NetworkVersion || !permission.Enabled && (permission.ShareTLSTrust || permission.LoopbackDestination != "" || permission.BrowserRenderer != "") {
+	if permission.Schema != NetworkVersion || !permission.Enabled && (permission.ShareTLSTrust || permission.LoopbackDestination != "" || permission.BrowserRenderer != "" || permission.BrowserDestination != "") {
 		return errors.New("invalid independent network permission schema")
 	}
 	if permission.LoopbackDestination != "" {
@@ -49,11 +50,19 @@ func (permission NetworkPermissions) Validate() error {
 		return errors.New("browser renderer requires an exact IPv4 loopback port")
 	}
 
+	if permission.BrowserDestination != "" && (permission.BrowserRenderer == "" || permission.LoopbackDestination != "" ||
+		ValidateNetworkAddress(permission.BrowserDestination) != nil) {
+		return errors.New("browser destination requires one exact address and a renderer")
+	}
 	return nil
 }
 
 func (permission NetworkPermissions) AllowsDestination(address string) bool {
-	return permission.Enabled && (permission.LoopbackDestination == "" || permission.LoopbackDestination == address ||
+	destination := permission.LoopbackDestination
+	if permission.BrowserDestination != "" {
+		destination = permission.BrowserDestination
+	}
+	return permission.Enabled && (destination == "" || destination == address ||
 		permission.BrowserRenderer != "" && permission.BrowserRenderer == address)
 }
 

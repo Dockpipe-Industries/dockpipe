@@ -380,6 +380,12 @@ func (terminal *dockerTerminal) Close() error {
 // InspectContainerExecClosure is readback for an existing private receipt. It
 // never replays create/start or assumes a missing exec ID proves termination.
 func InspectContainerExecClosure(ctx context.Context, receipt DockerExecReceipt) error {
+	return InspectContainerExecClosureWithEnvironment(ctx, receipt, os.Environ())
+}
+
+// InspectContainerExecClosureWithEnvironment checks the provider captured by
+// the owner of the session without resolving Docker against the caller's environment.
+func InspectContainerExecClosureWithEnvironment(ctx context.Context, receipt DockerExecReceipt, environment []string) error {
 	if err := ValidateDockerExecReceipt(receipt); err != nil {
 		return err
 	}
@@ -389,11 +395,6 @@ func InspectContainerExecClosure(ctx context.Context, receipt DockerExecReceipt)
 	if !isFullContainerID(receipt.Container) || !isFullContainerID(receipt.ExecID) {
 		return terminalsession.ErrCleanupIncomplete
 	}
-	return inspectContainerExecReceipt(ctx, receipt)
-}
-
-func inspectContainerExecReceipt(ctx context.Context, receipt DockerExecReceipt) error {
-	environment := os.Environ()
 	name, err := resolveDockerCommandFromEnvironment(environment)
 	if err != nil || ContainerProviderBinding(name, environment) != receipt.Provider {
 		return errors.New("the original Docker exec provider changed")

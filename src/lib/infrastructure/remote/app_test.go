@@ -51,7 +51,7 @@ func TestCapturedAppWorkflowWorker(t *testing.T) {
 	request := contract.SubmitRequest{Submission: contract.Submission{
 		ID: "captured-app", Node: config.Node, Target: target, Profile: "web-app",
 	}}
-	if err := validateWorkerDeliveryTarget(root, config, instance, request.Submission); err != nil {
+	if err := validateWorkerDeliveryTarget(root, config, instance, request.Submission, ""); err != nil {
 		t.Fatal(err)
 	}
 	classic := request
@@ -61,10 +61,10 @@ func TestCapturedAppWorkflowWorker(t *testing.T) {
 	if err := owner.Call(ctx, "/v1/submit", unavailable, nil); err == nil {
 		t.Fatal("broker accepted an unavailable workflow profile")
 	}
-	if err := validateWorkerDeliveryTarget(root, config, instance, unavailable.Submission); err == nil {
+	if err := validateWorkerDeliveryTarget(root, config, instance, unavailable.Submission, ""); err == nil {
 		t.Fatal("worker accepted an unavailable workflow profile")
 	}
-	if err := validateWorkerDeliveryTarget(root, config, instance, classic.Submission); err != nil {
+	if err := validateWorkerDeliveryTarget(root, config, instance, classic.Submission, ""); err != nil {
 		t.Fatalf("worker refused its captured workflow profile: %v", err)
 	}
 	if err := owner.Call(ctx, "/v1/submit", classic, nil); err != nil {
@@ -85,7 +85,7 @@ func TestCapturedAppWorkflowWorker(t *testing.T) {
 	if err := worker.Call(ctx, "/v1/features-next", catalog, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateWorkerDeliveryTarget(root, config, restarted, request.Submission); err == nil {
+	if err := validateWorkerDeliveryTarget(root, config, restarted, request.Submission, ""); err == nil {
 		t.Fatal("replacement worker accepted a captured generation")
 	}
 	stale := request

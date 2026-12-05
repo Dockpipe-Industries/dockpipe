@@ -74,7 +74,7 @@ func (b *Broker) jobInterruption(raw []byte, acknowledge bool) (contract.JobInte
 	if err != nil {
 		return review, err
 	}
-	if job.Node != request.Node {
+	if job.SubmissionFenced || job.Node != request.Node {
 		return review, errors.New("job interruption does not match the reviewed node and job")
 	}
 	wasRunning := job.Status == "running"

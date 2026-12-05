@@ -206,7 +206,9 @@ func (broker *Broker) desktopOperator(path string, raw []byte, admission operato
 		sort.Slice(catalogs, func(i, j int) bool { return catalogs[i].Target.Node < catalogs[j].Target.Node })
 		return catalogs, nil
 	}
-	if path == "/v1/desktop-open" {
+	var read contract.DesktopRead
+	closeIntent := path == "/v1/desktop-close" && decodeFeature(raw, &read.Reference) != nil
+	if path == "/v1/desktop-open" || closeIntent {
 		var request contract.DesktopOpen
 		if decodeFeature(raw, &request) != nil || request.Validate() != nil || request.Epoch != state.epoch ||
 			!request.Deadline.After(time.Now()) || request.Deadline.After(time.Now().Add(contract.DesktopLifetime)) {
@@ -219,41 +221,21 @@ func (broker *Broker) desktopOperator(path string, raw []byte, admission operato
 			if !desktopOwner(previous, admission) {
 				return nil, errors.New("desktop opening belongs to a different OS admission")
 			}
-			return broker.desktopView(previous, uint64(len(previous.worker.signals)))
-		}
-		catalog, exists := state.catalogs[request.Target.Node]
-		if !exists || catalog.Target != request.Target || catalog.Provider != request.Provider || !broker.desktopCatalogCurrent(catalog) ||
-			!catalog.View || request.Mode == "control" && !catalog.Input {
-			return nil, errors.New("desktop target, provider or independent grant is unavailable")
-		}
-		for id, previous := range state.records {
-			if previous.state == "closed" && time.Now().After(previous.open.Deadline) {
-				delete(state.records, id)
-				continue
+			if !closeIntent {
+				return broker.desktopView(previous, uint64(len(previous.worker.signals)))
 			}
-			if previous.open.Target.Node == request.Target.Node && previous.state != "closed" {
-				return nil, errors.New("existing or uncertain desktop session consumes this machine's capture/input reservation")
-			}
+			read.Reference = request.Reference()
+		} else {
+			return broker.reserveDesktopIntent(request, admission, closeIntent)
 		}
-		if len(state.records) >= contract.MaxDesktopSessions {
-			return nil, errors.New("desktop session capacity reached")
-		}
-		record := &desktopRecord{open: request, admission: admission, state: "queued"}
-		state.records[request.ID] = record
-		return broker.desktopView(record, 0)
 	}
-	var read contract.DesktopRead
 	var signal contract.DesktopSignal
 	if path == "/v1/desktop-signal" {
 		if decodeFeature(raw, &signal) != nil || signal.Validate() != nil {
 			return nil, errors.New("invalid desktop signaling")
 		}
 		read.Reference = signal.Reference
-	} else if path == "/v1/desktop-close" {
-		if decodeFeature(raw, &read.Reference) != nil {
-			return nil, errors.New("invalid desktop closure reference")
-		}
-	} else if decodeFeature(raw, &read) != nil {
+	} else if path != "/v1/desktop-close" && decodeFeature(raw, &read) != nil {
 		return nil, errors.New("invalid desktop session lookup")
 	}
 	record := state.records[read.Reference.ID]
@@ -306,6 +288,34 @@ func (broker *Broker) desktopOperator(path string, raw []byte, admission operato
 		return view, err
 	}
 	return broker.desktopView(record, read.After)
+}
+
+func (broker *Broker) reserveDesktopIntent(request contract.DesktopOpen, admission operatorAdmission, closeIntent bool) (any, error) {
+	state := broker.desktopState()
+	catalog, exists := state.catalogs[request.Target.Node]
+	if !exists || catalog.Target != request.Target || catalog.Provider != request.Provider || !broker.desktopCatalogCurrent(catalog) ||
+		!catalog.View || request.Mode == "control" && !catalog.Input {
+		return nil, errors.New("desktop target, provider or independent grant is unavailable")
+	}
+	for id, previous := range state.records {
+		if previous.state == "closed" && time.Now().After(previous.open.Deadline) {
+			delete(state.records, id)
+			continue
+		}
+		if !closeIntent && previous.open.Target.Node == request.Target.Node && previous.state != "closed" {
+			return nil, errors.New("existing or uncertain desktop session consumes this machine's capture/input reservation")
+		}
+	}
+	if len(state.records) >= contract.MaxDesktopSessions {
+		return nil, errors.New("desktop session capacity reached")
+	}
+	record := &desktopRecord{open: request, admission: admission, state: "queued"}
+	if closeIntent {
+		// Keep the exact digest until any delayed copy of this open has expired.
+		record.loseAuthority()
+	}
+	state.records[request.ID] = record
+	return broker.desktopView(record, 0)
 }
 
 func desktopOwner(record *desktopRecord, admission operatorAdmission) bool {

@@ -68,7 +68,9 @@ and base64 `content`. BOM and line endings are preserved. File content is limite
 to the existing editor's 1 MiB bound. The CLI has a 25-second request deadline;
 blocking filesystem calls still need the owning helper-process deadline.
 
-Actions are `list`, `read`, `create`, `write`, `rename`, `delete`, and `mkdir`.
+Actions are `list`, `read`, `stat`, `read-chunk`, `find`, `create`, `write`,
+`patch`, `rename`, `delete`, and `mkdir`. The `find` action uses the file's
+reviewed revision and a literal `search.query` to return byte ranges.
 Writes, renames and deletion require the reviewed file `revision`. Rename and
 delete currently operate on regular files, not directories. Create and rename
 refuse an existing destination. New files use private permission bits. Write

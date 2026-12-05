@@ -102,7 +102,7 @@ func TestWorkflowOnlyTargetPublishesWithoutFeatureGrants(t *testing.T) {
 		t.Fatal(err)
 	}
 	request := contract.SubmitRequest{Submission: contract.Submission{ID: "workflow-only", Node: config.Node, BundleHash: digest, Target: target}, Bundle: &bundle}
-	if err := validateWorkerDeliveryTarget(root, config, instance, request.Submission); err != nil {
+	if err := validateWorkerDeliveryTarget(root, config, instance, request.Submission, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := admin.Call(ctx, "/v1/submit", request, nil); err != nil {
@@ -114,10 +114,10 @@ func TestWorkflowOnlyTargetPublishesWithoutFeatureGrants(t *testing.T) {
 	if err := admin.Call(ctx, "/v1/submit", rooted, nil); err == nil {
 		t.Fatal("workflow-only target accepted a root from a pre-existing feature grant")
 	}
-	if err := validateWorkerDeliveryTarget(root, config, instance, rooted.Submission); err == nil {
+	if err := validateWorkerDeliveryTarget(root, config, instance, rooted.Submission, ""); err == nil {
 		t.Fatal("workflow-only worker accepted a root from a pre-existing feature grant")
 	}
-	if err := validateWorkerDeliveryTarget(root, config, "new-instance", request.Submission); err == nil {
+	if err := validateWorkerDeliveryTarget(root, config, "new-instance", request.Submission, ""); err == nil {
 		t.Fatal("restarted worker accepted a stale captured delivery")
 	}
 
@@ -209,20 +209,20 @@ func TestCapturedDeliveryWorkerRechecksLocalGenerationAndRoot(t *testing.T) {
 	instance := strings.Repeat("c", 64)
 	target := contract.FeatureTarget{Node: config.Node, Fingerprint: remoteidentity.Fingerprint(config.MachineKey), Generation: Hash(instance + permissionFingerprint(permissions))}
 	submission := contract.Submission{Node: config.Node, Target: target, Root: "project"}
-	if err := validateWorkerDeliveryTarget(root, config, instance, submission); err != nil {
+	if err := validateWorkerDeliveryTarget(root, config, instance, submission, ""); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateWorkerDeliveryTarget(root, config, "another-instance", submission); err == nil {
+	if err := validateWorkerDeliveryTarget(root, config, "another-instance", submission, ""); err == nil {
 		t.Fatal("worker restart retained captured execution target")
 	}
 	permissions.Roots = nil
 	if err := WritePrivate(filepath.Join(root, "features.json"), permissions); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateWorkerDeliveryTarget(root, config, instance, submission); err == nil {
+	if err := validateWorkerDeliveryTarget(root, config, instance, submission, ""); err == nil {
 		t.Fatal("removed root retained captured execution target")
 	}
-	if err := validateWorkerDeliveryTarget(root, config, instance, contract.Submission{}); err != nil {
+	if err := validateWorkerDeliveryTarget(root, config, instance, contract.Submission{}, ""); err != nil {
 		t.Fatal("legacy delivery compatibility changed", err)
 	}
 }
@@ -309,5 +309,47 @@ func TestScopedWorkflowWaitsForCatalogAndRechecksRetriedAssignment(t *testing.T)
 	broker.mutex.Unlock()
 	if err := worker.Call(t.Context(), "/v1/next", session, &job); err != nil || !job.CancelRequested {
 		t.Fatalf("regrant revived the cancelled assignment: %+v, %v", job, err)
+	}
+}
+
+func TestCapturedCLIProfileRequiresExactReviewedArguments(t *testing.T) {
+	_, owner, worker, config, root, permissions, _ := featureFixture(t)
+	const instance = "exact-test-instance"
+	const profileName = "reviewed-cli"
+	arguments := []string{"--version"}
+	config.Profiles = map[string]contract.Profile{profileName: {CLIArguments: arguments}}
+	target := contract.FeatureTarget{
+		Node: config.Node, Fingerprint: remoteidentity.Fingerprint(config.MachineKey),
+		Generation: Hash(instance + permissionFingerprint(permissions)),
+	}
+
+	submission := contract.Submission{Node: config.Node, Target: target, Profile: profileName}
+	if err := validateWorkerDeliveryTarget(root, config, instance, submission, ""); err == nil || !strings.Contains(err.Error(), "reviewed arguments") {
+		t.Fatalf("CLI profile without reviewed arguments was accepted: %v", err)
+	}
+
+	classic := submission
+	classic.Target = contract.FeatureTarget{}
+	classic.ID = "classic-cli-profile"
+	if err := owner.Call(t.Context(), "/v1/submit", classic, nil); err != nil {
+		t.Fatalf("classic owner submission failed: %v", err)
+	}
+	var assigned *contract.Job
+	if err := worker.Call(t.Context(), "/v1/next", map[string]string{"session": Hash("classic CLI assignment")}, &assigned); err != nil || assigned == nil {
+		t.Fatalf("worker did not receive the classic job: %v", err)
+	}
+	if assigned.Submission != classic || assigned.RequestedBy != "" {
+		t.Fatalf("broker changed the classic owner submission: %+v", assigned)
+	}
+	if err := validateWorkerDeliveryTarget(root, config, instance, assigned.Submission, assigned.RequestedBy); err != nil {
+		t.Fatalf("classic owner could not run a configured CLI profile: %v", err)
+	}
+	if err := validateWorkerDeliveryTarget(root, config, instance, classic, "delegated-caller"); err == nil {
+		t.Fatal("delegated caller submitted a CLI profile without a captured target or reviewed arguments")
+	}
+
+	submission.ProfileArgvSHA256 = contract.InstalledCLIArgumentsDigest(arguments)
+	if err := validateWorkerDeliveryTarget(root, config, instance, submission, "delegated-caller"); err != nil {
+		t.Fatalf("CLI profile with exact reviewed arguments failed: %v", err)
 	}
 }
