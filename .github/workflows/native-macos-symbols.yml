@@ -2,6 +2,20 @@ name: Native desktop qualification
 
 on:
   workflow_dispatch:
+    inputs:
+      dockpipe_m6:
+        description: Prefer an available Dockpipe M6 runner for Apple Silicon qualification
+        type: boolean
+        default: true
+      mcp_lifecycle_only:
+        description: Run only the MCP workflow lifecycle fixture on native Windows and macOS
+        type: boolean
+        default: false
+      mcp_lifecycle_runner:
+        description: Select the runner for a focused MCP lifecycle run
+        type: choice
+        options: [all, windows-latest, macos-15, macos-15-intel]
+        default: all
   pull_request:
     branches: [dev, staging, master]
 permissions:
@@ -9,7 +23,10 @@ permissions:
   attestations: read
 
 concurrency:
-  group: native-macos-symbols-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    native-macos-symbols-${{ github.event.pull_request.number || github.ref }}${{
+    github.event_name == 'workflow_dispatch' && inputs.mcp_lifecycle_only &&
+    format('-mcp-{0}', inputs.mcp_lifecycle_runner) || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -21,15 +38,18 @@ jobs:
     with:
       qualification: native
 
-  owned-symbols:
-    needs: tree-scope
-    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
+  mcp-workflow-lifecycle:
+    name: MCP workflow lifecycle (${{ matrix.runner }})
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.mcp_lifecycle_only }}
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: >-
+          ${{ inputs.mcp_lifecycle_runner == 'all' &&
+          fromJSON('["windows-latest", "macos-15", "macos-15-intel"]') ||
+          fromJSON(format('["{0}"]', inputs.mcp_lifecycle_runner)) }}
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 50 || 30 }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,72 +57,177 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
+      - name: Verify native MCP workflow lifecycle and reviewed package cloning
+        shell: bash
+        run: |
+          set -euo pipefail
+          fixture_dir=$(mktemp -d)
+          trap 'rm -rf -- "$fixture_dir"' EXIT
+          cli="$fixture_dir/dockpipe"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            cli=$(cygpath -am "$cli.exe")
+          fi
+          python3 workflows/shared/launch.py workflows/build/cli/config.yml -- --output "$cli"
+          DOCKPIPE_TEST_CLI="$cli" python3 workflows/shared/launch.py workflows/ci/runtime/config.yml -- \
+            -count=1 -v -run '^TestREST(PortableWorkflow(Lifecycle|HostOutput)|PackageCloneUsesReviewedArchive)$' ./src/lib/application
+
+  m6-capacity:
+    name: Check M6 runner availability
+    if: >-
+      ${{ github.repository == 'Dockpipe-Industries/dockpipe' &&
+      github.event_name == 'workflow_dispatch' && !inputs.mcp_lifecycle_only && inputs.dockpipe_m6 &&
+      github.ref == 'refs/heads/dev' && github.ref_protected &&
+      vars.DOCKPIPE_M6_RUNNER_GROUP_ID != '' }}
+    runs-on: ubuntu-24.04
+    environment: dockpipe-m6-capacity
+    timeout-minutes: 2
+    continue-on-error: true
+    permissions:
+      contents: read
+    outputs:
+      available: ${{ steps.capacity.outputs.available }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Select an idle runner from the approved group
+        id: capacity
+        env:
+          DOCKPIPE_M6_RUNNER_GROUP_ID: ${{ vars.DOCKPIPE_M6_RUNNER_GROUP_ID }}
+          GH_TOKEN: ${{ secrets.DOCKPIPE_M6_RUNNER_STATUS_TOKEN }}
+        run: python3 workflows/qualify/native-desktop/assets/scripts/select-m6.py
+
+  owned-symbols:
+    needs: [host-version, tree-scope, m6-capacity]
+    if: >-
+      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: >-
+      ${{ matrix.runner == 'macos-15' &&
+      github.repository == 'Dockpipe-Industries/dockpipe' &&
+      github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6 &&
+      github.ref == 'refs/heads/dev' && github.ref_protected &&
+      needs.m6-capacity.result == 'success' && needs.m6-capacity.outputs.available == 'true' &&
+      fromJSON('{"group":"dockpipe-m6","labels":["self-hosted","macOS","ARM64","dockpipe-m6-arm64"]}') || matrix.runner }}
+    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 50 || 30 }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/job-scratch
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26.11'
+      - name: Verify the M6 toolchain
+        if: ${{ runner.environment == 'self-hosted' }}
+        shell: bash
+        run: |
+          test "$(uname -m)" = arm64
+          sw_vers -productVersion
+          xcrun --find clang++
+          cmake --version
       - name: Qualify the native macOS host through Dockpipe
         env:
           GH_TOKEN: ${{ github.token }}
+          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ matrix.runner == 'macos-15-intel' && runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
         run: python3 workflows/shared/launch.py workflows/qualify/native-desktop/config.yml -- --platform macos --jobs 2
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
 
   windows-terminal:
-    needs: tree-scope
-    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
+    needs: [host-version, tree-scope]
+    if: >-
+      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.11'
       - name: Qualify the native Windows host through Dockpipe
         env:
           GH_TOKEN: ${{ github.token }}
+          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
         shell: pwsh
         run: |
           python workflows/shared/launch.py workflows/qualify/native-desktop/config.yml -- --platform windows --jobs 2
           if ($LASTEXITCODE -ne 0) { throw 'Native Windows qualification failed.' }
+      - name: Measure scratch after build or download
+        run: node .github/actions/job-scratch/storage.cjs
       - name: Retain Windows loader diagnostics
         if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: windows-loader-trace
-          path: ${{ runner.temp }}/dockpipe-native-terminal/windows-loader-trace
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/dockpipe-native-terminal/windows-loader-trace
           if-no-files-found: ignore
           retention-days: 7
 
   host-version:
+    if: ${{ github.event_name != 'workflow_dispatch' || !inputs.mcp_lifecycle_only }}
     permissions:
       contents: read
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      mode: ${{ steps.scope.outcome == 'success' && steps.scope.outputs.mode || 'full' }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
       - id: version
         shell: bash
         run: printf 'version=%s\n' "$(cat VERSION)" >> "$GITHUB_OUTPUT"
+      - name: Determine native qualification scope
+        id: scope
+        if: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        env:
+          CI_SCOPE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          planner=workflows/ci/efficiency/assets/scripts/plan.py
+          if [[ ! "$CI_SCOPE_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git cat-file -e "$CI_SCOPE_BASE:$planner" 2>/dev/null; then
+            echo 'Full CI: the base commit has no available planner.'
+            exit 0
+          fi
+          git show "$CI_SCOPE_BASE:$planner" | python3 -I -B - emit
 
   flatpak-host:
     needs: [host-version, tree-scope]
-    if: ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
+    if: >-
+      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
     uses: ./.github/workflows/flatpak.yml
     permissions:
       contents: read
       attestations: read
     with:
+      native_host_owns_scope: true
       version: ${{ needs.host-version.outputs.version }}
 
   required-host:
     name: Native desktop host qualification
     permissions: {}
-    if: ${{ always() }}
-    needs: [tree-scope, owned-symbols, windows-terminal, flatpak-host]
+    if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.mcp_lifecycle_only) }}
+    needs: [host-version, tree-scope, owned-symbols, windows-terminal, flatpak-host]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every real host qualification result
         env:
           QUALIFICATION_RESULTS: ${{ toJSON(needs) }}
           VERIFIED_UNCHANGED: ${{ needs.tree-scope.result == 'success' && needs.tree-scope.outputs.unchanged == 'true' }}
+          QUALIFICATION_DEV_DOCS: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && needs.host-version.outputs.mode == 'docs' }}
         run: |
           python3 - <<'PYTHON'
           import json
@@ -111,13 +236,25 @@ jobs:
 
           results = json.loads(os.environ['QUALIFICATION_RESULTS'])
           expected = {'owned-symbols', 'windows-terminal', 'flatpak-host'}
-          if set(results) != expected | {'tree-scope'}:
+          if set(results) != expected | {'host-version', 'tree-scope'}:
               sys.exit('Host qualification result set differs')
-          if os.environ['VERIFIED_UNCHANGED'] == 'true':
+          if results['host-version']['result'] != 'success':
+              sys.exit('Native host preparation failed, skipped or cancelled')
+
+          if os.environ.get('VERIFIED_UNCHANGED') == 'true':
+              if results['tree-scope']['result'] != 'success':
+                  sys.exit('Unchanged-tree qualification lacks a successful comparison')
               if all(results[name]['result'] == 'skipped' for name in expected):
                   print('Native qualification reuses the identical Git tree verified in the comparison job.')
                   sys.exit(0)
               sys.exit('Host qualification outcomes differ from the verified unchanged tree')
+
+          if os.environ.get('QUALIFICATION_DEV_DOCS') == 'true':
+              if all(results[name]['result'] == 'skipped' for name in expected):
+                  print('Native desktop qualification is outside the verified dev documentation change scope.')
+                  sys.exit(0)
+              sys.exit('Native qualification outcomes differ from the verified dev documentation change scope')
+
           failed = [name for name in expected if results[name]['result'] != 'success']
           if failed:
               sys.exit('Host qualification failed, skipped or cancelled: ' + ', '.join(sorted(failed)))

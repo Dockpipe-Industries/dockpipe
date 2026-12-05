@@ -51,27 +51,32 @@ type terminalWorkerRecord struct {
 }
 
 type terminalWorkerService struct {
-	root               string
-	client             *Client
-	config             contract.WorkerConfig
-	instance           string
-	epoch              string
-	policy             string
-	processRecovery    string
-	catalog            contract.FeatureCatalog
-	hostManagers       map[string]*terminalsession.Manager
-	restrictedManagers map[string]*terminalsession.Manager
-	records            map[string]*terminalWorkerRecord
-	environment        []string
-	suspendClock       osauth.SuspendClock
-	sleepGeneration    uint64
-	wake               chan struct{}
-	interactiveUntil   time.Time
+	root                 string
+	client               *Client
+	config               contract.WorkerConfig
+	instance             string
+	epoch                string
+	policy               string
+	processRecovery      string
+	catalog              contract.FeatureCatalog
+	hostManagers         map[string]*terminalsession.Manager
+	restrictedManagers   map[string]*terminalsession.Manager
+	records              map[string]*terminalWorkerRecord
+	environment          []string
+	containerEnvironment []string
+	suspendClock         osauth.SuspendClock
+	sleepGeneration      uint64
+	wake                 chan struct{}
+	interactiveUntil     time.Time
 }
 
 // runTerminalWorker is independent of durable feature reconciliation and workflow
 // jobs. It never creates a journal and never restores a session after restart.
 func runTerminalWorker(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string) error {
+	return runTerminalWorkerWithEnvironment(ctx, root, config, client, instance, nil, nil)
+}
+
+func runTerminalWorkerWithEnvironment(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string, environment, containerEnvironment []string) (runErr error) {
 	if !config.Features || client == nil || client.Identity == nil || client.BrokerKey == "" || client.Identity.PublicKey != config.MachineKey || !validMachineNonce(instance) {
 		return errors.New("terminal worker requires opt-in and paired identities")
 	}
@@ -80,8 +85,11 @@ func runTerminalWorker(ctx context.Context, root string, config contract.WorkerC
 		return err
 	}
 	defer unlock()
+	if environment == nil {
+		environment = os.Environ()
+	}
 	service := &terminalWorkerService{root: root, client: client, config: config, instance: instance,
-		records: map[string]*terminalWorkerRecord{}, environment: os.Environ(), wake: make(chan struct{}, 1)}
+		records: map[string]*terminalWorkerRecord{}, environment: environment, containerEnvironment: containerEnvironment, wake: make(chan struct{}, 1)}
 	if terminalSupported() {
 		platform, err := osauth.New()
 		if err != nil {
@@ -97,7 +105,12 @@ func runTerminalWorker(ctx context.Context, root string, config contract.WorkerC
 		}
 		service.suspendClock, service.sleepGeneration = clock, generation
 	}
-	defer service.shutdown()
+	defer func() {
+		shutdownErr := service.shutdown()
+		if shutdownErr != nil && (runErr == nil || errors.Is(runErr, ctx.Err())) {
+			runErr = shutdownErr
+		}
+	}()
 	for ctx.Err() == nil {
 		if err := service.checkSuspend(); err != nil {
 			return err
@@ -452,7 +465,7 @@ func (service *terminalWorkerService) forget(ctx context.Context, reference cont
 	}
 	record := service.records[reference.ID]
 	if record == nil {
-		return nil
+		return forgetReconciledContainerTerminalReceipt(service.root, reference)
 	}
 	if record.journal != nil {
 		if receipt, err := loadContainerTerminalReceipt(service.root, reference); err == nil && receipt.Reconciled {
@@ -471,6 +484,11 @@ func (service *terminalWorkerService) forget(ctx context.Context, reference cont
 		wait, cancel := context.WithTimeout(ctx, terminalCleanupWait)
 		result, err := record.session.Wait(wait)
 		cancel()
+
+		if err != nil && errors.Is(err, ctx.Err()) {
+			// The worker's shutdown verifies cleanup with its own bounded context.
+			return err
+		}
 		if err != nil || result.CleanupError != nil && !record.recovered {
 			return errors.New("terminal cleanup remains uncertain")
 		}
@@ -561,7 +579,7 @@ func (service *terminalWorkerService) apply(ctx context.Context, directive contr
 				}
 			}
 			if request.Container == "" && binding.Contract.Action == "open" {
-				if err := service.containerCapacity(request.ID); err != nil {
+				if err := service.containerCapacity(request); err != nil {
 					return err
 				}
 			}
@@ -574,7 +592,7 @@ func (service *terminalWorkerService) apply(ctx context.Context, directive contr
 		var session *terminalsession.Session
 		if request.Container == "" {
 			record.manager = hostManager
-			if err = service.containerCapacity(request.ID); err == nil {
+			if err = service.containerCapacity(request); err == nil {
 				record.hostJournal, err = prepareHostTerminalJournal(service.root, request.Reference(), request.Root)
 			}
 			if err == nil {
@@ -587,14 +605,18 @@ func (service *terminalWorkerService) apply(ctx context.Context, directive contr
 				err = record.hostJournal.phase("running")
 			}
 		} else {
-			if err = service.containerCapacity(request.ID); err == nil {
+			if err = service.containerCapacity(request); err == nil {
 				record.journal = &containerTerminalJournal{root: service.root, value: containerTerminalReceipt{
 					Schema: containerTerminalReceiptSchema, Reference: request.Reference()}}
 				lifetime, record.scope = process.WithScopeMode(lifetime, request.ID, service.processRecovery, record.journal.observeScope)
 				var terminal infrastructure.DockerTerminal
+				environment := service.environment
+				if service.containerEnvironment != nil {
+					environment = service.containerEnvironment
+				}
 				terminal, err = infrastructure.OpenContainerTerminal(lifetime,
 					infrastructure.ContainerExecRequest{Container: request.Container, Shell: request.Shell},
-					service.environment, terminalInvocationTarget(target), identity, authorize,
+					environment, terminalInvocationTarget(target), identity, authorize,
 					terminalsession.Size{Columns: request.Columns, Rows: request.Rows}, time.Until(deadline), record.journal.observe)
 				record.manager, session = terminal.Manager, terminal.Session
 			}
@@ -747,7 +769,7 @@ func (service *terminalWorkerService) waitForWork(ctx context.Context) bool {
 	return selected != 0
 }
 
-func (service *terminalWorkerService) containerCapacity(current string) error {
+func (service *terminalWorkerService) containerCapacity(request contract.TerminalOpen) error {
 	receipts, err := containerTerminalReceipts(service.root)
 	if err != nil {
 		return err
@@ -758,12 +780,19 @@ func (service *terminalWorkerService) containerCapacity(current string) error {
 	}
 	retained := len(service.records)
 	for _, receipt := range receipts {
-		if !receipt.Reconciled && receipt.Reference.ID != current && service.records[receipt.Reference.ID] == nil {
+		if receipt.Reconciled || receipt.Reference.ID == request.ID {
+			continue
+		}
+		if service.containerEnvironment != nil && request.Container == receipt.Resource.Container &&
+			(receipt.Uncertain || receipt.Reference.Target != request.Target) {
+			return errors.New("the embedded container has a retained terminal recovery receipt")
+		}
+		if service.records[receipt.Reference.ID] == nil {
 			retained++
 		}
 	}
 	for _, receipt := range hosts {
-		if !receipt.Reconciled && !receipt.CleanupVerified && receipt.Reference.ID != current && service.records[receipt.Reference.ID] == nil {
+		if !receipt.Reconciled && !receipt.CleanupVerified && receipt.Reference.ID != request.ID && service.records[receipt.Reference.ID] == nil {
 			retained++
 		}
 	}

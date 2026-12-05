@@ -1,12 +1,16 @@
 package application
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
+	"dockpipe/src/lib/application/internal/clonecmd"
 	"dockpipe/src/lib/application/internal/workflowdocumentcmd"
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/infrastructure"
@@ -34,10 +38,13 @@ func cmdWorkflowValidate(path string) error {
 	})
 }
 
-func cmdWorkflow(args []string) error {
+func cmdWorkflow(args []string, baseEnviron []string) error {
 	if len(args) == 0 {
 		return usageError(`usage: dockpipe workflow build-control <config.yml> --sdk <prefix> --sdk-sha256 <digest>
        dockpipe workflow validate [path]
+       dockpipe workflow serve --workdir <absolute path> (--workflow-file <absolute path> | --allow-submitted-workflows)
+       dockpipe workflow run-reviewed --path <workspace-relative YAML> --workdir <absolute path> --expected-sha256 <digest>
+       dockpipe workflow run-package-reviewed --archive <absolute file path> --entry <member> --workdir <absolute path> --expected-sha256 <digest>
        dockpipe workflow test [--workdir <path>] [--only <workflow>]
        dockpipe workflow list [--workdir <path>] [--format json|text]
        dockpipe workflow clone <workflow-id> [--workdir <path>] [--name <name>] [--format json|text]
@@ -50,8 +57,21 @@ func cmdWorkflow(args []string) error {
 		return cmdWorkflowBuildControl(args[1:])
 	case "clone":
 		return cmdWorkflowClone(args[1:])
+	case "clone-package-reviewed":
+		return clonecmd.RunReviewed(args[1:])
 	case "document":
 		return workflowdocumentcmd.Run(args[1:])
+	case "run-reviewed":
+		return cmdWorkflowRunReviewed(args[1:], baseEnviron)
+	case "run-package-reviewed":
+		return cmdWorkflowRunReviewedPackage(args[1:], baseEnviron)
+	case "serve":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		stopOnShutdown := context.AfterFunc(ctx, stop)
+		defer stopOnShutdown()
+
+		return serveWorkflowAPI(ctx, args[1:], os.Stdout)
 	case "validate":
 		path := ""
 		if len(args) > 1 {
@@ -118,7 +138,9 @@ Print the workflow catalog resolved by Dockpipe for the given project/workdir.
 		}
 	case "test":
 		return cmdWorkflowTest(args[1:])
+	case "test-delivered":
+		return cmdWorkflowTestDelivered(args[1:])
 	default:
-		return fmt.Errorf("unknown workflow subcommand %q (try: build-control, validate, test, list, clone, or document)", args[0])
+		return fmt.Errorf("unknown workflow subcommand %q (try: build-control, validate, serve, run-reviewed, test, list, clone, or document)", args[0])
 	}
 }

@@ -26,8 +26,12 @@ func (transport *featureDisconnectTransport) RoundTrip(request *http.Request) (*
 }
 
 func TestFeatureLeaseStopsOnLockGrantChangeOrDisconnect(t *testing.T) {
+	t.Parallel()
+
 	for _, scenario := range []string{"lock", "grants", "disconnect", "operator-expiry"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+
 			broker, admin, worker, _, root, permissions, catalog := featureFixture(t)
 			transport := &featureDisconnectTransport{RoundTripper: worker.HTTP.Transport}
 			worker.HTTP.Transport = transport

@@ -144,12 +144,16 @@ func TestReadFeaturesDoNotWriteDurableJournals(t *testing.T) {
 }
 
 func TestFeatureWorkerStaysAvailableAtJournalCapacity(t *testing.T) {
+	t.Parallel()
+
 	for _, durableMutations := range []bool{false, true} {
 		name := "acknowledged-reads"
 		if durableMutations {
 			name = "full-mutation-journal"
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
 			broker, operator, worker, config, root, permissions, initial := featureFixture(t)
 			worktree := permissions.Roots[0].Path
 			if err := os.WriteFile(filepath.Join(worktree, "fixture.txt"), []byte("read marker"), 0600); err != nil {
@@ -259,10 +263,18 @@ func TestFeatureWorkerStaysAvailableAtJournalCapacity(t *testing.T) {
 					}
 					return completed == contract.MaxJobs
 				})
+
+				// Completed reads have no worker journal retention window.
+				// Run the broker's real reclamation at their deadline.
+				broker.mutex.Lock()
+				broker.reclaimFeatures(deadline)
+				broker.mutex.Unlock()
 			}
-			// Broker deadlines can elapse before the worker's retention window.
-			wait(func() bool { return !time.Now().Before(deadline) })
 			if durableMutations {
+				// Let the request deadline elapse on both sides while the
+				// worker's mutation retention window is still active.
+				wait(func() bool { return !time.Now().Before(deadline) })
+
 				mutation := request(target, "create", time.Now().Add(10*time.Second))
 				submit(mutation)
 				result := completed(mutation)

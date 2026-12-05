@@ -15,7 +15,7 @@ func TestTarWorkflowMemberAdmissionIsHostIndependent(t *testing.T) {
 			if _, err := WorkflowConfigOnDiskPath(t.TempDir(), locator); err == nil || !strings.Contains(err.Error(), "invalid tar workflow path") {
 				t.Fatalf("unsafe member was not rejected before extraction: %v", err)
 			}
-			if _, err := loadWorkflowFromTarball("/missing/fixture.tar.gz", member); err == nil || !strings.Contains(err.Error(), "invalid contained workflow archive member") {
+			if _, err := loadWorkflowFromTarball("/missing/fixture.tar.gz", member, nil); err == nil || !strings.Contains(err.Error(), "invalid contained workflow archive member") {
 				t.Fatalf("direct archive loading did not reject the member before I/O: %v", err)
 			}
 		})

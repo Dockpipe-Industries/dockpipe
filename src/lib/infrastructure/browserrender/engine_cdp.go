@@ -100,8 +100,21 @@ func splitCDPFrame(data []byte, atEOF bool) (int, []byte, error) {
 
 // request is serialized by the renderer so a sequence of input events remains ordered.
 func (client *engineCDP) request(ctx context.Context, sessionID, method string, params, result any) error {
-	if err := ctx.Err(); err != nil {
+	id, err := client.sendRequest(ctx, sessionID, method, params)
+	if err != nil {
 		return err
+	}
+
+	response, err := client.waitResponse(ctx, id, sessionID)
+	if err != nil {
+		return err
+	}
+	return response.decode(method, result)
+}
+
+func (client *engineCDP) sendRequest(ctx context.Context, sessionID, method string, params any) (uint64, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
 	}
 
 	client.nextID++
@@ -114,12 +127,12 @@ func (client *engineCDP) request(ctx context.Context, sessionID, method string, 
 
 	payload, err := json.Marshal(request)
 	if err != nil {
-		return fmt.Errorf("encode Chromium %s command: %w", method, err)
+		return 0, fmt.Errorf("encode Chromium %s command: %w", method, err)
 	}
 
 	deadline, _ := ctx.Deadline()
 	if err := client.input.SetWriteDeadline(deadline); err != nil {
-		return fmt.Errorf("set Chromium control write deadline: %w", err)
+		return 0, fmt.Errorf("set Chromium control write deadline: %w", err)
 	}
 	writeCancelled := make(chan struct{})
 	stopCancel := context.AfterFunc(ctx, func() {
@@ -133,31 +146,38 @@ func (client *engineCDP) request(ctx context.Context, sessionID, method string, 
 	if writeErr != nil {
 		client.close()
 		if err := ctx.Err(); err != nil {
-			return err
+			return 0, err
 		}
-		return fmt.Errorf("send Chromium %s command: %w", method, writeErr)
+		return 0, fmt.Errorf("send Chromium %s command: %w", method, writeErr)
 	}
 
+	return request.ID, nil
+}
+
+func (client *engineCDP) waitResponse(ctx context.Context, id uint64, sessionID string) (cdpResponse, error) {
 	for {
 		select {
 		case response := <-client.responses:
-			if response.ID != request.ID || response.SessionID != sessionID {
-				continue
+			if response.ID == id && response.SessionID == sessionID {
+				return response, nil
 			}
-			if response.Error != nil {
-				response.Error.method = method
-				return response.Error
-			}
-			if result != nil {
-				if err := json.Unmarshal(response.Result, result); err != nil {
-					return fmt.Errorf("decode Chromium %s result: %w", method, err)
-				}
-			}
-			return nil
 		case <-client.done:
-			return errors.New("the Chromium control pipe closed")
+			return cdpResponse{}, errors.New("the Chromium control pipe closed")
 		case <-ctx.Done():
-			return ctx.Err()
+			return cdpResponse{}, ctx.Err()
 		}
 	}
+}
+
+func (response cdpResponse) decode(method string, result any) error {
+	if response.Error != nil {
+		response.Error.method = method
+		return response.Error
+	}
+	if result != nil {
+		if err := json.Unmarshal(response.Result, result); err != nil {
+			return fmt.Errorf("decode Chromium %s result: %w", method, err)
+		}
+	}
+	return nil
 }

@@ -209,6 +209,8 @@ func TestFeatureReconciliationCancelsQueuedIntentBeforeDispatch(t *testing.T) {
 }
 
 func TestReplacementFeatureWorkerCannotReconcileWithoutOriginalReceipt(t *testing.T) {
+	t.Parallel()
+
 	_, admin, worker, config, root, _, catalog := featureFixture(t)
 	request := fileFeatureRequest(t, catalog, "create")
 	if _, err := admin.SubmitFeature(context.Background(), request); err != nil {
@@ -220,12 +222,42 @@ func TestReplacementFeatureWorkerCannotReconcileWithoutOriginalReceipt(t *testin
 	if _, err := admin.ReconcileFeature(context.Background(), request.Reference()); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	_ = RunFeatureWorker(ctx, root, config, worker)
-	operation, err := admin.FeatureStatus(context.Background(), request)
-	if err != nil || operation.Reconciled || operation.RecoveryError != "original-receipt-unavailable" {
-		t.Fatal("unverified replacement worker cleared the mutation block", err)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	done := make(chan struct{})
+	var workerErr error
+	go func() {
+		defer close(done)
+		workerErr = RunFeatureWorker(ctx, root, config, worker)
+	}()
+	defer func() {
+		cancel()
+		<-done
+	}()
+
+	ticker := time.NewTicker(20 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		operation, err := admin.FeatureStatus(ctx, request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if operation.Reconciled {
+			t.Fatal("unverified replacement worker cleared the mutation block")
+		}
+		if operation.RecoveryError != "" {
+			if operation.RecoveryError != "original-receipt-unavailable" || operation.RecoveryRequested {
+				t.Fatalf("unexpected replacement worker recovery outcome: %+v", operation)
+			}
+			return
+		}
+
+		select {
+		case <-done:
+			t.Fatalf("replacement worker exited before reporting recovery: %v", workerErr)
+		case <-ctx.Done():
+			t.Fatalf("replacement worker did not report recovery: %v", ctx.Err())
+		case <-ticker.C:
+		}
 	}
 }
 

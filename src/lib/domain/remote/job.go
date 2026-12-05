@@ -10,12 +10,24 @@ type Job struct {
 	RequestedWorkerFingerprint  string    `json:"requested_worker_fingerprint,omitempty"`
 	RequestedBy                 string    `json:"requested_by,omitempty"`
 	Status                      string    `json:"status"`
+	SubmissionFenced            bool      `json:"submission_fenced,omitempty"`
 	Session                     string    `json:"session,omitempty"`
 	CancelRequested             bool      `json:"cancel_requested"`
 	CreatedAt                   time.Time `json:"created_at"`
 	Result                      *Result   `json:"result,omitempty"`
 	ResultHash                  string    `json:"result_hash,omitempty"`
 	InterruptionAcknowledgement string    `json:"-"`
+}
+
+func (j Job) Validate() error {
+	if err := j.Submission.Validate(); err != nil {
+		return err
+	}
+	if j.SubmissionFenced && (j.Status != "cancelled" || j.CancelRequested || j.Session != "" ||
+		j.ResultHash != "" || j.Result != nil || j.InterruptionAcknowledgement != "") {
+		return errors.New("submission fence cannot contain worker execution state")
+	}
+	return nil
 }
 
 func (j Job) IsInterruptedAssignment() bool {
@@ -43,8 +55,15 @@ func (j Job) Recover() Job {
 	return j
 }
 
+// JobCancelRequest can bind cancellation to the exact reviewed submission.
+// Legacy callers may cancel by ID using their existing broker authorization.
+type JobCancelRequest struct {
+	ID         string      `json:"id"`
+	Submission *Submission `json:"submission,omitempty"`
+}
+
 func (j Job) Cancel() (job Job, changed bool) {
-	if j.ResultHash != "" || j.HasAcknowledgedInterruption() {
+	if j.SubmissionFenced || j.CancelRequested || j.ResultHash != "" || j.HasAcknowledgedInterruption() {
 		return j, false
 	}
 	j.CancelRequested = true

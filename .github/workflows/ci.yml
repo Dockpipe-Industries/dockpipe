@@ -58,21 +58,107 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      cli-fingerprint: ${{ steps.cli_shadow.outputs.fingerprint }}
+      cli-checksum: ${{ steps.cli_shadow.outputs.checksum }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/job-scratch
 
-      - uses: actions/setup-go@v7
+      - name: Identify CI scope candidate
+        id: scope_hint
+        if: >-
+          ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.ref_protected)) }}
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        env:
+          CI_SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          planner=workflows/ci/efficiency/assets/scripts/plan.py
+          trusted_planner="$RUNNER_TEMP/dockpipe-ci-scope.py"
+          git_bin="$(type -P git)"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            git_bin="$(cygpath -am "$git_bin")"
+            [[ "$git_bin" == *.exe ]] || git_bin+=.exe
+          fi
+          if [[ ! "$CI_SCOPE_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             ! "$git_bin" cat-file -e "$CI_SCOPE_BASE:$planner" 2>/dev/null; then
+            echo 'Full CI: the base commit has no available planner.'
+            exit 0
+          fi
+          "$git_bin" show "$CI_SCOPE_BASE:$planner" > "$trusted_planner"
+          printf 'DOCKPIPE_CI_GIT=%s\n' "$git_bin" >> "$GITHUB_ENV"
+          DOCKPIPE_CI_GIT="$git_bin" python3 -I -B "$trusted_planner" emit
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26.11"
 
-      - name: Public repository configuration boundary
-        run: python3 workflows/shared/launch.py workflows/release/metadata/content.yml
-
-      - name: Install build and shell-test dependencies
+      - name: Verify CI execution scope
+        id: scope
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+          CI_SCOPE_HINT_OUTCOME: ${{ steps.scope_hint.outcome }}
+          CI_SCOPE_HINT_MODE: ${{ steps.scope_hint.outputs.mode }}
+          CI_SCOPE_HINT_SELECTIVE: ${{ steps.scope_hint.outputs.selective }}
+          CI_SCOPE_HINT_TARGETS: ${{ steps.scope_hint.outputs.targets }}
         run: |
           set -euo pipefail
+          if [[ "$CI_SCOPE_HINT_OUTCOME" != 'success' ]]; then
+            exit 0
+          fi
+
+          case "$CI_SCOPE_HINT_MODE" in
+            go|go-source|go-tests) ;;
+            docs|integration|full)
+              printf '%s\n' "mode=$CI_SCOPE_HINT_MODE" "selective=$CI_SCOPE_HINT_SELECTIVE" \
+                "targets=$CI_SCOPE_HINT_TARGETS" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            *) exit 0 ;;
+          esac
+          go_bin="$(type -P go)"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            go_bin="$(cygpath -am "$go_bin")"
+            [[ "$go_bin" == *.exe ]] || go_bin+=.exe
+          fi
+          verified_output="$RUNNER_TEMP/dockpipe-ci-verified-scope.env"
+          : > "$verified_output"
+          if DOCKPIPE_CI_GO="$go_bin" GITHUB_OUTPUT="$verified_output" \
+              python3 -I -B "$RUNNER_TEMP/dockpipe-ci-scope.py" emit-verified; then
+            cat "$verified_output" >> "$GITHUB_OUTPUT"
+          else
+            echo 'Full CI: Go scope verification did not complete.'
+          fi
+
+      - name: Public repository configuration boundary
+        id: public_boundary
+        run: python3 workflows/shared/launch.py workflows/release/metadata/content.yml
+
+      # Native desktop and Flatpak qualification install their own Qt SDKs.
+      - name: Install build and shell-test dependencies
+        if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
+        env:
+          CI_DEPENDENCY_SCOPE: ${{ steps.scope.outputs.mode }}
+          CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          if [[ "$CI_DEPENDENCY_SCOPE" == 'go' && "$CI_RUNNER_ENVIRONMENT" == 'github-hosted' ]] &&
+              printf '%s\n' '#include <stdlib.h>' 'int main(void) { return EXIT_SUCCESS; }' |
+              cc -x c -o /dev/null -; then
+            echo 'Runner C toolchain is ready for the verified Go test scope.'
+            exit 0
+          fi
+
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             cmake \
@@ -84,61 +170,114 @@ jobs:
             gnupg \
             openssl \
             ripgrep \
-            shellcheck \
-            qt6-base-dev \
-            qt6-tools-dev \
-            qt6-l10n-tools \
-            qt6-webengine-dev \
-            qt6-webengine-dev-tools \
-            libqt6webenginecore6-bin \
-            libqt6opengl6-dev \
-            libgl1-mesa-dev \
-            libegl1-mesa-dev
+            shellcheck
+
+      - name: Install ShellCheck for selected integration tests
+        if: ${{ steps.scope.outputs.mode == 'integration' }}
+        run: |
+          if ! command -v shellcheck >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends shellcheck
+          fi
 
       - name: Release tooling contracts before builds
+        id: release_contracts
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         run: PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml
 
-      # Flatpak qualification owns the native desktop build and tests.
+      # Security scans use the built CLI to resolve their receipt directory.
       - name: Build CLI (Bash tests use src/bin/dockpipe)
+        id: build_cli
         run: python3 workflows/shared/launch.py workflows/build/cli/config.yml -- --output src/bin/dockpipe.bin --alias src/bin/dockpipe
 
+      - name: Fingerprint the fresh Linux CLI build
+        id: cli_shadow
+        if: >-
+          ${{ env.ACT != 'true' && steps.scope.outputs.selective != 'true' &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.ref_protected) ||
+          (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && github.ref_protected)) }}
+        continue-on-error: true
+        timeout-minutes: 2
+        run: >-
+          python3 -B workflows/ci/efficiency/assets/scripts/cli_candidate.py prepare
+          --binary src/bin/dockpipe.bin --bundle "$DOCKPIPE_CI_SCRATCH/dockpipe-ci-cli-candidate"
+
       - name: govulncheck + gosec
+        id: security
         env:
           DOCKPIPE_WORKDIR: ${{ github.workspace }}
           DOCKPIPE_WORKFLOW_NAME: ci
         run: python3 workflows/shared/launch.py workflows/ci/repository/security.yml
 
       - name: Runtime Go tests
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
-        run: python3 workflows/shared/launch.py workflows/ci/runtime/config.yml
+        id: runtime
+        timeout-minutes: 20
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
+        shell: bash
+        env:
+          CGO_ENABLED: '1'
+          CI_SCOPE_TARGETS: ${{ steps.scope.outputs.targets }}
+          CI_SOURCE_TARGETS: ${{ steps.scope.outputs.go_targets }}
+          DOCKPIPE_CI_PRIORITIZE_GO_PACKAGES: 'true'
+        run: |
+          targets="${CI_SOURCE_TARGETS:-$CI_SCOPE_TARGETS}"
+          packages=(./...)
+          if [[ "$GITHUB_EVENT_NAME" != 'workflow_dispatch' && -n "${targets//[[:space:]]/}" ]]; then
+            read -r -a packages <<< "$targets"
+          fi
+          python3 workflows/shared/launch.py workflows/ci/runtime/config.yml -- -count=1 "${packages[@]}"
 
-      - name: Pinned repository workflow tests
-        run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/ci/dockpipe-repo-quality/tests
+      # A successful scoped run cannot serve as an unchanged-tree reuse receipt.
+      - name: Confirm fresh full Go runtime coverage
+        if: >-
+          ${{ steps.runtime.outcome == 'success' && steps.scope.outputs.targets == '' &&
+          steps.scope.outputs.go_targets == '' }}
+        run: echo "The full native Go suite ran with test-result caching disabled."
 
       - name: Staticcheck
+        id: staticcheck
+        if: ${{ steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/repository/staticcheck.yml
 
       - name: ShellCheck syntax gate
+        id: shellcheck
+        if: ${{ steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'go' }}
         shell: bash
-        run: python3 workflows/shared/launch.py workflows/ci/repository/shellcheck.yml
+        env:
+          CI_INTEGRATION_TESTS: ${{ steps.scope.outputs.targets }}
+        run: |
+          if [[ -n "$CI_INTEGRATION_TESTS" ]]; then
+            read -r -a cases <<< "$CI_INTEGRATION_TESTS"
+            test_directory=tests/integration-tests/
+            shellcheck -S error -- "${cases[@]/#/$test_directory}"
+          else
+            python3 workflows/shared/launch.py workflows/ci/repository/shellcheck.yml
+          fi
 
       - name: Templates/core path guard (docs + code)
+        id: layout
         run: python3 workflows/shared/launch.py workflows/ci/repository-layout/config.yml
 
       # Workflow "test" = go test + vet + staticcheck + govulncheck + gosec inside Docker (tools installed in-container; only mod cache mounted).
       - name: Dockpipe workflow — test
-        if: ${{ env.ACT != 'true' }}
+        id: docker_test
+        timeout-minutes: 20
+        if: ${{ env.ACT != 'true' && steps.scope.outputs.selective != 'true' }}
         env:
           DOCKPIPE_REPO_ROOT: ${{ github.workspace }}
+          DOCKPIPE_CI_GO_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
         run: |
           set -euo pipefail
           docker pull golang:1.26.11-bookworm
           ./src/bin/dockpipe --workflow test --runtime docker --workdir "${{ github.workspace }}" \
             --mount "$(go env GOPATH)/pkg:/go/pkg:rw" \
+            --env "DOCKPIPE_CI_GO_BUILD_JOBS=$DOCKPIPE_CI_GO_BUILD_JOBS" \
             --
 
       # Optional: Codex resolver workflows (set repo variable DOCKPIPE_CI_CODEX=true and secret OPENAI_API_KEY).
       - name: Dockpipe workflows — codex-pav, codex-security (optional)
+        id: codex
         if: ${{ vars.DOCKPIPE_CI_CODEX == 'true' }}
         env:
           DOCKPIPE_REPO_ROOT: ${{ github.workspace }}
@@ -153,6 +292,7 @@ jobs:
           ./src/bin/dockpipe --workflow codex-security --resolver codex --runtime docker --workdir "${{ github.workspace }}" --
 
       - name: Release version (PRs targeting master only)
+        id: release_version
         if: github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'master'
         shell: bash
         run: |
@@ -165,25 +305,69 @@ jobs:
           echo "OK: shipping $V release line; patch number and release notes are generated."
 
       - name: Build amd64 .deb (for test_deb_install.sh)
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
-        run: python3 workflows/shared/launch.py workflows/package/linux-cli/config.yml -- "$(tr -d ' \t\r\n' < VERSION)" amd64 --output release/artifacts
+        id: deb
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && steps.scope.outputs.selective != 'true' }}
+        run: python3 workflows/shared/launch.py workflows/package/linux-cli/config.yml -- "$(tr -d ' \t\r\n' < VERSION)" amd64 --output "$DOCKPIPE_CI_SCRATCH/artifacts"
 
       - name: Shell unit tests
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
+        id: shell_tests
+        timeout-minutes: 10
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/shell/config.yml
 
       - name: Integration tests (Docker)
-        if: ${{ env.ACT != 'true' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
-        run: python3 workflows/shared/launch.py workflows/ci/integration/config.yml
+        id: integration
+        timeout-minutes: 20
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && env.ACT != 'true' && steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'go' }}
+        shell: bash
+        env:
+          CI_INTEGRATION_TESTS: ${{ steps.scope.outputs.targets }}
+        run: |
+          read -r -a cases <<< "$CI_INTEGRATION_TESTS"
+          python3 workflows/shared/launch.py workflows/ci/integration/config.yml -- "${cases[@]}"
+
+      - name: Retain the successful dev CLI candidate for shadow verification
+        if: >-
+          ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.ref_protected &&
+          steps.cli_shadow.outputs.artifact != '' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.cli_shadow.outputs.artifact }}
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/dockpipe-ci-cli-candidate/
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload CI scan receipts
         if: ${{ always() && env.DOCKPIPE_CI_RAW_DIR != '' }}
         continue-on-error: true
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dockpipe-ci-scans-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.DOCKPIPE_CI_RAW_DIR }}
           include-hidden-files: true
+
+      - name: Report Linux CI dependency decisions
+        if: ${{ !cancelled() && env.ACT != 'true' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DOCKPIPE_CI_MODE: ${{ steps.scope.outputs.mode }}
+          DOCKPIPE_CI_GO_TARGETS: ${{ steps.scope.outputs.go_targets }}
+          DOCKPIPE_CI_STEP_OUTCOMES: >-
+            {"linux-repository":"${{ steps.public_boundary.outcome }} ${{ steps.layout.outcome }}",
+            "linux-cli":"${{ steps.build_cli.outcome }}",
+            "linux-security":"${{ steps.security.outcome }}",
+            "linux-runtime":"${{ steps.runtime.outcome }}",
+            "linux-contracts":"${{ steps.release_contracts.outcome }}",
+            "linux-static":"${{ steps.staticcheck.outcome }}",
+            "linux-shellcheck":"${{ steps.shellcheck.outcome }}",
+            "linux-docker":"${{ steps.docker_test.outcome }}",
+            "linux-shell":"${{ steps.deb.outcome }} ${{ steps.shell_tests.outcome }}",
+            "linux-integration":"${{ steps.integration.outcome }}",
+            "linux-codex":"${{ steps.codex.outcome }}",
+            "linux-version":"${{ steps.release_version.outcome }}"}
+        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py
 
   # Windows: Go + bash scripts that mirror host pre-script behavior (Git Bash on the runner).
   # Full tests/run_tests.sh and Docker integration tests stay on Linux — Docker/Linux images
@@ -199,29 +383,167 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
+      - uses: ./.github/actions/job-scratch
 
-      - uses: actions/setup-go@v7
+      - name: Identify CI scope candidate
+        id: scope_hint
+        if: >-
+          ${{ env.ACT != 'true' && vars.DOCKPIPE_CI_CODEX != 'true' &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.ref_protected)) }}
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        env:
+          CI_SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          planner=workflows/ci/efficiency/assets/scripts/plan.py
+          trusted_planner="$RUNNER_TEMP/dockpipe-ci-scope.py"
+          git_bin="$(type -P git)"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            git_bin="$(cygpath -am "$git_bin")"
+            [[ "$git_bin" == *.exe ]] || git_bin+=.exe
+          fi
+          if [[ ! "$CI_SCOPE_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             ! "$git_bin" cat-file -e "$CI_SCOPE_BASE:$planner" 2>/dev/null; then
+            echo 'Full CI: the base commit has no available planner.'
+            exit 0
+          fi
+          "$git_bin" show "$CI_SCOPE_BASE:$planner" > "$trusted_planner"
+          printf 'DOCKPIPE_CI_GIT=%s\n' "$git_bin" >> "$GITHUB_ENV"
+          DOCKPIPE_CI_GIT="$git_bin" python3 -I -B "$trusted_planner" emit
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: "1.26.11"
 
+      - name: Verify CI execution scope
+        id: scope
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        env:
+          CI_SCOPE_HINT_OUTCOME: ${{ steps.scope_hint.outcome }}
+          CI_SCOPE_HINT_MODE: ${{ steps.scope_hint.outputs.mode }}
+          CI_SCOPE_HINT_SELECTIVE: ${{ steps.scope_hint.outputs.selective }}
+          CI_SCOPE_HINT_TARGETS: ${{ steps.scope_hint.outputs.targets }}
+        run: |
+          set -euo pipefail
+          if [[ "$CI_SCOPE_HINT_OUTCOME" != 'success' ]]; then
+            exit 0
+          fi
+
+          case "$CI_SCOPE_HINT_MODE" in
+            go|go-source|go-tests) ;;
+            docs|integration|full)
+              printf '%s\n' "mode=$CI_SCOPE_HINT_MODE" "selective=$CI_SCOPE_HINT_SELECTIVE" \
+                "targets=$CI_SCOPE_HINT_TARGETS" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+            *) exit 0 ;;
+          esac
+          go_bin="$(type -P go)"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            go_bin="$(cygpath -am "$go_bin")"
+            [[ "$go_bin" == *.exe ]] || go_bin+=.exe
+          fi
+          verified_output="$RUNNER_TEMP/dockpipe-ci-verified-scope.env"
+          : > "$verified_output"
+          if DOCKPIPE_CI_GO="$go_bin" GITHUB_OUTPUT="$verified_output" \
+              python3 -I -B "$RUNNER_TEMP/dockpipe-ci-scope.py" emit-verified; then
+            cat "$verified_output" >> "$GITHUB_OUTPUT"
+          else
+            echo 'Full CI: Go scope verification did not complete.'
+          fi
+
       - name: Pinned package-store composition on Windows
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
+        id: compose
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/catalog/compose/tests --pattern test_package_store_composition.py
 
       - name: Runtime Go tests
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
-        run: python3 workflows/shared/launch.py workflows/ci/runtime/config.yml
+        id: runtime
+        timeout-minutes: 20
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
+        shell: bash
+        env:
+          CI_SCOPE_TARGETS: ${{ steps.scope.outputs.targets }}
+          CI_SOURCE_TARGETS: ${{ steps.scope.outputs.go_targets }}
+          DOCKPIPE_CI_PRIORITIZE_GO_PACKAGES: 'true'
+        run: |
+          targets="${CI_SOURCE_TARGETS:-$CI_SCOPE_TARGETS}"
+          packages=(./...)
+          if [[ "$GITHUB_EVENT_NAME" != 'workflow_dispatch' && -n "${targets//[[:space:]]/}" ]]; then
+            read -r -a packages <<< "$targets"
+          fi
+          python3 workflows/shared/launch.py workflows/ci/runtime/config.yml -- -count=1 "${packages[@]}"
+
+      # A successful scoped run cannot serve as an unchanged-tree reuse receipt.
+      - name: Confirm fresh full Go runtime coverage
+        if: >-
+          ${{ steps.runtime.outcome == 'success' && steps.scope.outputs.targets == '' &&
+          steps.scope.outputs.go_targets == '' }}
+        run: echo "The full native Go suite ran with test-result caching disabled."
 
       - name: Templates/core path guard (docs + code)
+        id: layout
         run: python3 workflows/shared/launch.py workflows/ci/repository-layout/config.yml
 
       - name: clone-worktree include script (bash + git)
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
+        id: worktree
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && steps.scope.outputs.selective != 'true' }}
         run: python3 workflows/shared/launch.py workflows/ci/repository/worktree.yml
 
+      - name: Report Windows CI dependency decisions
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          DOCKPIPE_CI_MODE: ${{ steps.scope.outputs.mode }}
+          DOCKPIPE_CI_GO_TARGETS: ${{ steps.scope.outputs.go_targets }}
+          DOCKPIPE_CI_STEP_OUTCOMES: >-
+            {"windows-repository":"${{ steps.layout.outcome }}",
+            "windows-compose":"${{ steps.compose.outcome }}",
+            "windows-runtime":"${{ steps.runtime.outcome }}",
+            "windows-worktree":"${{ steps.worktree.outcome }}"}
+        run: python3 -B workflows/ci/efficiency/assets/scripts/plan.py
+
+  cli-shadow:
+    name: Report Linux CLI candidate
+    needs: test
+    if: >-
+      ${{ needs.test.outputs.cli-fingerprint != '' && needs.test.outputs.cli-checksum != '' &&
+      ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/dev' && github.ref_protected) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev' && github.ref_protected)) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    continue-on-error: true
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          persist-credentials: false
+      - name: Verify a prior Linux CLI candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DOCKPIPE_CLI_FINGERPRINT: ${{ needs.test.outputs.cli-fingerprint }}
+          DOCKPIPE_CLI_CHECKSUM: ${{ needs.test.outputs.cli-checksum }}
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          verifier=workflows/ci/efficiency/assets/scripts/cli_candidate.py
+          if [[ -f "$verifier" ]]; then
+            python3 -I -B "$verifier" observe
+          else
+            echo 'Linux CLI candidate: miss — the trusted revision has no verifier.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
 
   staging-release:
     needs: [test, test-windows]

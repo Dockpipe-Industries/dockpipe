@@ -83,8 +83,19 @@ steps:
       export GOTMPDIR="$GO_ARTIFACT_DIR/gotmp"
       export GOCACHE="$GO_ARTIFACT_DIR/gocache"
       export GOBIN="$GO_ARTIFACT_DIR/bin"
-      # Leave process slots for Git, shell, and platform helpers in the tests.
-      export GOMAXPROCS=4 GOFLAGS=-p=2
+      build_jobs="${DOCKPIPE_CI_GO_BUILD_JOBS:-2}"
+      case "$build_jobs" in
+        [1-4]) ;;
+        *) echo "[demo] DOCKPIPE_CI_GO_BUILD_JOBS must be between 1 and 4." >&2; exit 1 ;;
+      esac
+      # Keep compiler and scanner settings while limiting the test runtime pool
+      # when more packages can run their subprocess fixtures concurrently.
+      export GOMAXPROCS=4 GOFLAGS="-p=$build_jobs"
+      test_runtime_threads=4
+      if (( build_jobs > 2 )); then
+        test_runtime_threads=2
+      fi
+      echo "[demo] Go package workers: $build_jobs; parallel tests per package: 2; Go test runtime threads: $test_runtime_threads."
       mkdir -p "$GOTMPDIR" "$GOCACHE" "$GOBIN"
       echo "[demo] --- Step 2: verify artifact + full Go + security scan (same spirit as GitHub CI) ---"
       test -n "${ARTIFACT_SHA256:-}" || { echo "[demo] FAIL missing ARTIFACT_SHA256"; exit 1; }
@@ -99,7 +110,9 @@ steps:
       test ! -L "$fixture_parent" || exit 1
       mkdir -p -- "$fixture_parent"
       echo "[demo] Running: python3 workflows/ci/core/assets/scripts/test.py"
-      DOCKPIPE_TEST_TEMP_PARENT="$fixture_parent" python3 workflows/ci/core/assets/scripts/test.py -parallel 2 ./...
+      DOCKPIPE_CI_PRIORITIZE_GO_PACKAGES=true GOMAXPROCS="$test_runtime_threads" \
+        DOCKPIPE_TEST_TEMP_PARENT="$fixture_parent" \
+        python3 workflows/ci/core/assets/scripts/test.py -parallel 2 ./...
       echo "[demo] Running: go vet ./..."
       go vet ./...
       echo "[demo] go install staticcheck + govulncheck + gosec (must match container Go — do not use host GOBIN in Docker)"

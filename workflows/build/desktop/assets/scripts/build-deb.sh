@@ -51,4 +51,5 @@ Depends: dockpipe (= $version), $dependencies$qt_dependencies
 Description: Dockpipe GUI shell
  GUI shell and application menu entry for Dockpipe workflows.
 EOF
-dpkg-deb --root-owner-group --build "$stage/root" "$out/dockpipe-desktop_${version}_${arch}.deb"
+# Keep Zstandard's installed format while using the builder's faster explicit level.
+dpkg-deb --root-owner-group -Zzstd -z8 --build "$stage/root" "$out/dockpipe-desktop_${version}_${arch}.deb"

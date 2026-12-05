@@ -214,6 +214,16 @@ class ImageReceiptTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid compressed"):
             self.admit()
 
+    def test_rejects_bad_gzip_trailer_with_matching_archive_digest(self):
+        content = bytearray(self.archive.read_bytes())
+        content[-8] ^= 1  # First byte of the gzip trailer CRC.
+        self.archive.write_bytes(content)
+        self.receipt["archive_sha256"] = RECEIPTS.file_sha256(self.archive)
+        self.save_receipt()
+
+        with self.assertRaisesRegex(ValueError, "invalid compressed"):
+            self.admit()
+
 
 if __name__ == "__main__":
     unittest.main()

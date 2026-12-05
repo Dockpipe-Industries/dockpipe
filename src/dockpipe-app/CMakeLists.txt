@@ -46,30 +46,38 @@ endif()
 find_package(Qt6 REQUIRED COMPONENTS Widgets Network Concurrent WebEngineWidgets PrintSupport WebChannel OpenGLWidgets QuickWidgets)
 add_subdirectory(third_party/ksyntaxhighlighting)
 
+# The launcher and tests each embed these resources. Compile the object once
+# and link it directly so Qt's resource initializer runs in every consumer.
+add_library(dockpipe-launcher-resources OBJECT dockpipe-launcher.qrc)
+set_target_properties(dockpipe-launcher-resources PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+target_link_libraries(dockpipe-launcher-resources PRIVATE Qt6::Core)
+set(DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS $<TARGET_OBJECTS:dockpipe-launcher-resources>)
+
 if(APPLE)
     enable_language(OBJCXX)
     set_source_files_properties(src/native-desktop/infrastructure/DesktopPermissionAccessMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
     set_source_files_properties(src/packages/infrastructure/NativeWorkerHostMac.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 endif()
 
-# Keep every permission widget consumer paired with its platform factory.
-function(dockpipe_target_desktop_permissions target)
-    target_sources(${target} PRIVATE src/native-desktop/presentation/DesktopPermissionsWidget.cpp src/native-desktop/infrastructure/DesktopPermissionAccess.cpp)
-    if(APPLE)
-        target_sources(${target} PRIVATE src/native-desktop/infrastructure/DesktopPermissionAccessMac.mm)
-        set_target_properties(${target} PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
-        target_link_libraries(${target} PRIVATE "-framework ApplicationServices" "-framework CoreGraphics")
-    endif()
-endfunction()
+# Compile each platform implementation once for the launcher and its tests.
+add_library(dockpipe-desktop-permissions OBJECT
+    src/native-desktop/presentation/DesktopPermissionsWidget.cpp
+    src/native-desktop/presentation/DesktopPermissionsWidget.h
+    src/native-desktop/infrastructure/DesktopPermissionAccess.cpp)
+target_link_libraries(dockpipe-desktop-permissions PRIVATE Qt6::Widgets)
 
-function(dockpipe_target_native_worker_host target)
-    target_sources(${target} PRIVATE src/packages/infrastructure/NativeWorkerHost.cpp)
-    if(APPLE)
-        target_sources(${target} PRIVATE src/packages/infrastructure/NativeWorkerHostMac.mm)
-        set_target_properties(${target} PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
-        target_link_libraries(${target} PRIVATE "-framework Foundation" "-framework Security")
-    endif()
-endfunction()
+add_library(dockpipe-native-worker-host OBJECT src/packages/infrastructure/NativeWorkerHost.cpp)
+set_target_properties(dockpipe-native-worker-host PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+target_link_libraries(dockpipe-native-worker-host PRIVATE Qt6::Core)
+
+if(APPLE)
+    target_sources(dockpipe-desktop-permissions PRIVATE src/native-desktop/infrastructure/DesktopPermissionAccessMac.mm)
+    target_link_libraries(dockpipe-desktop-permissions PRIVATE "-framework ApplicationServices" "-framework CoreGraphics")
+    target_sources(dockpipe-native-worker-host PRIVATE src/packages/infrastructure/NativeWorkerHostMac.mm)
+    target_link_libraries(dockpipe-native-worker-host PRIVATE "-framework Foundation" "-framework Security")
+    set_target_properties(dockpipe-desktop-permissions dockpipe-native-worker-host PROPERTIES
+        OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
+endif()
 
 set(DOCKPIPE_APP_SOURCES
     src/bootstrap/composition/main.cpp
@@ -102,15 +110,12 @@ set(DOCKPIPE_APP_SOURCES
     src/workflows/application/WorkflowScriptPath.cpp
     src/files/presentation/ProjectFilesWidget.cpp src/files/presentation/FileExplorerView.cpp src/files/presentation/FileExplorerIcons.cpp src/files/presentation/MarkdownPreview.cpp src/files/presentation/MermaidRenderer.cpp
     src/files/infrastructure/WorkspaceFilesClient.cpp src/files/presentation/WorkspaceFileModel.cpp src/files/presentation/WorkspaceFilesController.cpp
-    src/git/presentation/ProjectGitWidget.cpp src/git/infrastructure/RemoteGitContextWidget.cpp
     src/git/infrastructure/ProjectGitClient.cpp
     src/files/presentation/SourceEditor.cpp
     src/files/presentation/SourceHighlighter.cpp
     src/observability/presentation/DockerObservabilityWidget.cpp
     src/observability/presentation/DockerRemoteMonitoring.cpp
     src/observability/presentation/DockerResourceInspector.cpp
-    src/observability/presentation/ResourceCanvas.cpp
-    src/observability/presentation/ResourceLinkItem.cpp
     src/environments/infrastructure/EnvironmentDefinitionsClient.cpp
     src/environments/presentation/EnvironmentsPage.cpp
     src/environments/presentation/AccessMatrixDialog.cpp
@@ -127,13 +132,6 @@ set(DOCKPIPE_APP_SOURCES
     src/remote/presentation/RemoteSecurityWidget.cpp
     src/execution/presentation/RemoteRunDialog.cpp
     src/execution/presentation/ActivityWidget.cpp
-    src/observability/presentation/ExecutionExplorer.cpp
-    src/observability/presentation/WorkflowRunInspector.cpp
-    src/observability/presentation/WorkflowRunStateDelegate.cpp
-    src/observability/presentation/SystemProcessInspector.cpp
-    src/observability/presentation/ExecutionMetricChart.cpp
-    src/observability/presentation/SystemResourceOverview.cpp
-    src/dashboards/presentation/DashboardRepositoryPanel.cpp
     src/dashboards/presentation/DashboardWorkflowView.cpp
     src/shell/presentation/NotificationBell.cpp
     src/shell/presentation/WorkspaceNavigationList.cpp
@@ -143,25 +141,31 @@ set(DOCKPIPE_APP_SOURCES
     src/shell/presentation/MainWindowDashboards.cpp
     src/shell/presentation/MainWindowSurfaces.cpp
     src/packages/presentation/PackageSurfacePage.cpp
-    src/dashboards/presentation/DashboardPage.cpp src/dashboards/presentation/DashboardPageMachineContext.cpp
-    src/dashboards/presentation/DashboardSettingsDialog.cpp
-    src/dashboards/presentation/DashboardTourDialog.cpp
-    src/dashboards/presentation/DashboardAppsDialog.cpp
-    src/dashboards/presentation/DashboardWidgetFactory.cpp src/dashboards/presentation/DashboardMachineContext.cpp
-    src/dashboards/presentation/DashboardWidgetViews.cpp
-    src/dashboards/presentation/DashboardLogWidget.cpp
-    dockpipe-launcher.qrc
+    ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS}
 )
 
-if(WIN32)
-    list(APPEND DOCKPIPE_APP_SOURCES resources/windows/dockpipe-launcher.rc)
-    qt_add_executable(dockpipe-launcher WIN32 ${DOCKPIPE_APP_SOURCES})
-else()
-    qt_add_executable(dockpipe-launcher ${DOCKPIPE_APP_SOURCES})
+# CTest uses this fallback only for cases without their own TIMEOUT.
+set(DART_TESTING_TIMEOUT 120 CACHE STRING "Default desktop CTest timeout in seconds")
+include(CTest)
+set(launcher_sources ${DOCKPIPE_APP_SOURCES})
+if(BUILD_TESTING AND UNIX AND NOT DOCKPIPE_ENABLE_QUALIFICATION)
+    # Ordinary launchers and the UI tests compile the same launcher sources.
+    # The entrypoint, resource initializer and real macOS terminal stay with
+    # the launcher, while qualification builds retain their own definitions.
+    set(launcher_sources src/bootstrap/composition/main.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    if(APPLE)
+        list(APPEND launcher_sources src/shell/infrastructure/SetupTerminal.cpp)
+    endif()
 endif()
 
-dockpipe_target_desktop_permissions(dockpipe-launcher)
-dockpipe_target_native_worker_host(dockpipe-launcher)
+if(WIN32)
+    list(APPEND launcher_sources resources/windows/dockpipe-launcher.rc)
+    qt_add_executable(dockpipe-launcher WIN32 ${launcher_sources})
+else()
+    qt_add_executable(dockpipe-launcher ${launcher_sources})
+endif()
+
+target_link_libraries(dockpipe-launcher PRIVATE dockpipe-desktop-permissions dockpipe-native-worker-host)
 
 if(APPLE)
     set_target_properties(dockpipe-launcher PROPERTIES
@@ -190,7 +194,6 @@ if(MSVC)
     target_compile_definitions(dockpipe-launcher PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
-include(CTest)
 if(BUILD_TESTING)
     add_test(NAME launcher-version COMMAND dockpipe-launcher --version)
     if(DOCKPIPE_RELEASE_VERSION)
@@ -247,25 +250,38 @@ endif()
 
 
 if(BUILD_TESTING AND UNIX)
-    set(REMOTE_LAUNCHER_TEST_SOURCES ${DOCKPIPE_APP_SOURCES})
-    list(REMOVE_ITEM REMOTE_LAUNCHER_TEST_SOURCES src/bootstrap/composition/main.cpp)
-    set(REMOTE_LAUNCHER_UI_TEST_SOURCES ${REMOTE_LAUNCHER_TEST_SOURCES})
+    set(LAUNCHER_TEST_SUPPORT_SOURCES ${DOCKPIPE_APP_SOURCES})
+    list(REMOVE_ITEM LAUNCHER_TEST_SUPPORT_SOURCES
+        src/bootstrap/composition/main.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    set(launcher_ui_test_terminal)
+    set(workflow_workspace_test_terminal)
     if(APPLE)
         # macOS uses an absolute osascript path, so a PATH fixture cannot isolate
         # Terminal.app. Keep UI command assertions without opening a real app.
-        list(REMOVE_ITEM REMOTE_LAUNCHER_UI_TEST_SOURCES src/shell/infrastructure/SetupTerminal.cpp)
-        list(APPEND REMOTE_LAUNCHER_UI_TEST_SOURCES tests/SetupTerminalFixture.cpp)
+        list(REMOVE_ITEM LAUNCHER_TEST_SUPPORT_SOURCES src/shell/infrastructure/SetupTerminal.cpp)
+        set(launcher_ui_test_terminal tests/SetupTerminalFixture.cpp)
+        set(workflow_workspace_test_terminal src/shell/infrastructure/SetupTerminal.cpp)
     endif()
-    add_executable(remote-launcher-test tests/RemoteLauncherTest.cpp tests/SystemMonitoringTest.cpp ${REMOTE_LAUNCHER_UI_TEST_SOURCES})
+    add_library(dockpipe-launcher-objects OBJECT ${LAUNCHER_TEST_SUPPORT_SOURCES})
+    target_link_libraries(dockpipe-launcher-objects PRIVATE
+        dockpipe-observability-views dockpipe-git-views dockpipe-dashboard-widgets
+        dockpipe-dashboard-tour Qt6::Widgets Qt6::Network Qt6::Concurrent dockpipe-syntax)
+    if(NOT DOCKPIPE_ENABLE_QUALIFICATION)
+        target_link_libraries(dockpipe-launcher PRIVATE dockpipe-launcher-objects)
+    endif()
+
+    add_executable(remote-launcher-test tests/RemoteLauncherTest.cpp tests/SystemMonitoringTest.cpp
+        ${launcher_ui_test_terminal} ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(remote-launcher-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(remote-launcher-test PRIVATE Qt6::Widgets Qt6::Network Qt6::Concurrent)
-    dockpipe_target_desktop_permissions(remote-launcher-test)
-    dockpipe_target_native_worker_host(remote-launcher-test)
-    add_executable(workflow-workspace-test tests/WorkflowWorkspaceTest.cpp ${REMOTE_LAUNCHER_TEST_SOURCES})
+    target_link_libraries(remote-launcher-test PRIVATE
+        dockpipe-launcher-objects dockpipe-dashboard-pages Qt6::Widgets Qt6::Network Qt6::Concurrent)
+    target_link_libraries(remote-launcher-test PRIVATE dockpipe-desktop-permissions dockpipe-native-worker-host)
+    add_executable(workflow-workspace-test tests/WorkflowWorkspaceTest.cpp
+        ${workflow_workspace_test_terminal} ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(workflow-workspace-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(workflow-workspace-test PRIVATE Qt6::Widgets Qt6::Network Qt6::Concurrent)
-    dockpipe_target_desktop_permissions(workflow-workspace-test)
-    dockpipe_target_native_worker_host(workflow-workspace-test)
+    target_link_libraries(workflow-workspace-test PRIVATE
+        dockpipe-launcher-objects dockpipe-dashboard-pages Qt6::Widgets Qt6::Network Qt6::Concurrent)
+    target_link_libraries(workflow-workspace-test PRIVATE dockpipe-desktop-permissions dockpipe-native-worker-host)
     add_test(NAME workflow-workspace COMMAND workflow-workspace-test)
     add_test(NAME workflow-surface-navigation COMMAND workflow-workspace-test --surfaces)
     add_test(NAME language-restart COMMAND workflow-workspace-test --language-restart)
@@ -275,18 +291,31 @@ if(BUILD_TESTING AND UNIX)
     add_test(NAME remote-launcher COMMAND remote-launcher-test)
     set_tests_properties(remote-launcher PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
-    add_executable(session-notification-test tests/SessionNotificationTest.cpp ${REMOTE_LAUNCHER_UI_TEST_SOURCES})
+    add_executable(session-notification-test tests/SessionNotificationTest.cpp
+        ${launcher_ui_test_terminal} ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(session-notification-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(session-notification-test PRIVATE Qt6::Widgets Qt6::Network Qt6::Concurrent Qt6::Test)
-    dockpipe_target_desktop_permissions(session-notification-test)
+    target_link_libraries(session-notification-test PRIVATE
+        dockpipe-launcher-objects dockpipe-dashboard-pages Qt6::Widgets Qt6::Network Qt6::Concurrent Qt6::Test)
+    target_link_libraries(session-notification-test PRIVATE dockpipe-desktop-permissions)
     add_test(NAME session-notification COMMAND session-notification-test)
     set_tests_properties(session-notification PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
 endif()
 
 if(BUILD_TESTING)
     add_executable(workflow-studio-test
-        tests/WorkflowStudioTest.cpp src/shared-ui/presentation/CanvasIcons.cpp src/shared-ui/presentation/CanvasPanel.cpp src/workflows/presentation/WorkflowCanvas.cpp src/workflows/presentation/WorkflowEditorWidget.cpp src/workflows/application/WorkflowScriptPath.cpp src/files/presentation/ProjectFilesWidget.cpp src/files/presentation/FileExplorerView.cpp src/files/presentation/FileExplorerIcons.cpp src/files/presentation/MarkdownPreview.cpp src/files/presentation/MermaidRenderer.cpp src/files/presentation/SourceEditor.cpp src/files/presentation/SourceHighlighter.cpp
-        src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp dockpipe-launcher.qrc)
+        tests/WorkflowStudioTest.cpp
+        src/shared-ui/presentation/CanvasIcons.cpp
+        src/shared-ui/presentation/CanvasPanel.cpp
+        src/files/presentation/ProjectFilesWidget.cpp
+        src/files/presentation/FileExplorerView.cpp
+        src/files/presentation/FileExplorerIcons.cpp
+        src/files/presentation/MarkdownPreview.cpp
+        src/files/presentation/MermaidRenderer.cpp
+        src/files/presentation/SourceEditor.cpp
+        src/files/presentation/SourceHighlighter.cpp
+        src/shared-ui/presentation/Theme.cpp
+        src/shared-ui/presentation/WindowChrome.cpp
+        ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(workflow-studio-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     target_link_libraries(workflow-studio-test PRIVATE Qt6::Widgets)
     add_test(NAME workflow-studio COMMAND workflow-studio-test)
@@ -296,16 +325,16 @@ if(BUILD_TESTING)
     target_link_libraries(workflow-script-path-test PRIVATE Qt6::Core)
     add_test(NAME workflow-script-path COMMAND workflow-script-path-test)
     add_executable(project-files-test tests/ProjectFilesTest.cpp src/files/presentation/ProjectFilesWidget.cpp src/files/presentation/FileExplorerView.cpp src/files/presentation/FileExplorerIcons.cpp src/files/presentation/MarkdownPreview.cpp src/files/presentation/MermaidRenderer.cpp src/shared-ui/presentation/CanvasIcons.cpp src/files/presentation/SourceEditor.cpp src/files/presentation/SourceHighlighter.cpp
-        src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp dockpipe-launcher.qrc)
+        src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(project-files-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     target_link_libraries(project-files-test PRIVATE Qt6::Widgets Qt6::Test)
     add_test(NAME project-files COMMAND project-files-test)
     set_tests_properties(project-files PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    add_executable(project-git-test tests/ProjectGitTest.cpp src/git/presentation/ProjectGitWidget.cpp src/git/infrastructure/RemoteGitContextWidget.cpp src/git/infrastructure/ProjectGitClient.cpp src/files/presentation/SourceEditor.cpp src/files/presentation/SourceHighlighter.cpp
+    add_executable(project-git-test tests/ProjectGitTest.cpp src/git/infrastructure/ProjectGitClient.cpp src/files/presentation/SourceEditor.cpp src/files/presentation/SourceHighlighter.cpp
         src/remote/infrastructure/RemoteCommand.cpp src/catalog/infrastructure/DockpipeChoices.cpp src/catalog/infrastructure/OperatorDockpipeBinary.cpp src/catalog/infrastructure/WorkflowCatalog.cpp src/catalog/domain/WorkflowCatalogData.cpp src/shell/infrastructure/LauncherSettings.cpp src/execution/infrastructure/ContextStore.cpp src/execution/domain/Context.cpp
-        src/shared-ui/presentation/CanvasIcons.cpp src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp src/shared-ui/presentation/WindowControlButton.cpp dockpipe-launcher.qrc)
+        src/shared-ui/presentation/CanvasIcons.cpp src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp src/shared-ui/presentation/WindowControlButton.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(project-git-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(project-git-test PRIVATE Qt6::Widgets)
+    target_link_libraries(project-git-test PRIVATE dockpipe-git-views Qt6::Widgets)
     add_test(NAME project-git COMMAND project-git-test)
     set_tests_properties(project-git PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45 SKIP_RETURN_CODE 77)
     add_test(NAME project-git-responsive COMMAND project-git-test --responsive)
@@ -313,34 +342,20 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
-    set(DOCKPIPE_EXECUTION_VIEW_SOURCES
-        src/observability/presentation/ExecutionExplorer.cpp
-        src/observability/presentation/WorkflowRunInspector.cpp
-        src/observability/presentation/WorkflowRunStateDelegate.cpp
-        src/observability/presentation/SystemProcessInspector.cpp
-        src/observability/presentation/ExecutionMetricChart.cpp
-        src/observability/presentation/SystemResourceOverview.cpp
-        src/observability/presentation/ResourceCanvas.cpp src/observability/presentation/ResourceLinkItem.cpp)
     add_executable(execution-explorer-test
         tests/ExecutionExplorerTest.cpp
-        src/observability/presentation/ExecutionExplorer.cpp
-        src/observability/presentation/WorkflowRunInspector.cpp
-        src/observability/presentation/WorkflowRunStateDelegate.cpp
-        src/observability/presentation/SystemProcessInspector.cpp
-        src/observability/presentation/ExecutionMetricChart.cpp
-        src/observability/presentation/SystemResourceOverview.cpp
         src/remote/infrastructure/RemoteCommand.cpp src/catalog/infrastructure/DockpipeChoices.cpp src/catalog/infrastructure/OperatorDockpipeBinary.cpp src/catalog/infrastructure/WorkflowCatalog.cpp src/catalog/domain/WorkflowCatalogData.cpp src/shell/infrastructure/LauncherSettings.cpp src/execution/infrastructure/ContextStore.cpp src/execution/domain/Context.cpp
-        src/observability/presentation/ResourceCanvas.cpp src/observability/presentation/ResourceLinkItem.cpp src/shared-ui/presentation/CanvasPanel.cpp src/shared-ui/presentation/CanvasIcons.cpp
-        src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp dockpipe-launcher.qrc)
+        src/shared-ui/presentation/CanvasPanel.cpp src/shared-ui/presentation/CanvasIcons.cpp
+        src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(execution-explorer-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(execution-explorer-test PRIVATE Qt6::Widgets)
+    target_link_libraries(execution-explorer-test PRIVATE dockpipe-observability-views Qt6::Widgets)
     add_test(NAME execution-explorer COMMAND execution-explorer-test)
     set_tests_properties(execution-explorer PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()
 
 if(BUILD_TESTING)
     add_executable(source-editor-test tests/SourceEditorTest.cpp src/files/presentation/SourceEditor.cpp src/files/presentation/SourceHighlighter.cpp
-        src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp dockpipe-launcher.qrc)
+        src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(source-editor-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     target_link_libraries(source-editor-test PRIVATE Qt6::Widgets dockpipe-syntax)
     add_test(NAME source-editor COMMAND source-editor-test)
@@ -401,6 +416,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
+set(launcher_editor_sources
+    src/files/infrastructure/PipeLangLanguageClient.cpp
+    src/files/presentation/PipeLangEditorSession.cpp
+    src/files/presentation/FileEditorWorkspace.cpp
+    src/files/presentation/FileExplorerIcons.cpp
+    src/files/presentation/SourceEditor.cpp
+    src/files/presentation/SourceHighlighter.cpp
+    src/shared-ui/presentation/CanvasIcons.cpp)
+
 set(DOCKPIPE_UI_SOURCES
     src/remote/presentation/HardwareKeyDialog.cpp
     src/remote/presentation/RemoteSignInDialogs.cpp
@@ -419,9 +443,6 @@ set(DOCKPIPE_UI_SOURCES
     src/remote/application/RemoteWorkflowMonitor.cpp
     src/shared-ui/presentation/WindowCompositor.cpp
     src/files/presentation/FileToolsController.cpp src/files/presentation/FileToolDialog.cpp
-    src/files/presentation/FileEditorWorkspace.cpp
-    src/files/infrastructure/PipeLangLanguageClient.cpp
-    src/files/presentation/PipeLangEditorSession.cpp
     src/execution/infrastructure/SessionManager.cpp
     ${DOCKPIPE_NATIVE_HOST_SOURCES}
     src/workspace-graph/infrastructure/WorkspaceGraphPage.cpp src/workspace-graph/infrastructure/WorkspaceGraphReader.cpp src/workspace-graph/presentation/WorkspaceGraphNode.cpp
@@ -431,8 +452,8 @@ set(DOCKPIPE_UI_SOURCES
     src/shared-ui/presentation/LauncherStatusBar.cpp
     src/git/infrastructure/RemoteGitContext.cpp
     src/git/infrastructure/ProjectGitClient.cpp src/remote/infrastructure/RemoteCommand.cpp
-    src/files/presentation/ProjectFilesWidget.cpp src/files/presentation/FileExplorerView.cpp src/files/presentation/FileExplorerIcons.cpp src/files/presentation/MarkdownPreview.cpp src/files/presentation/MermaidRenderer.cpp src/files/presentation/SourceEditor.cpp src/files/presentation/SourceHighlighter.cpp
-    src/shared-ui/presentation/CanvasIcons.cpp src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp src/shared-ui/presentation/WindowControlButton.cpp src/execution/domain/Context.cpp
+    src/files/presentation/ProjectFilesWidget.cpp src/files/presentation/FileExplorerView.cpp src/files/presentation/MarkdownPreview.cpp src/files/presentation/MermaidRenderer.cpp
+    src/shared-ui/presentation/Theme.cpp src/shared-ui/presentation/WindowChrome.cpp src/shared-ui/presentation/WindowControlButton.cpp src/execution/domain/Context.cpp
     src/execution/infrastructure/ContextStore.cpp src/catalog/infrastructure/DockpipeChoices.cpp src/catalog/infrastructure/OperatorDockpipeBinary.cpp src/catalog/infrastructure/WorkflowCatalog.cpp src/catalog/domain/WorkflowCatalogData.cpp
     src/shell/infrastructure/LauncherSettings.cpp src/shell/infrastructure/LauncherTranslations.cpp src/browser/integration/LauncherBrowserServices.cpp
     src/shared-ui/presentation/CanvasPanel.cpp src/dashboards/presentation/DashboardWorkspace.cpp src/dashboards/infrastructure/DashboardStore.cpp src/dashboards/presentation/DashboardDock.cpp src/dashboards/presentation/DashboardFilesWidget.cpp
@@ -515,6 +536,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND Qt6_VERSION VERSION_LESS "6.4")
     target_link_libraries(dockpipe-launcher-ui PRIVATE
         "-Wl,--push-state,--no-as-needed" Qt6::OpenGLWidgets "-Wl,--pop-state")
 endif()
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # Compile the common Qt headers once for each target's own definitions.
+    set(launcher_precompiled_headers
+        <QtCore/QObject>
+        <QtCore/QString>
+        <QtCore/QJsonObject>
+        <QtCore/QTimer>
+        <QtWidgets/QWidget>
+        <QtWidgets/QApplication>)
+    target_precompile_headers(dockpipe-launcher-ui PRIVATE ${launcher_precompiled_headers})
+    if(TARGET dockpipe-launcher-objects)
+        target_precompile_headers(dockpipe-launcher-objects PRIVATE ${launcher_precompiled_headers})
+    endif()
+endif()
 get_property(launcher_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
 foreach(ui_target IN LISTS launcher_targets)
     if(ui_target STREQUAL "dockpipe-launcher-ui" OR ui_target STREQUAL "dockpipe-build-version"
@@ -523,36 +558,84 @@ foreach(ui_target IN LISTS launcher_targets)
     endif()
     get_target_property(ui_sources ${ui_target} SOURCES)
     if(ui_sources)
-        list(REMOVE_ITEM ui_sources ${DOCKPIPE_UI_SOURCES})
+        list(REMOVE_ITEM ui_sources ${DOCKPIPE_UI_SOURCES} ${launcher_editor_sources})
         set_property(TARGET ${ui_target} PROPERTY SOURCES "${ui_sources}")
         target_link_libraries(${ui_target} PRIVATE dockpipe-launcher-ui)
     endif()
 endforeach()
-# Ordinary desktop browsing has no dependency on any optional workspace package.
-# Compile the shared renderer policy into its consumers without another shipped ABI.
-set(DOCKPIPE_TERMINAL_SOURCES
-    src/terminal/infrastructure/TerminalSession.cpp
+
+# Share the editor implementation with the standalone protocol fixture. Keep
+# launcher exports on the objects while leaving the fixture's imports local.
+add_library(dockpipe-launcher-editor-objects OBJECT ${launcher_editor_sources})
+set_target_properties(dockpipe-launcher-editor-objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_include_directories(dockpipe-launcher-editor-objects PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
+target_compile_definitions(dockpipe-launcher-editor-objects PRIVATE DOCKPIPE_LAUNCHER_UI_BUILD)
+target_link_libraries(dockpipe-launcher-editor-objects PRIVATE Qt6::Widgets dockpipe-syntax)
+target_sources(dockpipe-launcher-ui PRIVATE $<TARGET_OBJECTS:dockpipe-launcher-editor-objects>)
+
+# Keep the launcher and test views on one set of objects without exporting
+# these implementation types from the installed launcher UI library.
+add_library(dockpipe-observability-views STATIC
+    src/observability/presentation/ExecutionExplorer.cpp
+    src/observability/presentation/WorkflowRunInspector.cpp
+    src/observability/presentation/WorkflowRunStateDelegate.cpp
+    src/observability/presentation/SystemProcessInspector.cpp
+    src/observability/presentation/ExecutionMetricChart.cpp
+    src/observability/presentation/SystemResourceOverview.cpp
+    src/observability/presentation/ResourceCanvas.cpp
+    src/observability/presentation/ResourceLinkItem.cpp)
+target_link_libraries(dockpipe-observability-views PRIVATE dockpipe-launcher-ui Qt6::Widgets)
+add_library(dockpipe-git-views STATIC
+    src/git/presentation/ProjectGitWidget.cpp
+    src/git/infrastructure/RemoteGitContextWidget.cpp)
+target_link_libraries(dockpipe-git-views PRIVATE dockpipe-launcher-ui Qt6::Widgets)
+
+add_library(dockpipe-dashboard-tour STATIC src/dashboards/presentation/DashboardTourDialog.cpp)
+target_link_libraries(dockpipe-dashboard-tour PRIVATE dockpipe-launcher-ui Qt6::Widgets)
+
+target_link_libraries(dockpipe-launcher PRIVATE
+    dockpipe-observability-views dockpipe-git-views dockpipe-dashboard-widgets
+    dockpipe-dashboard-tour dockpipe-dashboard-pages)
+
+# Compile the Qt Core terminal transport once. HostBrowser embeds these objects
+# so the installed launcher SDK keeps its existing static library boundary.
+add_library(dockpipe-terminal-launch-objects OBJECT
     src/terminal/infrastructure/TerminalHostLaunch.cpp
     src/terminal/infrastructure/NativeTerminalLaunch.cpp)
+set_target_properties(dockpipe-terminal-launch-objects PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+target_link_libraries(dockpipe-terminal-launch-objects PRIVATE Qt6::Core)
+
+add_library(dockpipe-terminal-session-objects OBJECT src/terminal/infrastructure/TerminalSession.cpp)
+set_target_properties(dockpipe-terminal-session-objects PROPERTIES AUTOMOC OFF AUTOUIC OFF)
+target_link_libraries(dockpipe-terminal-session-objects PRIVATE Qt6::Core)
+# Use a named moc object so HostBrowser keeps unique archive member names.
+qt_wrap_cpp(terminal_session_moc src/terminal/infrastructure/TerminalSession.h
+    TARGET dockpipe-terminal-session-objects)
+target_sources(dockpipe-terminal-session-objects PRIVATE ${terminal_session_moc})
 if(WIN32)
-    list(APPEND DOCKPIPE_TERMINAL_SOURCES src/terminal/infrastructure/TerminalSessionWin.cpp)
+    target_sources(dockpipe-terminal-session-objects PRIVATE src/terminal/infrastructure/TerminalSessionWin.cpp)
 endif()
+
 find_package(Threads REQUIRED)
 add_executable(dockpipe-terminal-host
     src/bootstrap/composition/TerminalHostMain.cpp
-    src/terminal/infrastructure/NativeTerminalProvider.cpp
-    ${DOCKPIPE_TERMINAL_SOURCES})
-target_link_libraries(dockpipe-terminal-host PRIVATE Qt6::Core Threads::Threads)
+    src/terminal/infrastructure/NativeTerminalProvider.cpp)
+target_link_libraries(dockpipe-terminal-host PRIVATE
+    dockpipe-terminal-session-objects dockpipe-terminal-launch-objects Qt6::Core Threads::Threads)
 if(APPLE)
     target_link_libraries(dockpipe-terminal-host PRIVATE proc)
 endif()
+
+# Ordinary desktop browsing has no dependency on any optional workspace package.
 add_library(dockpipe-browser STATIC
     src/browser/infrastructure/BrowserNetworkTrust.cpp
     src/browser/infrastructure/BrowserNetworkHost.cpp
     src/browser/infrastructure/BrowserNetworkContext.cpp
     src/browser/presentation/RemoteBrowserWidget.cpp
     src/browser/integration/WebMermaidRenderer.cpp src/browser/integration/WebMermaidRenderer.h mermaid.qrc
-    ${DOCKPIPE_TERMINAL_SOURCES} src/terminal/infrastructure/ManagedTerminalSession.cpp src/terminal/infrastructure/RemoteTerminalSession.cpp src/terminal/infrastructure/TerminalShellCatalog.cpp src/terminal/application/TerminalHub.cpp src/terminal/presentation/TerminalWidget.cpp src/terminal/presentation/TerminalBridge.h src/terminal/infrastructure/TerminalPreferences.cpp src/terminal/presentation/TerminalSettingsDialog.cpp
+    $<TARGET_OBJECTS:dockpipe-terminal-launch-objects>
+    $<TARGET_OBJECTS:dockpipe-terminal-session-objects>
+    src/terminal/infrastructure/ManagedTerminalSession.cpp src/terminal/infrastructure/RemoteTerminalSession.cpp src/terminal/infrastructure/TerminalShellCatalog.cpp src/terminal/application/TerminalHub.cpp src/terminal/presentation/TerminalWidget.cpp src/terminal/presentation/TerminalBridge.h src/terminal/infrastructure/TerminalPreferences.cpp src/terminal/presentation/TerminalSettingsDialog.cpp
     src/terminal/presentation/SendInputWidget.cpp terminal.qrc)
 target_include_directories(dockpipe-browser PUBLIC
     "$<BUILD_INTERFACE:${DOCKPIPE_APP_INCLUDE_DIRECTORIES}>"
@@ -570,7 +653,26 @@ include(cmake/LauncherSDK.cmake)
 if(APPLE)
     target_link_libraries(dockpipe-browser PRIVATE proc)
 endif()
-foreach(browser_host dockpipe-launcher remote-launcher-test workflow-workspace-test session-notification-test)
+
+add_library(dockpipe-dashboard-widgets STATIC
+    src/dashboards/presentation/DashboardWidgetFactory.cpp
+    src/dashboards/presentation/DashboardMachineContext.cpp
+    src/dashboards/presentation/DashboardWidgetViews.cpp
+    src/dashboards/presentation/DashboardLogWidget.cpp)
+target_link_libraries(dockpipe-dashboard-widgets PRIVATE
+    dockpipe-git-views dockpipe-observability-views dockpipe-browser dockpipe-launcher-ui Qt6::Widgets)
+
+# The launcher and dashboard fixtures use the same page implementations.
+add_library(dockpipe-dashboard-pages OBJECT
+    src/dashboards/presentation/DashboardPage.cpp
+    src/dashboards/presentation/DashboardPageMachineContext.cpp
+    src/dashboards/presentation/DashboardSettingsDialog.cpp
+    src/dashboards/presentation/DashboardAppsDialog.cpp
+    src/dashboards/presentation/DashboardRepositoryPanel.cpp)
+target_link_libraries(dockpipe-dashboard-pages PRIVATE
+    dockpipe-dashboard-widgets dockpipe-browser dockpipe-launcher-ui Qt6::Widgets Qt6::Concurrent)
+
+foreach(browser_host dockpipe-launcher dockpipe-launcher-objects remote-launcher-test workflow-workspace-test session-notification-test)
     if(TARGET ${browser_host})
         target_link_libraries(${browser_host} PRIVATE dockpipe-browser)
     endif()
@@ -578,12 +680,19 @@ endforeach()
 
 if(BUILD_TESTING)
     find_package(Qt6 REQUIRED COMPONENTS Test)
+
+    # Share the standalone command adapter and its Qt metadata across test executables.
+    # The launcher UI compiles its own copy with the Windows DLL export definitions.
+    add_library(dockpipe-remote-command-test-objects OBJECT
+        src/remote/infrastructure/RemoteCommand.cpp)
+    target_link_libraries(dockpipe-remote-command-test-objects PRIVATE Qt6::Core)
+
     add_executable(environments-page-test tests/EnvironmentsPageTest.cpp
         src/environments/infrastructure/EnvironmentDefinitionsClient.cpp
         src/environments/presentation/EnvironmentsPage.cpp
-        src/environments/presentation/AccessMatrixDialog.cpp
-        src/observability/presentation/ResourceCanvas.cpp src/observability/presentation/ResourceLinkItem.cpp)
-    target_link_libraries(environments-page-test PRIVATE dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
+        src/environments/presentation/AccessMatrixDialog.cpp)
+    target_link_libraries(environments-page-test PRIVATE
+        dockpipe-observability-views dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
     add_test(NAME environments-page COMMAND environments-page-test)
     set_tests_properties(environments-page PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
@@ -592,18 +701,16 @@ if(BUILD_TESTING)
     add_test(NAME native-host-connection COMMAND native-host-connection-test)
     set_tests_properties(native-host-connection PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 20)
 
-    add_executable(remote-command-budget-test tests/RemoteCommandBudgetTest.cpp
-        src/remote/infrastructure/RemoteCommand.cpp)
+    add_executable(remote-command-budget-test tests/RemoteCommandBudgetTest.cpp)
     target_include_directories(remote-command-budget-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(remote-command-budget-test PRIVATE Qt6::Core Qt6::Test)
+    target_link_libraries(remote-command-budget-test PRIVATE
+        dockpipe-remote-command-test-objects Qt6::Core Qt6::Test)
     add_test(NAME remote-command-budget COMMAND remote-command-budget-test)
     set_tests_properties(remote-command-budget PROPERTIES TIMEOUT 15)
 
-    qt_add_executable(desktop-permissions-widget-test
-        tests/DesktopPermissionsWidgetTest.cpp src/native-desktop/presentation/DesktopPermissionsWidget.h)
+    qt_add_executable(desktop-permissions-widget-test tests/DesktopPermissionsWidgetTest.cpp)
     target_include_directories(desktop-permissions-widget-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(desktop-permissions-widget-test PRIVATE Qt6::Widgets Qt6::Test)
-    dockpipe_target_desktop_permissions(desktop-permissions-widget-test)
+    target_link_libraries(desktop-permissions-widget-test PRIVATE dockpipe-desktop-permissions Qt6::Widgets Qt6::Test)
     add_test(NAME desktop-permissions-widget COMMAND desktop-permissions-widget-test)
     set_tests_properties(desktop-permissions-widget PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 15)
 
@@ -648,28 +755,30 @@ if(BUILD_TESTING)
     target_link_libraries(terminal-shell-catalog-test PRIVATE Qt6::Test Qt6::Core)
     add_test(NAME terminal-shell-catalog COMMAND terminal-shell-catalog-test)
     set_tests_properties(terminal-shell-catalog PROPERTIES TIMEOUT 30)
-    add_executable(terminal-host-launch-test tests/TerminalHostLaunchTest.cpp src/terminal/infrastructure/TerminalHostLaunch.cpp)
+    add_executable(terminal-host-launch-test tests/TerminalHostLaunchTest.cpp)
     target_include_directories(terminal-host-launch-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(terminal-host-launch-test PRIVATE Qt6::Test Qt6::Core)
+    target_link_libraries(terminal-host-launch-test PRIVATE dockpipe-terminal-launch-objects Qt6::Test Qt6::Core)
     add_test(NAME terminal-host-launch COMMAND terminal-host-launch-test)
     set_tests_properties(terminal-host-launch PROPERTIES TIMEOUT 45)
-    add_executable(terminal-session-test tests/TerminalSessionTest.cpp ${DOCKPIPE_TERMINAL_SOURCES})
+    add_executable(terminal-session-test tests/TerminalSessionTest.cpp)
     target_include_directories(terminal-session-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(terminal-session-test PRIVATE Qt6::Test Qt6::Core)
+    target_link_libraries(terminal-session-test PRIVATE
+        dockpipe-terminal-session-objects dockpipe-terminal-launch-objects Qt6::Test Qt6::Core)
     if(APPLE)
         target_link_libraries(terminal-session-test PRIVATE proc)
     endif()
     add_test(NAME terminal-session COMMAND terminal-session-test)
     set_tests_properties(terminal-session PROPERTIES TIMEOUT 60)
     if(WIN32)
-        add_executable(terminal-session-win-test tests/TerminalSessionWinTest.cpp ${DOCKPIPE_TERMINAL_SOURCES})
+        add_executable(terminal-session-win-test tests/TerminalSessionWinTest.cpp)
         target_include_directories(terminal-session-win-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-        target_link_libraries(terminal-session-win-test PRIVATE Qt6::Test Qt6::Core)
+        target_link_libraries(terminal-session-win-test PRIVATE
+            dockpipe-terminal-session-objects dockpipe-terminal-launch-objects Qt6::Test Qt6::Core)
         add_test(NAME terminal-session-win COMMAND terminal-session-win-test
             -o "${CMAKE_CURRENT_BINARY_DIR}/native-terminal-session-results.txt,txt")
         set_tests_properties(terminal-session-win PROPERTIES TIMEOUT 60)
     endif()
-    add_executable(terminal-widget-test tests/TerminalWidgetTest.cpp dockpipe-launcher.qrc)
+    add_executable(terminal-widget-test tests/TerminalWidgetTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(terminal-widget-test PRIVATE dockpipe-browser Qt6::Test)
     add_test(NAME terminal-widget COMMAND terminal-widget-test)
     # This test measures UI heartbeat and idle CPU during controlled terminal output.
@@ -677,7 +786,7 @@ if(BUILD_TESTING)
     if(APPLE)
         set_tests_properties(terminal-widget PROPERTIES ENVIRONMENT "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu")
     endif()
-    add_executable(window-controls-test tests/WindowControlsTest.cpp dockpipe-launcher.qrc)
+    add_executable(window-controls-test tests/WindowControlsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(window-controls-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME window-controls COMMAND window-controls-test)
     set_tests_properties(window-controls PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
@@ -693,7 +802,11 @@ if(BUILD_TESTING)
     add_executable(dashboard-performance-test tests/DashboardPerformanceTest.cpp)
     target_link_libraries(dashboard-performance-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME dashboard-performance COMMAND dashboard-performance-test)
-    set_tests_properties(dashboard-performance PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
+    # The event-loop latency budget requires the test process to run alone.
+    set_tests_properties(dashboard-performance PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        TIMEOUT 45
+        RUN_SERIAL TRUE)
     add_executable(desktop-application-catalog-test tests/DesktopApplicationCatalogTest.cpp)
     target_link_libraries(desktop-application-catalog-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME desktop-application-catalog COMMAND desktop-application-catalog-test)
@@ -702,17 +815,16 @@ if(BUILD_TESTING)
     target_link_libraries(dashboard-store-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME dashboard-store COMMAND dashboard-store-test)
     set_tests_properties(dashboard-store PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30 SKIP_RETURN_CODE 77)
-    add_executable(dashboard-widgets-test tests/DashboardWidgetFactoryTest.cpp
-        src/dashboards/presentation/DashboardWidgetFactory.cpp src/dashboards/presentation/DashboardMachineContext.cpp src/dashboards/presentation/DashboardWidgetViews.cpp src/dashboards/presentation/DashboardLogWidget.cpp
-        src/observability/presentation/SystemResourceOverview.cpp src/observability/presentation/ExecutionMetricChart.cpp)
-    target_link_libraries(dashboard-widgets-test PRIVATE dockpipe-browser dockpipe-launcher-ui Qt6::Test)
+    add_executable(dashboard-widgets-test tests/DashboardWidgetFactoryTest.cpp)
+    target_link_libraries(dashboard-widgets-test PRIVATE
+        dockpipe-dashboard-widgets dockpipe-browser dockpipe-launcher-ui Qt6::Test)
     add_test(NAME dashboard-widgets COMMAND dashboard-widgets-test)
     set_tests_properties(dashboard-widgets PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     add_executable(launcher-status-bar-test tests/LauncherStatusBarTest.cpp)
     target_link_libraries(launcher-status-bar-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME launcher-status-bar COMMAND launcher-status-bar-test)
     set_tests_properties(launcher-status-bar PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 15)
-    add_executable(dashboard-files-test tests/DashboardFilesWidgetTest.cpp dockpipe-launcher.qrc)
+    add_executable(dashboard-files-test tests/DashboardFilesWidgetTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(dashboard-files-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME dashboard-files COMMAND dashboard-files-test)
     set_tests_properties(dashboard-files PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
@@ -722,27 +834,34 @@ if(BUILD_TESTING)
     add_test(NAME desktop-background COMMAND desktop-background-test)
     set_tests_properties(desktop-background PROPERTIES TIMEOUT 15)
 
-    add_executable(dashboard-tour-test tests/DashboardTourDialogTest.cpp src/dashboards/presentation/DashboardTourDialog.cpp dockpipe-launcher.qrc)
-    target_link_libraries(dashboard-tour-test PRIVATE dockpipe-launcher-ui Qt6::Test)
+    add_executable(dashboard-tour-test tests/DashboardTourDialogTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    target_link_libraries(dashboard-tour-test PRIVATE dockpipe-dashboard-tour dockpipe-launcher-ui Qt6::Test)
     add_test(NAME dashboard-tour COMMAND dashboard-tour-test)
     set_tests_properties(dashboard-tour PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
-    add_executable(dashboard-page-test tests/DashboardPageTest.cpp
-        src/dashboards/presentation/DashboardPage.cpp src/dashboards/presentation/DashboardPageMachineContext.cpp src/dashboards/presentation/DashboardSettingsDialog.cpp src/dashboards/presentation/DashboardTourDialog.cpp src/dashboards/presentation/DashboardAppsDialog.cpp
-        src/dashboards/presentation/DashboardWidgetFactory.cpp src/dashboards/presentation/DashboardMachineContext.cpp src/dashboards/presentation/DashboardWidgetViews.cpp src/dashboards/presentation/DashboardLogWidget.cpp
-        src/observability/presentation/SystemResourceOverview.cpp src/observability/presentation/ExecutionMetricChart.cpp dockpipe-launcher.qrc)
-    target_sources(dashboard-page-test PRIVATE ${DOCKPIPE_EXECUTION_VIEW_SOURCES}
-        src/git/presentation/ProjectGitWidget.cpp src/git/infrastructure/RemoteGitContextWidget.cpp
-        src/dashboards/presentation/DashboardRepositoryPanel.cpp src/dashboards/presentation/DashboardWorkflowView.cpp
-        src/workflows/presentation/WorkflowEditorWidget.cpp src/workflows/presentation/WorkflowCanvas.cpp src/workflows/application/WorkflowScriptPath.cpp)
-    target_link_libraries(dashboard-page-test PRIVATE dockpipe-browser dockpipe-launcher-ui Qt6::Test Qt6::Concurrent)
+    add_library(workflow-editor-test-support STATIC
+        src/workflows/presentation/WorkflowEditorWidget.cpp
+        src/workflows/presentation/WorkflowCanvas.cpp
+        src/workflows/application/WorkflowScriptPath.cpp)
+    target_include_directories(workflow-editor-test-support PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
+    target_link_libraries(workflow-editor-test-support PRIVATE dockpipe-launcher-ui Qt6::Widgets)
+    target_link_libraries(workflow-studio-test PRIVATE workflow-editor-test-support)
+
+    add_library(dashboard-workflow-test-objects OBJECT
+        src/dashboards/presentation/DashboardWorkflowView.cpp)
+    target_link_libraries(dashboard-workflow-test-objects
+        PUBLIC workflow-editor-test-support
+        PRIVATE dockpipe-observability-views dockpipe-browser Qt6::Test Qt6::Concurrent)
+
+    add_executable(dashboard-page-test tests/DashboardPageTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    target_link_libraries(dashboard-page-test PRIVATE
+        dockpipe-dashboard-pages dashboard-workflow-test-objects dockpipe-dashboard-widgets dockpipe-dashboard-tour
+        dockpipe-browser dockpipe-launcher-ui Qt6::Test Qt6::Concurrent)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND X11_Xcomposite_FOUND AND X11_Xrender_FOUND AND DOCKPIPE_DESKTOP_XCB_LIBRARY)
         target_link_libraries(dashboard-page-test PRIVATE X11::X11)
     endif()
     add_test(NAME dashboard-file-views COMMAND dashboard-page-test fileScopesAndCanvasProjectPicker)
     set_tests_properties(dashboard-file-views PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    add_test(NAME package-display-identity COMMAND dashboard-page-test packageDisplayIdentitySelection)
-    set_tests_properties(package-display-identity PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     add_test(NAME dashboard-page COMMAND dashboard-page-test)
     set_tests_properties(dashboard-page PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
     if(WIN32)
@@ -750,10 +869,9 @@ if(BUILD_TESTING)
         set_property(TEST dashboard-page APPEND PROPERTY ENVIRONMENT
             "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu")
     endif()
-    add_executable(dashboard-browser-performance-test tests/DashboardBrowserPerformanceTest.cpp
-        src/dashboards/presentation/DashboardWidgetFactory.cpp src/dashboards/presentation/DashboardMachineContext.cpp src/dashboards/presentation/DashboardWidgetViews.cpp src/dashboards/presentation/DashboardLogWidget.cpp
-        src/observability/presentation/SystemResourceOverview.cpp src/observability/presentation/ExecutionMetricChart.cpp dockpipe-launcher.qrc)
-    target_link_libraries(dashboard-browser-performance-test PRIVATE dockpipe-browser dockpipe-launcher-ui Qt6::Test)
+    add_executable(dashboard-browser-performance-test tests/DashboardBrowserPerformanceTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    target_link_libraries(dashboard-browser-performance-test PRIVATE
+        dockpipe-dashboard-widgets dockpipe-browser dockpipe-launcher-ui Qt6::Test)
     add_test(NAME dashboard-browser-performance COMMAND dashboard-browser-performance-test)
     set_tests_properties(dashboard-browser-performance PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
@@ -804,7 +922,7 @@ if(BUILD_TESTING)
     target_link_libraries(browser-link-router-test PRIVATE dockpipe-launcher-ui)
     add_test(NAME browser-link-router COMMAND browser-link-router-test)
     set_tests_properties(browser-link-router PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30 SKIP_RETURN_CODE 77)
-    add_executable(browser-settings-dialog-test tests/BrowserSettingsDialogTest.cpp dockpipe-launcher.qrc)
+    add_executable(browser-settings-dialog-test tests/BrowserSettingsDialogTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(browser-settings-dialog-test PRIVATE dockpipe-browser Qt6::Test)
     add_test(NAME browser-settings-dialog COMMAND browser-settings-dialog-test)
     set_tests_properties(browser-settings-dialog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
@@ -826,7 +944,13 @@ if(BUILD_TESTING)
 endif()
 
 set_target_properties(dockpipe-launcher PROPERTIES BUILD_RPATH_USE_ORIGIN TRUE INSTALL_RPATH "$ORIGIN;$ORIGIN/../lib/dockpipe")
-if(UNIX AND NOT APPLE)
+if(DOCKPIPE_BROWSER_ABI_PROFILE STREQUAL "flatpak-kde-6.10")
+    # Flatpak stages the CMake build outputs directly in /app/libexec/dockpipe.
+    # Link to the deployed layout so builds from different SDK paths can be compared.
+    set_target_properties(dockpipe-launcher dockpipe-launcher-ui PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE
+        INSTALL_RPATH "$ORIGIN;/app/lib;/app/lib/${CMAKE_LIBRARY_ARCHITECTURE}")
+elseif(UNIX AND NOT APPLE)
     set_property(TARGET dockpipe-launcher APPEND PROPERTY BUILD_RPATH "$ORIGIN/../lib/dockpipe")
 endif()
 
@@ -837,11 +961,17 @@ if(BUILD_TESTING)
         SUFFIX "${CMAKE_SHARED_LIBRARY_SUFFIX}"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/workspace-fixture/ui"
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/workspace-fixture/ui")
-    add_executable(workspace-package-test tests/WorkspacePackageTest.cpp
-        src/shell/presentation/SettingsDialog.cpp src/remote/presentation/RemoteSecurityWidget.cpp)
-    target_link_libraries(workspace-package-test PRIVATE dockpipe-launcher-ui)
+    add_library(launcher-settings-test-objects OBJECT src/shell/presentation/SettingsDialog.cpp)
+    target_link_libraries(launcher-settings-test-objects PRIVATE dockpipe-launcher-ui)
+
+    add_library(remote-security-test-objects OBJECT src/remote/presentation/RemoteSecurityWidget.cpp)
+    target_link_libraries(remote-security-test-objects PRIVATE dockpipe-launcher-ui)
+
+    add_executable(workspace-package-test tests/WorkspacePackageTest.cpp)
+    target_link_libraries(workspace-package-test PRIVATE
+        launcher-settings-test-objects remote-security-test-objects dockpipe-launcher-ui)
     if(APPLE)
-        dockpipe_target_desktop_permissions(workspace-package-test)
+        target_link_libraries(workspace-package-test PRIVATE dockpipe-desktop-permissions)
     endif()
     add_dependencies(workspace-package-test workspace-package-fixture)
     add_test(NAME workspace-package COMMAND workspace-package-test)
@@ -855,38 +985,32 @@ if(BUILD_TESTING)
     set_tests_properties(workspace-package-manager PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;DOCKPIPE_WORKSPACE_PACKAGE=${CMAKE_CURRENT_BINARY_DIR}/workspace-fixture"
         TIMEOUT 30)
-    add_executable(web-mermaid-renderer-test tests/WebMermaidRendererTest.cpp dockpipe-launcher.qrc)
+    add_executable(web-mermaid-renderer-test tests/WebMermaidRendererTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(web-mermaid-renderer-test PRIVATE dockpipe-browser Qt6::Test)
     add_test(NAME web-mermaid-renderer COMMAND web-mermaid-renderer-test)
     set_tests_properties(web-mermaid-renderer PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu" TIMEOUT 120)
-    add_executable(file-tools-test tests/FileToolsTest.cpp dockpipe-launcher.qrc)
+    add_executable(file-tools-test tests/FileToolsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(file-tools-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME file-tools COMMAND file-tools-test)
     set_tests_properties(file-tools PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     add_executable(pipelang-editor-test tests/PipeLangEditorTest.cpp
-        src/files/infrastructure/PipeLangLanguageClient.cpp
-        src/files/presentation/PipeLangEditorSession.cpp
-        src/files/presentation/FileEditorWorkspace.cpp
-        src/files/presentation/FileExplorerIcons.cpp
-        src/files/presentation/SourceEditor.cpp
-        src/files/presentation/SourceHighlighter.cpp
-        src/shared-ui/presentation/CanvasIcons.cpp)
+        $<TARGET_OBJECTS:dockpipe-launcher-editor-objects>)
     target_include_directories(pipelang-editor-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     target_compile_definitions(pipelang-editor-test PRIVATE DOCKPIPE_LAUNCHER_UI_LIBRARY
         DOCKPIPE_LSP_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/pipelang-protocol-server.js")
     target_link_libraries(pipelang-editor-test PRIVATE Qt6::Widgets Qt6::Test dockpipe-syntax)
     add_test(NAME pipelang-editor COMMAND pipelang-editor-test)
     set_tests_properties(pipelang-editor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 90)
-    add_executable(file-editor-workspace-test tests/FileEditorWorkspaceTest.cpp dockpipe-launcher.qrc)
+    add_executable(file-editor-workspace-test tests/FileEditorWorkspaceTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(file-editor-workspace-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME file-editor-workspace COMMAND file-editor-workspace-test)
     set_tests_properties(file-editor-workspace PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    add_executable(project-files-tabs-test tests/ProjectFilesTabsTest.cpp dockpipe-launcher.qrc)
+    add_executable(project-files-tabs-test tests/ProjectFilesTabsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(project-files-tabs-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME project-files-tabs COMMAND project-files-tabs-test)
     set_tests_properties(project-files-tabs PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    add_executable(project-files-markdown-test tests/ProjectFilesMarkdownTest.cpp dockpipe-launcher.qrc)
+    add_executable(project-files-markdown-test tests/ProjectFilesMarkdownTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(project-files-markdown-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     if(WIN32)
         add_test(NAME project-files-markdown COMMAND project-files-markdown-test
@@ -900,32 +1024,35 @@ if(BUILD_TESTING)
     target_link_libraries(workspace-graph-layout-test PRIVATE Qt6::Core Qt6::Gui)
     add_test(NAME workspace-graph-layout COMMAND workspace-graph-layout-test)
     set_tests_properties(workspace-graph-layout PROPERTIES TIMEOUT 10)
-    add_executable(project-files-graph-test tests/ProjectFilesGraphTest.cpp dockpipe-launcher.qrc)
+    add_executable(project-files-graph-test tests/ProjectFilesGraphTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(project-files-graph-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_dependencies(project-files-graph-test dockpipe-workspace-reader)
     add_test(NAME project-files-graph COMMAND project-files-graph-test)
     set_tests_properties(project-files-graph PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;DOCKPIPE_WORKSPACE_READER=$<TARGET_FILE:dockpipe-workspace-reader>"
         TIMEOUT 45)
-    add_executable(dashboard-preview-test tests/DashboardPreviewTest.cpp dockpipe-launcher.qrc)
+    add_executable(dashboard-preview-test tests/DashboardPreviewTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(dashboard-preview-test PRIVATE dockpipe-launcher-ui Qt6::Test)
-    add_test(NAME dashboard-previews COMMAND dashboard-preview-test)
+    if(WIN32)
+        add_test(NAME dashboard-previews COMMAND dashboard-preview-test
+            -o "${CMAKE_CURRENT_BINARY_DIR}/native-dashboard-previews-results.txt,txt")
+    else()
+        add_test(NAME dashboard-previews COMMAND dashboard-preview-test)
+    endif()
     set_tests_properties(dashboard-previews PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
-    add_executable(dashboard-workflow-view-test tests/DashboardWorkflowViewTest.cpp
-        src/dashboards/presentation/DashboardWorkflowView.cpp src/workflows/presentation/WorkflowEditorWidget.cpp
-        src/workflows/presentation/WorkflowCanvas.cpp src/workflows/application/WorkflowScriptPath.cpp dockpipe-launcher.qrc)
-    target_sources(dashboard-workflow-view-test PRIVATE ${DOCKPIPE_EXECUTION_VIEW_SOURCES})
-    target_link_libraries(dashboard-workflow-view-test PRIVATE dockpipe-browser Qt6::Test Qt6::Concurrent)
+    add_executable(dashboard-workflow-view-test tests/DashboardWorkflowViewTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    target_link_libraries(dashboard-workflow-view-test PRIVATE
+        dashboard-workflow-test-objects dockpipe-browser Qt6::Test Qt6::Concurrent)
     add_test(NAME dashboard-workflow-view COMMAND dashboard-workflow-view-test)
     set_tests_properties(dashboard-workflow-view PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
-    get_target_property(dashboard_canvas_sources dashboard-page-test SOURCES)
-    list(REMOVE_ITEM dashboard_canvas_sources tests/DashboardPageTest.cpp)
-    add_executable(dashboard-canvas-tools-test tests/DashboardCanvasToolsTest.cpp ${dashboard_canvas_sources})
-    target_link_libraries(dashboard-canvas-tools-test PRIVATE dockpipe-browser Qt6::Test Qt6::Concurrent)
+    add_executable(dashboard-canvas-tools-test tests/DashboardCanvasToolsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    target_link_libraries(dashboard-canvas-tools-test PRIVATE
+        dockpipe-dashboard-pages dashboard-workflow-test-objects dockpipe-dashboard-widgets dockpipe-dashboard-tour
+        dockpipe-browser Qt6::Test Qt6::Concurrent)
     if(APPLE)
-        dockpipe_target_desktop_permissions(dashboard-canvas-tools-test)
+        target_link_libraries(dashboard-canvas-tools-test PRIVATE dockpipe-desktop-permissions)
     endif()
     add_test(NAME dashboard-canvas-tools COMMAND dashboard-canvas-tools-test)
     set_tests_properties(dashboard-canvas-tools PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
@@ -936,17 +1063,17 @@ if(BUILD_TESTING)
     set_tests_properties(remote-workflow-monitor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
     add_executable(remote-access-monitor-test tests/RemoteAccessMonitorTest.cpp
-        src/shell/presentation/NotificationBell.cpp dockpipe-launcher.qrc)
+        src/shell/presentation/NotificationBell.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(remote-access-monitor-test PRIVATE dockpipe-launcher-ui)
     add_test(NAME remote-access-monitor COMMAND remote-access-monitor-test)
     set_tests_properties(remote-access-monitor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
-    add_executable(launcher-settings-test tests/LauncherSettingsTest.cpp dockpipe-launcher.qrc
-        src/shell/presentation/SettingsDialog.cpp src/remote/presentation/RemoteSecurityWidget.cpp)
+    add_executable(launcher-settings-test tests/LauncherSettingsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(launcher-settings-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(launcher-settings-test PRIVATE dockpipe-launcher-ui)
+    target_link_libraries(launcher-settings-test PRIVATE
+        launcher-settings-test-objects remote-security-test-objects dockpipe-launcher-ui)
     if(APPLE)
-        dockpipe_target_desktop_permissions(launcher-settings-test)
+        target_link_libraries(launcher-settings-test PRIVATE dockpipe-desktop-permissions)
     endif()
     add_test(NAME launcher-settings COMMAND launcher-settings-test)
     add_dependencies(launcher-settings-test workspace-package-fixture)
@@ -973,9 +1100,8 @@ if(BUILD_TESTING)
     target_include_directories(git-commit-queue-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     add_test(NAME git-commit-queue COMMAND git-commit-queue-test)
     set_tests_properties(git-commit-queue PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    add_executable(git-repository-conflict-test tests/GitRepositoryConflictTest.cpp
-        src/git/presentation/ProjectGitWidget.cpp dockpipe-launcher.qrc)
-    target_link_libraries(git-repository-conflict-test PRIVATE dockpipe-launcher-ui Qt6::Test)
+    add_executable(git-repository-conflict-test tests/GitRepositoryConflictTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    target_link_libraries(git-repository-conflict-test PRIVATE dockpipe-git-views dockpipe-launcher-ui Qt6::Test)
     target_include_directories(git-repository-conflict-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     if(WIN32)
         add_test(NAME git-repository-conflict COMMAND git-repository-conflict-test
@@ -987,7 +1113,7 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(git-history-widget-test tests/GitHistoryWidgetTest.cpp dockpipe-launcher.qrc)
+    add_executable(git-history-widget-test tests/GitHistoryWidgetTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(git-history-widget-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     target_include_directories(git-history-widget-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     add_test(NAME git-history-widget COMMAND git-history-widget-test)
@@ -997,7 +1123,7 @@ if(BUILD_TESTING)
     target_include_directories(git-commit-graph-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     add_test(NAME git-commit-graph COMMAND git-commit-graph-test)
     set_tests_properties(git-commit-graph PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
-    add_executable(git-diff-widget-test tests/GitDiffWidgetTest.cpp dockpipe-launcher.qrc)
+    add_executable(git-diff-widget-test tests/GitDiffWidgetTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(git-diff-widget-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     target_include_directories(git-diff-widget-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     add_test(NAME git-diff-widget COMMAND git-diff-widget-test)
@@ -1030,10 +1156,9 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(canvas-widget-presentation-test tests/CanvasWidgetPresentationTest.cpp dockpipe-launcher.qrc
-        src/dashboards/presentation/DashboardWidgetFactory.cpp src/dashboards/presentation/DashboardMachineContext.cpp src/dashboards/presentation/DashboardWidgetViews.cpp src/dashboards/presentation/DashboardLogWidget.cpp
-        src/observability/presentation/SystemResourceOverview.cpp src/observability/presentation/ExecutionMetricChart.cpp)
-    target_link_libraries(canvas-widget-presentation-test PRIVATE dockpipe-browser dockpipe-launcher-ui Qt6::Test)
+    add_executable(canvas-widget-presentation-test tests/CanvasWidgetPresentationTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    target_link_libraries(canvas-widget-presentation-test PRIVATE
+        dockpipe-dashboard-widgets dockpipe-browser dockpipe-launcher-ui Qt6::Test)
     add_test(NAME canvas-widget-presentation COMMAND canvas-widget-presentation-test)
     set_tests_properties(canvas-widget-presentation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()
@@ -1058,10 +1183,9 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(hardware-key-transport-test tests/HardwareKeyTransportTest.cpp
-        src/remote/infrastructure/RemoteCommand.cpp)
+    add_executable(hardware-key-transport-test tests/HardwareKeyTransportTest.cpp)
     target_include_directories(hardware-key-transport-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(hardware-key-transport-test PRIVATE Qt6::Core)
+    target_link_libraries(hardware-key-transport-test PRIVATE dockpipe-remote-command-test-objects Qt6::Core)
     add_test(NAME hardware-key-transport COMMAND hardware-key-transport-test)
     set_tests_properties(hardware-key-transport PROPERTIES TIMEOUT 30)
 endif()
@@ -1083,9 +1207,9 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(remote-security-widget-test tests/RemoteSecurityWidgetTest.cpp
-        src/remote/presentation/RemoteSecurityWidget.cpp)
-    target_link_libraries(remote-security-widget-test PRIVATE dockpipe-launcher-ui Qt6::Widgets)
+    add_executable(remote-security-widget-test tests/RemoteSecurityWidgetTest.cpp)
+    target_link_libraries(remote-security-widget-test PRIVATE
+        remote-security-test-objects dockpipe-launcher-ui Qt6::Widgets)
     add_test(NAME remote-security-widget COMMAND remote-security-widget-test)
     set_tests_properties(remote-security-widget PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()
@@ -1117,8 +1241,7 @@ if(BUILD_TESTING AND UNIX)
     add_test(NAME native-worker-package-contract COMMAND native-worker-package-contract-test)
     add_executable(native-worker-host-test tests/NativeWorkerHostTest.cpp)
     target_include_directories(native-worker-host-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(native-worker-host-test PRIVATE Qt6::Core Qt6::Test)
-    dockpipe_target_native_worker_host(native-worker-host-test)
+    target_link_libraries(native-worker-host-test PRIVATE dockpipe-native-worker-host Qt6::Core Qt6::Test)
     add_test(NAME native-worker-host COMMAND native-worker-host-test)
     set_tests_properties(native-worker-host native-worker-package-contract PROPERTIES TIMEOUT 15)
 endif()
@@ -1143,6 +1266,8 @@ if(BUILD_TESTING)
         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/tests"
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()
+
+include(cmake/MacOSQualification.cmake)
 
 # Configure the native Windows font fixture after every offscreen test is registered.
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/WindowsOffscreenTestFonts.cmake")

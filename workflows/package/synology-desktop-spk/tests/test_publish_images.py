@@ -2,10 +2,12 @@
 
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -68,6 +70,50 @@ class ImagePublicationTests(unittest.TestCase):
             Path(arguments[arguments.index("--digestfile") + 1]).write_text(self.receipts[architecture]["image"].split("@")[1])
         return subprocess.CompletedProcess(arguments, 0)
 
+    def write_oci_archive(self, architecture, manifest_path=None):
+        raw = self.raw[architecture]
+        digest = hashlib.sha256(raw).hexdigest()
+        index = {
+            "schemaVersion": 2,
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "manifests": [{
+                "mediaType": "application/vnd.oci.image.manifest.v1+json",
+                "digest": "sha256:" + digest,
+                "size": len(raw),
+                "platform": {"os": "linux", "architecture": architecture},
+            }],
+        }
+        archive = self.images / (architecture + ".oci.tar")
+        with tarfile.open(archive, "w") as stream:
+            for name, content in (
+                ("oci-layout", b'{"imageLayoutVersion":"1.0.0"}'),
+                ("index.json", json.dumps(index).encode()),
+                (manifest_path or "blobs/sha256/" + digest, raw),
+            ):
+                member = tarfile.TarInfo(name)
+                member.size = len(content)
+                stream.addfile(member, io.BytesIO(content))
+        return archive
+
+    def test_canonical_archives_skip_skopeo_extraction_before_copy(self):
+        for architecture in ("amd64", "arm64"):
+            self.write_oci_archive(architecture)
+        with mock.patch.object(PUBLISHER, "run", side_effect=self.run_command):
+            PUBLISHER.publish(self.images, self.artifacts, "1.2.3", "c" * 40)
+
+        phases = [(command[1], command[-1].split(":")[0]) for command in self.commands]
+        self.assertEqual(phases, [
+            ("login", "ghcr.io"), ("copy", "docker"), ("inspect", "docker"),
+            ("copy", "docker"), ("inspect", "docker"),
+        ])
+
+    def test_manifest_reader_rejects_wrong_platform_and_noncanonical_layout(self):
+        reader = PUBLISHER.PREBUILD.PACKAGING.IMAGE_RECEIPT.single_oci_manifest
+        self.assertIsNone(reader(self.write_oci_archive("amd64"), "arm64"))
+        digest = hashlib.sha256(self.raw["amd64"]).hexdigest()
+        archive = self.write_oci_archive("amd64", manifest_path="./blobs/sha256/" + digest)
+        self.assertIsNone(reader(archive, "amd64"))
+
     def test_both_images_are_published_and_read_anonymously_at_exact_digest(self):
         with mock.patch.object(PUBLISHER, "run", side_effect=self.run_command):
             PUBLISHER.publish(self.images, self.artifacts, "1.2.3", "c" * 40)
@@ -79,6 +125,9 @@ class ImagePublicationTests(unittest.TestCase):
         self.assertTrue(all("fixture-secret-only" not in " ".join(command) for command in self.commands))
 
     def test_private_registry_readback_stops_publication_with_setup_error(self):
+        for architecture in ("amd64", "arm64"):
+            self.write_oci_archive(architecture)
+
         def private(arguments, **options):
             if arguments[1] == "inspect" and arguments[-1].startswith("docker://"):
                 raise subprocess.CalledProcessError(1, arguments)
@@ -94,6 +143,7 @@ class ImagePublicationTests(unittest.TestCase):
 
     def test_mismatched_oci_manifest_stops_before_any_image_push(self):
         self.raw["amd64"] += b" "
+        self.write_oci_archive("amd64")
         with mock.patch.object(PUBLISHER, "run", side_effect=self.run_command), self.assertRaisesRegex(ValueError, "does not match"):
             PUBLISHER.publish(self.images, self.artifacts, "1.2.3", "c" * 40)
         self.assertFalse(any(command[1] == "copy" for command in self.commands))

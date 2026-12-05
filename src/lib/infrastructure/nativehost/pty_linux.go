@@ -167,6 +167,7 @@ func killSession(session int) error {
 	}
 	defer directory.Close()
 	deadline := time.Now().Add(time.Second)
+	sessionID := strconv.Itoa(session)
 	var cleanupErr error
 	count := 0
 	for {
@@ -188,20 +189,13 @@ func killSession(session int) error {
 			if err != nil {
 				continue
 			}
-			data := make([]byte, 4096)
-			n, readErr := file.Read(data)
+			processSession, processErr := readProcessSession(file)
 			closeErr := file.Close()
-			if (readErr != nil && readErr != io.EOF) || closeErr != nil {
+			if processErr != nil || closeErr != nil {
 				cleanupErr = errors.New("native host terminal process metadata unavailable")
 				continue
 			}
-			text := string(data[:n])
-			end := strings.LastIndex(text, ")")
-			if end < 0 {
-				continue
-			}
-			fields := strings.Fields(text[end+1:])
-			if len(fields) >= 4 && fields[3] == strconv.Itoa(session) {
+			if processSession == sessionID {
 				if err := syscall.Kill(pid, syscall.SIGKILL); err != nil && err != syscall.ESRCH {
 					cleanupErr = errors.New("native host terminal process cleanup denied")
 				}
@@ -219,4 +213,27 @@ func killSession(session int) error {
 		cleanupErr = errors.New("native host terminal process group cleanup denied")
 	}
 	return cleanupErr
+}
+
+func readProcessSession(file *os.File) (string, error) {
+	var data [4096]byte
+	n, readErr := file.Read(data[:])
+	if errors.Is(readErr, syscall.ESRCH) {
+		// A process can be reaped after its stat file was opened.
+		return "", nil
+	}
+	if readErr != nil && readErr != io.EOF {
+		return "", readErr
+	}
+
+	text := string(data[:n])
+	end := strings.LastIndex(text, ")")
+	if end < 0 {
+		return "", nil
+	}
+	fields := strings.Fields(text[end+1:])
+	if len(fields) < 4 {
+		return "", nil
+	}
+	return fields[3], nil
 }

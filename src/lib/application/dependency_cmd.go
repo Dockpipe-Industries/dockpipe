@@ -18,7 +18,7 @@ import (
 )
 
 const dependencyUsage = `dockpipe dependency: host inventory, review plans and approved local changes
-  inventory --resolver <name> [--machine <id>] [--workdir <path>] [--timeout-seconds <5..120>]
+  inventory --resolver <name> [--machine <id>] [--workdir <path>] [--timeout-seconds <5..120>] [--report-output <absolute-path>]
   assess --report <inventory.json>
   plan --report <inventory.json> --dry-run [--policy manual|notify|security-only|compatible|latest] [--pin <exact-version>]
   update --request <change.json> [--workdir <path>] (--dry-run | --approve <apply-id>)
@@ -50,6 +50,7 @@ func cmdDependency(args []string) error {
 	workdir := flags.String("workdir", ".", "project used for existing resolver discovery")
 	timeout := flags.Int("timeout-seconds", 60, "bounded inspection deadline")
 	report := flags.String("report", "", "inventory evidence file")
+	reportOutput := flags.String("report-output", "", "publish a complete private inventory to a new absolute file and print its digest")
 	policy := flags.String("policy", "manual", "policy recorded in the non-executable plan")
 	pin := flags.String("pin", "", "additional exact constraint; never overrides existing locks")
 	dryRun := flags.Bool("dry-run", false, "emit a non-executable review plan")
@@ -63,8 +64,14 @@ func cmdDependency(args []string) error {
 		return errors.New("dependency command requires named flags and a timeout from 5 to 120 seconds")
 	}
 	var invalidFlag string
+	var reportOutputProvided bool
 	flags.Visit(func(value *flag.Flag) {
-		inventoryFlag := value.Name == "resolver" || value.Name == "machine" || value.Name == "workdir" || value.Name == "timeout-seconds"
+		if value.Name == "report-output" {
+			reportOutputProvided = true
+		}
+
+		inventoryFlag := value.Name == "resolver" || value.Name == "machine" || value.Name == "workdir" ||
+			value.Name == "timeout-seconds" || value.Name == "report-output"
 		planFlag := value.Name == "policy" || value.Name == "pin" || value.Name == "dry-run"
 		if (operation == "inventory" && !inventoryFlag) || (operation != "inventory" && inventoryFlag) || (operation == "assess" && planFlag) {
 			invalidFlag = value.Name
@@ -75,6 +82,19 @@ func cmdDependency(args []string) error {
 	}
 	if operation == "plan" && !*dryRun {
 		return errors.New("dependency plan requires --dry-run; execution is not implemented")
+	}
+	if reportOutputProvided {
+		if !filepath.IsAbs(*reportOutput) {
+			return errors.New("--report-output requires an absolute file path")
+		}
+		if _, err := os.Lstat(*reportOutput); err == nil {
+			return fmt.Errorf("dependency inventory output: %w", os.ErrExist)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err := infrastructure.ValidatePrivatePath(filepath.Dir(*reportOutput), true); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("dependency inventory output: %w", err)
+		}
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -96,7 +116,20 @@ func cmdDependency(args []string) error {
 				if err != nil {
 					return err
 				}
-				return json.NewEncoder(os.Stdout).Encode(inventory)
+				if !reportOutputProvided {
+					return json.NewEncoder(os.Stdout).Encode(inventory)
+				}
+				if err := ctx.Err(); err != nil {
+					return err
+				}
+				published, err := lifecycleio.WriteInventory(*reportOutput, inventory)
+				if err != nil {
+					return fmt.Errorf("dependency inventory output: %w", err)
+				}
+				if err := json.NewEncoder(os.Stdout).Encode(published); err != nil {
+					return fmt.Errorf("dependency inventory published to %q (SHA-256 %s), but writing its receipt failed: %w", published.Path, published.SHA256, err)
+				}
+				return nil
 			}
 			if *report == "" {
 				return errors.New("--report is required")

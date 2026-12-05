@@ -11,6 +11,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QPushButton>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QLineEdit>
 #include <QTabWidget>
@@ -454,25 +455,35 @@ int verifySystemMonitoring(const QString &directory)
     queryArguments.close();
     if (!queryArguments.remove())
         return 141;
-    QFile queryDelay(directory + "/native-query-delay");
-    if (!queryDelay.open(QIODevice::WriteOnly))
+    QFile queryHold(directory + "/native-query-hold");
+    if (!queryHold.open(QIODevice::WriteOnly))
         return 146;
-    queryDelay.close();
+    queryHold.close();
+    const QString queryReady = directory + "/native-query-ready";
+    const QString queryCancelled = directory + "/native-query-cancelled";
+    const QString retiredOutput = "late query must not render";
+    bool renderedRetiredQuery = false;
+    const auto logChange = QObject::connect(nativeLogs, &QPlainTextEdit::textChanged, nativeLogs, [&]() {
+        if (nativeLogs->toPlainText().contains(retiredOutput))
+            renderedRetiredQuery = true;
+    });
+    const auto disconnectLog = qScopeGuard([&]() { QObject::disconnect(logChange); });
+
     nativeQuery.remove("logs_error");
-    nativeQuery.insert("logs", "late query must not render");
+    nativeQuery.insert("logs", retiredOutput);
     if (!saveSnapshot(queryPath, nativeQuery))
         return 142;
     dockerView.refresh();
-    if (!waitFor([&]() { return QFile::exists(queryArguments.fileName()); }))
+    if (!waitFor([&]() { return QFile::exists(queryReady); }))
         return 147;
     auto *pause = dockerView.findChild<QPushButton *>("dockerPauseUpdates");
+    if (!pause)
+        return 147;
     pause->click();
-    QElapsedTimer cancelledQuery;
-    cancelledQuery.start();
-    if (!waitFor([&]() { return cancelledQuery.elapsed() > 1200; })
+    if (!waitFor([&]() { return QFile::exists(queryCancelled); }) || renderedRetiredQuery
         || !nativeLogs->toPlainText().contains("logging driver"))
         return 148;
-    if (!queryDelay.remove() || !queryArguments.remove())
+    if (!queryHold.remove() || !queryArguments.remove())
         return 149;
     nativeQuery.insert("logs", "after resume");
     if (!saveSnapshot(queryPath, nativeQuery))
@@ -482,7 +493,7 @@ int verifySystemMonitoring(const QString &directory)
     if (QFile::exists(queryArguments.fileName()) || !nativeLogs->toPlainText().contains("logging driver"))
         return 143;
     pause->click();
-    if (!waitFor([&]() { return nativeLogs->toPlainText().contains("after resume"); }))
+    if (!waitFor([&]() { return nativeLogs->toPlainText().contains("after resume"); }) || renderedRetiredQuery)
         return 144;
     QPushButton *nativeStop = nullptr;
     for (auto *button : dockerView.findChildren<QPushButton *>()) {

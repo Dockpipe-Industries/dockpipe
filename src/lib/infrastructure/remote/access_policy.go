@@ -196,7 +196,7 @@ func (b *Broker) clientAllowsWorkflow(client string, submission contract.Submiss
 		return false
 	}
 	for _, grant := range b.accessGrants(client, submission.Node, fingerprint) {
-		if grant.AllowsWorkflow(submission) {
+		if grant.AllowsWorkflow(submission) || grant.Feature == "workflows.run" && b.localWorkflowAllows(client, submission, fingerprint) {
 			return true
 		}
 	}
@@ -244,7 +244,7 @@ func (b *Broker) scopedOperator(ctx context.Context, admission operatorAdmission
 		return b.networkOperator(path, raw, admission)
 	case "/v1/observe":
 		return b.scopedObservation(client, raw)
-	case "/v1/submit":
+	case "/v1/submit", contract.SubmissionFencePath:
 		return b.operatorFor(path, raw, client)
 	case "/v1/features-catalog", "/v1/features-read-submit", "/v1/features-write-submit",
 		"/v1/features-read-status", "/v1/features-write-status", "/v1/features-cancel":
@@ -288,10 +288,8 @@ func (b *Broker) scopedOperator(ctx context.Context, admission operatorAdmission
 		}
 		return b.resolveGroupFor(request, client)
 	case "/v1/job", "/v1/job-log", "/v1/cancel":
-		var request struct {
-			ID string `json:"id"`
-		}
-		if Decode(raw, &request) != nil {
+		request, err := decodeJobOperatorRequest(path, raw)
+		if err != nil {
 			return nil, errAccessDenied
 		}
 		job, _, err := b.lookupJob(request.ID)
@@ -326,6 +324,13 @@ func scopedCatalog(catalog contract.FeatureCatalog, grants []contract.AccessGran
 	catalog.Roots = roots
 	workerDockerRead := catalog.DockerRead
 	catalog.DockerRead = catalog.DockerRead && hasAccess(grants, "containers.read", "")
+	if catalog.DockerRead {
+		for _, grant := range grants {
+			if grant.Feature == "containers.read" && grant.Scope == "limit" {
+				catalog.ScopedContainerReads = slices.Clone(grant.Containers)
+			}
+		}
+	}
 	catalog.DockerControl = catalog.DockerControl && hasAccess(grants, "containers.control", "")
 	if catalog.DockerControl {
 		for _, grant := range grants {

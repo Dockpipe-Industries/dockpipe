@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Publish runtime artifacts and APT without changing the optional package catalog."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import mimetypes
@@ -55,6 +56,14 @@ def require_forward_version(bucket, endpoint, key, version):
         raise ValueError("Native release version must advance before publishing")
 
 
+def file_fingerprint(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for block in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(block)
+    return path.stat().st_size, digest.hexdigest()
+
+
 def prepare(artifacts, apt, version, dry_run, candidate="", plan_directory=None):
     artifacts = artifacts.resolve(strict=True)
     apt = apt.resolve(strict=True)
@@ -101,27 +110,32 @@ def prepare(artifacts, apt, version, dry_run, candidate="", plan_directory=None)
     if not dry_run:
         require_unpublished(bucket, endpoint, catalog_key)
         require_forward_version(bucket, endpoint, runtime_pointer_key, version)
+    catalog_path = artifacts / "release-manifest.json"
+    artifact_files = [
+        path for path in sorted(artifacts.rglob("*"))
+        if path.is_file() and path != catalog_path
+    ]
+    apt_files = [path for path in apt.rglob("*") if path.is_file()]
+    # Staging can publish an APT file to both candidate and permanent keys.
+    sources = dict.fromkeys([*artifact_files, *apt_files, catalog_path])
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        fingerprints = dict(zip(sources, pool.map(file_fingerprint, sources)))
+
     payloads = []
     metadata = []
 
     def retain(path, key, immutable):
-        digest = hashlib.sha256()
-        with path.open("rb") as source:
-            for block in iter(lambda: source.read(1024 * 1024), b""):
-                digest.update(block)
+        size, digest = fingerprints[path]
         if immutable:
             content_type, cache_control = object_headers(path)
-            payloads.append({"source": str(path), "key": key, "size": path.stat().st_size,
-                             "sha256": digest.hexdigest(), "publish_last": False, "content_type": content_type,
+            payloads.append({"source": str(path), "key": key, "size": size,
+                             "sha256": digest, "publish_last": False, "content_type": content_type,
                              "cache_control": cache_control})
         else:
-            metadata.append({"source": str(path), "key": key, "size": path.stat().st_size,
-                             "sha256": digest.hexdigest()})
+            metadata.append({"source": str(path), "key": key, "size": size, "sha256": digest})
 
-    for path in sorted(artifacts.rglob("*")):
-        if path.is_file() and path != artifacts / "release-manifest.json":
-            retain(path, f"{version_prefix}/{path.relative_to(artifacts).as_posix()}", True)
-    apt_files = [path for path in apt.rglob("*") if path.is_file()]
+    for path in artifact_files:
+        retain(path, f"{version_prefix}/{path.relative_to(artifacts).as_posix()}", True)
     order = {"Release": 1, "Release.gpg": 2, "InRelease": 3}
 
     def retain_apt(apt_prefix):
@@ -133,7 +147,7 @@ def prepare(artifacts, apt, version, dry_run, candidate="", plan_directory=None)
     retain_apt(f"{version_prefix}/apt" if candidate else "apt")
     # Preserve the original commit order, including the candidate catalog before
     # permanent APT metadata. Every immutable payload is verified before this list.
-    retain(artifacts / "release-manifest.json", catalog_key, False)
+    retain(catalog_path, catalog_key, False)
     if candidate:
         retain_apt("apt")
     latest = artifacts.parent / "latest.json"
@@ -142,12 +156,15 @@ def prepare(artifacts, apt, version, dry_run, candidate="", plan_directory=None)
     if candidate:
         pointer.update(channel="staging", candidate=candidate)
     latest.write_text(json.dumps(pointer) + "\n")
+    fingerprints[latest] = file_fingerprint(latest)
     retain(latest, runtime_pointer_key, False)
     if plan_directory is None and os.environ.get("DOCKPIPE_BIN"):
         plan_directory = Path(subprocess.check_output(
             [os.environ["DOCKPIPE_BIN"], "scope", "artifacts", "r2-publication"], text=True).strip())
     plan_directory = plan_directory or artifacts.parent / "r2-bulk"
     plan_directory.mkdir(parents=True, exist_ok=True)
+    # Give the longest immutable transfers a head start. Metadata keeps its commit order.
+    payloads.sort(key=lambda entry: entry["size"], reverse=True)
     manifest = plan_directory / "objects.json"
     manifest.write_text(json.dumps({"schema": 1, "objects": payloads}, indent=2) + "\n")
     identity_input = {"endpoint": endpoint, "bucket": bucket, "objects": payloads, "trusted": {}}
@@ -184,11 +201,8 @@ def publish_metadata(plan):
     # publishing its first index, signature, catalog or channel pointer.
     for entry in plan["metadata"]:
         source = Path(entry["source"])
-        digest = hashlib.sha256()
-        with source.open("rb") as stream:
-            for block in iter(lambda: stream.read(1024 * 1024), b""):
-                digest.update(block)
-        if source.stat().st_size != entry["size"] or digest.hexdigest() != entry["sha256"]:
+        size, digest = file_fingerprint(source)
+        if size != entry["size"] or digest != entry["sha256"]:
             raise ValueError("Publication metadata changed after bulk preparation")
     for entry in plan["metadata"]:
         upload(Path(entry["source"]), entry["key"], plan["bucket"], plan["endpoint"], plan["dry_run"])
@@ -198,8 +212,9 @@ def publish_metadata(plan):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=("prepare", "metadata"), required=True)
-    parser.add_argument("--artifacts", type=Path, default=Path("release/artifacts"))
-    parser.add_argument("--apt", type=Path, default=Path("release/apt"))
+    release_root = Path(os.environ.get("DOCKPIPE_RELEASE_ROOT", "release"))
+    parser.add_argument("--artifacts", type=Path, default=release_root / "artifacts")
+    parser.add_argument("--apt", type=Path, default=release_root / "apt")
     parser.add_argument("--version", default=os.environ.get("DOCKPIPE_ADAPTER_0", ""))
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--candidate", default="")

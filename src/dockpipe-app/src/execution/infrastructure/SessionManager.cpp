@@ -375,13 +375,17 @@ void SessionManager::stop(const QString &contextId)
     } else {
         proc->terminate();
     }
-    QTimer::singleShot(12000, proc, [proc, pid]() {
+    auto *stopDeadline = new QTimer(proc);
+    stopDeadline->setObjectName(QStringLiteral("sessionStopDeadline"));
+    stopDeadline->setSingleShot(true);
+    connect(stopDeadline, &QTimer::timeout, proc, [proc, pid]() {
         if (!proc || proc->state() == QProcess::NotRunning)
             return;
         if (pid > 0)
             ::kill(static_cast<pid_t>(-pid), SIGKILL);
         proc->kill();
     });
+    stopDeadline->start(12000);
 #endif
 }
 

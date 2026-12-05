@@ -42,7 +42,10 @@ def publish(directory, artifacts, version, source_sha):
             if public_receipt.read_bytes() != receipt_path.read_bytes():
                 raise ValueError("Public image receipt differs from the build artifact")
             oci = directory / (architecture + ".oci.tar")
-            raw = run(["skopeo", "inspect", "--raw", "oci-archive:" + str(oci)], capture_output=True).stdout
+            raw = PREBUILD.PACKAGING.IMAGE_RECEIPT.single_oci_manifest(oci, architecture)
+            if raw is None:
+                raw = run(["skopeo", "inspect", "--raw", "oci-archive:" + str(oci)],
+                          capture_output=True).stdout
             digest, image_id = PREBUILD.manifest_identity(raw)
             repository, expected_digest = receipt["image"].split("@")
             if digest != expected_digest or image_id != receipt["image_id"]:

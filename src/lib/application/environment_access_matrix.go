@@ -107,13 +107,20 @@ func editEnvironmentAccessMatrix(args []string, output io.Writer) error {
 	if err != nil {
 		return err
 	}
+
+	return renderEnvironmentAccessMatrix(data, definition, draft, *copyName, output)
+}
+
+func renderEnvironmentAccessMatrix(data []byte, definition managedenvironment.Definition, draft accessMatrixDraft, copyName string, output io.Writer) error {
+	current := *definition.Access
+	groups, links := definition.AccessGroups, definition.AccessGroupLinks
 	definition.Access = &draft.Rules
 	if draft.Groups != nil {
 		definition.AccessGroups, definition.AccessGroupLinks = draft.Groups, draft.GroupLinks
 	}
-	renamed := *copyName != "" && *copyName != definition.Name
+	renamed := copyName != "" && copyName != definition.Name
 	if renamed {
-		definition.Name = *copyName
+		definition.Name = copyName
 	}
 	if err := definition.Validate(); err != nil {
 		return err

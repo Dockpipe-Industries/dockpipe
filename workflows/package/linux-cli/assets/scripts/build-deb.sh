@@ -57,7 +57,9 @@ mkdir -p "${BUILD_DIR}/DEBIAN"
 sed -e "s/^Version: .*/Version: ${VERSION}/" -e "s/^Architecture: .*/Architecture: ${DEB_ARCH}/" "${PKG_ROOT}/control" > "${BUILD_DIR}/DEBIAN/control"
 
 umask "$caller_umask"
+# Use the same compressor across builders. XZ level 4 is faster and produces a
+# smaller CLI package than Ubuntu's default Zstandard profile.
 run_with_elapsed_status "Building Debian package ${PACKAGE}.deb" \
-  dpkg-deb --root-owner-group --build "${BUILD_DIR}" "${OUT_DIR}/${PACKAGE}.deb"
+  dpkg-deb --root-owner-group -Zxz -z4 --build "${BUILD_DIR}" "${OUT_DIR}/${PACKAGE}.deb"
 echo "Built: ${OUT_DIR}/${PACKAGE}.deb"
 rm -rf "${BUILD_DIR}"

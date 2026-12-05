@@ -26,8 +26,10 @@ func cmdPackageRemote(args []string, install bool) error {
 	kind := flags.String("kind", "", "package kind: core, workflow, resolver (install only)")
 	name := flags.String("name", "", "package name (install only)")
 	checksum := flags.String("sha256", "", "expected package archive SHA-256; rejects a changed selection (install only)")
+	catalogDigest := ""
 	codec := "gzip"
 	if install {
+		flags.StringVar(&catalogDigest, "expected-catalog-sha256", "", "require the reviewed platform catalog SHA-256")
 		flags.StringVar(&codec, "codec", "gzip", "archive codec: gzip, zstd, or a locally registered decoder (install only)")
 	}
 	includeHidden := false
@@ -64,6 +66,9 @@ func cmdPackageRemote(args []string, install bool) error {
 	}
 	if !install {
 		return json.NewEncoder(os.Stdout).Encode(catalog.Discovery(includeHidden))
+	}
+	if catalogDigest != "" && catalogDigest != catalog.Fingerprint() {
+		return fmt.Errorf("package catalog changed since review; refresh the catalog before installing")
 	}
 	for _, entry := range catalog.Packages {
 		if entry.Kind != *kind || entry.Name != *name {

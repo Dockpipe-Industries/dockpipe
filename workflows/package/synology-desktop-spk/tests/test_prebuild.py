@@ -63,6 +63,84 @@ class PrebuiltImageTests(unittest.TestCase):
     def test_embedded_container_probe_is_valid_python(self):
         compile(PREBUILD.QUALIFIER.PROBE, "desktop-startup-probe", "exec")
 
+    def test_prebuild_admits_package_checks_archive_and_qualifies_before_publication(self):
+        manifest = json.dumps({"config": {"digest": "sha256:" + "a" * 64}}).encode()
+        cases = (
+            ("unchanged", ["offline", "qualify", "standard"], None),
+            ("offline package rejected", ["offline"], "offline package rejected"),
+            ("replaced", ["offline"], "SHA-256"),
+            ("qualification failed", ["offline", "qualify"], "qualification failed"),
+        )
+        for case, expected_calls, expected_error in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temporary:
+                directory = Path(temporary)
+                cli = directory / "cli.deb"
+                desktop = directory / "desktop.deb"
+                cli.write_bytes(b"cli")
+                desktop.write_bytes(b"desktop")
+                output = directory / "packages"
+                images = directory / "images"
+                calls = []
+
+                def execute(arguments, timeout):
+                    if arguments[:3] == ["docker", "buildx", "build"]:
+                        target = arguments[arguments.index("--output") + 1].split("dest=", 1)[1]
+                        Path(target).write_bytes(b"oci")
+                    if arguments[:2] == ["skopeo", "copy"]:
+                        target = arguments[-1].split(":", 2)[1]
+                        Path(target).write_bytes(b"exported")
+
+                def normalize(source, destination, *, pigz, gzip_workers):
+                    self.assertEqual(source.read_bytes(), b"exported")
+                    self.assertIsNone(pigz)
+                    self.assertEqual(gzip_workers, 2)
+                    destination.write_bytes(b"admitted")
+
+                def build(version, architecture, binary, cli_deb, desktop_deb, stage, **flags):
+                    archive = flags.get("offline_archive")
+                    edition = "offline" if archive is not None else "standard"
+                    calls.append(edition)
+                    if archive is not None and case == "offline package rejected":
+                        raise ValueError("offline package rejected")
+                    if archive is not None and case == "replaced":
+                        archive.write_bytes(b"replaced")
+                    stage.mkdir(exist_ok=True)
+                    package = stage / f"{edition}.spk"
+                    package.write_bytes(edition.encode())
+                    return package
+
+                def qualify(archive, receipt, stage):
+                    self.assertEqual(archive.read_bytes(), b"admitted")
+                    self.assertFalse(any(output.iterdir()))
+                    self.assertTrue((stage / "packages/offline.spk").is_file())
+                    calls.append("qualify")
+                    if case == "qualification failed":
+                        raise ValueError("qualification failed")
+
+                packaging = PREBUILD.PACKAGING
+                with mock.patch.object(packaging.DESKTOP_PACKAGING, "validate_inputs", return_value=(cli, desktop, "1.2.3")), \
+                        mock.patch.object(packaging.CLI_PACKAGING, "validate_binary"), \
+                        mock.patch.object(PREBUILD, "command", side_effect=execute), \
+                        mock.patch.object(PREBUILD.subprocess, "run") as inspect_image, \
+                        mock.patch.object(PREBUILD.NORMALIZER, "write_loadable_archive", side_effect=normalize), \
+                        mock.patch.object(packaging, "build", side_effect=build), \
+                        mock.patch.object(PREBUILD.QUALIFIER, "qualify", side_effect=qualify):
+                    inspect_image.return_value.stdout = manifest
+                    inputs = ("1.2.3", "amd64", "b" * 40, "ghcr.io/example/desktop",
+                              cli, cli, desktop, output, images)
+                    if expected_error:
+                        with self.assertRaisesRegex(ValueError, expected_error):
+                            PREBUILD.prebuild(*inputs, native_host_binary=cli)
+                        self.assertFalse(any(output.iterdir()))
+                        self.assertFalse(any(images.iterdir()))
+                    else:
+                        standard, offline = PREBUILD.prebuild(*inputs, native_host_binary=cli)
+                        self.assertEqual(standard.read_bytes(), b"standard")
+                        self.assertEqual(offline.read_bytes(), b"offline")
+                        self.assertEqual((images / "amd64.oci.tar").read_bytes(), b"oci")
+
+                self.assertEqual(calls, expected_calls)
+
     def test_manifest_digest_is_over_exact_registry_manifest_bytes(self):
         config = "sha256:" + "a" * 64
         raw = json.dumps({"schemaVersion": 2, "config": {"digest": config}}).encode()
@@ -96,6 +174,9 @@ class PrebuiltImageTests(unittest.TestCase):
         self.assertIn('./workflows/package/synology-desktop-spk/assets/native-host', command)
         self.assertIn('--native-host-binary "$native_host_binary"', command)
         self.assertLess(command.index('go build'), command.index('synology-desktop-spk/prebuild.yml'))
+        self.assertIn('[[ -x /usr/bin/pigz ]]', command)
+        self.assertIn('--pigz /usr/bin/pigz --gzip-workers "$SYNOLOGY_GZIP_WORKERS"', command)
+        self.assertIn('"${compressor[@]}"', command)
 
 
 if __name__ == "__main__":

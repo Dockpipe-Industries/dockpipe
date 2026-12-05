@@ -6,23 +6,50 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
 
 func darwinFixture(t *testing.T, run commandRunner) (*darwinPlatform, string) {
 	t.Helper()
-	directory, err := filepath.EvalSymlinks(t.TempDir())
+	// The helper must have trusted ancestors, even when TMPDIR is shared.
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	output, err := exec.CommandContext(ctx, "/usr/bin/getconf", "DARWIN_USER_TEMP_DIR").Output()
+	if err != nil {
+		t.Fatalf("resolve the macOS user's temporary directory: %v", err)
+	}
+	parent := strings.TrimSpace(string(output))
+	if !filepath.IsAbs(parent) {
+		t.Fatalf("macOS returned a non-absolute temporary directory: %q", parent)
+	}
+	parent, err = filepath.EvalSymlinks(parent)
 	if err != nil {
 		t.Fatal(err)
 	}
+
+	directory, err := os.MkdirTemp(parent, "dockpipe-osauth-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.RemoveAll(directory); err != nil {
+			t.Error(err)
+		}
+	})
 	for _, name := range []string{"dockpipe", "dockpipe-system-auth"} {
 		if err := os.WriteFile(filepath.Join(directory, name), []byte("test fixture; never executed"), 0700); err != nil {
 			t.Fatal(err)
 		}
 	}
+	if err := validateDarwinHelper(filepath.Join(directory, "dockpipe-system-auth")); err != nil {
+		t.Fatalf("macOS authentication test fixture is inadmissible: %v", err)
+	}
+
 	return &darwinPlatform{run: run, executable: func() (string, error) { return filepath.Join(directory, "dockpipe"), nil }}, directory
 }
 

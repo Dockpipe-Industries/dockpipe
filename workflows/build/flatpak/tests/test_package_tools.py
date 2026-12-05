@@ -30,6 +30,29 @@ class DependencyArchiveTests(unittest.TestCase):
                     path.write_bytes(payload)
                     self.assertEqual(tools.verified_input(wheel["file"], source, cache), path)
 
+    def test_azure_install_uses_the_same_sandbox_wheel_url_for_different_caches(self):
+        wheel = "example-1.2.3-py3-none-any.whl"
+        sources = [{"file": wheel, "sha256": "f" * 64}]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for name in ("first-cache", "second-run-cache"):
+                with self.subTest(cache=name):
+                    cache = root / name
+                    cache.mkdir()
+                    output = root / (name + "-output")
+                    with patch.object(tools, "verified_input") as verify, \
+                            patch.object(tools.subprocess, "run") as run:
+                        tools.prepare_azure_cli(root / "app", output, cache, sources)
+
+                    wheels = cache / "azure-wheels"
+                    verify.assert_called_once_with(wheel, sources[0], wheels)
+                    arguments = run.call_args.args[0]
+                    self.assertIn(f"--filesystem={wheels}:ro", arguments)
+                    self.assertIn("--unshare=network", arguments)
+                    self.assertIn('ln -sT -- "$1" "$2"', arguments[arguments.index("-c") + 1])
+                    self.assertEqual(arguments[-1], "/tmp/dockpipe-azure-wheels/" + wheel)
+                    self.assertTrue(run.call_args.kwargs["check"])
+
     def test_cache_filename_rejects_escape_and_unbounded_names_before_download(self):
         names = ("", ".", "..", "../wheel.whl", "/wheel.whl", "sub/wheel.whl",
                  "sub\\wheel.whl", ".hidden", "a" * 256, "wheel\x00.whl")

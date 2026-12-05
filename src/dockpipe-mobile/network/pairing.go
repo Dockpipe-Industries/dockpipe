@@ -3,6 +3,7 @@ package network
 import (
 	"context"
 	"crypto/sha256"
+	"dockpipe/src/lib/infrastructure/remoteidentity"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -50,7 +51,7 @@ func redeemPairing(ctx context.Context, data []byte) ([]byte, string, error) {
 		return nil, "", invalid
 	}
 
-	config, err := pinnedServerTrust(fields.Get("pin"), endpoint.Hostname(), nil)
+	config, err := remoteidentity.PinnedServerTrust(fields.Get("pin"), endpoint.Hostname(), nil)
 	if err != nil {
 		return nil, "", invalid
 	}

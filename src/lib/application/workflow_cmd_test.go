@@ -14,7 +14,7 @@ func TestCmdWorkflowValidateEmitsOperationResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderr, err := captureResultStderr(t, func() error {
-		return cmdWorkflow([]string{"validate", wf})
+		return cmdWorkflow([]string{"validate", wf}, nil)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +40,7 @@ func TestCmdWorkflowValidateFailureEmitsOperationResult(t *testing.T) {
 		t.Fatal(err)
 	}
 	stderr, err := captureResultStderr(t, func() error {
-		return cmdWorkflow([]string{"validate", wf})
+		return cmdWorkflow([]string{"validate", wf}, nil)
 	})
 	if err == nil {
 		t.Fatal("expected validation error")

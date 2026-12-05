@@ -86,15 +86,19 @@ func (journal *containerTerminalJournal) markUncertain() error {
 }
 
 func loadContainerTerminalReceipt(root string, reference contract.TerminalReference) (containerTerminalReceipt, error) {
+	unlock, err := lockContainerTerminalStore(root)
+	if err != nil {
+		return containerTerminalReceipt{}, err
+	}
+	defer unlock()
+	return loadContainerTerminalReceiptLocked(root, reference)
+}
+
+func loadContainerTerminalReceiptLocked(root string, reference contract.TerminalReference) (containerTerminalReceipt, error) {
 	var receipt containerTerminalReceipt
 	if reference.Validate() != nil {
 		return receipt, errors.New("invalid original container terminal reference")
 	}
-	unlock, err := lockContainerTerminalStore(root)
-	if err != nil {
-		return receipt, err
-	}
-	defer unlock()
 	if err := readPrivateBounded(containerTerminalReceiptPath(root, reference.ID), &receipt, 8192); err != nil {
 		return receipt, err
 	}
@@ -152,19 +156,23 @@ func executeTerminalRecoveryFeature(ctx context.Context, permissions FeaturePerm
 					}
 				}
 				receipt.ClientStopped = true
+				environment, ok := ctx.Value(terminalContainerEnvironmentKey{}).([]string)
+				if !ok {
+					environment = os.Environ()
+				}
 				if receipt.Resource.Phase == "planned" || receipt.Resource.Phase == "create-requested" {
 					// A durable start-requested phase is required before an attach
 					// request can be sent. Empty native scope fences old callers.
 					receipt.Reconciled = true
 				} else if receipt.Resource.Phase == "running" || receipt.Resource.Phase == "closed" {
-					if infrastructure.InspectContainerExecClosure(ctx, receipt.Resource) == nil {
+					if infrastructure.InspectContainerExecClosureWithEnvironment(ctx, receipt.Resource, environment) == nil {
 						receipt.Reconciled = true
 					}
 				}
 				if !receipt.Reconciled {
 					resource := receipt.Resource.ContainerLifecycleReceipt
 					resource.Completed = false
-					if err := infrastructure.RecoverContainerLifecycle(ctx, resource, payload.Retire); err != nil {
+					if err := infrastructure.RecoverContainerLifecycleWithEnvironment(ctx, resource, payload.Retire, environment); err != nil {
 						return nil, err
 					}
 					receipt.Reconciled = true
@@ -182,11 +190,29 @@ func executeTerminalRecoveryFeature(ctx context.Context, permissions FeaturePerm
 }
 
 type terminalStateRootKey struct{}
+type terminalContainerEnvironmentKey struct{}
 
 // WithTerminalStateRoot is trusted worker composition, never a caller-selected
 // host path. It routes recovery to the same private worker store as launches.
 func WithTerminalStateRoot(ctx context.Context, root string) context.Context {
 	return context.WithValue(ctx, terminalStateRootKey{}, root)
+}
+
+func forgetReconciledContainerTerminalReceipt(root string, reference contract.TerminalReference) error {
+	unlock, err := lockContainerTerminalStore(root)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	receipt, err := loadContainerTerminalReceiptLocked(root, reference)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !receipt.Reconciled {
+		return err
+	}
+	return os.Remove(containerTerminalReceiptPath(root, reference.ID))
 }
 
 func removeContainerTerminalReceipt(root string, reference contract.TerminalReference) error {
@@ -208,6 +234,10 @@ func containerTerminalReceipts(root string) ([]containerTerminalReceipt, error) 
 }
 
 func containerTerminalReceiptsLocked(root string) ([]containerTerminalReceipt, error) {
+	return readContainerTerminalReceiptsLocked(root, true)
+}
+
+func readContainerTerminalReceiptsLocked(root string, pruneCompleted bool) ([]containerTerminalReceipt, error) {
 	directory, err := os.Open(filepath.Join(root, "container-terminals"))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -240,7 +270,7 @@ func containerTerminalReceiptsLocked(root string) ([]containerTerminalReceipt, e
 		if receipt.Schema != containerTerminalReceiptSchema || receipt.Reference.ID != id || receipt.Reference.Validate() != nil || infrastructure.ValidateDockerExecReceipt(receipt.Resource) != nil {
 			return nil, errors.New("invalid container terminal receipt")
 		}
-		if receipt.Resource.Completed && receipt.ClientStopped {
+		if pruneCompleted && receipt.Resource.Completed && receipt.ClientStopped {
 			if err := os.Remove(containerTerminalReceiptPath(root, receipt.Reference.ID)); err != nil {
 				return nil, err
 			}

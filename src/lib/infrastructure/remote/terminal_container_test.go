@@ -229,6 +229,8 @@ func TestContainerTerminalOrphansConsumeHostTerminalQuotaAfterRestart(t *testing
 }
 
 func TestContainerTerminalKnownHostRebootShutdownRecordsVerifiedClosure(t *testing.T) {
+	t.Parallel()
+
 	root := privateTestDirectory(t)
 	reference := containerTerminalTestReference()
 	resource := containerTerminalTestReceipt()

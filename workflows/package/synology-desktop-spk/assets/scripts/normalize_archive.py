@@ -1,6 +1,5 @@
 """Normalize our Skopeo Docker-save output without following legacy aliases."""
 
-import gzip
 import importlib.util
 import io
 import json
@@ -13,6 +12,12 @@ SPECIFICATION = importlib.util.spec_from_file_location(
 )
 ADMISSION = importlib.util.module_from_spec(SPECIFICATION)
 SPECIFICATION.loader.exec_module(ADMISSION)
+
+COMPRESSION_SPEC = importlib.util.spec_from_file_location(
+    "synology_archive_compression", Path(__file__).with_name("gzip_stream.py")
+)
+COMPRESSION = importlib.util.module_from_spec(COMPRESSION_SPEC)
+COMPRESSION_SPEC.loader.exec_module(COMPRESSION)
 
 # Share the image admission capacity contract; normalization never relaxes it.
 MAX_ARCHIVE_BYTES = ADMISSION.MAX_ARCHIVE_BYTES
@@ -129,7 +134,7 @@ def add_regular_file(archive, name, size, source):
     archive.addfile(member, source)
 
 
-def write_loadable_archive(source_tar, destination_gzip, *, repo_tag=None):
+def write_loadable_archive(source_tar, destination_gzip, *, repo_tag=None, pigz=None, gzip_workers=2):
     """Select regular manifest/config/layers; omit unused legacy link aliases.
 
     Source must be the uncompressed Docker-save tar produced by our Skopeo
@@ -151,8 +156,7 @@ def write_loadable_archive(source_tar, destination_gzip, *, repo_tag=None):
             manifest, selected = canonical_manifest(source, members, repo_tag)
             with destination_gzip.open("xb") as destination:
                 created_destination = True
-                with gzip.GzipFile(filename="", mode="wb", fileobj=destination,
-                                   compresslevel=1, mtime=0) as compressed:
+                with COMPRESSION.gzip_stream(destination, level=1, pigz=pigz, gzip_workers=gzip_workers) as compressed:
                     with tarfile.open(fileobj=BoundedOutput(compressed), mode="w|",
                                       format=tarfile.PAX_FORMAT) as output:
                         add_regular_file(output, "manifest.json", len(manifest), io.BytesIO(manifest))

@@ -1,0 +1,23 @@
+name: regressions-release-parallel
+description: Run Linux runtime, package and release tooling tests concurrently.
+docker_preflight: false
+steps:
+  - group:
+      mode: async
+      tasks:
+        - id: runtime-and-package-tests
+          kind: host
+          cwd: repo
+          scopes:
+            source: repo
+            artifacts: artifacts
+          outputs: runtime-and-package-tests.env
+          cmd: bash workflows/ci/runtime/assets/scripts/regressions-release.sh
+        - id: release-tooling-tests
+          kind: host
+          cwd: repo
+          scopes:
+            source: repo
+            artifacts: artifacts
+          outputs: release-tooling-tests.env
+          cmd: PATH="/usr/bin:$PATH" /usr/bin/python3 workflows/shared/run.py /usr/bin/python3 workflows/ci/workflow-contracts/assets/scripts/test.py

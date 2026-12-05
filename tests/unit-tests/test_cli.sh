@@ -3,7 +3,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-CLI="${REPO_ROOT}/src/bin/dockpipe"
+CLI="${DOCKPIPE_TEST_DOCKPIPE_BIN:-${REPO_ROOT}/src/bin/dockpipe}"
 
 test_help() {
   local out
@@ -36,57 +36,95 @@ test_no_command() {
   fi
 }
 
-test_unknown_template() {
-  # Unknown names are passed to Docker as image names (Go CLI); ensure we do not reject the flag.
+assert_docker_image() {
+  local image="$1"
+  local build_image="$2"
+  shift 2
+
+  : > "$DOCKPIPE_TEST_BUILD_IMAGE"
+  : > "$DOCKPIPE_TEST_RUN_IMAGE"
   local out
-  out=$("$CLI" --template no-such-template -- true 2>&1) || true
-  if echo "$out" | grep -q "unknown option"; then
-    echo "test_unknown_template FAIL: --template should be accepted (got: $out)"
+  if ! out=$("$CLI" --workdir "$fixture/project" --no-data "$@" -- true 2>&1); then
+    printf 'CLI rejected %s: %s\n' "$*" "$out" >&2
     return 1
   fi
-  echo "test_unknown_template OK"
-}
 
-test_template_resolution() {
-  # Ensure valid templates don't error with "unknown template"
-  for t in base-dev dev agent-dev claude; do
-    out=$("$CLI" --template "$t" -- true 2>&1) || true
-    if echo "$out" | grep -q "unknown template"; then
-      echo "test_template_resolution FAIL: $t should be valid"
-      return 1
-    fi
-  done
-  echo "test_template_resolution OK"
+  local actual_build actual_run
+  actual_build=$(cat "$DOCKPIPE_TEST_BUILD_IMAGE")
+  actual_run=$(cat "$DOCKPIPE_TEST_RUN_IMAGE")
+  if [[ "$actual_build" != "$build_image" || "$actual_run" != "$image" ]]; then
+    printf 'Incorrect image for %s: built %q and ran %q, wanted %q and %q\n' \
+      "$*" "$actual_build" "$actual_run" "$build_image" "$image" >&2
+    return 1
+  fi
 }
 
 test_action_path_resolution() {
-  # With a missing action path we should still parse; docker may fail later
-  out=$("$CLI" --action no/such/action -- true 2>&1) || true
-  if echo "$out" | grep -q "unknown option"; then
-    echo "test_action_path_resolution FAIL: --action should be accepted"
+  local out
+  if out=$("$CLI" --workdir "$fixture/project" --action "$fixture/missing-action" -- true 2>&1); then
+    echo "test_action_path_resolution FAIL: missing action unexpectedly succeeded" >&2
+    return 1
+  fi
+  if [[ "$out" != *"action script not found: $fixture/missing-action"* ]]; then
+    printf 'test_action_path_resolution FAIL: %s\n' "$out" >&2
     return 1
   fi
   echo "test_action_path_resolution OK"
 }
 
-test_image_option() {
-  # --image alpine -- true should not fail on parse (docker run may fail if no alpine)
-  out=$("$CLI" --image alpine -- true 2>&1) || true
-  if echo "$out" | grep -q "unknown option"; then
-    echo "test_image_option FAIL"
-    return 1
-  fi
+test_container_arguments() (
+  local fixture
+  fixture="$(mktemp -d)"
+  trap 'rm -rf -- "$fixture"' EXIT
+  mkdir -p "$fixture/bin" "$fixture/project" "$fixture/system" "$fixture/global"
+  export XDG_STATE_HOME="$fixture/state" XDG_CACHE_HOME="$fixture/cache"
+  export DOCKPIPE_SYSTEM_ROOT="$fixture/system" DOCKPIPE_GLOBAL_ROOT="$fixture/global"
+  export DOCKPIPE_TEST_BUILD_IMAGE="$fixture/build-image" DOCKPIPE_TEST_RUN_IMAGE="$fixture/run-image"
+
+  # Record the real CLI's image build and command run at the Docker boundary.
+  cat > "$fixture/bin/docker" <<'DOCKER'
+#!/usr/bin/env bash
+set -euo pipefail
+case "$1" in
+  version|--version|rm) ;;
+  build)
+    while [[ $# -gt 1 && "$1" != -t ]]; do
+      shift
+    done
+    [[ "$1" == -t && $# -ge 2 ]]
+    printf '%s\n' "$2" >> "$DOCKPIPE_TEST_BUILD_IMAGE"
+    ;;
+  run)
+    [[ "${@: -1}" == true ]]
+    printf '%s\n' "${@: -2:1}" >> "$DOCKPIPE_TEST_RUN_IMAGE"
+    ;;
+  *)
+    printf 'Unexpected Docker command: %s\n' "$*" >&2
+    exit 1
+    ;;
+esac
+DOCKER
+  chmod +x "$fixture/bin/docker"
+  export PATH="$fixture/bin:$PATH"
+
+  assert_docker_image dockpipe-base-dev dockpipe-base-dev --template base-dev
+  assert_docker_image dockpipe-dev dockpipe-dev --template dev
+  # An uncatalogued name is forwarded to Docker as an image.
+  assert_docker_image agent-dev "" --template agent-dev
+  assert_docker_image claude "" --template claude
+  assert_docker_image no-such-template "" --template no-such-template
+  echo "test_template_resolution OK"
+
+  assert_docker_image alpine "" --image alpine
   echo "test_image_option OK"
-}
+  test_action_path_resolution
+)
 
 run_tests() {
   test_help
   test_no_dash
   test_no_command
-  test_unknown_template
-  test_template_resolution
-  test_action_path_resolution
-  test_image_option
+  test_container_arguments
 }
 
 run_tests

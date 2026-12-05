@@ -148,8 +148,12 @@ func TestDesktopRelayRejectsUnboundForeignAndConsumedAuthority(t *testing.T) {
 }
 
 func TestDesktopRelayDisconnectLockAndFrameFailureRetainUnknown(t *testing.T) {
+	t.Parallel()
+
 	for _, scenario := range []string{"disconnect", "lock", "revoked", "lease", "policy", "oversize", "text"} {
 		t.Run(scenario, func(t *testing.T) {
+			t.Parallel()
+
 			fixture := newDesktopRelayFixture(t)
 			viewer, worker := fixture.attach(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)

@@ -21,14 +21,16 @@ class InstalledCliProcessTests(unittest.TestCase):
         self.assertFalse(result['owned_processes_closed'])
 
     def test_exact_owned_host_child_can_close_without_qualifying_contained_cli(self):
-        command = ['/usr/bin/sleep', '0.2']
-        child = subprocess.Popen(command, start_new_session=True)
+        command = ['/usr/bin/cat', '-']
+        child = subprocess.Popen(command, stdin=subprocess.PIPE, start_new_session=True)
         try:
             observer = PROCESS.InstalledCliProcessObserver(command, '1' * 64, '2' * 64)
             observer.observe()
+            self.assertIsNotNone(observer.root)
             self.assertEqual(observer.root[0], child.pid)
         finally:
-            child.wait(timeout=5)
+            child.communicate(timeout=5)
+
         result = observer.finish()
         self.assertTrue(result['command_child_observed'])
         self.assertTrue(result['owned_processes_closed'])

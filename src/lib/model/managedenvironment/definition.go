@@ -10,6 +10,7 @@ import (
 )
 
 const Schema = "dockpipe.environment/v1"
+const MaxDefinitionBytes = 64 << 10
 const BlueGreen = "blue-green"
 const AccessPolicy = "access-policy"
 

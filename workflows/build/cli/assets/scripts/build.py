@@ -7,6 +7,22 @@ import subprocess
 import shutil
 
 
+def bind_worktree_git(source, environment):
+    if not (source / '.git').is_file():
+        return
+
+    # Go's VCS discovery can choose an enclosing checkout when .git is a file.
+    # Bind the compiler's Git commands to this worktree without changing refs.
+    for key in ('GIT_DIR', 'GIT_COMMON_DIR', 'GIT_WORK_TREE'):
+        environment.pop(key, None)
+    git_dir = subprocess.check_output(
+        ['git', 'rev-parse', '--absolute-git-dir'],
+        cwd=source, env=environment, text=True,
+    ).strip()
+    environment['GIT_DIR'] = git_dir
+    environment['GIT_WORK_TREE'] = str(source)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
@@ -29,6 +45,7 @@ def main():
     environment['CGO_ENABLED'] = '0'
     environment.pop('GOOS', None)
     environment.pop('GOARCH', None)
+    bind_worktree_git(source, environment)
     if arguments.target != 'native':
         environment['GOOS'], environment['GOARCH'] = arguments.target.split('/')
     if arguments.worker_host:

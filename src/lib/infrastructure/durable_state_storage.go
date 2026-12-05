@@ -115,6 +115,27 @@ func readPrivateJSON(root, path string, target any) error {
 	if err != nil {
 		return err
 	}
+	return decodePrivateJSON(raw, target)
+}
+
+// ReadPrivateJSON checks owner-only permissions and bounds the bytes read from
+// an existing state file before decoding its single JSON document.
+func ReadPrivateJSON(path string, maximum int64, target any) error {
+	if maximum <= 0 {
+		return errors.New("private state reads require a positive byte limit")
+	}
+	if err := ValidatePrivatePath(path, false); err != nil {
+		return err
+	}
+
+	raw, err := readPrivateFileLimited(filepath.Dir(path), path, maximum)
+	if err != nil {
+		return err
+	}
+	return decodePrivateJSON(raw, target)
+}
+
+func decodePrivateJSON(raw []byte, target any) error {
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(target); err != nil {
@@ -130,6 +151,10 @@ func readPrivateJSON(root, path string, target any) error {
 }
 
 func readPrivateFile(root, path string) ([]byte, error) {
+	return readPrivateFileLimited(root, path, 0)
+}
+
+func readPrivateFileLimited(root, path string, maximum int64) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, err
@@ -143,7 +168,7 @@ func readPrivateFile(root, path string) ([]byte, error) {
 	if err := makePrivatePath(path, false); err != nil {
 		return nil, err
 	}
-	file, err := openPrivateReadFile(path)
+	file, err := OpenUnlinkedReadFile(path)
 	if err != nil {
 		return nil, err
 	}
@@ -152,11 +177,21 @@ func readPrivateFile(root, path string) ([]byte, error) {
 	if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
 		return nil, errors.New("durable metadata changed while being opened")
 	}
-	raw, err := io.ReadAll(file)
+	if maximum > 0 && opened.Size() > maximum {
+		return nil, errors.New("durable metadata exceeds the byte limit")
+	}
+	var reader io.Reader = file
+	if maximum > 0 {
+		reader = io.LimitReader(file, maximum)
+	}
+	raw, err := io.ReadAll(reader)
 	if err != nil {
 		return nil, err
 	}
 	final, err := file.Stat()
+	if err == nil && maximum > 0 && final.Size() > maximum {
+		return nil, errors.New("durable metadata exceeds the byte limit")
+	}
 	if err != nil || !os.SameFile(opened, final) || int64(len(raw)) != final.Size() {
 		return nil, errors.New("durable metadata changed while being read")
 	}
@@ -164,10 +199,25 @@ func readPrivateFile(root, path string) ([]byte, error) {
 }
 
 func writePrivateJSONAtomic(root, path string, value any) error {
-	return writePrivateJSONPublication(root, path, value, false)
+	return writePrivateJSONPublication(root, path, value, false, 0)
 }
 
-func writePrivateJSONPublication(root, path string, value any, exclusive bool) error {
+func writePrivateJSONPublication(root, path string, value any, exclusive bool, maximum int64) error {
+	if err := validatePrivatePublicationPath(root, path); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	if maximum > 0 && int64(len(raw)) >= maximum {
+		return errors.New("durable metadata exceeds the byte limit")
+	}
+	raw = append(raw, '\n')
+	return publishPrivateBytes(path, raw, exclusive)
+}
+
+func validatePrivatePublicationPath(root, path string) error {
 	if !sameOrWithinDurablePath(root, path) || filepath.Clean(root) == filepath.Clean(path) {
 		return errors.New("durable metadata target escapes its root")
 	}
@@ -181,11 +231,10 @@ func writePrivateJSONPublication(root, path string, value any, exclusive bool) e
 	} else if !os.IsNotExist(err) {
 		return err
 	}
-	raw, err := json.MarshalIndent(value, "", "  ")
-	if err != nil {
-		return err
-	}
-	raw = append(raw, '\n')
+	return nil
+}
+
+func publishPrivateBytes(path string, raw []byte, exclusive bool) error {
 	temporary, err := createPrivateTempFile(filepath.Dir(path), ".dockpipe-state-*.tmp")
 	if err != nil {
 		return err
@@ -287,6 +336,21 @@ func PreparePrivateDirectory(path string) error {
 	return ensurePrivateRootWithPolicy(path, false)
 }
 
+// MakePrivateTempDirectory creates a temporary directory with Dockpipe's
+// owner-only mode or ACL before returning the path.
+func MakePrivateTempDirectory(directory, pattern string) (string, error) {
+	if directory == "" {
+		directory = os.TempDir()
+	}
+	// The OS temp directory can be reached through a system link, such as
+	// /var on macOS. Use the actual path for subsequent private state checks.
+	canonical, err := filepath.EvalSymlinks(directory)
+	if err != nil {
+		return "", err
+	}
+	return createPrivateTempDirectory(canonical, pattern)
+}
+
 // ValidatePrivatePath checks owner-only permissions using the host's mode or ACL
 // contract, without repairing an existing file or directory.
 func ValidatePrivatePath(path string, directory bool) error {
@@ -306,6 +370,18 @@ func WritePrivateJSON(path string, value any) error {
 	return writePrivateJSONAtomic(root, path, value)
 }
 
+// WritePrivateJSONLimited applies the reader's byte limit before publishing.
+func WritePrivateJSONLimited(path string, maximum int64, value any) error {
+	if maximum <= 0 {
+		return errors.New("private state writes require a positive byte limit")
+	}
+	root := filepath.Dir(path)
+	if err := PreparePrivateDirectory(root); err != nil {
+		return err
+	}
+	return writePrivateJSONPublication(root, path, value, false, maximum)
+}
+
 // WritePrivateJSONExclusive publishes a flushed private record without replacing
 // an existing identity. It retains the same directory durability and ACL policy
 // as WritePrivateJSON; an existing destination is reported as os.ErrExist.
@@ -314,7 +390,20 @@ func WritePrivateJSONExclusive(path string, value any) error {
 	if err := PreparePrivateDirectory(root); err != nil {
 		return err
 	}
-	return writePrivateJSONPublication(root, path, value, true)
+	return writePrivateJSONPublication(root, path, value, true, 0)
+}
+
+// WritePrivateBytesExclusive publishes already-encoded bytes with the same
+// owner-only, no-replace durability contract as WritePrivateJSONExclusive.
+func WritePrivateBytesExclusive(path string, raw []byte) error {
+	root := filepath.Dir(path)
+	if err := PreparePrivateDirectory(root); err != nil {
+		return err
+	}
+	if err := validatePrivatePublicationPath(root, path); err != nil {
+		return err
+	}
+	return publishPrivateBytes(path, raw, true)
 }
 
 // ValidateUnlinkedPath inspects each existing component rather than comparing

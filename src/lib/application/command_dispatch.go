@@ -22,7 +22,7 @@ func dispatchCommand(argv, baseEnviron []string) (bool, error) {
 	case "windows":
 		return true, cmdWindows(argv[1:])
 	case "workflow":
-		return true, cmdWorkflow(argv[1:])
+		return true, cmdWorkflow(argv[1:], baseEnviron)
 	case "environment":
 		return true, cmdEnvironment(argv[1:], baseEnviron)
 	case "mcp":
@@ -50,6 +50,9 @@ func dispatchCommand(argv, baseEnviron []string) (bool, error) {
 	case "remote":
 		return true, cmdRemote(argv[1:])
 	case "terminal":
+		if len(argv) > 1 && argv[1] == "recovery" {
+			return true, cmdTerminalRecovery(argv[2:])
+		}
 		return true, terminalcmd.Run(argv[1:])
 	case "machine":
 		return true, machinecmd.Run(argv[1:])

@@ -53,23 +53,17 @@ func InstallConfigured(ctx context.Context, filename, expected, platform, arch, 
 	if err != nil {
 		return result, err
 	}
+	defer snapshot.Close()
+
 	source, err := openRegular(filename)
 	if err != nil {
-		return result, errors.Join(err, snapshot.Close())
+		return result, err
 	}
-	n, copyErr := copyContext(ctx, snapshot, io.LimitReader(source, MaxArchiveBytes+1))
-	closeErr := errors.Join(source.Close(), snapshot.Close())
-	if copyErr != nil {
-		return result, errors.Join(copyErr, closeErr)
+	archive, snapshotErr := openArchiveSnapshot(ctx, snapshot, source, expected)
+	if err := errors.Join(snapshotErr, source.Close()); err != nil {
+		return result, err
 	}
-	if closeErr != nil {
-		return result, closeErr
-	}
-	if n > MaxArchiveBytes {
-		return result, fmt.Errorf("MCPB exceeds archive budget")
-	}
-	snapshotPath := filepath.Join(cache, stage, "archive.mcpb")
-	inspected, err := InspectConfigured(ctx, snapshotPath, expected, platform, arch, bindings)
+	inspected, err := inspectArchive(ctx, archive, expected, platform, arch, bindings)
 	if err != nil {
 		return result, err
 	}
@@ -84,19 +78,6 @@ func InstallConfigured(ctx context.Context, filename, expected, platform, arch, 
 	}
 	payload := filepath.Join(stage, "payload")
 	if err := root.Mkdir(payload, 0o700); err != nil {
-		return result, err
-	}
-	archiveFile, err := openRegular(snapshotPath)
-	if err != nil {
-		return result, err
-	}
-	defer archiveFile.Close()
-	archiveInfo, err := archiveFile.Stat()
-	if err != nil {
-		return result, err
-	}
-	archive, err := openBoundedZIP(ctx, archiveFile, archiveInfo.Size())
-	if err != nil {
 		return result, err
 	}
 	for _, member := range archive.File {
@@ -141,7 +122,7 @@ func InstallConfigured(ctx context.Context, filename, expected, platform, arch, 
 			return result, fmt.Errorf("MCPB expansion changed")
 		}
 	}
-	if err := archiveFile.Close(); err != nil {
+	if err := snapshot.Close(); err != nil {
 		return result, err
 	}
 	// Keep original digest-verified archive beside the payload for independent
@@ -155,7 +136,7 @@ func InstallConfigured(ctx context.Context, filename, expected, platform, arch, 
 		return result, err
 	}
 	_, writeErr := out.Write(append(receipt, '\n'))
-	closeErr = out.Close()
+	closeErr := out.Close()
 	if writeErr != nil {
 		return result, writeErr
 	}

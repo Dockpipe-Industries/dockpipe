@@ -6,6 +6,8 @@ Platform, packaged dependencies and required release payloads. Host application
 authentication, live provider operations and VM boot remain separate tests.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import gzip
 import hashlib
 import importlib.util
 import json
@@ -39,6 +41,22 @@ RUNTIME_COMMANDS = {"bash", "curl", "docker", "git", "python3", "ssh", "timeout"
 HOST_COMMANDS = {"op", "code", "cursor", "codex", "claude", "npm", "systemctl", "loginctl",
                  "pkexec", "nvidia-smi", "nvidia-ctk", "qemu-img", "qemu-system-x86_64"}
 MAX_COMPILED_ARCHIVE_BYTES = 512 * 1024 * 1024
+
+
+def write_compiled_archive(source, target, package_path):
+    def normalize_header(header):
+        header.mtime = 0
+        header.uid = 0
+        header.gid = 0
+        header.uname = ""
+        header.gname = ""
+        return header
+
+    with target.open("wb") as destination:
+        with gzip.GzipFile(filename="", mode="wb", fileobj=destination,
+                           compresslevel=3, mtime=0) as compressed:
+            with tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as archive:
+                archive.add(source, arcname=package_path, filter=normalize_header)
 
 
 def compiled_archive_checksum(path):
@@ -262,6 +280,8 @@ def main():
     parser.add_argument("compiled", type=Path, help="complete verified Linux amd64 native store")
     parser.add_argument("tools", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--jobs", type=int, choices=range(1, 5), default=1,
+                        help="maximum concurrent package qualifications (default: 1)")
     args = parser.parse_args()
     if platform.machine() != "x86_64":
         raise SystemExit("Optional dependency locks are qualified for Linux amd64 only")
@@ -282,8 +302,8 @@ def main():
     identities = {artifact_identity(path) for path in inputs}
     if identities != set(profile_map):
         raise ValueError(f"Catalog/profile mismatch: missing={set(profile_map) - identities}, unowned={identities - set(profile_map)}")
-    receipts = []
-    for source in inputs:
+
+    def qualify_package(source):
         kind, name = artifact_identity(source)
         profile, profile_source = profile_map[(kind, name)]
         print(f"Qualifying {kind} {name}", flush=True)
@@ -300,19 +320,27 @@ def main():
             qualify(app, stage, package, commands, bundles, host_commands)
             target = output / "compiled" / (kind + "s") / source.name
             target.parent.mkdir(parents=True, exist_ok=True)
-            with tarfile.open(target, "w:gz", format=tarfile.PAX_FORMAT, compresslevel=3) as archive:
-                archive.add(package, arcname=f"{kind}s/{name}")
+            write_compiled_archive(package, target, f"{kind}s/{name}")
             digest = compiled_archive_checksum(target)
             target.with_name(target.name + ".sha256").write_text(f"{digest}  {target.name}\n")
-            receipts.append({"kind": kind, "name": name, "compiled_sha256": digest,
-                             "profile": profile_source,
-                             "bundled_tools": sorted(bundles), "host_requirements": sorted(host_commands),
-                             "proof": "Platform dependency execution and package preflight"})
+            return {"kind": kind, "name": name, "compiled_sha256": digest,
+                    "profile": profile_source,
+                    "bundled_tools": sorted(bundles), "host_requirements": sorted(host_commands),
+                    "proof": "Platform dependency execution and package preflight"}
+
+    print(f"Qualifying optional packages with up to {args.jobs} workers", flush=True)
+    if args.jobs == 1:
+        receipts = [qualify_package(source) for source in inputs]
+    else:
+        with ThreadPoolExecutor(max_workers=args.jobs) as workers:
+            receipts = list(workers.map(qualify_package, inputs))
+
     version = subprocess.run(["flatpak", "build", "--runtime", str(app),
                               "/app/libexec/dockpipe/dockpipe", "--version"],
                              check=True, text=True, stdout=subprocess.PIPE).stdout.strip()
+    # Reserve the same CPU budget for archive validation as package qualification.
     subprocess.run(["flatpak", "build", "--runtime", "--unshare=network", f"--filesystem={output}",
-                    f"--filesystem={root}:ro",
+                    f"--filesystem={root}:ro", f"--env=GOMAXPROCS={args.jobs}",
                     f"--env=XDG_CONFIG_HOME={output / 'config'}", f"--env=XDG_CACHE_HOME={output / 'cache'}",
                     f"--env=XDG_STATE_HOME={output / 'state'}", f"--env=XDG_DATA_HOME={output / 'data'}",
                     f"--env=DOCKPIPE_PACKAGES_ROOT={output / 'compiled'}", str(app),

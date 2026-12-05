@@ -15,24 +15,28 @@ import (
 	"dockpipe/src/lib/infrastructure/remoteidentity"
 )
 
-func pairOnline(ctx context.Context, root, endpoint, node string, allowDelivery bool, timeout int) error {
-	return pairOnlineWithFeatures(ctx, root, endpoint, node, allowDelivery, false, timeout)
+func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, permission *contract.DeliveryPermission, allowFeatures bool) error {
+	return pairOnlineAwaitingApproval(ctx, root, endpoint, node, permission, allowFeatures,
+		func(ctx context.Context) error {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(3 * time.Second):
+				return nil
+			}
+		})
 }
 
-func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, allowDelivery, allowFeatures bool, timeout int) error {
+func pairOnlineAwaitingApproval(ctx context.Context, root, endpoint, node string, permission *contract.DeliveryPermission, allowFeatures bool, waitForApproval func(context.Context) error) error {
 	if err := contract.Endpoint(endpoint); err != nil {
 		return err
 	}
 	if !contract.ValidID(node) {
 		return errors.New("online pairing requires a valid --node")
 	}
-	var permission *contract.DeliveryPermission
-	if allowDelivery {
-		permission = &contract.DeliveryPermission{TimeoutSeconds: timeout}
-	}
 	config := contract.WorkerConfig{Schema: contract.Version, Endpoint: endpoint, Node: node,
 		Profiles: map[string]contract.Profile{}, Delivery: permission, Features: allowFeatures}
-	receivesWork := allowDelivery || allowFeatures
+	receivesWork := permission != nil || allowFeatures
 	if receivesWork {
 		if err := remoteio.ValidateWorkerAuthority(config); err != nil {
 			return err
@@ -151,10 +155,8 @@ func pairOnlineWithFeatures(ctx context.Context, root, endpoint, node string, al
 			return errors.New("invalid pairing status")
 		}
 		if lastCode != "" {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case <-time.After(3 * time.Second):
+			if err := waitForApproval(ctx); err != nil {
+				return err
 			}
 		}
 	}

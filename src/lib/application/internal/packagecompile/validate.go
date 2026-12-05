@@ -34,87 +34,128 @@ func validateCompileOutputsScoped(workdir string, requireWorkflowNamespace bool,
 	if err != nil {
 		return err
 	}
-	known := compiledPackageNamesFromTarballs(pkgs)
-	mergeCompiledPackageNamesFromCompileRoots(known, repoRoot, cfg)
-	mergeCompiledPackageNamesFromConfiguredSources(known, repoRoot, cfg)
-	mergeCompiledPackageNamesFromInstalledSources(known)
-	for _, kind := range []string{"workflows", "resolvers"} {
-		var pattern string
-		switch kind {
-		case "workflows":
-			pattern = filepath.Join(pkgs, "workflows", "dockpipe-workflow-*.tar.*")
-		case "resolvers":
-			pattern = filepath.Join(pkgs, "resolvers", "dockpipe-resolver-*.tar.*")
+	if known, packages, ok := inspectCompiledStore(pkgs, cfg, requireWorkflowNamespace, workflowNames, resolverNames); ok {
+		mergeOtherCompiledPackageNames(known, repoRoot, cfg)
+		for _, pkg := range packages {
+			if err := validateArchiveDependencies(pkg.name, pkg.depends, known); err != nil {
+				return err
+			}
 		}
-		matches, err := filepath.Glob(pattern)
+		return nil
+	}
+	return validateCompileOutputsSeparately(repoRoot, pkgs, cfg, requireWorkflowNamespace, workflowNames, resolverNames)
+}
+
+// Keep the existing discovery and validation order for unusual inputs and for
+// errors that may be preceded by a missing dependency in another archive.
+func validateCompileOutputsSeparately(repoRoot, pkgs string, cfg *domain.DockpipeProjectConfig, requireWorkflowNamespace bool, workflowNames, resolverNames map[string]bool) error {
+	known := compiledPackageNamesFromTarballs(pkgs)
+	mergeOtherCompiledPackageNames(known, repoRoot, cfg)
+	for _, kind := range []string{"workflows", "resolvers"} {
+		matches, err := compiledStoreArchives(pkgs, kind)
 		if err != nil {
 			return err
 		}
-		for _, tgz := range matches {
-			if !packagebuild.IsPackageArchivePath(tgz, strings.TrimSuffix(kind, "s")) {
+		selected := matches[:0]
+		for _, archivePath := range matches {
+			if shouldValidateCompiledTarball(kind, archivePath, workflowNames, resolverNames) {
+				selected = append(selected, archivePath)
+			}
+		}
+		err = scanCompiledArchives(selected, func(_ int, archivePath string) error {
+			archive, err := packagebuild.IndexArchiveMembers(archivePath, retainCompileMetadata)
+			if err != nil {
+				return fmt.Errorf("validate %s: %w", archivePath, err)
+			}
+			pm, err := validateCompiledArchive(kind, archivePath, archive, cfg, requireWorkflowNamespace)
+			if err != nil {
+				return err
+			}
+			return validateArchiveDependencies(pm.Name, pm.Depends, known)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func mergeOtherCompiledPackageNames(known map[string]bool, repoRoot string, cfg *domain.DockpipeProjectConfig) {
+	mergeCompiledPackageNamesFromCompileRoots(known, repoRoot, cfg)
+	mergeCompiledPackageNamesFromConfiguredSources(known, repoRoot, cfg)
+	mergeCompiledPackageNamesFromInstalledSources(known)
+}
+
+func compiledStoreArchives(root, kind string) ([]string, error) {
+	singular := strings.TrimSuffix(kind, "s")
+	pattern := filepath.Join(root, kind, "dockpipe-"+singular+"-*.tar.*")
+	matches, err := filepath.Glob(pattern)
+	selected := matches[:0]
+	for _, archivePath := range matches {
+		if packagebuild.IsPackageArchivePath(archivePath, singular) {
+			selected = append(selected, archivePath)
+		}
+	}
+	return selected, err
+}
+
+func validateCompiledArchive(kind, tgz string, archive *packagebuild.ArchiveMemberIndex, cfg *domain.DockpipeProjectConfig, requireWorkflowNamespace bool) (*domain.PackageManifest, error) {
+	pmPathInTar, pm, err := readPackageManifestFromArchive(kind, archive)
+	if err != nil {
+		return nil, fmt.Errorf("validate %s: %w", tgz, err)
+	}
+	var ns string
+	switch kind {
+	case "workflows":
+		wfName, err := packagebuild.WorkflowNameFromTarballMembers(archive.Paths)
+		if err != nil {
+			return nil, fmt.Errorf("validate %s: %w", tgz, err)
+		}
+		cfgPath := filepath.ToSlash(filepath.Join("workflows", wfName, "config.yml"))
+		b, err := archive.ReadFile(cfgPath)
+		if err != nil {
+			return nil, fmt.Errorf("validate %s: %w", tgz, err)
+		}
+		if err := validateCompiledWorkflowConfig(cfgPath, archive.ReadFile); err != nil {
+			return nil, fmt.Errorf("validate %s: %w", tgz, err)
+		}
+		ns = effectiveWorkflowNamespace(pm, b, cfg)
+	case "resolvers":
+		for _, m := range archive.Paths {
+			if !compiledPackageWorkflowConfigEntry(m) {
 				continue
 			}
-			if !shouldValidateCompiledTarball(kind, tgz, workflowNames, resolverNames) {
-				continue
+			if err := validateCompiledWorkflowConfig(m, archive.ReadFile); err != nil {
+				return nil, fmt.Errorf("validate %s: %w", tgz, err)
 			}
-			members, err := packagebuild.ListTarGzMemberPaths(tgz)
-			if err != nil {
-				return fmt.Errorf("validate %s: %w", tgz, err)
-			}
-			pmPathInTar, pm, err := readPackageManifestFromTarballMembers(kind, members, tgz)
-			if err != nil {
-				return fmt.Errorf("validate %s: %w", tgz, err)
-			}
-			var ns string
-			switch kind {
-			case "workflows":
-				wfName, err := packagebuild.WorkflowNameFromTarballMembers(members)
-				if err != nil {
-					return fmt.Errorf("validate %s: %w", tgz, err)
-				}
-				cfgPath := filepath.ToSlash(filepath.Join("workflows", wfName, "config.yml"))
-				b, err := packagebuild.ReadFileFromTarGz(tgz, cfgPath)
-				if err != nil {
-					return fmt.Errorf("validate %s: %w", tgz, err)
-				}
-				if err := validateWorkflowConfigInTarball(tgz, cfgPath); err != nil {
-					return fmt.Errorf("validate %s: %w", tgz, err)
-				}
-				ns = effectiveWorkflowNamespace(pm, b, cfg)
-			case "resolvers":
-				for _, m := range members {
-					if !compiledPackageWorkflowConfigEntry(m) {
-						continue
-					}
-					if err := validateWorkflowConfigInTarball(tgz, m); err != nil {
-						return fmt.Errorf("validate %s: %w", tgz, err)
-					}
-				}
-				ns, err = effectiveResolverNamespaceFromTar(pm, tgz, members, cfg)
-				if err != nil {
-					return fmt.Errorf("validate %s: %w", tgz, err)
-				}
-			}
-			ns = strings.TrimSpace(ns)
-			if ns == "" {
-				if kind == "workflows" && !requireWorkflowNamespace {
-					// Local compiled workflow tarballs are allowed to omit namespace.
-					// Namespace remains relevant for store-facing resolution and packaged workflow selection.
-				} else {
-					return fmt.Errorf("compiled %s package in %s must set namespace — see %s and docs/packages/package-model.md", kind, filepath.Base(tgz), pmPathInTar)
-				}
-			} else if err := domain.ValidateNamespace(ns); err != nil {
-				return fmt.Errorf("%s: %w", tgz, err)
-			}
-			for _, dep := range pm.Depends {
-				dep = strings.TrimSpace(dep)
-				if dep == "" {
-					continue
-				}
-				if !known[dep] {
-					return fmt.Errorf("package %q requires missing package %q. Reinstall the parent package from its package catalog to install its dependencies; source-checkout authors can run dockpipe build", pm.Name, dep)
-				}
-			}
+		}
+		ns, err = effectiveResolverNamespaceFromArchive(pm, archive, cfg)
+		if err != nil {
+			return nil, fmt.Errorf("validate %s: %w", tgz, err)
+		}
+	}
+	ns = strings.TrimSpace(ns)
+	if ns == "" {
+		if kind == "workflows" && !requireWorkflowNamespace {
+			// Local compiled workflow tarballs are allowed to omit namespace.
+			// Namespace remains relevant for store-facing resolution and packaged workflow selection.
+		} else {
+			return nil, fmt.Errorf("compiled %s package in %s must set namespace — see %s and docs/packages/package-model.md", kind, filepath.Base(tgz), pmPathInTar)
+		}
+	} else if err := domain.ValidateNamespace(ns); err != nil {
+		return nil, fmt.Errorf("%s: %w", tgz, err)
+	}
+	return pm, nil
+}
+
+func validateArchiveDependencies(name string, dependencies []string, known map[string]bool) error {
+	for _, dep := range dependencies {
+		dep = strings.TrimSpace(dep)
+		if dep == "" {
+			continue
+		}
+		if !known[dep] {
+			return fmt.Errorf("package %q requires missing package %q. Reinstall the parent package from its package catalog to install its dependencies; source-checkout authors can run dockpipe build", name, dep)
 		}
 	}
 	return nil
@@ -215,18 +256,27 @@ func validateCompileOutputs(workdir string) error {
 	return validateCompileOutputsForMode(workdir, false)
 }
 
-func readPackageManifestFromTarballMembers(kind string, members []string, tgz string) (pathInTar string, pm *domain.PackageManifest, err error) {
+func retainArchiveManifest(entry string) bool {
+	return strings.HasSuffix(entry, "/"+infrastructure.PackageManifestFilename)
+}
+
+func retainCompileMetadata(entry string) bool {
+	return retainArchiveManifest(entry) || compiledPackageWorkflowConfigEntry(entry) ||
+		strings.HasSuffix(entry, "/resolver.yaml")
+}
+
+func readPackageManifestFromArchive(kind string, archive *packagebuild.ArchiveMemberIndex) (pathInTar string, pm *domain.PackageManifest, err error) {
 	var wantSuffix string
 	switch kind {
 	case "workflows":
-		wf, err := packagebuild.WorkflowNameFromTarballMembers(members)
+		wf, err := packagebuild.WorkflowNameFromTarballMembers(archive.Paths)
 		if err != nil {
 			return "", nil, err
 		}
 		wantSuffix = filepath.ToSlash(filepath.Join("workflows", wf, infrastructure.PackageManifestFilename))
 	case "resolvers":
 		var resName string
-		for _, m := range members {
+		for _, m := range archive.Paths {
 			parts := strings.Split(m, "/")
 			if len(parts) >= 3 && parts[0] == "resolvers" && parts[2] == infrastructure.PackageManifestFilename {
 				resName = parts[1]
@@ -240,7 +290,7 @@ func readPackageManifestFromTarballMembers(kind string, members []string, tgz st
 	default:
 		return "", nil, fmt.Errorf("unknown kind %q", kind)
 	}
-	b, err := packagebuild.ReadFileFromTarGz(tgz, wantSuffix)
+	b, err := archive.ReadFile(wantSuffix)
 	if err != nil {
 		return "", nil, err
 	}
@@ -276,12 +326,12 @@ func effectiveWorkflowNamespace(pm *domain.PackageManifest, configYML []byte, cf
 	return defaultNamespaceFromProjectConfig(cfg)
 }
 
-func effectiveResolverNamespaceFromTar(pm *domain.PackageManifest, tgz string, members []string, cfg *domain.DockpipeProjectConfig) (string, error) {
+func effectiveResolverNamespaceFromArchive(pm *domain.PackageManifest, archive *packagebuild.ArchiveMemberIndex, cfg *domain.DockpipeProjectConfig) (string, error) {
 	if s := strings.TrimSpace(pm.Namespace); s != "" {
 		return s, nil
 	}
 	var resName string
-	for _, m := range members {
+	for _, m := range archive.Paths {
 		parts := strings.Split(m, "/")
 		if len(parts) >= 2 && parts[0] == "resolvers" {
 			resName = parts[1]
@@ -291,7 +341,7 @@ func effectiveResolverNamespaceFromTar(pm *domain.PackageManifest, tgz string, m
 	if resName == "" {
 		return defaultNamespaceFromProjectConfig(cfg), nil
 	}
-	b, err := packagebuild.ReadFileFromTarGz(tgz, filepath.ToSlash(filepath.Join("resolvers", resName, "resolver.yaml")))
+	b, err := archive.ReadFile(filepath.ToSlash(filepath.Join("resolvers", resName, "resolver.yaml")))
 	if err != nil || len(b) == 0 {
 		return defaultNamespaceFromProjectConfig(cfg), nil
 	}
@@ -313,56 +363,61 @@ func effectiveResolverNamespaceFromTar(pm *domain.PackageManifest, tgz string, m
 func compiledPackageNamesFromTarballs(pkgsRoot string) map[string]bool {
 	out := make(map[string]bool)
 	for _, kind := range []string{"workflows", "resolvers"} {
-		var pattern string
-		switch kind {
-		case "workflows":
-			pattern = filepath.Join(pkgsRoot, "workflows", "dockpipe-workflow-*.tar.*")
-		case "resolvers":
-			pattern = filepath.Join(pkgsRoot, "resolvers", "dockpipe-resolver-*.tar.*")
-		}
-		matches, _ := filepath.Glob(pattern)
-		for _, tgz := range matches {
-			if !packagebuild.IsPackageArchivePath(tgz, strings.TrimSuffix(kind, "s")) {
-				continue
-			}
-			members, err := packagebuild.ListTarGzMemberPaths(tgz)
-			if err != nil {
-				continue
-			}
-			var suffix string
-			switch kind {
-			case "workflows":
-				wf, err := packagebuild.WorkflowNameFromTarballMembers(members)
-				if err != nil {
-					continue
-				}
-				suffix = filepath.ToSlash(filepath.Join("workflows", wf, infrastructure.PackageManifestFilename))
-			case "resolvers":
-				for _, m := range members {
-					parts := strings.Split(m, "/")
-					if len(parts) >= 3 && parts[0] == "resolvers" && parts[2] == infrastructure.PackageManifestFilename {
-						suffix = m
-						break
-					}
-				}
-			}
-			if suffix == "" {
-				continue
-			}
-			b, err := packagebuild.ReadFileFromTarGz(tgz, suffix)
-			if err != nil {
-				continue
-			}
-			var pm domain.PackageManifest
-			if yaml.Unmarshal(b, &pm) != nil {
-				continue
-			}
-			if n := strings.TrimSpace(pm.Name); n != "" {
-				out[n] = true
+		selected, _ := compiledStoreArchives(pkgsRoot, kind)
+
+		names := make([]string, len(selected))
+		_ = scanCompiledArchives(selected, func(index int, archivePath string) error {
+			names[index] = compiledPackageNameFromTarball(kind, archivePath)
+			return nil
+		})
+		for _, name := range names {
+			if name != "" {
+				out[name] = true
 			}
 		}
 	}
 	return out
+}
+
+func compiledPackageNameFromTarball(kind, archivePath string) string {
+	archive, err := packagebuild.IndexArchiveMembers(archivePath, retainArchiveManifest)
+	if err != nil {
+		return ""
+	}
+	return compiledPackageNameFromArchive(kind, archive)
+}
+
+func compiledPackageNameFromArchive(kind string, archive *packagebuild.ArchiveMemberIndex) string {
+	var manifestPath string
+	switch kind {
+	case "workflows":
+		name, err := packagebuild.WorkflowNameFromTarballMembers(archive.Paths)
+		if err != nil {
+			return ""
+		}
+		manifestPath = filepath.ToSlash(filepath.Join("workflows", name, infrastructure.PackageManifestFilename))
+	case "resolvers":
+		for _, member := range archive.Paths {
+			parts := strings.Split(member, "/")
+			if len(parts) >= 3 && parts[0] == "resolvers" && parts[2] == infrastructure.PackageManifestFilename {
+				manifestPath = member
+				break
+			}
+		}
+	}
+	if manifestPath == "" {
+		return ""
+	}
+
+	data, err := archive.ReadFile(manifestPath)
+	if err != nil {
+		return ""
+	}
+	var manifest domain.PackageManifest
+	if yaml.Unmarshal(data, &manifest) != nil {
+		return ""
+	}
+	return strings.TrimSpace(manifest.Name)
 }
 
 func compiledPackageNamesFromTarballDir(dir string) map[string]bool {
@@ -376,16 +431,16 @@ func compiledPackageNamesFromTarballDir(dir string) map[string]bool {
 			base := filepath.Base(tgz)
 			switch {
 			case strings.HasPrefix(base, "dockpipe-workflow-"):
-				members, err := packagebuild.ListTarGzMemberPaths(tgz)
+				archive, err := packagebuild.IndexArchiveMembers(tgz, retainArchiveManifest)
 				if err != nil {
 					continue
 				}
-				wf, err := packagebuild.WorkflowNameFromTarballMembers(members)
+				wf, err := packagebuild.WorkflowNameFromTarballMembers(archive.Paths)
 				if err != nil {
 					continue
 				}
 				suffix := filepath.ToSlash(filepath.Join("workflows", wf, infrastructure.PackageManifestFilename))
-				b, err := packagebuild.ReadFileFromTarGz(tgz, suffix)
+				b, err := archive.ReadFile(suffix)
 				if err != nil {
 					continue
 				}
@@ -396,12 +451,12 @@ func compiledPackageNamesFromTarballDir(dir string) map[string]bool {
 					}
 				}
 			case strings.HasPrefix(base, "dockpipe-resolver-"):
-				members, err := packagebuild.ListTarGzMemberPaths(tgz)
+				archive, err := packagebuild.IndexArchiveMembers(tgz, retainArchiveManifest)
 				if err != nil {
 					continue
 				}
 				var suffix string
-				for _, m := range members {
+				for _, m := range archive.Paths {
 					parts := strings.Split(m, "/")
 					if len(parts) >= 3 && parts[0] == "resolvers" && parts[2] == infrastructure.PackageManifestFilename {
 						suffix = m
@@ -411,7 +466,7 @@ func compiledPackageNamesFromTarballDir(dir string) map[string]bool {
 				if suffix == "" {
 					continue
 				}
-				b, err := packagebuild.ReadFileFromTarGz(tgz, suffix)
+				b, err := archive.ReadFile(suffix)
 				if err != nil {
 					continue
 				}

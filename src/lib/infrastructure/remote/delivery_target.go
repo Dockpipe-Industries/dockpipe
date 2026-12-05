@@ -107,18 +107,28 @@ func (broker *Broker) validateDeliveryTarget(submission contract.Submission) err
 
 // validateWorkerDeliveryTarget rechecks current local grants immediately before
 // materialization or execution.
-func validateWorkerDeliveryTarget(root string, config contract.WorkerConfig, instance string, submission contract.Submission) error {
+func validateWorkerDeliveryTarget(root string, config contract.WorkerConfig, instance string, submission contract.Submission, requestedBy string) error {
+	if submission.Profile != "" {
+		profile, approved := config.Profiles[submission.Profile]
+		if !approved && submission.Target != (contract.FeatureTarget{}) {
+			return errors.New("captured workflow profile is not configured on this worker")
+		}
+		// A classic owner submission selects a worker-configured profile by
+		// name. The broker stamps RequestedBy on delegated jobs, whose CLI
+		// profiles must always bind the reviewed argv and worker generation.
+		classicOwner := requestedBy == "" && submission.Target == (contract.FeatureTarget{}) && submission.ProfileArgvSHA256 == ""
+		if !classicOwner && (len(profile.CLIArguments) != 0 || submission.ProfileArgvSHA256 != "") {
+			digest := contract.InstalledCLIArgumentsDigest(profile.CLIArguments)
+			if len(profile.CLIArguments) == 0 || digest == "" || submission.ProfileArgvSHA256 != digest || submission.Target == (contract.FeatureTarget{}) {
+				return errors.New("installed CLI argv does not match the reviewed arguments")
+			}
+		}
+	}
 	if submission.Target == (contract.FeatureTarget{}) {
 		return nil
 	}
 	if instance == "" {
 		return errors.New("captured workflow target requires a live paired worker")
-	}
-	if submission.Profile != "" {
-		_, approved := config.Profiles[submission.Profile]
-		if !approved {
-			return errors.New("captured workflow profile is not configured on this worker")
-		}
 	}
 	if !config.Features {
 		if (submission.BundleHash != "" && config.Delivery == nil) || submission.Root != "" ||

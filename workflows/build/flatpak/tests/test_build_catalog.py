@@ -3,6 +3,7 @@
 import hashlib
 import importlib.util
 import io
+import os
 import subprocess
 import shutil
 import tempfile
@@ -27,6 +28,31 @@ tools = load_module("prepare_package_tools", "prepare-package-tools.py")
 
 
 class CompiledArchiveChecksumTests(unittest.TestCase):
+    def test_archive_preserves_payloads_and_modes_across_build_times_and_paths(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            results = []
+            for name, timestamp in (("before", 1700000000), ("later-build", 1800000000)):
+                package = root / name / "input"
+                package.mkdir(parents=True)
+                script = package / "run.sh"
+                script.write_bytes(b"#!/bin/sh\nexit 0\n")
+                script.chmod(0o755)
+                os.utime(script, (timestamp, timestamp))
+                os.utime(package, (timestamp, timestamp))
+                output = root / (name + ".tar.gz")
+                catalog.write_compiled_archive(package, output, "workflows/example")
+                results.append(output.read_bytes())
+
+                with tarfile.open(output) as archive:
+                    member = archive.getmember("workflows/example/run.sh")
+                    self.assertEqual(0o755, member.mode)
+                    self.assertEqual((0, 0, 0, "", ""), (member.mtime, member.uid, member.gid,
+                                                         member.uname, member.gname))
+                    self.assertEqual(b"#!/bin/sh\nexit 0\n", archive.extractfile(member).read())
+
+            self.assertEqual(results[0], results[1])
+
     def test_compiled_archive_has_string_digest_with_separate_capacity(self):
         with tempfile.TemporaryDirectory() as temporary:
             archive = Path(temporary) / "compiled.tar.gz"

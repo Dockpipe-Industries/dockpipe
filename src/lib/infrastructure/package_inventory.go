@@ -13,33 +13,15 @@ import (
 	"strings"
 
 	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/domain/packagecontract"
 	"dockpipe/src/lib/infrastructure/archivecodec"
 	"dockpipe/src/lib/infrastructure/packagebuild"
 
 	"gopkg.in/yaml.v3"
 )
 
-// InstalledPackage describes an available local package, not a promise that it
-// wins every workflow's resolution precedence.
-type InstalledPackage struct {
-	CatalogType string   `json:"catalog_type,omitempty"`
-	Categories  []string `json:"categories,omitempty"`
-	Name        string   `json:"name"`
-	Title       string   `json:"title,omitempty"`
-	Version     string   `json:"version"`
-	Kind        string   `json:"kind"`
-	Description string   `json:"description,omitempty"`
-	Path        string   `json:"path"`
-	Source      string   `json:"source"`
-	Removable   bool     `json:"removable"`
-	SizeBytes   int64    `json:"size_bytes,omitempty"`
-}
-
-type PackageInventory struct {
-	Packages    []InstalledPackage `json:"packages"`
-	Warnings    []string           `json:"warnings"`
-	InstallRoot string             `json:"install_root"`
-}
+type InstalledPackage = packagecontract.InstalledPackage
+type PackageInventory = packagecontract.PackageInventory
 
 // ListInstalledPackages shares the runtime's project, configured, user, and
 // system store roots. It never downloads or extracts packages.
@@ -147,11 +129,15 @@ func inventoryArchiveManifest(filename string) (*domain.PackageManifest, error) 
 }
 
 func inventoryArchiveManifestReader(reader io.Reader, filename string) (result *domain.PackageManifest, err error) {
+	return inventoryArchiveManifestReaderBounded(context.Background(), reader, filename, maxReviewedPackageArchiveBytes)
+}
+
+func inventoryArchiveManifestReaderBounded(ctx context.Context, reader io.Reader, filename string, limit int64) (result *domain.PackageManifest, err error) {
 	codec, err := archivecodec.CodecForPath(filename)
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := archivecodec.Open(context.Background(), reader, codec, 2<<30)
+	decoded, err := archivecodec.Open(ctx, reader, codec, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +155,7 @@ func inventoryArchiveManifestReader(reader io.Reader, filename string) (result *
 		if !isManifest || header.Typeflag != tar.TypeReg {
 			continue
 		}
-		if header.Size > 8<<20 {
+		if header.Size > min(8<<20, limit) {
 			return nil, fmt.Errorf("package metadata exceeds size limit")
 		}
 		data, err := io.ReadAll(archive)

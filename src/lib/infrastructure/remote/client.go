@@ -48,17 +48,32 @@ func NewClient(endpoint, token string) (*Client, error) {
 	}, nil
 }
 
+type workflowMutationNotDispatched struct{ error }
+
+func (err workflowMutationNotDispatched) Unwrap() error { return err.error }
+
+// IsWorkflowMutationNotDispatched reports that the client failed before
+// handing the workflow submission or cancellation request to HTTP.
+func IsWorkflowMutationNotDispatched(err error) bool {
+	var notDispatched workflowMutationNotDispatched
+	return errors.As(err, &notDispatched)
+}
+
 func (c *Client) Call(ctx context.Context, path string, input, output any) error {
-	if path != terminalInputPath {
+	switch path {
+	case terminalInputPath, "/v1/submit", "/v1/cancel":
+		var dispatched bool
+		err := c.call(ctx, path, input, output, &dispatched)
+		if err == nil || dispatched {
+			return err
+		}
+		if path == terminalInputPath {
+			return terminalInputNotDispatched{err}
+		}
+		return workflowMutationNotDispatched{err}
+	default:
 		return c.call(ctx, path, input, output, nil)
 	}
-
-	var dispatched bool
-	err := c.call(ctx, path, input, output, &dispatched)
-	if err != nil && !dispatched {
-		return terminalInputNotDispatched{err}
-	}
-	return err
 }
 
 func (c *Client) call(ctx context.Context, path string, input, output any, dispatched *bool) error {
@@ -104,6 +119,9 @@ func (c *Client) call(ctx context.Context, path string, input, output any, dispa
 		}
 		request.Header.Set(machineNonceHeader, nonce)
 		request.Header.Set(machineSignatureHeader, signature)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if dispatched != nil {
 		*dispatched = true

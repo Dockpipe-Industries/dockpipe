@@ -6,11 +6,13 @@ import (
 	"net"
 	"strconv"
 	"time"
+
+	"dockpipe/src/lib/domain/browser"
 )
 
 const (
 	// Two MiB of PNG data fits the renderer's three MiB reply envelope after base64 encoding.
-	MaxCaptureBytes = 2 << 20
+	MaxCaptureBytes = browser.MaxScreenshotBytes
 
 	engineOperationTimeout = 15 * time.Second
 	defaultViewportWidth   = 960

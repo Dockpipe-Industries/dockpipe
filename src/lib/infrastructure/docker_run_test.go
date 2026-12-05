@@ -916,6 +916,20 @@ func TestDockerCommandEnvPrependsDockerBinaryDir(t *testing.T) {
 	}
 }
 
+func TestDockerCommandEnvFiltersListenerCredentials(t *testing.T) {
+	env := []string{
+		"DOCKPIPE_API_TOKEN=example",
+		"dockpipe_api_operator_token=example",
+		"DOCKPIPE_MCP_TOKEN=example",
+		"DOCKPIPE_MCP_OPERATOR_TOKEN=example",
+		"DOCKPIPE_API_TOKEN_FILE=/configured/path",
+	}
+	got := dockerCommandEnv(env, "docker")
+	if len(got) != 1 || got[0] != env[4] {
+		t.Fatal("Docker received unexpected listener environment variables")
+	}
+}
+
 func TestDockerEnvironmentPreservesEndpointSelection(t *testing.T) {
 	dockerCmd := filepath.Join(t.TempDir(), "docker")
 	settings := []string{
