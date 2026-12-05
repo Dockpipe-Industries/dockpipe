@@ -25,3 +25,36 @@ try {
 } finally {
     Remove-Item -LiteralPath $directory -Recurse -Force
 }
+
+$ninjaLookup = $ast.Find({ param($node)
+    $node -is [System.Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left -is [System.Management.Automation.Language.VariableExpressionAst] -and
+        $node.Left.VariablePath.UserPath -eq 'ninja'
+}, $true)
+if (-not $ninjaLookup) { throw 'Windows desktop Ninja lookup was not found' }
+
+$directory = Join-Path ([System.IO.Path]::GetTempPath()) ('dockpipe-ninja-' + [Guid]::NewGuid().ToString('N'))
+$firstDirectory = Join-Path $directory 'first tools'
+$secondDirectory = Join-Path $directory 'second tools'
+$originalPath = $env:PATH
+try {
+    $fixturePaths = foreach ($toolsDirectory in @($firstDirectory, $secondDirectory)) {
+        New-Item -ItemType Directory -Path $toolsDirectory | Out-Null
+        $executable = Join-Path $toolsDirectory 'ninja.exe'
+        [System.IO.File]::WriteAllText($executable, '')
+        if (-not $IsWindows) {
+            chmod +x $executable
+            if ($LASTEXITCODE -ne 0) { throw "Could not create the Ninja fixture: $executable" }
+        }
+        $executable
+    }
+    $env:PATH = @($firstDirectory, $secondDirectory) -join [System.IO.Path]::PathSeparator
+    . ([scriptblock]::Create($ninjaLookup.Extent.Text))
+    if (@($ninja).Count -ne 1 -or $ninja.Source -ne $fixturePaths[0]) {
+        throw 'Windows desktop Ninja lookup must select exactly the first executable on PATH'
+    }
+    Write-Host 'Windows desktop Ninja PATH precedence passed'
+} finally {
+    $env:PATH = $originalPath
+    Remove-Item -LiteralPath $directory -Recurse -Force
+}
