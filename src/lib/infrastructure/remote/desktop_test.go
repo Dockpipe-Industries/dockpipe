@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -389,22 +390,49 @@ func TestDesktopAggregateSignalingBudgetAcrossEndpoints(t *testing.T) {
 }
 
 func TestDesktopClientDeductsTransitFromAuthoritativeLease(t *testing.T) {
-	catalog := contract.DesktopCatalog{Target: contract.FeatureTarget{Node: "worker", Fingerprint: Hash("worker"), Generation: Hash("generation")},
-		Epoch: Hash("epoch"), Provider: contract.DesktopProvider{ID: "fixture.native", Version: "1", Artifact: Hash("artifact")}}
-	request := desktopIntent(t, catalog)
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(20 * time.Millisecond)
-		_ = json.NewEncoder(w).Encode(contract.DesktopView{Reference: request.Reference(), State: "running", LeaseMillis: 100})
-	}))
-	defer server.Close()
-	client, err := NewClient(server.URL, Hash("token"))
-	if err != nil {
-		t.Fatal(err)
+	const responseDelay = 20 * time.Millisecond
+	cases := []struct {
+		name            string
+		advertisedLease int64
+		wantRemaining   int64
+	}{
+		{name: "lease remains", advertisedLease: 100, wantRemaining: 80},
+		{name: "lease expires", advertisedLease: 10, wantRemaining: 0},
 	}
-	defer client.HTTP.CloseIdleConnections()
-	view, err := client.OpenDesktop(context.Background(), request)
-	if err != nil || view.LeaseMillis <= 0 || view.LeaseMillis > 90 {
-		t.Fatal("viewer transit time became additional media/input authority", err)
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				catalog := contract.DesktopCatalog{
+					Target:   contract.FeatureTarget{Node: "worker", Fingerprint: Hash("worker"), Generation: Hash("generation")},
+					Epoch:    Hash("epoch"),
+					Provider: contract.DesktopProvider{ID: "fixture.native", Version: "1", Artifact: Hash("artifact")},
+				}
+				request := desktopIntent(t, catalog)
+				client, err := NewClient("http://127.0.0.1:47831", Hash("token"))
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				client.HTTP.Transport = machineTestTransport(func(httpRequest *http.Request) (*http.Response, error) {
+					time.Sleep(responseDelay)
+
+					response := httptest.NewRecorder()
+					err := json.NewEncoder(response).Encode(contract.DesktopView{
+						Reference: request.Reference(), State: "running", LeaseMillis: tc.advertisedLease,
+					})
+					return response.Result(), err
+				})
+
+				view, err := client.OpenDesktop(t.Context(), request)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if view.LeaseMillis != tc.wantRemaining {
+					t.Fatalf("remaining media/input lease = %d ms, want %d ms", view.LeaseMillis, tc.wantRemaining)
+				}
+			})
+		})
 	}
 }
 
