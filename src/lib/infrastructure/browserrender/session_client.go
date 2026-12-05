@@ -8,6 +8,7 @@ import (
 	"errors"
 	"image/png"
 	"net"
+	"strings"
 	"sync"
 	"time"
 )
@@ -243,8 +244,10 @@ func validSemanticSnapshot(command Command, snapshot SemanticSnapshot) bool {
 	if !filter.Valid() || len(snapshot.Elements) > filter.ResultLimit() {
 		return false
 	}
+	// The renderer filters the complete accessible name before bounding the
+	// label sent over the wire. Only the role is available in full here.
 	for _, element := range snapshot.Elements {
-		if !filter.Matches(element) {
+		if filter.Role != "" && !strings.EqualFold(element.Role, filter.Role) {
 			return false
 		}
 	}

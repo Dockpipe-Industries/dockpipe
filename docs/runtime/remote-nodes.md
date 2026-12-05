@@ -907,6 +907,10 @@ the installed `workspace` command profile. A profile selects exactly one of `wor
 with `workdir` as the process's current directory. Profiles and delivery can be approved together at
 pairing. The worker operator controls paths, arguments, environment, and workflow definitions.
 
+A broker owner can run a fixed installed command with classic `remote submit --profile`.
+Delegated submissions and submissions pinned to a worker generation must provide
+the exact reviewed argument digest when selecting an installed CLI profile.
+
 A current mobile client can list installed workflow profiles through a current
 broker and launch them on a selected machine when `workflows.run` grants access.
 The broker and worker check the captured machine identity and generation.

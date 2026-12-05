@@ -205,7 +205,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			if job.CancelRequested {
 				journal.Result = &contract.Result{Status: "cancelled", ExitCode: -1}
 			} else if job.BundleHash != "" {
-				if err := validateWorkerDeliveryTarget(root, config, instance, job.Submission); err != nil {
+				if err := validateWorkerDeliveryTarget(root, config, instance, job.Submission, job.RequestedBy); err != nil {
 					journal.Result = &contract.Result{Status: "failure", ExitCode: -1, Log: err.Error()}
 				}
 				if journal.Result == nil {
@@ -217,7 +217,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 				}
 			}
 			if journal.Result == nil {
-				if err := validateWorkerDeliveryTarget(root, config, instance, job.Submission); err != nil {
+				if err := validateWorkerDeliveryTarget(root, config, instance, job.Submission, job.RequestedBy); err != nil {
 					journal.Result = &contract.Result{Status: "failure", ExitCode: -1, Log: err.Error()}
 				}
 			}

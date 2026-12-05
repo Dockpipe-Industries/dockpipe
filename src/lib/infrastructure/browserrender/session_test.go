@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	browsercontract "dockpipe/src/lib/domain/browser"
 	contract "dockpipe/src/lib/domain/remote"
 )
 
@@ -325,4 +326,45 @@ func (engine *fixtureEngine) Location(context.Context) (string, error) {
 func (engine *fixtureEngine) Close() error {
 	close(engine.closed)
 	return nil
+}
+
+func TestSessionAcceptsFilteredSnapshotWithTruncatedLabel(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	defer cancel()
+
+	client, renderer := net.Pipe()
+	defer renderer.Close()
+	session := &Session{control: client, cancel: cancel, context: ctx}
+	defer session.Close()
+
+	displayLabel := strings.Repeat("é", maxSemanticName/len("é"))
+	reply := make(chan error, 1)
+	go func() {
+		var request Command
+		if err := readMessage(renderer, maxCommand, &request); err != nil {
+			reply <- err
+			return
+		}
+		snapshot := SemanticSnapshot{ID: 1, Elements: []SemanticElement{
+			{Ref: 1, Role: "button", Name: displayLabel},
+		}}
+		reply <- writeMessage(renderer, maxReply, View{Ready: true, Snapshot: &snapshot})
+	}()
+
+	command := Command{Kind: "snapshot", SnapshotFilter: &browsercontract.SnapshotFilter{
+		Role: "Button", NameContains: "Save changes", Limit: 1,
+	}}
+	view, err := session.Run(ctx, command)
+	if err != nil {
+		t.Fatalf("renderer result with a bounded label closed the session: %v", err)
+	}
+	if view.Snapshot == nil || len(view.Snapshot.Elements) != 1 || view.Snapshot.Elements[0].Name != displayLabel {
+		t.Fatalf("unexpected filtered snapshot: %+v", view.Snapshot)
+	}
+	if err := <-reply; err != nil {
+		t.Fatal(err)
+	}
+	if ctx.Err() != nil {
+		t.Fatalf("session closed after accepting the snapshot: %v", ctx.Err())
+	}
 }
