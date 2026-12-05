@@ -337,6 +337,103 @@ class TreeScopeTests(unittest.TestCase):
                 self.assertEqual('unchanged=false\n', output)
                 self.assertIn('Prior base qualification could not be verified', summary)
 
+    def prepare_merged_pull_base(self):
+        self.base = self.candidate
+        self.git('switch', '-c', 'history-only')
+        self.git('commit', '--allow-empty', '-m', 'reconcile history')
+        self.head = self.git('rev-parse', 'HEAD')
+        self.git('switch', 'dev')
+        self.git('merge', '--no-ff', 'history-only', '-m', 'synthetic unchanged candidate')
+        self.candidate = self.git('rev-parse', 'HEAD')
+
+    def merged_pull_receipts(self, qualification):
+        previous_base, source = self.git('show', '-s', '--format=%P', self.base).split()
+        native = qualification == 'native'
+        workflow_name = 'native-macos-symbols.yml' if native else 'ci.yml'
+        jobs = CI_JOBS
+        if native:
+            jobs = dict.fromkeys(('Native desktop host qualification', 'owned-symbols (macos-15)',
+                                  'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop'), ())
+        receipts = self.receipts(workflow_name, 'pull_request', jobs)
+        api = f'/repos/{REPOSITORY}'
+        runs_path = f'{api}/actions/workflows/{workflow_name}/runs'
+        listing = receipts[runs_path]
+        listing['query']['head_sha'] = [source]
+        listing['query']['branch'] = ['reviewed-topic']
+        run = listing['body']['workflow_runs'][0]
+        # The workflow's synthetic checkout and the final merge commit have
+        # different commit IDs, with the same tree and ordered parents.
+        synthetic = 'a' * 40
+        referenced = ('ci-tree-scope', 'flatpak') if native else ('ci-tree-scope', 'go-sdk')
+        run.update(head_sha=source, head_branch='reviewed-topic', path=f'.github/workflows/{workflow_name}',
+                   referenced_workflows=[
+                       {'ref': 'refs/pull/12/merge', 'sha': synthetic,
+                        'path': f'{REPOSITORY}/.github/workflows/{name}.yml@{synthetic}'}
+                       for name in referenced
+                   ])
+        earlier_event = 'workflow_dispatch' if native else 'push'
+        receipts[runs_path] = {'by_event': {
+            earlier_event: {'body': {'total_count': 0, 'workflow_runs': []}},
+            'pull_request': listing,
+        }}
+        producer = {
+            'number': 12, 'merged': True, 'merge_commit_sha': self.base,
+            'merged_at': datetime.now(timezone.utc).isoformat(),
+            'head': {'sha': source, 'ref': 'reviewed-topic', 'repo': {'full_name': REPOSITORY}},
+            'base': {'sha': previous_base, 'ref': 'dev', 'repo': {'full_name': REPOSITORY}},
+        }
+        receipts[f'{api}/commits/{self.base}/pulls'] = {'body': [
+            producer,
+            {'number': 23, 'merge_commit_sha': None, 'merged_at': None},
+        ]}
+        receipts[f'{api}/pulls/12'] = {'body': dict(producer)}
+        receipts[f'{api}/git/commits/{synthetic}'] = {'body': {
+            'sha': synthetic, 'tree': {'sha': self.git('rev-parse', f'{self.base}^{{tree}}')},
+            'parents': [{'sha': previous_base}, {'sha': source}],
+        }}
+        return receipts, run
+
+    def test_reuses_full_qualification_of_the_pr_merged_as_the_base(self):
+        self.prepare_merged_pull_base()
+        for qualification in ('ci', 'native'):
+            with self.subTest(qualification=qualification):
+                receipts, _ = self.merged_pull_receipts(qualification)
+                output, summary = self.compare('pull_request', self.same_repo_pull(), receipts=receipts,
+                                               CI_QUALIFICATION=qualification)
+                self.assertEqual('unchanged=true\n', output)
+                self.assertIn('Run `123` attempt `2` passed the gated checks', summary)
+                self.assertIn(f'Merged PR #12 qualified merge `{"a" * 40}`', summary)
+
+    def test_merged_pr_requires_exact_tree_provenance_and_full_qualification(self):
+        self.prepare_merged_pull_base()
+        api = f'/repos/{REPOSITORY}'
+        for case in ('different_tree', 'wrong_parent', 'wrong_final_merge', 'unmerged',
+                     'fork', 'stale', 'skipped_required_step', 'incomplete_run'):
+            with self.subTest(case=case):
+                receipts, run = self.merged_pull_receipts('ci')
+                pull = receipts[f'{api}/pulls/12']['body']
+                merge = receipts[f'{api}/git/commits/{"a" * 40}']['body']
+                if case == 'different_tree':
+                    merge['tree']['sha'] = 'b' * 40
+                elif case == 'wrong_parent':
+                    merge['parents'][0]['sha'] = 'b' * 40
+                elif case == 'wrong_final_merge':
+                    pull['merge_commit_sha'] = 'b' * 40
+                elif case == 'unmerged':
+                    pull['merged'] = False
+                elif case == 'fork':
+                    pull['head'] = dict(pull['head'], repo={'full_name': 'fork/dockpipe'})
+                elif case == 'stale':
+                    run['created_at'] = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+                elif case == 'skipped_required_step':
+                    jobs = receipts[f'{api}/actions/runs/123/attempts/2/jobs']['body']['jobs']
+                    jobs[0]['steps'][0]['conclusion'] = 'skipped'
+                else:
+                    run.update(status='in_progress', conclusion=None)
+                output, summary = self.compare('pull_request', self.same_repo_pull(), receipts=receipts)
+                self.assertEqual('unchanged=false\n', output)
+                self.assertIn('Prior base qualification could not be verified', summary)
+
     def test_stale_or_superseded_success_keeps_full_ci(self):
         runs_path = f'/repos/{REPOSITORY}/actions/workflows/ci.yml/runs'
         for case in ('stale', 'newer_failure', 'newer_in_progress', 'incomplete_listing'):

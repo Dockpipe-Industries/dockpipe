@@ -22,7 +22,12 @@ CodeQL and standalone Flatpak workflows use their own triggers.
 
 An unchanged tree can reuse a native Go result only if the prior run explicitly
 confirmed a full package scope on both Linux and Windows. Scoped runs do not
-produce that receipt. The `DOCKPIPE_CI_CODEX` opt-in retains full changed-file CI.
+produce that receipt. For a same-repository PR with an identical tree, CI and
+native qualification may reuse the passing run of the PR that introduced the
+target branch's merge commit. The verifier checks the tested merge's parents
+and tree against the actual merge commit and requires all relevant full-coverage
+jobs to pass within the existing one-day limit. The `DOCKPIPE_CI_CODEX` opt-in
+retains full changed-file CI.
 
 Each native runner resolves its own package graph with the pinned Go toolchain
 before applying a Go scope. The graph must include every changed Go source
