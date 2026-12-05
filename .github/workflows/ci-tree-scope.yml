@@ -23,8 +23,15 @@ jobs:
     outputs:
       unchanged: ${{ steps.compare.outputs.unchanged }}
     steps:
+      - name: Start comparison budget
+        shell: bash
+        run: |
+          # Leave a minute of the job timeout for reporting and cleanup.
+          python3 -I -B -c 'import time; print(f"CI_TREE_DEADLINE={time.monotonic() + 240}")' >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v7
         id: checkout
+        timeout-minutes: 2
         continue-on-error: true
         with:
           ref: ${{ github.sha }}
@@ -71,10 +78,22 @@ jobs:
               'catalog': ('flatpak-catalog.yml', 'workflow_dispatch', {'catalog': set()}),
           }
 
+          API_TIMEOUT = 8
+          POLL_INTERVAL = 15
+
+          class ComparisonBudgetExhausted(RuntimeError):
+              pass
+
+          def remaining_time(reserve=0):
+              remaining = float(os.environ['CI_TREE_DEADLINE']) - time.monotonic()
+              if remaining <= reserve:
+                  raise ComparisonBudgetExhausted('comparison time budget exhausted')
+              return remaining
+
           def git(*args):
               return subprocess.check_output(
                   ['git', '--no-replace-objects', *args], text=True,
-                  stderr=subprocess.DEVNULL, timeout=30,
+                  stderr=subprocess.DEVNULL, timeout=min(30, remaining_time()),
               ).strip()
 
           def commit(value):
@@ -88,8 +107,11 @@ jobs:
               url = f'{api}/repos/{repository}/{path}?{urllib.parse.urlencode(query)}'
               # These public receipts require no token, including on fork pull requests.
               request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json'})
-              with urllib.request.urlopen(request, timeout=8) as response:
-                  return json.load(response)
+              remaining_time(API_TIMEOUT)
+              with urllib.request.urlopen(request, timeout=API_TIMEOUT) as response:
+                  result = json.load(response)
+              remaining_time()
+              return result
 
           def latest_run(workflow, event, base, branch):
               listing = api_json(f'actions/workflows/{workflow}/runs', head_sha=base, branch=branch,
@@ -256,9 +278,11 @@ jobs:
                       return None
                   if sum(job['status'] == 'in_progress' for job in platform_jobs) > 1:
                       return None
-                  deadline = time.monotonic() + 210
-                  while time.monotonic() + 15 <= deadline:
-                      time.sleep(15)
+                  wait_deadline = time.monotonic() + 210
+                  while time.monotonic() + POLL_INTERVAL <= wait_deadline:
+                      # Reserve the poll, the latest-run check, and the job receipt.
+                      remaining_time(POLL_INTERVAL + 3 * API_TIMEOUT)
+                      time.sleep(POLL_INTERVAL)
                       refreshed = api_json(f'actions/runs/{run_id}')
                       if (refreshed['id'] != run_id or refreshed['run_attempt'] != attempt
                               or refreshed['referenced_workflows'] != run['referenced_workflows']):
@@ -358,9 +382,10 @@ jobs:
 
           try:
               unchanged, proof = compare()
-          except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError) as error:
+          except (ComparisonBudgetExhausted, KeyError, OSError, TypeError, ValueError,
+                  subprocess.SubprocessError) as error:
               unchanged = False
-              detail = str(error) if type(error) is ValueError else 'Git or event evidence unavailable'
+              detail = str(error) if type(error) in (ComparisonBudgetExhausted, ValueError) else 'Git or event evidence unavailable'
               proof = [f'- Comparison could not be verified ({detail}). Existing qualification applies.']
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
               summary.write('### CI tree comparison\n\n' + '\n'.join(proof) + '\n')

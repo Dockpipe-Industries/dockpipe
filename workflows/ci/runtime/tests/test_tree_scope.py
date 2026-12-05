@@ -32,7 +32,7 @@ from unittest.mock import patch
 
 
 responses = json.loads(os.environ['RECEIPT_RESPONSES'])
-elapsed = 0
+elapsed = float(os.environ.get("RECEIPT_INITIAL_ELAPSED", 0))
 
 
 def advance(seconds):
@@ -41,6 +41,8 @@ def advance(seconds):
 
 
 def respond(request, timeout):
+    advance(float(os.environ.get('RECEIPT_REQUEST_SECONDS', 0)))
+    assert elapsed < float(os.environ['CI_TREE_DEADLINE']), 'request exceeded the shared budget'
     target = urllib.parse.urlsplit(request.full_url)
     query = urllib.parse.parse_qs(target.query)
     response = responses[target.path]
@@ -116,11 +118,12 @@ class TreeScopeTests(unittest.TestCase):
                            GITHUB_EVENT_PATH=str(self.event), GITHUB_SHA=self.candidate,
                            GITHUB_OUTPUT=str(self.output), GITHUB_STEP_SUMMARY=str(self.summary),
                            CI_CHECKOUT_OUTCOME='success', CI_REF_PROTECTED='true',
-                           CI_QUALIFICATION='ci', CI_ALLOW_REUSE='true',
+                           CI_QUALIFICATION='ci', CI_ALLOW_REUSE='true', CI_TREE_DEADLINE='240',
                            GITHUB_API_URL='https://api.example.invalid',
                            GITHUB_REPOSITORY=REPOSITORY)
         environment.update(overrides)
-        step = workflow('ci-tree-scope')['jobs']['compare']['steps'][1]
+        step = next(step for step in workflow('ci-tree-scope')['jobs']['compare']['steps']
+                    if step.get('id') == 'compare')
         environment['WORKFLOW_SCRIPT'] = step['run'].split("<<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
         environment['RECEIPT_RESPONSES'] = json.dumps(receipts or {})
         subprocess.run([sys.executable, '-I', '-B', '-c', RECEIPT_FIXTURE], cwd=self.repo,
@@ -311,6 +314,19 @@ class TreeScopeTests(unittest.TestCase):
                                                receipts=receipts, CI_QUALIFICATION='native')
                 self.assertEqual('unchanged=false\n', output)
                 self.assertIn('Prior base qualification could not be verified', summary)
+
+    def test_slow_receipts_and_native_wait_share_the_job_budget(self):
+        self.prepare_merged_pull_base()
+        api = f'/repos/{REPOSITORY}'
+        receipts = self.native_pull_receipts(pending=True, complete_within_budget=False)
+        merged_lookup = f'{api}/commits/{self.base}/pulls'
+        receipts[merged_lookup] = {'body': [], 'query': {'per_page': ['100']}}
+        output, summary = self.compare(
+            'pull_request', self.same_repo_pull(), receipts=receipts, CI_QUALIFICATION='native',
+            RECEIPT_INITIAL_ELAPSED='55', RECEIPT_REQUEST_SECONDS='7.9',
+        )
+        self.assertEqual('unchanged=false\n', output)
+        self.assertIn('comparison time budget exhausted', summary)
 
     def test_native_promotion_requires_proven_merge_and_repository(self):
         api = f'/repos/{REPOSITORY}'
@@ -514,7 +530,8 @@ class TreeScopeTests(unittest.TestCase):
         self.assertIn('checkout does not match the exact event candidate', summary)
 
     def test_required_jobs_and_security_scans_still_run(self):
-        compare_checkout = workflow('ci-tree-scope')['jobs']['compare']['steps'][0]
+        compare_checkout = next(step for step in workflow('ci-tree-scope')['jobs']['compare']['steps']
+                                if step.get('id') == 'checkout')
         self.assertEqual('true', compare_checkout['continue-on-error'])
         self.assertEqual('false', compare_checkout['with']['persist-credentials'])
         ci = workflow('ci')
