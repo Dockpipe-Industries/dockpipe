@@ -57,7 +57,7 @@ if (-not $env:VCToolsInstallDir -or -not $env:VCToolsRedistDir) {
     throw "Visual Studio developer environment is incomplete"
 }
 
-$ninja = Get-Command ninja.exe -CommandType Application -ErrorAction SilentlyContinue
+$ninja = Get-Command ninja.exe -CommandType Application -TotalCount 1 -ErrorAction SilentlyContinue
 if ($ninja) {
     $generator = @("-G", "Ninja", "-DCMAKE_MAKE_PROGRAM=$($ninja.Source)")
     $parallel = @("--parallel", $buildJobs)
