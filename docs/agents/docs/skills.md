@@ -27,6 +27,7 @@ Keep shared instructions in one source; replace only the sections that differ fo
 
 - `dorkpipe-agentic-yaml`
 - `dorkpipe-core-review`
+- `dorkpipe-github-pr-stacks`
 - `dorkpipe-objective-execution`
 - `dorkpipe-package-authoring`
 - `dorkpipe-task-handoff`
@@ -35,6 +36,8 @@ Keep shared instructions in one source; replace only the sections that differ fo
 
 These are external DorkPipe-owned sources, not a claim that every host has them installed.
 Inspect available skills or render them for the selected adapter when needed.
+
+Use [the curated stack skill](https://github.com/Dockpipe-Industries/dorkpipe/tree/51818d8d13ff3409af033f74ac57b085675a3027/packages/dorkpipe/resolvers/dorkpipe/assets/skills/dorkpipe-github-pr-stacks) for dependent GitHub PRs and their numbered titles.
 
 ## Render Commands
 
