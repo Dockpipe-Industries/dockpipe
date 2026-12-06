@@ -5,7 +5,7 @@ skills:
   curated:
   - dorkpipe-agentic-yaml
   - dorkpipe-core-review
-  - dorkpipe-github-pr-stacks
+  - dorkpipe-pr-stacks
   - dorkpipe-objective-execution
   - dorkpipe-package-authoring
   - dorkpipe-task-handoff
@@ -26,11 +26,11 @@ external_sources:
   dorkpipe: https://github.com/Dockpipe-Industries/dorkpipe
   pipeon: https://github.com/Dockpipe-Industries/pipeon
 tasks:
-  github_pr_stack:
+  pr_stack:
     read:
     - docs/agents/docs/skills.md
     skills:
-    - dorkpipe-github-pr-stacks
+    - dorkpipe-pr-stacks
   reliability_review:
     read:
     - AGENTS.md
