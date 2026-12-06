@@ -1,0 +1,12 @@
+name: Check PR stack title
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  stack-title:
+    uses: Dockpipe-Industries/dorkpipe/.github/workflows/github-pr-stack-title.yml@51818d8d13ff3409af033f74ac57b085675a3027
