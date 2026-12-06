@@ -9,4 +9,4 @@ permissions:
 
 jobs:
   stack-title:
-    uses: Dockpipe-Industries/dorkpipe/.github/workflows/github-pr-stack-title.yml@51818d8d13ff3409af033f74ac57b085675a3027
+    uses: Dockpipe-Industries/dorkpipe/.github/workflows/github-pr-stack-title.yml@39d365159a472764c21a5804e7d2b2312211a6aa
