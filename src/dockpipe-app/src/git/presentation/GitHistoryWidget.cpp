@@ -86,7 +86,7 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
     m_panes->tabBar()->setObjectName("gitHistoryPaneTabs");
     m_panes->tabBar()->setAccessibleName(tr("History panes"));
     auto *history = new QWidget;
-    history->setProperty("gitCard", true);
+    history->setObjectName("gitHistoryPanel");
     history->setAttribute(Qt::WA_StyledBackground);
     auto *historyLayout = new QVBoxLayout(history);
     historyLayout->setContentsMargins(14, 14, 14, 14);
@@ -127,7 +127,6 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
 
     auto *queuePanel = new QWidget;
     queuePanel->setObjectName("gitCherryPickPanel");
-    queuePanel->setProperty("gitCard", true);
     queuePanel->setAttribute(Qt::WA_StyledBackground);
     auto *queueLayout = new QVBoxLayout(queuePanel);
     queueLayout->setContentsMargins(14, 14, 14, 14);

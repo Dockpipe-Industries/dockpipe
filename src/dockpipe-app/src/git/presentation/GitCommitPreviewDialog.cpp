@@ -29,7 +29,7 @@ GitCommitPreviewDialog::GitCommitPreviewDialog(const QString &workdir, const QSt
     splitter->setChildrenCollapsible(false);
     splitter->setHandleWidth(12);
     auto *filesPanel = new QWidget;
-    filesPanel->setProperty("gitCard", true);
+    filesPanel->setObjectName("gitCommitPreviewFilePanel");
     filesPanel->setAttribute(Qt::WA_StyledBackground);
     filesPanel->setMinimumWidth(200);
     auto *filesLayout = new QVBoxLayout(filesPanel);

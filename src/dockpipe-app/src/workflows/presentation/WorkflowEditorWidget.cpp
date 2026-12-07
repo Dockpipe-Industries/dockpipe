@@ -96,7 +96,6 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     auto floatingPanel = [this](const QString &name) {
         auto *panel = new QFrame(this);
         panel->setObjectName(name);
-        panel->setProperty("canvasOverlay", true);
         auto *shadow = new QGraphicsDropShadowEffect(panel);
         shadow->setBlurRadius(16);
         shadow->setOffset(0, 3);
@@ -1277,8 +1276,6 @@ void WorkflowEditorWidget::setConsoleWidgets(QWidget *panel, QWidget *controls)
     m_consoleControls = controls;
     panel->setParent(this);
     controls->setParent(this);
-    panel->setProperty("canvasOverlay", true);
-    controls->setProperty("canvasOverlay", true);
     panel->hide();
     controls->show();
     if (m_compact) {

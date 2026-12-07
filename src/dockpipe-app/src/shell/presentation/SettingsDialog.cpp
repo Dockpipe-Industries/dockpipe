@@ -32,10 +32,10 @@
 
 namespace {
 
-QLabel *settingsLabel(const QString &text, const char *role)
+QLabel *settingsLabel(const QString &text, const char *objectName)
 {
     auto *label = new QLabel(text);
-    label->setProperty("settingsRole", QString::fromLatin1(role));
+    label->setObjectName(QString::fromLatin1(objectName));
     label->setWordWrap(true);
     return label;
 }
@@ -53,8 +53,8 @@ QScrollArea *settingsPage(QVBoxLayout *&layout, const QString &title, const QStr
     layout = new QVBoxLayout(content);
     layout->setContentsMargins(22, 22, 22, 22);
     layout->setSpacing(16);
-    layout->addWidget(settingsLabel(title, "title"));
-    layout->addWidget(settingsLabel(description, "description"));
+    layout->addWidget(settingsLabel(title, "settingsTitle"));
+    layout->addWidget(settingsLabel(description, "settingsDescription"));
     scroll->setWidget(content);
     return scroll;
 }
@@ -62,11 +62,12 @@ QScrollArea *settingsPage(QVBoxLayout *&layout, const QString &title, const QStr
 QFrame *settingsCard(QVBoxLayout *&layout, const QString &title)
 {
     auto *card = new QFrame;
+    card->setObjectName("settingsCard");
     card->setProperty("settingsCard", true);
     layout = new QVBoxLayout(card);
     layout->setContentsMargins(18, 16, 18, 16);
     layout->setSpacing(12);
-    layout->addWidget(settingsLabel(title, "sectionTitle"));
+    layout->addWidget(settingsLabel(title, "settingsSectionTitle"));
     return card;
 }
 
@@ -117,9 +118,8 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     m_themeForm->addRow(tr("Language"), m_language);
     appearanceLayout->addLayout(m_themeForm);
     appearanceLayout->addWidget(settingsLabel(
-        tr("Changes preview immediately. Save keeps your choice; Cancel restores it. System follows your device."), "description"));
-    auto *languageNotice = settingsLabel(tr("Restart Dockpipe to apply a language change."), "description");
-    languageNotice->setObjectName("settingsNotice");
+        tr("Changes preview immediately. Save keeps your choice; Cancel restores it. System follows your device."), "settingsDescription"));
+    auto *languageNotice = settingsLabel(tr("Restart Dockpipe to apply a language change."), "settingsNotice");
     appearanceLayout->addWidget(languageNotice);
     generalLayout->addWidget(appearance);
     connect(m_themeMode, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
@@ -134,7 +134,7 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     m_defaultDashboardVisible->setChecked(settings.defaultDashboardVisible);
     m_defaultDashboardVisible->setToolTip(tr("Hiding the built-in Dashboard keeps its widgets and layout."));
     sidebarLayout->addWidget(m_defaultDashboardVisible);
-    sidebarLayout->addWidget(settingsLabel(tr("Your widgets and layout are kept when Dashboard is hidden."), "description"));
+    sidebarLayout->addWidget(settingsLabel(tr("Your widgets and layout are kept when Dashboard is hidden."), "settingsDescription"));
     generalLayout->addWidget(sidebar);
 
 #ifdef Q_OS_MAC
@@ -177,7 +177,7 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
 
     pathsLayout->addLayout(m_pathsForm);
     pathsLayout->addWidget(settingsLabel(
-        tr("Environment variables take priority, followed by the opened repository, then these defaults."), "description"));
+        tr("Environment variables take priority, followed by the opened repository, then these defaults."), "settingsDescription"));
     sourcesLayout->addWidget(paths);
 
     QVBoxLayout *catalogLayout = nullptr;
@@ -187,7 +187,7 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     m_packageRemotes->setTabChangesFocus(true);
     m_packageRemotes->setMaximumHeight(80);
     catalogLayout->addWidget(m_packageRemotes);
-    catalogLayout->addWidget(settingsLabel(tr("One HTTPS catalog URL per line. Leave empty to disable Marketplace."), "description"));
+    catalogLayout->addWidget(settingsLabel(tr("One HTTPS catalog URL per line. Leave empty to disable Marketplace."), "settingsDescription"));
     m_remotePresets = new QHBoxLayout;
     auto *production = new QPushButton(tr("Use production"));
     auto *staging = new QPushButton(tr("Use staging"));
@@ -215,7 +215,7 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     m_tilingEnabled->setChecked(m_settings.tilingEnabled);
     tilingLayout->addWidget(m_tilingEnabled);
     tilingLayout->addWidget(settingsLabel(
-        tr("Arrange panels in splits and tabs. Turning this off returns to Canvas and releases desktop apps; saved layouts are kept."), "description"));
+        tr("Arrange panels in splits and tabs. Turning this off returns to Canvas and releases desktop apps; saved layouts are kept."), "settingsDescription"));
     advancedLayout->addWidget(tiling);
 
     QVBoxLayout *cockpitLayout = nullptr;
@@ -226,7 +226,7 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     m_cockpitEnabled->setChecked(m_settings.cockpit.enabled);
     cockpitLayout->addWidget(m_cockpitEnabled);
     cockpitLayout->addWidget(settingsLabel(
-        tr("Explore rooms and the spatial web. Enabling downloads the Cockpit package. Turning this off stops flight, app capture, controller input and voice control."), "description"));
+        tr("Explore rooms and the spatial web. Enabling downloads the Cockpit package. Turning this off stops flight, app capture, controller input and voice control."), "settingsDescription"));
     auto *options = new QWidget;
     options->setObjectName("cockpitSettingsOptions");
     auto *optionsLayout = new QVBoxLayout(options);
@@ -261,7 +261,7 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     m_voiceCommands->setToolTip(tr("Experimental and off by default. Opt in to hold-to-talk; disabling this hides voice controls and stops any active microphone session."));
     experimentalLayout->addWidget(m_voiceCommands);
     experimentalLayout->addWidget(settingsLabel(
-        tr("Hold to talk. Turning this off stops the microphone and hides voice controls."), "description"));
+        tr("Hold to talk. Turning this off stops the microphone and hides voice controls."), "settingsDescription"));
     optionsLayout->addWidget(experimental);
     options->setEnabled(m_cockpitEnabled->isChecked());
     auto *packageStatus = new QLabel;

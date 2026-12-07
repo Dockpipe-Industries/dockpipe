@@ -1,4 +1,5 @@
 #include "DashboardWidgetFactory.h"
+#include "DashboardWidgetSurface.h"
 #include <QMetaMethod>
 
 #include "DashboardLogWidget.h"
@@ -102,7 +103,7 @@ QVector<DashboardWidgetDescriptor> DashboardWidgetFactory::catalog()
 
 QWidget *DashboardWidgetFactory::wrap(const QString &kind, const QString &pageKey, QWidget *content, QWidget *parent)
 {
-    auto *widget = new QWidget(parent);
+    auto *widget = new DashboardWidgetSurface(parent);
     widget->setObjectName("dashboardWidget_" + kind);
     widget->setProperty("dashboardKind", kind);
     if (kind == "terminal") {

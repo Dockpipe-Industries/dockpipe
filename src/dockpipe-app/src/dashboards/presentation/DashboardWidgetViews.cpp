@@ -61,6 +61,9 @@ protected:
             const auto *change = static_cast<QDynamicPropertyChangeEvent *>(event);
             if (change->propertyName() == "dashboardCanvasPresentation") {
                 const bool canvas = property("dashboardCanvasPresentation").toBool();
+                // The stylesheet can match the presentation by name without
+                // checking a dynamic property on every candidate ancestor.
+                setObjectName(canvas ? "compactCanvasDashboardView" : "canvasDashboardView");
                 for (auto *card : findChildren<QFrame *>("systemMetricCard")) {
                     auto *cardLayout = card->layout();
                     if (!cardLayout)
