@@ -197,7 +197,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_animationClock.start();
     connect(m_animationTimer, &QTimer::timeout, this, &ResourceCanvas::advanceAnimation);
     m_filters = new QFrame(this);
-    m_filters->setProperty("canvasOverlay", true);
+    m_filters->setObjectName("resourceCanvasOverlay");
     m_filterLayout = new QGridLayout(m_filters);
     m_filterLayout->setContentsMargins(6, 6, 6, 6);
     m_filterLayout->setSpacing(4);
@@ -207,7 +207,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_view->setObjectName(identity + "Graph");
     m_view->viewport()->installEventFilter(this);
     m_heading = new QFrame(this);
-    m_heading->setProperty("canvasOverlay", true);
+    m_heading->setObjectName("resourceCanvasOverlay");
     auto *headingLayout = new QVBoxLayout(m_heading);
     headingLayout->setContentsMargins(16, 12, 16, 12);
     auto *heading = new QLabel(title);
@@ -218,7 +218,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     subtitle->setMaximumWidth(440);
     headingLayout->addWidget(subtitle);
     m_controls = new QFrame(this);
-    m_controls->setProperty("canvasOverlay", true);
+    m_controls->setObjectName("resourceCanvasOverlay");
     m_controlsLayout = new QGridLayout(m_controls);
     m_controlsLayout->setContentsMargins(6, 6, 6, 6);
     m_search = new QLineEdit;
@@ -249,7 +249,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
         fitGraph();
     });
     m_notice = new QLabel(this);
-    m_notice->setProperty("canvasOverlay", true);
+    m_notice->setObjectName("resourceCanvasOverlay");
     m_notice->setWordWrap(true);
     m_notice->setMargin(12);
     m_details = new CanvasPanel(identity + "Details", this);

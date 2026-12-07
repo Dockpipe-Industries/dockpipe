@@ -639,8 +639,15 @@ QTabWidget#canvasDocument::pane { border: 0; }
 QPushButton#canvasCloseProperties { min-width: 0; min-height: 0; padding: 0; font-size: 18px; border: none; background: transparent; }
 
 /* Canvas controls use one density, icon scale, and focus treatment. */
-QFrame[canvasOverlay="true"] { border-radius: 12px; }
-QFrame[canvasWindow="true"][canvasPanelTransparent="true"] { background: transparent; }
+CanvasPanel,
+QFrame#canvasDocumentControls,
+QFrame#canvasRunControls,
+QFrame#canvasViewControls,
+QFrame#canvasNotice,
+QFrame#workflowCanvasBar,
+QFrame#resourceCanvasOverlay { border-radius: 12px; }
+/* A transparent panel keeps its background when it also uses spatial chrome. */
+CanvasPanel[canvasWindow="true"][canvasPanelTransparent="true"] { background: transparent; }
 QFrame#canvasDocumentControls QPushButton,
 QFrame#canvasRunControls QPushButton,
 QFrame#workflowCanvasBar QPushButton {
@@ -717,7 +724,7 @@ QTabBar#dashboardTabBar::close-button {
     height: 14px;
     margin: 0 2px;
 }
-QFrame[canvasWindow="true"][dashboardTile="true"] {
+CanvasPanel[dashboardTile="true"] {
     border: 0;
     border-radius: 0;
 }
@@ -727,59 +734,59 @@ QSplitter#dashboardSplit[dashboardCompact="false"]::handle:horizontal { width: 7
 QSplitter#dashboardSplit[dashboardCompact="false"]::handle:vertical { height: 7px; }
 
 /* Canvas presentation uses the same retained widgets as pages and tiling. */
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] {
+QWidget#compactCanvasDashboardView {
     background: transparent;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QFrame#systemMetricCard {
+QWidget#compactCanvasDashboardView QFrame#systemMetricCard {
     background: palette(base);
     border: none;
     border-radius: 14px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QLabel#systemMetricTitle {
+QWidget#compactCanvasDashboardView QLabel#systemMetricTitle {
     color: palette(highlight);
     font-size: 11px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QProgressBar {
+QWidget#compactCanvasDashboardView QProgressBar {
     border: none;
     border-radius: 3px;
     background: palette(alternate-base);
     max-height: 5px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QProgressBar::chunk {
+QWidget#compactCanvasDashboardView QProgressBar::chunk {
     border-radius: 3px;
     background: palette(highlight);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QListWidget,
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QTableWidget {
+QWidget#compactCanvasDashboardView QListWidget,
+QWidget#compactCanvasDashboardView QTableWidget {
     background: transparent;
     border: none;
     border-radius: 10px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QListWidget::item {
+QWidget#compactCanvasDashboardView QListWidget::item {
     padding: 5px 7px;
     border-radius: 7px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QListWidget::item:selected {
+QWidget#compactCanvasDashboardView QListWidget::item:selected {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QLineEdit {
+QWidget#compactCanvasDashboardView QLineEdit {
     border: none;
     border-radius: 14px;
     padding: 7px 10px;
     background: palette(base);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QPushButton {
+QWidget#compactCanvasDashboardView QPushButton {
     border: none;
     border-radius: 14px;
     padding: 7px 12px;
     background: palette(alternate-base);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QPushButton:hover {
+QWidget#compactCanvasDashboardView QPushButton:hover {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QLabel#dashboardWidgetStatus {
+QWidget#compactCanvasDashboardView QLabel#dashboardWidgetStatus {
     font-size: 11px;
     padding: 3px;
 }

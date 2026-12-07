@@ -21,15 +21,6 @@ QWidget#projectFiles QPlainTextEdit, QWidget#projectGit QPlainTextEdit { backgro
 QWidget#projectFiles QTreeView, QWidget#projectGit QListWidget { background: #191d24; color: #dce5f0; border: none; }
 QPushButton#applyStep { background: #263c50; border-color: #3d5a75; }
 
-/* Explicit foregrounds keep scheme changes independent of Qt's cached widget palettes. */
-QWidget {
-    color: #e7ebf2;
-}
-
-QWidget:disabled {
-    color: #858e9c;
-}
-
 QPushButton#primaryButton,
 QPushButton#machinePairingStart,
 QPushButton#machinePairingReview {
@@ -503,18 +494,37 @@ QPushButton#remoteSetupNavigation:disabled, QPushButton#reviewRemoteSetup:disabl
     background: transparent;
 }
 
-QFrame[canvasOverlay="true"] { background: #1a1c25; border: 1px solid #363944; border-radius: 10px; }
-QFrame[canvasOverlay="true"] QLabel { background: transparent; border: none; }
+CanvasPanel,
+QFrame#canvasDocumentControls,
+QFrame#canvasRunControls,
+QFrame#canvasViewControls,
+QFrame#canvasNotice,
+QFrame#workflowCanvasBar,
+QFrame#resourceCanvasOverlay { background: #1a1c25; border: 1px solid #363944; border-radius: 10px; }
+CanvasPanel QLabel,
+QFrame#canvasDocumentControls QLabel,
+QFrame#canvasRunControls QLabel,
+QFrame#canvasViewControls QLabel,
+QFrame#canvasNotice QLabel,
+QFrame#workflowCanvasBar QLabel,
+QFrame#resourceCanvasOverlay QLabel { background: transparent; border: none; }
 QFrame#canvasDocumentControls QPushButton, QFrame#canvasViewControls QPushButton { background: transparent; border: none; }
 QFrame#canvasDocumentControls QPushButton:hover, QFrame#canvasViewControls QPushButton:hover { background: #363944; }
 
-QFrame[canvasOverlay="true"] { background: #1b2029; border-color: #38414f; }
+CanvasPanel,
+QFrame#canvasDocumentControls,
+QFrame#canvasRunControls,
+QFrame#canvasViewControls,
+QFrame#canvasNotice,
+QFrame#workflowCanvasBar,
+QFrame#resourceCanvasOverlay { background: #1b2029; border-color: #38414f; }
+QFrame#workflowCanvasBar { border-top: 1px solid palette(mid); }
 QFrame#canvasDocumentControls QPushButton:hover,
 QFrame#canvasViewControls QPushButton:hover { background: #2a3442; }
 QFrame#canvasViewControls QPushButton:checked { background: #263e3b; border: 1px solid #3c6158; }
 QFrame#canvasViewControls QPushButton:disabled { background: transparent; border: none; }
 QFrame#canvasControlDivider { background: #343e4a; border: none; }
-QFrame[canvasWindow="true"] { border-color: #424e5d; }
+CanvasPanel { border-color: #424e5d; }
 QMenu { background: #1d2530; border: 1px solid #3b4756; color: #dce5f0; }
 QMenu::item:selected { background: #2d3c4f; }
 QMenu::separator { background: #344152; }
@@ -649,13 +659,13 @@ QListWidget#gitRepositoryBranches::item:selected, QListWidget#gitRepositoryStash
 QListWidget#gitConflictFiles::item:selected { background: #293e55; color: #dce5f0; }
 
 /* Dashboard canvas gadgets; tiling and ordinary pages retain their presentation. */
-QFrame[dashboardSpatial="true"] { background: #18212c; border: 1px solid #34495c; border-radius: 18px; }
-QFrame[dashboardSpatial="true"][dashboardCapsule="true"] { border-radius: 25px; }
-QFrame[dashboardSpatial="true"] QWidget#dashboardPanelHeader { background: transparent; border: none; min-height: 22px; max-height: 24px; }
-QFrame[dashboardSpatial="true"] QLabel#dashboardPanelTitle { color: #92a8bd; font-size: 10px; font-weight: 600; padding-left: 8px; background: transparent; }
-QFrame[dashboardSpatial="true"] QToolButton { border: none; border-radius: 10px; padding: 0px 6px; color: #92a8bd; background: transparent; }
-QFrame[dashboardSpatial="true"] QToolButton:hover { color: #dde9f5; background: #34495c; }
-QFrame[dashboardSpatial="true"] QWidget[dashboardKind] { background: transparent; border: none; }
+CanvasPanel[dashboardSpatial="true"] { background: #18212c; border: 1px solid #34495c; border-radius: 18px; }
+CanvasPanel[dashboardSpatial="true"][dashboardCapsule="true"] { border-radius: 25px; }
+CanvasPanel[dashboardSpatial="true"] QWidget#dashboardPanelHeader { background: transparent; border: none; min-height: 22px; max-height: 24px; }
+CanvasPanel[dashboardSpatial="true"] QLabel#dashboardPanelTitle { color: #92a8bd; font-size: 10px; font-weight: 600; padding-left: 8px; background: transparent; }
+CanvasPanel[dashboardSpatial="true"] QToolButton { border: none; border-radius: 10px; padding: 0px 6px; color: #92a8bd; background: transparent; }
+CanvasPanel[dashboardSpatial="true"] QToolButton:hover { color: #dde9f5; background: #34495c; }
+CanvasPanel[dashboardSpatial="true"] DashboardWidgetSurface { background: transparent; border: none; }
 
 QWidget#dockerObservabilityPage, QWidget#dockerDashboard { background: #11171f; }
 QFrame#dockerSummaryCard, QFrame#dockerInventoryCard, QWidget#dockerInspector { background: #19212b; border: 1px solid #2c3745; }
@@ -821,7 +831,14 @@ QTabWidget#gitTabs > QTabBar::tab {
 }
 QTabWidget#gitTabs > QTabBar::tab:selected { color: #81d4bf; border-bottom-color: #81d4bf; }
 QTabWidget#gitTabs > QTabBar::tab:hover { color: #e5ecf5; }
-QWidget#gitChangesPanel, QWidget#gitReviewPanel, QWidget[gitCard="true"] {
+QWidget#gitChangesPanel, QWidget#gitReviewPanel,
+QWidget#gitCommitPreviewFilePanel,
+QWidget#gitHistoryPanel,
+QWidget#gitCherryPickPanel,
+QWidget#gitBranchesPanel,
+QWidget#gitStashesPanel,
+QWidget#gitConflictSidebar,
+QWidget#gitConflictEmpty {
     background: #19222d; border: 1px solid #2c3949; border-radius: 10px;
 }
 QWidget#gitCommitPanel { background: transparent; border: none; border-top: 1px solid #2c3949; border-radius: 0; }
@@ -913,12 +930,13 @@ QDialog#settingsDialog, QDialog#terminalSettingsDialog { background: #191d24; co
 QScrollArea#settingsScroll, QScrollArea#settingsScroll > QWidget,
 QScrollArea#settingsScrollArea, QWidget#settingsViewport,
 QWidget#settingsBody, QWidget#settingsPage { background: #191d24; border: none; }
-QFrame#settingsCard, QFrame[settingsCard="true"] { background: #1d2631; border: 1px solid #334151; border-radius: 10px; }
-QFrame#settingsCard QLabel, QFrame[settingsCard="true"] QLabel,
-QFrame#settingsCard QCheckBox, QFrame[settingsCard="true"] QCheckBox { background: transparent; border: none; }
-QLabel#settingsDescription, QLabel[settingsRole="description"] { color: #9faec0; background: transparent; }
-QLabel#settingsSectionTitle, QLabel[settingsRole="sectionTitle"] { color: #e7edf5; font-weight: 600; font-size: 13px; }
-QLabel[settingsRole="title"] { color: #e7edf5; font-size: 19px; font-weight: 600; }
+QFrame#settingsCard, QFrame#tilingSettingsGroup, QFrame#cockpitSettingsGroup { background: #1d2631; border: 1px solid #334151; border-radius: 10px; }
+QFrame#settingsCard QLabel, QFrame#settingsCard QCheckBox,
+QFrame#tilingSettingsGroup QLabel, QFrame#tilingSettingsGroup QCheckBox,
+QFrame#cockpitSettingsGroup QLabel, QFrame#cockpitSettingsGroup QCheckBox { background: transparent; border: none; }
+QLabel#settingsDescription { color: #9faec0; background: transparent; }
+QLabel#settingsSectionTitle { color: #e7edf5; font-weight: 600; font-size: 13px; }
+QLabel#settingsTitle { color: #e7edf5; font-size: 19px; font-weight: 600; }
 QLabel#settingsEyebrow { color: #9faec0; font-size: 10px; font-weight: 600; }
 QLabel#settingsNotice { color: #9faec0; background: #233847; border: 1px solid #334151; border-radius: 8px; padding: 12px; }
 QTabWidget#settingsTabs::pane { border: none; background: transparent; top: 0; }
