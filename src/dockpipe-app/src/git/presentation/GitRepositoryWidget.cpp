@@ -63,7 +63,7 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     panes->tabBar()->setObjectName("gitRepositoryPaneTabs");
     panes->tabBar()->setAccessibleName(tr("Repository panes"));
     auto *branches = new QWidget;
-    branches->setProperty("gitCard", true);
+    branches->setObjectName("gitBranchesPanel");
     branches->setAttribute(Qt::WA_StyledBackground);
     auto *branchLayout = new QVBoxLayout(branches);
     branchLayout->setContentsMargins(16, 16, 16, 16);
@@ -106,7 +106,7 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     panes->addPane(branches, tr("Branches"));
 
     auto *stashes = new QWidget;
-    stashes->setProperty("gitCard", true);
+    stashes->setObjectName("gitStashesPanel");
     stashes->setAttribute(Qt::WA_StyledBackground);
     auto *stashLayout = new QVBoxLayout(stashes);
     stashLayout->setContentsMargins(16, 16, 16, 16);

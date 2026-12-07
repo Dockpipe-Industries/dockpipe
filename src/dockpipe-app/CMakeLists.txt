@@ -656,6 +656,7 @@ endif()
 
 add_library(dockpipe-dashboard-widgets STATIC
     src/dashboards/presentation/DashboardWidgetFactory.cpp
+    src/dashboards/presentation/DashboardWidgetSurface.h
     src/dashboards/presentation/DashboardMachineContext.cpp
     src/dashboards/presentation/DashboardWidgetViews.cpp
     src/dashboards/presentation/DashboardLogWidget.cpp)

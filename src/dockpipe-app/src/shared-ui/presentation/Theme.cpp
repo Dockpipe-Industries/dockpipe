@@ -41,7 +41,7 @@ QPalette fusionDarkPalette()
     const QColor win(48, 48, 48);
     const QColor base(40, 40, 40);
     const QColor alt(56, 56, 56);
-    const QColor text(235, 235, 235);
+    const QColor text("#e7ebf2");
     const QColor mid(120, 120, 120);
     const QColor highlight(42, 130, 218);
 
@@ -64,6 +64,10 @@ QPalette fusionDarkPalette()
     p.setColor(QPalette::Mid, mid);
     p.setColor(QPalette::Dark, QColor(30, 30, 30));
     p.setColor(QPalette::Shadow, QColor(20, 20, 20));
+    const QColor disabledText("#858e9c");
+    p.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
+    p.setColor(QPalette::Disabled, QPalette::Text, disabledText);
+    p.setColor(QPalette::Disabled, QPalette::ButtonText, disabledText);
     return p;
 }
 
@@ -90,6 +94,10 @@ QPalette fusionLightPalette()
     palette.setColor(QPalette::Mid, QColor("#a1afbf"));
     palette.setColor(QPalette::Dark, QColor("#64758b"));
     palette.setColor(QPalette::Shadow, QColor("#34465d"));
+    const QColor disabledText("#8993a1");
+    palette.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
+    palette.setColor(QPalette::Disabled, QPalette::Text, disabledText);
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, disabledText);
     return palette;
 }
 
@@ -295,6 +303,8 @@ void applyDockpipeLauncherTheme(QApplication &app)
     // saved widget palettes can restore dark roles during a switch to Light.
     if (stylesheetChanged)
         app.setStyleSheet(QString());
+    // Keep default text colors in the palette. A generic QWidget color rule
+    // makes Qt restyle every descendant when a dashboard panel changes parents.
     app.setPalette(dark ? fusionDarkPalette() : fusionLightPalette());
     if (stylesheetChanged)
         app.setStyleSheet(sheet);
