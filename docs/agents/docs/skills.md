@@ -37,7 +37,7 @@ Keep shared instructions in one source; replace only the sections that differ fo
 These are external DorkPipe-owned sources, not a claim that every host has them installed.
 Inspect available skills or render them for the selected adapter when needed.
 
-Use [the curated stack skill](https://github.com/Dockpipe-Industries/dorkpipe/tree/93bfd6ee9173e47652f815d5729bf4ad69e0bb0b/packages/dorkpipe/resolvers/dorkpipe/assets/skills/dorkpipe-pr-stacks) for dependent pull or merge requests and their numbered titles.
+Use [the curated stack skill](https://github.com/Dockpipe-Industries/dorkpipe/tree/4bf87bc1f0347dcf9ee1dc17bcb9cdacf93fc6d7/packages/dorkpipe/resolvers/dorkpipe/assets/skills/dorkpipe-pr-stacks) for dependent pull or merge requests and their numbered titles.
 
 ## Render Commands
 
