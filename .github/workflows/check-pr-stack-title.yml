@@ -2,7 +2,7 @@ name: Check PR stack title
 
 on:
   pull_request:
-    types: [opened, reopened, edited, synchronize, ready_for_review]
+    types: [opened, reopened, edited, synchronize, ready_for_review, stacked]
   workflow_dispatch:
     inputs:
       pr_number:
@@ -15,6 +15,6 @@ permissions:
 
 jobs:
   stack-title:
-    uses: Dockpipe-Industries/dorkpipe/.github/workflows/github-pr-stack-title.yml@4bf87bc1f0347dcf9ee1dc17bcb9cdacf93fc6d7
+    uses: Dockpipe-Industries/dorkpipe/.github/workflows/github-pr-stack-title.yml@3bba7522d088a58012bde0e97dd64701daef358b
     with:
       pr_number: ${{ inputs.pr_number || github.event.pull_request.number }}
