@@ -646,7 +646,8 @@ QFrame#canvasViewControls,
 QFrame#canvasNotice,
 QFrame#workflowCanvasBar,
 QFrame#resourceCanvasOverlay { border-radius: 12px; }
-CanvasPanel[canvasPanelTransparent="true"] { background: transparent; }
+/* A transparent panel keeps its background when it also uses spatial chrome. */
+CanvasPanel[canvasWindow="true"][canvasPanelTransparent="true"] { background: transparent; }
 QFrame#canvasDocumentControls QPushButton,
 QFrame#canvasRunControls QPushButton,
 QFrame#workflowCanvasBar QPushButton {

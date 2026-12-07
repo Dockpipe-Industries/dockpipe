@@ -17,6 +17,7 @@
 CanvasPanel::CanvasPanel(const QString &identity, QWidget *parent, bool persistent)
     : QFrame(parent), m_persistent(persistent), m_settingsKey("workflowStudio/panels/" + identity)
 {
+    setProperty("canvasWindow", true);
     setMouseTracking(true);
     auto *shadow = new QGraphicsDropShadowEffect(this);
     shadow->setBlurRadius(24);
