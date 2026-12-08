@@ -162,6 +162,19 @@ func readWindowsServiceTask(ctx context.Context, name, expected string) (exists 
 }
 
 func activateWindowsServiceTask(ctx context.Context, name, expected string, replace bool) error {
+	return changeWindowsServiceTask(ctx, name, expected, replace, false, nil)
+}
+
+func updateWindowsWorkerTask(ctx context.Context, name, expected string, pending bool, markPending func() error) (bool, error) {
+	updated := false
+	err := changeWindowsServiceTask(ctx, name, expected, true, pending, func() error {
+		updated = true
+		return markPending()
+	})
+	return updated, err
+}
+
+func changeWindowsServiceTask(ctx context.Context, name, expected string, replace, pending bool, automaticMarkPending func() error) error {
 	if !windowsTaskNamePattern.MatchString(name) {
 		return errors.New("invalid Windows remote service task name")
 	}
@@ -181,6 +194,10 @@ func activateWindowsServiceTask(ctx context.Context, name, expected string, repl
 	if err != nil {
 		return err
 	}
+	if automaticMarkPending != nil && !current.Exists {
+		return nil
+	}
+
 	var matches bool
 	if current.Exists {
 		currentDefinition, err := windowsTaskSemantics(current.XML)
@@ -196,6 +213,28 @@ func activateWindowsServiceTask(ctx context.Context, name, expected string, repl
 		}
 		if !matches && !replace {
 			return errors.New("existing Windows remote service task differs; review it before replacement")
+		}
+		if automaticMarkPending != nil {
+			if matches && !pending {
+				return nil
+			}
+			descriptionPath := "/Task/RegistrationInfo/Description"
+			fingerprint, present := strings.CutPrefix(currentDefinition[descriptionPath], "Dockpipe executable sha256: ")
+			digest, decodeErr := hex.DecodeString(fingerprint)
+			if !present || decodeErr != nil || len(digest) != 32 {
+				return errors.New("existing work service has no Dockpipe executable fingerprint; review it in Connection settings")
+			}
+			currentDefinition[descriptionPath] = definition[descriptionPath]
+			managed, err := matchWindowsTaskDefinitions(currentDefinition, definition, windowsServiceTaskAccount)
+			if err != nil {
+				return err
+			}
+			if !managed {
+				return errors.New("work service has custom settings or uses a different installation path; review it in Connection settings")
+			}
+			if err := automaticMarkPending(); err != nil {
+				return err
+			}
 		}
 	}
 	armRegistration := !matches || replace

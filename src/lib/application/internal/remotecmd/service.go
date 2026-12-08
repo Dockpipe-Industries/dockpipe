@@ -21,7 +21,25 @@ func installService(ctx context.Context, root, role string) error {
 	return installServiceWithReplacement(ctx, root, role, false)
 }
 
+type serviceUpdateMode uint8
+
+const (
+	installServiceOnly serviceUpdateMode = iota
+	replaceServiceRegistration
+	updateStandardWorker
+)
+
 func installServiceWithReplacement(ctx context.Context, root, role string, replace bool) error {
+	mode := installServiceOnly
+	if replace {
+		mode = replaceServiceRegistration
+	}
+	return installRemoteService(ctx, root, role, mode)
+}
+
+func installRemoteService(ctx context.Context, root, role string, mode serviceUpdateMode) error {
+	replace := mode != installServiceOnly
+	automatic := mode == updateStandardWorker
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
@@ -40,6 +58,9 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 		config = "worker.json"
 	}
 	if _, err := os.Stat(filepath.Join(root, config)); err != nil {
+		if automatic && os.IsNotExist(err) {
+			return nil
+		}
 		return err
 	}
 	unlock, err := lockService(root)
@@ -53,6 +74,9 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 			return fmt.Errorf("check the Windows boot worker before changing worker startup: %w", err)
 		}
 		if boot != nil {
+			if automatic {
+				return nil
+			}
 			return errors.New("this pairing is managed by the Windows boot service; use Windows Services or Update-BootWorker.ps1")
 		}
 	}
@@ -67,7 +91,18 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 		}
 	}
 
-	if definition.manager == "task-scheduler" {
+	pendingPath := filepath.Join(root, role+"-service-update.json")
+	_, pendingErr := os.Lstat(pendingPath)
+	if pendingErr != nil && !os.IsNotExist(pendingErr) {
+		return pendingErr
+	}
+	if !replace && pendingErr == nil {
+		return fmt.Errorf("previous service activation did not finish; retry remote service --role %s --replace", role)
+	}
+
+	var previous []byte
+	var exists bool
+	if definition.manager == "task-scheduler" && !automatic {
 		exists, matches, err := readWindowsServiceTask(ctx, definition.name, definition.content)
 		if err != nil {
 			return err
@@ -76,29 +111,58 @@ func installServiceWithReplacement(ctx context.Context, root, role string, repla
 			return fmt.Errorf("%s task %s differs from this Dockpipe installation; review it, then use remote service --role %s --replace",
 				role, definition.name, role)
 		}
+	} else if definition.manager != "task-scheduler" {
+		previous, exists, err = readServiceForReplacement(definition, replace)
+		if err != nil {
+			return err
+		}
+		if automatic {
+			if !exists {
+				return nil
+			}
+			content, managed := refreshWorkerServiceDefinition(string(previous), definition.content)
+			if !managed {
+				return errors.New("work service has custom settings or uses a different installation path; review it in Connection settings")
+			}
+			definition.content = content
+			if pendingErr != nil && content == string(previous) {
+				return nil
+			}
+		}
+	}
+
+	markPending := func() error {
+		return remoteio.WritePrivate(pendingPath, map[string]bool{"pending": true})
+	}
+	if definition.manager == "task-scheduler" && automatic {
+		updated, err := updateWindowsWorkerTask(ctx, definition.name, definition.content, pendingErr == nil, markPending)
+		if err != nil || !updated {
+			return err
+		}
 	} else {
-		if _, _, err := readServiceForReplacement(definition, replace); err != nil {
+		if err := markPending(); err != nil {
 			return err
 		}
-	}
-	pendingPath := filepath.Join(root, role+"-service-update.json")
-	if !replace {
-		if _, err := os.Lstat(pendingPath); err == nil {
-			return fmt.Errorf("previous service activation did not finish; retry remote service --role %s --replace", role)
-		} else if !os.IsNotExist(err) {
-			return err
+		if definition.manager != "task-scheduler" {
+			if err := publishServiceDefinitionAgainst(ctx, definition, previous, exists); err != nil {
+				return err
+			}
 		}
-	}
-	if err := remoteio.WritePrivate(pendingPath, map[string]bool{"pending": true}); err != nil {
-		return err
-	}
-	if definition.manager != "task-scheduler" {
-		if err := publishServiceDefinition(ctx, definition, replace); err != nil {
-			return err
+		var activationErr error
+		if runtime.GOOS == "darwin" {
+			// An in-place binary upgrade changes only Dockpipe's fingerprint
+			// comment. Keep the loaded launchd job and restart its executable.
+			restartInPlace := automatic && pendingErr != nil
+			activationErr = activateLaunchAgent(ctx, definition.name, definition.path, replace, restartInPlace)
+			if activationErr != nil && exists {
+				activationErr = recoverLaunchAgent(ctx, definition, previous, activationErr)
+			}
+		} else {
+			activationErr = activateService(ctx, definition, replace)
 		}
-	}
-	if err := activateService(ctx, definition, replace); err != nil {
-		return fmt.Errorf("service activation failed; registration is preserved; retry remote service --role %s --replace: %w", role, err)
+		if activationErr != nil {
+			return fmt.Errorf("service activation failed; pairing is preserved: %w", activationErr)
+		}
 	}
 	if role == "broker" {
 		if err := waitForBrokerService(ctx, root); err != nil {
@@ -134,20 +198,7 @@ func activateServiceForPlatform(ctx context.Context, definition serviceDefinitio
 		return process.Run()
 	}
 	if platform == "darwin" {
-		domain := "gui/" + strconv.Itoa(os.Getuid())
-		// An existing loaded service is a valid retry after setup lost its reply.
-		if exec.CommandContext(ctx, "launchctl", "print", domain+"/"+name).Run() == nil {
-			if !replace {
-				return nil
-			}
-			if err := run("launchctl", "bootout", domain+"/"+name); err != nil {
-				return err
-			}
-		}
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		return run("launchctl", "bootstrap", domain, path)
+		return activateLaunchAgent(ctx, name, path, replace, false)
 	}
 	if flatpak {
 		// The unit lives in the app's host-visible XDG config directory. Link it

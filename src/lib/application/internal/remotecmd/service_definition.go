@@ -216,6 +216,11 @@ func inspectServiceDefinition(definition serviceDefinition) *serviceInfo {
 		return &serviceInfo{State: "unavailable"}
 	}
 	if string(content) != definition.content {
+		if definition.role == "worker" {
+			if refreshed, managed := refreshWorkerServiceDefinition(string(content), definition.content); managed && refreshed == string(content) {
+				return &serviceInfo{State: "current"}
+			}
+		}
 		return &serviceInfo{State: "update-required"}
 	}
 	// This describes registration, not process health or remote reachability.

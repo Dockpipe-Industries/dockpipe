@@ -745,11 +745,46 @@ exec "$@"
     if (!LauncherSettings::saveDashboardTourState(true, false))
         return 236;
     QSettings().setValue("workflowStudio/panels/machinesDetails", QRect(1000, 100, 730, 1800));
+    const bool workerServiceStartup = argc == 2 && QByteArray(argv[1]) == "--worker-service-startup";
+    if (workerServiceStartup) {
+        QFile stale(directory.filePath("dual-service"));
+        QFile failure(directory.filePath("service-fails"));
+        if (!stale.open(QIODevice::WriteOnly) || !failure.open(QIODevice::WriteOnly))
+            return 1;
+    }
+
     MainWindow window;
     window.show();
     auto *startupNotifications = window.findChild<NotificationBell *>();
     if (!startupNotifications || startupNotifications->unreadCount() != 0)
         return 427;
+    if (workerServiceStartup) {
+        if (!waitUntil([&] { return startupNotifications->pendingActionCount() == 1; }))
+            return 2;
+
+        QFile calls(directory.filePath("service-calls"));
+        if (!calls.open(QIODevice::ReadOnly)
+            || calls.readAll() != "remote\nservice\n--role\nworker\n--update\n--auth\nnever\n") {
+            return 3;
+        }
+
+        auto *menu = startupNotifications->menu();
+        if (!QMetaObject::invokeMethod(menu, "aboutToShow", Qt::DirectConnection))
+            return 4;
+
+        const auto actions = menu->findChildren<QAction *>("pendingNotificationAction");
+        if (actions.size() != 1 || !actions.first()->text().contains("Work service change failed"))
+            return 5;
+
+        actions.first()->trigger();
+        const auto dialog = startupNotifications->findChild<QMessageBox *>();
+        if (!dialog || !dialog->detailedText().contains("Service fixture failed"))
+            return 6;
+
+        dialog->close();
+        return 0;
+    }
+
     auto *navigation = window.findChild<QListWidget *>("workspaceNavigation");
     auto *target = window.findChild<QComboBox *>("runTarget");
     auto *remote = window.findChild<RemoteWidget *>();
@@ -2293,15 +2328,20 @@ exec "$@"
     if (!serviceFails.open(QIODevice::WriteOnly))
         return 61;
     serviceFails.close();
+    const int noticesBeforeRepair = startupNotifications->pendingActionCount();
     answerConfirmation(QMessageBox::Yes);
     repair->click();
-    if (!waitUntil([&]() { return hasRemoteStatus("The connection service change did not finish."); }) || !repair->isVisible())
+    if (!waitUntil([&]() { return hasRemoteStatus("The connection service change did not finish."); })
+        || !repair->isVisible() || startupNotifications->pendingActionCount() != noticesBeforeRepair + 1) {
         return 62;
+    }
     serviceFails.remove();
     answerConfirmation(QMessageBox::Yes);
     repair->click();
-    if (!waitUntil([&]() { return !repair->isVisible(); }))
+    if (!waitUntil([&]() { return !repair->isVisible(); })
+        || startupNotifications->pendingActionCount() != noticesBeforeRepair) {
         return 63;
+    }
     if (!serviceCalls.open(QIODevice::ReadOnly)
         || serviceCalls.readAll().mid(beforeRepair.size()) != "remote\nservice\n--role\nbroker\n--replace\n--auth\nauto\n"
                                                               "remote\nservice\n--role\nbroker\n--replace\n--auth\nauto\n")

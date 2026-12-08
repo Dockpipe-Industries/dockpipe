@@ -27,6 +27,7 @@ public:
         QString title;
         QString actionLabel;
         QDateTime expiresAt;
+        QString details;
     };
     void setPendingActions(const QString &source, const QVector<PendingAction> &actions);
     int pendingActionCount() const;

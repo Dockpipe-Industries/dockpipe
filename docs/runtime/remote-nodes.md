@@ -123,19 +123,24 @@ manager's computer name or the configured address of the manager the worker
 uses. The address describes the configuration and can be shown before the
 connection is healthy.
 
-The app reports when a registered service differs from the current CLI
-installation, including when the binary has changed at the same path.
-**Update connection service…** updates the broker. **Update work service…**
-updates the worker. Both ask before replacing the service definition and
-restarting it. This can interrupt active
-remote work and replaces custom service settings; pairing credentials and provider state
-are preserved. Package installation alone does not migrate an existing user service.
+When Dockpipe opens after an upgrade, it updates an existing standard work
+service registered to the same installation path. The startup check runs once per
+app launch. It preserves pairing, provider state and the registered environment.
+Restarting the worker can interrupt remote work. The Windows boot worker uses its
+separate installer and service management procedure.
 
-The equivalent explicit CLI operation is `dockpipe remote service --role broker --replace`
-(or `--role worker`). Run it from the stable installation you want the service to use.
-Without `--replace`, a differing definition is refused. Updates publish a complete, private
-service file atomically and retain a pending marker until activation succeeds. If activation
-fails or is interrupted, retry the same explicit update after inspecting the error.
+**Update connection service…** remains the manual broker update. Use
+**Update work service…** to review a customized worker or switch its installation
+path. Manual replacement asks before changing custom settings and restarting the
+service. Failures from either service appear in **Notifications → View details**.
+
+For the CLI, `dockpipe remote service --role worker --update` performs the startup
+check. Use `dockpipe remote service --role broker --replace` (or `--role worker`)
+to explicitly replace a service from the selected installation. Updates publish
+file-backed definitions atomically and retain a pending marker until activation
+succeeds. On macOS, a standard in-place worker update restarts the loaded job
+with launchd. A full reload can retry a transient bootstrap failure. If loading
+still fails, Dockpipe attempts to restore and load the prior definition.
 `remote info` exposes each local role's `service.state`: `missing`, `update-required`,
 `current`, or `unavailable`. This checks registration and completion of the activation
 command; it does not prove process health, worker presence, or successful workflow execution.

@@ -171,6 +171,45 @@ func TestServiceReplaceFlagCannotChangeOtherOperations(t *testing.T) {
 	}
 }
 
+func TestAutomaticServiceUpdateOnlyAppliesToWorkers(t *testing.T) {
+	for _, args := range [][]string{
+		{"info", "--update"},
+		{"service", "--role", "broker", "--update"},
+		{"service", "--role", "worker", "--update", "--replace"},
+	} {
+		if err := Run(args, nil); err == nil || !strings.Contains(err.Error(), "--update requires") {
+			t.Fatalf("unexpected outcome for %q: %v", args, err)
+		}
+	}
+}
+
+func TestAutomaticWorkerUpdatePreservesEnvironmentAndCustomDefinitions(t *testing.T) {
+	oldDigest, newDigest := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	t.Setenv("PATH", "/developer/bin")
+	old := launchAgent("worker", []string{"/opt/dockpipe", "remote", "worker"}, "/tmp/worker.log", "")
+	old = strings.Replace(old, "<plist version=", "<!-- Dockpipe executable sha256: "+oldDigest+" -->\n<plist version=", 1)
+
+	t.Setenv("PATH", "/usr/bin")
+	expected := launchAgent("worker", []string{"/opt/dockpipe", "remote", "worker"}, "/tmp/worker.log", "")
+	expected = strings.Replace(expected, "<plist version=", "<!-- Dockpipe executable sha256: "+newDigest+" -->\n<plist version=", 1)
+
+	updated, managed := refreshWorkerServiceDefinition(old, expected)
+	if !managed || updated != strings.ReplaceAll(old, oldDigest, newDigest) {
+		t.Fatalf("automatic update did not retain the installed PATH: %q", updated)
+	}
+	if current, managed := refreshWorkerServiceDefinition(updated, expected); !managed || current != updated {
+		t.Fatal("an environment-only difference would update an already-current worker")
+	}
+	for _, custom := range []string{
+		strings.Replace(old, "/opt/dockpipe", "/other/dockpipe", 1),
+		strings.Replace(old, "<integer>10</integer>", "<integer>60</integer>", 1),
+	} {
+		if _, managed := refreshWorkerServiceDefinition(custom, expected); managed {
+			t.Fatalf("automatic update accepted a customized registration: %q", custom)
+		}
+	}
+}
+
 func TestBootWorkerRequiresExplicitAbsoluteState(t *testing.T) {
 	for _, args := range [][]string{
 		{"worker-service"},
@@ -191,12 +230,39 @@ func TestLaunchAgentUpdateReloadsAndPropagatesFailure(t *testing.T) {
 	t.Setenv("PATH", root)
 	t.Setenv("DOCKPIPE_SERVICE_TEST_ROOT", root)
 	script := `#!/bin/sh
-printf '%s\n' "$1" >> "$DOCKPIPE_SERVICE_TEST_ROOT/calls"
-if [ "$1" = bootout ] && [ -f "$DOCKPIPE_SERVICE_TEST_ROOT/fail" ]; then
-    exit 1
-fi
+root=$DOCKPIPE_SERVICE_TEST_ROOT
+case "$1" in
+    print)
+        case "$2" in
+            */test-service)
+                printf '%s\n' inspect >> "$root/calls"
+                [ -f "$root/unloaded" ] && exit 113
+                ;;
+            *) printf '%s\n' domain >> "$root/calls" ;;
+        esac
+        ;;
+    bootout)
+        printf '%s\n' bootout >> "$root/calls"
+        [ -f "$root/fail" ] && exit 1
+        : > "$root/unloaded"
+        ;;
+    bootstrap)
+        printf '%s\n' bootstrap >> "$root/calls"
+        if [ -f "$root/transient" ]; then
+            /bin/rm "$root/transient"
+            echo "Bootstrap failed: 5" >&2
+            exit 5
+        fi
+        /bin/rm -f "$root/unloaded"
+        ;;
+    kickstart) printf '%s\n' kickstart >> "$root/calls" ;;
+esac
+exit 0
 `
 	if err := os.WriteFile(filepath.Join(root, "launchctl"), []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "plutil"), []byte("#!/bin/sh\nexit 0\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	definition := serviceDefinition{name: "test-service", path: filepath.Join(root, "service.plist")}
@@ -204,7 +270,7 @@ fi
 		t.Fatal(err)
 	}
 	calls, _ := os.ReadFile(filepath.Join(root, "calls"))
-	if string(calls) != "print\nbootout\nbootstrap\n" {
+	if string(calls) != "domain\ninspect\nbootout\nbootstrap\n" {
 		t.Fatalf("loaded agent was not replaced: %s", calls)
 	}
 	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
@@ -217,7 +283,56 @@ fi
 		t.Fatal("agent unload failure was swallowed")
 	}
 	calls, _ = os.ReadFile(filepath.Join(root, "calls"))
-	if string(calls) != "print\nbootout\n" {
+	if string(calls) != "domain\ninspect\nbootout\n" {
 		t.Fatalf("bootstrap continued after unload failure: %s", calls)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := activateLaunchAgent(context.Background(), definition.name, definition.path, true, true); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ = os.ReadFile(filepath.Join(root, "calls"))
+	if string(calls) != "domain\ninspect\nkickstart\n" {
+		t.Fatalf("in-place worker update unloaded the agent: %s", calls)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(root, "fail")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "transient"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := activateServiceForPlatform(context.Background(), definition, true, "darwin"); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ = os.ReadFile(filepath.Join(root, "calls"))
+	if string(calls) != "domain\ninspect\nbootout\nbootstrap\ninspect\nbootstrap\n" {
+		t.Fatalf("bootstrap was not reconciled and retried: %s", calls)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "unloaded"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	definition.content = "replacement definition"
+	if err := os.WriteFile(definition.path, []byte(definition.content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	previous := []byte("previous definition")
+	activationErr := errors.New("fixture replacement failed")
+	err := recoverLaunchAgent(context.Background(), definition, previous, activationErr)
+	if !errors.Is(err, activationErr) || !strings.Contains(err.Error(), "restored and loaded") {
+		t.Fatalf("activation failure or rollback result was lost: %v", err)
+	}
+	content, err := os.ReadFile(definition.path)
+	if err != nil || string(content) != string(previous) {
+		t.Fatalf("previous definition was not restored: %q, %v", content, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "unloaded")); !os.IsNotExist(err) {
+		t.Fatalf("previous definition was not loaded: %v", err)
 	}
 }

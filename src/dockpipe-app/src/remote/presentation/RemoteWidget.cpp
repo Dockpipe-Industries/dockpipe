@@ -1042,6 +1042,47 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
     m_workerServiceRecovery->setVisible(!windowsBootWorker);
 }
 
+void RemoteWidget::updateWorkerServiceOnStartup(const QJsonObject &service)
+{
+    if (m_checkedWorkerUpdate)
+        return;
+
+    m_checkedWorkerUpdate = true;
+    if (service.value("state").toString() != "update-required"
+        || service.value("manager").toString() == "windows-service") {
+        return;
+    }
+
+    QString error;
+    const auto program = DockpipeChoices::operatorDockpipeBinary(&error);
+    if (program.isEmpty()) {
+        emit serviceProblemChanged(QStringLiteral("worker"), error);
+        return;
+    }
+
+    connect(&m_workerUpdateCommand, &RemoteCommand::output, this, [this](const QString &text) {
+        m_workerUpdateOutput = (m_workerUpdateOutput + text).right(4096);
+    });
+    m_workerUpdateCommand.run(program, {"remote", "service", "--role", "worker", "--update", "--auth", "never"},
+        [this](bool ok, const QByteArray &) {
+            if (!ok) {
+                const auto details = m_workerUpdateOutput.trimmed();
+                emit serviceProblemChanged(QStringLiteral("worker"),
+                    details.isEmpty() ? tr("The work service could not be updated.") : details);
+                return;
+            }
+
+            emit serviceProblemChanged(QStringLiteral("worker"), {});
+            if (m_command.busy()) {
+                connect(&m_command, &RemoteCommand::busyChanged, this, [this] {
+                    QTimer::singleShot(0, this, [this] { refresh(); });
+                }, Qt::SingleShotConnection);
+            } else {
+                refresh();
+            }
+        }, 45000);
+}
+
 void RemoteWidget::removeMachine(const QString &node)
 {
     run({"remove", "--id", node}, [this, node](bool ok, const QByteArray &) {
@@ -1063,6 +1104,9 @@ void RemoteWidget::removeMachine(const QString &node)
 void RemoteWidget::replaceService(const QString &role)
 {
     const bool managesConnections = role == "broker";
+    if (!managesConnections && m_workerUpdateCommand.busy())
+        return;
+
     const QString title = managesConnections ? m_updateBrokerService->text() : m_updateWorkerService->text();
     if (QMessageBox::question(this, title,
             tr("Replace this background service's configuration with the current Dockpipe installation and restart it? "
@@ -1076,7 +1120,7 @@ void RemoteWidget::replaceService(const QString &role)
             m_status->setText(managesConnections
                 ? tr("The connection service change did not finish. Your pairing is preserved. See details before trying again.")
                 : tr("The work service change did not finish. Your pairing is preserved. See details before trying again."));
-    }, 35000);
+    }, 45000);
 }
 
 void RemoteWidget::startWorkerService(bool terminalSetupFailed)
@@ -1637,21 +1681,34 @@ void RemoteWidget::run(const QStringList &arguments, RemoteCommand::Completion c
          << (allowAuthentication ? QStringLiteral("auto") : QStringLiteral("never"));
     QString program;
     QString error;
+    const auto serviceRole = arguments.first() == "service"
+        ? arguments.value(arguments.indexOf(QStringLiteral("--role")) + 1) : QString();
     program = DockpipeChoices::operatorDockpipeBinary(&error);
     if (program.isEmpty()) {
         m_status->setText(error);
         m_status->show();
         m_output->appendPlainText(error);
+        if (!serviceRole.isEmpty())
+            emit serviceProblemChanged(serviceRole, error);
         return;
     }
     m_interactiveCommand = !listing;
     m_command.run(program, args,
-                  [this, completion](bool ok, const QByteArray &output) {
+                  [this, completion, serviceRole](bool ok, const QByteArray &output) {
         m_interactiveCommand = false;
         if (!ok)
             m_detailsToggle->show();
         m_status->setText(ok ? QString() : tr("Could not complete this step. See details for the error; saved setup is preserved."));
         m_status->setVisible(!ok);
+        if (!serviceRole.isEmpty()) {
+            QString details;
+            if (!ok) {
+                details = m_output->toPlainText().trimmed().right(4096);
+                if (details.isEmpty())
+                    details = tr("The background service change did not finish.");
+            }
+            emit serviceProblemChanged(serviceRole, details);
+        }
         if (completion)
             completion(ok, output);
         if (!m_status->text().isEmpty())
@@ -2291,6 +2348,7 @@ void RemoteWidget::refresh(bool allowAuthentication)
         updateServiceNotices(info);
         const auto broker = info.value("broker").toObject();
         const auto worker = info.value("worker").toObject();
+        updateWorkerServiceOnStartup(worker.value("service").toObject());
         const bool managesConnections = broker.value("mode").toString() == "local";
         m_localPairingOwner = managesConnections;
         updatePairingNotificationPolling();
