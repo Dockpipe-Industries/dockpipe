@@ -235,6 +235,7 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 			if err := automaticMarkPending(); err != nil {
 				return err
 			}
+			return refreshWindowsWorkerTask(ctx, owner, name, expected, current.XML, runWindowsTaskScheduler)
 		}
 	}
 	armRegistration := !matches || replace
@@ -275,6 +276,39 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 	}
 	if !matches {
 		return errors.New("armed Windows remote service task differs from its expected definition")
+	}
+	return nil
+}
+
+func refreshWindowsWorkerTask(ctx context.Context, owner, name, expected, previous string,
+	schedule func(context.Context, windowsTaskRequest) (windowsTaskResponse, error)) error {
+	// Automatic refresh changes only the fingerprint, so it can arm and
+	// verify the existing task's replacement before stopping an incumbent.
+	armed, err := schedule(ctx, windowsTaskRequest{
+		Action: "register", Name: name, Owner: owner, XML: expected, Current: previous, ArmRegistration: true,
+	})
+	if err != nil {
+		return err
+	}
+	if !armed.Exists {
+		return errors.New("armed Windows work service task is missing")
+	}
+	if matches, err := compareWindowsTask(armed.XML, expected); err != nil || !matches {
+		return errors.Join(errors.New("armed Windows work service task differs from its expected definition"), err)
+	}
+
+	start := windowsTaskRequest{Action: "start", Name: name, Current: armed.XML, Restart: true}
+	if _, err := schedule(ctx, start); err != nil {
+		// A stop may have succeeded even if its reply did not. Demand-start
+		// the armed task if it is idle, retaining the original failure if
+		// the incumbent could not be confirmed restarted.
+		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		start.Restart = false
+		if _, recoveryErr := schedule(recovery, start); recoveryErr != nil {
+			return errors.Join(err, fmt.Errorf("could not recover the armed Windows work service: %w", recoveryErr))
+		}
+		return err
 	}
 	return nil
 }
@@ -601,8 +635,17 @@ try {
             }
             # TASK_CREATE or TASK_UPDATE, never implicit create-or-update.
             $flags = if ($null -eq $task) { 2 } else { 4 }
+            if ($request.arm_registration) {
+                if ($null -eq $task) {
+                    $reply = @{error = 'no existing task to arm for worker refresh'}
+                    break
+                }
+            } else {
+                # Manual installation verifies readback before arming any trigger.
+                $flags = $flags -bor 32
+            }
             # 3 = TASK_LOGON_INTERACTIVE_TOKEN. No stored password.
-            $null = $folder.RegisterTask($request.name, $request.xml, ($flags -bor 32), $request.owner, $null, 3, $null)
+            $null = $folder.RegisterTask($request.name, $request.xml, $flags, $request.owner, $null, 3, $null)
             $task = Get-LocalTask $folder $request.name
             $reply = @{exists = $null -ne $task; xml = (Read-TaskXML $task)}
         }

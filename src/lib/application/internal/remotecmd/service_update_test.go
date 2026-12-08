@@ -348,3 +348,59 @@ exit 0
 		t.Fatalf("possibly registered replacement was not unloaded before restoring the previous job: %s, %v", calls, readErr)
 	}
 }
+
+func TestAutomaticSystemdUpdateChecksEffectiveUnit(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX systemctl fixture")
+	}
+	root := t.TempDir()
+	t.Setenv("PATH", root)
+	t.Setenv("DOCKPIPE_SERVICE_TEST_ROOT", root)
+	systemctl := `#!/bin/sh
+printf '%s\n' "$2" >> "$DOCKPIPE_SERVICE_TEST_ROOT/calls"
+case "$2" in
+    daemon-reload) exit 0 ;;
+    show)
+        printf 'DropInPaths=%s\n' "$DOCKPIPE_SERVICE_TEST_DROP_INS"
+        printf 'UnitFileState=%s\n' "$DOCKPIPE_SERVICE_TEST_UNIT_STATE"
+        printf 'FragmentPath=%s\n' "$DOCKPIPE_SERVICE_TEST_FRAGMENT"
+        ;;
+    *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(root, "systemctl"), []byte(systemctl), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "worker.service")
+	if err := os.WriteFile(path, []byte("standard service"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	definition := serviceDefinition{path: path, name: "worker"}
+
+	for _, fixture := range []struct {
+		name      string
+		fragment  string
+		dropIns   string
+		state     string
+		wantError string
+	}{
+		{name: "standard", fragment: path, state: "enabled"},
+		{name: "drop in", fragment: path, state: "enabled", dropIns: path + ".d/override.conf", wantError: "drop-ins"},
+		{name: "disabled", fragment: path, state: "disabled", wantError: "not enabled"},
+		{name: "other fragment", fragment: path + ".other", state: "enabled", wantError: "different work service file"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			t.Setenv("DOCKPIPE_SERVICE_TEST_FRAGMENT", fixture.fragment)
+			t.Setenv("DOCKPIPE_SERVICE_TEST_DROP_INS", fixture.dropIns)
+			t.Setenv("DOCKPIPE_SERVICE_TEST_UNIT_STATE", fixture.state)
+			err := verifyStandardSystemdWorker(context.Background(), definition)
+			if fixture.wantError == "" && err != nil || fixture.wantError != "" && (err == nil || !strings.Contains(err.Error(), fixture.wantError)) {
+				t.Fatalf("systemd verification returned %v, want %q", err, fixture.wantError)
+			}
+		})
+	}
+	calls, err := os.ReadFile(filepath.Join(root, "calls"))
+	if err != nil || string(calls) != strings.Repeat("daemon-reload\nshow\n", 4) {
+		t.Fatalf("work service inspection invoked unexpected commands: %s, %v", calls, err)
+	}
+}

@@ -102,6 +102,7 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 
 	var previous []byte
 	var exists bool
+	automaticSystemd := false
 	if definition.manager == "task-scheduler" && !automatic {
 		exists, matches, err := readWindowsServiceTask(ctx, definition.name, definition.content)
 		if err != nil {
@@ -133,6 +134,12 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 			if definition.manager == "xdg-autostart" {
 				return errors.New("XDG desktop autostart requires a manual work service update in Connection settings")
 			}
+			automaticSystemd = runtime.GOOS == "linux" && definition.manager == ""
+			if automaticSystemd {
+				if err := verifyStandardSystemdWorker(ctx, definition); err != nil {
+					return err
+				}
+			}
 		}
 	}
 
@@ -162,6 +169,10 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 			if activationErr != nil && exists {
 				activationErr = recoverLaunchAgent(ctx, definition, previous, activationErr)
 			}
+		} else if automaticSystemd {
+			// Only the fingerprint comment changed. Restart the effective
+			// unit already inspected above without loading new overrides.
+			activationErr = runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", "restart", definition.name+".service")
 		} else {
 			activationErr = activateService(ctx, definition, replace)
 		}
@@ -193,14 +204,7 @@ func activateService(ctx context.Context, definition serviceDefinition, replace 
 func activateServiceForPlatform(ctx context.Context, definition serviceDefinition, replace bool, platform string) error {
 	path, name, flatpak := definition.path, definition.name, definition.flatpak
 	run := func(tool string, args ...string) error {
-		if flatpak {
-			args = append([]string{"--host", "--watch-bus", tool}, args...)
-			tool = "flatpak-spawn"
-		}
-		process := exec.CommandContext(ctx, tool, args...)
-		process.Stdout, process.Stderr = os.Stderr, os.Stderr
-		process.WaitDelay = 2 * time.Second
-		return process.Run()
+		return runServiceManagerCommand(ctx, flatpak, tool, args...)
 	}
 	if platform == "darwin" {
 		return activateLaunchAgent(ctx, name, path, replace, false)
@@ -222,6 +226,22 @@ func activateServiceForPlatform(ctx context.Context, definition serviceDefinitio
 		return run("systemctl", "--user", "restart", name+".service")
 	}
 	return run("systemctl", "--user", "enable", "--now", name+".service")
+}
+
+func serviceManagerCommand(ctx context.Context, flatpak bool, tool string, args ...string) *exec.Cmd {
+	if flatpak {
+		args = append([]string{"--host", "--watch-bus", tool}, args...)
+		tool = "flatpak-spawn"
+	}
+	command := exec.CommandContext(ctx, tool, args...)
+	command.WaitDelay = 2 * time.Second
+	return command
+}
+
+func runServiceManagerCommand(ctx context.Context, flatpak bool, tool string, args ...string) error {
+	command := serviceManagerCommand(ctx, flatpak, tool, args...)
+	command.Stdout, command.Stderr = os.Stderr, os.Stderr
+	return command.Run()
 }
 
 func systemdWorkerAvailable(ctx context.Context, flatpak bool) bool {
