@@ -377,6 +377,14 @@ RemoteWidget::RemoteWidget(QWidget *parent)
         }
     });
     connect(&m_command, &RemoteCommand::busyChanged, this, &RemoteWidget::updateActions);
+    connect(&m_command, &RemoteCommand::busyChanged, this, [this](bool busy) {
+        if (!busy && m_workerServiceRefreshPending) {
+            QTimer::singleShot(0, this, [this] {
+                if (m_workerServiceRefreshPending && !m_command.busy())
+                    refresh();
+            });
+        }
+    });
     m_pairingTimer = new QTimer(this);
     m_pairingTimer->setInterval(5000);
     connect(m_pairingTimer, &QTimer::timeout, this, [this]() {
@@ -1073,13 +1081,9 @@ void RemoteWidget::updateWorkerServiceOnStartup(const QJsonObject &service)
             }
 
             emit serviceProblemChanged(QStringLiteral("worker"), {});
-            if (m_command.busy()) {
-                connect(&m_command, &RemoteCommand::busyChanged, this, [this] {
-                    QTimer::singleShot(0, this, [this] { refresh(); });
-                }, Qt::SingleShotConnection);
-            } else {
+            m_workerServiceRefreshPending = true;
+            if (!m_command.busy())
                 refresh();
-            }
         }, 45000);
 }
 
@@ -1692,6 +1696,9 @@ void RemoteWidget::run(const QStringList &arguments, RemoteCommand::Completion c
             emit serviceProblemChanged(serviceRole, error);
         return;
     }
+    if (arguments.first() == "info")
+        m_workerServiceRefreshPending = false;
+
     m_interactiveCommand = !listing;
     m_command.run(program, args,
                   [this, completion, serviceRole](bool ok, const QByteArray &output) {

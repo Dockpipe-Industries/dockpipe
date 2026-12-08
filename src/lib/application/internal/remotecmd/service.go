@@ -128,6 +128,11 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 			if pendingErr != nil && content == string(previous) {
 				return nil
 			}
+			// An XDG incumbent exits as soon as its definition changes. Its
+			// pinned executable cannot be relaunched from an overwritten path.
+			if definition.manager == "xdg-autostart" {
+				return errors.New("XDG desktop autostart requires a manual work service update in Connection settings")
+			}
 		}
 	}
 

@@ -126,8 +126,9 @@ connection is healthy.
 When Dockpipe opens after an upgrade, it updates an existing standard work
 service registered to the same installation path. The startup check runs once per
 app launch. It preserves pairing, provider state and the registered environment.
-Restarting the worker can interrupt remote work. The Windows boot worker uses its
-separate installer and service management procedure.
+Restarting the worker can interrupt remote work. Use **Update work service…** for
+XDG desktop autostart workers. The Windows boot worker uses its separate
+installer and service management procedure.
 
 **Update connection service…** remains the manual broker update. Use
 **Update work service…** to review a customized worker or switch its installation

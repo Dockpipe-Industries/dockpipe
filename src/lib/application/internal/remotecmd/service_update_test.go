@@ -210,6 +210,17 @@ func TestAutomaticWorkerUpdatePreservesEnvironmentAndCustomDefinitions(t *testin
 	}
 }
 
+func TestAutomaticSystemdUpdateRejectsAdditionalEnvironmentAssignments(t *testing.T) {
+	previous := "# Dockpipe executable sha256: " + strings.Repeat("a", 64) +
+		"\n" + systemdUnitWithPath([]string{"/opt/dockpipe", "remote", "worker"}, "/custom/bin")
+	expected := "# Dockpipe executable sha256: " + strings.Repeat("b", 64) +
+		"\n" + systemdUnitWithPath([]string{"/opt/dockpipe", "remote", "worker"}, "/usr/bin")
+	modified := strings.Replace(previous, `Environment="PATH=/custom/bin"`, `Environment="PATH=/custom/bin" "EXTRA=custom"`, 1)
+	if _, managed := refreshWorkerServiceDefinition(modified, expected); managed {
+		t.Fatal("automatic update accepted an extra systemd environment assignment")
+	}
+}
+
 func TestBootWorkerRequiresExplicitAbsoluteState(t *testing.T) {
 	for _, args := range [][]string{
 		{"worker-service"},
@@ -315,7 +326,7 @@ exit 0
 		t.Fatalf("bootstrap was not reconciled and retried: %s", calls)
 	}
 
-	if err := os.WriteFile(filepath.Join(root, "unloaded"), nil, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	definition.content = "replacement definition"
@@ -324,7 +335,7 @@ exit 0
 	}
 	previous := []byte("previous definition")
 	activationErr := errors.New("fixture replacement failed")
-	err := recoverLaunchAgent(context.Background(), definition, previous, activationErr)
+	err := recoverLaunchAgent(context.Background(), definition, previous, launchAgentBootstrapError{activationErr})
 	if !errors.Is(err, activationErr) || !strings.Contains(err.Error(), "restored and loaded") {
 		t.Fatalf("activation failure or rollback result was lost: %v", err)
 	}
@@ -332,7 +343,8 @@ exit 0
 	if err != nil || string(content) != string(previous) {
 		t.Fatalf("previous definition was not restored: %q, %v", content, err)
 	}
-	if _, err := os.Stat(filepath.Join(root, "unloaded")); !os.IsNotExist(err) {
-		t.Fatalf("previous definition was not loaded: %v", err)
+	calls, readErr := os.ReadFile(filepath.Join(root, "calls"))
+	if readErr != nil || string(calls) != "domain\ninspect\nbootout\nbootstrap\n" {
+		t.Fatalf("possibly registered replacement was not unloaded before restoring the previous job: %s, %v", calls, readErr)
 	}
 }

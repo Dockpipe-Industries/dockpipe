@@ -115,6 +115,35 @@ RC_SVCNAME=com.dockpipe.remote.worker.fixture
 	}
 }
 
+func TestOpenRCWorkerUpdatePreservesRegisteredPath(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("POSIX service script fixture")
+	}
+
+	tools := t.TempDir()
+	writeOpenRCFixtureTool(t, tools, "openrc-run", "exit 0\n")
+	writeOpenRCFixtureTool(t, tools, "supervise-daemon", "exit 0\n")
+	base := t.TempDir()
+	arguments := []string{"/opt/dockpipe", "remote", "worker", "--state", base}
+	name := "com.dockpipe.remote.worker.fixture"
+	oldFingerprint, newFingerprint := strings.Repeat("a", 64), strings.Repeat("b", 64)
+
+	t.Setenv("PATH", tools+":/custom/worker's bin")
+	_, previous := openRCWorkerDefinition(base, name, arguments, oldFingerprint)
+	t.Setenv("PATH", tools+":/usr/bin")
+	_, expected := openRCWorkerDefinition(base, name, arguments, newFingerprint)
+
+	updated, managed := refreshWorkerServiceDefinition(previous, expected)
+	if !managed || updated != strings.Replace(previous, oldFingerprint, newFingerprint, 1) {
+		t.Fatalf("automatic update did not preserve the OpenRC PATH: %q", updated)
+	}
+
+	custom := strings.Replace(previous, "--respawn-delay 3", "--respawn-delay 4", 1)
+	if _, managed := refreshWorkerServiceDefinition(custom, expected); managed {
+		t.Fatal("automatic update accepted a change to the OpenRC restart policy")
+	}
+}
+
 func TestOpenRCWorkerActivationScopesRunlevelAndReportsFailure(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("OpenRC activation with POSIX shell fixtures")

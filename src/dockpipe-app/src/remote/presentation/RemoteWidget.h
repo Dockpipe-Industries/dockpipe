@@ -168,6 +168,7 @@ private:
     RemoteCommand m_workerUpdateCommand;
     QString m_workerUpdateOutput;
     bool m_checkedWorkerUpdate = false;
+    bool m_workerServiceRefreshPending = false;
     QTimer *m_pairingNoticeTimer = nullptr;
     QString m_requestedPairingCode;
     bool m_pairingNotificationsEnabled = false;

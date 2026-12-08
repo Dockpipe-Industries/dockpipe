@@ -7,7 +7,8 @@ import (
 
 var workerServiceFingerprint = regexp.MustCompile(`(?m)^(?:# |<!-- )Dockpipe executable sha256: ([0-9a-f]{64})(?: -->)?$`)
 var launchAgentEnvironment = regexp.MustCompile(`(?m)^<key>EnvironmentVariables</key><dict><key>PATH</key><string>[^<]*</string></dict>$`)
-var systemdWorkerEnvironment = regexp.MustCompile(`(?m)^Environment="PATH=[^\r\n]*"$`)
+var systemdWorkerEnvironment = regexp.MustCompile(`(?m)^Environment="PATH=(?:[^"\\\r\n]|\\.)*"$`)
+var openRCWorkerEnvironment = regexp.MustCompile(`(?m)^        --umask 077 --env 'PATH=(?:[^']|'"'"')*' --stdout `)
 
 // Only the executable fingerprint changes in an automatic update. Keep the
 // installed PATH and require the rest of the registration to match Dockpipe's
@@ -22,7 +23,7 @@ func refreshWorkerServiceDefinition(previous, current string) (string, bool) {
 	if oldFingerprint == nil || newFingerprint == nil {
 		return "", false
 	}
-	for _, environment := range []*regexp.Regexp{launchAgentEnvironment, systemdWorkerEnvironment} {
+	for _, environment := range []*regexp.Regexp{launchAgentEnvironment, systemdWorkerEnvironment, openRCWorkerEnvironment} {
 		oldLine := environment.FindString(previous)
 		newLine := environment.FindString(current)
 		if oldLine != "" && newLine != "" {

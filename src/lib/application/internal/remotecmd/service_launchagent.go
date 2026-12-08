@@ -13,7 +13,14 @@ import (
 
 const launchctlJobNotFound = 113
 
-func activateLaunchAgent(ctx context.Context, name, path string, replace, restartInPlace bool) error {
+// A failed bootstrap may still have registered the replacement definition.
+type launchAgentBootstrapError struct{ error }
+
+func (err launchAgentBootstrapError) Unwrap() error {
+	return err.error
+}
+
+func activateLaunchAgent(ctx context.Context, name, path string, replace, restartInPlace bool) (result error) {
 	domain := "gui/" + strconv.Itoa(os.Getuid())
 	target := domain + "/" + name
 	run := func(tool string, args ...string) error {
@@ -57,6 +64,12 @@ func activateLaunchAgent(ctx context.Context, name, path string, replace, restar
 		return err
 	}
 
+	defer func() {
+		if result != nil {
+			result = launchAgentBootstrapError{result}
+		}
+	}()
+
 	// launchd can report EIO while disposing of an old registration. Keep a
 	// short retry for a transient error and one after launchd has time to
 	// release the label. Reconcile the job before either retry.
@@ -78,7 +91,7 @@ func activateLaunchAgent(ctx context.Context, name, path string, replace, restar
 		}
 		inspection := run("launchctl", "print", target)
 		if inspection == nil {
-			return nil
+			return fmt.Errorf("launchd reports a loaded job after the failed bootstrap; its definition could not be confirmed: %w", activationErr)
 		}
 		if !launchctlExitCode(inspection, launchctlJobNotFound) {
 			return errors.Join(activationErr, inspection)
@@ -101,7 +114,9 @@ func recoverLaunchAgent(ctx context.Context, definition serviceDefinition, previ
 	if err := publishServiceDefinitionAgainst(recovery, definition, replacement, true); err != nil {
 		return errors.Join(activationErr, fmt.Errorf("could not restore the previous LaunchAgent definition: %w", err))
 	}
-	if err := activateLaunchAgent(recovery, definition.name, definition.path, false, false); err != nil {
+	var bootstrapErr launchAgentBootstrapError
+	reload := string(replacement) != definition.content && errors.As(activationErr, &bootstrapErr)
+	if err := activateLaunchAgent(recovery, definition.name, definition.path, reload, false); err != nil {
 		return errors.Join(activationErr, fmt.Errorf("previous LaunchAgent definition restored, but it could not be loaded: %w", err))
 	}
 	return fmt.Errorf("previous LaunchAgent definition restored and loaded: %w", activationErr)
