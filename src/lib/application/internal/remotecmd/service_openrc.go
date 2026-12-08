@@ -144,10 +144,6 @@ func restartEnabledOpenRCWorker(ctx context.Context, definition serviceDefinitio
 	return changeOpenRCWorker(ctx, definition, mode)
 }
 
-// A pending automatic update can start an enabled idle service without
-// stopping a worker whose version is uncertain.
-const recoverStandardOpenRCWorker serviceUpdateMode = updateStandardWorker + 1
-
 func activateOpenRCWorker(ctx context.Context, definition serviceDefinition, replace bool) error {
 	mode := installServiceOnly
 	if replace {

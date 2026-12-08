@@ -47,16 +47,30 @@ func systemdWorkerActivationMatches(root string, previous []byte, candidate stri
 	return observed.CandidateSHA256 == expected.CandidateSHA256, true, nil
 }
 
+func clearSystemdWorkerActivation(root string) error {
+	if err := os.Remove(systemdWorkerReceiptPath(root)); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("clear the previous systemd work service activation record: %w", err)
+	}
+	return nil
+}
+
 func updateStandardSystemdWorker(ctx context.Context, root string, definition serviceDefinition, previous []byte, pendingPath string, pending bool) error {
 	current, recorded, err := systemdWorkerActivationMatches(root, previous, definition.content)
 	if err != nil {
 		return err
 	}
 	if current {
-		if pending {
+		if !pending {
+			return nil
+		}
+
+		var marker map[string]bool
+		if err := remoteio.ReadPrivate(pendingPath, &marker); err != nil {
+			return fmt.Errorf("read the pending systemd work service update: %w", err)
+		}
+		if marker["automatic"] {
 			return os.Remove(pendingPath)
 		}
-		return nil
 	}
 
 	if !recorded && !pending && string(previous) == definition.content {
@@ -66,7 +80,12 @@ func updateStandardSystemdWorker(ctx context.Context, root string, definition se
 	if err := verifyStandardSystemdWorker(ctx, definition, pending); err != nil {
 		return err
 	}
-	if err := remoteio.WritePrivate(pendingPath, map[string]bool{"pending": true}); err != nil {
+	if err := remoteio.WritePrivate(pendingPath, map[string]bool{"pending": true, "automatic": true}); err != nil {
+		return err
+	}
+	// A previous candidate's record cannot authorize cleanup once a newer
+	// candidate might restart the worker. Keep the pending marker first.
+	if err := clearSystemdWorkerActivation(root); err != nil {
 		return err
 	}
 	content, err := readServiceDefinition(definition.path)

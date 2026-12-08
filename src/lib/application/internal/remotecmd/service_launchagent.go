@@ -19,6 +19,7 @@ const launchctlJobNotFound = 113
 
 var errLoadedWorkerLaunchAgentMismatch = errors.New("the loaded macOS work service differs from the standard invocation or could not be checked; review it in Connection settings")
 var errActiveWorkerAfterInterruptedUpdate = errors.New("the macOS work service is already active after an interrupted update; review its version before restarting it")
+var errUnverifiedLaunchAgentDuringRecovery = errors.New("an unverified launchd job is loaded under this label; review it before restarting")
 
 // A failed bootstrap may still have registered the replacement definition.
 type launchAgentBootstrapError struct{ error }
@@ -62,6 +63,8 @@ func activateLaunchAgent(ctx context.Context, definition serviceDefinition, mode
 		switch mode {
 		case installServiceOnly:
 			return nil
+		case recoverLaunchAgentRegistration:
+			return errUnverifiedLaunchAgentDuringRecovery
 		case updateStandardWorker:
 			fields := loadedWorkerLaunchAgentFields(string(loaded))
 			if !matchesLoadedWorkerLaunchAgent(definition, string(loaded), fields) {
@@ -233,13 +236,13 @@ func recoverLaunchAgent(ctx context.Context, definition serviceDefinition, previ
 	}
 	var bootstrapErr launchAgentBootstrapError
 	mode := installServiceOnly
-	if string(replacement) != definition.content && errors.As(activationErr, &bootstrapErr) {
-		mode = replaceServiceRegistration
+	if errors.As(activationErr, &bootstrapErr) {
+		mode = recoverLaunchAgentRegistration
 	}
 	if err := activateLaunchAgent(recovery, definition, mode, false); err != nil {
-		return errors.Join(activationErr, fmt.Errorf("previous LaunchAgent definition restored, but it could not be loaded: %w", err))
+		return errors.Join(activationErr, fmt.Errorf("previous LaunchAgent definition restored on disk: %w", err))
 	}
-	if mode == replaceServiceRegistration {
+	if mode == recoverLaunchAgentRegistration {
 		return fmt.Errorf("previous LaunchAgent definition restored and loaded: %w", activationErr)
 	}
 	return fmt.Errorf("previous LaunchAgent definition restored and its job is present: %w", activationErr)

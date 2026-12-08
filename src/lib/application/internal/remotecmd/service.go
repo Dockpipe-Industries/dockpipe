@@ -27,6 +27,8 @@ const (
 	installServiceOnly serviceUpdateMode = iota
 	replaceServiceRegistration
 	updateStandardWorker
+	recoverStandardOpenRCWorker
+	recoverLaunchAgentRegistration
 )
 
 func installServiceWithReplacement(ctx context.Context, root, role string, replace bool) error {
@@ -156,6 +158,11 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 		if err := markPending(); err != nil {
 			return err
 		}
+		if replace && runtime.GOOS == "linux" && role == "worker" && definition.manager == "" {
+			if err := clearSystemdWorkerActivation(root); err != nil {
+				return err
+			}
+		}
 		if definition.manager != "task-scheduler" {
 			if err := publishServiceDefinitionAgainst(ctx, definition, previous, exists); err != nil {
 				return err
@@ -181,11 +188,6 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 	if role == "broker" {
 		if err := waitForBrokerService(ctx, root); err != nil {
 			return err
-		}
-	}
-	if replace && runtime.GOOS == "linux" && role == "worker" && definition.manager == "" {
-		if err := os.Remove(systemdWorkerReceiptPath(root)); err != nil && !os.IsNotExist(err) {
-			return fmt.Errorf("clear the previous systemd work service activation record: %w", err)
 		}
 	}
 	return os.Remove(pendingPath)

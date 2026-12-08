@@ -385,22 +385,40 @@ exit 0
 	previous := []byte("previous definition")
 	activationErr := errors.New("fixture replacement failed")
 	err = recoverLaunchAgent(context.Background(), definition, previous, launchAgentBootstrapError{activationErr})
-	if !errors.Is(err, activationErr) || !strings.Contains(err.Error(), "restored and loaded") {
-		t.Fatalf("activation failure or rollback result was lost: %v", err)
+	if !errors.Is(err, activationErr) || !errors.Is(err, errUnverifiedLaunchAgentDuringRecovery) {
+		t.Fatalf("activation failure or unverified job was lost: %v", err)
 	}
 	content, err := os.ReadFile(definition.path)
 	if err != nil || string(content) != string(previous) {
 		t.Fatalf("previous definition was not restored: %q, %v", content, err)
 	}
 	calls, readErr := os.ReadFile(filepath.Join(root, "calls"))
-	if readErr != nil || string(calls) != "domain\ninspect\nbootout\nbootstrap\n" {
-		t.Fatalf("possibly registered replacement was not unloaded before restoring the previous job: %s, %v", calls, readErr)
+	if readErr != nil || string(calls) != "domain\ninspect\n" {
+		t.Fatalf("an unverified job should not be stopped during rollback: %s, %v", calls, readErr)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "unloaded"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(definition.path, []byte(definition.content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = recoverLaunchAgent(context.Background(), definition, previous, launchAgentBootstrapError{activationErr})
+	if !errors.Is(err, activationErr) || !strings.Contains(err.Error(), "restored and loaded") {
+		t.Fatalf("recovery should load the previous job when the label is free: %v", err)
+	}
+	calls, readErr = os.ReadFile(filepath.Join(root, "calls"))
+	if readErr != nil || string(calls) != "domain\ninspect\nbootstrap\n" {
+		t.Fatalf("the previous job was not restored when the label was free: %s, %v", calls, readErr)
 	}
 }
 
 func TestAutomaticSystemdUpdateChecksEffectiveUnit(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("POSIX systemctl fixture")
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd worker registration is specific to Linux")
 	}
 	root := t.TempDir()
 	if err := os.Chmod(root, 0o700); err != nil {
@@ -411,7 +429,10 @@ func TestAutomaticSystemdUpdateChecksEffectiveUnit(t *testing.T) {
 	systemctl := `#!/bin/sh
 printf '%s\n' "$2" >> "$DOCKPIPE_SERVICE_TEST_ROOT/calls"
 case "$2" in
-    restart|start) exit 0 ;;
+    restart|start)
+        [ ! -e "$DOCKPIPE_SERVICE_TEST_ROOT/worker-systemd-activation.json" ] || exit 91
+        exit 0
+        ;;
     show)
         printf 'NeedDaemonReload=%s\n' "$DOCKPIPE_SERVICE_TEST_RELOAD"
         printf 'ActiveState=%s\n' "$DOCKPIPE_SERVICE_TEST_CURRENT_STATE"
@@ -489,14 +510,21 @@ esac
 		if err != nil || !matches {
 			t.Fatalf("the activation record does not match the new candidate: %v", err)
 		}
-		if runtime.GOOS == "linux" {
-			if state := inspectServiceDefinition(root, definition).State; state != "current" {
-				t.Fatalf("the activated systemd worker must report current, got %s", state)
-			}
+		if state := inspectServiceDefinition(root, definition).State; state != "current" {
+			t.Fatalf("the activated systemd worker must report current, got %s", state)
 		}
 	}
-	// A reply lost after recording activation only needs marker cleanup.
-	if err := os.WriteFile(pendingPath, []byte("{}"), 0o600); err != nil {
+	// A later manual request cannot be hidden by an earlier automatic record.
+	t.Setenv("DOCKPIPE_SERVICE_TEST_CURRENT_STATE", "active")
+	if err := os.WriteFile(pendingPath, []byte("{\"pending\":true}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := updateStandardSystemdWorker(context.Background(), root, definition, previous, pendingPath, true); err == nil {
+		t.Fatal("an automatic activation record wrongly cleared a later manual update")
+	}
+
+	// A reply lost after recording an automatic activation needs marker cleanup.
+	if err := os.WriteFile(pendingPath, []byte("{\"pending\":true,\"automatic\":true}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := updateStandardSystemdWorker(context.Background(), root, definition, previous, pendingPath, true); err != nil {
@@ -506,7 +534,7 @@ esac
 		t.Fatalf("the completed pending update was not cleared: %v", err)
 	}
 	calls, err = os.ReadFile(filepath.Join(root, "calls"))
-	if err != nil || string(calls) != strings.Repeat("show\n", 6)+strings.Repeat("show\nrestart\n", 3) {
+	if err != nil || string(calls) != strings.Repeat("show\n", 6)+strings.Repeat("show\nrestart\n", 3)+"show\n" {
 		t.Fatalf("the worker refresh reloaded or repeated a completed restart: %s, %v", calls, err)
 	}
 	unit, err := os.ReadFile(path)
