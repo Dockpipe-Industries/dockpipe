@@ -134,9 +134,14 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 			if definition.manager == "xdg-autostart" {
 				return errors.New("XDG desktop autostart requires a manual work service update in Connection settings")
 			}
+			if definition.manager == "openrc" {
+				if err := requireEnabledOpenRCWorker(definition); err != nil {
+					return err
+				}
+			}
 			automaticSystemd = runtime.GOOS == "linux" && definition.manager == ""
 			if automaticSystemd {
-				if err := verifyStandardSystemdWorker(ctx, definition); err != nil {
+				if err := verifyStandardSystemdWorker(ctx, definition, pendingErr == nil); err != nil {
 					return err
 				}
 			}
@@ -164,14 +169,14 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 		if runtime.GOOS == "darwin" {
 			// An in-place binary upgrade changes only Dockpipe's fingerprint
 			// comment. Keep the loaded launchd job and restart its executable.
-			activationErr = activateLaunchAgent(ctx, definition, replace, automatic)
+			activationErr = activateLaunchAgent(ctx, definition, mode, pendingErr == nil)
 			if activationErr != nil && exists {
 				activationErr = recoverLaunchAgent(ctx, definition, previous, activationErr)
 			}
 		} else if automaticSystemd {
-			// Only the fingerprint comment changed. Restart the effective
-			// unit already inspected above without loading new overrides.
-			activationErr = runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", "restart", definition.name+".service")
+			activationErr = restartStandardSystemdWorker(ctx, definition, pendingErr == nil)
+		} else if automatic && definition.manager == "openrc" {
+			activationErr = restartEnabledOpenRCWorker(ctx, definition, pendingErr == nil)
 		} else {
 			activationErr = activateService(ctx, definition, replace)
 		}
@@ -206,7 +211,11 @@ func activateServiceForPlatform(ctx context.Context, definition serviceDefinitio
 		return runServiceManagerCommand(ctx, flatpak, tool, args...)
 	}
 	if platform == "darwin" {
-		return activateLaunchAgent(ctx, definition, replace, false)
+		mode := installServiceOnly
+		if replace {
+			mode = replaceServiceRegistration
+		}
+		return activateLaunchAgent(ctx, definition, mode, false)
 	}
 	if flatpak {
 		// The unit lives in the app's host-visible XDG config directory. Link it

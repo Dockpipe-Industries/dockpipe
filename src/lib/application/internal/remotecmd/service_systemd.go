@@ -8,11 +8,31 @@ import (
 	"strings"
 )
 
-func verifyStandardSystemdWorker(ctx context.Context, definition serviceDefinition) error {
+// The worker was checked before publication. Reload the fingerprint-only edit
+// so subsequent upgrades can distinguish it from a pending operator change.
+func restartStandardSystemdWorker(ctx context.Context, definition serviceDefinition, pending bool) error {
+	content, err := readServiceDefinition(definition.path)
+	if err != nil || string(content) != definition.content {
+		return errors.New("the standard systemd work service file changed before restart; inspect and retry")
+	}
+	if err := runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", "daemon-reload"); err != nil {
+		return fmt.Errorf("reload the updated systemd work service: %w", err)
+	}
+	if err := verifyStandardSystemdWorker(ctx, definition, pending); err != nil {
+		return err
+	}
+	action := "restart"
+	if pending {
+		action = "start"
+	}
+	return runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", action, definition.name+".service")
+}
+
+func verifyStandardSystemdWorker(ctx context.Context, definition serviceDefinition, pending bool) error {
 	// Inspect the manager without applying pending changes. If the manager
 	// reports that files changed, leave the update for explicit review.
 	command := serviceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", "show", "--all",
-		"--property=FragmentPath,DropInPaths,UnitFileState,NeedDaemonReload", definition.name+".service")
+		"--property=FragmentPath,DropInPaths,UnitFileState,NeedDaemonReload,ActiveState", definition.name+".service")
 	output, err := command.Output()
 	if err != nil {
 		return fmt.Errorf("inspect the effective systemd work service: %w", err)
@@ -32,6 +52,10 @@ func verifyStandardSystemdWorker(ctx context.Context, definition serviceDefiniti
 	}
 	if state := properties["UnitFileState"]; state != "enabled" && state != "enabled-runtime" {
 		return errors.New("work service is not enabled in systemd; review it in Connection settings")
+	}
+
+	if state := properties["ActiveState"]; pending && state != "inactive" && state != "failed" {
+		return errors.New("systemd could not confirm the worker is stopped after an interrupted update; review its version before restarting it")
 	}
 
 	expected, err := os.Stat(definition.path)

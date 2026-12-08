@@ -144,6 +144,36 @@ func TestOpenRCWorkerUpdatePreservesRegisteredPath(t *testing.T) {
 	}
 }
 
+func TestAutomaticOpenRCWorkerRefreshRequiresExistingRunlevelEntry(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("POSIX service script fixture")
+	}
+	root := t.TempDir()
+	rcRoot := filepath.Join(root, "rc")
+	name := "com.dockpipe.remote.worker.fixture"
+	definition := serviceDefinition{name: name, path: filepath.Join(rcRoot, "init.d", name)}
+	runlevel := filepath.Join(rcRoot, "runlevels", "default")
+	if err := os.MkdirAll(runlevel, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(definition.path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(definition.path, []byte("worker"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := requireEnabledOpenRCWorker(definition); err == nil {
+		t.Fatal("a disabled worker was eligible for restart")
+	}
+
+	if err := os.Symlink(definition.path, filepath.Join(runlevel, name)); err != nil {
+		t.Fatal(err)
+	}
+	if err := requireEnabledOpenRCWorker(definition); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOpenRCWorkerActivationScopesRunlevelAndReportsFailure(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("OpenRC activation with POSIX shell fixtures")

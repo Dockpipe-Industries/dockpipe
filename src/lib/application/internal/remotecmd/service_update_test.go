@@ -314,7 +314,7 @@ exit 0
 	if err := os.WriteFile(loadedPath, []byte(loadedJob), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := activateLaunchAgent(context.Background(), definition, true, true); err != nil {
+	if err := activateLaunchAgent(context.Background(), definition, updateStandardWorker, false); err != nil {
 		t.Fatal(err)
 	}
 	calls, _ = os.ReadFile(filepath.Join(root, "calls"))
@@ -332,7 +332,7 @@ exit 0
 		if err := os.WriteFile(loadedPath, []byte(customized), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		err := activateLaunchAgent(context.Background(), definition, true, true)
+		err := activateLaunchAgent(context.Background(), definition, updateStandardWorker, false)
 		if !errors.Is(err, errLoadedWorkerLaunchAgentMismatch) {
 			t.Fatalf("expected the loaded custom job to require review, got %v", err)
 		}
@@ -340,6 +340,22 @@ exit 0
 	calls, _ = os.ReadFile(filepath.Join(root, "calls"))
 	if string(calls) != "domain\ninspect\ndomain\ninspect\n" {
 		t.Fatalf("a customized loaded agent was modified: %s", calls)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	activeJob := strings.Replace(loadedJob, "\n\ttype =", "\n\tpid = 281\n\ttype =", 1)
+	if err := os.WriteFile(loadedPath, []byte(activeJob), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := activateLaunchAgent(context.Background(), definition, updateStandardWorker, true)
+	if !errors.Is(err, errActiveWorkerAfterInterruptedUpdate) {
+		t.Fatalf("expected a pending update to preserve the running job, got %v", err)
+	}
+	calls, _ = os.ReadFile(filepath.Join(root, "calls"))
+	if string(calls) != "domain\ninspect\n" {
+		t.Fatalf("the already running LaunchAgent was modified: %s", calls)
 	}
 
 	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
@@ -368,7 +384,7 @@ exit 0
 	}
 	previous := []byte("previous definition")
 	activationErr := errors.New("fixture replacement failed")
-	err := recoverLaunchAgent(context.Background(), definition, previous, launchAgentBootstrapError{activationErr})
+	err = recoverLaunchAgent(context.Background(), definition, previous, launchAgentBootstrapError{activationErr})
 	if !errors.Is(err, activationErr) || !strings.Contains(err.Error(), "restored and loaded") {
 		t.Fatalf("activation failure or rollback result was lost: %v", err)
 	}
@@ -392,8 +408,13 @@ func TestAutomaticSystemdUpdateChecksEffectiveUnit(t *testing.T) {
 	systemctl := `#!/bin/sh
 printf '%s\n' "$2" >> "$DOCKPIPE_SERVICE_TEST_ROOT/calls"
 case "$2" in
+    daemon-reload) : > "$DOCKPIPE_SERVICE_TEST_ROOT/reloaded" ;;
+    restart) exit 0 ;;
     show)
-        printf 'NeedDaemonReload=%s\n' "$DOCKPIPE_SERVICE_TEST_RELOAD"
+        reload="$DOCKPIPE_SERVICE_TEST_RELOAD"
+        [ -f "$DOCKPIPE_SERVICE_TEST_ROOT/reloaded" ] && reload=no
+        printf 'NeedDaemonReload=%s\n' "$reload"
+        printf 'ActiveState=%s\n' "$DOCKPIPE_SERVICE_TEST_CURRENT_STATE"
         printf 'DropInPaths=%s\n' "$DOCKPIPE_SERVICE_TEST_DROP_INS"
         printf 'UnitFileState=%s\n' "$DOCKPIPE_SERVICE_TEST_UNIT_STATE"
         printf 'FragmentPath=%s\n' "$DOCKPIPE_SERVICE_TEST_FRAGMENT"
@@ -408,7 +429,7 @@ esac
 	if err := os.WriteFile(path, []byte("standard service"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	definition := serviceDefinition{path: path, name: "worker"}
+	definition := serviceDefinition{path: path, name: "worker", content: "standard service"}
 
 	for _, fixture := range []struct {
 		name      string
@@ -416,9 +437,11 @@ esac
 		dropIns   string
 		state     string
 		reload    string
+		pending   bool
 		wantError string
 	}{
 		{name: "standard", fragment: path, state: "enabled"},
+		{name: "pending active", fragment: path, state: "enabled", pending: true, wantError: "confirm the worker is stopped"},
 		{name: "unapplied drop-in", fragment: path, state: "enabled", reload: "yes", wantError: "unapplied configuration"},
 		{name: "drop in", fragment: path, state: "enabled", dropIns: path + ".d/override.conf", wantError: "drop-ins"},
 		{name: "disabled", fragment: path, state: "disabled", wantError: "not enabled"},
@@ -433,14 +456,28 @@ esac
 				reload = "no"
 			}
 			t.Setenv("DOCKPIPE_SERVICE_TEST_RELOAD", reload)
-			err := verifyStandardSystemdWorker(context.Background(), definition)
+			t.Setenv("DOCKPIPE_SERVICE_TEST_CURRENT_STATE", "active")
+			err := verifyStandardSystemdWorker(context.Background(), definition, fixture.pending)
 			if fixture.wantError == "" && err != nil || fixture.wantError != "" && (err == nil || !strings.Contains(err.Error(), fixture.wantError)) {
 				t.Fatalf("systemd verification returned %v, want %q", err, fixture.wantError)
 			}
 		})
 	}
 	calls, err := os.ReadFile(filepath.Join(root, "calls"))
-	if err != nil || string(calls) != strings.Repeat("show\n", 5) {
+	if err != nil || string(calls) != strings.Repeat("show\n", 6) {
 		t.Fatalf("work service inspection invoked unexpected commands: %s, %v", calls, err)
+	}
+
+	// A safe, previously inspected update writes a new fingerprint. Load
+	// that change and check effective settings again before restarting.
+	t.Setenv("DOCKPIPE_SERVICE_TEST_FRAGMENT", path)
+	t.Setenv("DOCKPIPE_SERVICE_TEST_UNIT_STATE", "enabled")
+	t.Setenv("DOCKPIPE_SERVICE_TEST_RELOAD", "yes")
+	if err := restartStandardSystemdWorker(context.Background(), definition, false); err != nil {
+		t.Fatal(err)
+	}
+	calls, err = os.ReadFile(filepath.Join(root, "calls"))
+	if err != nil || !strings.HasSuffix(string(calls), "daemon-reload\nshow\nrestart\n") {
+		t.Fatalf("the refreshed unit was not reloaded and checked before restart: %s, %v", calls, err)
 	}
 }

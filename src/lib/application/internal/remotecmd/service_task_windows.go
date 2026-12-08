@@ -190,7 +190,9 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 		return errors.New("Windows remote service task definition does not match its current owner or registration name")
 	}
 
-	current, err := runWindowsTaskScheduler(ctx, windowsTaskRequest{Action: "read", Name: name})
+	current, err := runWindowsTaskScheduler(ctx, windowsTaskRequest{
+		Action: "read", Name: name, InspectInstance: automaticMarkPending != nil,
+	})
 	if err != nil {
 		return err
 	}
@@ -235,10 +237,13 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 			if !managed {
 				return errors.New("work service has custom settings or uses a different installation path; review it in Connection settings")
 			}
+			if current.Active && current.Instance == "" {
+				return errors.New("the current Windows worker instance could not be identified; review it in Connection settings")
+			}
 			if err := automaticMarkPending(); err != nil {
 				return err
 			}
-			return refreshWindowsWorkerTask(ctx, owner, name, expected, current.XML, !matches, runWindowsTaskScheduler)
+			return refreshWindowsWorkerTask(ctx, owner, name, expected, current.XML, current.Instance, runWindowsTaskScheduler)
 		}
 	}
 	armRegistration := !matches || replace
@@ -283,12 +288,25 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 	return nil
 }
 
-func refreshWindowsWorkerTask(ctx context.Context, owner, name, expected, previous string, restart bool,
+func refreshWindowsWorkerTask(ctx context.Context, owner, name, expected, previous, incumbent string,
 	schedule func(context.Context, windowsTaskRequest) (windowsTaskResponse, error)) error {
-	// Automatic refresh changes only the fingerprint, so it can arm and
-	// verify the existing task's replacement before stopping an incumbent.
+	// Read back the new XML with its registration trigger suppressed before
+	// arming it, and keep any incumbent running until arming succeeds.
+	registered, err := schedule(ctx, windowsTaskRequest{
+		Action: "register", Name: name, Owner: owner, XML: expected, Current: previous,
+	})
+	if err != nil {
+		return err
+	}
+	if !registered.Exists {
+		return errors.New("registered Windows work service task is missing")
+	}
+	if matches, err := compareWindowsTask(registered.XML, expected); err != nil || !matches {
+		return errors.Join(errors.New("registered Windows work service task differs from its expected definition"), err)
+	}
+
 	armed, err := schedule(ctx, windowsTaskRequest{
-		Action: "register", Name: name, Owner: owner, XML: expected, Current: previous, ArmRegistration: true,
+		Action: "start", Name: name, Owner: owner, XML: expected, Current: registered.XML, ArmRegistration: true,
 	})
 	if err != nil {
 		return err
@@ -300,14 +318,14 @@ func refreshWindowsWorkerTask(ctx context.Context, owner, name, expected, previo
 		return errors.Join(errors.New("armed Windows work service task differs from its expected definition"), err)
 	}
 
-	start := windowsTaskRequest{Action: "start", Name: name, Current: armed.XML, Restart: restart}
+	start := windowsTaskRequest{Action: "start", Name: name, Current: armed.XML, StopInstance: incumbent}
 	if _, err := schedule(ctx, start); err != nil {
 		// A stop may have succeeded even if its reply did not. Demand-start
 		// the armed task if it is idle, retaining the original failure if
 		// the incumbent could not be confirmed restarted.
 		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		start.Restart = false
+		start.StopInstance = ""
 		if _, recoveryErr := schedule(recovery, start); recoveryErr != nil {
 			return errors.Join(err, fmt.Errorf("could not recover the armed Windows work service: %w", recoveryErr))
 		}
@@ -541,13 +559,16 @@ type windowsTaskRequest struct {
 	Current         string `json:"current,omitempty"`
 	Restart         bool   `json:"restart,omitempty"`
 	ArmRegistration bool   `json:"arm_registration,omitempty"`
+	InspectInstance bool   `json:"inspect_instance,omitempty"`
+	StopInstance    string `json:"stop_instance,omitempty"`
 }
 
 type windowsTaskResponse struct {
-	Exists bool   `json:"exists"`
-	Active bool   `json:"active"`
-	XML    string `json:"xml,omitempty"`
-	Error  string `json:"error,omitempty"`
+	Exists   bool   `json:"exists"`
+	Active   bool   `json:"active"`
+	Instance string `json:"instance,omitempty"`
+	XML      string `json:"xml,omitempty"`
+	Error    string `json:"error,omitempty"`
 }
 
 func runWindowsTaskScheduler(ctx context.Context, request windowsTaskRequest) (windowsTaskResponse, error) {
@@ -610,6 +631,15 @@ function Get-LocalTask($folder, $name) {
     }
 }
 
+function Find-WorkerInstance($task, $instanceId) {
+    foreach ($instance in $task.GetInstances(0)) {
+        if ([string]$instance.InstanceGuid -eq $instanceId) {
+            return $instance
+        }
+    }
+    return $null
+}
+
 function Read-TaskXML($task) {
     if ($null -eq $task) {
         return ''
@@ -630,7 +660,17 @@ try {
     $current = Read-TaskXML $task
     switch -Exact ($request.action) {
         'read' {
-            $reply = @{exists = $null -ne $task; active = ($null -ne $task -and $task.State -in 2,4); xml = $current}
+            $active = $null -ne $task -and $task.State -in 2,4
+            $instanceId = ''
+            if ($active -and $request.inspect_instance) {
+                $instances = $task.GetInstances(0)
+                if ($instances.Count -eq 1) {
+                    foreach ($instance in $instances) {
+                        $instanceId = [string]$instance.InstanceGuid
+                    }
+                }
+            }
+            $reply = @{exists = $null -ne $task; active = $active; instance = $instanceId; xml = $current}
         }
         'register' {
             if ($current -cne [string]$request.current) {
@@ -639,17 +679,8 @@ try {
             }
             # TASK_CREATE or TASK_UPDATE, never implicit create-or-update.
             $flags = if ($null -eq $task) { 2 } else { 4 }
-            if ($request.arm_registration) {
-                if ($null -eq $task) {
-                    $reply = @{error = 'no existing task to arm for worker refresh'}
-                    break
-                }
-            } else {
-                # Manual installation verifies readback before arming any trigger.
-                $flags = $flags -bor 32
-            }
             # 3 = TASK_LOGON_INTERACTIVE_TOKEN. No stored password.
-            $null = $folder.RegisterTask($request.name, $request.xml, $flags, $request.owner, $null, 3, $null)
+            $null = $folder.RegisterTask($request.name, $request.xml, ($flags -bor 32), $request.owner, $null, 3, $null)
             $task = Get-LocalTask $folder $request.name
             $reply = @{exists = $null -ne $task; xml = (Read-TaskXML $task)}
         }
@@ -678,6 +709,21 @@ try {
                 $task = $folder.RegisterTask($request.name, $request.xml, 4, $request.owner, $null, 3, $null)
                 $reply = @{exists = $null -ne $task; xml = (Read-TaskXML $task)}
                 break
+            }
+            if ($request.stop_instance) {
+                $incumbent = Find-WorkerInstance $task $request.stop_instance
+                if ($null -ne $incumbent) {
+                    $incumbent.Stop()
+                    for ($attempt = 0; $attempt -lt 25; $attempt++) {
+                        $incumbent = Find-WorkerInstance $task $request.stop_instance
+                        if ($null -eq $incumbent) { break }
+                        Start-Sleep -Milliseconds 80
+                    }
+                    if ($null -ne (Find-WorkerInstance $task $request.stop_instance)) {
+                        $reply = @{error = 'previous worker instance did not stop for replacement'}
+                        break
+                    }
+                }
             }
             # A demand start is idempotent for an existing queued/running task.
             if ($task.State -notin 2,4) {

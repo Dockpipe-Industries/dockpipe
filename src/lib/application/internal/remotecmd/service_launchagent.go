@@ -18,6 +18,7 @@ import (
 const launchctlJobNotFound = 113
 
 var errLoadedWorkerLaunchAgentMismatch = errors.New("the loaded macOS work service differs from the standard invocation or could not be checked; review it in Connection settings")
+var errActiveWorkerAfterInterruptedUpdate = errors.New("the macOS work service is already active after an interrupted update; review its version before restarting it")
 
 // A failed bootstrap may still have registered the replacement definition.
 type launchAgentBootstrapError struct{ error }
@@ -26,7 +27,7 @@ func (err launchAgentBootstrapError) Unwrap() error {
 	return err.error
 }
 
-func activateLaunchAgent(ctx context.Context, definition serviceDefinition, replace, restartInPlace bool) (result error) {
+func activateLaunchAgent(ctx context.Context, definition serviceDefinition, mode serviceUpdateMode, pending bool) (result error) {
 	domain := "gui/" + strconv.Itoa(os.Getuid())
 	target := domain + "/" + definition.name
 	read := func(tool string, args ...string) ([]byte, error) {
@@ -58,17 +59,27 @@ func activateLaunchAgent(ctx context.Context, definition serviceDefinition, repl
 	}
 
 	if loaded, err := read("launchctl", "print", target); err == nil {
-		if !replace {
+		switch mode {
+		case installServiceOnly:
 			return nil
-		}
-		if restartInPlace {
-			if !matchesLoadedWorkerLaunchAgent(definition, string(loaded)) {
+		case updateStandardWorker:
+			fields := loadedWorkerLaunchAgentFields(string(loaded))
+			if !matchesLoadedWorkerLaunchAgent(definition, string(loaded), fields) {
 				return errLoadedWorkerLaunchAgentMismatch
 			}
-			if err := run("launchctl", "kickstart", "-k", target); !launchctlExitCode(err, launchctlJobNotFound) {
-				return err
+			var kickstartErr error
+			if pending {
+				if fields["pid"] != "" || fields["state"] == "running" {
+					return errActiveWorkerAfterInterruptedUpdate
+				}
+				kickstartErr = run("launchctl", "kickstart", target)
+			} else {
+				kickstartErr = run("launchctl", "kickstart", "-k", target)
 			}
-		} else {
+			if !launchctlExitCode(kickstartErr, launchctlJobNotFound) {
+				return kickstartErr
+			}
+		case replaceServiceRegistration:
 			if err := run("launchctl", "bootout", target); err != nil {
 				return err
 			}
@@ -116,9 +127,17 @@ func activateLaunchAgent(ctx context.Context, definition serviceDefinition, repl
 var loadedLaunchAgentFields = regexp.MustCompile(`(?m)^\t([^\t=\n]+?) = ([^\n]*)$`)
 var loadedLaunchAgentBlocks = regexp.MustCompile(`(?ms)^\t(arguments|environment|sockets|event triggers|mach services) = \{\n(.*?)^\t\}$`)
 
+func loadedWorkerLaunchAgentFields(loaded string) map[string]string {
+	fields := make(map[string]string)
+	for _, match := range loadedLaunchAgentFields.FindAllStringSubmatch(loaded, -1) {
+		fields[match[1]] = match[2]
+	}
+	return fields
+}
+
 // Compare the loaded invocation as well as the on-disk definition. launchctl's
 // diagnostic format is not an API; an unrecognized layout requires review.
-func matchesLoadedWorkerLaunchAgent(definition serviceDefinition, loaded string) bool {
+func matchesLoadedWorkerLaunchAgent(definition serviceDefinition, loaded string, fields map[string]string) bool {
 	if len(definition.args) != 5 {
 		return false
 	}
@@ -131,10 +150,6 @@ func matchesLoadedWorkerLaunchAgent(definition serviceDefinition, loaded string)
 		return false
 	}
 
-	fields := make(map[string]string)
-	for _, match := range loadedLaunchAgentFields.FindAllStringSubmatch(loaded, -1) {
-		fields[match[1]] = match[2]
-	}
 	logPath := filepath.Join(definition.args[4], "worker.log")
 	if fields["type"] != "LaunchAgent" || fields["path"] != definition.path || fields["program"] != definition.args[0] ||
 		fields["stdout path"] != logPath || fields["stderr path"] != logPath || fields["minimum runtime"] != "10" {
@@ -213,15 +228,18 @@ func recoverLaunchAgent(ctx context.Context, definition serviceDefinition, previ
 	if err := publishServiceDefinitionAgainst(recovery, definition, replacement, true); err != nil {
 		return errors.Join(activationErr, fmt.Errorf("could not restore the previous LaunchAgent definition: %w", err))
 	}
-	if errors.Is(activationErr, errLoadedWorkerLaunchAgentMismatch) {
+	if errors.Is(activationErr, errLoadedWorkerLaunchAgentMismatch) || errors.Is(activationErr, errActiveWorkerAfterInterruptedUpdate) {
 		return fmt.Errorf("previous LaunchAgent definition restored on disk: %w", activationErr)
 	}
 	var bootstrapErr launchAgentBootstrapError
-	reload := string(replacement) != definition.content && errors.As(activationErr, &bootstrapErr)
-	if err := activateLaunchAgent(recovery, definition, reload, false); err != nil {
+	mode := installServiceOnly
+	if string(replacement) != definition.content && errors.As(activationErr, &bootstrapErr) {
+		mode = replaceServiceRegistration
+	}
+	if err := activateLaunchAgent(recovery, definition, mode, false); err != nil {
 		return errors.Join(activationErr, fmt.Errorf("previous LaunchAgent definition restored, but it could not be loaded: %w", err))
 	}
-	if reload {
+	if mode == replaceServiceRegistration {
 		return fmt.Errorf("previous LaunchAgent definition restored and loaded: %w", activationErr)
 	}
 	return fmt.Errorf("previous LaunchAgent definition restored and its job is present: %w", activationErr)

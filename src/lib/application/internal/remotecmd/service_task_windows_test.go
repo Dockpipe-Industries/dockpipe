@@ -185,27 +185,33 @@ func TestWindowsAutomaticWorkerRefreshArmsBeforeStopping(t *testing.T) {
 	failure := errors.New("simulated scheduler failure")
 
 	for _, tc := range []struct {
-		name     string
-		restart  bool
-		failStep int
-		want     []string
+		name      string
+		incumbent string
+		failStep  int
+		want      []string
 	}{
-		{"normal", true, 0, []string{"arm", "restart"}},
-		{"arming fails", true, 1, []string{"arm"}},
-		{"restart fails", true, 2, []string{"arm", "restart", "demand start"}},
-		{"resume matching idle task", false, 0, []string{"arm", "demand start"}},
+		{"running", "{11111111-1111-1111-1111-111111111111}", 0, []string{"register suppressed", "arm", "stop incumbent"}},
+		{"arming fails", "{11111111-1111-1111-1111-111111111111}", 2, []string{"register suppressed", "arm"}},
+		{"restart fails", "{11111111-1111-1111-1111-111111111111}", 3, []string{"register suppressed", "arm", "stop incumbent", "demand start"}},
+		{"idle", "", 0, []string{"register suppressed", "arm", "demand start"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var steps []string
 			schedule := func(_ context.Context, request windowsTaskRequest) (windowsTaskResponse, error) {
 				response := windowsTaskResponse{Exists: true}
 				switch {
-				case request.Action == "register" && request.ArmRegistration && request.Current == previous:
+				case request.Action == "register" && !request.ArmRegistration && request.Current == previous:
+					steps = append(steps, "register suppressed")
+					response.XML = expected
+				case request.Action == "start" && request.ArmRegistration && !request.Restart && request.Current == expected:
 					steps = append(steps, "arm")
 					response.XML = expected
-				case request.Action == "start" && request.Current == expected && request.Restart:
-					steps = append(steps, "restart")
-				case request.Action == "start" && request.Current == expected:
+				case request.Action == "start" && !request.Restart && request.Current == expected && request.StopInstance != "":
+					if request.StopInstance != tc.incumbent {
+						t.Fatalf("stop would target a different instance: %s", request.StopInstance)
+					}
+					steps = append(steps, "stop incumbent")
+				case request.Action == "start" && !request.Restart && request.Current == expected:
 					steps = append(steps, "demand start")
 				default:
 					t.Fatalf("unexpected task operation: %+v", request)
@@ -215,7 +221,7 @@ func TestWindowsAutomaticWorkerRefreshArmsBeforeStopping(t *testing.T) {
 				}
 				return response, nil
 			}
-			err := refreshWindowsWorkerTask(context.Background(), owner, name, expected, previous, tc.restart, schedule)
+			err := refreshWindowsWorkerTask(context.Background(), owner, name, expected, previous, tc.incumbent, schedule)
 			if tc.failStep == 0 && err != nil || tc.failStep != 0 && !errors.Is(err, failure) {
 				t.Fatalf("refresh returned %v", err)
 			}
