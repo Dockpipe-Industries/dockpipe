@@ -8291,15 +8291,15 @@ Ctrl / ⌘ + `     出力を切り替え
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>接続サービスの変更に失敗しました</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>詳細を表示</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>ジョブ実行サービスの変更に失敗しました</translation>
     </message>
 </context>
 <context>
@@ -13505,11 +13505,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>バックグラウンドサービスの変更が完了しませんでした。</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>ジョブ実行サービスを更新できませんでした。</translation>
     </message>
 </context>
 <context>

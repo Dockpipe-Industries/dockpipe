@@ -8291,15 +8291,15 @@ Karte auswählen, um ihre Eigenschaften zu bearbeiten</translation>
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Änderung am Verbindungsdienst fehlgeschlagen</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>Details anzeigen</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Änderung am Auftragsdienst fehlgeschlagen</translation>
     </message>
 </context>
 <context>
@@ -13506,11 +13506,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>Die Änderung am Hintergrunddienst wurde nicht abgeschlossen.</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>Der Auftragsdienst konnte nicht aktualisiert werden.</translation>
     </message>
 </context>
 <context>

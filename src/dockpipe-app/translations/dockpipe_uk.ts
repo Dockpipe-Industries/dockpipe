@@ -8291,15 +8291,15 @@ Ctrl / ⌘ + `     Перемкнути вивід
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Не вдалося змінити службу підключень</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>Переглянути подробиці</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Не вдалося змінити службу виконання завдань</translation>
     </message>
 </context>
 <context>
@@ -13507,11 +13507,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>Зміну фонової служби не завершено.</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>Не вдалося оновити службу виконання завдань.</translation>
     </message>
 </context>
 <context>

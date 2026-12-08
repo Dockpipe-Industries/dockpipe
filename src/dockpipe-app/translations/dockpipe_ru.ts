@@ -8291,15 +8291,15 @@ Ctrl / ⌘ + `     Переключить вывод
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Не удалось изменить службу подключений</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>Подробнее</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Не удалось изменить службу выполнения задач</translation>
     </message>
 </context>
 <context>
@@ -13507,11 +13507,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>Изменение фоновой службы не завершилось.</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>Не удалось обновить службу выполнения задач.</translation>
     </message>
 </context>
 <context>

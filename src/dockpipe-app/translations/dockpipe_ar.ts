@@ -8291,15 +8291,15 @@ Ctrl / ⌘ + `     تبديل المخرجات
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>تعذّر تغيير خدمة الاتصال</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>عرض التفاصيل</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>تعذّر تغيير خدمة تنفيذ المهام</translation>
     </message>
 </context>
 <context>
@@ -13510,11 +13510,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>لم يكتمل تغيير خدمة الخلفية.</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>تعذّر تحديث خدمة تنفيذ المهام.</translation>
     </message>
 </context>
 <context>

@@ -8291,15 +8291,15 @@ Ctrl / ⌘ + `     切換輸出
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>連線服務變更失敗</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>檢視詳細資料</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>工作執行服務變更失敗</translation>
     </message>
 </context>
 <context>
@@ -13505,11 +13505,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>背景服務變更未完成。</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>無法更新工作執行服務。</translation>
     </message>
 </context>
 <context>

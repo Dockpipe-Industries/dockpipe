@@ -8291,15 +8291,15 @@ Selecciona una tarjeta para editar sus propiedades</translation>
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>No se pudo cambiar el servicio de conexión</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>Ver detalles</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>No se pudo cambiar el servicio de ejecución de tareas</translation>
     </message>
 </context>
 <context>
@@ -13506,11 +13506,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>No se completó el cambio en el servicio en segundo plano.</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>No se pudo actualizar el servicio de ejecución de tareas.</translation>
     </message>
 </context>
 <context>

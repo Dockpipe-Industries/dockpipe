@@ -8291,15 +8291,15 @@ Ctrl / ⌘ + `     आउटपुट बदलें
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>कनेक्शन सेवा में बदलाव विफल रहा</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>विवरण देखें</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>कार्य निष्पादन सेवा में बदलाव विफल रहा</translation>
     </message>
 </context>
 <context>
@@ -13506,11 +13506,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>पृष्ठभूमि सेवा में बदलाव पूरा नहीं हुआ।</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>कार्य निष्पादन सेवा को अपडेट नहीं किया जा सका।</translation>
     </message>
 </context>
 <context>

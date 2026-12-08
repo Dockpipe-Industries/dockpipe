@@ -8291,15 +8291,15 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Bağlantı hizmeti değiştirilemedi</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>Ayrıntıları görüntüle</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Görev yürütme hizmeti değiştirilemedi</translation>
     </message>
 </context>
 <context>
@@ -13505,11 +13505,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>Arka plan hizmetindeki değişiklik tamamlanamadı.</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>Görev yürütme hizmeti güncellenemedi.</translation>
     </message>
 </context>
 <context>

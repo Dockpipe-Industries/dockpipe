@@ -8291,15 +8291,15 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
     </message>
     <message>
         <source>Connection service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Wijzigen van de verbindingsservice mislukt</translation>
     </message>
     <message>
         <source>View details</source>
-        <translation type="unfinished"></translation>
+        <translation>Details bekijken</translation>
     </message>
     <message>
         <source>Work service change failed</source>
-        <translation type="unfinished"></translation>
+        <translation>Wijzigen van de taakuitvoeringsservice mislukt</translation>
     </message>
 </context>
 <context>
@@ -13506,11 +13506,11 @@ Configured address: %2</source>
     </message>
     <message>
         <source>The background service change did not finish.</source>
-        <translation type="unfinished"></translation>
+        <translation>De wijziging van de achtergrondservice is niet voltooid.</translation>
     </message>
     <message>
         <source>The work service could not be updated.</source>
-        <translation type="unfinished"></translation>
+        <translation>De taakuitvoeringsservice kon niet worden bijgewerkt.</translation>
     </message>
 </context>
 <context>
