@@ -186,12 +186,14 @@ func TestWindowsAutomaticWorkerRefreshArmsBeforeStopping(t *testing.T) {
 
 	for _, tc := range []struct {
 		name     string
+		restart  bool
 		failStep int
 		want     []string
 	}{
-		{"normal", 0, []string{"arm", "restart"}},
-		{"arming fails", 1, []string{"arm"}},
-		{"restart fails", 2, []string{"arm", "restart", "demand start"}},
+		{"normal", true, 0, []string{"arm", "restart"}},
+		{"arming fails", true, 1, []string{"arm"}},
+		{"restart fails", true, 2, []string{"arm", "restart", "demand start"}},
+		{"resume matching idle task", false, 0, []string{"arm", "demand start"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var steps []string
@@ -213,7 +215,7 @@ func TestWindowsAutomaticWorkerRefreshArmsBeforeStopping(t *testing.T) {
 				}
 				return response, nil
 			}
-			err := refreshWindowsWorkerTask(context.Background(), owner, name, expected, previous, schedule)
+			err := refreshWindowsWorkerTask(context.Background(), owner, name, expected, previous, tc.restart, schedule)
 			if tc.failStep == 0 && err != nil || tc.failStep != 0 && !errors.Is(err, failure) {
 				t.Fatalf("refresh returned %v", err)
 			}

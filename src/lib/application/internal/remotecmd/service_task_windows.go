@@ -218,6 +218,9 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 			if matches && !pending {
 				return nil
 			}
+			if matches && current.Active {
+				return errors.New("a Windows worker is already active after an interrupted update; review its version before restarting it")
+			}
 			descriptionPath := "/Task/RegistrationInfo/Description"
 			fingerprint, present := strings.CutPrefix(currentDefinition[descriptionPath], "Dockpipe executable sha256: ")
 			digest, decodeErr := hex.DecodeString(fingerprint)
@@ -235,7 +238,7 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 			if err := automaticMarkPending(); err != nil {
 				return err
 			}
-			return refreshWindowsWorkerTask(ctx, owner, name, expected, current.XML, runWindowsTaskScheduler)
+			return refreshWindowsWorkerTask(ctx, owner, name, expected, current.XML, !matches, runWindowsTaskScheduler)
 		}
 	}
 	armRegistration := !matches || replace
@@ -280,7 +283,7 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 	return nil
 }
 
-func refreshWindowsWorkerTask(ctx context.Context, owner, name, expected, previous string,
+func refreshWindowsWorkerTask(ctx context.Context, owner, name, expected, previous string, restart bool,
 	schedule func(context.Context, windowsTaskRequest) (windowsTaskResponse, error)) error {
 	// Automatic refresh changes only the fingerprint, so it can arm and
 	// verify the existing task's replacement before stopping an incumbent.
@@ -297,7 +300,7 @@ func refreshWindowsWorkerTask(ctx context.Context, owner, name, expected, previo
 		return errors.Join(errors.New("armed Windows work service task differs from its expected definition"), err)
 	}
 
-	start := windowsTaskRequest{Action: "start", Name: name, Current: armed.XML, Restart: true}
+	start := windowsTaskRequest{Action: "start", Name: name, Current: armed.XML, Restart: restart}
 	if _, err := schedule(ctx, start); err != nil {
 		// A stop may have succeeded even if its reply did not. Demand-start
 		// the armed task if it is idle, retaining the original failure if
@@ -542,6 +545,7 @@ type windowsTaskRequest struct {
 
 type windowsTaskResponse struct {
 	Exists bool   `json:"exists"`
+	Active bool   `json:"active"`
 	XML    string `json:"xml,omitempty"`
 	Error  string `json:"error,omitempty"`
 }
@@ -626,7 +630,7 @@ try {
     $current = Read-TaskXML $task
     switch -Exact ($request.action) {
         'read' {
-            $reply = @{exists = $null -ne $task; xml = $current}
+            $reply = @{exists = $null -ne $task; active = ($null -ne $task -and $task.State -in 2,4); xml = $current}
         }
         'register' {
             if ($current -cne [string]$request.current) {

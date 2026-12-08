@@ -3,6 +3,7 @@ package remotecmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -248,6 +249,7 @@ case "$1" in
             */test-service)
                 printf '%s\n' inspect >> "$root/calls"
                 [ -f "$root/unloaded" ] && exit 113
+                if [ -f "$root/loaded-job" ]; then /bin/cat "$root/loaded-job"; fi
                 ;;
             *) printf '%s\n' domain >> "$root/calls" ;;
         esac
@@ -301,12 +303,43 @@ exit 0
 	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := activateLaunchAgent(context.Background(), definition.name, definition.path, true, true); err != nil {
+	definition.args = []string{"/opt/dockpipe", "remote", "worker", "--state", "/var/state/work service"}
+	logPath := filepath.Join(definition.args[4], "worker.log")
+	definition.content = launchAgent(definition.name, definition.args, logPath, "")
+	loadedJob := fmt.Sprintf("gui/501/test-service = {\n\tpath = %s\n\ttype = LaunchAgent\n"+
+		"\tprogram = %s\n\targuments = {\n\t\t%s\n\t}\n\tstdout path = %s\n\tstderr path = %s\n"+
+		"\tenvironment = {\n\t\tPATH => %s\n\t\tXPC_SERVICE_NAME => test-service\n\t}\n\tminimum runtime = 10\n\tproperties = keepalive | runatload | inferred program\n}\n",
+		definition.path, definition.args[0], strings.Join(definition.args, "\n\t\t"), logPath, logPath, root)
+	loadedPath := filepath.Join(root, "loaded-job")
+	if err := os.WriteFile(loadedPath, []byte(loadedJob), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := activateLaunchAgent(context.Background(), definition, true, true); err != nil {
 		t.Fatal(err)
 	}
 	calls, _ = os.ReadFile(filepath.Join(root, "calls"))
 	if string(calls) != "domain\ninspect\nkickstart\n" {
 		t.Fatalf("in-place worker update unloaded the agent: %s", calls)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, customized := range []string{
+		strings.Replace(loadedJob, "/opt/dockpipe", "/custom/worker", 1),
+		strings.Replace(loadedJob, "PATH => "+root, "PATH => /custom/bin", 1),
+	} {
+		if err := os.WriteFile(loadedPath, []byte(customized), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := activateLaunchAgent(context.Background(), definition, true, true)
+		if !errors.Is(err, errLoadedWorkerLaunchAgentMismatch) {
+			t.Fatalf("expected the loaded custom job to require review, got %v", err)
+		}
+	}
+	calls, _ = os.ReadFile(filepath.Join(root, "calls"))
+	if string(calls) != "domain\ninspect\ndomain\ninspect\n" {
+		t.Fatalf("a customized loaded agent was modified: %s", calls)
 	}
 
 	if err := os.WriteFile(filepath.Join(root, "calls"), nil, 0o600); err != nil {
@@ -359,8 +392,8 @@ func TestAutomaticSystemdUpdateChecksEffectiveUnit(t *testing.T) {
 	systemctl := `#!/bin/sh
 printf '%s\n' "$2" >> "$DOCKPIPE_SERVICE_TEST_ROOT/calls"
 case "$2" in
-    daemon-reload) exit 0 ;;
     show)
+        printf 'NeedDaemonReload=%s\n' "$DOCKPIPE_SERVICE_TEST_RELOAD"
         printf 'DropInPaths=%s\n' "$DOCKPIPE_SERVICE_TEST_DROP_INS"
         printf 'UnitFileState=%s\n' "$DOCKPIPE_SERVICE_TEST_UNIT_STATE"
         printf 'FragmentPath=%s\n' "$DOCKPIPE_SERVICE_TEST_FRAGMENT"
@@ -382,9 +415,11 @@ esac
 		fragment  string
 		dropIns   string
 		state     string
+		reload    string
 		wantError string
 	}{
 		{name: "standard", fragment: path, state: "enabled"},
+		{name: "unapplied drop-in", fragment: path, state: "enabled", reload: "yes", wantError: "unapplied configuration"},
 		{name: "drop in", fragment: path, state: "enabled", dropIns: path + ".d/override.conf", wantError: "drop-ins"},
 		{name: "disabled", fragment: path, state: "disabled", wantError: "not enabled"},
 		{name: "other fragment", fragment: path + ".other", state: "enabled", wantError: "different work service file"},
@@ -393,6 +428,11 @@ esac
 			t.Setenv("DOCKPIPE_SERVICE_TEST_FRAGMENT", fixture.fragment)
 			t.Setenv("DOCKPIPE_SERVICE_TEST_DROP_INS", fixture.dropIns)
 			t.Setenv("DOCKPIPE_SERVICE_TEST_UNIT_STATE", fixture.state)
+			reload := fixture.reload
+			if reload == "" {
+				reload = "no"
+			}
+			t.Setenv("DOCKPIPE_SERVICE_TEST_RELOAD", reload)
 			err := verifyStandardSystemdWorker(context.Background(), definition)
 			if fixture.wantError == "" && err != nil || fixture.wantError != "" && (err == nil || !strings.Contains(err.Error(), fixture.wantError)) {
 				t.Fatalf("systemd verification returned %v, want %q", err, fixture.wantError)
@@ -400,7 +440,7 @@ esac
 		})
 	}
 	calls, err := os.ReadFile(filepath.Join(root, "calls"))
-	if err != nil || string(calls) != strings.Repeat("daemon-reload\nshow\n", 4) {
+	if err != nil || string(calls) != strings.Repeat("show\n", 5) {
 		t.Fatalf("work service inspection invoked unexpected commands: %s, %v", calls, err)
 	}
 }

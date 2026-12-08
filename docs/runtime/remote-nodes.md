@@ -141,7 +141,11 @@ to explicitly replace a service from the selected installation. Updates publish
 file-backed definitions atomically and retain a pending marker until activation
 succeeds. On macOS, a standard in-place worker update restarts the loaded job
 with launchd. A full reload can retry a transient bootstrap failure. If loading
-still fails, Dockpipe attempts to restore and load the prior definition.
+still fails, Dockpipe attempts to restore and load the prior definition. Automatic
+restart leaves customized or unverified loaded jobs for manual review. On
+systemd, pending manager changes also require review. If Windows already has a
+running worker after an interrupted update, Dockpipe preserves that worker and
+reports that its version needs review.
 `remote info` exposes each local role's `service.state`: `missing`, `update-required`,
 `current`, or `unavailable`. This checks registration and completion of the activation
 command; it does not prove process health, worker presence, or successful workflow execution.

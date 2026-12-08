@@ -6,7 +6,7 @@ import (
 )
 
 var workerServiceFingerprint = regexp.MustCompile(`(?m)^(?:# |<!-- )Dockpipe executable sha256: ([0-9a-f]{64})(?: -->)?$`)
-var launchAgentEnvironment = regexp.MustCompile(`(?m)^<key>EnvironmentVariables</key><dict><key>PATH</key><string>[^<]*</string></dict>$`)
+var launchAgentEnvironment = regexp.MustCompile(`(?m)^<key>EnvironmentVariables</key><dict><key>PATH</key><string>([^<]*)</string></dict>$`)
 var systemdWorkerEnvironment = regexp.MustCompile(`(?m)^Environment="PATH=(?:[^"\\\r\n]|\\.)*"$`)
 var openRCWorkerEnvironment = regexp.MustCompile(`(?m)^        --umask 077 --env 'PATH=(?:[^']|'"'"')*' --stdout `)
 

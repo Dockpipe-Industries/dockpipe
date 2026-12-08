@@ -164,8 +164,7 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 		if runtime.GOOS == "darwin" {
 			// An in-place binary upgrade changes only Dockpipe's fingerprint
 			// comment. Keep the loaded launchd job and restart its executable.
-			restartInPlace := automatic && pendingErr != nil
-			activationErr = activateLaunchAgent(ctx, definition.name, definition.path, replace, restartInPlace)
+			activationErr = activateLaunchAgent(ctx, definition, replace, automatic)
 			if activationErr != nil && exists {
 				activationErr = recoverLaunchAgent(ctx, definition, previous, activationErr)
 			}
@@ -207,7 +206,7 @@ func activateServiceForPlatform(ctx context.Context, definition serviceDefinitio
 		return runServiceManagerCommand(ctx, flatpak, tool, args...)
 	}
 	if platform == "darwin" {
-		return activateLaunchAgent(ctx, name, path, replace, false)
+		return activateLaunchAgent(ctx, definition, replace, false)
 	}
 	if flatpak {
 		// The unit lives in the app's host-visible XDG config directory. Link it

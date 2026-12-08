@@ -2,16 +2,22 @@ package remotecmd
 
 import (
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
 
 const launchctlJobNotFound = 113
+
+var errLoadedWorkerLaunchAgentMismatch = errors.New("the loaded macOS work service differs from the standard invocation or could not be checked; review it in Connection settings")
 
 // A failed bootstrap may still have registered the replacement definition.
 type launchAgentBootstrapError struct{ error }
@@ -20,38 +26,45 @@ func (err launchAgentBootstrapError) Unwrap() error {
 	return err.error
 }
 
-func activateLaunchAgent(ctx context.Context, name, path string, replace, restartInPlace bool) (result error) {
+func activateLaunchAgent(ctx context.Context, definition serviceDefinition, replace, restartInPlace bool) (result error) {
 	domain := "gui/" + strconv.Itoa(os.Getuid())
-	target := domain + "/" + name
-	run := func(tool string, args ...string) error {
+	target := domain + "/" + definition.name
+	read := func(tool string, args ...string) ([]byte, error) {
 		command := exec.CommandContext(ctx, tool, args...)
 		command.WaitDelay = 2 * time.Second
 		output, err := command.Output()
 		if err != nil {
 			var exit *exec.ExitError
 			if errors.As(err, &exit) && len(exit.Stderr) > 0 {
-				return fmt.Errorf("%s %s: %w: %s", tool, args[0], err, strings.TrimSpace(string(exit.Stderr)))
+				return nil, fmt.Errorf("%s %s: %w: %s", tool, args[0], err, strings.TrimSpace(string(exit.Stderr)))
 			}
 			if len(output) > 0 && tool == "plutil" {
-				return fmt.Errorf("validate LaunchAgent: %w: %s", err, strings.TrimSpace(string(output)))
+				return nil, fmt.Errorf("validate LaunchAgent: %w: %s", err, strings.TrimSpace(string(output)))
 			}
-			return fmt.Errorf("%s %s: %w", tool, args[0], err)
+			return nil, fmt.Errorf("%s %s: %w", tool, args[0], err)
 		}
-		return nil
+		return output, nil
+	}
+	run := func(tool string, args ...string) error {
+		_, err := read(tool, args...)
+		return err
 	}
 
 	if err := run("launchctl", "print", domain); err != nil {
 		return fmt.Errorf("the paired user's macOS desktop session must be signed in: %w", err)
 	}
-	if err := run("plutil", "-lint", path); err != nil {
+	if err := run("plutil", "-lint", definition.path); err != nil {
 		return err
 	}
 
-	if err := run("launchctl", "print", target); err == nil {
+	if loaded, err := read("launchctl", "print", target); err == nil {
 		if !replace {
 			return nil
 		}
 		if restartInPlace {
+			if !matchesLoadedWorkerLaunchAgent(definition, string(loaded)) {
+				return errLoadedWorkerLaunchAgentMismatch
+			}
 			if err := run("launchctl", "kickstart", "-k", target); !launchctlExitCode(err, launchctlJobNotFound) {
 				return err
 			}
@@ -75,7 +88,7 @@ func activateLaunchAgent(ctx context.Context, name, path string, replace, restar
 	// release the label. Reconcile the job before either retry.
 	var activationErr error
 	for _, delay := range []time.Duration{500 * time.Millisecond, 5 * time.Second, 0} {
-		activationErr = run("launchctl", "bootstrap", domain, path)
+		activationErr = run("launchctl", "bootstrap", domain, definition.path)
 		if !launchctlExitCode(activationErr, 5) {
 			return activationErr
 		}
@@ -100,6 +113,92 @@ func activateLaunchAgent(ctx context.Context, name, path string, replace, restar
 	return activationErr
 }
 
+var loadedLaunchAgentFields = regexp.MustCompile(`(?m)^\t([^\t=\n]+?) = ([^\n]*)$`)
+var loadedLaunchAgentBlocks = regexp.MustCompile(`(?ms)^\t(arguments|environment|sockets|event triggers|mach services) = \{\n(.*?)^\t\}$`)
+
+// Compare the loaded invocation as well as the on-disk definition. launchctl's
+// diagnostic format is not an API; an unrecognized layout requires review.
+func matchesLoadedWorkerLaunchAgent(definition serviceDefinition, loaded string) bool {
+	if len(definition.args) != 5 {
+		return false
+	}
+	pathKey := launchAgentEnvironment.FindStringSubmatch(definition.content)
+	if pathKey == nil {
+		return false
+	}
+	var environmentPath string
+	if err := xml.Unmarshal([]byte("<string>"+pathKey[1]+"</string>"), &environmentPath); err != nil {
+		return false
+	}
+
+	fields := make(map[string]string)
+	for _, match := range loadedLaunchAgentFields.FindAllStringSubmatch(loaded, -1) {
+		fields[match[1]] = match[2]
+	}
+	logPath := filepath.Join(definition.args[4], "worker.log")
+	if fields["type"] != "LaunchAgent" || fields["path"] != definition.path || fields["program"] != definition.args[0] ||
+		fields["stdout path"] != logPath || fields["stderr path"] != logPath || fields["minimum runtime"] != "10" {
+		return false
+	}
+	if fields["working directory"] != "" || fields["root directory"] != "" {
+		return false
+	}
+	if interval := fields["run interval"]; interval != "" && interval != "0" {
+		return false
+	}
+
+	properties := strings.Split(fields["properties"], " | ")
+	for _, required := range []string{"keepalive", "runatload", "inferred program"} {
+		if !slices.Contains(properties, required) {
+			return false
+		}
+	}
+	for _, property := range properties {
+		switch property {
+		case "keepalive", "runatload", "inferred program", "managed LWCR", "has LWCR":
+		default:
+			return false
+		}
+	}
+
+	blocks := make(map[string][]string)
+	for _, match := range loadedLaunchAgentBlocks.FindAllStringSubmatch(loaded, -1) {
+		if match[2] == "" {
+			continue
+		}
+		if match[1] != "arguments" && match[1] != "environment" {
+			return false
+		}
+		for _, line := range strings.Split(strings.TrimSuffix(match[2], "\n"), "\n") {
+			value, indented := strings.CutPrefix(line, "\t\t")
+			if !indented {
+				return false
+			}
+			blocks[match[1]] = append(blocks[match[1]], value)
+		}
+	}
+	if !slices.Equal(blocks["arguments"], definition.args) {
+		return false
+	}
+
+	pathMatches := false
+	for _, value := range blocks["environment"] {
+		key, setting, ok := strings.Cut(value, " => ")
+		if !ok {
+			return false
+		}
+		switch key {
+		case "PATH":
+			pathMatches = setting == environmentPath
+		case "XPC_SERVICE_NAME", "OSLogRateLimit":
+			// These are added by launchd itself.
+		default:
+			return false
+		}
+	}
+	return pathMatches
+}
+
 func launchctlExitCode(err error, code int) bool {
 	var exit *exec.ExitError
 	return errors.As(err, &exit) && exit.ExitCode() == code
@@ -114,10 +213,16 @@ func recoverLaunchAgent(ctx context.Context, definition serviceDefinition, previ
 	if err := publishServiceDefinitionAgainst(recovery, definition, replacement, true); err != nil {
 		return errors.Join(activationErr, fmt.Errorf("could not restore the previous LaunchAgent definition: %w", err))
 	}
+	if errors.Is(activationErr, errLoadedWorkerLaunchAgentMismatch) {
+		return fmt.Errorf("previous LaunchAgent definition restored on disk: %w", activationErr)
+	}
 	var bootstrapErr launchAgentBootstrapError
 	reload := string(replacement) != definition.content && errors.As(activationErr, &bootstrapErr)
-	if err := activateLaunchAgent(recovery, definition.name, definition.path, reload, false); err != nil {
+	if err := activateLaunchAgent(recovery, definition, reload, false); err != nil {
 		return errors.Join(activationErr, fmt.Errorf("previous LaunchAgent definition restored, but it could not be loaded: %w", err))
 	}
-	return fmt.Errorf("previous LaunchAgent definition restored and loaded: %w", activationErr)
+	if reload {
+		return fmt.Errorf("previous LaunchAgent definition restored and loaded: %w", activationErr)
+	}
+	return fmt.Errorf("previous LaunchAgent definition restored and its job is present: %w", activationErr)
 }
