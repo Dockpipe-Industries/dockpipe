@@ -127,6 +127,7 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     outer->setSizeConstraint(QLayout::SetNoConstraint);
     m_pageScroller = new QScrollArea(this);
     m_pageScroller->setObjectName(QStringLiteral("gitPageScroller"));
+    m_pageScroller->viewport()->setObjectName(QStringLiteral("gitPageViewport"));
     m_pageScroller->setFrameShape(QFrame::NoFrame);
     m_pageScroller->setWidgetResizable(true);
     m_pageScroller->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -137,6 +138,7 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     auto *layout = new QVBoxLayout(content);
     layout->setSizeConstraint(QLayout::SetNoConstraint);
     m_pageScroller->setWidget(content);
+    content->setAutoFillBackground(false);
     layout->setContentsMargins(24, 20, 24, 16);
     layout->setSpacing(18);
     auto *header = new QHBoxLayout;
