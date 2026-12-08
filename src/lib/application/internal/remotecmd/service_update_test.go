@@ -239,6 +239,9 @@ func TestLaunchAgentUpdateReloadsAndPropagatesFailure(t *testing.T) {
 		t.Skip("shell fixture")
 	}
 	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("PATH", root)
 	t.Setenv("DOCKPIPE_SERVICE_TEST_ROOT", root)
 	script := `#!/bin/sh
@@ -413,6 +416,27 @@ exit 0
 	calls, readErr = os.ReadFile(filepath.Join(root, "calls"))
 	if readErr != nil || string(calls) != "domain\ninspect\nbootstrap\n" {
 		t.Fatalf("the previous job was not restored when the label was free: %s, %v", calls, readErr)
+	}
+
+	if err := os.WriteFile(filepath.Join(root, "unloaded"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pending := filepath.Join(root, "worker-service-update.json")
+	if err := updateStandardLaunchAgent(context.Background(), definition, previous, pending, false); !errors.Is(err, errUnloadedWorkerLaunchAgent) {
+		t.Fatalf("an unloaded worker should require an explicit start: %v", err)
+	}
+	if _, err := os.Stat(pending); !os.IsNotExist(err) {
+		t.Fatalf("a declined startup check created recovery state: %v", err)
+	}
+
+	if err := os.WriteFile(pending, []byte("{\"pending\":true}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := updateStandardLaunchAgent(context.Background(), definition, previous, pending, true); err != nil {
+		t.Fatalf("could not recover an unloaded worker after an interrupted update: %v", err)
+	}
+	if _, err := os.Stat(pending); !os.IsNotExist(err) {
+		t.Fatalf("a successful recovery left a pending marker: %v", err)
 	}
 }
 

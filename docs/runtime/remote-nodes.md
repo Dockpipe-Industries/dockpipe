@@ -140,7 +140,8 @@ check. Use `dockpipe remote service --role broker --replace` (or `--role worker`
 to explicitly replace a service from the selected installation. Updates publish
 file-backed definitions atomically and retain a pending marker until activation
 succeeds. On macOS, a standard in-place worker update restarts the loaded job
-with launchd. A full reload can retry a transient bootstrap failure. If loading
+with launchd. An unloaded job stays stopped unless Dockpipe is retrying an
+interrupted update. A full reload can retry a transient bootstrap failure. If loading
 still fails, Dockpipe attempts to restore and load the prior definition. Automatic
 restart leaves customized or unverified loaded jobs for manual review. On
 systemd, Dockpipe records automatic activation separately so the unit file and

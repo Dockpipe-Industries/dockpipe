@@ -127,6 +127,12 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 				return errors.New("work service has custom settings or uses a different installation path; review it in Connection settings")
 			}
 			definition.content = content
+			if runtime.GOOS == "darwin" {
+				if pendingErr != nil && content == string(previous) {
+					return nil
+				}
+				return updateStandardLaunchAgent(ctx, definition, previous, pendingPath, pendingErr == nil)
+			}
 			if runtime.GOOS == "linux" && definition.manager == "" {
 				return updateStandardSystemdWorker(ctx, root, definition, previous, pendingPath, pendingErr == nil)
 			}
@@ -170,8 +176,6 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 		}
 		var activationErr error
 		if runtime.GOOS == "darwin" {
-			// An in-place binary upgrade changes only Dockpipe's fingerprint
-			// comment. Keep the loaded launchd job and restart its executable.
 			activationErr = activateLaunchAgent(ctx, definition, mode, pendingErr == nil)
 			if activationErr != nil && exists {
 				activationErr = recoverLaunchAgent(ctx, definition, previous, activationErr)
