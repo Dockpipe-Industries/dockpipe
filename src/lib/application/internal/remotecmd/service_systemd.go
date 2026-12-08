@@ -1,31 +1,90 @@
 package remotecmd
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
+
+	remoteio "dockpipe/src/lib/infrastructure/remote"
 )
 
-// The worker was checked before publication. Reload the fingerprint-only edit
-// so subsequent upgrades can distinguish it from a pending operator change.
-func restartStandardSystemdWorker(ctx context.Context, definition serviceDefinition, pending bool) error {
-	content, err := readServiceDefinition(definition.path)
-	if err != nil || string(content) != definition.content {
-		return errors.New("the standard systemd work service file changed before restart; inspect and retry")
+// The fingerprint is a Dockpipe comment. Persist the verified activation
+// separately so refreshing a worker never rewrites its unit or reloads the
+// user manager. Bind that evidence to the exact preserved unit and candidate.
+type systemdWorkerActivation struct {
+	UnitSHA256      string `json:"unit_sha256"`
+	CandidateSHA256 string `json:"candidate_sha256"`
+}
+
+func systemdWorkerReceiptPath(root string) string {
+	return filepath.Join(root, "worker-systemd-activation.json")
+}
+
+func systemdWorkerActivationFor(previous []byte, candidate string) systemdWorkerActivation {
+	return systemdWorkerActivation{
+		UnitSHA256:      fmt.Sprintf("%x", sha256.Sum256(previous)),
+		CandidateSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(candidate))),
 	}
-	if err := runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", "daemon-reload"); err != nil {
-		return fmt.Errorf("reload the updated systemd work service: %w", err)
+}
+
+func systemdWorkerActivationMatches(root string, previous []byte, candidate string) (matches, recorded bool, err error) {
+	var observed systemdWorkerActivation
+	if err := remoteio.ReadPrivate(systemdWorkerReceiptPath(root), &observed); err != nil {
+		if os.IsNotExist(err) {
+			return false, false, nil
+		}
+		return false, false, fmt.Errorf("read the systemd work service activation record: %w", err)
 	}
+	expected := systemdWorkerActivationFor(previous, candidate)
+	if observed.UnitSHA256 != expected.UnitSHA256 {
+		return false, false, nil
+	}
+	return observed.CandidateSHA256 == expected.CandidateSHA256, true, nil
+}
+
+func updateStandardSystemdWorker(ctx context.Context, root string, definition serviceDefinition, previous []byte, pendingPath string, pending bool) error {
+	current, recorded, err := systemdWorkerActivationMatches(root, previous, definition.content)
+	if err != nil {
+		return err
+	}
+	if current {
+		if pending {
+			return os.Remove(pendingPath)
+		}
+		return nil
+	}
+
+	if !recorded && !pending && string(previous) == definition.content {
+		return nil
+	}
+
 	if err := verifyStandardSystemdWorker(ctx, definition, pending); err != nil {
 		return err
 	}
+	if err := remoteio.WritePrivate(pendingPath, map[string]bool{"pending": true}); err != nil {
+		return err
+	}
+	content, err := readServiceDefinition(definition.path)
+	if err != nil || !bytes.Equal(content, previous) {
+		return errors.New("the standard systemd work service file changed before restart; inspect and retry")
+	}
+
 	action := "restart"
 	if pending {
 		action = "start"
 	}
-	return runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", action, definition.name+".service")
+	if err := runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", action, definition.name+".service"); err != nil {
+		return fmt.Errorf("%s the systemd work service: %w", action, err)
+	}
+	if err := remoteio.WritePrivate(systemdWorkerReceiptPath(root), systemdWorkerActivationFor(previous, definition.content)); err != nil {
+		return err
+	}
+	return os.Remove(pendingPath)
 }
 
 func verifyStandardSystemdWorker(ctx context.Context, definition serviceDefinition, pending bool) error {

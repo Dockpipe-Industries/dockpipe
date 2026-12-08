@@ -102,7 +102,6 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 
 	var previous []byte
 	var exists bool
-	automaticSystemd := false
 	if definition.manager == "task-scheduler" && !automatic {
 		exists, matches, err := readWindowsServiceTask(ctx, definition.name, definition.content)
 		if err != nil {
@@ -126,6 +125,9 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 				return errors.New("work service has custom settings or uses a different installation path; review it in Connection settings")
 			}
 			definition.content = content
+			if runtime.GOOS == "linux" && definition.manager == "" {
+				return updateStandardSystemdWorker(ctx, root, definition, previous, pendingPath, pendingErr == nil)
+			}
 			if pendingErr != nil && content == string(previous) {
 				return nil
 			}
@@ -136,12 +138,6 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 			}
 			if definition.manager == "openrc" {
 				if err := requireEnabledOpenRCWorker(definition); err != nil {
-					return err
-				}
-			}
-			automaticSystemd = runtime.GOOS == "linux" && definition.manager == ""
-			if automaticSystemd {
-				if err := verifyStandardSystemdWorker(ctx, definition, pendingErr == nil); err != nil {
 					return err
 				}
 			}
@@ -173,8 +169,6 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 			if activationErr != nil && exists {
 				activationErr = recoverLaunchAgent(ctx, definition, previous, activationErr)
 			}
-		} else if automaticSystemd {
-			activationErr = restartStandardSystemdWorker(ctx, definition, pendingErr == nil)
 		} else if automatic && definition.manager == "openrc" {
 			activationErr = restartEnabledOpenRCWorker(ctx, definition, pendingErr == nil)
 		} else {
@@ -187,6 +181,11 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 	if role == "broker" {
 		if err := waitForBrokerService(ctx, root); err != nil {
 			return err
+		}
+	}
+	if replace && runtime.GOOS == "linux" && role == "worker" && definition.manager == "" {
+		if err := os.Remove(systemdWorkerReceiptPath(root)); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("clear the previous systemd work service activation record: %w", err)
 		}
 	}
 	return os.Remove(pendingPath)

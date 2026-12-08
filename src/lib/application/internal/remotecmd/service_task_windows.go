@@ -220,7 +220,7 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 			if matches && !pending {
 				return nil
 			}
-			if matches && current.Active {
+			if pending && current.Active {
 				return errors.New("a Windows worker is already active after an interrupted update; review its version before restarting it")
 			}
 			descriptionPath := "/Task/RegistrationInfo/Description"

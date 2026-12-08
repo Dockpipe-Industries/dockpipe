@@ -181,7 +181,7 @@ func describeService(root, role string) *serviceInfo {
 	if err != nil {
 		return &serviceInfo{State: "unavailable"}
 	}
-	info := inspectServiceDefinition(definition)
+	info := inspectServiceDefinition(root, definition)
 	if info.State == "current" {
 		_, err := os.Lstat(filepath.Join(root, role+"-service-update.json"))
 		if err == nil {
@@ -193,7 +193,7 @@ func describeService(root, role string) *serviceInfo {
 	return info
 }
 
-func inspectServiceDefinition(definition serviceDefinition) *serviceInfo {
+func inspectServiceDefinition(root string, definition serviceDefinition) *serviceInfo {
 	if definition.manager == "task-scheduler" {
 		exists, matches, err := readWindowsServiceTask(context.Background(), definition.name, definition.content)
 		switch {
@@ -215,12 +215,23 @@ func inspectServiceDefinition(definition serviceDefinition) *serviceInfo {
 	if err != nil {
 		return &serviceInfo{State: "unavailable"}
 	}
-	if string(content) != definition.content {
-		if definition.role == "worker" {
-			if refreshed, managed := refreshWorkerServiceDefinition(string(content), definition.content); managed && refreshed == string(content) {
-				return &serviceInfo{State: "current"}
+	expected := definition.content
+	if definition.role == "worker" {
+		refreshed, managed := refreshWorkerServiceDefinition(string(content), expected)
+		if managed {
+			expected = refreshed
+			if runtime.GOOS == "linux" && definition.manager == "" {
+				current, recorded, err := systemdWorkerActivationMatches(root, content, expected)
+				if err != nil || (recorded && !current) {
+					return &serviceInfo{State: "update-required"}
+				}
+				if current {
+					return &serviceInfo{State: "current"}
+				}
 			}
 		}
+	}
+	if string(content) != expected {
 		return &serviceInfo{State: "update-required"}
 	}
 	// This describes registration, not process health or remote reachability.

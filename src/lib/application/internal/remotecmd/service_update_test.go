@@ -21,7 +21,7 @@ func TestServiceDefinitionReplacementRequiresExplicitIntent(t *testing.T) {
 	if err := os.WriteFile(definition.path, old, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if state := inspectServiceDefinition(definition).State; state != "update-required" {
+	if state := inspectServiceDefinition(filepath.Dir(definition.path), definition).State; state != "update-required" {
 		t.Fatalf("stale registration: %s", state)
 	}
 	if err := publishServiceDefinition(context.Background(), definition, false); err == nil {
@@ -43,7 +43,7 @@ func TestServiceDefinitionReplacementRequiresExplicitIntent(t *testing.T) {
 	if err := publishServiceDefinition(context.Background(), definition, true); err != nil {
 		t.Fatal(err)
 	}
-	if state := inspectServiceDefinition(definition).State; state != "current" {
+	if state := inspectServiceDefinition(filepath.Dir(definition.path), definition).State; state != "current" {
 		t.Fatalf("replacement registration: %s", state)
 	}
 	entries, _ := os.ReadDir(root)
@@ -403,17 +403,17 @@ func TestAutomaticSystemdUpdateChecksEffectiveUnit(t *testing.T) {
 		t.Skip("POSIX systemctl fixture")
 	}
 	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("PATH", root)
 	t.Setenv("DOCKPIPE_SERVICE_TEST_ROOT", root)
 	systemctl := `#!/bin/sh
 printf '%s\n' "$2" >> "$DOCKPIPE_SERVICE_TEST_ROOT/calls"
 case "$2" in
-    daemon-reload) : > "$DOCKPIPE_SERVICE_TEST_ROOT/reloaded" ;;
-    restart) exit 0 ;;
+    restart|start) exit 0 ;;
     show)
-        reload="$DOCKPIPE_SERVICE_TEST_RELOAD"
-        [ -f "$DOCKPIPE_SERVICE_TEST_ROOT/reloaded" ] && reload=no
-        printf 'NeedDaemonReload=%s\n' "$reload"
+        printf 'NeedDaemonReload=%s\n' "$DOCKPIPE_SERVICE_TEST_RELOAD"
         printf 'ActiveState=%s\n' "$DOCKPIPE_SERVICE_TEST_CURRENT_STATE"
         printf 'DropInPaths=%s\n' "$DOCKPIPE_SERVICE_TEST_DROP_INS"
         printf 'UnitFileState=%s\n' "$DOCKPIPE_SERVICE_TEST_UNIT_STATE"
@@ -426,10 +426,13 @@ esac
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, "worker.service")
-	if err := os.WriteFile(path, []byte("standard service"), 0o600); err != nil {
+	oldFingerprint := strings.Repeat("a", 64)
+	previous := []byte("# Dockpipe executable sha256: " + oldFingerprint + "\n" +
+		systemdUnitWithPath([]string{"/opt/dockpipe", "remote", "worker"}, "/usr/bin"))
+	if err := os.WriteFile(path, previous, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	definition := serviceDefinition{path: path, name: "worker", content: "standard service"}
+	definition := serviceDefinition{role: "worker", path: path, name: "worker", content: string(previous)}
 
 	for _, fixture := range []struct {
 		name      string
@@ -468,16 +471,46 @@ esac
 		t.Fatalf("work service inspection invoked unexpected commands: %s, %v", calls, err)
 	}
 
-	// A safe, previously inspected update writes a new fingerprint. Load
-	// that change and check effective settings again before restarting.
+	// Two successive automatic updates record their own fingerprints
+	// without rewriting the unit or asking the manager to reload it.
 	t.Setenv("DOCKPIPE_SERVICE_TEST_FRAGMENT", path)
 	t.Setenv("DOCKPIPE_SERVICE_TEST_UNIT_STATE", "enabled")
-	t.Setenv("DOCKPIPE_SERVICE_TEST_RELOAD", "yes")
-	if err := restartStandardSystemdWorker(context.Background(), definition, false); err != nil {
+	t.Setenv("DOCKPIPE_SERVICE_TEST_RELOAD", "no")
+	pendingPath := filepath.Join(root, "worker-service-update.json")
+	for _, fingerprint := range []string{strings.Repeat("b", 64), strings.Repeat("c", 64), oldFingerprint} {
+		definition.content = strings.Replace(string(previous), oldFingerprint, fingerprint, 1)
+		if state := inspectServiceDefinition(root, definition).State; state != "update-required" {
+			t.Fatalf("a new candidate must require an update, got %s", state)
+		}
+		if err := updateStandardSystemdWorker(context.Background(), root, definition, previous, pendingPath, false); err != nil {
+			t.Fatal(err)
+		}
+		matches, _, err := systemdWorkerActivationMatches(root, previous, definition.content)
+		if err != nil || !matches {
+			t.Fatalf("the activation record does not match the new candidate: %v", err)
+		}
+		if runtime.GOOS == "linux" {
+			if state := inspectServiceDefinition(root, definition).State; state != "current" {
+				t.Fatalf("the activated systemd worker must report current, got %s", state)
+			}
+		}
+	}
+	// A reply lost after recording activation only needs marker cleanup.
+	if err := os.WriteFile(pendingPath, []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	if err := updateStandardSystemdWorker(context.Background(), root, definition, previous, pendingPath, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(pendingPath); !os.IsNotExist(err) {
+		t.Fatalf("the completed pending update was not cleared: %v", err)
+	}
 	calls, err = os.ReadFile(filepath.Join(root, "calls"))
-	if err != nil || !strings.HasSuffix(string(calls), "daemon-reload\nshow\nrestart\n") {
-		t.Fatalf("the refreshed unit was not reloaded and checked before restart: %s, %v", calls, err)
+	if err != nil || string(calls) != strings.Repeat("show\n", 6)+strings.Repeat("show\nrestart\n", 3) {
+		t.Fatalf("the worker refresh reloaded or repeated a completed restart: %s, %v", calls, err)
+	}
+	unit, err := os.ReadFile(path)
+	if err != nil || string(unit) != string(previous) {
+		t.Fatalf("the worker refresh rewrote the systemd unit: %q, %v", unit, err)
 	}
 }
