@@ -30,10 +30,13 @@ Apply this rule to authored code, tests, fixtures, and build tooling.
   writer for dynamic structures.
   When a pinned PipeLang SDK predates these APIs, qualify a supporting SDK
   pin before adopting the syntax.
-- Never build JSON through string concatenation, interpolation, or handwritten
-  escaping. Compare decoded values in tests. Keep raw JSON for tests that
-  deliberately verify malformed input, exact wire bytes, protocol framing,
-  or bounded streaming, and document why those bytes matter.
+- Use serializers or codecs to produce JSON. Compare decoded values in tests.
+  Never assemble JSON through string concatenation, interpolation, or
+  handwritten escaping outside intentional raw test fixtures.
+- Tests may use or generate raw JSON when they deliberately exercise malformed
+  input, exact wire bytes, protocol framing, or a size or streaming limit.
+  Document the property or threshold under test and why the fixture needs
+  control of the raw input.
 
 ## Reliability rules
 
