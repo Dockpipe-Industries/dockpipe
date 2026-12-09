@@ -843,8 +843,13 @@ QTabWidget#dockerInventoryTabs QTabBar::tab { border: none; border-bottom: 2px s
 QTabWidget#dockerInspectorTabs::pane { border-radius: 7px; }
 QTabWidget#dockerInspectorTabs QTabBar::tab { padding: 8px 10px; margin-right: 3px; font-size: 11px; }
 QWidget#dockerDashboard QTableWidget#dockerTable { border: none; border-radius: 0; }
-QWidget#dockerDashboard QHeaderView::section { padding: 10px; font-size: 11px; font-weight: 600; }
-QWidget#dockerDashboard QTableWidget#dockerTable::item { padding: 8px 10px; border-bottom: 1px solid palette(midlight); }
+QAbstractItemView[dockpipeInventoryInset="true"] { border: 1px solid palette(midlight); border-radius: 8px; }
+QAbstractItemView[dockpipeInventoryList="true"] QHeaderView::section { padding: 10px; font-weight: 600; }
+QAbstractItemView[dockpipeInventoryList="true"]::item { padding: 8px 10px; border-bottom: 1px solid palette(midlight); }
+QAbstractItemView[dockpipeInventoryEmbedded="true"] QHeaderView::section { padding: 4px 8px; }
+QAbstractItemView[dockpipeInventoryEmbedded="true"]::item { padding: 4px 8px; }
+QAbstractItemView[dockpipeInventoryList="true"]::item:focus { border-bottom-color: palette(highlight); }
+QAbstractItemView[dockpipeInventoryInset="true"]:focus { border-color: palette(highlight); }
 
 /* Workflow activity and machine monitoring share the desktop's inventory hierarchy. */
 QLabel#observabilityPageTitle { font-size: 26px; font-weight: 600; }
@@ -942,3 +947,46 @@ QWidget#workflowRunInspector QPlainTextEdit { font-size: 11px; border-radius: 7p
 QLabel#machinePairingAddress { font-size: 16px; font-weight: 600; padding: 12px 0; }
 
 QFrame#machinePairingBody { background: transparent; border: none; }
+
+QToolButton[machineSelector="true"], QComboBox[machineSelector="true"] {
+    background-color: palette(button);
+    color: palette(button-text);
+    border: 1px solid palette(midlight);
+    border-radius: 8px;
+    padding: 7px 29px 7px 12px;
+}
+QToolButton[machineSelector="true"]:hover:enabled, QComboBox[machineSelector="true"]:hover:enabled {
+    background-color: palette(alternate-base);
+    border-color: palette(mid);
+}
+QToolButton[machineSelector="true"]:pressed, QComboBox[machineSelector="true"]:on {
+    background-color: palette(midlight);
+}
+QToolButton[machineSelector="true"]:focus, QComboBox[machineSelector="true"]:focus {
+    border-color: palette(highlight);
+}
+QToolButton[machineSelector="true"]:disabled, QComboBox[machineSelector="true"]:disabled {
+    color: palette(placeholder-text);
+}
+QToolButton[machineSelector="true"]::menu-indicator {
+    image: url(:/theme/chevron-down-dark.svg);
+    subcontrol-origin: border;
+    subcontrol-position: right center;
+    width: 12px;
+    height: 12px;
+    right: 9px;
+}
+QComboBox[machineSelector="true"]::down-arrow {
+    image: url(:/theme/chevron-down-dark.svg);
+    width: 12px;
+    height: 12px;
+}
+QMenu[machineSelector="true"]::item { padding: 7px 22px 7px 27px; }
+QMenu[machineSelector="true"]::item:checked, QComboBox[machineSelector="true"] QAbstractItemView::item:selected {
+    background-color: palette(alternate-base);
+    color: palette(text);
+}
+QMenu[machineSelector="true"]::item:selected, QComboBox[machineSelector="true"] QAbstractItemView::item:hover {
+    background-color: palette(highlight);
+    color: palette(highlighted-text);
+}

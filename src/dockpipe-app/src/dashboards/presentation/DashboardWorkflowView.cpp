@@ -1,4 +1,5 @@
 #include "DashboardWorkflowView.h"
+#include "InventoryListPresentation.h"
 
 #include "DockpipeChoices.h"
 #include "ExecutionExplorer.h"
@@ -37,6 +38,7 @@ DashboardWorkflowView::DashboardWorkflowView(QWidget *parent)
       m_catalogWatcher(new QFutureWatcher<WorkflowCatalogData>(this))
 {
     setObjectName("dashboardWorkflowView");
+    dockpipe::ui::styleInventoryList(*m_workflows, dockpipe::ui::InventoryListStyle::Embedded);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);

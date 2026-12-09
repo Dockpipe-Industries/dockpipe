@@ -1273,7 +1273,6 @@ exec "$@"
     if (!animation->isActive())
         return 56;
     dependenciesToggle->setChecked(true);
-    const QPointF networkPosition = resource("network:" + networkId)->pos();
     networksToggle->setChecked(false);
     volumesToggle->setChecked(false);
     stoppedToggle->setChecked(false);
@@ -1311,9 +1310,25 @@ exec "$@"
     volumesToggle->setChecked(true);
     stoppedToggle->setChecked(true);
     dependenciesToggle->setChecked(true);
+    const auto *movedCard = resource("container:" + runningContainerId);
     if (!resource("container:" + stoppedContainerId)->isVisible()
-        || resource("network:" + networkId)->pos() != networkPosition)
+        || !resource("network:" + networkId)->isVisible()
+        || !resource("volume:data")->isVisible()
+        || !movedCard->isSelected() || movedCard->pos() != movedPosition)
         return 47;
+    // Reopening the filters may repack automatic cards around the authored
+    // position. Every restored card must remain clear of that position.
+    QList<QRectF> visibleCards;
+    for (const auto *item : graph->scene()->items()) {
+        if (!item->isVisible() || !(item->flags() & QGraphicsItem::ItemIsSelectable))
+            continue;
+        const QRectF bounds = item->sceneBoundingRect();
+        for (const auto &other : visibleCards) {
+            if (bounds.intersects(other))
+                return 47;
+        }
+        visibleCards.append(bounds);
+    }
     if (!animation->isActive())
         return 52;
     navigation->setCurrentRow(3);

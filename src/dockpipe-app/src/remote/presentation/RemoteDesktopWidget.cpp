@@ -1,6 +1,7 @@
 #include "RemoteDesktopWidget.h"
 
 #include "DockpipeChoices.h"
+#include "MachineSelectionComboBox.h"
 #include "PackageDisplayWidget.h"
 #include "RemoteAccessMonitor.h"
 #include "RemoteDesktopRecoveryDialog.h"
@@ -191,12 +192,11 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
     title->setObjectName(QStringLiteral("pageTitle"));
     layout->addWidget(title);
     m_connectionControls = new QGridLayout;
-    m_machine = new QComboBox;
+    m_machine = new dockpipe::ui::MachineSelectionComboBox(tr("Machine"));
     m_machine->setObjectName(QStringLiteral("desktopMachine"));
-    m_machine->setMinimumContentsLength(18);
-    m_machine->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_machine->setMaximumWidth(320);
     m_machine->setPlaceholderText(tr("Choose a paired computer"));
+    dockpipe::ui::refreshMachineSelectionLabel(*m_machine);
     m_mode = new QComboBox;
     m_mode->setObjectName(QStringLiteral("desktopMode"));
     m_mode->addItem(tr("View"), QStringLiteral("view"));
@@ -377,7 +377,6 @@ void RemoteDesktopWidget::updateResponsiveLayout()
     m_keepConnected->setText(condensed ? tr("Keep connected") : tr("Keep connected across tabs"));
     m_keepConnected->setToolTip(tr("Keep connected across tabs"));
     m_keepConnected->setAccessibleName(m_keepConnected->toolTip());
-    m_machine->setMinimumContentsLength(condensed ? 8 : 18);
     m_mode->setMinimumContentsLength(condensed ? 10 : 0);
     m_mode->setSizeAdjustPolicy(condensed ? QComboBox::AdjustToMinimumContentsLengthWithIcon
                                          : QComboBox::AdjustToContentsOnFirstShow);
@@ -396,8 +395,7 @@ void RemoteDesktopWidget::updateResponsiveLayout()
     };
     for (auto *button : {m_connect, m_disconnect, m_refresh, m_unlock, m_settings, m_fullscreen, m_packages, m_retained})
         updateTouchStyle(button);
-    for (auto *field : {m_machine, m_mode})
-        updateTouchStyle(field);
+    updateTouchStyle(m_mode);
     m_keepConnected->setMinimumHeight(touch ? dockpipe::ui::touchTarget : 0);
 
     if (m_narrowLayout == narrow)
@@ -757,6 +755,7 @@ void RemoteDesktopWidget::setPairedMachines(const QJsonArray &machines)
             selectedIndex = m_machine->count() - 1;
     }
     m_machine->setCurrentIndex(selectedIndex);
+    dockpipe::ui::refreshMachineSelectionLabel(*m_machine);
     if (m_connected && selectedIndex < 0)
         disconnectDesktop();
     applySelection();

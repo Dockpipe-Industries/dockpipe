@@ -5,6 +5,9 @@
 #include "DockpipeChoices.h"
 #include "CanvasIcons.h"
 #include "DockerResourceInspector.h"
+#include "InventoryListPresentation.h"
+#include "InventoryStatusBadge.h"
+#include "ResponsivePageHeader.h"
 #include "ResponsiveWidth.h"
 #include "SetupTerminal.h"
 #include <QDialog>
@@ -120,33 +123,25 @@ public:
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
     {
         QStyledItemDelegate::paint(painter, option, index);
-        const QString state = index.data(Qt::UserRole + 1).toString();
-        const bool dark = option.palette.color(QPalette::Base).lightness() < 128;
-        QColor color(dark ? "#a8b6c8" : "#596b82");
-        if (state == "running" || state == "healthy")
-            color = QColor(dark ? "#83d4b0" : "#226e4c");
-        else if (state == "unhealthy" || state == "dead")
-            color = QColor(dark ? "#f19ba4" : "#ab3544");
-        else if (state == "paused" || state == "restarting")
-            color = QColor(dark ? "#e9c078" : "#896115");
 
-        painter->save();
-        painter->setRenderHint(QPainter::Antialiasing);
-        QFont font = option.font;
-        font.setPixelSize(11);
-        font.setWeight(QFont::DemiBold);
-        painter->setFont(font);
-        const QString text = index.data(Qt::AccessibleTextRole).toString();
-        const int width = qMin(QFontMetrics(font).horizontalAdvance(text) + 20, option.rect.width() - 12);
-        const QRect badge(option.rect.left() + 8, option.rect.center().y() - 12, width, 24);
-        QColor background = color;
-        background.setAlpha(dark ? 32 : 22);
-        painter->setBrush(background);
-        painter->setPen(Qt::NoPen);
-        painter->drawRoundedRect(badge, 5, 5);
-        painter->setPen(color);
-        painter->drawText(badge, Qt::AlignCenter, text);
-        painter->restore();
+        using dockpipe::ui::InventoryStatusTone;
+        const QString state = index.data(Qt::UserRole + 1).toString();
+        auto tone = InventoryStatusTone::Neutral;
+        if (state == "running" || state == "healthy")
+            tone = InventoryStatusTone::Positive;
+        else if (state == "unhealthy" || state == "dead")
+            tone = InventoryStatusTone::Error;
+        else if (state == "paused" || state == "restarting")
+            tone = InventoryStatusTone::Warning;
+
+        dockpipe::ui::paintInventoryStatusBadge(*painter, option, index.data(Qt::AccessibleTextRole).toString(), tone);
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override
+    {
+        const QFontMetrics metrics(dockpipe::ui::inventoryStatusFont(option.font));
+        const auto label = index.data(Qt::AccessibleTextRole).toString();
+        return {metrics.horizontalAdvance(label) + 36, qMax(48, metrics.height() + 12)};
     }
 };
 
@@ -358,14 +353,14 @@ void DockerObservabilityWidget::buildUi()
     m_canvas->setResponsiveControls(true);
     auto *canvasLayout = new QVBoxLayout(this);
     canvasLayout->setContentsMargins(0, 0, 0, 0);
-    auto *machineBar = new QGridLayout;
-    m_machineBar = machineBar;
-    machineBar->setContentsMargins(20, 12, 20, 4);
+    auto *context = new QWidget;
+    auto *machineBar = new QHBoxLayout(context);
+    machineBar->setContentsMargins(0, 0, 0, 0);
     m_machine = new MonitoringMachineSelector;
     m_machineLabel = new QLabel(tr("Machine"));
-    machineBar->addWidget(m_machineLabel, 0, 0);
-    machineBar->addWidget(m_machine, 0, 1);
-    machineBar->setColumnStretch(2, 1);
+    m_machineLabel->setBuddy(m_machine);
+    machineBar->addWidget(m_machineLabel);
+    machineBar->addWidget(m_machine, 1);
     auto *viewButtons = new QButtonGroup(this);
     auto *dashboardButton = new QPushButton(tr("List"));
     dashboardButton->setObjectName("dockerDashboardView");
@@ -387,11 +382,7 @@ void DockerObservabilityWidget::buildUi()
     dashboardButton->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::List));
     viewLayout->addWidget(canvasButton);
     viewLayout->addWidget(dashboardButton);
-    machineBar->addWidget(viewSwitcher, 0, 3);
-    auto *machineHost = new QWidget;
-    machineHost->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    machineHost->setLayout(machineBar);
-    canvasLayout->addWidget(machineHost);
+    canvasLayout->addWidget(new dockpipe::ui::ResponsivePageHeader(context, viewSwitcher));
     connect(m_machine, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]() {
         if (m_featureTarget.isEmpty())
             changeMachine();
@@ -593,7 +584,7 @@ QWidget *DockerObservabilityWidget::buildListDashboard()
 void DockerObservabilityWidget::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    const bool compact = dockpipe::ui::widthClass(event->size().width()) == dockpipe::ui::WidthClass::Compact;
     if (compact != m_compact)
         updateCompactLayout(compact);
     if (m_dashboardView)
@@ -605,8 +596,6 @@ void DockerObservabilityWidget::updateCompactLayout(bool compact)
     m_compact = compact;
     const int target = compact ? dockpipe::ui::touchTarget : 0;
     const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
-    m_machineBar->addWidget(m_viewSwitcher, compact ? 1 : 0, compact ? 0 : 3, 1, compact ? 4 : 1);
-    m_viewSwitcher->setSizePolicy(compact ? QSizePolicy::Expanding : QSizePolicy::Preferred, QSizePolicy::Preferred);
     for (auto *button : m_viewSwitcher->findChildren<QPushButton *>())
         button->setMinimumHeight(target);
     for (auto *field : QList<QWidget *>{m_machine, m_search, m_stateFilter, m_tabs->tabBar()})
@@ -899,6 +888,7 @@ QWidget *DockerObservabilityWidget::buildContainersPage()
 
     m_containers = new QTableWidget(splitter);
     m_containers->setObjectName(QStringLiteral("dockerTable"));
+    dockpipe::ui::styleInventoryList(*m_containers, dockpipe::ui::InventoryListStyle::Inventory);
     // Keep the header and at least three 48 px rows readable in a stacked layout.
     m_containers->setMinimumHeight(200);
     m_containers->setColumnCount(5);
@@ -955,6 +945,7 @@ QWidget *DockerObservabilityWidget::buildNetworksPage()
     splitter->setChildrenCollapsible(false);
 
     m_networks = new QTableWidget(splitter);
+    dockpipe::ui::styleInventoryList(*m_networks, dockpipe::ui::InventoryListStyle::Inventory);
     m_networks->setObjectName(QStringLiteral("dockerTable"));
     // Keep the header and at least three 48 px rows readable in a stacked layout.
     m_networks->setMinimumHeight(200);
@@ -994,6 +985,7 @@ QWidget *DockerObservabilityWidget::buildVolumesPage()
     splitter->setChildrenCollapsible(false);
 
     m_volumes = new QTableWidget(splitter);
+    dockpipe::ui::styleInventoryList(*m_volumes, dockpipe::ui::InventoryListStyle::Inventory);
     m_volumes->setObjectName(QStringLiteral("dockerTable"));
     // Keep the header and at least three 48 px rows readable in a stacked layout.
     m_volumes->setMinimumHeight(200);

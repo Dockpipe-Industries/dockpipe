@@ -1,4 +1,5 @@
 #include "PackageManagerDialog.h"
+#include "InventoryListPresentation.h"
 
 #include "DockpipeChoices.h"
 #include "LauncherSettings.h"
@@ -26,6 +27,7 @@ namespace {
 QTableWidget *packageTable()
 {
     auto *table = new QTableWidget;
+    dockpipe::ui::styleInventoryList(*table, dockpipe::ui::InventoryListStyle::Embedded);
     table->setColumnCount(6);
     table->setHorizontalHeaderLabels({PackageManagerDialog::tr("Name"), PackageManagerDialog::tr("Version"), PackageManagerDialog::tr("Type"), PackageManagerDialog::tr("Source"), PackageManagerDialog::tr("Size"), PackageManagerDialog::tr("Status")});
     table->setSelectionBehavior(QAbstractItemView::SelectRows);

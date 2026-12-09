@@ -2267,6 +2267,10 @@ Aggiungi un widget per iniziare.</translation>
         <source>Release to desktop</source>
         <translation>Restituisci al desktop</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Reimposta la posizione dei widget</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,41 @@ Seleziona una riga per iniziare.</translation>
         <source>Runtime unavailable</source>
         <translation>Il tempo non disponibile</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 di %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n ambiente</numerusform>
+            <numerusform>%n ambienti</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Inventario degli ambienti</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>Altre azioni per gli ambienti</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Altro…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>Nessun ambiente corrisponde alla ricerca.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Cerca ambienti</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Cerca ambienti…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8018,6 @@ Seleziona una scheda per modificarne le proprietà</translation>
         <translation>Esegui su</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Scegli il computer su cui eseguire questo flusso di lavoro</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Registri dei flussi di lavoro e &amp;processi remoti</translation>
@@ -8301,6 +8335,10 @@ Seleziona una scheda per modificarne le proprietà</translation>
         <source>Work service change failed</source>
         <translation>Modifica del servizio di esecuzione delle attività non riuscita</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Vai a un’altra pagina</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8451,10 @@ Limite dell&apos;anteprima Mermaid: i diagrammi successivi ai primi 16 vengono m
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — non disponibile</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Computer</translation>
     </message>
 </context>
 <context>
@@ -11320,6 +11362,10 @@ Limite dell&apos;anteprima Mermaid: i diagrammi successivi ai primi 16 vengono m
         <source>Install provider…</source>
         <translation>Installa fornitore…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Computer</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13516,11 +13562,6 @@ Configured address: %2</source>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Trova nell&apos;area di disegno…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13580,6 +13621,10 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Anima le connessioni del grafo. Solo decorativo; non indica traffico o esecuzione.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Filtra risorse…</translation>
     </message>
 </context>
 <context>
@@ -15792,6 +15837,10 @@ Il file potrebbe essere cambiato sul disco. La bozza è stata conservata; aggior
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>Il flusso di lavoro è cambiato durante la convalida. La bozza è stata conservata.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Reimposta disposizione</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16718,6 +16767,14 @@ L&apos;altezza del chip usa una scala logaritmica delle dimensioni, limitata per
         <source>Refresh machines</source>
         <translation>Aggiorna macchine</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Computer: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Computer</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16790,6 +16847,24 @@ L&apos;altezza del chip usa una scala logaritmica delle dimensioni, limitata per
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Ricerca del download di Cockpit…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Riquadri</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Naviga nello spazio di lavoro. Pagina corrente: %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Naviga…</translation>
     </message>
 </context>
 </TS>

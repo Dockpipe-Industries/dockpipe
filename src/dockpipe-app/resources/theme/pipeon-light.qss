@@ -673,17 +673,12 @@ QFrame#dockerViewSwitcher QPushButton:checked { background: #ffffff; color: #204
 QFrame#dockerViewSwitcher QPushButton:hover { background: #dde7f0; }
 QTabWidget#dockerInventoryTabs QTabBar::tab { color: #64758b; }
 QTabWidget#dockerInventoryTabs QTabBar::tab:selected { color: #246f5b; border-bottom-color: #32917a; }
-QWidget#dockerDashboard QTableWidget#dockerTable { background: #ffffff; alternate-background-color: #f7f9fc; }
-QWidget#dockerDashboard QHeaderView::section { background: #f1f5f9; color: #5e7087; border-bottom: 1px solid #dae3ec; }
-QWidget#dockerDashboard QTableWidget#dockerTable::item { border-bottom-color: #edf1f5; }
-QWidget#dockerDashboard QTableWidget#dockerTable::item:selected { background: #deebf7; color: #183d61; }
-QWidget#dockerDashboard QTableWidget#dockerTable::item:hover { background: #edf4fa; }
-QTreeWidget#environmentDefinitionsList, QFrame#environmentInspector { background: #ffffff; border: 1px solid #d9e1ea; }
-QTreeWidget#environmentDefinitionsList { alternate-background-color: #f7f9fc; }
-QTreeWidget#environmentDefinitionsList QHeaderView::section { background: #f1f5f9; color: #465970; border-bottom: 1px solid #d9e1ea; }
-QTreeWidget#environmentDefinitionsList::item { padding: 8px 10px; border-bottom: 1px solid #edf1f5; }
-QTreeWidget#environmentDefinitionsList::item:hover { background: #edf4fa; }
-QTreeWidget#environmentDefinitionsList::item:selected { background: #deebf7; color: #183d61; }
+QAbstractItemView[dockpipeInventoryList="true"] { background: #ffffff; alternate-background-color: #f7f9fc; }
+QAbstractItemView[dockpipeInventoryList="true"] QHeaderView::section { background: #f1f5f9; color: #465970; border-bottom: 1px solid #d9e1ea; }
+QAbstractItemView[dockpipeInventoryList="true"]::item { border-bottom-color: #edf1f5; }
+QAbstractItemView[dockpipeInventoryList="true"]::item:hover { background: #edf4fa; }
+QAbstractItemView[dockpipeInventoryList="true"]::item:selected { background: #deebf7; color: #183d61; }
+QFrame#environmentInspector { background: #ffffff; border: 1px solid #d9e1ea; }
 QPushButton#environmentTypeTile { background: #ffffff; border: 1px solid #d9e1ea; border-radius: 8px; }
 QPushButton#environmentTypeTile:hover, QPushButton#environmentTypeTile:focus { background: #edf4fa; border-color: #3e77ad; }
 QPushButton#environmentTypeTile:pressed { background: #deebf7; }
@@ -980,3 +975,6 @@ QFrame#remoteAccessNotice QLabel { background: transparent; color: #845511; }
 QPlainTextEdit#remoteUnlockDetail { color: #61748d; background: transparent; }
 
 QLabel#notificationSection { padding: 10px 14px 4px; color: #61748d; font-weight: 600; font-size: 10px; background: transparent; }
+
+QToolButton[machineSelector="true"]::menu-indicator,
+QComboBox[machineSelector="true"]::down-arrow { image: url(:/theme/chevron-down-light.svg); }

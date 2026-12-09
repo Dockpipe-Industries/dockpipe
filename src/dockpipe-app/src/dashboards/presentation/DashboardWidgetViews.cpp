@@ -1,4 +1,5 @@
 #include "DashboardWidgetFactory.h"
+#include "InventoryListPresentation.h"
 #include "DashboardFilesWidget.h"
 #include <QDesktopServices>
 #include <QMessageBox>
@@ -128,6 +129,7 @@ QLabel *notice(QWidget *parent, const QString &text = {})
 QTableWidget *compactTable(const QStringList &headers, QWidget *parent)
 {
     auto *table = new QTableWidget(0, headers.size(), parent);
+    dockpipe::ui::styleInventoryList(*table, dockpipe::ui::InventoryListStyle::Embedded);
     table->setHorizontalHeaderLabels(headers);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     table->verticalHeader()->hide();
@@ -225,6 +227,7 @@ QWidget *DashboardWidgetFactory::createWorkflows(QWidget *parent)
     search->setPlaceholderText(tr("Find a workflow…"));
     layout->addWidget(search);
     auto *list = new QListWidget;
+    dockpipe::ui::styleInventoryList(*list, dockpipe::ui::InventoryListStyle::Embedded);
     list->setObjectName("dashboardWorkflowList");
     layout->addWidget(list, 1);
     auto *status = notice(widget);
@@ -338,6 +341,7 @@ QWidget *DashboardWidgetFactory::createGit(QWidget *parent)
     branch->setObjectName("dashboardGitBranch");
     layout->addWidget(branch);
     auto *list = new QListWidget;
+    dockpipe::ui::styleInventoryList(*list, dockpipe::ui::InventoryListStyle::Embedded);
     list->setObjectName("dashboardGitChanges");
     layout->addWidget(list, 1);
     auto *status = notice(widget, tr("Waiting for Git status…"));

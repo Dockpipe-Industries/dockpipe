@@ -159,6 +159,12 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
             static_cast<CanvasPanel *>(m_activityPanel)->resetPlacement();
         arrangeOverlays();
     });
+    auto *resetLayout = menu->addAction(tr("Reset layout"), this, [this]() {
+        m_canvas->resetLayout();
+        if (!m_path.isEmpty())
+            QSettings().remove(layoutKey());
+    });
+    resetLayout->setObjectName("workflowResetLayout");
     more->setMenu(menu);
     actions->addWidget(more);
 
@@ -271,7 +277,9 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     scroll->setObjectName("studioInspectorScroll");
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    m_inspector = new CanvasPanel("properties", this);
+    auto *inspectorPanel = new CanvasPanel("properties", this);
+    m_inspector = inspectorPanel;
+    connect(inspectorPanel, &CanvasPanel::placementChanged, this, &WorkflowEditorWidget::arrangeOverlays);
     m_inspector->setObjectName("studioSidebar");
     m_inspector->setMinimumWidth(280);
 
@@ -681,7 +689,7 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
         m_name->setText(document.value("name").toString());
         m_description->setText(document.value("description").toString());
         m_refreshing = true;
-        selectNode({});
+        selectNode(m_canvas->selectedPath());
         m_refreshing = false;
         showStatus(tr("%1 steps · Scroll to zoom · Drag to pan").arg(steps.size()));
         m_notice->hide();
@@ -975,7 +983,7 @@ void WorkflowEditorWidget::saveWorkflow(bool run)
         }
     }
     const QString inspector = inspectorState();
-    const QJsonObject positions = m_canvas->positions();
+    const QJsonObject positions = m_canvas->savedPositions();
     auto publish = [this, destination, source, editorSource, inspector, positions, run](bool existing, const QString &revision) {
         validateSource(QFileInfo(destination).absolutePath(), [this, destination, source, editorSource, inspector, positions, existing, revision, run]() {
             if (m_yaml->toPlainText() != editorSource || inspectorState() != inspector) {
@@ -1357,7 +1365,6 @@ void WorkflowEditorWidget::updateCompactControls(bool compact)
         activity->setAccessibleName(tr("Runs and logs"));
         output->setText(compact ? QString() : tr("Output"));
         activity->setText(compact ? QString() : tr("Runs && logs"));
-        m_consoleControls->findChild<QComboBox *>("runTarget")->setMinimumWidth(compact ? 130 : 160);
     }
 }
 
@@ -1391,6 +1398,7 @@ void WorkflowEditorWidget::arrangeOverlays()
             if (overlay)
                 overlay->raise();
         }
+        m_canvas->setLayoutWidth(-1);
         return;
     }
 
@@ -1407,6 +1415,9 @@ void WorkflowEditorWidget::arrangeOverlays()
     const bool stackedPanels = width() < 800 && m_consolePanel && !m_consolePanel->isHidden();
     const int inspectorHeight = stackedPanels ? height() - consoleHeight - 172 : height() - 152;
     static_cast<CanvasPanel *>(m_inspector)->placeDefault(QRect(width() - 352, 80, 336, qMax(220, inspectorHeight)));
+    const int layoutWidth = m_inspector->isHidden() ? -1
+        : qMax(m_inspector->geometry().left(), width() - m_inspector->geometry().right() - 1);
+    m_canvas->setLayoutWidth(layoutWidth);
     if (m_consoleControls) {
         m_consoleControls->adjustSize();
         m_consoleControls->move(width() - margin - m_consoleControls->width(), height() - margin - m_consoleControls->height());

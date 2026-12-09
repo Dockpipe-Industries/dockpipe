@@ -77,6 +77,7 @@ private:
         WindowControlButton *expand = nullptr;
         QToolButton *tileActions = nullptr;
         QPointer<QWidget> tabPage;
+        QRect projectedGeometry;
     };
     QWidget *buildTree(const QJsonObject &node, QWidget *parent);
     QJsonObject captureTree(QWidget *widget) const;
@@ -96,6 +97,8 @@ private:
     QSize minimumPanelSize(const QString &id) const;
     QRect defaultGeometry(const QString &id, const QMap<QString, QRect> &occupied) const;
     QRect constrainedGeometry(const QString &id, const QRect &geometry) const;
+    static QRect authoredGeometry(const Panel &panel, const QRect &saved);
+    void projectPanel(const QString &id, Panel &panel, const QRect &geometry);
     void placePendingPanels();
     QString panelAt(const QPoint &position) const;
     QString dropPosition(const QString &targetId, const QPoint &position) const;

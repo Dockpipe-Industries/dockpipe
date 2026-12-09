@@ -1,6 +1,8 @@
 #include "WorkspaceNavigationList.h"
 
 #include <QFile>
+#include <QMenu>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStyleFactory>
@@ -47,6 +49,7 @@ private slots:
     void selectedContributionSurvivesResize();
     void reselectingCurrentItemRestoresVisibility();
     void normalShowAndDynamicContribution();
+    void compactButtonShowsCurrentPageWithoutChangingSelection();
 };
 
 void WorkspaceNavigationListTest::initTestCase()
@@ -123,6 +126,32 @@ void WorkspaceNavigationListTest::normalShowAndDynamicContribution()
     QTRY_VERIFY(currentFullyVisible(list));
     QCOMPARE(observedTitles(list), titles());
     QCOMPARE(selection.count(), 1);
+    QCOMPARE(activation.count(), 0);
+}
+
+void WorkspaceNavigationListTest::compactButtonShowsCurrentPageWithoutChangingSelection()
+{
+    WorkspaceNavigationList list;
+    populate(list);
+    QPushButton compact;
+    QMenu menu;
+    compact.setMenu(&menu);
+    list.updateCompactButton(compact, 320);
+    QCOMPARE(compact.text(), QStringLiteral("Navigate…"));
+
+    const QString title = QStringLiteral("Atlas & Orchard workspace with a long dashboard title");
+    list.item(10)->setText(title);
+    list.setCurrentRow(10);
+    QSignalSpy selection(&list, &QListWidget::currentRowChanged);
+    QSignalSpy activation(&list, &QListWidget::itemActivated);
+
+    list.updateCompactButton(compact, 320);
+    QVERIFY(compact.accessibleName().contains(title));
+    QVERIFY(compact.text().endsWith(QChar(0x2026)));
+    list.updateCompactButton(compact, 1060);
+    QVERIFY(compact.text().contains(QStringLiteral("&&")));
+    QCOMPARE(list.currentRow(), 10);
+    QCOMPARE(selection.count(), 0);
     QCOMPARE(activation.count(), 0);
 }
 

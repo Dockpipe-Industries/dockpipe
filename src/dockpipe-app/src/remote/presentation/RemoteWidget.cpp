@@ -1,4 +1,5 @@
 #include "RemoteWidget.h"
+#include "InventoryListPresentation.h"
 #include "AccessScopePicker.h"
 
 #include <algorithm>
@@ -576,7 +577,7 @@ QWidget *RemoteWidget::buildOverview()
     m_nodes->setColumnWidth(3, 110);
     m_nodes->setToolTip(tr("Access shows pairing permission. Connection health is not checked here."));
     m_nodes->setObjectName(QStringLiteral("managedMachines"));
-    m_nodes->setAlternatingRowColors(true);
+    dockpipe::ui::styleInventoryList(*m_nodes, dockpipe::ui::InventoryListStyle::Inset);
     m_nodes->horizontalHeader()->setMinimumSectionSize(110);
     m_nodes->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
     m_nodes->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);

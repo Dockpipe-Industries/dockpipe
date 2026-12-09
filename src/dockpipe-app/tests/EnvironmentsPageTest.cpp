@@ -158,6 +158,51 @@ class EnvironmentsPageTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void listSearchRetainsSelectionAndFilterThroughRefresh()
+    {
+        EnvironmentsPage page;
+        page.resize(980, 650);
+        page.show();
+
+        auto *views = page.findChild<QTabBar *>("environmentViewTabs");
+        auto *list = page.findChild<QTreeWidget *>("environmentDefinitionsList");
+        auto *search = page.findChild<QLineEdit *>("environmentInventorySearch");
+        auto *count = page.findChild<QLabel *>("environmentInventoryCount");
+        auto *empty = page.findChild<QLabel *>("environmentInventoryEmpty");
+        QVERIFY(views && list && search && count && empty);
+        views->setCurrentIndex(1);
+        QVERIFY(empty->isVisible());
+
+        const ResourceNode build{"build", "machine", "Build agent", {}, "Paired", 1};
+        const ResourceNode test{"test", "machine", "Test agent", {}, "Paired", 1};
+        page.setMachineInventory({build, test}, {});
+        auto *selected = list->findItems("Build agent", Qt::MatchExactly).value(0);
+        QVERIFY(selected);
+        list->setCurrentItem(selected);
+
+        search->setText("no matching name");
+        QVERIFY(empty->isVisible());
+        QVERIFY(empty->text().contains(QStringLiteral("search")));
+        QVERIFY(count->text().contains(QStringLiteral("0")));
+
+        page.resize(320, 480);
+        page.setMachineInventory({test, build, {"build2", "machine", "Build backup", {}, "Paired", 1}}, {});
+        QCOMPARE(search->text(), QStringLiteral("no matching name"));
+        QVERIFY(empty->isVisible());
+        QVERIFY(count->text().contains(QStringLiteral("3")));
+
+        search->setText("BUILD");
+        QVERIFY(list->isVisible());
+        QVERIFY(!empty->isVisible());
+        QVERIFY(list->findItems("Test agent", Qt::MatchExactly).value(0)->isHidden());
+        QVERIFY(list->currentItem());
+        QCOMPARE(list->currentItem()->text(0), QStringLiteral("Build agent"));
+        views->setCurrentIndex(0);
+        views->setCurrentIndex(1);
+        QCOMPARE(search->text(), QStringLiteral("BUILD"));
+        QCOMPARE(list->currentItem()->text(0), QStringLiteral("Build agent"));
+    }
+
     void policyReviewRequiresExplicitApprovalAndRefreshesInventory()
     {
         QTemporaryDir workspace;
@@ -344,7 +389,14 @@ private slots:
         auto *canvasDetails = canvas->findChild<QPushButton *>("environmentsDetailsButton");
         auto *add = page.findChild<QPushButton *>("primaryButton");
         auto *groups = page.findChild<QPushButton *>("environmentBlueGreenTargets");
-        QVERIFY(views && panes && list && inspector && canvasDetails && add && groups);
+        QPushButton *more = nullptr;
+        for (auto *button : page.findChildren<QPushButton *>()) {
+            if (button->accessibleName() == QStringLiteral("More environment actions")) {
+                more = button;
+                break;
+            }
+        }
+        QVERIFY(views && panes && list && inspector && canvasDetails && add && groups && more);
         QTRY_VERIFY(list->topLevelItemCount() > 0);
         QCOMPARE(page.width(), 390);
 
@@ -359,10 +411,33 @@ private slots:
             };
             QTRY_VERIFY2(page.rect().contains(bounds()), qPrintable(diagnostic()));
         };
-        for (auto *action : {add, groups, canvasDetails}) {
+        for (auto *action : {add, more, canvasDetails}) {
             fitsPage(action);
             QVERIFY(action->height() >= dockpipe::ui::touchTarget);
         }
+        QVERIFY(!groups->isVisible());
+        auto *actions = more->menu();
+        QVERIFY(actions);
+        QAction *blueGreen = nullptr;
+        QAction *refresh = nullptr;
+        for (auto *action : actions->actions()) {
+            if (action->text() == groups->text())
+                blueGreen = action;
+            if (action->text() == QStringLiteral("Refresh"))
+                refresh = action;
+        }
+        QVERIFY(blueGreen && refresh);
+        QSignalSpy openingTargets(&page, &EnvironmentsPage::blueGreenTargetsRequested);
+        QSignalSpy refreshing(&page, &EnvironmentsPage::runtimeInventoryRequested);
+        actions->popup(more->mapToGlobal(more->rect().bottomLeft()));
+        QTRY_VERIFY(actions->isVisible());
+        QTest::mouseClick(actions, Qt::LeftButton, Qt::NoModifier, actions->actionGeometry(blueGreen).center());
+        QCOMPARE(openingTargets.count(), 1);
+        actions->popup(more->mapToGlobal(more->rect().bottomLeft()));
+        QTRY_VERIFY(actions->isVisible());
+        QTest::mouseClick(actions, Qt::LeftButton, Qt::NoModifier, actions->actionGeometry(refresh).center());
+        QCOMPARE(refreshing.count(), 1);
+
         canvasDetails->click();
         auto *canvasInspector = canvas->findChild<QWidget *>("environmentsDetailsPanel");
         QVERIFY(canvasInspector);
@@ -389,6 +464,8 @@ private slots:
 
         page.resize(1100, 680);
         QTRY_VERIFY(list->isVisible() && inspector->isVisible());
+        fitsPage(groups);
+        QVERIFY(!more->isVisible());
         QVERIFY(!panes->isVisible());
         QVERIFY(!list->isColumnHidden(1) && !list->isColumnHidden(2));
         QCOMPARE(list->currentItem(), selected);

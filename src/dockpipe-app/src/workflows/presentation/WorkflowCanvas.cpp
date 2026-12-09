@@ -1,4 +1,5 @@
 #include "WorkflowCanvas.h"
+#include "CanvasFlowLayout.h"
 #include "CanvasIcons.h"
 #include <QCoreApplication>
 #include <QFontDatabase>
@@ -11,6 +12,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QWheelEvent>
+#include <QResizeEvent>
+#include <QSet>
 #include <QSignalBlocker>
 #include <cmath>
 #include <functional>
@@ -18,6 +21,28 @@
 namespace {
 constexpr qreal cardWidth = 248;
 constexpr qreal cardHeight = 126;
+constexpr int stepIdentityRole = 1;
+const QPointF layoutOrigin(40, 90);
+const QSizeF stepGap(84, 64);
+
+QHash<QString, int> stepIdCounts(const QJsonArray &steps)
+{
+    QHash<QString, int> counts;
+    for (const auto &step : steps)
+        ++counts[step.toObject().value("id").toString()];
+    return counts;
+}
+
+QString stepIdentity(const QJsonObject &step, const QHash<QString, int> &counts, qsizetype index)
+{
+    const QString id = step.value("id").toString();
+    if (!id.isEmpty() && counts.value(id) == 1)
+        return QStringLiteral("id/") + id;
+
+    // Anonymous groups and duplicate identifiers have the same positional
+    // identity as their editor paths.
+    return QStringLiteral("index/") + QString::number(index);
+}
 
 class StepCard final : public QGraphicsObject {
     Q_DECLARE_TR_FUNCTIONS(StepCard)
@@ -166,8 +191,7 @@ WorkflowCanvas::WorkflowCanvas(QWidget *parent) : QGraphicsView(parent)
     setResizeAnchor(AnchorViewCenter);
     refreshTheme();
     connect(scene(), &QGraphicsScene::selectionChanged, this, [this]() {
-        const auto selected = scene()->selectedItems();
-        emit nodeSelected(selected.isEmpty() ? QJsonArray() : selected.first()->data(0).toJsonArray());
+        emit nodeSelected(selectedPath());
     });
 }
 
@@ -196,50 +220,147 @@ void WorkflowCanvas::refreshTheme()
 
 void WorkflowCanvas::setDocument(const QJsonObject &document)
 {
-    const QJsonObject previous = positions();
-    scene()->blockSignals(true);
+    const auto selected = scene()->selectedItems();
+    const auto selectedIdentity = selected.isEmpty() ? QStringList()
+        : selected.first()->data(stepIdentityRole).toStringList();
+    const bool wasEmpty = m_roots.isEmpty();
+    const QSignalBlocker blocker(scene());
     scene()->clear();
     m_roots.clear();
     m_connections.clear();
+
+    QSet<QString> rootIdentities;
     const QJsonArray steps = document.value("steps").toArray();
-    for (int i = 0; i < steps.size(); ++i) {
+    const auto counts = stepIdCounts(steps);
+    for (qsizetype i = 0; i < steps.size(); ++i) {
         const QJsonObject step = steps.at(i).toObject();
         const QJsonArray tasks = step.value("group").toObject().value("tasks").toArray();
         const qreal height = tasks.isEmpty() ? cardHeight : 118 + tasks.size() * (cardHeight + 14);
         const QJsonArray path{QStringLiteral("steps"), QString::number(i)};
+        const QString identity = stepIdentity(step, counts, i);
+        const QStringList rootIdentity{identity};
+        rootIdentities.insert(identity);
+
         auto *card = new StepCard(step, path, height);
+        card->setData(stepIdentityRole, rootIdentity);
         scene()->addItem(card);
-        card->setPos(40 + i * (cardWidth + 84), 90);
+        card->setSelected(rootIdentity == selectedIdentity);
         m_roots.append(card);
-        card->moved = [this]() { updateConnections(); };
-        for (int j = 0; j < tasks.size(); ++j) {
+        card->moved = [this, card, identity]() {
+            if (m_arranging)
+                return;
+
+            m_manualPositions.insert(identity, card->pos());
+            updateConnections();
+        };
+
+        const auto taskCounts = stepIdCounts(tasks);
+        for (qsizetype j = 0; j < tasks.size(); ++j) {
             QJsonArray childPath = path;
             childPath.append("group");
             childPath.append("tasks");
             childPath.append(QString::number(j));
-            auto *child = new StepCard(tasks.at(j).toObject(), childPath, cardHeight, card);
+            const QJsonObject task = tasks.at(j).toObject();
+            const QStringList childIdentity{identity, stepIdentity(task, taskCounts, j)};
+            auto *child = new StepCard(task, childPath, cardHeight, card);
+            child->setData(stepIdentityRole, childIdentity);
+            child->setSelected(childIdentity == selectedIdentity);
             child->setScale(0.90);
             child->setPos(12, 118 + j * (cardHeight + 14));
         }
+
         if (i > 0) {
             auto *edge = scene()->addPath(QPainterPath(), QPen(QColor("#526d80"), 2));
             edge->setZValue(-1);
             m_connections.append(edge);
         }
     }
-    restorePositions(previous);
+
+    for (auto it = m_manualPositions.begin(); it != m_manualPositions.end();) {
+        if (rootIdentities.contains(it.key()))
+            ++it;
+        else
+            it = m_manualPositions.erase(it);
+    }
+
+    arrangeSteps();
+    if (wasEmpty)
+        showStart();
+}
+
+void WorkflowCanvas::resizeEvent(QResizeEvent *event)
+{
+    QGraphicsView::resizeEvent(event);
+    if (event->oldSize().width() != event->size().width())
+        arrangeSteps();
+}
+
+void WorkflowCanvas::setLayoutWidth(int width)
+{
+    if (width == m_layoutWidth)
+        return;
+
+    m_layoutWidth = width;
+    arrangeSteps();
+}
+
+void WorkflowCanvas::arrangeSteps()
+{
+    using namespace dockpipe::ui;
+    CanvasFlowGroup group;
+    group.preferredRows = 1;
+    for (const auto *card : m_roots) {
+        const auto bounds = card->boundingRect();
+        const auto identity = card->data(stepIdentityRole).toStringList().constFirst();
+        const auto saved = m_manualPositions.constFind(identity);
+        CanvasFlowCard input{bounds.size(), std::nullopt};
+        if (saved != m_manualPositions.cend())
+            input.fixedPosition = *saved + bounds.topLeft() - layoutOrigin;
+        group.cards.append(input);
+    }
+
+    const int width = m_layoutWidth < 0 ? viewport()->width() : qMin(m_layoutWidth, viewport()->width());
+    const auto positions = arrangeCanvasFlow({group}, width - 2 * layoutOrigin.x(), stepGap).first();
+    m_arranging = true;
+    for (qsizetype i = 0; i < m_roots.size(); ++i) {
+        auto *card = m_roots.at(i);
+        card->setPos(layoutOrigin + positions.at(i) - card->boundingRect().topLeft());
+    }
+    m_arranging = false;
     updateConnections();
-    scene()->blockSignals(false);
+}
+
+void WorkflowCanvas::showStart()
+{
+    if (m_roots.isEmpty())
+        return;
+
+    const QPointF first = m_roots.first()->sceneBoundingRect().topLeft();
+    const QPointF viewportCenter(viewport()->width() / 2.0 - 40, viewport()->height() / 2.0 - 90);
+    centerOn(first + viewportCenter / transform().m11());
 }
 
 void WorkflowCanvas::updateConnections()
 {
     for (int i = 0; i < m_connections.size(); ++i) {
-        const QPointF start = m_roots[i]->pos() + QPointF(cardWidth, 60);
-        const QPointF end = m_roots[i+1]->pos() + QPointF(0, 60);
+        const auto *next = m_roots.at(i + 1);
+        const QPointF start = m_roots.at(i)->pos() + QPointF(cardWidth, 60);
+        const QPointF end = next->pos() + QPointF(0, 60);
         QPainterPath path(start);
-        const qreal bend = qMax<qreal>(40, std::abs(end.x() - start.x()) / 2);
-        path.cubicTo(start + QPointF(bend, 0), end - QPointF(bend, 0), end);
+        if (end.x() < start.x() && end.y() > start.y()) {
+            // Take the gutters between the rows and columns at a wrap. In
+            // particular, the link must stay outside a nested parallel group.
+            const qreal gutterX = stepGap.width() / 4;
+            const qreal gutterY = next->sceneBoundingRect().top() - stepGap.height() / 2;
+            path.lineTo(start + QPointF(gutterX, 0));
+            path.lineTo(start.x() + gutterX, gutterY);
+            path.lineTo(end.x() - gutterX, gutterY);
+            path.lineTo(end.x() - gutterX, end.y());
+            path.lineTo(end);
+        } else {
+            const qreal bend = qMax<qreal>(40, std::abs(end.x() - start.x()) / 2);
+            path.cubicTo(start + QPointF(bend, 0), end - QPointF(bend, 0), end);
+        }
         path.moveTo(end + QPointF(-8, -5));
         path.lineTo(end);
         path.lineTo(end + QPointF(-8, 5));
@@ -261,13 +382,39 @@ QJsonObject WorkflowCanvas::positions() const
     return result;
 }
 
+QJsonObject WorkflowCanvas::savedPositions() const
+{
+    QJsonObject result;
+    for (qsizetype i = 0; i < m_roots.size(); ++i) {
+        const auto identity = m_roots.at(i)->data(stepIdentityRole).toStringList().constFirst();
+        const auto position = m_manualPositions.constFind(identity);
+        if (position != m_manualPositions.cend())
+            result.insert(QString::number(i), QJsonArray{position->x(), position->y()});
+    }
+    return result;
+}
+
 void WorkflowCanvas::restorePositions(const QJsonObject &positions)
 {
-    for (int i = 0; i < m_roots.size(); ++i) {
+    for (qsizetype i = 0; i < m_roots.size(); ++i) {
         const QJsonArray position = positions.value(QString::number(i)).toArray();
-        if (position.size() == 2 && std::isfinite(position[0].toDouble()) && std::isfinite(position[1].toDouble()))
-            m_roots[i]->setPos(position[0].toDouble(), position[1].toDouble());
+        if (position.size() != 2 || !position[0].isDouble() || !position[1].isDouble()
+            || !std::isfinite(position[0].toDouble()) || !std::isfinite(position[1].toDouble()))
+            continue;
+
+        const auto identity = m_roots.at(i)->data(stepIdentityRole).toStringList().constFirst();
+        m_manualPositions.insert(identity, QPointF(position[0].toDouble(), position[1].toDouble()));
     }
+    arrangeSteps();
+}
+
+void WorkflowCanvas::resetLayout()
+{
+    m_manualPositions.clear();
+    arrangeSteps();
+    resetTransform();
+    emit zoomChanged(100);
+    showStart();
 }
 
 void WorkflowCanvas::fitDocument()
@@ -339,6 +486,12 @@ void WorkflowCanvas::wheelEvent(QWheelEvent *event)
     const qreal factor = event->angleDelta().y() > 0 ? 1.12 : 1.0 / 1.12;
     zoomBy(factor);
     event->accept();
+}
+
+QJsonArray WorkflowCanvas::selectedPath() const
+{
+    const auto selected = scene()->selectedItems();
+    return selected.isEmpty() ? QJsonArray() : selected.first()->data(0).toJsonArray();
 }
 
 void WorkflowCanvas::selectPath(const QJsonArray &path)

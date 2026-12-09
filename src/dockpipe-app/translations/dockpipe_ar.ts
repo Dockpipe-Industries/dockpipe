@@ -2267,6 +2267,10 @@ Add a widget to get started.</source>
         <source>Release to desktop</source>
         <translation>إعادة إلى سطح المكتب</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>إعادة ضبط مواضع الأدوات</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,45 @@ Select a row to get started.</source>
         <source>Runtime unavailable</source>
         <translation>أوقات غير متوفرة</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 من %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n بيئات</numerusform>
+            <numerusform>بيئة واحدة (%n)</numerusform>
+            <numerusform>بيئتان (%n)</numerusform>
+            <numerusform>%n بيئات</numerusform>
+            <numerusform>%n بيئة</numerusform>
+            <numerusform>%n بيئة</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>قائمة البيئات</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>المزيد من إجراءات البيئة</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>المزيد…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>لا توجد بيئات تطابق بحثك.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>البحث في البيئات</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>البحث في البيئات…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8022,6 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <translation>التشغيل على</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>اختر الكمبيوتر لتشغيل سير العمل هذا</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>سجلات سير العمل والمهام البعيدة</translation>
@@ -8301,6 +8339,10 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <source>Work service change failed</source>
         <translation>تعذّر تغيير خدمة تنفيذ المهام</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>الانتقال إلى صفحة أخرى</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8455,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — غير متاح</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>الجهاز</translation>
     </message>
 </context>
 <context>
@@ -11324,6 +11370,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Install provider…</source>
         <translation>تثبيت مزوّد…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>الجهاز</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13520,11 +13570,6 @@ Configured address: %2</source>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>البحث على اللوحة…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13584,6 +13629,10 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>تحريك اتصالات الرسم. للزينة فقط؛ لا يشير إلى حركة بيانات أو تنفيذ.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>تصفية الموارد…</translation>
     </message>
 </context>
 <context>
@@ -15796,6 +15845,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>تغير سير العمل أثناء التحقق. حُفظت مسودتك.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>إعادة تعيين التخطيط</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16722,6 +16775,14 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <source>Refresh machines</source>
         <translation>تحديث الأجهزة</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>الجهاز: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>الأجهزة</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16794,6 +16855,24 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>جارٍ البحث عن تنزيل قمرة القيادة…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>الأجزاء</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>التنقل في مساحة العمل. الصفحة الحالية %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>التنقل…</translation>
     </message>
 </context>
 </TS>

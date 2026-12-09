@@ -1,5 +1,6 @@
 #include "ResourceCanvas.h"
 #include <QJsonArray>
+#include "CanvasFlowLayout.h"
 #include "CanvasView.h"
 #include "ResourceLinkItem.h"
 #include "CanvasPanel.h"
@@ -18,6 +19,7 @@
 #include <QGraphicsSceneHoverEvent>
 #include <QGraphicsSceneMouseEvent>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPainter>
@@ -28,10 +30,16 @@
 #include <QWheelEvent>
 #include <cmath>
 #include <functional>
+#include <limits>
+#include <tuple>
+#include <utility>
 
 namespace {
 constexpr int accessGroupRole = 7;
-constexpr int initialPositionRole = 8;
+constexpr qreal cardWidth = 260;
+constexpr qreal cardHeight = 126;
+constexpr qreal minimumReadableZoom = 0.9;
+constexpr int viewportInset = 20;
 
 class AccessGroupOutline final : public QGraphicsObject {
 public:
@@ -94,29 +102,34 @@ private:
 
 class ResourceCard final : public QGraphicsObject {
 public:
-    explicit ResourceCard(const ResourceNode &node) : m_node(node)
+    explicit ResourceCard(const ResourceNode &node)
     {
         setFlags(ItemIsMovable | ItemIsSelectable | ItemSendsGeometryChanges);
         setCursor(Qt::OpenHandCursor);
+        setNode(node);
+    }
+
+    void setNode(const ResourceNode &node)
+    {
+        m_node = node;
         setData(0, node.id);
+        setData(1, node.title + " " + node.detail + " " + node.state + " " + node.kind + " " + node.accessGroup);
+        setData(2, node.column);
         setData(3, node.kind);
         setData(4, node.inactive);
         setData(5, static_cast<int>(node.status));
         setData(6, node.motionEligible);
         setData(accessGroupRole, node.accessGroup);
-        setData(1, node.title + " " + node.detail + " " + node.state);
         setToolTip(node.title + "\n" + node.detail + "\n" + node.state);
+        update();
     }
-    QRectF boundingRect() const override { return QRectF(-3, -3, 266, 132); }
+
+    QRectF boundingRect() const override { return QRectF(-3, -3, cardWidth + 6, cardHeight + 6); }
     std::function<void()> moved;
+
 protected:
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override
     {
-        if (change == ItemPositionChange && !m_node.accessGroup.isEmpty() && data(initialPositionRole).isValid()) {
-            QPointF position = value.toPointF();
-            position.setX(data(initialPositionRole).toPointF().x());
-            return position;
-        }
         if (change == ItemPositionHasChanged && moved)
             moved();
         return QGraphicsObject::itemChange(change, value);
@@ -154,7 +167,7 @@ protected:
         if (m_node.inactive)
             surface = QColor(dark ? "#171d26" : "#edf0f5");
         painter->setBrush(surface);
-        painter->drawRoundedRect(QRectF(0, 0, 260, 126), 12, 12);
+        painter->drawRoundedRect(QRectF(0, 0, cardWidth, cardHeight), 12, 12);
         painter->setPen(accent);
         QFont small = painter->font();
         small.setPointSizeF(8.5);
@@ -206,6 +219,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_view->lower();
     m_view->setObjectName(identity + "Graph");
     m_view->viewport()->installEventFilter(this);
+    m_view->installEventFilter(this);
     m_heading = new QFrame(this);
     m_heading->setObjectName("resourceCanvasOverlay");
     auto *headingLayout = new QVBoxLayout(m_heading);
@@ -222,9 +236,10 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_controlsLayout = new QGridLayout(m_controls);
     m_controlsLayout->setContentsMargins(6, 6, 6, 6);
     m_search = new QLineEdit;
-    m_search->setPlaceholderText(tr("Find on canvas…"));
+    m_search->setPlaceholderText(tr("Filter resources…"));
     connect(m_search, &QLineEdit::textChanged, this, &ResourceCanvas::setFilter);
     m_fitButton = new QPushButton;
+    m_fitButton->setObjectName(identity + "FitGraph");
     m_fitButton->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Fit));
     m_fitButton->setToolTip(tr("Fit graph"));
     m_fitButton->setAccessibleName(tr("Fit graph"));
@@ -234,19 +249,15 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     inspect->setObjectName(identity + "DetailsButton");
     connect(inspect, &QPushButton::clicked, this, &ResourceCanvas::showDetails);
     m_resetButton = new QPushButton(tr("Reset layout"));
+    m_resetButton->setObjectName(identity + "ResetLayout");
     arrangeControls(false);
     connect(m_resetButton, &QPushButton::clicked, this, [this]() {
-        QMap<int, int> rows;
-        for (auto *card : m_nodes) {
-            const int column = card->data(2).toInt();
-            if (m_accessGroups.isEmpty())
-                card->setPos(column * 380, rows[column]++ * 190);
-            else
-                card->setPos(card->data(initialPositionRole).toPointF());
-        }
+        m_manualPositions.clear();
+        m_userAdjusted = false;
         m_details->resetPlacement();
         arrange();
-        fitGraph();
+        reflowGraph();
+        presentGraph(false);
     });
     m_notice = new QLabel(this);
     m_notice->setObjectName("resourceCanvasOverlay");
@@ -255,6 +266,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_details = new CanvasPanel(identity + "Details", this);
     m_details->setObjectName(identity + "DetailsPanel");
     m_details->installEventFilter(this);
+    connect(m_details, &CanvasPanel::placementChanged, this, &ResourceCanvas::arrange);
     auto *panelLayout = new QVBoxLayout(m_details);
     panelLayout->setContentsMargins(12, 10, 12, 12);
     auto *header = new QWidget;
@@ -266,7 +278,10 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_closeDetails->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Close));
     m_closeDetails->setAccessibleName(tr("Close details"));
     headerLayout->addWidget(m_closeDetails);
-    connect(m_closeDetails, &QPushButton::clicked, m_details, &QWidget::hide);
+    connect(m_closeDetails, &QPushButton::clicked, this, [this]() {
+        m_details->hide();
+        arrange();
+    });
     m_details->setDragHandle(header);
     panelLayout->addWidget(header);
     details->setObjectName("resourceDetailContent");
@@ -282,12 +297,29 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_details->hide();
     connect(m_view->scene(), &QGraphicsScene::selectionChanged, this, [this]() {
         const auto selected = m_view->scene()->selectedItems();
-        if (selected.isEmpty())
+        if (selected.isEmpty()) {
+            m_selectedResource.clear();
+            updateEdges();
             return;
+        }
+
+        auto *card = selected.first();
+        m_selectedResource = card->data(0).toString();
         showDetails();
-        keepSelectionVisible(selected.first());
-        emit resourceSelected(selected.first()->data(0).toString());
+        keepSelectionVisible(card);
+        updateEdges();
+        emit resourceSelected(m_selectedResource);
     });
+}
+
+ResourceCanvas::~ResourceCanvas()
+{
+    disconnect(m_view->scene(), nullptr, this, nullptr);
+    disconnect(m_details, nullptr, this, nullptr);
+    m_view->removeEventFilter(this);
+    m_view->viewport()->removeEventFilter(this);
+    m_details->removeEventFilter(this);
+    window()->removeEventFilter(this);
 }
 
 void ResourceCanvas::setResponsiveControls(bool responsive)
@@ -332,37 +364,13 @@ void ResourceCanvas::setGraph(const QVector<ResourceNode> &nodes, const QVector<
 {
     QJsonArray snapshotNodes;
     QJsonArray snapshotEdges;
-    QMap<QString, QPointF> positions;
-    QMap<QString, QPointF> initialPositions;
-    QMap<QString, QString> previousGroups;
-    QString selected;
-    for (auto it = m_nodes.begin(); it != m_nodes.end(); ++it) {
-        positions.insert(it.key(), it.value()->pos());
-        initialPositions.insert(it.key(), it.value()->data(initialPositionRole).toPointF());
-        previousGroups.insert(it.key(), it.value()->data(accessGroupRole).toString());
-        if (it.value()->isSelected())
-            selected = it.key();
-    }
-    bool topologyChanged = positions.size() != nodes.size();
-    for (const auto &node : nodes)
-        topologyChanged = topologyChanged || !positions.contains(node.id) || previousGroups.value(node.id) != node.accessGroup;
     const QSignalBlocker blocker(m_view->scene());
     m_view->scene()->clear();
     m_nodes.clear();
     m_accessGroups.clear();
     m_paths.clear();
     m_edges.clear();
-    QMap<int, int> rows;
-    QMap<QString, int> groupColumns;
-    for (const auto &node : nodes) {
-        if (!node.accessGroup.isEmpty())
-            groupColumns.insert(node.accessGroup, 0);
-    }
-    int groupColumn = 0;
-    for (const auto &node : nodes)
-        groupColumn = qMax(groupColumn, node.column + 1);
-    for (auto &column : groupColumns)
-        column = groupColumn++;
+
     // Rendering is bounded; original inventory remains in Details & actions.
     constexpr int maximumNodes = 1024;
     constexpr int maximumEdges = 4096;
@@ -371,23 +379,19 @@ void ResourceCanvas::setGraph(const QVector<ResourceNode> &nodes, const QVector<
             break;
         if (m_nodes.contains(node.id))
             continue;
+
         auto *card = new ResourceCard(node);
-        card->setData(2, node.column);
         m_view->scene()->addItem(card);
-        const int column = groupColumns.value(node.accessGroup, node.column);
-        const QPointF initialPosition(column * 380, rows[column]++ * 190);
-        card->setData(initialPositionRole, initialPosition);
-        const bool sameGroup = previousGroups.value(node.id) == node.accessGroup;
-        QPointF position = initialPosition;
-        if (sameGroup && positions.contains(node.id)) {
-            position = positions.value(node.id);
-            if (!node.accessGroup.isEmpty())
-                position += initialPosition - initialPositions.value(node.id);
-        }
-        card->setPos(position);
-        card->setSelected(node.id == selected);
-        card->moved = [this]() { updateEdges(); };
+        card->moved = [this, card, id = node.id]() {
+            if (m_placingNodes)
+                return;
+
+            m_manualPositions.insert(id, card->pos());
+            m_userAdjusted = true;
+            updateEdges();
+        };
         m_nodes.insert(node.id, card);
+
         QJsonObject snapshotNode{{"id", node.id}, {"kind", node.kind},
             {"title", node.title.left(512)}, {"detail", node.detail.left(2048)},
             {"state", node.state.left(512)}, {"status", int(node.status)},
@@ -406,6 +410,15 @@ void ResourceCanvas::setGraph(const QVector<ResourceNode> &nodes, const QVector<
         }
         snapshotNodes.append(snapshotNode);
     }
+    for (auto it = m_manualPositions.begin(); it != m_manualPositions.end();) {
+        if (m_nodes.contains(it.key()))
+            ++it;
+        else
+            it = m_manualPositions.erase(it);
+    }
+    if (!m_nodes.contains(m_selectedResource))
+        m_selectedResource.clear();
+
     for (const auto &edge : edges) {
         if (m_edges.size() >= maximumEdges)
             break;
@@ -429,37 +442,112 @@ void ResourceCanvas::setGraph(const QVector<ResourceNode> &nodes, const QVector<
     m_notice->setText(message);
     m_snapshot = QJsonObject{{"nodes", snapshotNodes}, {"edges", snapshotEdges}, {"notice", message.left(2048)}};
     m_notice->setVisible(!message.isEmpty());
-    updateEdges();
     updateVisibility();
-    if ((!m_fitted || (topologyChanged && !m_userAdjusted))
-        && !nodes.isEmpty() && isVisible() && width() > 300) {
-        fitGraph();
-        m_fitted = true;
+    if (!m_userAdjusted)
+        presentGraph(false);
+}
+
+bool ResourceCanvas::reflowGraph()
+{
+    using namespace dockpipe::ui;
+    using Group = std::tuple<bool, int, QString>;
+    QMap<Group, QVector<QGraphicsItem *>> grouped;
+    for (auto *node : m_nodes) {
+        if (!node->isVisible())
+            continue;
+
+        const QString accessGroup = node->data(accessGroupRole).toString();
+        if (accessGroup.isEmpty())
+            grouped[{false, node->data(2).toInt(), node->data(3).toString()}].append(node);
+        else
+            grouped[{true, 0, accessGroup}].append(node);
     }
-    arrange();
+
+    QVector<CanvasFlowGroup> groups;
+    groups.reserve(grouped.size());
+    for (auto it = grouped.cbegin(); it != grouped.cend(); ++it) {
+        CanvasFlowGroup group;
+        if (std::get<0>(it.key()))
+            group.margins = QMarginsF(20, 44, 20, 20);
+        for (const auto *card : it.value()) {
+            const auto fixed = m_manualPositions.constFind(card->data(0).toString());
+            CanvasFlowCard input{card->boundingRect().size(), std::nullopt};
+            if (fixed != m_manualPositions.cend())
+                input.fixedPosition = fixed.value() + card->boundingRect().topLeft();
+            group.cards.append(input);
+        }
+        groups.append(std::move(group));
+    }
+
+    const auto positions = arrangeCanvasFlow(groups, graphViewport().width(), QSizeF(42, 46));
+    bool changed = false;
+    m_placingNodes = true;
+    qsizetype groupIndex = 0;
+    for (const auto &cards : std::as_const(grouped)) {
+        const auto &groupPositions = positions.at(groupIndex++);
+        for (qsizetype index = 0; index < cards.size(); ++index) {
+            auto *card = cards.at(index);
+            const QPointF next = groupPositions.at(index) - card->boundingRect().topLeft();
+            if (card->pos() != next) {
+                card->setPos(next);
+                changed = true;
+            }
+        }
+    }
+    m_placingNodes = false;
+    return changed;
 }
 
 void ResourceCanvas::updateEdges()
 {
+    const QPointF center = m_view->mapToScene(m_view->viewport()->rect().center());
+    const auto *selected = m_nodes.value(m_selectedResource);
+    const bool emphasize = selected && selected->isVisible();
     for (int i = 0; i < m_edges.size(); ++i) {
         const auto &edge = m_edges[i];
-        const QPointF from = m_nodes[edge.from]->pos() + QPointF(260, 63);
-        const QPointF to = m_nodes[edge.to]->pos() + QPointF(0, 63);
+        const bool related = edge.from == m_selectedResource || edge.to == m_selectedResource;
+        const QRectF source = m_nodes.value(edge.from)->sceneBoundingRect();
+        const QRectF destination = m_nodes.value(edge.to)->sceneBoundingRect();
+        const QPointF delta = destination.center() - source.center();
+        QPointF normal;
+        QPointF offset;
+        qreal distance;
+        if (qAbs(delta.x()) >= source.width()) {
+            normal = QPointF(delta.x() > 0 ? 1 : -1, 0);
+            offset = normal * (cardWidth / 2);
+            distance = qAbs(delta.x()) - cardWidth;
+        } else {
+            normal = QPointF(0, delta.y() > 0 ? 1 : -1);
+            offset = normal * (cardHeight / 2);
+            distance = qAbs(delta.y()) - cardHeight;
+        }
+
+        const QPointF from = source.center() + offset;
+        const QPointF to = destination.center() - offset;
+        const QPointF bend = normal * qMax(12.0, distance / 2);
         QPainterPath path(from);
-        const qreal bend = qMax(60.0, std::abs(to.x() - from.x()) / 2);
-        path.cubicTo(from + QPointF(bend, 0), to - QPointF(bend, 0), to);
+        path.cubicTo(from + bend, to - bend, to);
         static_cast<ResourceLinkItem *>(m_paths[i])->setFlowPath(path);
         if (edge.dependency) {
-            path.moveTo(to + QPointF(-8, -5));
+            const QPointF arrowBase = to - normal * 8;
+            const QPointF wing(-normal.y() * 5, normal.x() * 5);
+            path.moveTo(arrowBase + wing);
             path.lineTo(to);
-            path.lineTo(to + QPointF(-8, 5));
+            path.lineTo(arrowBase - wing);
         }
         const QColor color(edge.dependency ? "#75bda9" : "#798ba8");
-        m_paths[i]->setPen(QPen(color, 1.6, edge.dependency ? Qt::SolidLine : Qt::DashLine));
+        m_paths[i]->setPen(QPen(color, related ? 2.5 : 1.6, edge.dependency ? Qt::SolidLine : Qt::DashLine));
+        m_paths[i]->setOpacity(emphasize && !related ? 0.35 : 1.0);
         m_paths[i]->setPath(path);
     }
     updateAccessGroups();
-    m_view->scene()->setSceneRect(m_view->scene()->itemsBoundingRect().adjusted(-180, -160, 180, 160));
+    const QRectF bounds = graphBounds();
+    const QRectF extent = bounds.isEmpty() ? QRectF(-150, -150, 300, 300)
+                                           : bounds.adjusted(-180, -160, 180, 160);
+    m_view->scene()->setSceneRect(extent);
+    m_view->setSceneRect(extent);
+    if (m_userAdjusted)
+        centerGraph(center, m_view->viewport()->rect());
 }
 
 void ResourceCanvas::updateAccessGroups()
@@ -524,31 +612,48 @@ void ResourceCanvas::addDependencyFilter()
 
 void ResourceCanvas::setFilter(const QString &filter)
 {
-    m_filter = filter;
+    m_filter = filter.trimmed();
+    if (m_search->text() != filter) {
+        const QSignalBlocker blocker(m_search);
+        m_search->setText(filter);
+    }
     updateVisibility();
 }
 
 void ResourceCanvas::updateVisibility()
 {
     const QSignalBlocker blocker(m_view->scene());
+    bool visibleNodesChanged = false;
     for (auto *node : m_nodes) {
         const auto *kindFilter = m_kindFilters.value(node->data(3).toString(), nullptr);
         const bool kindVisible = !kindFilter || kindFilter->isChecked();
         const bool inactiveVisible = !m_inactiveFilter || m_inactiveFilter->isChecked() || !node->data(4).toBool();
-        node->setVisible(kindVisible && inactiveVisible);
         const bool matches = m_filter.isEmpty() || node->data(1).toString().contains(m_filter, Qt::CaseInsensitive);
-        node->setOpacity(matches ? 1 : 0.18);
+        const bool visible = kindVisible && inactiveVisible && matches;
+        visibleNodesChanged = visibleNodesChanged || node->isVisible() != visible;
+        node->setVisible(visible);
     }
+
+    if (auto *selected = m_nodes.value(m_selectedResource); selected && selected->isVisible())
+        selected->setSelected(true);
+
     for (int i = 0; i < m_edges.size(); ++i) {
         const auto &edge = m_edges[i];
         const auto *from = m_nodes.value(edge.from);
         const auto *to = m_nodes.value(edge.to);
         const bool dependencyVisible = !edge.dependency || !m_dependencyFilter || m_dependencyFilter->isChecked();
         m_paths[i]->setVisible(from->isVisible() && to->isVisible() && dependencyVisible);
-        m_paths[i]->setOpacity(qMin(from->opacity(), to->opacity()));
     }
-    updateAccessGroups();
+
+    const bool moved = reflowGraph();
+    updateEdges();
     updateAnimationState();
+    if (!m_userAdjusted && (moved || visibleNodesChanged || !m_fitted))
+        presentGraph(false);
+    else if (moved && isVisible()) {
+        if (auto *selected = m_nodes.value(m_selectedResource); selected && selected->isVisible())
+            keepSelectionVisible(selected);
+    }
 }
 
 void ResourceCanvas::updateAnimationState()
@@ -610,8 +715,12 @@ bool ResourceCanvas::focusResource(const QString &id)
         filter->setChecked(true);
     if (node->data(4).toBool() && m_inactiveFilter)
         m_inactiveFilter->setChecked(true);
-    m_view->scene()->clearSelection();
-    node->setSelected(true);
+    if (!m_filter.isEmpty() && !node->data(1).toString().contains(m_filter, Qt::CaseInsensitive))
+        m_search->clear();
+    if (!node->isSelected()) {
+        m_view->scene()->clearSelection();
+        node->setSelected(true);
+    }
     keepSelectionVisible(node);
     m_userAdjusted = true;
     return true;
@@ -619,8 +728,10 @@ bool ResourceCanvas::focusResource(const QString &id)
 
 void ResourceCanvas::focusAccessGroup(const QString &name)
 {
+    m_selectedResource.clear();
     m_view->scene()->clearSelection();
     showDetails();
+    updateEdges();
     auto *outline = m_accessGroups.value(name, nullptr);
     if (outline && outline->isVisible())
         keepSelectionVisible(outline);
@@ -628,29 +739,39 @@ void ResourceCanvas::focusAccessGroup(const QString &name)
 
 void ResourceCanvas::keepSelectionVisible(QGraphicsItem *node)
 {
-    QRect available = m_view->viewport()->rect().adjusted(24, 24, -24, -24);
-    if (m_details->isVisible()) {
-        const QRect panel(m_view->viewport()->mapFrom(this, m_details->pos()), m_details->size());
-        if (panel.left() > width() - panel.right())
-            available.setRight(panel.left() - 24);
-        else
-            available.setLeft(panel.right() + 24);
-    }
-    // A deliberately enlarged inspector can cover the whole canvas. Do not
-    // fight that placement; the panel remains movable or dismissible.
-    if (available.width() < 300)
-        return;
+    const QRect available = graphViewport();
     const QRect selected = m_view->mapFromScene(node->sceneBoundingRect()).boundingRect();
-    if (available.contains(selected))
-        return;
-    const QPointF viewportCenter = m_view->mapToScene(m_view->viewport()->rect().center());
-    const QPointF target = node->sceneBoundingRect().center()
-        + viewportCenter - m_view->mapToScene(available.center());
-    const QRectF visibleScene = m_view->mapToScene(m_view->viewport()->rect()).boundingRect();
-    const QRectF required(target.x() - visibleScene.width() / 2, target.y() - visibleScene.height() / 2,
-        visibleScene.width(), visibleScene.height());
-    m_view->setSceneRect(m_view->scene()->sceneRect().united(required));
-    m_view->centerOn(target);
+    if (!available.contains(selected))
+        centerGraph(node->sceneBoundingRect().center(), available);
+}
+
+bool ResourceCanvas::moveSelection(const QPoint &direction)
+{
+    const auto *selected = m_nodes.value(m_selectedResource);
+    const bool haveVisibleSelection = selected && selected->isVisible();
+    const QPointF origin = haveVisibleSelection ? selected->sceneBoundingRect().center() : QPointF();
+    QGraphicsItem *next = nullptr;
+    qreal minDistance = std::numeric_limits<qreal>::infinity();
+    for (auto *node : m_nodes) {
+        if (!node->isVisible() || node == selected)
+            continue;
+
+        const QPointF delta = node->sceneBoundingRect().center() - origin;
+        const qreal forward = QPointF::dotProduct(delta, direction);
+        if (haveVisibleSelection && forward <= 0)
+            continue;
+
+        const qreal across = delta.x() * direction.y() - delta.y() * direction.x();
+        const qreal distance = haveVisibleSelection ? forward + 2 * qAbs(across) : std::hypot(delta.x(), delta.y());
+        if (distance < minDistance) {
+            next = node;
+            minDistance = distance;
+        }
+    }
+
+    if (next)
+        return focusResource(next->data(0).toString());
+    return haveVisibleSelection;
 }
 
 void ResourceCanvas::showDetails()
@@ -662,26 +783,139 @@ void ResourceCanvas::showDetails()
 
 void ResourceCanvas::fitGraph()
 {
-    if (m_nodes.isEmpty())
-        return;
-    m_view->setSceneRect(m_view->scene()->sceneRect());
+    m_userAdjusted = true;
+    presentGraph(true);
+}
+
+QRectF ResourceCanvas::graphBounds() const
+{
     QRectF bounds;
     for (auto *node : m_nodes) {
         if (node->isVisible())
             bounds = bounds.united(node->sceneBoundingRect());
     }
-    if (bounds.isEmpty())
+    for (auto *group : m_accessGroups) {
+        if (group->isVisible())
+            bounds = bounds.united(group->sceneBoundingRect());
+    }
+    return bounds;
+}
+
+QRect ResourceCanvas::graphViewport() const
+{
+    const QRect viewport = m_view->viewport()->rect();
+    QRect available = viewport.adjusted(viewportInset, viewportInset, -viewportInset, -viewportInset);
+    if (available.isEmpty())
+        return viewport;
+
+    const auto inViewport = [this](const QWidget *overlay) {
+        return QRect(m_view->viewport()->mapFrom(this, overlay->pos()), overlay->size());
+    };
+    int top = inViewport(m_heading).bottom();
+    if (!m_filters->isHidden())
+        top = qMax(top, inViewport(m_filters).bottom());
+    int bottom = inViewport(m_controls).top();
+    if (!m_notice->isHidden())
+        bottom = qMin(bottom, inViewport(m_notice).top());
+    // In a short viewport the overlay positions may leave less than one card
+    // between them. The graph can still be panned across the full viewport.
+    if (bottom - top > cardHeight + 16) {
+        available.setTop(top + 8);
+        available.setBottom(bottom - 8);
+    }
+
+    if (!m_details->isHidden()) {
+        const auto panel = inViewport(m_details);
+        if (panel.intersects(available)) {
+            const int leftSpace = panel.left() - available.left() - 8;
+            const int rightSpace = available.right() - panel.right() - 8;
+            if (leftSpace >= rightSpace && leftSpace >= cardWidth)
+                available.setRight(panel.left() - 8);
+            else if (rightSpace >= cardWidth)
+                available.setLeft(panel.right() + 8);
+        }
+    }
+    return available;
+}
+
+void ResourceCanvas::centerGraph(const QPointF &point, const QRect &available)
+{
+    const QRect viewport = m_view->viewport()->rect();
+    const QPointF offset = (viewport.center() - available.center()) / m_view->transform().m11();
+    const QPointF target = point + offset;
+    const QSizeF visible = QSizeF(viewport.size()) / m_view->transform().m11();
+    const QRectF required(target - QPointF(visible.width() / 2, visible.height() / 2), visible);
+    m_view->setSceneRect(m_view->scene()->sceneRect().united(required));
+    m_view->centerOn(target);
+}
+
+void ResourceCanvas::presentGraph(bool fitAll)
+{
+    if (!isVisible())
         return;
-    m_view->fitInView(bounds.adjusted(-90, -130, 90, 90), Qt::KeepAspectRatio);
-    if (m_view->transform().m11() > 1)
+
+    const QRect available = graphViewport();
+    const QRectF bounds = graphBounds();
+    if (bounds.isEmpty()) {
         m_view->resetTransform();
-    m_view->centerOn(bounds.center());
+        centerGraph(QPointF(), available);
+        m_fitted = false;
+        return;
+    }
+
+    const qreal widthScale = qMin(1.0, available.width() / bounds.width());
+    const qreal heightScale = available.height() / bounds.height();
+    // Initial or automatic reflow starts at a readable scale, with room to
+    // pan through long inventories. Fit graph remains a full overview.
+    qreal zoom = qMin(widthScale, heightScale);
+    if (!fitAll)
+        zoom = qMin(widthScale, qMax(minimumReadableZoom, zoom));
+    zoom = qMax(0.01, zoom);
+    m_view->setTransform(QTransform::fromScale(zoom, zoom));
+    QPointF center = bounds.center();
+    if (!fitAll && bounds.height() * zoom > available.height())
+        center.setY(bounds.top() + available.height() / (2 * zoom));
+    centerGraph(center, available);
+    m_fitted = true;
+}
+
+void ResourceCanvas::updateGraphViewport()
+{
+    const QRect available = graphViewport();
+    if (available == m_layoutViewport)
+        return;
+
+    m_layoutViewport = available;
+    if (reflowGraph())
+        updateEdges();
+    if (!m_userAdjusted)
+        presentGraph(false);
+    else if (isVisible()) {
+        if (auto *selected = m_nodes.value(m_selectedResource); selected && selected->isVisible())
+            keepSelectionVisible(selected);
+    }
 }
 
 bool ResourceCanvas::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched == m_details && event->type() == QEvent::LayoutRequest && m_compactDetails)
-        arrange();
+    if (watched == m_details) {
+        if (event->type() == QEvent::LayoutRequest && m_compactDetails)
+            arrange();
+        if (event->type() == QEvent::Hide || event->type() == QEvent::Show)
+            QMetaObject::invokeMethod(this, &ResourceCanvas::arrange, Qt::QueuedConnection);
+    }
+    if (watched == m_view && event->type() == QEvent::KeyPress) {
+        const auto *key = static_cast<QKeyEvent *>(event);
+        if (key->modifiers() == Qt::NoModifier) {
+            switch (key->key()) {
+            case Qt::Key_Left: return moveSelection(QPoint(-1, 0));
+            case Qt::Key_Right: return moveSelection(QPoint(1, 0));
+            case Qt::Key_Up: return moveSelection(QPoint(0, -1));
+            case Qt::Key_Down: return moveSelection(QPoint(0, 1));
+            default: break;
+            }
+        }
+    }
     if (watched == m_view->viewport()
         && (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::Wheel))
         m_userAdjusted = true;
@@ -702,10 +936,8 @@ void ResourceCanvas::showEvent(QShowEvent *event)
     window()->installEventFilter(this);
     updateAnimationState();
     arrange();
-    if (!m_fitted && !m_nodes.isEmpty()) {
-        fitGraph();
-        m_fitted = true;
-    }
+    if (!m_fitted && !m_userAdjusted)
+        presentGraph(false);
 }
 
 void ResourceCanvas::hideEvent(QHideEvent *event)
@@ -761,6 +993,7 @@ void ResourceCanvas::arrange()
             m_details->setFixedSize(panel.size());
             m_details->move(panel.topLeft());
         }
+        updateGraphViewport();
         return;
     }
 
@@ -780,4 +1013,5 @@ void ResourceCanvas::arrange()
     } else {
         m_details->placeDefault(QRect(qMax(16, width() - 760), 100, 730, qMax(300, height() - 180)));
     }
+    updateGraphViewport();
 }

@@ -65,6 +65,21 @@ to the main view. Medium layouts can stack them. Compact layouts should show
 one pane and provide a visible way to switch or return. Reflow the existing
 widgets so selections, drafts, and running operations survive resizing.
 
+Page headers put the active context first, then the view switch and actions.
+Environments and Containers keep those controls in one row at expanded
+content widths and stack them in the same order at medium and compact widths.
+Environments keeps Add Environment visible and moves Blue/green targets and
+Refresh into More at compact widths. The workspace navigation menu shows the
+current page when the sidebar is hidden, and keyboard focus follows the
+navigation control when switching between the sidebar and menu.
+
+The shared inventory and details panes show both regions side by side at
+expanded widths, stack them at medium widths, and use tabs at compact widths.
+Environments List, the workflow workspace, and Git review reuse that behavior.
+Container and environment canvases own their viewports and inspector
+navigation. The Containers List retains its scroll area, and browser, terminal,
+remote desktop and editor viewports keep their own input and scrolling.
+
 Aim for 48 logical units in both dimensions for compact touch controls.
 The mobile target aligns with [Android accessibility guidance](https://developer.android.com/guide/topics/ui/accessibility/apps)
 and meets [Apple’s recommended 44-point target](https://developer.apple.com/design/human-interface-guidelines/accessibility).

@@ -630,12 +630,14 @@ bool DashboardWorkspace::addPanel(const QString &id, const QString &title, QWidg
         m_canvasOrder.append(id);
         emit layoutChanged();
     });
-    connect(frame, &CanvasPanel::placementChanged, this, [this] {
-        if (!m_rebuilding) {
-            restoreExpandedPanel();
-            rememberGeometry();
-            emit layoutChanged();
-        }
+    connect(frame, &CanvasPanel::placementChanged, this, [this, id, frame] {
+        if (m_rebuilding)
+            return;
+
+        restoreExpandedPanel();
+        auto &geometries = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
+        geometries[id] = frame->geometry();
+        emit layoutChanged();
     });
     auto *footer = content->findChild<QWidget *>("dashboardWidgetFooter");
     QToolButton *tileActions = nullptr;
@@ -767,9 +769,9 @@ void DashboardWorkspace::rememberGeometry()
     }
     for (auto iterator = m_panels.cbegin(); iterator != m_panels.cend(); ++iterator) {
         if (m_mode == "canvas")
-            m_canvasGeometry[iterator.key()] = iterator.value().frame->geometry();
+            m_canvasGeometry[iterator.key()] = authoredGeometry(iterator.value(), m_canvasGeometry.value(iterator.key()));
         else if (m_floating.contains(iterator.key()))
-            m_floatingGeometry[iterator.key()] = iterator.value().frame->geometry();
+            m_floatingGeometry[iterator.key()] = authoredGeometry(iterator.value(), m_floatingGeometry.value(iterator.key()));
     }
 }
 
@@ -1017,6 +1019,23 @@ QRect DashboardWorkspace::constrainedGeometry(const QString &id, const QRect &ge
                         qBound(8, geometry.y(), qMax(8, height() - size.height() - 8))), size);
 }
 
+QRect DashboardWorkspace::authoredGeometry(const Panel &panel, const QRect &saved)
+{
+    // A responsive projection is temporary. A changed frame rectangle is
+    // authored explicitly, including through existing programmatic callers.
+    const QRect displayed = panel.frame->geometry();
+    if (saved.isValid() && displayed == panel.projectedGeometry)
+        return saved;
+
+    return displayed;
+}
+
+void DashboardWorkspace::projectPanel(const QString &id, Panel &panel, const QRect &geometry)
+{
+    panel.frame->setGeometry(constrainedGeometry(id, geometry));
+    panel.projectedGeometry = panel.frame->geometry();
+}
+
 void DashboardWorkspace::placePendingPanels()
 {
     if (m_pendingPlacement.isEmpty())
@@ -1031,7 +1050,7 @@ void DashboardWorkspace::placePendingPanels()
         m_canvasGeometry[id] = geometry;
         occupied[id] = geometry;
         if (m_mode == "canvas")
-            m_panels.value(id).frame->setGeometry(geometry);
+            projectPanel(id, m_panels[id], geometry);
     }
     m_pendingPlacement.clear();
     emit layoutChanged();
@@ -1163,7 +1182,7 @@ void DashboardWorkspace::rebuild()
             frame->show();
         PROFILE_LAYOUT_PHASE(rebuildPhase, AttachLiveFrames);
     }
-    for (auto iterator = m_panels.cbegin(); iterator != m_panels.cend(); ++iterator) {
+    for (auto iterator = m_panels.begin(); iterator != m_panels.end(); ++iterator) {
         if (m_mode != "canvas" && !m_floating.contains(iterator.key()))
             continue;
         CanvasPanel *frame = iterator.value().frame;
@@ -1175,7 +1194,7 @@ void DashboardWorkspace::rebuild()
         applyPanelChrome(iterator.key(), false);
         iterator.value().header->setToolTip(tr("Drag to move · Resize from the edges or lower-right corner"));
         const auto &geometries = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
-        frame->setGeometry(constrainedGeometry(iterator.key(), geometries.value(iterator.key(), QRect(24, 24, 440, 300))));
+        projectPanel(iterator.key(), iterator.value(), geometries.value(iterator.key(), QRect(24, 24, 440, 300)));
         frameLayout->setEnabled(true);
         if (frameLayout->geometry() != frame->contentsRect())
             frameLayout->invalidate();
@@ -1306,9 +1325,9 @@ QJsonObject DashboardWorkspace::saveLayout() const
         if (m_restoredGeometryPending)
             continue;
         if (m_mode == "canvas")
-            canvas[iterator.key()] = iterator.value().frame->geometry();
+            canvas[iterator.key()] = authoredGeometry(iterator.value(), canvas.value(iterator.key()));
         else if (m_floating.contains(iterator.key()))
-            floating[iterator.key()] = iterator.value().frame->geometry();
+            floating[iterator.key()] = authoredGeometry(iterator.value(), floating.value(iterator.key()));
     }
     QStringList order = m_canvasOrder;
     if (m_mode == "canvas") {
@@ -1439,7 +1458,7 @@ bool DashboardWorkspace::placePanelAt(const QString &id, const QPoint &position)
     restoreExpandedPanel();
     auto *frame = m_panels.value(id).frame;
     const QRect geometry = constrainedGeometry(id, QRect(position, frame->size()));
-    frame->setGeometry(geometry);
+    projectPanel(id, m_panels[id], geometry);
     m_canvasGeometry[id] = geometry;
     m_pendingPlacement.remove(id);
     emit layoutChanged();
@@ -1478,6 +1497,23 @@ void DashboardWorkspace::showPanelMenu(const QString &id, const QPoint &position
         openAction->setEnabled(openFullView->isEnabled());
         connect(openAction, &QAction::triggered, openFullView, &QPushButton::click);
         menu->addSeparator();
+    }
+    if (m_mode == "canvas") {
+        auto *reset = menu->addAction(tr("Reset widget placement"));
+        reset->setObjectName("dashboardResetWidgetPlacement");
+        connect(reset, &QAction::triggered, this, [this, id] {
+            if (m_mode != "canvas" || !m_panels.contains(id))
+                return;
+
+            restoreExpandedPanel();
+            rememberGeometry();
+            auto occupied = m_canvasGeometry;
+            occupied.remove(id);
+            const QRect geometry = defaultGeometry(id, occupied);
+            m_canvasGeometry[id] = geometry;
+            projectPanel(id, m_panels[id], geometry);
+            emit layoutChanged();
+        });
     }
     if (m_mode == "tiling") {
         if (!m_floating.contains(id))
@@ -1817,13 +1853,21 @@ void DashboardWorkspace::resizeEvent(QResizeEvent *event)
         resizeExpandedPanel();
         return;
     }
-    for (auto iterator = m_panels.cbegin(); iterator != m_panels.cend(); ++iterator) {
-        if (m_mode != "canvas" && !m_floating.contains(iterator.key()))
+    auto &saved = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
+    for (auto iterator = m_panels.begin(); iterator != m_panels.end(); ++iterator) {
+        const QString &id = iterator.key();
+        auto &panel = iterator.value();
+        if (m_mode != "canvas" && !m_floating.contains(id))
             continue;
-        auto *frame = iterator.value().frame;
-        const auto &saved = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
-        const QRect geometry = m_restoredGeometryPending ? saved.value(iterator.key(), frame->geometry()) : frame->geometry();
-        frame->setGeometry(constrainedGeometry(iterator.key(), geometry));
+        if (QWidget::mouseGrabber() == panel.frame)
+            continue;
+
+        QRect geometry = saved.value(id, panel.frame->geometry());
+        if (!m_restoredGeometryPending) {
+            geometry = authoredGeometry(panel, geometry);
+            saved[id] = geometry;
+        }
+        projectPanel(id, panel, geometry);
     }
 }
 
@@ -1831,12 +1875,14 @@ void DashboardWorkspace::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
     if (m_restoredGeometryPending) {
-        for (auto iterator = m_panels.cbegin(); iterator != m_panels.cend(); ++iterator) {
-            if (m_mode != "canvas" && !m_floating.contains(iterator.key()))
+        for (auto iterator = m_panels.begin(); iterator != m_panels.end(); ++iterator) {
+            const QString &id = iterator.key();
+            auto &panel = iterator.value();
+            if (m_mode != "canvas" && !m_floating.contains(id))
                 continue;
-            auto *frame = iterator.value().frame;
+
             const auto &saved = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
-            frame->setGeometry(constrainedGeometry(iterator.key(), saved.value(iterator.key(), frame->geometry())));
+            projectPanel(id, panel, saved.value(id, panel.frame->geometry()));
         }
         m_restoredGeometryPending = false;
     }
@@ -2256,6 +2302,7 @@ bool DashboardWorkspace::togglePanelExpanded(const QString &id)
     }
     restoreExpandedPanel();
     materializePanel(id);
+    rememberGeometry();
     m_expansionLayout = saveLayout();
     m_expandedPanel = id;
     CanvasPanel *frame = m_panels.value(id).frame;
@@ -2375,10 +2422,12 @@ void DashboardWorkspace::restoreExpandedPanel()
     }
     // A smaller workspace can arrive while siblings are hidden. Restore the
     // arrangement, then apply the same visible bounds as an ordinary resize.
-    for (auto iterator = m_panels.cbegin(); iterator != m_panels.cend(); ++iterator) {
-        if (m_mode == "canvas" || m_floating.contains(iterator.key())) {
-            CanvasPanel *frame = iterator.value().frame;
-            frame->setGeometry(constrainedGeometry(iterator.key(), frame->geometry()));
+    const auto &saved = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
+    for (auto iterator = m_panels.begin(); iterator != m_panels.end(); ++iterator) {
+        const QString &panelId = iterator.key();
+        if (m_mode == "canvas" || m_floating.contains(panelId)) {
+            auto &panel = iterator.value();
+            projectPanel(panelId, panel, saved.value(panelId, panel.frame->geometry()));
         }
     }
     // Raising the expanded canvas must not silently change saved overlap order.

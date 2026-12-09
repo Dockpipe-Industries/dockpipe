@@ -1,4 +1,5 @@
 #include "GitHistoryWidget.h"
+#include "InventoryListPresentation.h"
 
 #include "CanvasIcons.h"
 #include "GitCommitQueueModel.h"
@@ -96,6 +97,7 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
     historyLayout->addWidget(historyHeading);
     m_commits = new QListWidget;
     m_commits->setObjectName("gitHistoryCommits");
+    dockpipe::ui::styleInventoryList(*m_commits, dockpipe::ui::InventoryListStyle::Embedded);
     m_commits->setAccessibleName(tr("Commit graph"));
     m_commits->setItemDelegate(new GitCommitGraphDelegate(m_commits));
     m_commits->setSpacing(0);
@@ -142,6 +144,7 @@ GitHistoryWidget::GitHistoryWidget(QWidget *parent) : QWidget(parent), m_reader(
     m_queue = new GitCommitQueueModel(this);
     m_queueView = new QListView;
     m_queueView->setObjectName("gitCherryPickQueue");
+    dockpipe::ui::styleInventoryList(*m_queueView, dockpipe::ui::InventoryListStyle::Embedded);
     m_queueView->setAccessibleName(tr("Cherry-pick queue"));
     m_queueView->setModel(m_queue);
     queueLayout->addWidget(m_queueView, 1);

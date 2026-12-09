@@ -1,4 +1,5 @@
 #include "PackageSurfacePage.h"
+#include "InventoryListPresentation.h"
 
 #include "PackageDisplayWidget.h"
 #include "SurfaceLaunchEnvironment.h"
@@ -67,6 +68,7 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     m_status->setWordWrap(true);
     layout->addWidget(m_status);
     m_table = new QTableWidget(0, 2);
+    dockpipe::ui::styleInventoryList(*m_table, dockpipe::ui::InventoryListStyle::Embedded);
     m_table->setObjectName("surfaceResources");
     m_table->setHorizontalHeaderLabels({tr("Resource"), tr("State")});
     m_table->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Stretch);

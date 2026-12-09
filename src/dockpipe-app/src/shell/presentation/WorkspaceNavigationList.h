@@ -2,11 +2,14 @@
 
 #include <QListWidget>
 
+class QPushButton;
+
 class WorkspaceNavigationList final : public QListWidget {
 public:
     explicit WorkspaceNavigationList(QWidget *parent = nullptr);
 
     void ensureCurrentItemVisible();
+    void updateCompactButton(QPushButton &button, int availableWidth) const;
 
 protected:
     void resizeEvent(QResizeEvent *event) override;

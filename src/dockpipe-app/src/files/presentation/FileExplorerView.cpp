@@ -1,4 +1,5 @@
 #include "FileExplorerView.h"
+#include "InventoryListPresentation.h"
 #include "CanvasIcons.h"
 #include "ResponsiveWidth.h"
 
@@ -163,6 +164,7 @@ FileExplorerView::FileExplorerView(QWidget *parent) : QWidget(parent)
 
     m_tree = new ExplorerTree(this);
     m_tree->setObjectName("explorerTree");
+    dockpipe::ui::styleInventoryList(*m_tree, dockpipe::ui::InventoryListStyle::Embedded);
     m_tree->setProperty("dockpipeFileView", true);
     m_tree->setHeaderHidden(true);
     m_tree->setUniformRowHeights(true);
