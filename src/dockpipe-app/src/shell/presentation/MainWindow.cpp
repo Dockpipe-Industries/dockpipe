@@ -648,6 +648,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         }
         m_notifications->setPendingActions(QStringLiteral("network-pairing"), actions);
     });
+    connect(m_remoteWidget, &RemoteWidget::serviceProblemChanged, m_notifications,
+            [this](const QString &role, const QString &details) {
+        const auto source = QStringLiteral("remote-service-") + role;
+        QVector<NotificationBell::PendingAction> actions;
+        if (!details.isEmpty()) {
+            const auto title = role == QStringLiteral("worker")
+                ? tr("Work service change failed") : tr("Connection service change failed");
+            actions.append({role, title, tr("View details"), {}, details});
+        }
+        m_notifications->setPendingActions(source, actions);
+    });
     connect(m_notifications, &NotificationBell::pendingActionRequested, m_remoteWidget,
             [this](const QString &source, const QString &id) {
         if (source == QStringLiteral("network-pairing"))

@@ -8289,6 +8289,18 @@ Wybierz kartę, aby edytować jej właściwości</translation>
         <source>Unlock remote access…</source>
         <translation>Odblokuj dostęp zdalny…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>Nie udało się zmienić usługi połączeń</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>Wyświetl szczegóły</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>Nie udało się zmienić usługi wykonywania zadań</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13492,6 +13504,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>Zaawansowane</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>Zmiana usługi działającej w tle nie została ukończona.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>Nie udało się zaktualizować usługi wykonywania zadań.</translation>
     </message>
 </context>
 <context>

@@ -117,6 +117,7 @@ const usage = `dockpipe remote <command> [options]
   guest-release --id <grant>                       End the host's guest grant during teardown
   remove  --id <node>                             Remove a saved worker enrollment
   service --role broker|worker                    Install a user service; --replace updates and restarts it
+  service --role worker --update                  Update an existing standard worker registration
   worker-service --state <directory>             Run the Windows boot worker under Service Control Manager
 Remote commands use --state <directory> unless specified otherwise. Workers support Linux, macOS, and Windows.
 Locked operator actions re-authenticate before sending. Use --auth never for unattended
@@ -195,6 +196,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 	flags.Var(&dependencies, "dependency", "unpacked package directory to deliver (repeatable)")
 	flags.Var(&artifacts, "artifact", "exact result file relative to delivered workdir (repeatable)")
 	replaceService := flags.Bool("replace", false, "replace the user-service definition and restart it")
+	updateService := flags.Bool("update", false, "update an existing standard worker registration")
 	role := flags.String("role", "", "broker or worker service")
 	idleSeconds := flags.Int("idle-seconds", 300, "global remote inactivity timeout in seconds (60..43200)")
 	absoluteSeconds := flags.Int("absolute-seconds", 3600, "global remote absolute session lifetime in seconds (60..43200)")
@@ -218,6 +220,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	if *replaceService && command != "service" {
 		return errors.New("--replace is supported only by remote service")
+	}
+	if *updateService && (command != "service" || *role != "worker" || *replaceService) {
+		return errors.New("--update requires remote service --role worker and cannot be combined with --replace")
 	}
 	if *prepareTerminal && command != "terminal" {
 		return errors.New("--prepare is supported only by remote terminal")
@@ -453,6 +458,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 		case "service-worker-desktop":
 			return superviseDesktopWorker(ctx, root, *activationRequest, *expectedDigest, *desktopStdio)
 		case "service":
+			if *updateService {
+				return installRemoteService(ctx, root, "worker", updateStandardWorker)
+			}
 			return installServiceWithReplacement(ctx, root, *role, *replaceService)
 		case "submit":
 			if *workflow != "" {

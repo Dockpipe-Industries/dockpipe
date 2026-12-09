@@ -8289,6 +8289,18 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Unlock remote access…</source>
         <translation>Externe toegang ontgrendelen…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>Wijzigen van de verbindingsservice mislukt</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>Details bekijken</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>Wijzigen van de taakuitvoeringsservice mislukt</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13491,6 +13503,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>Geavanceerd</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>De wijziging van de achtergrondservice is niet voltooid.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>De taakuitvoeringsservice kon niet worden bijgewerkt.</translation>
     </message>
 </context>
 <context>

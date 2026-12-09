@@ -8289,6 +8289,18 @@ Ctrl / ⌘ + `     출력 전환
         <source>Unlock remote access…</source>
         <translation>원격 액세스 잠금 해제…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>연결 서비스 변경 실패</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>세부 정보 보기</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>작업 실행 서비스 변경 실패</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13490,6 +13502,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>고급</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>백그라운드 서비스 변경이 완료되지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>작업 실행 서비스를 업데이트하지 못했습니다.</translation>
     </message>
 </context>
 <context>
