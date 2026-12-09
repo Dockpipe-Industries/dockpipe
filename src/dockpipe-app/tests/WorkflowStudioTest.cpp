@@ -161,8 +161,7 @@ steps:
         - id: Check formatting
           kind: host
           cmd: echo Check formatting here
-  - id: Start application
-    kind: host
+  - kind: host
     cmd: echo Start your application here
     vars:
       APP_ENV: development
@@ -212,12 +211,28 @@ steps:
     if (editor.width() > 1020 || !editor.findChild<QPushButton *>("applyStep")->isVisible())
         return 29;
     editor.resize(1320, 840);
+    const QJsonArray unnamedRootPath{"steps", "2"};
+    if (!selectCard(view, unnamedRootPath) || !editor.findChild<QLineEdit *>("stepId")->text().isEmpty())
+        return 60;
+    const QPointF unnamedPin(735, 305);
+    view->scene()->selectedItems().first()->setPos(unnamedPin);
+    editor.findChild<QPlainTextEdit *>("stepCommand")->setPlainText("echo Edited unnamed step");
+    editor.findChild<QPushButton *>("applyStep")->click();
+    if (!waitUntil([&]() { return yaml->toPlainText().contains("echo Edited unnamed step")
+            && button(&editor, "Save")->isEnabled(); }))
+        return 61;
+    if (view->selectedPath() != unnamedRootPath
+        || view->savedPositions().value("2").toArray() != QJsonArray{unnamedPin.x(), unnamedPin.y()})
+        return 62;
+
     if (!selectCard(view, {"steps", "1"}))
         return 23;
     button(&editor, "Move later")->click();
     if (!waitUntil([&]() { return view->selectedPath() == QJsonArray{"steps", "2"}
             && button(&editor, "Save")->isEnabled(); }))
         return 53;
+    if (view->savedPositions().contains("2"))
+        return 63;
     button(&editor, "Move earlier")->click();
     if (!waitUntil([&]() { return view->selectedPath() == QJsonArray{"steps", "1"}
             && button(&editor, "Save")->isEnabled(); }))
@@ -240,6 +255,8 @@ steps:
     editor.findChild<QAction *>("addCommand")->trigger();
     if (!waitUntil([&]() { return yaml->toPlainText().contains("echo ready") && button(&editor, "Save")->isEnabled(); }))
         return 24;
+    if (view->savedPositions().contains("1"))
+        return 64;
     if (!selectCard(view, {"steps", "1", "group", "tasks", "2"}))
         return 25;
     button(&editor, "Remove step")->click();

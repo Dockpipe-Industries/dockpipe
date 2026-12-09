@@ -1213,15 +1213,25 @@ void DashboardWorkspaceTest::clickingAProjectedPanelKeepsItsAuthoredGeometry()
 
     workspace.resize(800, 650);
     const QRect projected = panel->geometry();
-    const QPoint point = header->rect().center();
-    const QPoint global = header->mapToGlobal(point);
-    QTest::mousePress(header, Qt::LeftButton, {}, point);
-    movePressedPointer(header, global + QPoint(-48, 36));
-    QTest::mouseRelease(header, Qt::LeftButton, {}, point);
-    QCOMPARE(panel->geometry(), projected.translated(-48, 36));
+    const auto drag = [header](const QPoint &offset) {
+        const QPoint point = header->rect().center();
+        const QPoint global = header->mapToGlobal(point);
+        QTest::mousePress(header, Qt::LeftButton, {}, point);
+        movePressedPointer(header, global + offset);
+        QTest::mouseRelease(header, Qt::LeftButton, {}, point);
+    };
+    const QPoint offset(-48, 36);
+    drag(offset);
+    QCOMPARE(panel->geometry(), projected.translated(offset));
     QCOMPARE(placement.count(), 3);
+
+    drag(-offset);
+    QCOMPARE(panel->geometry(), projected);
+    QCOMPARE(placement.count(), 4);
+    const QJsonArray expected{projected.x(), projected.y(), projected.width(), projected.height()};
+    QCOMPARE(workspace.saveLayout().value("canvas").toObject().value("one").toArray(), expected);
     workspace.resize(1600, 700);
-    QCOMPARE(panel->geometry(), projected.translated(-48, 36));
+    QCOMPARE(panel->geometry(), projected);
 }
 
 void DashboardWorkspaceTest::clickingContentSavesStackingOrder()

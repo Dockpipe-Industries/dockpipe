@@ -635,8 +635,8 @@ bool DashboardWorkspace::addPanel(const QString &id, const QString &title, QWidg
             return;
 
         restoreExpandedPanel();
-        const auto panel = m_panels.constFind(id);
-        if (panel == m_panels.cend())
+        const auto panel = m_panels.find(id);
+        if (panel == m_panels.end())
             return;
 
         auto &geometries = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
@@ -646,6 +646,7 @@ bool DashboardWorkspace::addPanel(const QString &id, const QString &title, QWidg
             return;
 
         geometries[id] = placement;
+        panel->projectedGeometry = placement;
         emit layoutChanged();
     });
     auto *footer = content->findChild<QWidget *>("dashboardWidgetFooter");

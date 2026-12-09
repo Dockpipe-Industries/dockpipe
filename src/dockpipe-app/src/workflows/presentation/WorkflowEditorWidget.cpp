@@ -637,6 +637,8 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
     const auto selected = m_canvas->selectedPath();
     QJsonArray editedSelection;
     int editedRoot = -1;
+    const bool selectedOrdinaryRoot = selected.size() == 2 && selected.at(0) == "steps"
+        && selected == m_selection && !selectedValue().toObject().contains("group");
     const bool selectedTask = selected.size() == 5 && selected.at(0) == "steps"
         && selected.at(2) == "group" && selected.at(3) == "tasks";
     for (const auto &entry : edits) {
@@ -649,19 +651,10 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
             continue;
         }
 
-        if (selectedTask && (kind == "set" || kind == "remove") && path.size() > selected.size()
+        if ((selectedOrdinaryRoot || selectedTask) && (kind == "set" || kind == "remove") && path.size() > selected.size()
             && std::equal(selected.cbegin(), selected.cend(), path.cbegin())) {
             editedSelection = selected;
             editedRoot = selected.at(1).toString().toInt();
-            continue;
-        }
-
-        QJsonArray idPath = selected;
-        idPath.append("id");
-        if (!selected.isEmpty() && path == idPath) {
-            editedSelection = selected;
-            if (selected.size() == 2)
-                editedRoot = selected.at(1).toString().toInt();
         }
     }
 
