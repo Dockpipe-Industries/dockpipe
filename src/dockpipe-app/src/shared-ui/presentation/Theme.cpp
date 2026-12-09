@@ -11,6 +11,7 @@
 #include <QIODevice>
 #include <QPalette>
 #include <QProcess>
+#include <QPushButton>
 #include <QSettings>
 #include <QVariant>
 #include <QString>
@@ -237,6 +238,13 @@ void applyLauncherFont(QApplication &app)
 }
 
 } // namespace
+
+void setDockpipeActionStyle(QPushButton &button, LauncherActionStyle style)
+{
+    const QString role = style == LauncherActionStyle::Primary
+        ? QStringLiteral("primary") : QStringLiteral("secondary");
+    button.setProperty("dockpipeAction", role);
+}
 
 LauncherThemeMode dockpipeLauncherThemeMode()
 {

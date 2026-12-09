@@ -19,6 +19,7 @@
 #include <QStyle>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -26,6 +27,7 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QSettings>
+#include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QThread>
 #include <cstdio>
@@ -57,6 +59,41 @@ bool writeFile(const QString &path, const QByteArray &bytes)
 {
     QFile file(path);
     return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size();
+}
+
+bool verifyPageTheme(QApplication &app)
+{
+    QStackedWidget workspace;
+    workspace.addWidget(new QWidget);
+    auto *gitPage = new ProjectGitWidget;
+    workspace.addWidget(gitPage);
+    workspace.resize(1180, 760);
+    workspace.show();
+
+    auto *scroller = gitPage->findChild<QScrollArea *>(QStringLiteral("gitPageScroller"));
+    if (!scroller)
+        return false;
+
+    for (const bool dark : {true, false, true}) {
+        workspace.setCurrentIndex(0);
+        previewDockpipeLauncherTheme(app, dark ? LauncherThemeMode::Dark : LauncherThemeMode::Light);
+        workspace.setCurrentWidget(gitPage);
+        QApplication::processEvents();
+
+        // This viewport margin is empty at desktop width and must show the
+        // themed page background through the transparent content widget.
+        const QPixmap paint = scroller->viewport()->grab();
+        const int inset = qRound(8 * paint.devicePixelRatio());
+        const QColor expected(dark ? "#10161e" : "#f3f6fa");
+        const QColor actual = paint.toImage().pixelColor(inset, inset);
+        if (actual != expected) {
+            std::fprintf(stderr, "Git page margin in %s theme was %s, expected %s.\n",
+                         dark ? "dark" : "light", qPrintable(actual.name()), qPrintable(expected.name()));
+            return false;
+        }
+    }
+
+    return true;
 }
 
 bool verifyResponsiveChanges(ProjectGitWidget &widget, QListWidget *files, QPlainTextEdit *diff, QLineEdit *message)
@@ -207,6 +244,11 @@ int main(int argc, char **argv)
     app.setOrganizationName("DockpipeGitTests");
     app.setApplicationName("ProjectGitTest");
     const auto arguments = app.arguments();
+    if (arguments.contains(QStringLiteral("--theme"))) {
+        QApplication::setStyle(QStringLiteral("Fusion"));
+        return verifyPageTheme(app) ? 0 : 1;
+    }
+
     const bool measure = arguments.size() == 3 && arguments.at(1) == QStringLiteral("--measure-changes");
     if (measure) {
         QSettings::setDefaultFormat(QSettings::IniFormat);

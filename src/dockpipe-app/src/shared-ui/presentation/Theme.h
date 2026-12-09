@@ -1,8 +1,13 @@
 #pragma once
 
 class QApplication;
+class QPushButton;
 
 enum class LauncherThemeMode { System, Light, Dark };
+enum class LauncherActionStyle { Primary, Secondary };
+
+/// Assigns the shared action style before the button is first shown.
+void setDockpipeActionStyle(QPushButton &button, LauncherActionStyle style);
 
 LauncherThemeMode dockpipeLauncherThemeMode();
 bool saveDockpipeLauncherThemeMode(LauncherThemeMode mode);

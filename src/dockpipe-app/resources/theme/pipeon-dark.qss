@@ -1,10 +1,9 @@
 /* Quiet, consistent controls across platforms. */
 QWidget#executionExplorerPage { background: #141920; }
-QFrame#systemMetricCard { background: #1d232d; border: 1px solid #363f4c; border-radius: 8px; }
-QFrame#systemMetricCard QLabel { background: transparent; border: none; }
+QFrame#systemMetricCard { background: #1d232d; border-color: #363f4c; }
 QLabel#systemMetricTitle { color: #a8b9ce; }
-QFrame#systemMetricCard QProgressBar { background: #303a48; border: none; border-radius: 4px; }
-QFrame#systemMetricCard QProgressBar::chunk { background: #75b5ec; border-radius: 4px; }
+QFrame#systemMetricCard QProgressBar { background: #303a48; }
+QFrame#systemMetricCard QProgressBar::chunk { background: #75b5ec; }
 QDialog { background-color: #191d24; }
 QPushButton { background-color: #242b36; border-color: #363f4c; color: #dce4ee; }
 QPushButton:hover { background-color: #303a48; border-color: #586779; }
@@ -21,16 +20,11 @@ QWidget#projectFiles QPlainTextEdit, QWidget#projectGit QPlainTextEdit { backgro
 QWidget#projectFiles QTreeView, QWidget#projectGit QListWidget { background: #191d24; color: #dce5f0; border: none; }
 QPushButton#applyStep { background: #263c50; border-color: #3d5a75; }
 
-QPushButton#primaryButton,
-QPushButton#machinePairingStart,
-QPushButton#machinePairingReview {
-    color: #ffffff;
-}
-
 /* Dark UI — muted text bright enough on dark surfaces */
 
 QLabel#appSubtitle,
 QLabel#hintText,
+QLabel[dockpipeText="hint"],
 QLabel#contextPath,
 QLabel#contextMeta,
 QLabel#consoleMeta,
@@ -80,9 +74,7 @@ QDialog#packageManagerDialog, QDialog#packageManagerDialog QTextBrowser {
 QDialog#packageManagerDialog QPushButton {
     background-color: #2b323d;
     color: #e3e8f0;
-    border: 1px solid #3c4655;
-    border-radius: 7px;
-    padding: 7px 14px;
+    border-color: #3c4655;
 }
 
 QDialog#packageManagerDialog QPushButton:disabled {
@@ -90,17 +82,23 @@ QDialog#packageManagerDialog QPushButton:disabled {
 }
 
 QPushButton#installRemoteProvider,
-QPushButton#secondaryButton {
+QPushButton#secondaryButton,
+QPushButton[dockpipeAction="secondary"],
+QDialog QPushButton[dockpipeAction="secondary"]:default {
     color: #ececec;
 }
 
 QPushButton#installRemoteProvider:hover,
-QPushButton#secondaryButton:hover {
+QPushButton#secondaryButton:hover,
+QPushButton[dockpipeAction="secondary"]:hover,
+QDialog QPushButton[dockpipeAction="secondary"]:default:hover {
     background-color: #4a4a4a;
     color: #ffffff;
 }
 
 QPushButton#primaryButton,
+QPushButton[dockpipeAction="primary"],
+QDialog QPushButton[dockpipeAction="primary"]:default,
 QPushButton#machinePairingStart,
 QPushButton#machinePairingReview {
     background-color: #1f7dd9;
@@ -108,6 +106,8 @@ QPushButton#machinePairingReview {
 }
 
 QPushButton#primaryButton:hover,
+QPushButton[dockpipeAction="primary"]:hover,
+QDialog QPushButton[dockpipeAction="primary"]:default:hover,
 QPushButton#machinePairingStart:hover,
 QPushButton#machinePairingReview:hover {
     background-color: #2b8cf0;
@@ -161,7 +161,8 @@ QFrame#projectSummary {
     border: 1px solid #343841;
 }
 
-QFrame#surfacePanel {
+QFrame#surfacePanel,
+QFrame[dockpipeSurface="panel"] {
     background-color: #1b1f26;
     border: 1px solid #343841;
 }
@@ -480,6 +481,8 @@ QScrollArea#machineScroll QScrollBar {
 }
 
 QPushButton#primaryButton:disabled,
+QPushButton[dockpipeAction="primary"]:disabled,
+QDialog QPushButton[dockpipeAction="primary"]:default:disabled,
 QPushButton#machinePairingStart:disabled,
 QPushButton#machinePairingReview:disabled {
     background: #2b323d;
@@ -489,6 +492,8 @@ QPushButton#machinePairingReview:disabled {
 
 QPushButton#installRemoteProvider:disabled,
 QPushButton#secondaryButton:disabled,
+QPushButton[dockpipeAction="secondary"]:disabled,
+QDialog QPushButton[dockpipeAction="secondary"]:default:disabled,
 QPushButton#remoteSetupNavigation:disabled, QPushButton#reviewRemoteSetup:disabled, QPushButton#checkRemoteConnection:disabled, QPushButton#quietButton:disabled {
     color: #8b96a6;
     background: transparent;
