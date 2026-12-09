@@ -1,0 +1,16 @@
+name: Isolated queue coverage review hold
+
+on:
+  pull_request:
+    branches: ['codex/stack-ci-queue-coverage']
+
+permissions: {}
+
+jobs:
+  hold:
+    name: Keep queue coverage PR open
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Admit the isolated PR to the queue
+        run: echo 'This PR-only check is deliberately absent from queue candidate SHAs.'
