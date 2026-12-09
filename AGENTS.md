@@ -136,3 +136,13 @@ open core work. Package-owned routing lives with its owner; closed records are
 historical evidence, not pending instructions. See `docs/agents/TASKS.md`.
 
 Dockpipe runs anything, anywhere, in isolation. Keep it simple. Keep it composable.
+
+## Parameter wrapping and method documentation
+
+- When a method or function declaration wraps, keep the first parameter on the
+  declaration line. Put each remaining parameter on its own line, indented one
+  level from the declaration. Follow language syntax and any required formatter.
+- Use the language's built-in documentation syntax where available for public
+  methods and functions, and for internal ones with behavior callers need to
+  understand. Document the contract and any non-obvious parameters, return
+  values, failure modes, cancellation, or side effects.
