@@ -634,6 +634,10 @@ Bekijk pakketten om de hulpmiddelen toe te voegen die u gebruikt.</translation>
         <source>Browser host window did not attach to its native container.</source>
         <translation>Het browserhostvenster is niet aan zijn native container gekoppeld.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Externe browser sluiten…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8034,11 +8038,6 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <translation>Lokale logboeken zijn beperkt tot deze werkruimte. Externe taken bevat alle brokertaken.</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Voer een opgeslagen workflow uit of open deze op het canvas om wijzigingen aan te brengen.</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>Zoek workflows op label, map, workflow, resolver…</translation>
@@ -8127,11 +8126,6 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Selecteer een workflow&lt;/h3&gt;&lt;p&gt;Bekijk hier het doel en de invoer en kies daarna Uitvoeren of Bewerken op canvas.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>Geen beschrijving beschikbaar.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10850,6 +10844,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>Toegang tot de externe browser is niet beschikbaar. Vernieuw de computers of ontgrendel externe toegang.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Vorige browsersessie sluiten…</translation>
     </message>
 </context>
 <context>
@@ -13677,6 +13675,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>Resources filteren…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Resources filteren</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Selecteer een resource met de pijltjestoetsen en druk op Enter om de details te openen.</translation>
     </message>
 </context>
 <context>

@@ -256,24 +256,26 @@ bool isDarkUi(QApplication &app, const QPalette &systemPalette)
 
 void applyLauncherFont(QApplication &app)
 {
-    const QStringList preferredFamilies{
-        QStringLiteral("Aptos"),
-        QStringLiteral("Segoe UI Variable Text"),
-        QStringLiteral("SF Pro Text"),
-        QStringLiteral("Noto Sans"),
-        QStringLiteral("Segoe UI"),
-        QStringLiteral("Ubuntu"),
-    };
+    auto typeface = app.property("dockpipeUiTypeface");
+    if (!typeface.isValid()) {
+        const int regular = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-Regular.otf"));
+        if (regular >= 0) {
+            QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-Medium.otf"));
+            QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-SemiBold.otf"));
+        }
 
-    const QStringList families = QFontDatabase::families();
-    QFont font = app.font();
-    for (const QString &family : preferredFamilies) {
-        if (!families.contains(family))
-            continue;
-        font.setFamily(family);
-        break;
+        typeface = regular >= 0 ? QFontDatabase::applicationFontFamilies(regular).value(0) : QString();
+        app.setProperty("dockpipeUiTypeface", typeface);
     }
-    font.setPointSizeF(qMax(10.0, font.pointSizeF()));
+
+    QFont font = app.font();
+    if (!typeface.toString().isEmpty()) {
+        const auto systemFamily = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
+        font.setFamilies({typeface.toString(), systemFamily});
+    }
+
+    if (font.pointSizeF() > 0.0)
+        font.setPointSizeF(qMax(10.0, font.pointSizeF()));
     if (app.font() != font)
         app.setFont(font);
 }

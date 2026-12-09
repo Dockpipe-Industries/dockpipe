@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>브라우저 호스트 창이 네이티브 컨테이너에 연결되지 않았습니다.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>원격 브라우저를 닫는 중…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8033,11 +8037,6 @@ Ctrl / ⌘ + `     출력 전환
         <translation>로컬 로그는 이 작업 공간으로 제한됩니다. 원격 작업에는 모든 브로커 작업이 포함됩니다.</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>저장된 워크플로를 실행하거나 캔버스에서 열어 변경하세요.</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>레이블, 폴더, 워크플로, 리졸버로 워크플로 검색…</translation>
@@ -8126,11 +8125,6 @@ Ctrl / ⌘ + `     출력 전환
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;워크플로 선택&lt;/h3&gt;&lt;p&gt;여기서 목적과 입력을 검토한 후 실행 또는 캔버스에서 편집을 선택하세요.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>제공된 설명이 없습니다.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10848,6 +10842,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>원격 브라우저에 액세스할 수 없습니다. 컴퓨터 목록을 새로 고치거나 원격 액세스 잠금을 해제하세요.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>이전 브라우저 세션을 종료하는 중…</translation>
     </message>
 </context>
 <context>
@@ -13675,6 +13673,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>리소스 필터링…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>리소스 필터링</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>화살표 키로 리소스를 선택한 다음 Enter 키를 눌러 세부 정보를 여세요.</translation>
     </message>
 </context>
 <context>

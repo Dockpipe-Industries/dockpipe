@@ -6,6 +6,7 @@
 #include "DependencyChangeDialog.h"
 #include "ContentDialog.h"
 #include "HardwareKeyDialog.h"
+#include "MachineSelectionComboBox.h"
 #include "OperationFeedback.h"
 #include "ResourceCanvas.h"
 #include "ResponsiveWidth.h"
@@ -139,6 +140,12 @@ public:
         const QSignalBlocker blocker(this);
         const int selected = currentIndex();
         m_dialogMode = dialogMode;
+        layout()->setSizeConstraint(dialogMode ? QLayout::SetNoConstraint : QLayout::SetDefaultConstraint);
+        if (dialogMode)
+            setMinimumSize(0, 0);
+        else
+            setMaximumHeight(QWIDGETSIZE_MAX);
+
         for (int index = Pairing; index < count(); ++index) {
             auto *scroll = m_inlineScrollAreas[index];
             QWidget *previous = widget(index);
@@ -190,7 +197,7 @@ protected:
     {
         const bool handled = QStackedWidget::event(event);
         if (m_dialogMode && event->type() == QEvent::LayoutRequest)
-            updateGeometry();
+            fitVisiblePage();
 
         return handled;
     }
@@ -211,6 +218,19 @@ private:
         applyMachineFormWidth(currentWidget(), width());
         if (currentIndex() == Pairing)
             QTimer::singleShot(0, this, m_pairingResized);
+        fitVisiblePage();
+    }
+
+    void fitVisiblePage()
+    {
+        if (currentIndex() <= Overview)
+            return;
+
+        // Qt's stacked layout otherwise measures the tallest page at this
+        // width, including setup steps the user has not opened.
+        const int height = qMax(0, heightForWidth(qMax(1, width())));
+        if (maximumHeight() != height)
+            setMaximumHeight(height);
         updateGeometry();
     }
 
@@ -1002,6 +1022,7 @@ QWidget *RemoteWidget::buildConnection()
     auto *layout = pageLayout(page);
     auto *back = new QPushButton(tr("← Machines"));
     m_connectionBack = back;
+    back->setAutoDefault(false);
     back->setObjectName(QStringLiteral("quietButton"));
     connect(back, &QPushButton::clicked, this, [this]() {
         if (m_connectionFromSetup)
@@ -1026,8 +1047,12 @@ QWidget *RemoteWidget::buildConnection()
     form->addRow(m_endpointError);
     form->addRow(tr("Name for this computer"), m_name);
     layout->addLayout(form);
-    layout->addWidget(textLabel(tr("A network owner approves this computer using a registered security key."), "hintText"));
-    layout->addWidget(textLabel(tr("After approval, open Settings → Security to sign in. The network’s access policy controls which machines and features you can use."), "hintText"));
+    for (const auto &message : {tr("A network owner approves this computer using a registered security key."),
+             tr("After approval, open Settings → Security to sign in. The network’s access policy controls which machines and features you can use.")}) {
+        auto *help = textLabel(message, "");
+        help->setProperty("dockpipeText", QStringLiteral("supporting"));
+        layout->addWidget(help);
+    }
     m_connectionActionHost = new QWidget;
     auto *actionHostLayout = new QVBoxLayout(m_connectionActionHost);
     actionHostLayout->setContentsMargins(0, 0, 0, 0);
@@ -1064,6 +1089,7 @@ QWidget *RemoteWidget::buildConnection()
     m_workerServiceRecovery = new QPushButton(tr("Already paired? Manage access"));
     m_workerServiceRecovery->setObjectName("machineConnectionRecovery");
     m_workerServiceRecovery->setCheckable(true);
+    m_workerServiceRecovery->setAutoDefault(false);
     layout->addWidget(m_workerServiceRecovery, 0, Qt::AlignLeft);
     auto *recovery = new QWidget;
     auto *recoveryLayout = pageLayout(recovery);
@@ -1726,6 +1752,8 @@ void RemoteWidget::mountManagementDialog()
     if (m_managementDialog->isAncestorOf(m_management))
         return;
 
+    m_management->layout()->setSizeConstraint(QLayout::SetNoConstraint);
+    m_management->setMinimumSize(0, 0);
     m_pages->setDialogMode(true);
     m_managementDialog->setContent(m_management, m_managementFooter, 700);
     m_management->show();
@@ -1734,6 +1762,7 @@ void RemoteWidget::mountManagementDialog()
 void RemoteWidget::mountManagementList()
 {
     m_managementDialog->takeBody();
+    m_management->layout()->setSizeConstraint(QLayout::SetDefaultConstraint);
     m_pages->setDialogMode(false);
     m_listManagementHost->layout()->addWidget(m_management);
     m_management->show();
@@ -1744,6 +1773,7 @@ void RemoteWidget::updateManagementPresentation()
     const bool inDialog = m_environmentFlow || (m_canvasView && m_canvasView->isChecked());
     m_management->layout()->setContentsMargins(inDialog ? 0 : 20, inDialog ? 0 : 16,
                                                inDialog ? 0 : 20, inDialog ? 0 : 16);
+    m_management->layout()->setSpacing(inDialog ? 8 : 14);
     const QString backLabel = m_environmentFlow ? tr("← Environments") : tr("← Machines");
     for (auto *back : {m_pairingBack, m_setupBack})
         back->setText(backLabel);
@@ -1779,10 +1809,11 @@ void RemoteWidget::updateActions()
     if (!m_request || !m_cancel)
         return;
     updateSetup();
-    m_cancel->setVisible(!idle);
-    m_cancel->setEnabled(!idle);
-    m_endpoint->setEnabled(idle);
-    m_name->setEnabled(idle);
+    const bool loadingConnection = m_pages->currentIndex() == Connection && !m_interactiveCommand;
+    m_cancel->setVisible(!idle && !loadingConnection);
+    m_cancel->setEnabled(!idle && !loadingConnection);
+    m_endpoint->setEnabled(idle || loadingConnection);
+    m_name->setEnabled(idle || loadingConnection);
     const QString address = m_endpoint->text().trimmed();
     const QUrl endpoint(address);
     const bool validEndpoint = endpoint.isValid() && endpoint.scheme() == "https" && !endpoint.host().isEmpty();
@@ -2145,7 +2176,7 @@ QJsonArray RemoteWidget::reviewPairingAccess(const QString &name, const QString 
     verificationCode->setAccessibleName(tr("Verification code %1").arg(code));
     layout->addWidget(verificationCode);
 
-    auto *machines = new QComboBox;
+    auto *machines = new dockpipe::ui::MachineSelectionComboBox(tr("Machine"));
     machines->setObjectName("pairingAccessMachine");
     machines->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     auto *machineLabel = new QLabel(tr("&Machine"));

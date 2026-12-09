@@ -249,8 +249,10 @@ void ContentDialog::restoreOpenerFocus()
 
     QTimer::singleShot(0, owner, [owner, opener] {
         auto *activeWindow = QApplication::activeWindow();
-        if (QApplication::activeModalWidget() || !owner->isVisible()
-            || (activeWindow && activeWindow != owner->window())) {
+        auto *activeModal = QApplication::activeModalWidget();
+        auto *ownerWindow = owner->window();
+        if ((activeModal && activeModal != ownerWindow) || !owner->isVisible()
+            || (activeWindow && activeWindow != ownerWindow)) {
             return;
         }
 

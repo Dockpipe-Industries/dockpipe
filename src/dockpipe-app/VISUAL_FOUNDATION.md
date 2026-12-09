@@ -89,6 +89,27 @@ time a live panel changes parents. Keep default text in the palette and retain
 the theme switch order that clears the old stylesheet before applying new
 palette roles. [Theme application](src/shared-ui/presentation/Theme.cpp)
 
+## Typography and progress
+
+Dockpipe uses Inter for desktop and mobile UI text. The desktop loads the regular,
+medium, and semibold faces from the same licensed files as mobile and leaves
+the system UI font available for scripts Inter does not cover. Use regular for
+forms and descriptive text, medium for secondary actions, and semibold for
+titles and primary actions. Respect the host text size and keep technical
+editors on a monospace face. Windows and GNOME design guidance both favor a
+small set of weights and a clear reading order.
+[Font files and license](../dockpipe-mobile/resources/inter/LICENSE.txt) ·
+[Windows typography](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography) ·
+[GNOME typography](https://developer.gnome.org/hig/guidelines/typography.html)
+
+Use a six-logical-pixel track for progress. Place the action label and measured
+value beside or above the track, where their contrast stays consistent at every
+fill level. Prefer counts or units if they explain the work better than a
+percentage. An indeterminate bar keeps the action label and omits the value.
+Keep Cancel or Retry with its owning action and show it when it is available.
+[GNOME progress patterns](https://developer.gnome.org/hig/patterns/feedback/progress-bars.html) ·
+[Apple progress guidance](https://developer.apple.com/design/human-interface-guidelines/progress-indicators)
+
 ## Reproduce the reference
 
 The [reference fixture](tests/VisualFoundationTest.cpp) uses the same form in

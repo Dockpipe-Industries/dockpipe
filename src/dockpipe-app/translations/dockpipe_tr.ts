@@ -634,6 +634,10 @@ Kullandığınız araçları eklemek için Paketlere göz atın.</translation>
         <source>Browser host window did not attach to its native container.</source>
         <translation>Tarayıcı ana süreç penceresi yerel kapsayıcısına bağlanmadı.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Uzak tarayıcı kapatılıyor…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8033,11 +8037,6 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <translation>Yerel günlükler bu çalışma alanına aittir. Uzak işler tüm aracı işlerini içerir.</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Kaydedilmiş bir iş akışını çalıştırın veya değişiklik yapmak için tuvalde açın.</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>İş akışlarında etikete, klasöre, iş akışına veya çözümleyiciye göre ara…</translation>
@@ -8126,11 +8125,6 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Bir iş akışı seçin&lt;/h3&gt;&lt;p&gt;Amacını ve girdilerini burada inceleyin, ardından Çalıştır&apos;ı veya Tuval&apos;de düzenle&apos;yi seçin.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>Açıklama sağlanmadı.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10848,6 +10842,10 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>Uzak tarayıcı erişimi kullanılamıyor. Makineleri yenileyin veya uzak erişimin kilidini açın.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Önceki tarayıcı oturumu kapatılıyor…</translation>
     </message>
 </context>
 <context>
@@ -13675,6 +13673,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>Kaynakları filtrele…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Kaynakları filtrele</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Ok tuşlarıyla bir kaynak seçin, ardından ayrıntılarını açmak için Enter tuşuna basın.</translation>
     </message>
 </context>
 <context>

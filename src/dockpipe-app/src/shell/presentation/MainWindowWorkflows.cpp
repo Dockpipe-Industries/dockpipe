@@ -13,7 +13,6 @@
 #include "MachineSelectionComboBox.h"
 #include "RemoteAccessMonitor.h"
 #include "RemoteCommand.h"
-#include "ResponsiveDialog.h"
 #include "ContentDialog.h"
 #include "ResponsivePanes.h"
 #include <QJsonDocument>
@@ -37,6 +36,7 @@
 #include <QListWidget>
 #include <QMessageBox>
 #include <QMenu>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QShortcut>
@@ -45,10 +45,43 @@
 #include <QSignalBlocker>
 #include <QSplitter>
 #include <QStatusBar>
+#include <QStyledItemDelegate>
 #include <QTimer>
 #include <QTabBar>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+
+namespace {
+
+class WorkflowPickerRows final : public QStyledItemDelegate {
+public:
+    using QStyledItemDelegate::QStyledItemDelegate;
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &) const override
+    {
+        const QRect row = option.rect;
+        const bool selected = option.state.testFlag(QStyle::State_Selected);
+        const bool hovered = option.state.testFlag(QStyle::State_MouseOver);
+        const bool focused = option.state.testFlag(QStyle::State_HasFocus);
+        QColor ink = option.palette.color(QPalette::Text);
+        if (selected || hovered) {
+            QColor fill = option.palette.color(QPalette::Highlight);
+            fill.setAlphaF(selected ? 0.10 : 0.05);
+            painter->fillRect(row, fill);
+        }
+
+        ink.setAlphaF(0.10);
+        painter->fillRect(row.x(), row.bottom(), row.width(), 1, ink);
+        if (selected) {
+            const QColor accent = option.palette.color(QPalette::Highlight);
+            const int width = focused ? 3 : 2;
+            const int x = option.direction == Qt::RightToLeft ? row.right() - width + 1 : row.x();
+            painter->fillRect(x, row.y(), width, row.height(), accent);
+        }
+    }
+};
+
+} // namespace
 
 void MainWindow::setupAdvancedPage(QWidget *page)
 {
@@ -283,24 +316,24 @@ void MainWindow::openWorkflowRunLogs(bool remote)
 
 void MainWindow::setupWorkflowPicker()
 {
-    auto *picker = new dockpipe::ui::ResponsiveDialog(this);
+    auto *picker = new dockpipe::ui::ContentDialog(this, tr("Workflows"));
     m_workflowPicker = picker;
-    m_workflowPicker->setObjectName("workflowPicker");
-    m_workflowPicker->setWindowTitle(tr("Workflows"));
+    picker->setObjectName("workflowPicker");
     m_recentWorkflowKeys = QSettings().value("workflowStudio/recentWorkflows").toStringList().mid(0, 12);
-    auto *pickerLayout = new QVBoxLayout(m_workflowPicker);
-    pickerLayout->setSizeConstraint(QLayout::SetNoConstraint);
-    pickerLayout->setContentsMargins(20, 20, 20, 20);
-    pickerLayout->setSpacing(12);
-    m_hint = new QLabel(tr("Run a saved workflow, or open it on the canvas to make changes."));
-    m_hint->setObjectName(QStringLiteral("hintText"));
-    m_hint->setWordWrap(true);
-    pickerLayout->addWidget(m_hint);
 
-    m_search = new QLineEdit(m_workflowPicker);
+    auto *body = new QWidget;
+    auto *pickerLayout = new QVBoxLayout(body);
+    pickerLayout->setContentsMargins(0, 0, 0, 0);
+    pickerLayout->setSpacing(12);
+
+    m_search = new QLineEdit(body);
     m_search->setObjectName(QStringLiteral("surfaceSearch"));
     m_search->setClearButtonEnabled(true);
-    m_search->setPlaceholderText(tr("Search workflows by label, folder, workflow, resolver…"));
+    const QString searchPrompt = QCoreApplication::translate("ExecutionExplorer", "Search workflows or tasks…");
+    m_search->setAccessibleName(searchPrompt);
+    m_search->setAccessibleDescription(tr("Search workflows by label, folder, workflow, resolver…"));
+    m_search->setPlaceholderText(searchPrompt);
+    m_search->addAction(CanvasIcons::icon(CanvasIcons::Symbol::Search), QLineEdit::LeadingPosition);
     connect(m_search, &QLineEdit::textChanged, this, &MainWindow::onAdvancedSearchChanged);
     pickerLayout->addWidget(m_search);
 
@@ -314,12 +347,18 @@ void MainWindow::setupWorkflowPicker()
     auto *listOuter = new QVBoxLayout(listPanel);
     listOuter->setContentsMargins(0, 0, 0, 0);
 
-    m_list = new QListWidget(m_workflowPicker);
+    m_list = new QListWidget(listPanel);
     dockpipe::ui::styleInventoryList(*m_list, dockpipe::ui::InventoryListStyle::Embedded);
     m_list->setObjectName("workflowPickerList");
+    // Qt places index widgets inside the styled item content rectangle.
+    // The row widget owns the insets so its text stays centered in the painted row.
+    m_list->setStyleSheet(QStringLiteral(
+        "QListWidget#workflowPickerList { padding: 0; }"
+        "QListWidget#workflowPickerList::item { margin: 0; padding: 0; border: none; }"));
     m_list->setFrameShape(QFrame::NoFrame);
-    m_list->setSpacing(2);
-    m_list->setUniformItemSizes(true);
+    m_list->setSpacing(0);
+    m_list->setMouseTracking(true);
+    m_list->setItemDelegate(new WorkflowPickerRows(m_list));
 
     m_emptyState = new QFrame;
     m_emptyState->setObjectName(QStringLiteral("emptyState"));
@@ -348,12 +387,16 @@ void MainWindow::setupWorkflowPicker()
     auto *previewPanel = new QFrame;
     previewPanel->setObjectName("workflowPreviewPanel");
     auto *previewLayout = new QVBoxLayout(previewPanel);
-    previewLayout->setContentsMargins(20, 20, 20, 20);
-    previewLayout->setSpacing(16);
+    previewLayout->setSpacing(10);
     auto *previewScroll = new QScrollArea;
     previewScroll->setObjectName("workflowPreviewScroll");
     previewScroll->setFrameShape(QFrame::NoFrame);
     previewScroll->setWidgetResizable(true);
+    previewScroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    auto *previewContent = new QWidget;
+    auto *previewDetails = new QVBoxLayout(previewContent);
+    previewDetails->setContentsMargins(0, 0, 0, 0);
+    previewDetails->setSpacing(2);
     m_workflowPreview = new QLabel;
     m_workflowPreview->setObjectName("workflowPreview");
     m_workflowPreview->setWordWrap(true);
@@ -361,21 +404,42 @@ void MainWindow::setupWorkflowPicker()
     m_workflowPreview->setAlignment(Qt::AlignTop | Qt::AlignLeft);
     m_workflowPreview->setTextInteractionFlags(Qt::TextSelectableByMouse);
     m_workflowPreview->setMargin(0);
-    previewScroll->setWidget(m_workflowPreview);
+    previewDetails->addWidget(m_workflowPreview);
+
+    m_hint = new QLabel;
+    m_hint->setObjectName(QStringLiteral("hintText"));
+    m_hint->setTextFormat(Qt::PlainText);
+    m_hint->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    m_hint->setWordWrap(true);
+    m_hint->hide();
+    previewDetails->addWidget(m_hint);
+    previewDetails->addStretch();
+    previewScroll->setWidget(previewContent);
+    previewScroll->viewport()->setAutoFillBackground(false);
+    previewContent->setAutoFillBackground(false);
     previewLayout->addWidget(previewScroll, 1);
-    previewLayout->addWidget(new QLabel(tr("Run on")));
+
+    auto *targetLayout = new QHBoxLayout;
+    targetLayout->setSpacing(10);
+    auto *targetLabel = new QLabel(tr("Run on"));
+    targetLabel->setObjectName(QStringLiteral("sectionTitle"));
+    targetLabel->setToolTip(tr("The selected computer needs the tools and platform required by this workflow."));
+    targetLayout->addWidget(targetLabel);
     m_pickerTarget = new dockpipe::ui::MachineSelectionComboBox(tr("Run on"));
     m_pickerTarget->setObjectName("workflowPickerTarget");
     m_pickerTarget->setEnabled(false);
     m_pickerTarget->setAccessibleDescription(tr("Use the shared machine or choose a worker for this workflow."));
     m_pickerTarget->addItem(m_runTarget->currentText());
     connect(m_pickerTarget, &QComboBox::currentIndexChanged, this, &MainWindow::updateWorkflowPreview);
-    previewLayout->addWidget(m_pickerTarget);
+    targetLabel->setBuddy(m_pickerTarget);
+    targetLayout->addWidget(m_pickerTarget, 1);
+    previewLayout->addLayout(targetLayout);
     browser->addPane(previewPanel, tr("Details"));
-    browser->splitter()->setStretchFactor(0, 1);
-    browser->splitter()->setStretchFactor(1, 1);
+    browser->setExpandedSizes({344, 540});
     pickerLayout->addWidget(browser, 1);
-    auto *buttons = new QGridLayout;
+    auto *footer = new QWidget;
+    auto *buttons = new QGridLayout(footer);
+    buttons->setContentsMargins(0, 0, 0, 0);
     auto *file = new QPushButton(tr("Open YAML file…"), picker);
     file->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Folder));
     auto *refresh = new QPushButton(tr("Refresh"), picker);
@@ -412,19 +476,24 @@ void MainWindow::setupWorkflowPicker()
         }
     });
     actions->setMenu(actionsMenu);
-    pickerLayout->addLayout(buttons);
-    picker->setResponsiveLayout(QSize(960, 650), [this, pickerLayout, buttons, previewLayout, file, refresh, cancel, open, actions](bool compact) {
+    picker->setContent(body, footer, 960);
+    picker->setCompactLayout([this, buttons, browser, previewLayout, file, refresh, cancel, open, actions](bool compact) {
         m_workflowPicker->setProperty("compactWorkflowPicker", compact);
+        const int controlHeight = compact ? dockpipe::ui::touchTarget : 0;
+        // Qt applies this height inside the padding and border.
+        const QString buttonStyle = compact
+            ? QStringLiteral("QPushButton { min-height: %1px; padding: 4px 10px; }").arg(controlHeight - 10)
+            : QString();
         for (auto *button : {file, refresh, cancel, open, m_pickerRun, m_pickerClone, actions}) {
             buttons->removeWidget(button);
-            button->setStyleSheet(compact
-                ? QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget) : QString());
+            button->setStyleSheet(buttonStyle);
         }
-        const QString fieldStyle = compact ? QStringLiteral("min-height: %1px;").arg(dockpipe::ui::touchTarget) : QString();
-        m_pickerTarget->setStyleSheet(fieldStyle);
-        m_search->setStyleSheet(fieldStyle);
-        pickerLayout->setContentsMargins(compact ? 8 : 20, compact ? 8 : 20, compact ? 8 : 20, compact ? 8 : 20);
-        previewLayout->setContentsMargins(compact ? 8 : 20, compact ? 8 : 20, compact ? 8 : 20, compact ? 8 : 20);
+        // The splitter can shrink, but the picker still needs a usable list and preview.
+        browser->setMinimumHeight(compact ? 336 : 376);
+        m_pickerTarget->setMinimumHeight(controlHeight);
+        m_search->setMinimumHeight(controlHeight);
+        const int previewInset = compact ? 12 : 16;
+        previewLayout->setContentsMargins(previewInset, previewInset, previewInset, previewInset);
         file->setVisible(!compact);
         refresh->setVisible(!compact);
         m_pickerClone->setVisible(!compact && m_pickerClone->property("workflowCloneAvailable").toBool());
@@ -444,16 +513,21 @@ void MainWindow::setupWorkflowPicker()
             buttons->addWidget(m_pickerRun, 0, 6);
         }
     });
-    connect(file, &QPushButton::clicked, this, [this]() {
-        const QString path = QFileDialog::getOpenFileName(m_workflowPicker, tr("Open workflow"),
+    connect(file, &QPushButton::clicked, this, [this] {
+        const auto generation = m_workflowPickerGeneration;
+        auto *chooser = new QFileDialog(m_workflowPicker, tr("Open workflow"),
             m_settings.projectFolder, tr("Workflow YAML (*.yml *.yaml)"));
-        if (!path.isEmpty()) {
-            m_workflowEditor->openWorkflowAsync(path, [this](bool opened) {
-                if (opened)
+        chooser->setFileMode(QFileDialog::ExistingFile);
+        chooser->setAttribute(Qt::WA_DeleteOnClose);
+        connect(chooser, &QFileDialog::fileSelected, this, [this, generation](const QString &path) {
+            m_workflowEditor->openWorkflowAsync(path, [this, generation](bool opened) {
+                if (opened && generation == m_workflowPickerGeneration && m_workflowPicker->isVisible())
                     m_workflowPicker->accept();
             });
-        }
+        });
+        chooser->QDialog::open();
     });
+    connect(picker, &QDialog::finished, this, [this] { refreshInlineConsole(); });
     connect(refresh, &QPushButton::clicked, this, &MainWindow::startWorkflowCatalogDiscovery);
     connect(cancel, &QPushButton::clicked, m_workflowPicker, &QDialog::reject);
     connect(open, &QPushButton::clicked, this, &MainWindow::openPickedWorkflow);
@@ -472,6 +546,11 @@ void MainWindow::setupWorkflowPicker()
 
 void MainWindow::openWorkflowPicker()
 {
+    if (m_workflowPicker->isVisible())
+        return;
+
+    ++m_workflowPickerGeneration;
+    auto *opener = focusWidget();
     m_pickerTarget->setCurrentIndex(0);
     updateWorkspaceMachineLabels();
     if (!m_preferredConnectionGroup.isEmpty()) {
@@ -484,11 +563,10 @@ void MainWindow::openWorkflowPicker()
         refreshWorkspaceMachines();
     startWorkflowCatalogDiscovery();
     updateWorkflowPreview();
-    m_search->setFocus();
+    const QSize available = (size() - QSize(24, 48)).expandedTo(QSize(1, 1));
+    m_workflowPicker->setMaximumSize(QSize(960, 650).boundedTo(available));
+    m_workflowPicker->openFor(opener, m_search, dockpipe::ui::ContentDialog::Lifetime::Reusable);
     m_search->selectAll();
-    m_workflowPicker->resize(m_workflowPicker->size().boundedTo((size() - QSize(24, 48)).expandedTo(QSize(1, 1))));
-    m_workflowPicker->exec();
-    refreshInlineConsole();
 }
 
 void MainWindow::openPickedWorkflow()
@@ -504,12 +582,16 @@ void MainWindow::openPickedWorkflow()
     }
     const QString path = context.workflowFile.isEmpty() ? meta.configPath : context.workflowFile;
     if (path.isEmpty()) {
-        QMessageBox::information(m_workflowPicker, tr("Workflow source unavailable"),
-            tr("This workflow does not expose its YAML source. Refresh the catalog or open a YAML file."));
+        auto *message = new QMessageBox(QMessageBox::Information, tr("Workflow source unavailable"),
+            tr("This workflow does not expose its YAML source. Refresh the catalog or open a YAML file."),
+            QMessageBox::Ok, m_workflowPicker);
+        message->setAttribute(Qt::WA_DeleteOnClose);
+        message->QDialog::open();
         return;
     }
-    m_workflowEditor->openWorkflowAsync(path, [this](bool opened) {
-        if (opened)
+    const auto generation = m_workflowPickerGeneration;
+    m_workflowEditor->openWorkflowAsync(path, [this, generation](bool opened) {
+        if (opened && generation == m_workflowPickerGeneration && m_workflowPicker->isVisible())
             m_workflowPicker->accept();
     });
 }
@@ -647,32 +729,44 @@ void MainWindow::updateWorkflowPreview()
     m_pickerClone->setProperty("workflowCloneAvailable", cloneable);
     m_pickerClone->setVisible(cloneable && !m_workflowPicker->property("compactWorkflowPicker").toBool());
     m_pickerClone->setEnabled(!m_workflowCloneBusy);
+    m_hint->setVisible(selected);
     if (!selected) {
         m_workflowPreview->setText(tr("<h3>Select a workflow</h3><p>Review its purpose and inputs here, then choose Run or Edit on canvas.</p>"));
         return;
     }
-    const WorkflowMeta meta = findWorkflowMeta(selected->workdir, selected->workflow, selected->workflowFile);
-    const QString title = meta.displayName.isEmpty() ? selected->label : meta.displayName;
-    const QString description = meta.catalogDescription().isEmpty() ? tr("No description provided.") : meta.catalogDescription();
-    QString text = "<h2>" + title.toHtmlEscaped() + "</h2><p>" + description.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")) + "</p>";
-    text += "<p><b>" + tr("Inputs") + "</b></p>";
-    if (meta.inputs.isEmpty()) {
-        text += "<p>" + tr("No declared inputs. The workflow may prompt while running.") + "</p>";
+    const QString title = selectedMeta.displayName.isEmpty() ? selected->label : selectedMeta.displayName;
+    const QString description = selectedMeta.catalogDescription();
+    QString text = QStringLiteral("<body style='font-weight:400'><h2 style='margin:0 0 7px; font-weight:600'>%1</h2>")
+        .arg(title.toHtmlEscaped());
+    if (!description.isEmpty()) {
+        text += QStringLiteral("<p style='margin:0 0 12px'>%1</p>")
+            .arg(description.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")));
+    }
+
+    if (unavailable) {
+        text += QStringLiteral("<p style='margin:0 0 12px; font-weight:600'>%1</p>")
+            .arg(tr("This run target is unavailable. Choose another computer or reconnect it in Environments.").toHtmlEscaped());
+    }
+
+    text += QStringLiteral("<p style='margin:0 0 4px; font-weight:600'>%1</p>").arg(tr("Inputs").toHtmlEscaped());
+    if (selectedMeta.inputs.isEmpty()) {
+        text += QStringLiteral("<p style='margin:0 0 12px'>%1</p>")
+            .arg(tr("No declared inputs. The workflow may prompt while running.").toHtmlEscaped());
     } else {
-        text += "<ul>";
-        for (const auto &input : meta.inputs) {
+        text += QStringLiteral("<ul style='margin-top:0'>");
+        for (const auto &input : selectedMeta.inputs) {
             text += "<li><b>" + input.fieldName.toHtmlEscaped() + "</b>";
             if (!input.description.isEmpty())
                 text += " — " + input.description.toHtmlEscaped();
             text += "</li>";
         }
-        text += "</ul><p>" + tr("Required values are requested before launch. Saved values are reused.") + "</p>";
+        text += QStringLiteral("</ul><p style='margin:4px 0 12px'>%1</p>")
+            .arg(tr("Required values are requested before launch. Saved values are reused.").toHtmlEscaped());
     }
-    text += "<p><b>" + tr("Workspace") + "</b><br>" + selected->workdir.toHtmlEscaped() + "</p>";
-    text += "<p>" + tr("The selected computer needs the tools and platform required by this workflow.") + "</p>";
-    if (unavailable)
-        text += "<p><b>" + tr("This run target is unavailable. Choose another computer or reconnect it in Environments.") + "</b></p>";
+
+    text += QStringLiteral("<p style='margin:0; font-weight:600'>%1</p></body>").arg(tr("Workspace").toHtmlEscaped());
     m_workflowPreview->setText(text);
+    m_hint->setText(selected->workdir);
 }
 
 void MainWindow::runPickedWorkflow()
@@ -684,9 +778,10 @@ void MainWindow::runPickedWorkflow()
     m_pickerRun->setEnabled(false);
     const auto delivery = m_pickerTarget->currentData().toJsonObject();
     const auto group = delivery.value("group").toString();
+    const auto generation = m_workflowPickerGeneration;
     const QPointer<QDialog> picker = m_workflowPicker;
-    const auto complete = [this, picker](bool started) {
-        if (!picker || picker != m_workflowPicker)
+    const auto complete = [this, picker, generation](bool started) {
+        if (!picker || generation != m_workflowPickerGeneration || !picker->isVisible())
             return;
 
         if (started)

@@ -205,50 +205,55 @@ void VisualFoundationTest::referenceControls()
     QFETCH(bool, dark);
     QFETCH(int, width);
     QFETCH(int, pointSize);
+    const QFont previousFont = qApp->font();
+    qApp->setStyleSheet(QString());
+    QFont scaled = previousFont;
+    scaled.setPointSize(pointSize);
+    qApp->setFont(scaled);
     applyTheme(dark);
+    const auto restoreFont = qScopeGuard([previousFont, dark] {
+        qApp->setStyleSheet(QString());
+        qApp->setFont(previousFont);
+        applyTheme(dark);
+    });
 
     QDialog dialog;
     dialog.setWindowTitle(QStringLiteral("Review workspace"));
-    QFont font = qApp->font();
-    font.setPointSize(pointSize);
-    dialog.setFont(font);
-
     auto *layout = new QVBoxLayout(&dialog);
-    auto *panel = new QFrame(&dialog);
-    panel->setProperty("dockpipeSurface", QStringLiteral("panel"));
-    layout->addWidget(panel);
-    auto *form = new QFormLayout(panel);
+    auto *form = new QFormLayout;
+    form->setContentsMargins(0, 0, 0, 0);
+    form->setVerticalSpacing(8);
+    layout->addLayout(form);
     form->setRowWrapPolicy(QFormLayout::WrapAllRows);
-    auto *name = new QLineEdit(QStringLiteral("Atlas workspace"), panel);
-    form->addRow(QStringLiteral("&Name"), name);
-    auto *selector = new QComboBox(panel);
+    auto *name = new QLineEdit(QStringLiteral("Atlas workspace"), &dialog);
+    form->addRow(QStringLiteral("Name"), name);
+    auto *selector = new QComboBox(&dialog);
     selector->addItems({QStringLiteral("This computer"), QStringLiteral("Orchard workstation")});
-    form->addRow(QStringLiteral("&Target"), selector);
+    form->addRow(QStringLiteral("Target"), selector);
 
-    auto *hint = new QLabel(QStringLiteral("Review the target before continuing."), panel);
+    auto *hint = new QLabel(QStringLiteral("Setup runs on the selected computer."), &dialog);
     hint->setWordWrap(true);
-    hint->setProperty("dockpipeText", QStringLiteral("hint"));
+    hint->setProperty("dockpipeText", QStringLiteral("supporting"));
     form->addRow(hint);
 
     auto *metric = new QFrame(&dialog);
     metric->setObjectName(QStringLiteral("systemMetricCard"));
     layout->addWidget(metric);
     auto *metricLayout = new QVBoxLayout(metric);
-    auto *status = new QLabel(QStringLiteral("Running"), metric);
-    status->setObjectName(QStringLiteral("statusBadge"));
-    status->setProperty("status", QStringLiteral("running"));
-    auto *retry = new QPushButton(QStringLiteral("Retry"), metric);
-    retry->setAutoDefault(false);
-    setDockpipeActionStyle(*retry, LauncherActionStyle::Primary);
-    retry->setEnabled(false);
-    auto *metricHeader = new QHBoxLayout;
-    metricHeader->addWidget(status);
-    metricHeader->addStretch();
-    metricHeader->addWidget(retry);
-    metricLayout->addLayout(metricHeader);
+    metricLayout->setContentsMargins(16, 12, 16, 14);
+    metricLayout->setSpacing(10);
     auto *progress = new QProgressBar(metric);
     progress->setValue(64);
-    progress->setAccessibleName(QStringLiteral("Indexing progress"));
+    progress->setTextVisible(false);
+    progress->setAccessibleName(QStringLiteral("Indexing workspace"));
+
+    auto *metricHeader = new QHBoxLayout;
+    metricHeader->addWidget(new QLabel(progress->accessibleName(), metric));
+    metricHeader->addStretch();
+    auto *progressValue = new QLabel(progress->text(), metric);
+    progressValue->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
+    metricHeader->addWidget(progressValue);
+    metricLayout->addLayout(metricHeader);
     metricLayout->addWidget(progress);
 
     auto *actions = new QHBoxLayout;
@@ -274,12 +279,22 @@ void VisualFoundationTest::referenceControls()
 
     QCOMPARE(colorAt(dialog, dialog.grab(), QPoint(dialog.width() / 2, 8)),
              QColor(dark ? "#191f29" : "#fafbfd"));
-    QCOMPARE(colorAt(*panel, panel->grab(), QPoint(panel->width() / 2, 4)),
-             QColor(dark ? "#1b1f26" : "#ffffff"));
     QCOMPARE(hint->palette().color(QPalette::WindowText), QColor(dark ? "#c8c8c8" : "#2d2d2d"));
-    QCOMPARE(status->palette().color(QPalette::WindowText), QColor(dark ? "#8ef0b0" : "#0a3d14"));
-    QCOMPARE(retry->palette().color(QPalette::Disabled, QPalette::ButtonText),
-             QColor(dark ? "#8b96a6" : "#8591a2"));
+    QCOMPARE(qApp->font().families().value(0), QStringLiteral("Inter"));
+    QCOMPARE(name->font().pointSize(), pointSize);
+    QCOMPARE(selector->font().pointSize(), pointSize);
+    QCOMPARE(hint->font().pointSize(), pointSize);
+    QCOMPARE(progressValue->font().pointSize(), pointSize);
+    QCOMPARE(progress->height(), 6);
+    QVERIFY(!progress->isTextVisible());
+    QCOMPARE(progressValue->text(), progress->text());
+    QVERIFY(progressValue->geometry().bottom() < progress->geometry().top());
+    const QImage renderedProgress = progress->grab().toImage();
+    const int center = renderedProgress.height() / 2;
+    QCOMPARE(renderedProgress.pixelColor(renderedProgress.width() / 4, center),
+             QColor(dark ? "#75b5ec" : "#307bbd"));
+    QCOMPARE(renderedProgress.pixelColor(renderedProgress.width() * 3 / 4, center),
+             QColor(dark ? "#303a48" : "#e2e9f2"));
 
     name->setFocus(Qt::TabFocusReason);
     QTest::keyClick(name, Qt::Key_Tab);

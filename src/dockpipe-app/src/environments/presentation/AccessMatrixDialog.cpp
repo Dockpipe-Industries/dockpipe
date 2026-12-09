@@ -1,6 +1,7 @@
 #include "AccessMatrixDialog.h"
 #include "InventoryListPresentation.h"
 #include "AccessScopePicker.h"
+#include "EnvironmentDialog.h"
 
 #include <QApplication>
 #include <QCheckBox>
@@ -89,13 +90,16 @@ QString scopeText(const QJsonArray &values)
     return text.join(QStringLiteral(", "));
 }
 
-class AccessRuleDialog final : public EnvironmentDialog {
+class AccessRuleDialog final : public dockpipe::ui::ContentDialog {
 public:
     AccessRuleDialog(const QJsonObject &rule, const QJsonArray &machines, const QJsonArray &rules, QWidget *parent)
-        : EnvironmentDialog(parent), m_originalGrants(rule.value("grants").toArray()), m_user(rule.value("user").toObject())
+        : ContentDialog(parent, rule.isEmpty() ? label("Add access rule") : label("Edit access rule")),
+          m_originalGrants(rule.value("grants").toArray()), m_user(rule.value("user").toObject())
     {
-        setWindowTitle(rule.isEmpty() ? label("Add access rule") : label("Edit access rule"));
-        auto *layout = new QVBoxLayout(this);
+        setObjectName(QStringLiteral("accessRuleDialog"));
+        auto *body = new QWidget;
+        auto *layout = new QVBoxLayout(body);
+        layout->setContentsMargins(0, 0, 0, 0);
         auto *category = new QComboBox(this);
         category->setObjectName(QStringLiteral("accessRuleCategory"));
         category->setAccessibleName(label("Permission category"));
@@ -105,7 +109,7 @@ public:
 
         auto *identities = new QWidget(tabs);
         auto *identityForm = new QFormLayout(identities);
-        tabs->addTab(scrollContent(identities), label("Computers"));
+        tabs->addTab(EnvironmentDialog::scrollContent(identities), label("Computers"));
         auto *paste = new QPushButton(label("Paste scoped access registration"), identities);
         paste->setObjectName(QStringLiteral("accessRulePasteRegistration"));
         identityForm->addRow(paste);
@@ -189,7 +193,7 @@ public:
         for (size_t index = 0; index < groups.size(); ++index) {
             auto *content = new QWidget;
             groups[index] = new QVBoxLayout(content);
-            tabs->addTab(scrollContent(content), label(tabNames[index]));
+            tabs->addTab(EnvironmentDialog::scrollContent(content), label(tabNames[index]));
         }
         QVector<QFormLayout *> forms{identityForm};
         auto *catalog = new AccessChoiceCatalog(this);
@@ -255,13 +259,13 @@ public:
         auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
         connect(buttons, &QDialogButtonBox::accepted, this, [this] { validateRule(); });
         connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-        layout->addWidget(buttons);
+        setContent(body, buttons, 790);
 
         for (int index = 0; index < tabs->count(); ++index)
             category->addItem(tabs->tabText(index));
         connect(category, &QComboBox::currentIndexChanged, tabs, &QTabWidget::setCurrentIndex);
         connect(tabs, &QTabWidget::currentChanged, category, &QComboBox::setCurrentIndex);
-        setResponsiveLayout(QSize(790, 660), [category, tabs, forms, buttons, paste](bool compact) {
+        setCompactLayout([category, tabs, forms, buttons, paste](bool compact) {
             category->setVisible(compact);
             category->setMinimumHeight(dockpipe::ui::touchTarget);
             tabs->tabBar()->setVisible(!compact);
@@ -272,7 +276,7 @@ public:
                 for (auto *field : fields)
                     field->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
             }
-            arrangeButtons(buttons, compact);
+            EnvironmentDialog::arrangeButtons(buttons, compact);
         });
     }
 
@@ -428,10 +432,12 @@ private:
 
 AccessMatrixDialog::AccessMatrixDialog(QJsonArray rules, const QJsonArray &machines, QWidget *parent,
                                        const QJsonArray &groups, const QJsonArray &links)
-    : EnvironmentDialog(parent), m_rules(std::move(rules)), m_machines(machines), m_groups(groups), m_links(links)
+    : ContentDialog(parent, label("Access policy")), m_rules(std::move(rules)),
+      m_machines(machines), m_groups(groups), m_links(links)
 {
-    setWindowTitle(label("Access policy"));
-    auto *layout = new QVBoxLayout(this);
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
     auto *notice = new QLabel(label("Each rule grants access in one direction. Saving updates your YAML. Preview and apply it to change the broker policy."), this);
     notice->setWordWrap(true);
     layout->addWidget(notice);
@@ -496,9 +502,9 @@ AccessMatrixDialog::AccessMatrixDialog(QJsonArray rules, const QJsonArray &machi
     connect(buttons, &QDialogButtonBox::accepted, this, [this] { emit saveRequested(false); });
     connect(m_saveAs, &QPushButton::clicked, this, [this] { emit saveRequested(true); });
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    layout->addWidget(buttons);
+    setContent(body, buttons, 780);
     refreshRules(m_rules.isEmpty() ? -1 : 0);
-    setResponsiveLayout(QSize(780, 490), [this, actions, buttons](bool compact) {
+    setCompactLayout([this, actions, buttons](bool compact) {
         actions->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         for (auto *action : {m_add, m_edit, m_remove})
             action->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
@@ -511,7 +517,7 @@ AccessMatrixDialog::AccessMatrixDialog(QJsonArray rules, const QJsonArray &machi
                 : (column == 2 ? QHeaderView::Interactive : QHeaderView::ResizeToContents);
             m_tree->header()->setSectionResizeMode(column, mode);
         }
-        arrangeButtons(buttons, compact);
+        EnvironmentDialog::arrangeButtons(buttons, compact);
     });
 }
 
@@ -533,7 +539,7 @@ void AccessMatrixDialog::setSaving(bool saving, const QString &error)
 void AccessMatrixDialog::reject()
 {
     if (!m_saving)
-        EnvironmentDialog::reject();
+        ContentDialog::reject();
 }
 
 void AccessMatrixDialog::refreshRules(int selectedRow)
@@ -564,17 +570,19 @@ void AccessMatrixDialog::refreshRules(int selectedRow)
 
 void AccessMatrixDialog::editRule(int row)
 {
-    AccessRuleDialog dialog(row < 0 ? QJsonObject{} : m_rules.at(row).toObject(), m_machines, m_rules, this);
-    if (dialog.exec() != QDialog::Accepted)
-        return;
+    auto *dialog = new AccessRuleDialog(row < 0 ? QJsonObject{} : m_rules.at(row).toObject(), m_machines, m_rules, this);
+    connect(dialog, &QDialog::finished, this, [this, dialog, row](int result) {
+        if (result != QDialog::Accepted)
+            return;
 
-    if (row < 0) {
-        row = int(m_rules.size());
-        m_rules.append(dialog.rule());
-    } else {
-        m_rules.replace(row, dialog.rule());
-    }
-    refreshRules(row);
+        const int selectedRow = row < 0 ? int(m_rules.size()) : row;
+        if (row < 0)
+            m_rules.append(dialog->rule());
+        else
+            m_rules.replace(row, dialog->rule());
+        refreshRules(selectedRow);
+    });
+    dialog->openFor(focusWidget());
 }
 
 QJsonObject AccessMatrixDialog::draft() const
@@ -677,17 +685,20 @@ void AccessMatrixDialog::editGroup(int row)
     const auto existing = row < 0 ? QJsonObject{} : m_groups.at(row).toObject();
     const auto previousName = existing.value("name").toString();
     const auto previousMembers = existing.value("members").toArray();
-    EnvironmentDialog dialog(this);
-    dialog.setWindowTitle(row < 0 ? label("Add access group") : label("Edit access group"));
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *dialog = new dockpipe::ui::ContentDialog(this,
+        row < 0 ? label("Add access group") : label("Edit access group"));
+    dialog->setObjectName(QStringLiteral("accessGroupDialog"));
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
     auto *form = new QFormLayout;
-    auto *name = new QLineEdit(previousName, &dialog);
+    auto *name = new QLineEdit(previousName, body);
     name->setObjectName(QStringLiteral("accessGroupName"));
     name->setMaxLength(64);
     form->addRow(label("Group name"), name);
     layout->addLayout(form);
 
-    auto *members = new QTreeWidget(&dialog);
+    auto *members = new QTreeWidget(body);
     dockpipe::ui::styleInventoryList(*members, dockpipe::ui::InventoryListStyle::Embedded);
     members->setObjectName(QStringLiteral("accessGroupMembers"));
     members->setRootIsDecorated(false);
@@ -718,7 +729,7 @@ void AccessMatrixDialog::editGroup(int row)
         item->setCheckState(0, previousMembers.contains(identity) ? Qt::Checked : Qt::Unchecked);
     }
 
-    connect(members, &QTreeWidget::itemChanged, &dialog, [members](QTreeWidgetItem *checked, int column) {
+    connect(members, &QTreeWidget::itemChanged, dialog, [members](QTreeWidgetItem *checked, int column) {
         if (column != 0 || checked->checkState(0) != Qt::Checked)
             return;
 
@@ -730,14 +741,12 @@ void AccessMatrixDialog::editGroup(int row)
         }
     });
 
-    auto *error = new QLabel(&dialog);
+    auto *error = new QLabel(body);
     error->setWordWrap(true);
     layout->addWidget(error);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    QJsonArray selected;
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, row, previousName, name, members, error] {
         static const QRegularExpression groupName(QStringLiteral("^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$"));
         const auto value = name->text().trimmed();
         const bool duplicate = std::any_of(m_groups.begin(), m_groups.end(), [&](const QJsonValue &entry) {
@@ -747,7 +756,7 @@ void AccessMatrixDialog::editGroup(int row)
             error->setText(label("Choose a unique group name using letters, numbers, hyphens, or underscores."));
             return;
         }
-        selected = {};
+        QJsonArray selected;
         for (int index = 0; index < members->topLevelItemCount(); ++index) {
             const auto *item = members->topLevelItem(index);
             if (item->checkState(0) == Qt::Checked)
@@ -757,42 +766,44 @@ void AccessMatrixDialog::editGroup(int row)
             error->setText(label("Choose at least one paired computer."));
             return;
         }
-        dialog.accept();
+
+        const QJsonObject group{{"name", value}, {"members", selected}};
+        if (row < 0) {
+            m_groups.append(group);
+        } else {
+            m_groups.replace(row, group);
+            for (int index = 0; index < m_links.size(); ++index) {
+                auto link = m_links.at(index).toObject();
+                for (const auto *key : {"from", "to"}) {
+                    if (link.value(key) == previousName)
+                        link.insert(key, value);
+                }
+                m_links.replace(index, link);
+            }
+        }
+        refreshGroups();
+        dialog->accept();
     });
-    dialog.setResponsiveLayout(QSize(480, 480), [form, name, buttons](bool compact) {
+    dialog->setContent(body, buttons, 480);
+    dialog->setCompactLayout([form, name, buttons](bool compact) {
         form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
         name->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
-        arrangeButtons(buttons, compact);
+        EnvironmentDialog::arrangeButtons(buttons, compact);
     });
-    if (dialog.exec() != QDialog::Accepted)
-        return;
-
-    const QString value = name->text().trimmed();
-    const QJsonObject group{{"name", value}, {"members", selected}};
-    if (row < 0) {
-        m_groups.append(group);
-    } else {
-        m_groups.replace(row, group);
-        for (int index = 0; index < m_links.size(); ++index) {
-            auto link = m_links.at(index).toObject();
-            for (const auto *key : {"from", "to"}) {
-                if (link.value(key) == previousName)
-                    link.insert(key, value);
-            }
-            m_links.replace(index, link);
-        }
-    }
-    refreshGroups();
+    dialog->openFor(focusWidget(), name);
 }
 
 void AccessMatrixDialog::editLink(int row)
 {
     const auto existing = row < 0 ? QJsonObject{} : m_links.at(row).toObject();
-    EnvironmentDialog dialog(this);
-    dialog.setWindowTitle(row < 0 ? label("Add group link") : label("Edit group link"));
-    auto *form = new QFormLayout(&dialog);
-    auto *from = new QComboBox(&dialog);
-    auto *to = new QComboBox(&dialog);
+    auto *dialog = new dockpipe::ui::ContentDialog(this,
+        row < 0 ? label("Add group link") : label("Edit group link"));
+    dialog->setObjectName(QStringLiteral("accessGroupLinkDialog"));
+    auto *body = new QWidget;
+    auto *form = new QFormLayout(body);
+    form->setContentsMargins(0, 0, 0, 0);
+    auto *from = new QComboBox(body);
+    auto *to = new QComboBox(body);
     from->setObjectName(QStringLiteral("accessGroupLinkFrom"));
     to->setObjectName(QStringLiteral("accessGroupLinkTo"));
     for (auto *choice : {from, to}) {
@@ -806,33 +817,31 @@ void AccessMatrixDialog::editLink(int row)
     to->setCurrentIndex(row < 0 ? 1 : to->findData(existing.value("to").toString()));
     form->addRow(label("From group"), from);
     form->addRow(label("To group"), to);
-    auto *error = new QLabel(&dialog);
+    auto *error = new QLabel(body);
     error->setWordWrap(true);
     form->addRow(error);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-    form->addRow(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    QJsonObject link;
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, [&] {
-        link = {{"from", from->currentData().toString()}, {"to", to->currentData().toString()}};
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, row, existing, from, to, error] {
+        const QJsonObject link{{"from", from->currentData().toString()}, {"to", to->currentData().toString()}};
         if (from->currentIndex() < 0 || to->currentIndex() < 0 || from->currentData() == to->currentData()
             || (link != existing && m_links.contains(link))) {
             error->setText(label("Choose two different groups with no existing link in this direction."));
             return;
         }
-        dialog.accept();
+        if (row < 0)
+            m_links.append(link);
+        else
+            m_links.replace(row, link);
+        refreshGroups();
+        dialog->accept();
     });
-    dialog.setResponsiveLayout(QSize(440, 210), [form, from, to, buttons](bool compact) {
+    dialog->setContent(body, buttons, 440);
+    dialog->setCompactLayout([form, from, to, buttons](bool compact) {
         form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
         for (auto *choice : {from, to})
             choice->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
-        arrangeButtons(buttons, compact);
+        EnvironmentDialog::arrangeButtons(buttons, compact);
     });
-    if (dialog.exec() != QDialog::Accepted)
-        return;
-    if (row < 0)
-        m_links.append(link);
-    else
-        m_links.replace(row, link);
-    refreshGroups();
+    dialog->openFor(focusWidget(), from);
 }

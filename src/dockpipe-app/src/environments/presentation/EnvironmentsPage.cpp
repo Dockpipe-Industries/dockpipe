@@ -1386,7 +1386,6 @@ void EnvironmentsPage::openAccessMatrix(const QString &path, const QString &dige
 {
     auto *dialog = new AccessMatrixDialog(policy.value("rules").toArray(), m_pairedMachines, this,
         policy.value("access_groups").toArray(), policy.value("access_group_links").toArray());
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
     const bool creating = digest.isEmpty();
     const auto workdir = m_workdir;
     const auto policyName = policy.value("name").toString(QStringLiteral("access-policy"));
@@ -1498,7 +1497,7 @@ void EnvironmentsPage::openAccessMatrix(const QString &path, const QString &dige
             m_status->show();
         });
     });
-    dialog->open();
+    dialog->openFor(focusWidget());
 }
 
 void EnvironmentsPage::showDefinitions(const QVector<EnvironmentDefinition> &definitions)

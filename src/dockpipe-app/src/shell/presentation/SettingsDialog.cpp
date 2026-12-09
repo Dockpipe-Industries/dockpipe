@@ -264,6 +264,8 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     packageStatus->setWordWrap(true);
     auto *packageProgress = new QProgressBar;
     packageProgress->setRange(0, 0);
+    packageProgress->setTextVisible(false);
+    packageProgress->setAccessibleName(m_cockpitEnabled->text());
     packageProgress->hide();
     auto *retry = new QPushButton(tr("Retry download"));
     retry->setObjectName("cockpitPackageRetry");

@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>瀏覽器宿主視窗未附加至其原生容器。</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>正在關閉遠端瀏覽器…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8033,11 +8037,6 @@ Ctrl / ⌘ + `     切換輸出
         <translation>本機記錄僅限此工作區。遠端工作包含所有代理工作。</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>執行已儲存的工作流程，或在畫布上開啟以進行變更。</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>依標籤、資料夾、工作流程、解析器搜尋工作流程…</translation>
@@ -8126,11 +8125,6 @@ Ctrl / ⌘ + `     切換輸出
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;選擇工作流程&lt;/h3&gt;&lt;p&gt;在此查看其用途和輸入，然後選擇「執行」或「在畫布上編輯」。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>未提供描述。</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10848,6 +10842,10 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>無法存取遠端瀏覽器。請重新整理電腦清單或解除遠端存取鎖定。</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>正在關閉上一個瀏覽器工作階段…</translation>
     </message>
 </context>
 <context>
@@ -13675,6 +13673,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>篩選資源…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1。%2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>篩選資源</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>使用方向鍵選取資源，然後按 Enter 鍵開啟詳細資料。</translation>
     </message>
 </context>
 <context>

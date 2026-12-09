@@ -63,6 +63,7 @@
 #include <QStatusBar>
 #include <QSettings>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
@@ -1414,23 +1415,41 @@ exec "$@"
             runControls->width(), runControls->height());
         return 64;
     }
-    bool compactPickerFits = false;
-    QTimer::singleShot(0, &window, [&compactPickerFits] {
-        auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!picker || picker->objectName() != "workflowPicker")
-            return;
+    // The earlier Machines visit can leave its remote access prompt open.
+    auto *unlockPrompt = window.findChild<QDialog *>("remoteUnlockDialog");
+    if (unlockPrompt && unlockPrompt->isVisible())
+        unlockPrompt->reject();
 
-        auto *panes = picker->findChild<QTabBar *>("workflowPickerPanes");
-        auto *run = picker->findChild<QPushButton *>("runPickedWorkflow");
-        compactPickerFits = panes && panes->isVisible() && run && run->height() >= 48
-            && picker->rect().contains(QRect(run->mapTo(picker, QPoint()), run->size())) && picker->width() <= 390;
-        picker->reject();
-    });
-    compactStudio->findChild<QPushButton *>("workflowPickerButton")->click();
-    if (!compactPickerFits) {
-        std::fprintf(stderr, "Workflow picker did not fit the compact shell.\n");
+    auto *pickerButton = compactStudio->findChild<QPushButton *>("workflowPickerButton");
+    window.activateWindow();
+    pickerButton->setFocus();
+    if (!waitUntil([&] { return !QApplication::activeModalWidget() && pickerButton->hasFocus(); })) {
+        std::fprintf(stderr, "Workflow picker opener did not receive initial focus.\n");
         return 65;
     }
+    pickerButton->click();
+    auto *picker = window.findChild<QDialog *>("workflowPicker");
+    auto *pickerSearch = picker ? picker->findChild<QLineEdit *>("surfaceSearch") : nullptr;
+    auto *panes = picker ? picker->findChild<QTabBar *>("workflowPickerPanes") : nullptr;
+    auto *runPicked = picker ? picker->findChild<QPushButton *>("runPickedWorkflow") : nullptr;
+    auto *pickerScroll = picker ? picker->findChild<QScrollArea *>("dialogContentScroll") : nullptr;
+    if (!waitUntil([&] {
+            return picker && picker->isVisible() && pickerSearch && pickerSearch->hasFocus()
+                && panes && panes->isVisible() && panes->parentWidget()->height() >= 248
+                && runPicked && runPicked->height() >= 48
+                && pickerScroll && !pickerScroll->isAncestorOf(runPicked)
+                && picker->rect().contains(QRect(runPicked->mapTo(picker, QPoint()), runPicked->size()))
+                && picker->width() <= 390;
+        })) {
+        std::fprintf(stderr, "Workflow picker did not fit the compact shell or focus search.\n");
+        return 65;
+    }
+    picker->reject();
+    if (!waitUntil([&] { return pickerButton->hasFocus(); })) {
+        std::fprintf(stderr, "Workflow picker did not return focus after dismissal.\n");
+        return 65;
+    }
+
     PromptDialog::Spec promptSpec;
     promptSpec.message = QStringLiteral("Review the workflow input before continuing. ").repeated(18);
     PromptDialog prompt(promptSpec, &window);
@@ -1515,9 +1534,22 @@ exec "$@"
     connectNetwork->trigger();
     auto *networkDialog = remote->findChild<QDialog *>("machineSetupDialog");
     auto *networkEndpoint = remote->findChild<QLineEdit *>("machinePairingEndpoint");
-    if (!networkDialog || !networkEndpoint || !networkEndpoint->isVisible())
+    auto *networkScroll = networkDialog ? networkDialog->findChild<QScrollArea *>("dialogContentScroll") : nullptr;
+    auto *submitPairing = networkDialog ? button(networkDialog, "Request pairing") : nullptr;
+    if (networkEndpoint)
+        networkEndpoint->setText("https://review.example.com");
+    if (!networkEndpoint || !networkScroll || !submitPairing || !waitUntil([&]() {
+            auto *viewport = networkScroll->viewport();
+            const QRect field(networkEndpoint->mapTo(viewport, QPoint()), networkEndpoint->size());
+
+            return networkDialog->isVisible() && networkEndpoint->isVisible() && submitPairing->isEnabled()
+                && !networkScroll->verticalScrollBar()->isVisible() && viewport->rect().contains(field);
+        })) {
+        std::fprintf(stderr, "Expanded network setup did not grow to fit the visible form.\n");
         return 22;
+    }
     capture("-connect-network-expanded");
+    networkEndpoint->clear();
     networkDialog->reject();
     createNetwork->trigger();
     auto *advancedNetwork = remote->findChild<QPushButton *>("advancedBrokerSetup");

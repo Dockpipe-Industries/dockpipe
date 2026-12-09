@@ -1,13 +1,13 @@
 #pragma once
 
+#include "ContentDialog.h"
 #include "DashboardStore.h"
-#include "ResponsiveDialog.h"
 
 class QCheckBox;
 class QComboBox;
 class QLineEdit;
 
-class DashboardSettingsDialog final : public dockpipe::ui::ResponsiveDialog {
+class DashboardSettingsDialog final : public dockpipe::ui::ContentDialog {
     Q_OBJECT
 public:
     explicit DashboardSettingsDialog(const DashboardOptions &options, QWidget *parent = nullptr);

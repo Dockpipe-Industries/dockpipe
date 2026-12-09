@@ -255,8 +255,10 @@ void MainWindow::showConnectionGroups()
     }
     auto *name = new QLineEdit(dialog);
     name->setPlaceholderText(tr("Target name"));
-    auto *blue = new QComboBox(dialog);
-    auto *green = new QComboBox(dialog);
+    const QString blueLabel = tr("Blue");
+    const QString greenLabel = tr("Green");
+    auto *blue = new dockpipe::ui::MachineSelectionComboBox(blueLabel, dialog);
+    auto *green = new dockpipe::ui::MachineSelectionComboBox(greenLabel, dialog);
     for (const auto &value : m_pairedMachineRecords) {
         const auto data = value.toObject();
         const auto node = data.value("node").toString();
@@ -271,8 +273,8 @@ void MainWindow::showConnectionGroups()
     green->setCurrentIndex(-1);
     layout->addRow(tr("Target"), groups);
     layout->addRow(tr("Name"), name);
-    layout->addRow(tr("Blue"), blue);
-    layout->addRow(tr("Green"), green);
+    layout->addRow(blueLabel, blue);
+    layout->addRow(greenLabel, green);
     auto *detail = new QLabel(dialog);
     detail->setWordWrap(true);
     detail->setTextFormat(Qt::PlainText);

@@ -8,6 +8,7 @@ on:
       - workflows/shared/**
       - workflows/publish/shared/**
       - src/dockpipe-app/**
+      - src/dockpipe-mobile/resources/inter/**
       - workflows/shared/lib/elf_artifacts.py
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
@@ -31,6 +32,7 @@ on:
       - workflows/shared/**
       - workflows/publish/shared/**
       - src/dockpipe-app/**
+      - src/dockpipe-mobile/resources/inter/**
       - workflows/shared/lib/elf_artifacts.py
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh

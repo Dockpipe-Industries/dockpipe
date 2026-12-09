@@ -19,3 +19,14 @@ Use `InventoryStatusBadge` for a status column with text in the model's display 
 | Mobile resource, workflow and Git lists | Qt Quick owns row presentation and the platform's touch and navigation behavior. | Compare corresponding resource, workflow or Git tasks on the supported device. |
 
 Use synthetic inventory with short and long names. Check compact and wide windows in both themes. Select a record, narrow the window, open details, refresh, and switch between Canvas and List. Filter to no results, clear the filter, then verify the retained selection. Record any platform or assistive technology that the test run could not cover.
+
+
+## Rows inside a picker
+
+Give the result list one surface and align row text to the same leading edge.
+Use flat, full-width rows with straight separators where they help scanning.
+Put the primary label on the first line and use supporting text for identifiers.
+A selected row uses a subtle fill and a leading indicator, with the selection
+also exposed through the native list. Preserve keyboard selection and the
+compact touch target. Reserve the stronger button treatment for the footer
+action that runs the selected workflow.

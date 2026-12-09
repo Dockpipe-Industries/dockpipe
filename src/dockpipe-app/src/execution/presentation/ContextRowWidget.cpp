@@ -1,26 +1,61 @@
 #include "ContextRowWidget.h"
 
+#include <QEvent>
 #include <QFileInfo>
-#include <QStyle>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QStringList>
 #include <QVBoxLayout>
 
 namespace {
 
-QString metaLine(const Context &c)
-{
-    QString w;
-    if (!c.workflow.isEmpty())
-        w = c.workflow;
-    else if (!c.workflowFile.isEmpty())
-        w = QFileInfo(c.workflowFile).fileName();
-    if (!c.resolver.isEmpty()) {
-        if (!w.isEmpty())
-            w += QStringLiteral(" · ");
-        w += c.resolver;
+class RowLabel final : public QLabel {
+public:
+    explicit RowLabel(const QString &text)
+        : m_fullText(text)
+    {
+        setTextFormat(Qt::PlainText);
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+        setAccessibleName(text);
+        setText(text);
     }
-    return w;
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QLabel::resizeEvent(event);
+        updateText();
+    }
+
+    void changeEvent(QEvent *event) override
+    {
+        QLabel::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+            updateText();
+    }
+
+private:
+    void updateText()
+    {
+        setText(fontMetrics().elidedText(m_fullText, Qt::ElideRight, contentsRect().width()));
+    }
+
+    const QString m_fullText;
+};
+
+QString workflowDetails(const Context &context, const QString &title)
+{
+    const QString file = QFileInfo(context.workflowFile).fileName();
+    const QString workflow = context.workflow;
+    QStringList details;
+    if (!workflow.isEmpty() && workflow != title)
+        details.append(workflow);
+    if (!context.resolver.isEmpty())
+        details.append(context.resolver);
+    if (!file.isEmpty() && file != workflow && file != title)
+        details.append(file);
+
+    return details.join(QStringLiteral(" · "));
 }
 
 } // namespace
@@ -30,48 +65,41 @@ ContextRowWidget::ContextRowWidget(const Context &ctx, const QString &statusText
     : QWidget(parent)
 {
     setObjectName(QStringLiteral("contextRow"));
-    setMinimumHeight(72);
+    setMinimumHeight(52);
 
-    auto *title = new QLabel(ctx.label.isEmpty() ? ctx.id.left(8) : ctx.label);
-    title->setObjectName(QStringLiteral("contextTitle"));
-    title->setWordWrap(false);
+    const QString title = ctx.label.isEmpty() ? ctx.id.left(8) : ctx.label;
+    setAccessibleName(title);
+    const QString details = workflowDetails(ctx, title);
+    QStringList description{statusText};
+    if (!details.isEmpty())
+        description.append(details);
+    if (!ctx.workdir.isEmpty())
+        description.append(ctx.workdir);
+    setAccessibleDescription(description.join(QStringLiteral(" · ")));
 
-    auto *path = new QLabel(ctx.workdir);
-    path->setObjectName(QStringLiteral("contextPath"));
-    path->setWordWrap(false);
-    path->setTextInteractionFlags(Qt::TextSelectableByMouse);
-
-    const QString meta = metaLine(ctx);
-    QLabel *metaLbl = nullptr;
-    if (!meta.isEmpty()) {
-        metaLbl = new QLabel(meta);
-        metaLbl->setObjectName(QStringLiteral("contextMeta"));
-        metaLbl->setWordWrap(false);
+    auto *titleLabel = new RowLabel(title);
+    titleLabel->setObjectName(QStringLiteral("contextTitle"));
+    titleLabel->setStyleSheet(QStringLiteral("font-weight: 500;"));
+    auto *lines = new QVBoxLayout;
+    lines->setSpacing(2);
+    lines->addStretch();
+    lines->addWidget(titleLabel);
+    if (!details.isEmpty()) {
+        auto *detailLabel = new RowLabel(details);
+        detailLabel->setObjectName(QStringLiteral("contextMeta"));
+        lines->addWidget(detailLabel);
     }
-
-    auto *badge = new QLabel(statusText);
-    badge->setObjectName(QStringLiteral("statusBadge"));
-    badge->setAlignment(Qt::AlignCenter);
-    if (failed)
-        badge->setProperty("status", QStringLiteral("failed"));
-    else if (running)
-        badge->setProperty("status", QStringLiteral("running"));
-    else
-        badge->setProperty("status", QStringLiteral("stopped"));
-    badge->style()->unpolish(badge);
-    badge->style()->polish(badge);
-
-    auto *left = new QVBoxLayout;
-    left->setSpacing(2);
-    left->setContentsMargins(0, 0, 0, 0);
-    left->addWidget(title);
-    left->addWidget(path);
-    if (metaLbl)
-        left->addWidget(metaLbl);
+    lines->addStretch();
 
     auto *row = new QHBoxLayout(this);
-    row->setContentsMargins(12, 10, 12, 10);
-    row->setSpacing(16);
-    row->addLayout(left, 1);
-    row->addWidget(badge, 0, Qt::AlignRight | Qt::AlignVCenter);
+    row->setContentsMargins(16, 8, 16, 8);
+    row->setSpacing(8);
+    row->addLayout(lines, 1);
+    if (running || failed) {
+        auto *badge = new QLabel(statusText);
+        badge->setObjectName(QStringLiteral("statusBadge"));
+        badge->setAlignment(Qt::AlignCenter);
+        badge->setProperty("status", failed ? QStringLiteral("failed") : QStringLiteral("running"));
+        row->addWidget(badge, 0, Qt::AlignRight | Qt::AlignVCenter);
+    }
 }

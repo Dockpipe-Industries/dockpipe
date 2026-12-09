@@ -8,6 +8,7 @@
 #include "ResponsiveWidth.h"
 
 #include <QApplication>
+#include <QAccessible>
 #include <QFrame>
 #include <QGridLayout>
 #include <QSettings>
@@ -218,6 +219,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_view = new CanvasView(this);
     m_view->lower();
     m_view->setObjectName(identity + "Graph");
+    m_view->setAccessibleName(title);
     m_view->viewport()->installEventFilter(this);
     m_view->installEventFilter(this);
     m_heading = new QFrame(this);
@@ -236,6 +238,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     m_controlsLayout = new QGridLayout(m_controls);
     m_controlsLayout->setContentsMargins(6, 6, 6, 6);
     m_search = new QLineEdit;
+    m_search->setAccessibleName(tr("Filter resources"));
     m_search->setPlaceholderText(tr("Filter resources…"));
     connect(m_search, &QLineEdit::textChanged, this, &ResourceCanvas::setFilter);
     m_fitButton = new QPushButton;
@@ -247,7 +250,7 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     auto *inspect = new QPushButton(tr("Details & actions"));
     m_detailsButton = inspect;
     inspect->setObjectName(identity + "DetailsButton");
-    connect(inspect, &QPushButton::clicked, this, &ResourceCanvas::showDetails);
+    connect(inspect, &QPushButton::clicked, this, [this] { openDetailsFrom(m_detailsButton); });
     m_resetButton = new QPushButton(tr("Reset layout"));
     m_resetButton->setObjectName(identity + "ResetLayout");
     arrangeControls(false);
@@ -274,15 +277,14 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
     auto *headerLayout = new QHBoxLayout(header);
     headerLayout->setContentsMargins(0, 0, 0, 0);
     m_detailsTitle = new QLabel(title + tr(" · Details & actions"));
+    m_details->setAccessibleName(m_detailsTitle->text());
     headerLayout->addWidget(m_detailsTitle, 1);
     m_closeDetails = new QPushButton;
+    m_closeDetails->setObjectName(identity + "CloseDetails");
     m_closeDetails->setIcon(CanvasIcons::icon(CanvasIcons::Symbol::Close));
     m_closeDetails->setAccessibleName(tr("Close details"));
     headerLayout->addWidget(m_closeDetails);
-    connect(m_closeDetails, &QPushButton::clicked, this, [this]() {
-        m_details->hide();
-        arrange();
-    });
+    connect(m_closeDetails, &QPushButton::clicked, this, &ResourceCanvas::closeDetails);
     m_details->setDragHandle(header);
     panelLayout->addWidget(header);
     details->setObjectName("resourceDetailContent");
@@ -300,17 +302,20 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
         const auto selected = m_view->scene()->selectedItems();
         if (selected.isEmpty()) {
             m_selectedResource.clear();
+            updateAccessibleSelection();
             updateEdges();
             return;
         }
 
         auto *card = selected.first();
         m_selectedResource = card->data(0).toString();
+        updateAccessibleSelection();
         showDetails();
         keepSelectionVisible(card);
         updateEdges();
         emit resourceSelected(m_selectedResource);
     });
+    updateAccessibleSelection();
 }
 
 ResourceCanvas::~ResourceCanvas()
@@ -637,6 +642,7 @@ void ResourceCanvas::updateVisibility()
 
     if (auto *selected = m_nodes.value(m_selectedResource); selected && selected->isVisible())
         selected->setSelected(true);
+    updateAccessibleSelection();
 
     for (int i = 0; i < m_edges.size(); ++i) {
         const auto &edge = m_edges[i];
@@ -694,6 +700,7 @@ void ResourceCanvas::setDetailsLabel(const QString &label)
 {
     m_detailsTitle->setText(label);
     m_detailsButton->setText(label);
+    m_details->setAccessibleName(label);
 }
 
 void ResourceCanvas::setCompactDetails(bool compact, int minimumHeight)
@@ -780,6 +787,41 @@ void ResourceCanvas::showDetails()
     m_details->show();
     arrange();
     m_details->raise();
+}
+
+void ResourceCanvas::openDetailsFrom(QWidget *opener)
+{
+    m_detailsOpener = opener;
+    showDetails();
+    m_closeDetails->setFocus(Qt::OtherFocusReason);
+}
+
+void ResourceCanvas::closeDetails()
+{
+    QWidget *opener = std::exchange(m_detailsOpener, nullptr);
+    m_details->hide();
+    arrange();
+    if (!opener || !opener->isVisible() || !opener->isEnabled())
+        opener = m_detailsButton;
+    opener->setFocus(Qt::OtherFocusReason);
+}
+
+void ResourceCanvas::updateAccessibleSelection()
+{
+    const auto *node = m_nodes.value(m_selectedResource);
+    const QString instructions = tr("Use the arrow keys to select a resource, then press Enter to open its details.");
+    const QString selection = node && node->isVisible() ? node->toolTip().simplified() : QString();
+    const QString description = selection.isEmpty() ? instructions : tr("%1. %2").arg(selection, instructions);
+    if (description == m_view->accessibleDescription())
+        return;
+
+    m_view->setAccessibleDescription(description);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0)
+    if (!selection.isEmpty() && m_view->hasFocus() && QAccessible::isActive()) {
+        QAccessibleAnnouncementEvent announcement(m_view, selection);
+        QAccessible::updateAccessibility(&announcement);
+    }
+#endif
 }
 
 void ResourceCanvas::fitGraph()
@@ -915,6 +957,10 @@ bool ResourceCanvas::eventFilter(QObject *watched, QEvent *event)
             case Qt::Key_Right: return moveSelection(QPoint(1, 0));
             case Qt::Key_Up: return moveSelection(QPoint(0, -1));
             case Qt::Key_Down: return moveSelection(QPoint(0, 1));
+            case Qt::Key_Enter:
+            case Qt::Key_Return:
+                openDetailsFrom(m_view);
+                return true;
             default: break;
             }
         }

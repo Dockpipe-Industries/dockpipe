@@ -3,6 +3,7 @@
 #include "ResourceLinkItem.h"
 #include "WorkflowCanvas.h"
 
+#include <QAccessible>
 #include <QGraphicsItem>
 #include <QGraphicsScene>
 #include <QGraphicsView>
@@ -81,6 +82,7 @@ private slots:
     void initTestCase();
     void denseContainersUseWidthAndKeepTypes();
     void thresholdFiltersAndRefreshPreserveManualPlacement();
+    void keyboardCanOpenAndCloseAnnouncedResourceDetails();
     void environmentsKeepAccessGroupsAndLocalComputer();
     void sparseAndEmptyCanvasesFit();
     void fullFitCanShowDenseCompactInventory();
@@ -199,6 +201,40 @@ void ResourceCanvasLayoutTest::thresholdFiltersAndRefreshPreserveManualPlacement
     reset->click();
     QVERIFY(visibleGroup(*view, {}).value("container:01")->pos() != moved);
     QVERIFY(view->scene()->selectedItems().first()->isSelected());
+}
+
+void ResourceCanvasLayoutTest::keyboardCanOpenAndCloseAnnouncedResourceDetails()
+{
+    ResourceCanvas canvas("accessibleResources", "Resources", "Sample inventory", new QWidget);
+    canvas.setResponsiveControls(true);
+    canvas.resize(390, 640);
+    canvas.show();
+    canvas.setGraph({{"worker", "machine", "Build computer", {}, "Ready", 0}}, {});
+
+    auto *view = canvas.findChild<QGraphicsView *>("accessibleResourcesGraph");
+    auto *close = canvas.findChild<QPushButton *>("accessibleResourcesCloseDetails");
+    QVERIFY(view && close);
+    view->setFocus();
+    QTRY_VERIFY(view->hasFocus());
+
+    QTest::keyClick(view, Qt::Key_Down);
+    const auto *accessible = QAccessible::queryAccessibleInterface(view);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Resources"));
+    const QString selection = accessible->text(QAccessible::Description);
+    QVERIFY(selection.contains(QStringLiteral("Build computer")));
+    QVERIFY(selection.contains(QStringLiteral("Ready")));
+    QVERIFY(view->hasFocus());
+
+    QTest::keyClick(view, Qt::Key_Return);
+    QTRY_VERIFY(close->hasFocus());
+    QTest::keyClick(close, Qt::Key_Space);
+    QTRY_VERIFY(view->hasFocus());
+
+    canvas.setFilter("Unknown resource");
+    QVERIFY(!accessible->text(QAccessible::Description).contains(QStringLiteral("Build computer")));
+    canvas.setFilter({});
+    QVERIFY(accessible->text(QAccessible::Description).contains(QStringLiteral("Build computer")));
 }
 
 void ResourceCanvasLayoutTest::environmentsKeepAccessGroupsAndLocalComputer()

@@ -451,25 +451,49 @@ steps:
         std::puts("Embedded blank canvas, hidden panels and output shortcut passed; set DOCKPIPE_STUDIO_TEST_CLI for picker/run integration.");
         return 0;
     }
-    bool picked = false;
-    QTimer::singleShot(0, &window, [&]() {
-        auto *picker = window.findChild<QDialog *>("workflowPicker");
-        auto *list = window.findChild<QListWidget *>("workflowPickerList");
-        if (picker && waitUntil([&]() { return list && list->count() == 1; })) {
-            list->setCurrentRow(0);
-            capture("-picker");
-            const QString prefix = qEnvironmentVariable("DOCKPIPE_UI_CAPTURE");
-            if (!prefix.isEmpty())
-                picker->grab().save(prefix + "-picker-dialog.png");
-            window.findChild<QPushButton *>("openWorkflowOnCanvas")->click();
-            picked = true;
-        }
-        if (picker && picker->isVisible())
-            picker->reject();
-    });
-    window.findChild<QPushButton *>("workflowPickerButton")->click();
-    if (!picked || !waitUntil([&]() { return editor->workflowPath() == path && containsLabel(editor, "3 steps"); }))
+    auto *pickerButton = window.findChild<QPushButton *>("workflowPickerButton");
+    auto *picker = window.findChild<QDialog *>("workflowPicker");
+    auto *pickerList = picker->findChild<QListWidget *>("workflowPickerList");
+    pickerButton->click();
+    auto *pickerPreview = picker->findChild<QLabel *>("workflowPreview");
+    if (!waitUntil([&] {
+            return picker->isVisible() && pickerList && pickerList->count() == 1
+                && pickerList->isVisible() && pickerList->viewport()->height() >= 100
+                && pickerPreview && pickerPreview->isVisible() && pickerPreview->height() >= 70;
+        })) {
+        std::fputs("The workflow picker list or preview did not have a usable height.\n", stderr);
         return 10;
+    }
+
+    pickerList->setCurrentRow(0);
+    auto *item = pickerList->item(0);
+    auto *row = pickerList->itemWidget(item);
+    const auto *title = row ? row->findChild<QLabel *>("contextTitle") : nullptr;
+    const auto *detail = row ? row->findChild<QLabel *>("contextMeta") : nullptr;
+    if (!title || !detail || title->text().isEmpty() || detail->text().isEmpty()) {
+        std::fputs("The workflow picker did not show both lines in its result row.\n", stderr);
+        return 65;
+    }
+
+    const QRect itemBounds = pickerList->visualItemRect(item);
+    const int topInset = title->mapTo(pickerList->viewport(), QPoint()).y() - itemBounds.top();
+    const int bottomInset = itemBounds.bottom() + 1
+        - detail->mapTo(pickerList->viewport(), QPoint(0, detail->height())).y();
+    if (topInset < 8 || bottomInset < 8 || qAbs(topInset - bottomInset) > 1
+        || title->height() < title->fontMetrics().height() || detail->height() < detail->fontMetrics().height()) {
+        std::fprintf(stderr, "Workflow result text was not centered or did not fit (%d px above, %d px below).\n",
+                     topInset, bottomInset);
+        return 65;
+    }
+
+    capture("-picker");
+    const QString capturePrefix = qEnvironmentVariable("DOCKPIPE_UI_CAPTURE");
+    if (!capturePrefix.isEmpty())
+        picker->grab().save(capturePrefix + "-picker-dialog.png");
+    picker->findChild<QPushButton *>("openWorkflowOnCanvas")->click();
+    if (!waitUntil([&] { return !picker->isVisible() && editor->workflowPath() == path && containsLabel(editor, "3 steps"); }))
+        return 10;
+
     bool safeClose = false;
     QTimer::singleShot(0, &window, [&]() {
         auto *message = qobject_cast<QMessageBox *>(QApplication::activeModalWidget());
@@ -611,22 +635,18 @@ steps:
     auto *yaml = editor->findChild<QPlainTextEdit *>("workflowYaml");
     const QString draft = yaml->toPlainText() + "# draft retained\n";
     yaml->setPlainText(draft);
-    bool quickRan = false;
-    QTimer::singleShot(0, &window, [&]() {
-        auto *picker = window.findChild<QDialog *>("workflowPicker");
-        auto *list = window.findChild<QListWidget *>("workflowPickerList");
-        auto *run = window.findChild<QPushButton *>("runPickedWorkflow");
-        if (picker && waitUntil([&]() { return list && list->count() == 1 && run->isEnabled(); })) {
-            list->setCurrentRow(0);
-            quickRan = true;
-            run->click();
-        }
-        if (picker && picker->isVisible())
-            picker->reject();
-    });
-    window.findChild<QPushButton *>("workflowPickerButton")->click();
-    if (!quickRan || yaml->toPlainText() != draft || editor->workflowPath() != path
-        || !waitUntil([&]() { return output->toPlainText().contains("Application ready"); }))
+    pickerButton->click();
+    auto *runPicked = picker->findChild<QPushButton *>("runPickedWorkflow");
+    if (!waitUntil([&] { return picker->isVisible() && pickerList->count() == 1; }))
+        return 35;
+
+    pickerList->setCurrentRow(0);
+    if (!waitUntil([&] { return runPicked && runPicked->isEnabled(); }))
+        return 35;
+
+    runPicked->click();
+    if (yaml->toPlainText() != draft || editor->workflowPath() != path
+        || !waitUntil([&] { return !picker->isVisible() && output->toPlainText().contains("Application ready"); }))
         return 35;
     auto *sections = window.findChild<QTabBar *>("workflowSections");
     if (!sections || sections->count() != 3)

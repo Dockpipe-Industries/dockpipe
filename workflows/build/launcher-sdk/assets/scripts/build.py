@@ -80,7 +80,11 @@ def source_identity(root, browser_lock=None):
         "workflows/build/desktop/assets/licenses/Qt-GPL-3.txt",
         "workflows/build/launcher-sdk/assets/scripts/build.py",
         "workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py",
-        "workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py"))
+        "workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py",
+        "src/dockpipe-mobile/resources/inter/Inter-Regular.otf",
+        "src/dockpipe-mobile/resources/inter/Inter-Medium.otf",
+        "src/dockpipe-mobile/resources/inter/Inter-SemiBold.otf",
+        "src/dockpipe-mobile/resources/inter/LICENSE.txt"))
     if browser_lock is None:
         browser_lock = root / "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json"
 

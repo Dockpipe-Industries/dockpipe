@@ -2,8 +2,8 @@
 QWidget#executionExplorerPage { background: #141920; }
 QFrame#systemMetricCard { background: #1d232d; border-color: #363f4c; }
 QLabel#systemMetricTitle { color: #a8b9ce; }
-QFrame#systemMetricCard QProgressBar { background: #303a48; }
-QFrame#systemMetricCard QProgressBar::chunk { background: #75b5ec; }
+QProgressBar { background: #303a48; }
+QProgressBar::chunk { background: #75b5ec; }
 QDialog { background-color: #191d24; }
 QPushButton { background-color: #242b36; border-color: #363f4c; color: #dce4ee; }
 QPushButton:hover { background-color: #303a48; border-color: #586779; }
@@ -25,6 +25,7 @@ QPushButton#applyStep { background: #263c50; border-color: #3d5a75; }
 QLabel#appSubtitle,
 QLabel#hintText,
 QLabel[dockpipeText="hint"],
+QLabel[dockpipeText="supporting"],
 QLabel#contextPath,
 QLabel#contextMeta,
 QLabel#consoleMeta,
@@ -986,3 +987,10 @@ QFrame#remoteAccessNotice QLabel { background: transparent; color: #f0c477; }
 QPlainTextEdit#remoteUnlockDetail { color: #9faec0; background: transparent; }
 
 QLabel#notificationSection { padding: 10px 14px 4px; color: #9faec0; font-weight: 600; font-size: 10px; background: transparent; }
+
+QComboBox[machineSelector="true"]:disabled,
+QToolButton[machineSelector="true"]:disabled {
+    background-color: #19232e;
+    border-color: #344354;
+    color: #a3b2c4;
+}

@@ -905,7 +905,7 @@ void DashboardPageTest::optionsAndSettingsControls()
         dialog->reject();
     });
     settings->click();
-    QVERIFY(inspected && captured);
+    QTRY_VERIFY_WITH_TIMEOUT(inspected && captured, 1000);
     QVERIFY(page.snapshot().options.compactTiling);
     QCOMPARE(page.snapshot().options.canvasBackground, QString("plain"));
 
@@ -927,7 +927,7 @@ void DashboardPageTest::optionsAndSettingsControls()
         dialog->findChild<QDialogButtonBox *>()->button(QDialogButtonBox::Save)->click();
     });
     settings->click();
-    QVERIFY(saved);
+    QTRY_VERIFY_WITH_TIMEOUT(saved, 1000);
     const auto selected = page.snapshot().options;
     QVERIFY(!selected.compactTiling && !selected.showPanelHeaders && !selected.autoAcquireApps);
     QVERIFY(!selected.autoHideDock);
@@ -2425,45 +2425,67 @@ void DashboardPageTest::tourLifecycle()
     DashboardWidgetFactory factory(sessions, contexts);
     DashboardPage page(emptyDashboard(), &factory);
     page.show();
-    auto respond = [&page](bool finish, bool suppress) {
-        QTimer::singleShot(0, &page, [finish, suppress]() {
-            auto *dialog = qobject_cast<DashboardTourDialog *>(QApplication::activeModalWidget());
-            QVERIFY(dialog);
-            dialog->findChild<QComboBox *>("dashboardTourBackground")->setCurrentIndex(
-                dialog->findChild<QComboBox *>("dashboardTourBackground")->findData("ocean"));
-            dialog->findChild<QRadioButton *>("dashboardTourTiling")->setChecked(true);
-            dialog->findChild<QCheckBox *>("dashboardTourDoNotShowAgain")->setChecked(suppress);
-            if (finish)
-                dialog->accept();
-            else
-                dialog->reject();
-        });
+    const auto activeTour = [&page]() -> DashboardTourDialog * {
+        const auto dialogs = page.findChildren<DashboardTourDialog *>();
+        for (auto *dialog : dialogs) {
+            if (dialog->isVisible())
+                return dialog;
+        }
+        return nullptr;
+    };
+    const auto respond = [&activeTour](bool finish, bool suppress) {
+        auto *dialog = activeTour();
+        QVERIFY(dialog);
+        auto *background = dialog->findChild<QComboBox *>("dashboardTourBackground");
+        auto *tiling = dialog->findChild<QRadioButton *>("dashboardTourTiling");
+        auto *suppression = dialog->findChild<QCheckBox *>("dashboardTourDoNotShowAgain");
+        QVERIFY(background && tiling && suppression);
+        background->setCurrentIndex(background->findData("ocean"));
+        tiling->setChecked(true);
+        suppression->setChecked(suppress);
+        if (finish) {
+            auto *next = dialog->findChild<QPushButton *>("dashboardTourNext");
+            auto *done = dialog->findChild<QPushButton *>("dashboardTourFinish");
+            QVERIFY(next && done);
+            next->click();
+            next->click();
+            done->click();
+        } else {
+            QTest::keyClick(dialog, Qt::Key_Escape);
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!activeTour(), 1000);
     };
     bool completed = true;
     bool suppressed = true;
-    respond(false, false);
     page.showTour(true);
+    QTRY_VERIFY_WITH_TIMEOUT(activeTour(), 1000);
+    auto *firstTour = activeTour();
+    page.showTour(true);
+    QCOMPARE(activeTour(), firstTour);
+    respond(false, false);
     QCOMPARE(page.environment(), QString("canvas"));
     QCOMPARE(page.snapshot().options.canvasBackground, QString("grid"));
     QVERIFY(LauncherSettings::loadDashboardTourState(completed, suppressed));
     QVERIFY(!completed && !suppressed);
-    respond(false, true);
     page.showTour(true);
+    respond(false, true);
     QVERIFY(LauncherSettings::loadDashboardTourState(completed, suppressed));
     QVERIFY(!completed && suppressed);
     // Suppressed automatic invocation must return without opening a dialog.
     page.showTour(true);
-    respond(true, false);
+    QVERIFY(!activeTour());
     page.showTour();
+    respond(true, false);
     QCOMPARE(page.environment(), QString("tiling"));
     QCOMPARE(page.snapshot().options.canvasBackground, QString("ocean"));
     QVERIFY(!page.snapshot().options.autoAcquireApps);
     QVERIFY(LauncherSettings::loadDashboardTourState(completed, suppressed));
     QVERIFY(completed && !suppressed);
     page.showTour(true);
+    QVERIFY(!activeTour());
     // Manual replay remains available after completion, with cancellation inert.
-    respond(false, false);
     page.showTour();
+    respond(false, false);
     QCOMPARE(page.environment(), QString("tiling"));
     QCOMPARE(page.snapshot().options.canvasBackground, QString("ocean"));
     auto options = page.snapshot().options;

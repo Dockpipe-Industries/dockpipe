@@ -75,7 +75,7 @@ SystemResourceOverview::SystemResourceOverview(QWidget *parent, bool compact) : 
             m_bars[index] = new QProgressBar;
             m_bars[index]->setRange(0, 100);
             m_bars[index]->setTextVisible(false);
-            m_bars[index]->setMaximumHeight(8);
+            m_bars[index]->setAccessibleName(titles[index]);
             cardLayout->addWidget(m_bars[index]);
         }
         grid->addWidget(card, index / m_columns, index % m_columns);

@@ -660,6 +660,12 @@ The existing `basic` / `advanced` settings values remain compatible with Apps / 
 The [visual foundation](VISUAL_FOUNDATION.md) documents shared Qt styles and
 shows how to reproduce the light and dark reference controls.
 
+- [Lists and status badges](LIST_PRESENTATION.md)
+- [Forms and field validation](FORM_PATTERNS.md)
+- [Dialogs and their entry points](MODAL_INVENTORY.md)
+- [Operation feedback and notifications](OPERATION_FEEDBACK.md)
+- [Interaction and accessibility qualification](INTERACTION_QUALIFICATION.md)
+
 **Settings → General → Appearance** offers **System / Light / Dark**. Theme changes
 preview immediately across the app; **OK** saves the choice and **Cancel** restores
 the previous appearance. A saved Light or Dark choice overrides the OS and survives

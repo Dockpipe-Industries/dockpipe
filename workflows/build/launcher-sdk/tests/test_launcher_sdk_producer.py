@@ -94,6 +94,10 @@ class LauncherSDKProducerTests(unittest.TestCase):
                 "workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py",
                 "workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py",
                 "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json",
+                "src/dockpipe-mobile/resources/inter/Inter-Regular.otf",
+                "src/dockpipe-mobile/resources/inter/Inter-Medium.otf",
+                "src/dockpipe-mobile/resources/inter/Inter-SemiBold.otf",
+                "src/dockpipe-mobile/resources/inter/LICENSE.txt",
             ):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -107,6 +111,10 @@ class LauncherSDKProducerTests(unittest.TestCase):
             dependency.write_bytes(b"changed dependency pin")
             self.assertNotEqual(PRODUCER.source_identity(root), before)
             dependency.write_bytes(b"authored input")
+            font = root / "src/dockpipe-mobile/resources/inter/Inter-Medium.otf"
+            font.write_bytes(b"changed font")
+            self.assertNotEqual(PRODUCER.source_identity(root), before)
+            font.write_bytes(b"authored input")
             (root / "LICENSE").write_bytes(b"changed license")
             self.assertNotEqual(PRODUCER.source_identity(root), before)
             (root / PRODUCER.LAUNCHER / "sibling").symlink_to(root, target_is_directory=True)

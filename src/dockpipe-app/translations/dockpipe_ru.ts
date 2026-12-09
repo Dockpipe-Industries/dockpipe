@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>Окно хост-процесса браузера не подключилось к своему нативному контейнеру.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Закрытие удалённого браузера…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8035,11 +8039,6 @@ Ctrl / ⌘ + `     Переключить вывод
         <translation>Локальные журналы ограничены этой рабочей областью. Удалённые задания включают все задания брокера.</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Запустите сохранённый рабочий процесс или откройте его на холсте для изменения.</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>Поиск рабочих процессов по метке, папке, процессу, резолверу…</translation>
@@ -8128,11 +8127,6 @@ Ctrl / ⌘ + `     Переключить вывод
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Выберите рабочий процесс&lt;/h3&gt;&lt;p&gt;Изучите его назначение и входные данные, затем выберите «Выполнить» или «Редактировать на холсте».&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>Описание не задано.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10852,6 +10846,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>Доступ к удалённому браузеру недоступен. Обновите список компьютеров или разблокируйте удалённый доступ.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Завершение предыдущего сеанса браузера…</translation>
     </message>
 </context>
 <context>
@@ -13679,6 +13677,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>Фильтр ресурсов…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Фильтр ресурсов</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Выберите ресурс клавишами со стрелками, затем нажмите Enter, чтобы открыть подробные сведения.</translation>
     </message>
 </context>
 <context>

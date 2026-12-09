@@ -634,6 +634,10 @@ Explore pacotes para adicionar as ferramentas que você usa.</translation>
         <source>Browser host window did not attach to its native container.</source>
         <translation>A janela do processo hospedeiro do navegador não se vinculou ao contêiner nativo.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Fechando o navegador remoto…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8034,11 +8038,6 @@ Selecione um cartão para editar suas propriedades</translation>
         <translation>Os registros locais se limitam a este espaço de trabalho. As tarefas remotas incluem todas as tarefas do broker.</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Execute um fluxo de trabalho salvo ou abra-o na tela para fazer alterações.</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>Buscar fluxos de trabalho por rótulo, pasta, fluxo, resolvedor…</translation>
@@ -8127,11 +8126,6 @@ Selecione um cartão para editar suas propriedades</translation>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Selecione um fluxo de trabalho&lt;/h3&gt;&lt;p&gt;Revise aqui sua finalidade e entradas e escolha Executar ou Editar na tela.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>Nenhuma descrição fornecida.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10850,6 +10844,10 @@ Limite da prévia Mermaid: diagramas após os primeiros 16 são exibidos como c�
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>O acesso ao navegador remoto está indisponível. Atualize as máquinas ou desbloqueie o acesso remoto.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Fechando a sessão anterior do navegador…</translation>
     </message>
 </context>
 <context>
@@ -13677,6 +13675,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>Filtrar recursos…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Filtrar recursos</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Use as teclas de seta para selecionar um recurso e pressione Enter para abrir os detalhes.</translation>
     </message>
 </context>
 <context>

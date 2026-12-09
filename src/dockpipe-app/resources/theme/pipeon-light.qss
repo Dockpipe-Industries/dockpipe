@@ -2,8 +2,8 @@
 QWidget#executionExplorerPage { background: #f3f5f9; }
 QFrame#systemMetricCard { background: #ffffff; border-color: #cdd4df; }
 QLabel#systemMetricTitle { color: #53657c; }
-QFrame#systemMetricCard QProgressBar { background: #e2e9f2; }
-QFrame#systemMetricCard QProgressBar::chunk { background: #307bbd; }
+QProgressBar { background: #e2e9f2; }
+QProgressBar::chunk { background: #307bbd; }
 QDialog { background-color: #f7f8fb; }
 QPushButton { background-color: #ffffff; border-color: #cdd4df; color: #263449; }
 QPushButton:hover { background-color: #edf2f8; border-color: #9aabbe; }
@@ -25,6 +25,7 @@ QPushButton#applyStep { background: #e9f2fc; border-color: #bdd4ed; }
 QLabel#appSubtitle,
 QLabel#hintText,
 QLabel[dockpipeText="hint"],
+QLabel[dockpipeText="supporting"],
 QLabel#contextPath,
 QLabel#contextMeta,
 QLabel#consoleMeta,
@@ -978,3 +979,10 @@ QLabel#notificationSection { padding: 10px 14px 4px; color: #61748d; font-weight
 
 QToolButton[machineSelector="true"]::menu-indicator,
 QComboBox[machineSelector="true"]::down-arrow { image: url(:/theme/chevron-down-light.svg); }
+
+QComboBox[machineSelector="true"]:disabled,
+QToolButton[machineSelector="true"]:disabled {
+    background-color: #f2f5f9;
+    border-color: #d4dde8;
+    color: #586b82;
+}

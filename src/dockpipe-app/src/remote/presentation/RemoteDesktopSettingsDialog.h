@@ -1,15 +1,18 @@
 #pragma once
 
+#include "ContentDialog.h"
 #include "LauncherUiExport.h"
-#include <QDialog>
+
 #include <QJsonObject>
 
 class QCheckBox;
 class QComboBox;
 class QFormLayout;
 class QJsonArray;
+class QPushButton;
+class QVBoxLayout;
 
-class DOCKPIPE_LAUNCHER_UI_EXPORT RemoteDesktopSettingsDialog final : public QDialog {
+class DOCKPIPE_LAUNCHER_UI_EXPORT RemoteDesktopSettingsDialog final : public dockpipe::ui::ContentDialog {
     Q_OBJECT
 public:
     explicit RemoteDesktopSettingsDialog(const QJsonObject &capture,
@@ -22,6 +25,7 @@ public:
     void setPhysicalDisplays(const QJsonArray &displays, const QString &selectedSource);
     void setCodecOptions(const QJsonArray &codecs, const QString &selection,
         const QString &recommendedCodec, bool showTip);
+    void addOptionalCodecSettingsControl(QPushButton *button);
     QString codecSelection() const;
     QJsonObject captureOptions() const;
     QJsonObject presentationOptions() const;
@@ -32,6 +36,7 @@ signals:
     void codecTipVisibilityChanged(bool enabled);
 
 private:
+    QVBoxLayout *m_bodyLayout;
     QFormLayout *m_form;
     QComboBox *m_displaySource;
     QComboBox *m_quality;

@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>ब्राउज़र होस्ट विंडो अपने नेटिव कंटेनर से नहीं जुड़ी।</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>दूरस्थ ब्राउज़र बंद हो रहा है…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8034,11 +8038,6 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <translation>स्थानीय लॉग इस कार्यस्थान तक सीमित हैं। दूरस्थ जॉब में ब्रोकर के सभी जॉब हैं।</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>सहेजा वर्कफ़्लो चलाएँ या बदलाव के लिए कैनवास पर खोलें।</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>लेबल, फ़ोल्डर, वर्कफ़्लो, रिज़ॉल्वर से वर्कफ़्लो खोजें…</translation>
@@ -8127,11 +8126,6 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;वर्कफ़्लो चुनें&lt;/h3&gt;&lt;p&gt;यहाँ उसका उद्देश्य और इनपुट देखें, फिर चलाएँ या कैनवास पर संपादित करें चुनें।&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>कोई विवरण नहीं दिया गया।</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10850,6 +10844,10 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>रिमोट ब्राउज़र ऐक्सेस उपलब्ध नहीं है। मशीनें रीफ़्रेश करें या रिमोट ऐक्सेस अनलॉक करें।</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>पिछला ब्राउज़र सत्र बंद हो रहा है…</translation>
     </message>
 </context>
 <context>
@@ -13677,6 +13675,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>संसाधन फ़िल्टर करें…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1। %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>संसाधन फ़िल्टर करें</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>तीर वाली कुंजियों से कोई संसाधन चुनें, फिर उसका विवरण खोलने के लिए Enter दबाएँ।</translation>
     </message>
 </context>
 <context>
