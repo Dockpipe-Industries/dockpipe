@@ -12,6 +12,32 @@
 class WorkspaceMachineMenuTest final : public QObject {
     Q_OBJECT
 private slots:
+    void unselectedMachinePickerPaintsItsPlaceholder_data()
+    {
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("light") << false;
+        QTest::newRow("dark") << true;
+    }
+
+    void unselectedMachinePickerPaintsItsPlaceholder()
+    {
+        QFETCH(bool, dark);
+        previewDockpipeLauncherTheme(*qApp, dark ? LauncherThemeMode::Dark : LauncherThemeMode::Light);
+
+        dockpipe::ui::MachineSelectionComboBox picker(QStringLiteral("Machine"));
+        picker.resize(250, 48);
+        picker.show();
+        const QImage empty = picker.grab().toImage();
+
+        picker.setPlaceholderText(QStringLiteral("Choose a paired computer"));
+        dockpipe::ui::refreshMachineSelectionLabel(picker);
+        QCOMPARE(picker.currentIndex(), -1);
+        QCOMPARE(picker.toolTip(), picker.placeholderText());
+        const QImage withPlaceholder = picker.grab().toImage();
+        const QRect labelArea = empty.rect().adjusted(12, 5, -36, -5);
+        QVERIFY(empty.copy(labelArea) != withPlaceholder.copy(labelArea));
+    }
+
     void selectorsKeepLegibleTextAcrossThemes_data()
     {
         QTest::addColumn<bool>("dark");

@@ -214,6 +214,14 @@ steps:
     editor.resize(1320, 840);
     if (!selectCard(view, {"steps", "1"}))
         return 23;
+    button(&editor, "Move later")->click();
+    if (!waitUntil([&]() { return view->selectedPath() == QJsonArray{"steps", "2"}
+            && button(&editor, "Save")->isEnabled(); }))
+        return 53;
+    button(&editor, "Move earlier")->click();
+    if (!waitUntil([&]() { return view->selectedPath() == QJsonArray{"steps", "1"}
+            && button(&editor, "Save")->isEnabled(); }))
+        return 54;
     editor.findChild<QAction *>("addCommand")->trigger();
     if (!waitUntil([&]() { return yaml->toPlainText().contains("echo ready") && button(&editor, "Save")->isEnabled(); }))
         return 24;
@@ -224,6 +232,9 @@ steps:
         return 26;
     if (!selectCard(view, {"steps", "0"}))
         return 27;
+    const QPointF pinned(73, 316);
+    view->scene()->selectedItems().first()->setPos(pinned);
+    editor.findChild<QLineEdit *>("stepId")->setText("Prepare updated workspace");
     auto *commandEdit = editor.findChild<QPlainTextEdit *>("stepCommand");
     commandEdit->setPlainText("echo changed");
     button(&editor, "Save")->click();
@@ -234,6 +245,10 @@ steps:
         return 9;
     if (!yaml->toPlainText().contains("# Keep this workflow note."))
         return 10;
+    if (!yaml->toPlainText().contains("Prepare updated workspace")
+        || view->selectedPath() != QJsonArray{"steps", "0"}
+        || view->savedPositions().value("0").toArray() != QJsonArray{pinned.x(), pinned.y()})
+        return 55;
     int saves = 0;
     int runs = 0;
     QObject::connect(&editor, &WorkflowEditorWidget::workflowSaved, [&saves](const QString &) { ++saves; });

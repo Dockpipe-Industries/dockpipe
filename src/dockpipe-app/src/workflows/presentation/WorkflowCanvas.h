@@ -9,10 +9,12 @@ class WorkflowCanvas : public QGraphicsView {
     Q_OBJECT
 public:
     explicit WorkflowCanvas(QWidget *parent = nullptr);
-    void setDocument(const QJsonObject &document);
+    enum class PositionFormat { Authored, LegacySnapshot };
+
+    void setDocument(const QJsonObject &document, int renamedRoot = -1);
     QJsonObject positions() const;
     QJsonObject savedPositions() const;
-    void restorePositions(const QJsonObject &positions);
+    void restorePositions(const QJsonObject &positions, PositionFormat format = PositionFormat::Authored);
     void setLayoutWidth(int width);
     void resetLayout();
     void fitDocument();
@@ -37,6 +39,7 @@ private:
     void updateConnections();
     void refreshTheme();
     QVector<QGraphicsItem *> m_roots;
+    QJsonArray m_steps;
     QMap<QString, QPointF> m_manualPositions;
     int m_layoutWidth = -1;
     bool m_arranging = false;

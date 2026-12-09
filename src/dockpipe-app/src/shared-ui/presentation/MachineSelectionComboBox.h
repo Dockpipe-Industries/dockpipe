@@ -54,11 +54,17 @@ protected:
     {
         QStyleOptionComboBox option;
         initStyleOption(&option);
+        const bool showPlaceholder = currentIndex() < 0 && !placeholderText().isEmpty();
+        if (showPlaceholder)
+            option.currentText = placeholderText();
+
         const QRect label = style()->subControlRect(QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, this);
         option.currentText = option.fontMetrics.elidedText(option.currentText, Qt::ElideRight, qMax(0, label.width()));
 
         QStylePainter painter(this);
         painter.drawComplexControl(QStyle::CC_ComboBox, option);
+        if (showPlaceholder)
+            option.palette.setBrush(QPalette::ButtonText, option.palette.placeholderText());
         painter.drawControl(QStyle::CE_ComboBoxLabel, option);
     }
 };

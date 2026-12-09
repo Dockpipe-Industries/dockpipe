@@ -256,7 +256,8 @@ ResourceCanvas::ResourceCanvas(const QString &identity, const QString &title, co
         m_userAdjusted = false;
         m_details->resetPlacement();
         arrange();
-        reflowGraph();
+        if (reflowGraph())
+            updateEdges();
         presentGraph(false);
     });
     m_notice = new QLabel(this);
@@ -855,6 +856,9 @@ void ResourceCanvas::presentGraph(bool fitAll)
         return;
 
     const QRect available = graphViewport();
+    if (available.isEmpty())
+        return;
+
     const QRectF bounds = graphBounds();
     if (bounds.isEmpty()) {
         m_view->resetTransform();
@@ -870,7 +874,6 @@ void ResourceCanvas::presentGraph(bool fitAll)
     qreal zoom = qMin(widthScale, heightScale);
     if (!fitAll)
         zoom = qMin(widthScale, qMax(minimumReadableZoom, zoom));
-    zoom = qMax(0.01, zoom);
     m_view->setTransform(QTransform::fromScale(zoom, zoom));
     QPointF center = bounds.center();
     if (!fitAll && bounds.height() * zoom > available.height())

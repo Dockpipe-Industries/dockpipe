@@ -672,7 +672,7 @@ bool DashboardWorkspace::addPanel(const QString &id, const QString &title, QWidg
     });
     applyPanelChrome(id, m_mode == "tiling");
     m_canvasOrder.append(id);
-    m_canvasGeometry[id] = defaultGeometry(id, m_canvasGeometry);
+    m_canvasGeometry[id] = defaultGeometry(id, displayedCanvasOccupancy());
     if (!isVisible())
         m_pendingPlacement.insert(id);
     if (m_tree.isEmpty()) {
@@ -952,6 +952,20 @@ QSize DashboardWorkspace::minimumPanelSize(const QString &id) const
     return frame->minimumSize().expandedTo(frame->minimumSizeHint()).expandedTo(baseline);
 }
 
+QMap<QString, QRect> DashboardWorkspace::displayedCanvasOccupancy() const
+{
+    QMap<QString, QRect> occupied;
+    for (auto it = m_canvasGeometry.cbegin(); it != m_canvasGeometry.cend(); ++it) {
+        const QString &id = it.key();
+        const auto &panel = m_panels.value(id);
+        if (m_mode == "canvas" && panel.frame && panel.frame->isVisible())
+            occupied.insert(id, panel.frame->geometry());
+        else
+            occupied.insert(id, constrainedGeometry(id, it.value()));
+    }
+    return occupied;
+}
+
 QRect DashboardWorkspace::defaultGeometry(const QString &id, const QMap<QString, QRect> &occupied) const
 {
     constexpr int gap = 16;
@@ -1040,7 +1054,7 @@ void DashboardWorkspace::placePendingPanels()
 {
     if (m_pendingPlacement.isEmpty())
         return;
-    QMap<QString, QRect> occupied = m_canvasGeometry;
+    auto occupied = displayedCanvasOccupancy();
     for (const QString &id : m_pendingPlacement)
         occupied.remove(id);
     for (const QString &id : m_canvasOrder) {
@@ -1507,7 +1521,7 @@ void DashboardWorkspace::showPanelMenu(const QString &id, const QPoint &position
 
             restoreExpandedPanel();
             rememberGeometry();
-            auto occupied = m_canvasGeometry;
+            auto occupied = displayedCanvasOccupancy();
             occupied.remove(id);
             const QRect geometry = defaultGeometry(id, occupied);
             m_canvasGeometry[id] = geometry;

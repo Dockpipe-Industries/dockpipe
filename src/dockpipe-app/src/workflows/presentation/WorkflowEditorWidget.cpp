@@ -44,6 +44,7 @@
 #include <QVBoxLayout>
 
 namespace {
+constexpr int workflowLayoutVersion = 1;
 constexpr qsizetype maxSourceBytes = 1024 * 1024;
 constexpr qsizetype maxResponseBytes = 8 * 1024 * 1024;
 constexpr int maxCanvasCards = 256;
@@ -632,11 +633,32 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
         showStatus(tr("Workflow exceeds the 1 MiB editor limit."), true);
         return;
     }
+    const auto selected = m_canvas->selectedPath();
+    QJsonArray editedSelection;
+    int renamedRoot = -1;
+    for (const auto &entry : edits) {
+        const auto operation = entry.toObject();
+        const auto path = operation.value("path").toArray();
+        if (operation.value("operation").toString() == "move" && !selected.isEmpty() && path == selected) {
+            editedSelection = path;
+            editedSelection.replace(path.size() - 1, QString::number(operation.value("destination").toInt()));
+            continue;
+        }
+
+        QJsonArray idPath = selected;
+        idPath.append("id");
+        if (!selected.isEmpty() && path == idPath) {
+            editedSelection = selected;
+            if (selected.size() == 2)
+                renamedRoot = selected.at(1).toString().toInt();
+        }
+    }
+
     m_editPending = !edits.isEmpty();
     m_canvasReady = false;
     const QJsonObject request{{"source", source}, {"edits", edits}};
     startCli({"workflow", "document"}, QJsonDocument(request).toJson(QJsonDocument::Compact),
-             [this, source, edits](const QByteArray &output) {
+             [this, source, edits, editedSelection, renamedRoot](const QByteArray &output) {
         QJsonParseError error;
         const QJsonObject response = QJsonDocument::fromJson(output, &error).object();
         if (error.error != QJsonParseError::NoError || !response.value("document").isObject() || !response.value("source").isString()) {
@@ -677,13 +699,20 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
         m_document = document;
         updateDocumentTitle();
         m_yaml->setPlainText(response.value("source").toString());
-        m_canvas->setDocument(document);
+        m_canvas->setDocument(document, renamedRoot);
+        if (!editedSelection.isEmpty())
+            m_canvas->selectPath(editedSelection);
         QSettings settings;
         if (m_restoreLayout) {
             const QJsonObject layout = QJsonDocument::fromJson(settings.value(layoutKey()).toByteArray()).object();
             const QString digest = QString::fromLatin1(QCryptographicHash::hash(m_yaml->toPlainText().toUtf8(), QCryptographicHash::Sha256).toHex());
-            if (layout.value("sourceHash").toString() == digest)
-                m_canvas->restorePositions(layout.value("positions").toObject());
+            if (layout.value("sourceHash").toString() == digest) {
+                const QJsonObject positions = layout.value("positions").toObject();
+                if (!layout.contains("version"))
+                    m_canvas->restorePositions(positions, WorkflowCanvas::PositionFormat::LegacySnapshot);
+                else if (layout.value("version").toInt() == workflowLayoutVersion)
+                    m_canvas->restorePositions(positions);
+            }
             m_restoreLayout = false;
         }
         m_name->setText(document.value("name").toString());
@@ -1014,7 +1043,8 @@ void WorkflowEditorWidget::saveWorkflow(bool run)
                 m_savedSource = editorSource;
                 QSettings settings;
                 const QString digest = QString::fromLatin1(QCryptographicHash::hash(editorSource.toUtf8(), QCryptographicHash::Sha256).toHex());
-                settings.setValue(layoutKey(), QJsonDocument(QJsonObject{{"sourceHash", digest}, {"positions", positions}}).toJson(QJsonDocument::Compact));
+                const QJsonObject layout{{"version", workflowLayoutVersion}, {"sourceHash", digest}, {"positions", positions}};
+                settings.setValue(layoutKey(), QJsonDocument(layout).toJson(QJsonDocument::Compact));
                 updateDocumentTitle();
                 setWindowTitle(tr("Workflow studio"));
                 showStatus(tr("Workflow saved."));

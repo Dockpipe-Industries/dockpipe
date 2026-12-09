@@ -15,6 +15,7 @@
 #include <QResizeEvent>
 #include <QSet>
 #include <QSignalBlocker>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 
@@ -218,11 +219,37 @@ void WorkflowCanvas::refreshTheme()
     viewport()->update();
 }
 
-void WorkflowCanvas::setDocument(const QJsonObject &document)
+void WorkflowCanvas::setDocument(const QJsonObject &document, int renamedRoot)
 {
     const auto selected = scene()->selectedItems();
-    const auto selectedIdentity = selected.isEmpty() ? QStringList()
+    auto selectedIdentity = selected.isEmpty() ? QStringList()
         : selected.first()->data(stepIdentityRole).toStringList();
+    const QJsonArray steps = document.value("steps").toArray();
+    const auto counts = stepIdCounts(steps);
+    if (steps != m_steps) {
+        if (std::any_of(selectedIdentity.cbegin(), selectedIdentity.cend(),
+                [](const QString &identity) { return identity.startsWith("index/"); }))
+            selectedIdentity.clear();
+
+        // Positional identities describe a slot. If an edit changes that
+        // slot, its pin must not silently become another step's position.
+        for (qsizetype index = 0; index < m_steps.size(); ++index) {
+            if (index != renamedRoot && (index >= steps.size() || m_steps.at(index) != steps.at(index)))
+                m_manualPositions.remove(QStringLiteral("index/") + QString::number(index));
+        }
+    }
+    if (renamedRoot >= 0 && renamedRoot < m_roots.size() && renamedRoot < steps.size()) {
+        const QString oldIdentity = m_roots.at(renamedRoot)->data(stepIdentityRole).toStringList().constFirst();
+        const QString newIdentity = stepIdentity(steps.at(renamedRoot).toObject(), counts, renamedRoot);
+        auto position = m_manualPositions.find(oldIdentity);
+        if (oldIdentity != newIdentity && position != m_manualPositions.end()) {
+            const QPointF original = position.value();
+            m_manualPositions.erase(position);
+            m_manualPositions.insert(newIdentity, original);
+        }
+    }
+    m_steps = steps;
+
     const bool wasEmpty = m_roots.isEmpty();
     const QSignalBlocker blocker(scene());
     scene()->clear();
@@ -230,8 +257,6 @@ void WorkflowCanvas::setDocument(const QJsonObject &document)
     m_connections.clear();
 
     QSet<QString> rootIdentities;
-    const QJsonArray steps = document.value("steps").toArray();
-    const auto counts = stepIdCounts(steps);
     for (qsizetype i = 0; i < steps.size(); ++i) {
         const QJsonObject step = steps.at(i).toObject();
         const QJsonArray tasks = step.value("group").toObject().value("tasks").toArray();
@@ -394,7 +419,7 @@ QJsonObject WorkflowCanvas::savedPositions() const
     return result;
 }
 
-void WorkflowCanvas::restorePositions(const QJsonObject &positions)
+void WorkflowCanvas::restorePositions(const QJsonObject &positions, PositionFormat format)
 {
     for (qsizetype i = 0; i < m_roots.size(); ++i) {
         const QJsonArray position = positions.value(QString::number(i)).toArray();
@@ -402,8 +427,13 @@ void WorkflowCanvas::restorePositions(const QJsonObject &positions)
             || !std::isfinite(position[0].toDouble()) || !std::isfinite(position[1].toDouble()))
             continue;
 
+        const QPointF saved(position[0].toDouble(), position[1].toDouble());
+        const QPointF legacyDefault = layoutOrigin + QPointF(i * (cardWidth + stepGap.width()), 0);
+        if (format == PositionFormat::LegacySnapshot && saved == legacyDefault)
+            continue;
+
         const auto identity = m_roots.at(i)->data(stepIdentityRole).toStringList().constFirst();
-        m_manualPositions.insert(identity, QPointF(position[0].toDouble(), position[1].toDouble()));
+        m_manualPositions.insert(identity, saved);
     }
     arrangeSteps();
 }

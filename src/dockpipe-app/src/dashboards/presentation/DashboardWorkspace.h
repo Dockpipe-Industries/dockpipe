@@ -95,6 +95,7 @@ private:
     void rememberGeometry();
     void showPanelMenu(const QString &id, const QPoint &position);
     QSize minimumPanelSize(const QString &id) const;
+    QMap<QString, QRect> displayedCanvasOccupancy() const;
     QRect defaultGeometry(const QString &id, const QMap<QString, QRect> &occupied) const;
     QRect constrainedGeometry(const QString &id, const QRect &geometry) const;
     static QRect authoredGeometry(const Panel &panel, const QRect &saved);

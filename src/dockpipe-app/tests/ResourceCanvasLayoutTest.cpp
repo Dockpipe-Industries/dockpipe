@@ -1,3 +1,4 @@
+#include "CanvasFlowLayout.h"
 #include "ResourceCanvas.h"
 #include "ResourceLinkItem.h"
 #include "WorkflowCanvas.h"
@@ -82,8 +83,13 @@ private slots:
     void thresholdFiltersAndRefreshPreserveManualPlacement();
     void environmentsKeepAccessGroupsAndLocalComputer();
     void sparseAndEmptyCanvasesFit();
+    void fullFitCanShowDenseCompactInventory();
+    void resetLayoutUpdatesRelations();
+    void fullyPinnedGroupsKeepSpaceAvailable();
     void runStagesFollowTheirOrderWhenWrapped();
     void workflowEditorWrapsUnsavedStepsAndPreservesSavedPositions();
+    void workflowEditorDoesNotReuseAnAmbiguousSlot();
+    void workflowEditorMigratesLegacyLayoutPositions();
 
 private:
     QTemporaryDir m_settings;
@@ -259,6 +265,66 @@ void ResourceCanvasLayoutTest::sparseAndEmptyCanvasesFit()
     QCOMPARE(view->transform().m11(), 1.0);
 }
 
+void ResourceCanvasLayoutTest::fullFitCanShowDenseCompactInventory()
+{
+    ResourceCanvas canvas("denseFit", "Resources", "Available resources", new QWidget);
+    canvas.resize(390, 550);
+    canvas.show();
+    canvas.setGraph(resourceGroup("container", 0, 400), {});
+    auto *fit = canvas.findChild<QPushButton *>("denseFitFitGraph");
+    auto *view = canvas.findChild<QGraphicsView *>();
+    QVERIFY(fit && view);
+    QVERIFY(view->transform().m11() >= 0.9);
+    fit->click();
+    QVERIFY(view->transform().m11() > 0);
+    QVERIFY(view->transform().m11() < 0.01);
+    const auto bounds = groupBounds(visibleGroup(*view, {}));
+    QVERIFY(view->viewport()->rect().contains(view->mapFromScene(bounds).boundingRect()));
+}
+
+void ResourceCanvasLayoutTest::resetLayoutUpdatesRelations()
+{
+    ResourceCanvas canvas("resetRelations", "Resources", "Related resources", new QWidget);
+    canvas.resize(1100, 670);
+    canvas.show();
+    canvas.setGraph({{"network", "network", "Network", {}, "Ready", 0},
+        {"container", "container", "Container", {}, "Ready", 1}},
+        {{"network", "container", "Attachment", true}});
+
+    auto *view = canvas.findChild<QGraphicsView *>();
+    auto *reset = canvas.findChild<QPushButton *>("resetRelationsResetLayout");
+    QVERIFY(view && reset);
+    const ResourceLinkItem *link = nullptr;
+    for (const auto *item : view->scene()->items()) {
+        if (auto *candidate = dynamic_cast<const ResourceLinkItem *>(item))
+            link = candidate;
+    }
+    QVERIFY(link);
+    const auto original = link->path();
+    auto *container = visibleGroup(*view, "container").first();
+    container->moveBy(45, 80);
+    QVERIFY(link->path() != original);
+    reset->click();
+    QCOMPARE(link->path(), original);
+}
+
+void ResourceCanvasLayoutTest::fullyPinnedGroupsKeepSpaceAvailable()
+{
+    using namespace dockpipe::ui;
+    const QSizeF cardSize(266, 132);
+    CanvasFlowGroup first;
+    first.cards = QVector<CanvasFlowCard>(7, CanvasFlowCard{cardSize, std::nullopt});
+    CanvasFlowGroup pinned;
+    for (int i = 0; i < 15; ++i)
+        pinned.cards.append({cardSize, QPointF(1300, i * 150)});
+    CanvasFlowGroup last;
+    last.cards.append({cardSize, std::nullopt});
+
+    const auto positions = arrangeCanvasFlow({first, pinned, last}, 900, QSizeF(42, 46));
+    QCOMPARE(positions.at(1).first(), QPointF(1300, 0));
+    QCOMPARE(positions.at(2).first(), QPointF(308, 0));
+}
+
 void ResourceCanvasLayoutTest::runStagesFollowTheirOrderWhenWrapped()
 {
     ResourceCanvas canvas("runLayout", "Workflow Runs", "Workflow, task, and process", new QWidget);
@@ -337,6 +403,44 @@ void ResourceCanvasLayoutTest::workflowEditorWrapsUnsavedStepsAndPreservesSavedP
     QCOMPARE(canvas.positions(), wide);
     QVERIFY(canvas.savedPositions().isEmpty());
     QCOMPARE(canvas.selectedPath(), selected);
+}
+
+void ResourceCanvasLayoutTest::workflowEditorDoesNotReuseAnAmbiguousSlot()
+{
+    const QJsonObject firstTask{{"id", "first"}};
+    const QJsonObject secondTask{{"id", "second"}};
+    const QJsonObject first{{"group", QJsonObject{{"tasks", QJsonArray{firstTask}}}}};
+    const QJsonObject second{{"group", QJsonObject{{"tasks", QJsonArray{secondTask}}}}};
+    WorkflowCanvas canvas;
+    canvas.setDocument({{"steps", QJsonArray{first, second}}});
+    canvas.selectPath({"steps", "0"});
+    canvas.restorePositions({{"0", QJsonArray{720, 180}}});
+    canvas.setDocument({{"steps", QJsonArray{second, first}}});
+
+    QVERIFY(canvas.selectedPath().isEmpty());
+    QVERIFY(canvas.savedPositions().isEmpty());
+}
+
+void ResourceCanvasLayoutTest::workflowEditorMigratesLegacyLayoutPositions()
+{
+    WorkflowCanvas canvas;
+    canvas.resize(390, 670);
+    canvas.show();
+    canvas.setDocument({{"steps", QJsonArray{QJsonObject{{"id", "one"}}, QJsonObject{{"id", "two"}},
+        QJsonObject{{"id", "three"}}}}});
+    const QJsonArray manuallyMoved{458, 219};
+    const QJsonArray oldDefault{372, 90};
+    const QJsonObject legacy{{"0", manuallyMoved}, {"1", oldDefault}, {"2", QJsonArray{704, 90}}};
+    canvas.restorePositions(legacy, WorkflowCanvas::PositionFormat::LegacySnapshot);
+    QCOMPARE(canvas.savedPositions(), (QJsonObject{{"0", manuallyMoved}}));
+    const auto current = canvas.positions();
+    const auto second = current.value("1").toArray();
+    const auto third = current.value("2").toArray();
+    QVERIFY(second != oldDefault);
+    QCOMPARE(second.at(0), third.at(0));
+    QVERIFY(second.at(1).toDouble() < third.at(1).toDouble());
+    canvas.restorePositions({{"1", oldDefault}});
+    QCOMPARE(canvas.savedPositions().value("1").toArray(), oldDefault);
 }
 
 QTEST_MAIN(ResourceCanvasLayoutTest)

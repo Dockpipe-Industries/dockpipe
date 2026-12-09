@@ -94,6 +94,7 @@ private slots:
     void replacingTileViewportPreservesMinimizedAndFloatingPanels();
     void restoresCanvasAfterStartupSizing();
     void viewportReflowKeepsAuthoredCanvasGeometry();
+    void compactPlacementUsesDisplayedPanels();
     void clickingContentSavesStackingOrder();
     void validatesBeforeChangingLayout();
     void onlySelectedTabIsVisibleAfterRebuild();
@@ -1156,6 +1157,34 @@ void DashboardWorkspaceTest::viewportReflowKeepsAuthoredCanvasGeometry()
     QCOMPARE(first->geometry(), firstPlacement);
     QVERIFY(second->geometry() != secondPlacement);
     QVERIFY(!first->geometry().intersects(second->geometry()));
+}
+
+void DashboardWorkspaceTest::compactPlacementUsesDisplayedPanels()
+{
+    DashboardWorkspace workspace("compact-occupied-geometry");
+    workspace.resize(1600, 700);
+    workspace.show();
+    QVERIFY(workspace.addPanel("one", "One", new QLabel("one")));
+    auto *first = workspace.findChild<CanvasPanel *>("dashboardPanel_one");
+    QVERIFY(first);
+    const QRect authored(1000, 8, 440, 300);
+    first->setGeometry(authored);
+    workspace.resize(800, 700);
+    QVERIFY(first->geometry() != authored);
+
+    QVERIFY(workspace.addPanel("two", "Two", new QLabel("two")));
+    auto *second = workspace.findChild<CanvasPanel *>("dashboardPanel_two");
+    QVERIFY(second && !second->geometry().intersects(first->geometry()));
+    auto *arrange = second->findChild<QToolButton *>("dashboardPanelMenuButton");
+    QVERIFY(arrange);
+    arrange->click();
+    auto *reset = workspace.findChild<QAction *>("dashboardResetWidgetPlacement");
+    QVERIFY(reset);
+    reset->trigger();
+    QVERIFY(!second->geometry().intersects(first->geometry()));
+
+    workspace.resize(1600, 700);
+    QCOMPARE(first->geometry(), authored);
 }
 
 void DashboardWorkspaceTest::clickingContentSavesStackingOrder()

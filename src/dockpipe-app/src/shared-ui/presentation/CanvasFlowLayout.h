@@ -46,6 +46,15 @@ inline QVector<QVector<QPointF>> arrangeCanvasFlow(const QVector<CanvasFlowGroup
         if (group.cards.isEmpty())
             continue;
 
+        placed.reserve(group.cards.size());
+        const bool fullyPinned = std::all_of(group.cards.cbegin(), group.cards.cend(),
+            [](const CanvasFlowCard &card) { return card.fixedPosition.has_value(); });
+        if (fullyPinned) {
+            for (const auto &card : group.cards)
+                placed.append(*card.fixedPosition);
+            continue;
+        }
+
         qreal cardWidth = 0;
         for (const auto &card : group.cards)
             cardWidth = qMax(cardWidth, card.size.width());
@@ -76,8 +85,6 @@ inline QVector<QVector<QPointF>> arrangeCanvasFlow(const QVector<CanvasFlowGroup
         qreal rowTop = shelfTop + group.margins.top();
         qreal rowHeight = 0;
         qsizetype column = 0;
-        placed.reserve(group.cards.size());
-        bool placedAutomatic = false;
         for (const auto &card : group.cards) {
             if (card.fixedPosition) {
                 placed.append(*card.fixedPosition);
@@ -104,7 +111,6 @@ inline QVector<QVector<QPointF>> arrangeCanvasFlow(const QVector<CanvasFlowGroup
             }
 
             placed.append(bounds.topLeft());
-            placedAutomatic = true;
             shelfBottom = qMax(shelfBottom, bounds.bottom() + group.margins.bottom());
             rowHeight = qMax(rowHeight, card.size.height());
             if (++column == columns) {
@@ -113,9 +119,7 @@ inline QVector<QVector<QPointF>> arrangeCanvasFlow(const QVector<CanvasFlowGroup
                 rowHeight = 0;
             }
         }
-        // A fully pinned group consumes only its actual occupied rectangles.
-        if (placedAutomatic)
-            left += columns * columnPitch + sideMargins;
+        left += columns * columnPitch + sideMargins;
     }
     return positions;
 }

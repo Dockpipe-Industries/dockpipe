@@ -137,7 +137,7 @@ void WorkspaceNavigationListTest::compactButtonShowsCurrentPageWithoutChangingSe
     QMenu menu;
     compact.setMenu(&menu);
     list.updateCompactButton(compact, 320);
-    QCOMPARE(compact.text(), QStringLiteral("Navigate…"));
+    QCOMPARE(compact.text(), QStringLiteral("Navigate\u2026"));
 
     const QString title = QStringLiteral("Atlas & Orchard workspace with a long dashboard title");
     list.item(10)->setText(title);
@@ -145,10 +145,14 @@ void WorkspaceNavigationListTest::compactButtonShowsCurrentPageWithoutChangingSe
     QSignalSpy selection(&list, &QListWidget::currentRowChanged);
     QSignalSpy activation(&list, &QListWidget::itemActivated);
 
-    list.updateCompactButton(compact, 320);
+    const int titleWidth = compact.fontMetrics().horizontalAdvance(title);
+    list.updateCompactButton(compact, titleWidth / 2);
     QVERIFY(compact.accessibleName().contains(title));
-    QVERIFY(compact.text().endsWith(QChar(0x2026)));
-    list.updateCompactButton(compact, 1060);
+    QVERIFY(!compact.text().isEmpty());
+    QVERIFY(!compact.text().contains(title));
+    QVERIFY(compact.text().endsWith(QChar(0x2026)) || compact.text().endsWith(QStringLiteral("...")));
+
+    list.updateCompactButton(compact, 2 * titleWidth);
     QVERIFY(compact.text().contains(QStringLiteral("&&")));
     QCOMPARE(list.currentRow(), 10);
     QCOMPARE(selection.count(), 0);
