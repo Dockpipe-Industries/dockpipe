@@ -37,7 +37,7 @@ QString loadResource(const QString &path)
     return QString::fromUtf8(f.readAll());
 }
 
-/// Fusion-friendly dark palette so palette(base/window/…) match pipeon-dark.qss.
+/// Fusion-friendly dark palette so palette(base/window/…) match dockpipe-dark.qss.
 QPalette fusionDarkPalette()
 {
     QPalette p;
@@ -357,9 +357,9 @@ void applyDockpipeLauncherTheme(QApplication &app)
 
     applyLauncherFont(app);
 
-    QString sheet = loadResource(QStringLiteral(":/theme/pipeon.qss"));
-    sheet += loadResource(dark ? QStringLiteral(":/theme/pipeon-dark.qss")
-                               : QStringLiteral(":/theme/pipeon-light.qss"));
+    QString sheet = loadResource(QStringLiteral(":/theme/dockpipe.qss"));
+    sheet += loadResource(dark ? QStringLiteral(":/theme/dockpipe-dark.qss")
+                               : QStringLiteral(":/theme/dockpipe-light.qss"));
     const bool stylesheetChanged = app.styleSheet() != sheet;
     // Unpolish the old stylesheet before changing the palette. Otherwise its
     // saved widget palettes can restore dark roles during a switch to Light.

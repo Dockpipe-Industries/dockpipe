@@ -146,8 +146,8 @@ int main(int argc, char **argv)
     app.setApplicationName("WorkflowStudioTest");
     applyDockpipeLauncherTheme(app);
     if (qEnvironmentVariable("DOCKPIPE_TEST_THEME") == "light") {
-        QFile shared(":/theme/pipeon.qss");
-        QFile light(":/theme/pipeon-light.qss");
+        QFile shared(":/theme/dockpipe.qss");
+        QFile light(":/theme/dockpipe-light.qss");
         if (!shared.open(QIODevice::ReadOnly) || !light.open(QIODevice::ReadOnly))
             return 28;
         app.setStyleSheet(QString());

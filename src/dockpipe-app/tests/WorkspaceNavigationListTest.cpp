@@ -56,7 +56,7 @@ void WorkspaceNavigationListTest::initTestCase()
 {
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
     QString sheet;
-    for (const QString &name : {"pipeon.qss", "pipeon-light.qss"}) {
+    for (const QString &name : {"dockpipe.qss", "dockpipe-light.qss"}) {
         const QString path = QFINDTESTDATA("../resources/theme/" + name);
         QVERIFY2(!path.isEmpty(), qPrintable(name));
         QFile file(path);

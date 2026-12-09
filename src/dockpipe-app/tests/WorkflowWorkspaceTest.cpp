@@ -170,8 +170,8 @@ esac
         return 41;
 
     if (qEnvironmentVariable("DOCKPIPE_TEST_THEME") == "light") {
-        QFile shared(":/theme/pipeon.qss");
-        QFile light(":/theme/pipeon-light.qss");
+        QFile shared(":/theme/dockpipe.qss");
+        QFile light(":/theme/dockpipe-light.qss");
         if (!shared.open(QIODevice::ReadOnly) || !light.open(QIODevice::ReadOnly))
             return 2;
         app.setStyleSheet(QString());

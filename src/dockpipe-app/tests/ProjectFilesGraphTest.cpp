@@ -597,8 +597,8 @@ void ProjectFilesGraphTest::graphButtonFitsTextAndLargerFonts_data()
 void ProjectFilesGraphTest::graphButtonFitsTextAndLargerFonts()
 {
     QFETCH(QString, theme);
-    QFile shared(":/theme/pipeon.qss");
-    QFile companion(":/theme/pipeon-" + theme + ".qss");
+    QFile shared(":/theme/dockpipe.qss");
+    QFile companion(":/theme/dockpipe-" + theme + ".qss");
     QVERIFY(shared.open(QIODevice::ReadOnly));
     QVERIFY(companion.open(QIODevice::ReadOnly));
     qApp->setStyleSheet(QString());

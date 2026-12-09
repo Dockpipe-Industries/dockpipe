@@ -1,4 +1,4 @@
-/* Dockpipe shared layout. Color accents live in pipeon-light.qss / pipeon-dark.qss. */
+/* Dockpipe shared layout. Color accents live in dockpipe-light.qss / dockpipe-dark.qss. */
 
 QWidget#mainCentral,
 QWidget#dashboardPage,

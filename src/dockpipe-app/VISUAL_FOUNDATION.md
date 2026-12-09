@@ -4,8 +4,8 @@ Dockpipe uses Qt Fusion and its application palette, with one shared stylesheet
 and a light or dark color overlay. Use the palette for native text and controls,
 and the shared styles for the roles below. The feature owns layout, input,
 accessibility names and when to show a state. The resource files define how
-those states look. [Shared stylesheet](resources/theme/pipeon.qss) ·
-[Light colors](resources/theme/pipeon-light.qss) · [Dark colors](resources/theme/pipeon-dark.qss)
+those states look. [Shared stylesheet](resources/theme/dockpipe.qss) ·
+[Light colors](resources/theme/dockpipe-light.qss) · [Dark colors](resources/theme/dockpipe-dark.qss)
 
 ## Surfaces and text
 
@@ -44,7 +44,7 @@ Containers already distinguishes a healthy resource, a running resource, a
 paused resource and one that is restarting. Use its labels and scoped pill
 styles for those states. The paused pill uses `#fff1d6` / `#8a5300` in light
 and `rgba(245, 158, 11, 0.22)` / `#f6c56a` in dark. Match feedback to the
-underlying state and keep the meaning available in text. [Containers styles](resources/theme/pipeon-light.qss)
+underlying state and keep the meaning available in text. [Containers styles](resources/theme/dockpipe-light.qss)
 
 ## Type, spacing and size
 
@@ -72,7 +72,7 @@ underlying state and keep the meaning available in text. [Containers styles](res
 | Assigning `primaryButton` or `secondaryButton` as the object name | Call `setDockpipeActionStyle` with `LauncherActionStyle::Primary` or `LauncherActionStyle::Secondary` during construction. Edit Context uses this for OK, Cancel and Browse. |
 | A custom-colored background mimicking `surfacePanel` | Use a `QFrame` with `dockpipeSurface` set to `QStringLiteral("panel")` before its first show. |
 | An ad hoc local stylesheet matching `hintText` | Give the `QLabel` the `dockpipeText` property with value `QStringLiteral("hint")`. |
-| Copying metric progress geometry or package dialog button dimensions between theme files | Use the shared component selector in `pipeon.qss`. Its color overlay supplies the light and dark colors. |
+| Copying metric progress geometry or package dialog button dimensions between theme files | Use the shared component selector in `dockpipe.qss`. Its color overlay supplies the light and dark colors. |
 | Using hard-coded body text or focus colors in custom drawing | Read the appropriate widget palette role and color group, and update on palette changes if the view caches a render. |
 
 Keep existing names where a test, accessibility integration or feature selector

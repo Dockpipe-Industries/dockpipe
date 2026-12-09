@@ -15,9 +15,9 @@
     <file alias="icons/hicolor/128x128/apps/dockpipe-launcher.png">resources/icons/hicolor/128x128/apps/dockpipe-launcher.png</file>
     <file alias="icons/hicolor/256x256/apps/dockpipe-launcher.png">resources/icons/hicolor/256x256/apps/dockpipe-launcher.png</file>
     <file alias="icons/hicolor/512x512/apps/dockpipe-launcher.png">resources/icons/hicolor/512x512/apps/dockpipe-launcher.png</file>
-    <file alias="theme/pipeon.qss">resources/theme/pipeon.qss</file>
-    <file alias="theme/pipeon-light.qss">resources/theme/pipeon-light.qss</file>
-    <file alias="theme/pipeon-dark.qss">resources/theme/pipeon-dark.qss</file>
+    <file alias="theme/dockpipe.qss">resources/theme/dockpipe.qss</file>
+    <file alias="theme/dockpipe-light.qss">resources/theme/dockpipe-light.qss</file>
+    <file alias="theme/dockpipe-dark.qss">resources/theme/dockpipe-dark.qss</file>
     <file alias="theme/tab-close-dark.svg">resources/theme/tab-close-dark.svg</file>
     <file alias="theme/tab-close-light.svg">resources/theme/tab-close-light.svg</file>
     <file alias="theme/chevron-down-dark.svg">resources/theme/chevron-down-dark.svg</file>

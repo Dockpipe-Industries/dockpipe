@@ -1116,8 +1116,8 @@ exec "$@"
         const QColor headingColor = window.findChild<QLabel *>("appTitle")->palette().color(QPalette::WindowText);
         const auto palette = app.palette();
         const QString stylesheet = app.styleSheet();
-        QFile shared(":/theme/pipeon.qss");
-        QFile light(":/theme/pipeon-light.qss");
+        QFile shared(":/theme/dockpipe.qss");
+        QFile light(":/theme/dockpipe-light.qss");
         if (!shared.open(QIODevice::ReadOnly) || !light.open(QIODevice::ReadOnly))
             return 19;
         app.setStyleSheet(QString());

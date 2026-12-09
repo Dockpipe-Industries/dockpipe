@@ -86,8 +86,8 @@ void ProjectFilesMarkdownTest::previewRendersDraftWithoutSaving()
 {
     QFETCH(bool, dark);
     applyDockpipeLauncherTheme(*qApp);
-    QFile shared(":/theme/pipeon.qss");
-    QFile companion(dark ? ":/theme/pipeon-dark.qss" : ":/theme/pipeon-light.qss");
+    QFile shared(":/theme/dockpipe.qss");
+    QFile companion(dark ? ":/theme/dockpipe-dark.qss" : ":/theme/dockpipe-light.qss");
     QVERIFY(shared.open(QIODevice::ReadOnly));
     QVERIFY(companion.open(QIODevice::ReadOnly));
     qApp->setStyleSheet(QString());

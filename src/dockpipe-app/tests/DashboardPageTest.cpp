@@ -702,7 +702,7 @@ void DashboardPageTest::paintsOwnSurroundAfterWindowResize()
     drainEvents();
     QCOMPARE(ownMargin(), surround);
     for (const auto &theme : {QString("dark"), QString("light")}) {
-        QFile stylesheet(":/theme/pipeon-" + theme + ".qss");
+        QFile stylesheet(":/theme/dockpipe-" + theme + ".qss");
         QVERIFY(stylesheet.open(QIODevice::ReadOnly));
         page.setStyleSheet(QString::fromUtf8(stylesheet.readAll()));
         drainEvents();
@@ -2843,8 +2843,8 @@ static int runDashboardPageTests(int argc, char **argv, const QString &applicati
     if (application.styleSheet().isEmpty())
         return 1;
     if (qEnvironmentVariable("DOCKPIPE_TEST_THEME") == "light") {
-        QFile shared(":/theme/pipeon.qss");
-        QFile light(":/theme/pipeon-light.qss");
+        QFile shared(":/theme/dockpipe.qss");
+        QFile light(":/theme/dockpipe-light.qss");
         if (!shared.open(QIODevice::ReadOnly) || !light.open(QIODevice::ReadOnly))
             return 1;
         application.setStyleSheet({});
