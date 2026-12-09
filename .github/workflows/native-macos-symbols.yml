@@ -243,7 +243,7 @@ jobs:
           python3 -m venv "$studio/aqt"
           "$studio/aqt/bin/python" -m pip install --disable-pip-version-check aqtinstall==3.3.0
           "$studio/aqt/bin/python" -m aqt install-qt linux desktop 6.10.3 linux_gcc_64 \
-            --outputdir "$studio" --archives qtbase qtsvg
+            --outputdir "$studio" --archives icu qtbase qtsvg
           printf 'DOCKPIPE_STYLE_QT=%s\n' "$studio/6.10.3/gcc_64" >> "$GITHUB_ENV"
       - name: Build and test the affected Qt resources and visual controls
         run: |
