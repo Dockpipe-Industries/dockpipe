@@ -42,6 +42,7 @@
 #include <QTemporaryFile>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace {
 constexpr int workflowLayoutVersion = 1;
@@ -635,13 +636,23 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
     }
     const auto selected = m_canvas->selectedPath();
     QJsonArray editedSelection;
-    int renamedRoot = -1;
+    int editedRoot = -1;
+    const bool selectedTask = selected.size() == 5 && selected.at(0) == "steps"
+        && selected.at(2) == "group" && selected.at(3) == "tasks";
     for (const auto &entry : edits) {
         const auto operation = entry.toObject();
         const auto path = operation.value("path").toArray();
-        if (operation.value("operation").toString() == "move" && !selected.isEmpty() && path == selected) {
+        const auto kind = operation.value("operation").toString();
+        if (kind == "move" && !selected.isEmpty() && path == selected) {
             editedSelection = path;
             editedSelection.replace(path.size() - 1, QString::number(operation.value("destination").toInt()));
+            continue;
+        }
+
+        if (selectedTask && (kind == "set" || kind == "remove") && path.size() > selected.size()
+            && std::equal(selected.cbegin(), selected.cend(), path.cbegin())) {
+            editedSelection = selected;
+            editedRoot = selected.at(1).toString().toInt();
             continue;
         }
 
@@ -650,7 +661,7 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
         if (!selected.isEmpty() && path == idPath) {
             editedSelection = selected;
             if (selected.size() == 2)
-                renamedRoot = selected.at(1).toString().toInt();
+                editedRoot = selected.at(1).toString().toInt();
         }
     }
 
@@ -658,7 +669,7 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
     m_canvasReady = false;
     const QJsonObject request{{"source", source}, {"edits", edits}};
     startCli({"workflow", "document"}, QJsonDocument(request).toJson(QJsonDocument::Compact),
-             [this, source, edits, editedSelection, renamedRoot](const QByteArray &output) {
+             [this, source, edits, editedSelection, editedRoot](const QByteArray &output) {
         QJsonParseError error;
         const QJsonObject response = QJsonDocument::fromJson(output, &error).object();
         if (error.error != QJsonParseError::NoError || !response.value("document").isObject() || !response.value("source").isString()) {
@@ -699,7 +710,7 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
         m_document = document;
         updateDocumentTitle();
         m_yaml->setPlainText(response.value("source").toString());
-        m_canvas->setDocument(document, renamedRoot);
+        m_canvas->setDocument(document, editedRoot);
         if (!editedSelection.isEmpty())
             m_canvas->selectPath(editedSelection);
         QSettings settings;

@@ -219,7 +219,7 @@ void WorkflowCanvas::refreshTheme()
     viewport()->update();
 }
 
-void WorkflowCanvas::setDocument(const QJsonObject &document, int renamedRoot)
+void WorkflowCanvas::setDocument(const QJsonObject &document, int editedRoot)
 {
     const auto selected = scene()->selectedItems();
     auto selectedIdentity = selected.isEmpty() ? QStringList()
@@ -231,16 +231,16 @@ void WorkflowCanvas::setDocument(const QJsonObject &document, int renamedRoot)
                 [](const QString &identity) { return identity.startsWith("index/"); }))
             selectedIdentity.clear();
 
-        // Positional identities describe a slot. If an edit changes that
-        // slot, its pin must not silently become another step's position.
+        // Positional identities describe a slot. Invalidate changed slots
+        // unless the editor identified an in-place edit of their step.
         for (qsizetype index = 0; index < m_steps.size(); ++index) {
-            if (index != renamedRoot && (index >= steps.size() || m_steps.at(index) != steps.at(index)))
+            if (index != editedRoot && (index >= steps.size() || m_steps.at(index) != steps.at(index)))
                 m_manualPositions.remove(QStringLiteral("index/") + QString::number(index));
         }
     }
-    if (renamedRoot >= 0 && renamedRoot < m_roots.size() && renamedRoot < steps.size()) {
-        const QString oldIdentity = m_roots.at(renamedRoot)->data(stepIdentityRole).toStringList().constFirst();
-        const QString newIdentity = stepIdentity(steps.at(renamedRoot).toObject(), counts, renamedRoot);
+    if (editedRoot >= 0 && editedRoot < m_roots.size() && editedRoot < steps.size()) {
+        const QString oldIdentity = m_roots.at(editedRoot)->data(stepIdentityRole).toStringList().constFirst();
+        const QString newIdentity = stepIdentity(steps.at(editedRoot).toObject(), counts, editedRoot);
         auto position = m_manualPositions.find(oldIdentity);
         if (oldIdentity != newIdentity && position != m_manualPositions.end()) {
             const QPointF original = position.value();

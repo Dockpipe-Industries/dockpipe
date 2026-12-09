@@ -11,7 +11,7 @@ public:
     explicit WorkflowCanvas(QWidget *parent = nullptr);
     enum class PositionFormat { Authored, LegacySnapshot };
 
-    void setDocument(const QJsonObject &document, int renamedRoot = -1);
+    void setDocument(const QJsonObject &document, int editedRoot = -1);
     QJsonObject positions() const;
     QJsonObject savedPositions() const;
     void restorePositions(const QJsonObject &positions, PositionFormat format = PositionFormat::Authored);

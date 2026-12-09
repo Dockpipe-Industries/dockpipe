@@ -222,6 +222,21 @@ steps:
     if (!waitUntil([&]() { return view->selectedPath() == QJsonArray{"steps", "1"}
             && button(&editor, "Save")->isEnabled(); }))
         return 54;
+    const QPointF pinnedGroup(390, 330);
+    view->scene()->selectedItems().first()->setPos(pinnedGroup);
+    const QJsonArray taskPath{"steps", "1", "group", "tasks", "0"};
+    if (!selectCard(view, taskPath))
+        return 56;
+    editor.findChild<QPlainTextEdit *>("stepCommand")->setPlainText("echo Edited unit tests");
+    editor.findChild<QPushButton *>("applyStep")->click();
+    if (!waitUntil([&]() { return yaml->toPlainText().contains("echo Edited unit tests")
+            && button(&editor, "Save")->isEnabled(); }))
+        return 57;
+    if (view->selectedPath() != taskPath
+        || view->savedPositions().value("1").toArray() != QJsonArray{pinnedGroup.x(), pinnedGroup.y()})
+        return 58;
+    if (!selectCard(view, {"steps", "1"}))
+        return 59;
     editor.findChild<QAction *>("addCommand")->trigger();
     if (!waitUntil([&]() { return yaml->toPlainText().contains("echo ready") && button(&editor, "Save")->isEnabled(); }))
         return 24;

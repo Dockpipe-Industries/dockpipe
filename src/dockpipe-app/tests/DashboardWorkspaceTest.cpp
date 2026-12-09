@@ -95,6 +95,7 @@ private slots:
     void restoresCanvasAfterStartupSizing();
     void viewportReflowKeepsAuthoredCanvasGeometry();
     void compactPlacementUsesDisplayedPanels();
+    void clickingAProjectedPanelKeepsItsAuthoredGeometry();
     void clickingContentSavesStackingOrder();
     void validatesBeforeChangingLayout();
     void onlySelectedTabIsVisibleAfterRebuild();
@@ -1185,6 +1186,42 @@ void DashboardWorkspaceTest::compactPlacementUsesDisplayedPanels()
 
     workspace.resize(1600, 700);
     QCOMPARE(first->geometry(), authored);
+}
+
+void DashboardWorkspaceTest::clickingAProjectedPanelKeepsItsAuthoredGeometry()
+{
+    DashboardWorkspace workspace("projected-canvas-gesture");
+    workspace.resize(1600, 700);
+    workspace.show();
+    QVERIFY(workspace.addPanel("one", "One", new QLabel("one")));
+    auto *panel = workspace.findChild<CanvasPanel *>("dashboardPanel_one");
+    auto *header = workspace.findChild<QWidget *>("dashboardPanelHeader");
+    QVERIFY(panel && header);
+    const QRect original(1000, 64, 440, 300);
+    panel->setGeometry(original);
+    const auto authored = workspace.saveLayout().value("canvas");
+    workspace.resize(800, 650);
+    QVERIFY(panel->geometry() != original);
+
+    QSignalSpy placement(panel, &CanvasPanel::placementChanged);
+    QTest::mouseClick(header, Qt::LeftButton, {}, header->rect().center());
+    QTest::mouseClick(panel, Qt::LeftButton, {}, panel->rect().bottomRight());
+    QCOMPARE(placement.count(), 2);
+    QCOMPARE(workspace.saveLayout().value("canvas"), authored);
+    workspace.resize(1600, 700);
+    QCOMPARE(panel->geometry(), original);
+
+    workspace.resize(800, 650);
+    const QRect projected = panel->geometry();
+    const QPoint point = header->rect().center();
+    const QPoint global = header->mapToGlobal(point);
+    QTest::mousePress(header, Qt::LeftButton, {}, point);
+    movePressedPointer(header, global + QPoint(-48, 36));
+    QTest::mouseRelease(header, Qt::LeftButton, {}, point);
+    QCOMPARE(panel->geometry(), projected.translated(-48, 36));
+    QCOMPARE(placement.count(), 3);
+    workspace.resize(1600, 700);
+    QCOMPARE(panel->geometry(), projected.translated(-48, 36));
 }
 
 void DashboardWorkspaceTest::clickingContentSavesStackingOrder()

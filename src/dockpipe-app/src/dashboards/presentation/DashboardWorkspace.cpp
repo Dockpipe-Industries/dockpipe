@@ -630,13 +630,22 @@ bool DashboardWorkspace::addPanel(const QString &id, const QString &title, QWidg
         m_canvasOrder.append(id);
         emit layoutChanged();
     });
-    connect(frame, &CanvasPanel::placementChanged, this, [this, id, frame] {
+    connect(frame, &CanvasPanel::placementChanged, this, [this, id] {
         if (m_rebuilding)
             return;
 
         restoreExpandedPanel();
+        const auto panel = m_panels.constFind(id);
+        if (panel == m_panels.cend())
+            return;
+
         auto &geometries = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
-        geometries[id] = frame->geometry();
+        const QRect saved = geometries.value(id);
+        const QRect placement = authoredGeometry(panel.value(), saved);
+        if (placement == saved)
+            return;
+
+        geometries[id] = placement;
         emit layoutChanged();
     });
     auto *footer = content->findChild<QWidget *>("dashboardWidgetFooter");
