@@ -18,6 +18,21 @@ a single-statement branch may omit them, but keep the statement on its own line;
 use braces consistently across a chain if any branch needs them. Avoid dense
 one-liners, nested ternaries and implicit side effects.
 
+## Structured data and JSON
+
+Apply this rule to authored code, tests, fixtures, and build tooling.
+
+- Use typed request, response, and configuration models for structured data.
+  Serialize and parse them through the language's standard library or the
+  repository's existing codecs.
+- In PipeLang, use `json(...) Record` and the generated codecs for stable
+  schemas. Use `JsonNode` for genuinely dynamic payloads and the SDK JSON
+  writer for dynamic structures.
+- Never build JSON through string concatenation, interpolation, or handwritten
+  escaping. Compare decoded values in tests. Keep raw JSON for tests that
+  deliberately verify malformed input, exact wire bytes, protocol framing,
+  or bounded streaming, and document why those bytes matter.
+
 ## Reliability rules
 
 1. **Define the operation's resource contract.** Bound work from untrusted or
