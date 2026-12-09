@@ -8289,6 +8289,18 @@ Ctrl / ⌘ + `     切換輸出
         <source>Unlock remote access…</source>
         <translation>解鎖遠端存取…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>連線服務變更失敗</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>檢視詳細資料</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>工作執行服務變更失敗</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13490,6 +13502,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>進階</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>背景服務變更未完成。</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>無法更新工作執行服務。</translation>
     </message>
 </context>
 <context>

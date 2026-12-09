@@ -24,6 +24,10 @@ func activateWindowsServiceTask(context.Context, string, string, bool) error {
 	return errWindowsServiceTaskUnavailable
 }
 
+func updateWindowsWorkerTask(context.Context, string, string, bool, func() error) (bool, error) {
+	return false, errWindowsServiceTaskUnavailable
+}
+
 func lockService(root string) (func(), error) {
 	return remoteio.Lock(filepath.Join(root, "service.lock"))
 }

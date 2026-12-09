@@ -8289,6 +8289,18 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Unlock remote access…</source>
         <translation>リモートアクセスのロックを解除…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>接続サービスの変更に失敗しました</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>詳細を表示</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>ジョブ実行サービスの変更に失敗しました</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13490,6 +13502,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>詳細設定</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>バックグラウンドサービスの変更が完了しませんでした。</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>ジョブ実行サービスを更新できませんでした。</translation>
     </message>
 </context>
 <context>

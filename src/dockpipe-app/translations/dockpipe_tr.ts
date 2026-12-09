@@ -8289,6 +8289,18 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <source>Unlock remote access…</source>
         <translation>Uzaktan erişimin kilidini aç…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>Bağlantı hizmeti değiştirilemedi</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>Ayrıntıları görüntüle</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>Görev yürütme hizmeti değiştirilemedi</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13490,6 +13502,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>Gelişmiş</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>Arka plan hizmetindeki değişiklik tamamlanamadı.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>Görev yürütme hizmeti güncellenemedi.</translation>
     </message>
 </context>
 <context>

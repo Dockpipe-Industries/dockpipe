@@ -62,7 +62,18 @@ func publishServiceDefinition(ctx context.Context, definition serviceDefinition,
 	if err != nil {
 		return err
 	}
+	return publishServiceDefinitionAgainst(ctx, definition, previous, exists)
+}
+
+func publishServiceDefinitionAgainst(ctx context.Context, definition serviceDefinition, previous []byte, exists bool) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if exists && string(previous) == definition.content {
+		current, err := readServiceDefinition(definition.path)
+		if err != nil || string(current) != definition.content {
+			return errors.New("service definition changed before activation; inspect and retry")
+		}
 		return nil
 	}
 	if len(definition.content) > maxServiceDefinitionBytes {

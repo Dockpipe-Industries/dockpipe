@@ -13,6 +13,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
@@ -76,8 +77,20 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
                     const auto pending = std::find_if(actions->cbegin(), actions->cend(), [&](const auto &notice) {
                         return notice.id == id && (!notice.expiresAt.isValid() || notice.expiresAt > now);
                     });
-                    if (pending != actions->cend())
+                    if (pending == actions->cend())
+                        return;
+
+                    if (pending->details.isEmpty()) {
                         emit pendingActionRequested(sourceId, id);
+                        return;
+                    }
+
+                    auto *dialog = new QMessageBox(QMessageBox::Warning, tr("Notifications"), pending->title,
+                                                   QMessageBox::Close, this);
+                    dialog->setTextFormat(Qt::PlainText);
+                    dialog->setDetailedText(pending->details);
+                    dialog->setAttribute(Qt::WA_DeleteOnClose);
+                    dialog->open();
                 });
             }
         }

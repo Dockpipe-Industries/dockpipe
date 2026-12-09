@@ -8289,6 +8289,18 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <source>Unlock remote access…</source>
         <translation>दूरस्थ पहुँच अनलॉक करें…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>कनेक्शन सेवा में बदलाव विफल रहा</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>विवरण देखें</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>कार्य निष्पादन सेवा में बदलाव विफल रहा</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13491,6 +13503,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>उन्नत</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>पृष्ठभूमि सेवा में बदलाव पूरा नहीं हुआ।</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>कार्य निष्पादन सेवा को अपडेट नहीं किया जा सका।</translation>
     </message>
 </context>
 <context>
