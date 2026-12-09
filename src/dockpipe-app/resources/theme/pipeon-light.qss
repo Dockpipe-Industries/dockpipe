@@ -762,7 +762,8 @@ QDialog#pairingBulkMachinesDialog QCheckBox::indicator:checked {
 }
 
 /* Files: workspace header, explorer and document surface. */
-QWidget#projectFiles { background: #f3f6fa; }
+QWidget#projectFiles, QWidget#projectGit,
+QScrollArea#gitPageScroller, QWidget#gitPageViewport { background: #f3f6fa; }
 QLabel#filesPageTitle { color: #25344a; font-size: 24px; font-weight: 600; }
 QLabel#filesPageSubtitle, QLabel#filesDocumentLocation { color: #64758b; font-size: 12px; }
 QWidget#filesExplorerPanel { background: #ffffff; border: 1px solid #d7e0eb; border-radius: 12px; }
@@ -801,7 +802,6 @@ QTabBar#fileTabsPrimary QToolButton, QTabBar#fileTabsSecondary QToolButton { bac
 QSplitter#filesPaneSplitter::handle { background: #d7e0eb; width: 5px; height: 5px; }
 
 /* Git workspace: navigation, review cards and restrained actions. */
-QWidget#projectGit { background: #f4f6fa; }
 QLabel#gitHeading { color: #25344a; font-size: 25px; font-weight: 600; }
 QLabel#gitSubtitle, QLabel#gitMetricCaption, QLabel#gitStatus,
 QLabel#gitHistoryStatus, QLabel#gitRepositoryStatus, QLabel#gitConflictStatus,
