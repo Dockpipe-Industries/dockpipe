@@ -8289,6 +8289,18 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <source>Unlock remote access…</source>
         <translation>فتح الوصول البعيد…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>تعذّر تغيير خدمة الاتصال</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>عرض التفاصيل</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>تعذّر تغيير خدمة تنفيذ المهام</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13495,6 +13507,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>متقدم</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>لم يكتمل تغيير خدمة الخلفية.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>تعذّر تحديث خدمة تنفيذ المهام.</translation>
     </message>
 </context>
 <context>

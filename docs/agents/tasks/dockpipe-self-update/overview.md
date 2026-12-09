@@ -46,6 +46,14 @@ Local failure fixtures passed and the real guard committed and was removed after
 health confirmation. General platform qualification and product updater ownership
 remain open; do not treat that private procedure as completed TASK-054 behavior.
 
+The desktop startup check now refreshes a standard registered worker after an
+in-place upgrade. Broker updates require manual initiation. Both roles report
+activation failures in Notifications. The macOS integration restarts the loaded
+job for an executable-only update, retries transient bootstrap failures on reload,
+and attempts to restore the previous definition on failure. Coordinated package
+installation, active-work drain, executable rollback, and native reconnection
+qualification remain open.
+
 ## Proposed design and ownership
 
 1. Add a Dockpipe distribution provider to the shared lifecycle contracts. Core

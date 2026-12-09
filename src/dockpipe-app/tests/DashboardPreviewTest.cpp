@@ -13,6 +13,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLockFile>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTemporaryDir>
@@ -61,11 +62,21 @@ int runGitFixture(int argc, char **argv)
     if (argc != 4 || QByteArray(argv[2]) != "--request")
         return 2;
     const auto request = QJsonDocument::fromJson(readBytes(QString::fromLocal8Bit(argv[3]))).object();
-    QFile log(qEnvironmentVariable("DOCKPIPE_PREVIEW_FIXTURE_LOG"));
-    if (!log.open(QIODevice::WriteOnly | QIODevice::Append))
-        return 3;
-    log.write(QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n');
-    log.close();
+    const QString logPath = qEnvironmentVariable("DOCKPIPE_PREVIEW_FIXTURE_LOG");
+    {
+        // Both previews can invoke separate fixture processes. Serialize the
+        // seek and append so Windows does not lose a concurrent request.
+        QLockFile appendLock(logPath + QStringLiteral(".lock"));
+        if (!appendLock.tryLock(1000))
+            return 3;
+
+        const QByteArray entry = QJsonDocument(request).toJson(QJsonDocument::Compact) + '\n';
+        QFile log(logPath);
+        if (!log.open(QIODevice::WriteOnly | QIODevice::Append)
+            || log.write(entry) != entry.size() || !log.flush()) {
+            return 3;
+        }
+    }
     if (QFileInfo::exists(qEnvironmentVariable("DOCKPIPE_PREVIEW_FIXTURE_PAUSE")))
         QThread::sleep(10);
 

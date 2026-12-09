@@ -8289,6 +8289,18 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <source>Unlock remote access…</source>
         <translation>Розблокувати віддалений доступ…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>Не вдалося змінити службу підключень</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>Переглянути подробиці</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>Не вдалося змінити службу виконання завдань</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -13492,6 +13504,14 @@ Configured address: %2</source>
         <location line="-1385"/>
         <source>Advanced</source>
         <translation>Додатково</translation>
+    </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>Зміну фонової служби не завершено.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>Не вдалося оновити службу виконання завдань.</translation>
     </message>
 </context>
 <context>

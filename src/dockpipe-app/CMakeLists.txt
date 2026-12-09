@@ -289,7 +289,10 @@ if(BUILD_TESTING AND UNIX)
     set_tests_properties(workflow-surface-navigation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
     set_tests_properties(workflow-workspace PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
     add_test(NAME remote-launcher COMMAND remote-launcher-test)
-    set_tests_properties(remote-launcher PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+    add_test(NAME worker-service-startup COMMAND remote-launcher-test --worker-service-startup)
+    add_test(NAME worker-service-startup-refresh COMMAND remote-launcher-test --worker-service-startup-refresh)
+    set_tests_properties(remote-launcher worker-service-startup worker-service-startup-refresh
+        PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
     add_executable(session-notification-test tests/SessionNotificationTest.cpp
         ${launcher_ui_test_terminal} ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
