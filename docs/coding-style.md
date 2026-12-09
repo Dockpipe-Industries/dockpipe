@@ -28,6 +28,8 @@ Apply this rule to authored code, tests, fixtures, and build tooling.
 - In PipeLang, use `json(...) Record` and the generated codecs for stable
   schemas. Use `JsonNode` for genuinely dynamic payloads and the SDK JSON
   writer for dynamic structures.
+  When a pinned PipeLang SDK predates these APIs, qualify a supporting SDK
+  pin before adopting the syntax.
 - Never build JSON through string concatenation, interpolation, or handwritten
   escaping. Compare decoded values in tests. Keep raw JSON for tests that
   deliberately verify malformed input, exact wire bytes, protocol framing,
