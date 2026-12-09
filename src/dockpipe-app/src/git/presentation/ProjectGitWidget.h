@@ -58,6 +58,7 @@ private:
     void runRequest(QJsonObject request);
     void render(const QJsonObject &snapshot);
     void updateCommitState();
+    bool hasReviewForSelection() const;
     void updateFileActions();
     void clearFileReview();
     void selectFile(QListWidget *group);
@@ -77,7 +78,8 @@ private:
     ProjectGitClient m_command;
     bool m_comparing = false;
     bool m_reviewPending = false;
-    bool m_reviewReady = false;
+    QString m_reviewedPath;
+    bool m_reviewedStaged = false;
     QLabel *m_heading;
     dockpipe::ui::OperationFeedback *m_operation;
     quint64 m_passiveGeneration = 0;

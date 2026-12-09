@@ -254,7 +254,28 @@ esac
         || !reviewTitle->text().startsWith("second.txt"))
         return 14;
 
-    std::puts("Git asynchronous feedback passed stale target, stable failure identity, recovery, cancellation and failed comparison invalidation.");
+    if (!writeFile(mode, "slow"))
+        return 15;
+    QFile::remove(started);
+    widget.refresh();
+    if (!waitUntil([&] { return QFile::exists(started); }))
+        return 15;
+    cancel->click();
+    if (!waitUntil([&] { return !widget.busy() && fileActions->isEnabled(); })
+        || !reviewTitle->text().startsWith("second.txt"))
+        return 15;
+
+    QFile::remove(started);
+    widget.refresh();
+    if (!waitUntil([&] { return QFile::exists(started); }))
+        return 16;
+    files->setCurrentRow(0);
+    cancel->click();
+    if (!waitUntil([&] { return !widget.busy(); }) || files->count() != 2 || fileActions->isEnabled()
+        || reviewTitle->text().contains("second.txt") || !reviewTitle->toolTip().isEmpty())
+        return 16;
+
+    std::puts("Git asynchronous feedback passed stale targets, recovery, and review invalidation on failure or cancellation.");
     return 0;
 }
 #endif

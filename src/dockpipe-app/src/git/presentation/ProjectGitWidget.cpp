@@ -862,9 +862,10 @@ void ProjectGitWidget::runRequest(QJsonObject request)
     m_reading = readOnly;
     m_readCancelled = false;
     const bool comparing = action == "compare" || action == "diff";
+    const bool reviewingStaged = m_activeFiles == m_staged;
     m_comparing = comparing;
     if (comparing) {
-        m_reviewReady = false;
+        m_reviewedPath.clear();
         updateFileActions();
     }
 
@@ -877,7 +878,7 @@ void ProjectGitWidget::runRequest(QJsonObject request)
 
     const bool clearCherryPickQueue = action == "cherry-pick" && m_history->property("gitPickingQueuedCommits").toBool();
     m_command.run(target.workdir, request,
-        [this, action, target, ticket, readOnly, comparing, reviewedPath, clearCherryPickQueue]
+        [this, action, target, ticket, readOnly, comparing, reviewingStaged, reviewedPath, clearCherryPickQueue]
         (bool ok, const QJsonObject &snapshot, const QString &error) {
             const bool superseded = comparing && m_reviewPending;
             const bool cancelled = m_readCancelled;
@@ -923,6 +924,13 @@ void ProjectGitWidget::runRequest(QJsonObject request)
             else if (!readOnly)
                 emit operationProblemChanged(target.id(action), target.label(), {});
             if (comparing) {
+                m_reviewedPath = reviewedPath;
+                m_reviewedStaged = reviewingStaged;
+                if (!hasReviewForSelection()) {
+                    clearFileReview();
+                    return;
+                }
+
                 auto review = snapshot.value("review").toObject();
                 if (action == "diff") {
                     review.insert("path", reviewedPath);
@@ -939,7 +947,6 @@ void ProjectGitWidget::runRequest(QJsonObject request)
                 if (action == "compare")
                     m_diffTitle->setText(tr("%1 · %2 → %3").arg(reviewedPath,
                         review.value("before_label").toString(), review.value("after_label").toString()));
-                m_reviewReady = true;
                 updateFileActions();
                 return;
             }
@@ -1080,15 +1087,22 @@ void ProjectGitWidget::updateCommitState()
     }
 }
 
+bool ProjectGitWidget::hasReviewForSelection() const
+{
+    const auto *item = m_activeFiles->currentItem();
+    return item && !m_reviewedPath.isEmpty() && item->data(Qt::UserRole).toString() == m_reviewedPath
+        && (m_activeFiles == m_staged) == m_reviewedStaged;
+}
+
 void ProjectGitWidget::updateFileActions()
 {
-    m_fileActions->setEnabled(m_reviewReady && !busy() && !m_reviewPending
-        && m_activeFiles->currentItem() && !m_snapshot.isEmpty() && RemoteGitContext::canWrite(this));
+    m_fileActions->setEnabled(!busy() && !m_reviewPending && hasReviewForSelection()
+        && !m_snapshot.isEmpty() && RemoteGitContext::canWrite(this));
 }
 
 void ProjectGitWidget::clearFileReview()
 {
-    m_reviewReady = false;
+    m_reviewedPath.clear();
     m_diff->clear();
     m_diffTitle->setText(tr("Select a file to review"));
     m_diffTitle->setToolTip(QString());
@@ -1111,6 +1125,9 @@ void ProjectGitWidget::selectFile(QListWidget *group)
     findChild<QPushButton *>("gitFile-unstage")->setVisible(staged);
     findChild<QPushButton *>("gitFile-discard")->setVisible(!staged);
     if (busy()) {
+        if (!hasReviewForSelection())
+            clearFileReview();
+
         const bool alreadyPending = m_reviewPending;
         m_reviewPending = true;
         if (!alreadyPending && m_comparing && !RemoteGitContext::isRemote(this))
