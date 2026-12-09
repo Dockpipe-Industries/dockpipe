@@ -2330,11 +2330,6 @@ Add a widget to get started.</source>
         <translation>सक्रियण स्वास्थ्य रीफ़्रेश करें</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>बंद करें</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Choose dependency change request</source>
         <translation>निर्भरता बदलाव अनुरोध चुनें</translation>
@@ -2400,6 +2395,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>सीमित कार्रवाई पूरी होने दें; इसका पुनर्प्राप्ति जर्नल सुरक्षित रखा जाना चाहिए।</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>निर्भरता कार्रवाई का आउटपुट</translation>
     </message>
 </context>
 <context>
@@ -4018,11 +4017,6 @@ Select a row to get started.</source>
         <translation>संदर्भ संपादित करें</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>हर पंक्ति पर एक KEY=value, dockpipe --env के रूप में भेजा जाएगा (जैसे OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>सामान्य</translation>
@@ -4104,6 +4098,18 @@ Select a row to get started.</source>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>परिवेश (*.env *.sh);;सभी फ़ाइलें (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>वर्कफ़्लो फ़ाइल चुनें</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>परिवेश फ़ाइल चुनें</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>हर पंक्ति में KEY=value के रूप में एक मान दर्ज करें।</translation>
     </message>
 </context>
 <context>
@@ -5897,25 +5903,25 @@ Start a workflow from the editor to follow it here.</source>
         <translation>इस फ़ाइल प्रकार के लिए पैकेज उपकरण नहीं हैं</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>पहले फ़ाइल सहेजें</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>पैकेज फ़ाइल उपकरण सहेजी फ़ाइल पढ़ते हैं। बदलाव सहेजें, फिर उपकरण दोबारा चलाएँ।</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>फ़ाइल उपकरण उपलब्ध नहीं</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>उपकरण का वर्कफ़्लो अब इसके इंस्टॉल पैकेज में उपलब्ध नहीं है।</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>सहेजी गई फ़ाइल और इंस्टॉल किए गए टूल की जाँच हो रही है…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>सहेजी गई फ़ाइल की जाँच हो रही है…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>चुने गए फ़ोल्डर के अंदर कोई सामान्य फ़ाइल चुनें।</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>पैकेज का टूल चलाने से पहले इस फ़ाइल को सहेजें।</translation>
     </message>
 </context>
 <context>
@@ -9075,6 +9081,22 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>यह संस्करण पहले से इंस्टॉल है। इंस्टॉल किए गए टैब से प्रबंधित करें।</translation>
     </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>बंद करें</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>क्या %1 को अनइंस्टॉल करना है? पैकेज का डेटा और सेटिंग्स बनी रहेंगी।</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>पैकेज अनइंस्टॉल करें</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -10219,11 +10241,6 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <translation>रिपॉज़िटरी बदलने से पहले रीफ़्रेश करें।</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>%1 में सहेजे गए बदलावों की समीक्षा</translation>
@@ -10319,6 +10336,34 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>चुना गया Git रूट इस कार्रवाई की अनुमति नहीं देता।</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>बदलाव त्यागें</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git कार्रवाई रद्द कर दी गई।</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>फ़ाइलों में हुए बदलाव लोड हो रहे हैं…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Git की स्थिति रीफ़्रेश हो रही है…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>Git की स्थिति रीफ़्रेश नहीं हो सकी।</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>समीक्षा के बाद बदलाव फिर से बदल गए हैं। उन्हें त्यागने से पहले तुलना दोबारा खोलें।</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Git रिपॉज़िटरी अपडेट हो रही है…</translation>
     </message>
 </context>
 <context>
@@ -10423,6 +10468,10 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <location line="+1"/>
         <source>No</source>
         <translation>नहीं</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>चुने गए पाथ की जाँच हो रही है…</translation>
     </message>
 </context>
 <context>
@@ -11597,11 +11646,6 @@ Operation: %6</source>
         <translation>%1 पर वर्कफ़्लो चलाएँ</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>भेजने से पहले स्रोत स्नैपशॉट जाँचें। वर्कर वर्कफ़्लो की YAML सेटिंग्स उपयोग करता है। आवश्यक स्रोत फ़ाइलें और अनपैक किए पैकेज की निर्भरताएँ स्पष्ट रूप से शामिल करें। सामग्री जाँचें और कभी क्रेडेंशियल शामिल न करें।</translation>
@@ -11670,6 +11714,14 @@ Operation: %6</source>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>सबमिशन की पुष्टि नहीं हुई। फिर प्रयास करने पर वही जॉब ID उपयोग होगा; प्रतिक्रिया खो जाने पर गतिविधि जाँचें।</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>स्नैपशॉट का पूर्वावलोकन</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>वर्कफ़्लो: %1</translation>
     </message>
 </context>
 <context>
@@ -13806,11 +13858,6 @@ Configured address: %2</source>
         <translation>खोज पथ</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>वैकल्पिक फ़ॉलबैक रिपॉज़िटरी रूट</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>रिपॉज़िटरी फ़ॉलबैक</translation>
@@ -13820,11 +13867,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>ब्राउज़ करें…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>वैकल्पिक वैश्विक Dockpipe डेटा रूट</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -14034,6 +14076,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>वैश्विक रूट चुनें</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>फ़ॉलबैक रिपॉज़िटरी चुनें</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>ग्लोबल डेटा की रूट डायरेक्टरी चुनें</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>जब Dockpipe को कोई रिपॉज़िटरी नहीं मिलती, तब इसका उपयोग होता है।</translation>
     </message>
 </context>
 <context>
@@ -15916,6 +15970,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>सूची मान अभी इनपुट विभाजक के रूप में &apos;;&apos; का उपयोग करते हैं।</translation>
     </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>%1 चुनें</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>यह वर्कफ़्लो शुरू करने के लिए कोई मान दर्ज करें।</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowMeta</name>
@@ -16865,6 +16927,21 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     <message>
         <source>Navigate…</source>
         <translation>नेविगेट करें…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (वैकल्पिक)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (ज़रूरी)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>त्रुटि: %1</translation>
     </message>
 </context>
 </TS>

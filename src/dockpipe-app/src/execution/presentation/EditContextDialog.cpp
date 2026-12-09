@@ -1,5 +1,6 @@
 #include "EditContextDialog.h"
 #include "DockpipeChoices.h"
+#include "FormField.h"
 #include "Theme.h"
 
 #include <QComboBox>
@@ -7,7 +8,6 @@
 #include <QFileDialog>
 #include <QFormLayout>
 #include <QGroupBox>
-#include <QHBoxLayout>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -20,20 +20,18 @@ namespace {
 void fillCombo(QComboBox *cb, const QStringList &items, const QString &current)
 {
     cb->clear();
-    cb->addItems(items);
-    cb->setCurrentText(current);
     cb->setEditable(true);
     cb->setInsertPolicy(QComboBox::NoInsert);
+    cb->addItems(items);
+    cb->setCurrentText(current);
 }
 
 } // namespace
 
 EditContextDialog::EditContextDialog(const Context &ctx, QWidget *parent)
-    : ResponsiveDialog(parent)
+    : ContentDialog(parent, tr("Edit context"))
     , m_original(ctx)
 {
-    setWindowTitle(tr("Edit context"));
-
     m_label = new QLineEdit(ctx.label);
     m_workdir = new QLineEdit(ctx.workdir);
     m_workdir->setReadOnly(true);
@@ -48,93 +46,65 @@ EditContextDialog::EditContextDialog(const Context &ctx, QWidget *parent)
     m_env = new QLineEdit(ctx.envFile);
 
     m_extraEnv = new QPlainTextEdit;
-    m_extraEnv->setPlaceholderText(tr("One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)"));
     m_extraEnv->setTabChangesFocus(true);
+    m_extraEnv->setMaximumHeight(140);
     m_extraEnv->setPlainText(ctx.extraDockpipeEnv.join(QLatin1Char('\n')));
 
     populateCombos(ctx.workdir);
 
-    auto *general = new QGroupBox(tr("General"));
-    auto *gForm = new QFormLayout(general);
-    gForm->setSpacing(10);
-    gForm->setHorizontalSpacing(16);
-    gForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    gForm->addRow(tr("Label"), m_label);
-    gForm->addRow(tr("Workdir"), m_workdir);
-
-    auto *workflow = new QGroupBox(tr("Workflow"));
-    auto *wForm = new QFormLayout(workflow);
-    wForm->setSpacing(10);
-    wForm->setHorizontalSpacing(16);
-    wForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    wForm->addRow(tr("Workflow name"), m_workflow);
-
-    auto *wfRow = new QWidget;
-    auto *wfLay = new QHBoxLayout(wfRow);
-    wfLay->setContentsMargins(0, 0, 0, 0);
-    wfLay->setSpacing(8);
-    wfLay->addWidget(m_workflowFile, 1);
+    using dockpipe::ui::FormField;
+    const auto addGroup = [](const QString &title) {
+        auto *group = new QGroupBox(title);
+        auto *form = new QFormLayout(group);
+        form->setSpacing(10);
+        form->setHorizontalSpacing(16);
+        form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+        return form;
+    };
+    auto *general = addGroup(tr("General"));
+    auto *workflow = addGroup(tr("Workflow"));
+    auto *execution = addGroup(tr("Execution"));
     auto *wfBrowse = new QPushButton(tr("Browse…"));
+    wfBrowse->setAccessibleName(tr("Browse for a workflow file"));
     setDockpipeActionStyle(*wfBrowse, LauncherActionStyle::Secondary);
-    wfLay->addWidget(wfBrowse);
-    wForm->addRow(tr("Workflow file"), wfRow);
-
-    auto *envRow = new QWidget;
-    auto *envLay = new QHBoxLayout(envRow);
-    envLay->setContentsMargins(0, 0, 0, 0);
-    envLay->setSpacing(8);
-    envLay->addWidget(m_env, 1);
     auto *envBrowse = new QPushButton(tr("Browse…"));
+    envBrowse->setAccessibleName(tr("Browse for an environment file"));
     setDockpipeActionStyle(*envBrowse, LauncherActionStyle::Secondary);
-    envLay->addWidget(envBrowse);
-    wForm->addRow(tr("Env file"), envRow);
 
-    auto *extraRow = new QWidget;
-    auto *extraLay = new QVBoxLayout(extraRow);
-    extraLay->setContentsMargins(0, 0, 0, 0);
-    extraLay->setSpacing(6);
-    extraLay->addWidget(m_extraEnv);
-    wForm->addRow(tr("Extra dockpipe env"), extraRow);
-
-    auto *exec = new QGroupBox(tr("Execution"));
-    auto *eForm = new QFormLayout(exec);
-    eForm->setSpacing(10);
-    eForm->setHorizontalSpacing(16);
-    eForm->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
-    eForm->addRow(tr("Resolver"), m_resolver);
-    eForm->addRow(tr("Strategy"), m_strategy);
-    eForm->addRow(tr("Runtime"), m_runtime);
-    eForm->addRow(tr("dockpipe binary"), m_dockpipe);
+    const QList<FormField *> fields{
+        new FormField(*general, *m_label, tr("Label")),
+        new FormField(*general, *m_workdir, tr("Workdir")),
+        new FormField(*workflow, *m_workflow, tr("Workflow name")),
+        new FormField(*workflow, *m_workflowFile, tr("Workflow file"), {}, FormField::Requirement::Unspecified, wfBrowse),
+        new FormField(*workflow, *m_env, tr("Env file"), {}, FormField::Requirement::Optional, envBrowse),
+        new FormField(*workflow, *m_extraEnv, tr("Extra dockpipe env"),
+            tr("Enter one KEY=value assignment per line."), FormField::Requirement::Optional),
+        new FormField(*execution, *m_resolver, tr("Resolver")),
+        new FormField(*execution, *m_strategy, tr("Strategy")),
+        new FormField(*execution, *m_runtime, tr("Runtime")),
+        new FormField(*execution, *m_dockpipe, tr("dockpipe binary")),
+    };
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     setDockpipeActionStyle(*buttons->button(QDialogButtonBox::Ok), LauncherActionStyle::Primary);
     setDockpipeActionStyle(*buttons->button(QDialogButtonBox::Cancel), LauncherActionStyle::Secondary);
 
-    auto *root = new QVBoxLayout(this);
-    root->setSpacing(14);
     auto *content = new QWidget;
     auto *sections = new QVBoxLayout(content);
     sections->setContentsMargins(0, 0, 4, 0);
-    sections->addWidget(general);
-    sections->addWidget(workflow);
-    sections->addWidget(exec);
-    auto *scroll = new QScrollArea;
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setWidget(content);
-    QScroller::grabGesture(scroll->viewport(), QScroller::TouchGesture);
-    root->addWidget(scroll, 1);
-    root->addWidget(buttons);
-    setResponsiveLayout(QSize(640, 640), [gForm, wForm, eForm, wfLay, envLay, buttons, wfBrowse, envBrowse](bool compact) {
-        for (auto *form : {gForm, wForm, eForm})
-            form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
-        for (auto *row : {wfLay, envLay})
-            row->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        const QString touch = compact ? QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget) : QString();
+    for (auto *form : {general, workflow, execution})
+        sections->addWidget(form->parentWidget());
+
+    setContent(content, buttons, 640);
+    if (auto *scroll = findChild<QScrollArea *>(QStringLiteral("dialogContentScroll")))
+        QScroller::grabGesture(scroll->viewport(), QScroller::TouchGesture);
+    setCompactLayout([general, workflow, execution, fields, buttons](bool compact) {
+        for (auto *form : {general, workflow, execution})
+            form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
+        for (auto *field : fields)
+            field->setCompact(compact);
         for (auto *button : buttons->buttons())
-            button->setStyleSheet(touch);
-        wfBrowse->setStyleSheet(touch);
-        envBrowse->setStyleSheet(touch);
+            button->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
     });
 
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);

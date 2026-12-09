@@ -450,8 +450,13 @@ void TerminalWidget::refreshShells()
 
 void TerminalWidget::showSettings()
 {
-    TerminalSettingsDialog dialog(window());
-    dialog.exec();
+    auto *dialog = new TerminalSettingsDialog(window());
+    auto *opener = qobject_cast<QWidget *>(sender());
+    if (!opener)
+        opener = m_view ? static_cast<QWidget *>(m_view) : this;
+
+    auto *theme = dialog->findChild<QComboBox *>(QStringLiteral("terminalSettingsTheme"));
+    dialog->openFor(opener, theme);
 }
 
 void TerminalWidget::showStatus(const QString &message, bool issue)

@@ -24,7 +24,6 @@
 #include "RemoteDesktopWidget.h"
 #include "RemoteAccessMonitor.h"
 #include "RemoteCommand.h"
-#include "RemoteCommand.h"
 #include "RemoteWorkflowMonitor.h"
 #include "NotificationBell.h"
 #include <QDateTime>
@@ -45,6 +44,7 @@
 #include "LauncherEnvironment.h"
 #include "LauncherTranslations.h"
 #include "PromptDialog.h"
+#include "ContentDialog.h"
 #include "SettingsDialog.h"
 #include "WorkflowLaunchDialog.h"
 #include "WorkflowEditorWidget.h"
@@ -60,6 +60,7 @@
 #include <QDesktopServices>
 #include <QDir>
 #include <QDialog>
+#include <QDialogButtonBox>
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QFile>
@@ -650,14 +651,17 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     });
     connect(m_remoteWidget, &RemoteWidget::serviceProblemChanged, m_notifications,
             [this](const QString &role, const QString &details) {
-        const auto source = QStringLiteral("remote-service-") + role;
-        QVector<NotificationBell::PendingAction> actions;
-        if (!details.isEmpty()) {
-            const auto title = role == QStringLiteral("worker")
-                ? tr("Work service change failed") : tr("Connection service change failed");
-            actions.append({role, title, tr("View details"), {}, details});
-        }
-        m_notifications->setPendingActions(source, actions);
+        const auto title = role == QStringLiteral("worker")
+            ? tr("Work service change failed") : tr("Connection service change failed");
+        m_notifications->setOperationFailure(QStringLiteral("remote-service"), role, title,
+                                             tr("View details"), details);
+    });
+    connect(m_remoteWidget, &RemoteWidget::pairingPollProblemChanged, m_notifications,
+            [this](const QString &details) {
+        const auto title = QCoreApplication::translate(
+            "RemoteWidget", "Couldn't check for requests. Choose Check again to retry.");
+        m_notifications->setOperationFailure(QStringLiteral("pairing-requests"),
+            QStringLiteral("refresh"), title, tr("View details"), details);
     });
     connect(m_notifications, &NotificationBell::pendingActionRequested, m_remoteWidget,
             [this](const QString &source, const QString &id) {
@@ -671,6 +675,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_activityWidget = new ActivityWidget(m_sessions, m_store, this);
     m_activityWidget->hide();
     m_environmentsPage = new EnvironmentsPage;
+    connect(m_environmentsPage, &EnvironmentsPage::inventoryProblemChanged, m_notifications,
+            [this](const QString &workdir, const QString &error) {
+        const auto title = tr("Environments") + QStringLiteral(" · ") + QDir::toNativeSeparators(workdir);
+        m_notifications->setOperationFailure(QStringLiteral("environments"), workdir, title,
+                                             tr("View details"), error);
+    });
     m_environmentsPage->setWorkspace(m_settings.projectFolder);
     auto *environmentsLayout = qobject_cast<QVBoxLayout *>(m_environmentsPage->layout());
     environmentsLayout->insertWidget(0, m_notifications->createMachinesNotice(m_environmentsPage));
@@ -787,6 +797,12 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     });
     m_stack->addWidget(m_projectFiles);
     m_projectGit = new ProjectGitWidget;
+    connect(m_projectGit, &ProjectGitWidget::operationProblemChanged, m_notifications,
+            [this](const QString &id, const QString &target, const QString &details) {
+        const auto title = tr("Git") + QStringLiteral(" · ") + target;
+        m_notifications->setOperationFailure(QStringLiteral("project-git"), id, title,
+                                             tr("View details"), details);
+    });
     m_projectGit->setWorkdir(m_settings.projectFolder);
     m_stack->addWidget(m_projectGit);
     auto *browserPlaceholder = new QLabel(tr("Opening Browser…"));
@@ -1083,14 +1099,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
             m_notifications->machinesEntered();
     });
     connect(m_remoteWidget, &RemoteWidget::installProviderRequested, this, [this](const QString &capability) {
-        PackageManagerDialog dialog(m_settings.projectFolder, this);
-        dialog.showRemoteProviders(capability);
-        connect(&dialog, &PackageManagerDialog::packageInstalled, &dialog, [this, &dialog](const QString &name) {
+        auto *dialog = new PackageManagerDialog(m_settings.projectFolder, this);
+        dialog->showRemoteProviders(capability);
+        connect(dialog, &PackageManagerDialog::packageInstalled, dialog, [this, dialog](const QString &name) {
             m_remoteWidget->selectResolver(name);
-            QTimer::singleShot(0, &dialog, &QDialog::accept);
+            QTimer::singleShot(0, dialog, &QDialog::accept);
         });
-        dialog.exec();
-        startWorkflowCatalogDiscovery();
+        connect(dialog, &QDialog::finished, this, &MainWindow::startWorkflowCatalogDiscovery);
+        dialog->openFor(QApplication::focusWidget());
     });
     connect(m_remoteWidget, &RemoteWidget::pairedMachinesChanged, this, [this](const QJsonArray &machines) {
         m_pairedMachineRecords = machines;
@@ -1881,28 +1897,19 @@ bool MainWindow::saveSettings(const LauncherSettings &settings)
 
 void MainWindow::onManagePackages()
 {
-    PackageManagerDialog dialog(m_settings.projectFolder, this);
-    dialog.exec();
-    onRefreshAppList();
+    auto *dialog = new PackageManagerDialog(m_settings.projectFolder, this);
+    connect(dialog, &QDialog::finished, this, &MainWindow::onRefreshAppList);
+    dialog->openFor(QApplication::focusWidget());
 }
 
 void MainWindow::onFileOpenProject()
 {
-    const QString d = QFileDialog::getExistingDirectory(this, tr("Open project folder"), m_settings.projectFolder);
-    if (d.isEmpty())
-        return;
-    const QString root = QDir::cleanPath(d);
-    setWorkflowWorkspaceAsync(root, [this, root](bool accepted) {
-        if (!accepted)
-            return;
-        m_settings.projectFolder = root;
-        m_settings.addRecentProject(m_settings.projectFolder);
-        m_settings.save();
-        m_basicWidget->setRecentProjects(m_settings.recentProjectFolders);
-        m_basicWidget->setContinueLastVisible(true);
-        m_basicWidget->showWorkspacePage();
-        rebuildUi();
-    });
+    auto *dialog = new QFileDialog(this, tr("Open project folder"), m_settings.projectFolder);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setFileMode(QFileDialog::Directory);
+    dialog->setOption(QFileDialog::ShowDirsOnly);
+    connect(dialog, &QFileDialog::fileSelected, this, &MainWindow::onBasicOpenRecent);
+    dialog->open();
 }
 
 void MainWindow::onBasicBackHome()
@@ -2084,7 +2091,14 @@ void MainWindow::onBasicLaunch(const QString &workflowId)
         m_basicLaunchingWorkflowId = effectiveWorkflowId;
     updateBasicPage();
 
-    QTimer::singleShot(0, this, [this, effectiveWorkflowId, meta]() {
+    const auto workspace = m_settings.projectFolder;
+    QTimer::singleShot(0, this, [this, workspace, effectiveWorkflowId, meta]() {
+        if (workspace != m_settings.projectFolder) {
+            m_basicLaunchingWorkflowId.clear();
+            updateBasicPage();
+            return;
+        }
+
         Context *c = ensureBasicWorkflowContext(effectiveWorkflowId);
         if (!c) {
             m_basicLaunchingContextId.clear();
@@ -2092,21 +2106,24 @@ void MainWindow::onBasicLaunch(const QString &workflowId)
             updateBasicPage();
             return;
         }
-        if (!configureContextForWorkflow(*c, meta, false)) {
-            m_basicLaunchingContextId.clear();
-            m_basicLaunchingWorkflowId.clear();
-            updateBasicPage();
-            return;
-        }
-        m_basicLaunchingContextId = c->id;
-        if (launchPackageAwareContext(*c, workflowLaunchOptions(meta)))
-            refreshSessionUi();
-        else if (!m_sessions.isRunning(c->id)) {
-            m_basicLaunchingContextId.clear();
-            m_basicLaunchingWorkflowId.clear();
-            updateBasicPage();
-            QMessageBox::warning(this, tr("Dockpipe"), tr("Could not start dockpipe (see stderr)."));
-        }
+        configureContextForWorkflow(*c, meta, false, [this, meta](Context *configured) {
+            if (!configured) {
+                m_basicLaunchingContextId.clear();
+                m_basicLaunchingWorkflowId.clear();
+                updateBasicPage();
+                return;
+            }
+
+            m_basicLaunchingContextId = configured->id;
+            if (launchPackageAwareContext(*configured, workflowLaunchOptions(meta))) {
+                refreshSessionUi();
+            } else if (!m_sessions.isRunning(configured->id)) {
+                m_basicLaunchingContextId.clear();
+                m_basicLaunchingWorkflowId.clear();
+                updateBasicPage();
+                QMessageBox::warning(this, tr("Dockpipe"), tr("Could not start dockpipe (see stderr)."));
+            }
+        });
     });
 }
 
@@ -2160,14 +2177,6 @@ WorkflowMeta MainWindow::findWorkflowMeta(const QString &workdir, const QString 
                 return meta;
         }
     }
-    const QString repo = DockpipeChoices::findRepoRoot(workdir);
-    const QVector<WorkflowMeta> all = WorkflowCatalog::discoverAll(repo, workdir);
-    for (const WorkflowMeta &meta : all) {
-        if (!workflowFile.trimmed().isEmpty() && QDir::cleanPath(meta.configPath) == QDir::cleanPath(workflowFile))
-            return meta;
-        if (!workflowId.trimmed().isEmpty() && meta.workflowId == workflowId)
-            return meta;
-    }
     return WorkflowMeta{};
 }
 
@@ -2187,21 +2196,26 @@ SessionLaunchOptions MainWindow::workflowLaunchOptions(const WorkflowMeta &meta)
     return options;
 }
 
-bool MainWindow::configureContextForWorkflow(Context &ctx, const WorkflowMeta &meta, bool forceDialog)
+void MainWindow::configureContextForWorkflow(Context &ctx, const WorkflowMeta &meta, bool forceDialog,
+                                             std::function<void(Context *)> completion)
 {
+    const auto complete = [completion = std::move(completion)](Context *context) {
+        if (completion)
+            completion(context);
+    };
     ctx.transientLaunchEnv.clear();
     const SessionLaunchOptions options = workflowLaunchOptions(meta);
     if (meta.workflowId.trimmed().isEmpty())
-        return false;
+        return complete(nullptr);
     if (meta.inputs.isEmpty()) {
         if (forceDialog && meta.source == "vscode") {
             QMessageBox::information(this, tr("VS Code workflow"),
                 tr("No declared inputs. Use Clone to workflows to edit this configuration."));
-            return false;
+            return complete(nullptr);
         }
         if (forceDialog)
-            return openWorkflowConfig(meta);
-        return true;
+            return complete(openWorkflowConfig(meta) ? &ctx : nullptr);
+        return complete(&ctx);
     }
     QSet<QString> transientNames;
     std::function<void(const QVector<WorkflowInputMeta> &)> collectInputNames;
@@ -2223,23 +2237,40 @@ bool MainWindow::configureContextForWorkflow(Context &ctx, const WorkflowMeta &m
         m_store.save();
     }
     if (!forceDialog && !workflowNeedsConfigPrompt(meta, prunedValues))
-        return true;
-    WorkflowLaunchDialog dialog(meta, prunedValues, this);
-    if (dialog.exec() != QDialog::Accepted)
-        return false;
-    QMap<QString, QString> merged = prunedValues;
-    const QMap<QString, QString> edited = dialog.values();
-    for (auto it = edited.begin(); it != edited.end(); ++it) {
-        if (transientNames.contains(it.key())) {
-            ctx.transientLaunchEnv.insert(it.key(), it.value());
-            merged.remove(it.key());
-            continue;
+        return complete(&ctx);
+    const auto contextId = ctx.id;
+    const auto expectedWorkdir = ctx.workdir;
+    const auto expectedWorkflow = ctx.workflow;
+    const auto expectedFile = ctx.workflowFile;
+    const auto expectedValues = ctx.extraDockpipeEnv;
+    const auto selectedWorkspace = m_settings.projectFolder;
+    auto *dialog = new WorkflowLaunchDialog(meta, prunedValues, this);
+    connect(dialog, &QDialog::finished, this,
+            [this, dialog, contextId, expectedWorkdir, expectedWorkflow, expectedFile, expectedValues,
+             selectedWorkspace, prunedValues, transientNames, options, complete](int result) {
+        if (result != QDialog::Accepted || selectedWorkspace != m_settings.projectFolder)
+            return complete(nullptr);
+
+        auto *configured = findContext(expectedWorkdir, expectedWorkflow, expectedFile);
+        if (!configured || configured->id != contextId || configured->extraDockpipeEnv != expectedValues)
+            return complete(nullptr);
+
+        auto merged = prunedValues;
+        const auto edited = dialog->values();
+        for (auto it = edited.cbegin(); it != edited.cend(); ++it) {
+            if (transientNames.contains(it.key())) {
+                configured->transientLaunchEnv.insert(it.key(), it.value());
+                merged.remove(it.key());
+            } else {
+                merged.insert(it.key(), it.value());
+            }
         }
-        merged.insert(it.key(), it.value());
-    }
-    ctx.extraDockpipeEnv = formatEnvAssignments(merged, options.workflowInputOverrideNames);
-    m_store.save();
-    return true;
+
+        configured->extraDockpipeEnv = formatEnvAssignments(merged, options.workflowInputOverrideNames);
+        m_store.save();
+        complete(configured);
+    });
+    dialog->openFor(QApplication::focusWidget());
 }
 
 bool MainWindow::openWorkflowConfig(const WorkflowMeta &meta)
@@ -2573,12 +2604,35 @@ void MainWindow::onSessionOutput(const QString &contextId, const QString &text)
     appendInlineConsole(text);
 }
 
-void MainWindow::onSessionPrompt(const QString &contextId, const QString &payload)
+void MainWindow::onSessionPrompt(const QString &contextId, const QString &payload, quint64 promptId)
 {
+    QPointer<QWidget> opener = QApplication::focusWidget();
+    const auto bindResponse = [this, contextId, promptId](
+        QDialog *dialog, std::function<QString()> response) {
+        connect(dialog, &QDialog::finished, this, [this, contextId, promptId, response = std::move(response)]() {
+            m_sessions.replyToPrompt(contextId, promptId, response());
+        });
+        connect(&m_sessions, &SessionManager::sessionPromptInvalidated, dialog, [dialog, promptId](quint64 invalidated) {
+            if (promptId == invalidated)
+                dialog->reject();
+        });
+    };
+
+    const auto showPromptError = [this, opener, &bindResponse](const QString &message, const QString &response) {
+        auto *dialog = new dockpipe::ui::ContentDialog(this, tr("Dockpipe"));
+        auto *description = new QLabel(message);
+        description->setWordWrap(true);
+        description->setTextFormat(Qt::PlainText);
+        auto *actions = new QDialogButtonBox(QDialogButtonBox::Ok);
+        connect(actions, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+        dialog->setContent(description, actions, 460);
+        bindResponse(dialog, [response]() { return response; });
+        dialog->openFor(opener, actions->button(QDialogButtonBox::Ok));
+    };
+
     const QJsonDocument doc = QJsonDocument::fromJson(payload.toUtf8());
     if (!doc.isObject()) {
-        QMessageBox::warning(this, tr("Dockpipe"), tr("Received an invalid Dockpipe prompt payload."));
-        m_sessions.sendInput(contextId, QString());
+        showPromptError(tr("Received an invalid Dockpipe prompt payload."), {});
         return;
     }
 
@@ -2615,20 +2669,16 @@ void MainWindow::onSessionPrompt(const QString &contextId, const QString &payloa
     if (filters.isEmpty() && !fileFilter.isEmpty())
         filters = fileFilter.split(QStringLiteral(";;"), Qt::SkipEmptyParts);
 
-    QString response = defaultValue;
     if (type == QStringLiteral("confirm") || type == QStringLiteral("input") ||
         type == QStringLiteral("choice") || type == QStringLiteral("file") || type == QStringLiteral("resource")) {
-        PromptDialog dialog({type, title, message, defaultValue, intent, automationGroup, pathMode, fileFilter, baseDir,
-                             resourceMode, resourceSelection, resourceKind, filters, items, sensitive, mustExist},
-                            this);
-        dialog.exec();
-        response = dialog.response();
-    } else {
-        QMessageBox::information(this, tr("Dockpipe"),
-                                 tr("Unsupported prompt type from Dockpipe: %1").arg(type));
+        auto *dialog = new PromptDialog({type, title, message, defaultValue, intent, automationGroup, pathMode,
+            fileFilter, baseDir, resourceMode, resourceSelection, resourceKind, filters, items, sensitive, mustExist}, this);
+        bindResponse(dialog, [dialog]() { return dialog->response(); });
+        dialog->openFor(opener);
+        return;
     }
 
-    m_sessions.sendInput(contextId, response);
+    showPromptError(tr("Unsupported prompt type from Dockpipe: %1").arg(type), defaultValue);
 }
 
 QListWidgetItem *MainWindow::currentItem()
@@ -2711,18 +2761,84 @@ void MainWindow::onLaunch()
     launchWorkflow(*display);
 }
 
-bool MainWindow::launchWorkflow(const Context &display)
+void MainWindow::launchWorkflow(const Context &display, WorkflowLaunchCompletion completion)
 {
     const auto group = m_workspaceMachineMenu->currentGroup();
     if (!group.isEmpty())
-        return launchConnectionGroup(display, group);
+        return launchConnectionGroup(display, group, std::move(completion));
 
-    return launchWorkflow(display, m_workspaceMachineMenu->currentTarget(), m_workspaceMachineMenu->currentRoot());
+    launchWorkflow(display, m_workspaceMachineMenu->currentTarget(), m_workspaceMachineMenu->currentRoot(),
+                   {}, {}, std::move(completion));
 }
 
-bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &target, const QString &root,
-                                const QString &group, const QString &groupMember)
+void MainWindow::launchWorkflow(const Context &display, const QJsonObject &target, const QString &root,
+                                const QString &group, const QString &groupMember,
+                                WorkflowLaunchCompletion completion)
 {
+    const auto workspace = m_settings.projectFolder;
+    const auto metadata = findWorkflowMeta(display.workdir, display.workflow, display.workflowFile);
+    if (QDir::cleanPath(display.workdir) == QDir::cleanPath(workspace) || !metadata.workflowId.isEmpty())
+        return launchResolvedWorkflow(display, target, root, group, groupMember, metadata, std::move(completion));
+
+    const auto key = contextDisplayKey(display);
+    if (m_pendingWorkflowMetadata.contains(key)) {
+        if (completion)
+            completion(false);
+        return;
+    }
+
+    m_pendingWorkflowMetadata.insert(key);
+    const int page = m_stack->currentIndex();
+    const auto workspaceTarget = m_workspaceMachineMenu->currentTarget();
+    const auto workspaceRoot = m_workspaceMachineMenu->currentRoot();
+    const auto workspaceGroup = m_workspaceMachineMenu->currentGroup();
+    const auto pending = tr("Loading workflows");
+    statusBar()->showMessage(pending);
+    auto *watcher = new QFutureWatcher<WorkflowMeta>(this);
+    connect(watcher, &QFutureWatcher<WorkflowMeta>::finished, this,
+            [this, watcher, key, page, workspace, workspaceTarget, workspaceRoot, workspaceGroup, pending,
+             display, target, root, group, groupMember, completion = std::move(completion)] {
+        const auto meta = watcher->result();
+        watcher->deleteLater();
+        m_pendingWorkflowMetadata.remove(key);
+        if (m_pendingWorkflowMetadata.isEmpty() && statusBar()->currentMessage() == pending)
+            statusBar()->clearMessage();
+
+        if (m_settings.projectFolder != workspace || m_stack->currentIndex() != page
+            || m_workspaceMachineMenu->currentTarget() != workspaceTarget
+            || m_workspaceMachineMenu->currentRoot() != workspaceRoot
+            || m_workspaceMachineMenu->currentGroup() != workspaceGroup) {
+            if (completion)
+                completion(false);
+            return;
+        }
+
+        launchResolvedWorkflow(display, target, root, group, groupMember, meta, completion);
+    });
+    watcher->setFuture(QtConcurrent::run([display]() -> WorkflowMeta {
+        const auto repository = DockpipeChoices::findRepoRoot(display.workdir);
+        const auto workflows = WorkflowCatalog::discoverAll(repository, display.workdir);
+        for (const auto &meta : workflows) {
+            if (!display.workflowFile.trimmed().isEmpty()
+                && QDir::cleanPath(meta.configPath) == QDir::cleanPath(display.workflowFile)) {
+                return meta;
+            }
+            if (!display.workflow.trimmed().isEmpty() && display.workflow == meta.workflowId)
+                return meta;
+        }
+
+        return {};
+    }));
+}
+
+void MainWindow::launchResolvedWorkflow(const Context &display, const QJsonObject &target, const QString &root,
+                                        const QString &group, const QString &groupMember, const WorkflowMeta &meta,
+                                        WorkflowLaunchCompletion completion)
+{
+    const auto complete = [completion = std::move(completion)](bool started) {
+        if (completion)
+            completion(started);
+    };
     const auto node = target.value("node").toString();
     const auto member = groupMember.isEmpty() ? node : groupMember;
     if (!group.isEmpty()) {
@@ -2731,7 +2847,7 @@ bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &targe
             || m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked) {
             QMessageBox::information(this, tr("Run target unavailable"),
                 tr("The selected machine is no longer available in this blue/green target. Refresh machines and try again."));
-            return false;
+            return complete(false);
         }
     }
     if (!target.isEmpty() && group.isEmpty()) {
@@ -2747,44 +2863,47 @@ bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &targe
         if (!available) {
             QMessageBox::information(this, tr("Run target unavailable"),
                 tr("Choose another computer or reconnect this machine before running."));
-            return false;
+            return complete(false);
         }
     }
     Context *c = ensureStoredContextForDisplay(display);
-    const WorkflowMeta meta = findWorkflowMeta(c->workdir, c->workflow, c->workflowFile);
     if (!meta.supported) {
         QMessageBox::information(this, tr("Workflow unavailable"), meta.catalogDescription());
-        return false;
+        return complete(false);
     }
     if (!target.isEmpty()) {
         if (meta.source == "vscode") {
             QMessageBox::information(this, tr("Clone for remote execution"),
                 tr("Clone this VS Code entry to workflows before running it on another computer."));
-            return false;
+            return complete(false);
         }
         Context remoteContext = *c;
         if (remoteContext.workflowFile.isEmpty())
             remoteContext.workflowFile = meta.configPath;
         if (remoteContext.workflowFile.isEmpty()) {
             QMessageBox::information(this, tr("Workflow source required"), tr("Remote delivery requires a discovered workflow source file."));
-            return false;
+            return complete(false);
         }
         if (!c->envFile.isEmpty() || !c->extraDockpipeEnv.isEmpty() || !c->resolver.isEmpty() || !c->runtime.isEmpty() || !c->strategy.isEmpty()) {
             QMessageBox::information(this, tr("Local launch overrides"),
                 tr("This launch has local environment or execution overrides. Remote delivery uses the workflow YAML. "
                    "Clear local overrides and put non-secret execution settings in the workflow before sending it."));
-            return false;
+            return complete(false);
         }
-        RemoteRunDialog dialog(remoteContext, node, this);
-        dialog.setCapturedTarget(target, root);
-        dialog.setConnectionGroup(group, member);
-        connect(&dialog, &RemoteRunDialog::remoteJobSubmitted, this,
-            [this](const QString &job, const QString &title) {
-                if (!m_remoteWorkflows->track(job, title))
-                    statusBar()->showMessage(tr("Notification limit reached. Follow this run in Logs & remote jobs."), 10000);
-                m_remoteAccess->refresh();
-            });
-        if (dialog.exec() == QDialog::Accepted) {
+        auto *dialog = new RemoteRunDialog(remoteContext, node, this);
+        dialog->setCapturedTarget(target, root);
+        dialog->setConnectionGroup(group, member);
+        connect(dialog, &RemoteRunDialog::remoteJobSubmitted, this,
+                [this](const QString &job, const QString &title) {
+            if (!m_remoteWorkflows->track(job, title))
+                statusBar()->showMessage(tr("Notification limit reached. Follow this run in Logs & remote jobs."), 10000);
+            m_remoteAccess->refresh();
+        });
+        connect(dialog, &QDialog::finished, this,
+                [this, remoteContext, target, root, group, member, display, complete](int result) {
+            if (result != QDialog::Accepted)
+                return complete(false);
+
             if (group.isEmpty())
                 m_groupWorkflowRuns.remove(remoteContext.id);
             else
@@ -2793,23 +2912,32 @@ bool MainWindow::launchWorkflow(const Context &display, const QJsonObject &targe
             m_workflowSections->setCurrentIndex(1);
             openWorkflowRunLogs(true);
             rememberWorkflowRun(display);
-            return true;
-        }
-        return false;
+            complete(true);
+        });
+        dialog->openFor(QApplication::focusWidget());
+        return;
     }
-    if (!meta.workflowId.isEmpty() && !configureContextForWorkflow(*c, meta, false))
-        return false;
-    if (launchPackageAwareContext(*c, workflowLaunchOptions(meta))) {
-        m_groupWorkflowRuns.remove(c->id);
-        m_outputContext = *c;
+
+    const auto launch = [this, display, meta, complete](Context *configured) {
+        if (!configured)
+            return complete(false);
+        if (!launchPackageAwareContext(*configured, workflowLaunchOptions(meta))) {
+            if (!m_sessions.isRunning(configured->id))
+                QMessageBox::warning(this, tr("Dockpipe"), tr("Could not start dockpipe (see stderr)."));
+            return complete(false);
+        }
+
+        m_groupWorkflowRuns.remove(configured->id);
+        m_outputContext = *configured;
         rememberWorkflowRun(display);
         setWorkflowConsoleVisible(true);
         refreshSessionUi();
-        return true;
-    } else if (!m_sessions.isRunning(c->id)) {
-        QMessageBox::warning(this, tr("Dockpipe"), tr("Could not start dockpipe (see stderr)."));
-    }
-    return false;
+        complete(true);
+    };
+    if (meta.workflowId.isEmpty())
+        launch(c);
+    else
+        configureContextForWorkflow(*c, meta, false, launch);
 }
 
 void MainWindow::onRelaunch()

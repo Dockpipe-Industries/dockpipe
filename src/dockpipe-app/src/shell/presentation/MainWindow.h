@@ -119,7 +119,7 @@ private slots:
     void onRestoreThirdPartyDisclaimer();
     void onAdvancedSearchChanged(const QString &text);
     void onSessionOutput(const QString &contextId, const QString &text);
-    void onSessionPrompt(const QString &contextId, const QString &payload);
+    void onSessionPrompt(const QString &contextId, const QString &payload, quint64 promptId);
 
 private:
     void setupMenuBar();
@@ -177,10 +177,16 @@ private:
     void openPickedWorkflow();
     void runPickedWorkflow();
     void updateWorkflowPreview();
-    bool launchWorkflow(const Context &display);
-    bool launchConnectionGroup(const Context &display, const QString &group);
-    bool launchWorkflow(const Context &display, const QJsonObject &target, const QString &root,
-                        const QString &group = {}, const QString &groupMember = {});
+    using WorkflowLaunchCompletion = std::function<void(bool)>;
+    void launchWorkflow(const Context &display, WorkflowLaunchCompletion completion = {});
+    void launchConnectionGroup(const Context &display, const QString &group,
+                               WorkflowLaunchCompletion completion = {});
+    void launchWorkflow(const Context &display, const QJsonObject &target, const QString &root,
+                        const QString &group = {}, const QString &groupMember = {},
+                        WorkflowLaunchCompletion completion = {});
+    void launchResolvedWorkflow(const Context &display, const QJsonObject &target, const QString &root,
+                                const QString &group, const QString &groupMember, const WorkflowMeta &meta,
+                                WorkflowLaunchCompletion completion);
     void rememberWorkflowRun(const Context &context);
     void setWorkflowConsoleVisible(bool visible);
     void setWorkflowWorkspaceAsync(const QString &workdir, std::function<void(bool)> completion);
@@ -197,7 +203,8 @@ private:
     Context *findContext(const QString &workdir, const QString &workflow, const QString &workflowFile);
     Context *ensureBasicWorkflowContext(const QString &workflowId);
     WorkflowMeta findWorkflowMeta(const QString &workdir, const QString &workflowId, const QString &workflowFile) const;
-    bool configureContextForWorkflow(Context &ctx, const WorkflowMeta &meta, bool forceDialog = false);
+    void configureContextForWorkflow(Context &ctx, const WorkflowMeta &meta, bool forceDialog,
+                                     std::function<void(Context *)> completion = {});
     bool openWorkflowConfig(const WorkflowMeta &meta);
     Context *findStoredContextForDisplay(const Context &display);
     Context *ensureStoredContextForDisplay(const Context &display);
@@ -298,6 +305,7 @@ private:
     QComboBox *m_pickerTarget = nullptr;
     QStringList m_recentWorkflowKeys;
     QVector<WorkflowMeta> m_workspaceWorkflows;
+    QSet<QString> m_pendingWorkflowMetadata;
     QListWidget *m_list = nullptr;
     QLabel *m_hint = nullptr;
     QLineEdit *m_search = nullptr;

@@ -14,12 +14,14 @@
 #include "RemoteAccessMonitor.h"
 #include "RemoteCommand.h"
 #include "ResponsiveDialog.h"
+#include "ContentDialog.h"
 #include "ResponsivePanes.h"
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <memory>
 
 #include <QApplication>
+#include <QDialogButtonBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
@@ -682,41 +684,64 @@ void MainWindow::runPickedWorkflow()
     m_pickerRun->setEnabled(false);
     const auto delivery = m_pickerTarget->currentData().toJsonObject();
     const auto group = delivery.value("group").toString();
-    bool started = false;
-    if (!group.isEmpty())
-        started = launchConnectionGroup(context, group);
-    else
-        started = delivery.isEmpty() ? launchWorkflow(context) : launchWorkflow(context, delivery, {});
-    if (started)
-        m_workflowPicker->accept();
-    updateWorkflowPreview();
+    const QPointer<QDialog> picker = m_workflowPicker;
+    const auto complete = [this, picker](bool started) {
+        if (!picker || picker != m_workflowPicker)
+            return;
+
+        if (started)
+            picker->accept();
+        updateWorkflowPreview();
+    };
+    if (!group.isEmpty()) {
+        launchConnectionGroup(context, group, complete);
+    } else if (delivery.isEmpty()) {
+        launchWorkflow(context, complete);
+    } else {
+        launchWorkflow(context, delivery, {}, {}, {}, complete);
+    }
 }
 
-bool MainWindow::launchConnectionGroup(const Context &context, const QString &group)
+void MainWindow::launchConnectionGroup(const Context &context, const QString &group,
+                                       WorkflowLaunchCompletion completion)
 {
     const auto online = connectionGroup(group).value("online").toArray();
     if (online.isEmpty() || m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked) {
         QMessageBox::information(this, tr("Run target unavailable"),
             tr("No machines in this blue/green target are available. Refresh machines and try again."));
-        return false;
+        if (completion)
+            completion(false);
+        return;
     }
 
-    auto target = online.first().toObject();
-    QString member;
-    if (online.size() > 1) {
-        QStringList names;
-        for (const auto &entry : online)
-            names.append(entry.toObject().value("node").toString());
-        bool accepted = false;
-        member = QInputDialog::getItem(this, tr("Choose a machine"), group, names, 0, false, &accepted);
-        const int index = names.indexOf(member);
-        if (!accepted || index < 0)
-            return false;
+    if (online.size() == 1)
+        return launchWorkflow(context, online.first().toObject(), {}, group, {}, std::move(completion));
 
-        target = online.at(index).toObject();
+    auto *dialog = new dockpipe::ui::ContentDialog(this, tr("Choose a machine"));
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    auto *choice = new QComboBox;
+    choice->setAccessibleName(group);
+    for (const auto &entry : online) {
+        const auto candidate = entry.toObject();
+        choice->addItem(candidate.value("node").toString(), candidate);
     }
+    layout->addWidget(choice);
 
-    return !target.value("node").toString().isEmpty() && launchWorkflow(context, target, {}, group, member);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
+    connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(dialog, &QDialog::finished, this,
+            [this, context, group, choice, completion = std::move(completion)](int result) {
+        if (result == QDialog::Accepted) {
+            const auto target = choice->currentData().toJsonObject();
+            launchWorkflow(context, target, {}, group, target.value("node").toString(), completion);
+        } else if (completion) {
+            completion(false);
+        }
+    });
+    dialog->setContent(body, buttons, 400);
+    dialog->openFor(QApplication::focusWidget(), choice);
 }
 
 void MainWindow::cloneWorkflow(const QString &workflowId)

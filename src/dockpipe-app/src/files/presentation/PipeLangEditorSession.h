@@ -36,7 +36,7 @@ private:
     void applyDiagnostics(const QString &path, int version, const QJsonArray &items);
     void showHover(const QString &path, int version, const QJsonValue &contents);
     FileEditorWorkspace *m_workspace;
-    PipeLangLanguageClient m_client;
+    PipeLangLanguageClient *m_client;
     QHash<QString, Binding> m_bindings;
     QList<QPointer<SourceEditor>> m_editors;
     QPointer<SourceEditor> m_hoverEditor;

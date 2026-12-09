@@ -24,7 +24,10 @@ class QHideEvent;
 class QResizeEvent;
 class QBoxLayout;
 class QComboBox;
-namespace dockpipe::ui { class ResponsivePanes; }
+namespace dockpipe::ui {
+class OperationFeedback;
+class ResponsivePanes;
+}
 
 class ProjectGitWidget : public QWidget {
     Q_OBJECT
@@ -38,6 +41,9 @@ public:
     void confirmLeaveAsync(std::function<void(bool)> completion);
     void setWorkdirAsync(const QString &workdir, std::function<void(bool)> completion = {});
 
+signals:
+    void operationProblemChanged(const QString &id, const QString &target, const QString &details);
+
 protected:
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
@@ -45,10 +51,15 @@ protected:
 
 private:
     void refreshVisible();
+    void cancelPassiveRefresh();
+    void confirmDiscard(const QString &path, const QJsonValue &snapshot, QWidget *opener);
+    void showStatus(const QString &message);
     void runAction(const QString &action);
     void runRequest(QJsonObject request);
     void render(const QJsonObject &snapshot);
     void updateCommitState();
+    void updateFileActions();
+    void clearFileReview();
     void selectFile(QListWidget *group);
     void stageGroup(bool stage);
     void filterFiles(const QString &query);
@@ -66,8 +77,12 @@ private:
     ProjectGitClient m_command;
     bool m_comparing = false;
     bool m_reviewPending = false;
+    bool m_reviewReady = false;
     QLabel *m_heading;
-    QLabel *m_status;
+    dockpipe::ui::OperationFeedback *m_operation;
+    quint64 m_passiveGeneration = 0;
+    bool m_reading = false;
+    bool m_readCancelled = false;
     QListWidget *m_files;
     QListWidget *m_staged;
     QListWidget *m_activeFiles;

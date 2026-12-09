@@ -777,16 +777,12 @@ void TerminalWidgetTest::terminalAndComposer()
     QVERIFY2(brighterPixels > 100, "Increasing glow strength and spread must visibly brighten the halo around terminal text");
     workspace.grab().save("/tmp/dockpipe-terminal-glow.png");
 
-    bool settingsCaptured = false;
-    QTimer::singleShot(200, &workspace, [&]() {
-        auto *dialog = host.findChild<QDialog *>("terminalSettingsDialog");
-        if (dialog) {
-            settingsCaptured = dialog->grab().save("/tmp/dockpipe-terminal-settings.png");
-            dialog->reject();
-        }
-    });
     terminal->findChild<QPushButton *>("terminalSettings")->click();
-    QVERIFY(settingsCaptured);
+    QTRY_VERIFY(host.findChild<QDialog *>("terminalSettingsDialog"));
+    auto *settings = host.findChild<QDialog *>("terminalSettingsDialog");
+    QTRY_VERIFY(settings->isVisible());
+    QVERIFY(settings->grab().save("/tmp/dockpipe-terminal-settings.png"));
+    settings->reject();
     QCOMPARE(terminal->sessionId(), first);
     QCOMPARE(hub.sessionIds().size(), 1);
 

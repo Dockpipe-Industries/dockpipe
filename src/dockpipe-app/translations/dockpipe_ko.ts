@@ -2330,11 +2330,6 @@ Add a widget to get started.</source>
         <translation>활성화 상태 새로 고침</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>닫기</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Choose dependency change request</source>
         <translation>종속성 변경 요청 선택</translation>
@@ -2400,6 +2395,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>제한된 작업이 끝날 때까지 기다리세요. 복구 저널을 보존해야 합니다.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>종속성 작업 출력</translation>
     </message>
 </context>
 <context>
@@ -4018,11 +4017,6 @@ Select a row to get started.</source>
         <translation>컨텍스트 편집</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>줄마다 KEY=value 하나를 입력하며 dockpipe --env로 전달합니다(예: OPENAI_API_KEY=…).</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>일반</translation>
@@ -4104,6 +4098,18 @@ Select a row to get started.</source>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>환경 (*.env *.sh);;모든 파일 (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>워크플로 파일 찾아보기</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>환경 파일 찾아보기</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>한 줄에 하나씩 KEY=value 형식으로 값을 입력하세요.</translation>
     </message>
 </context>
 <context>
@@ -5896,25 +5902,25 @@ Start a workflow from the editor to follow it here.</source>
         <translation>이 파일 형식에 대한 패키지 도구 없음</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>먼저 파일 저장</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>패키지 파일 도구는 저장된 파일을 읽습니다. 변경 사항을 저장한 다음 도구를 다시 실행하세요.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>파일 도구 사용 불가</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>도구의 워크플로를 설치된 패키지 내에서 더 이상 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>저장된 파일과 설치된 도구를 확인하는 중…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>저장된 파일을 확인하는 중…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>선택한 폴더 안에 있는 일반 파일을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>패키지 도구를 실행하기 전에 이 파일을 저장하세요.</translation>
     </message>
 </context>
 <context>
@@ -9074,6 +9080,22 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>이 버전은 이미 설치되어 있습니다. 설치됨 탭에서 관리하세요.</translation>
     </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>%1을(를) 제거하시겠습니까? 패키지 데이터와 설정은 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>패키지 제거</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -10217,11 +10239,6 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>변경하기 전에 저장소를 새로 고침하세요.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>%1의 저장된 변경 사항 검토 중</translation>
@@ -10317,6 +10334,34 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>선택한 Git 루트에는 이 작업을 수행할 권한이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>변경 사항 버리기</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git 작업이 취소되었습니다.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>파일 변경 사항을 불러오는 중…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Git 상태를 새로 고치는 중…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>Git 상태를 새로 고칠 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>검토한 뒤 변경 내용이 달라졌습니다. 버리기 전에 비교를 다시 여세요.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Git 저장소를 업데이트하는 중…</translation>
     </message>
 </context>
 <context>
@@ -10421,6 +10466,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+1"/>
         <source>No</source>
         <translation>아니요</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>선택한 경로를 확인하는 중…</translation>
     </message>
 </context>
 <context>
@@ -11595,11 +11644,6 @@ Operation: %6</source>
         <translation>%1에서 워크플로 실행</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>보내기 전에 소스 스냅샷을 검토하세요. 워커는 워크플로의 YAML 설정을 사용합니다. 필요한 소스 파일과 압축 해제된 패키지 종속성을 명시적으로 포함하세요. 내용을 검토하고 자격 증명은 절대 포함하지 마세요.</translation>
@@ -11668,6 +11712,14 @@ Operation: %6</source>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>제출이 확인되지 않았습니다. 다시 시도하면 동일한 작업 ID를 사용합니다. 응답이 유실되었다면 활동을 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>스냅샷 미리보기</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>워크플로: %1</translation>
     </message>
 </context>
 <context>
@@ -13804,11 +13856,6 @@ Configured address: %2</source>
         <translation>검색 경로</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>대체 저장소 루트(선택 사항)</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>대체 저장소</translation>
@@ -13818,11 +13865,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>찾아보기…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>전역 Dockpipe 데이터 루트(선택 사항)</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -14032,6 +14074,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>전역 루트 선택</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>대체 저장소 찾아보기</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>전역 데이터 루트 찾아보기</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Dockpipe에서 저장소를 찾을 수 없을 때 사용합니다.</translation>
     </message>
 </context>
 <context>
@@ -15914,6 +15968,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>목록 값은 현재 &apos;;&apos;를 입력 구분자로 사용합니다.</translation>
     </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>%1 찾아보기</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>이 워크플로를 시작하려면 값을 입력하세요.</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowMeta</name>
@@ -16863,6 +16925,21 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     <message>
         <source>Navigate…</source>
         <translation>이동…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1(선택 사항)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1(필수)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>오류: %1</translation>
     </message>
 </context>
 </TS>

@@ -5,8 +5,10 @@
 #include "LauncherSettings.h"
 #include "PackageCommand.h"
 #include "ResponsivePanes.h"
+#include "Theme.h"
 
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QDir>
 #include <QHeaderView>
 #include <QJsonObject>
@@ -14,10 +16,10 @@
 #include <QLocale>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QScreen>
 #include <QTabWidget>
 #include <QTableWidget>
 #include <QTextBrowser>
+#include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
 #include <cmath>
@@ -127,15 +129,16 @@ void populate(QTableWidget *table, const QJsonArray &packages, const QString &fi
 } // namespace
 
 PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *parent)
-    : QDialog(parent), m_hintWorkdir(hintWorkdir)
+    : ContentDialog(parent, tr("Packages")), m_hintWorkdir(hintWorkdir)
 {
-    setWindowTitle(tr("Packages"));
     setObjectName(QStringLiteral("packageManagerDialog"));
     if (m_hintWorkdir.isEmpty())
         m_hintWorkdir = QDir::homePath();
     m_localCommand = new PackageCommand(this);
     m_remoteCommand = new PackageCommand(this);
-    auto *layout = new QVBoxLayout(this);
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
     auto *intro = new QLabel(tr("Install packages from Marketplace. Manage your packages in Installed."));
     intro->setWordWrap(true);
     layout->addWidget(intro);
@@ -167,6 +170,7 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     filterRow->addWidget(m_catalogType);
     layout->addLayout(filterRow);
     auto *panes = new dockpipe::ui::ResponsivePanes;
+    panes->setMinimumHeight(320);
     panes->tabBar()->setObjectName(QStringLiteral("packagePaneTabs"));
     panes->tabBar()->setAccessibleName(tr("Package panes"));
     m_tabs = new QTabWidget;
@@ -197,7 +201,9 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     m_actionHint = new QLabel;
     m_actionHint->setWordWrap(true);
     layout->addWidget(m_actionHint);
-    auto *actions = new QHBoxLayout;
+    auto *footer = new QWidget;
+    auto *actions = new QHBoxLayout(footer);
+    actions->setContentsMargins(0, 0, 0, 0);
     actions->addStretch();
     m_cancel = new QPushButton(tr("Cancel operation"));
     m_cancel->setObjectName(QStringLiteral("cancelPackageOperation"));
@@ -205,10 +211,23 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     m_uninstall = new QPushButton(tr("Uninstall"));
     m_uninstall->setObjectName(QStringLiteral("uninstallPackage"));
     m_install->setObjectName(QStringLiteral("installPackage"));
+    m_close = new QPushButton(tr("Close"));
+    m_close->setObjectName(QStringLiteral("closePackageManager"));
+    setDockpipeActionStyle(*m_cancel, LauncherActionStyle::Secondary);
+    setDockpipeActionStyle(*m_install, LauncherActionStyle::Primary);
+    setDockpipeActionStyle(*m_close, LauncherActionStyle::Secondary);
+    m_uninstall->setAutoDefault(false);
     actions->addWidget(m_cancel);
     actions->addWidget(m_install);
     actions->addWidget(m_uninstall);
-    layout->addLayout(actions);
+    actions->addWidget(m_close);
+    setContent(body, footer, 1060);
+    setCompactLayout([this, filterRow, actions](bool compact) {
+        const auto direction = compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+        filterRow->setDirection(direction);
+        actions->setDirection(direction);
+        updateCompactLayout(compact);
+    });
 
     connect(m_search, &QLineEdit::textChanged, this, &PackageManagerDialog::applyFilter);
     connect(m_catalogType, &QComboBox::currentIndexChanged, this, &PackageManagerDialog::applyFilter);
@@ -219,13 +238,8 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
     connect(m_refresh, &QPushButton::clicked, this, [this]() { loadInstalled(); loadRemote(); });
     connect(m_install, &QPushButton::clicked, this, &PackageManagerDialog::installSelected);
     connect(m_uninstall, &QPushButton::clicked, this, &PackageManagerDialog::uninstallSelected);
-    connect(m_cancel, &QPushButton::clicked, this, [this]() {
-        m_cancelling = true;
-        m_status->setText(tr("Cancelling…"));
-        m_localCommand->cancel();
-        m_remoteCommand->cancel();
-        updateButtons();
-    });
+    connect(m_cancel, &QPushButton::clicked, this, &PackageManagerDialog::cancelOperations);
+    connect(m_close, &QPushButton::clicked, this, &QDialog::reject);
     connect(m_localCommand, &PackageCommand::completed, this, [this](const QJsonObject &result) {
         m_inventoryReady = true;
         m_installed = result.value(QStringLiteral("packages")).toArray();
@@ -265,28 +279,20 @@ PackageManagerDialog::PackageManagerDialog(const QString &hintWorkdir, QWidget *
         const bool changedPackages = m_operation != Operation::Catalog;
         m_operation = Operation::Catalog;
         m_status->setText(error);
-        if (changedPackages)
+        if (changedPackages) {
+            m_cancelling = false;
             loadInstalled();
+        }
         updateButtons();
     });
-    const auto available = parent ? parent->size() : screen()->availableGeometry().size();
-    resize(QSize(1060, 680).boundedTo(available));
     loadInstalled();
     loadRemote();
 }
 
-void PackageManagerDialog::resizeEvent(QResizeEvent *event)
+void PackageManagerDialog::updateCompactLayout(bool compact)
 {
-    QDialog::resizeEvent(event);
-    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
-    if (event->oldSize().isValid() && compact == (event->oldSize().width() < dockpipe::ui::compactWidth))
-        return;
-
-    const int margin = compact ? 8 : 12;
-    const int top = property("launcherChrome").toBool() ? layout()->contentsMargins().top() : margin;
-    layout()->setContentsMargins(margin, top, margin, margin);
     const int minimum = compact ? dockpipe::ui::touchTarget : 0;
-    for (auto *control : QList<QWidget *>{m_refresh, m_cancel, m_install, m_uninstall, m_remote, m_search, m_catalogType})
+    for (auto *control : QList<QWidget *>{m_refresh, m_cancel, m_install, m_uninstall, m_close, m_remote, m_search, m_catalogType})
         control->setMinimumHeight(minimum);
     m_tabs->tabBar()->setStyleSheet(compact
         ? QStringLiteral("QTabBar::tab { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
@@ -303,6 +309,37 @@ void PackageManagerDialog::resizeEvent(QResizeEvent *event)
         table->verticalHeader()->setMinimumSectionSize(compact ? dockpipe::ui::touchTarget : -1);
         table->verticalHeader()->setDefaultSectionSize(compact ? dockpipe::ui::touchTarget : m_tableRowHeight);
     }
+}
+
+bool PackageManagerDialog::commandsBusy() const
+{
+    return m_remoteCommand->busy() || m_localCommand->busy();
+}
+
+void PackageManagerDialog::cancelOperations()
+{
+    if (!commandsBusy() || m_cancelling)
+        return;
+
+    m_cancelling = true;
+    m_status->setText(tr("Cancelling…"));
+    m_localCommand->cancel();
+    m_remoteCommand->cancel();
+    updateButtons();
+}
+
+void PackageManagerDialog::done(int result)
+{
+    if (commandsBusy()) {
+        if (!m_pendingResult)
+            m_pendingResult = result;
+        cancelOperations();
+        return;
+    }
+
+    m_pendingResult.reset();
+    updateButtons();
+    ContentDialog::done(result);
 }
 
 PackageManagerDialog::~PackageManagerDialog()
@@ -332,7 +369,7 @@ void PackageManagerDialog::run(PackageCommand *command, const QStringList &argum
 
 void PackageManagerDialog::loadInstalled()
 {
-    if (m_localCommand->busy())
+    if (m_pendingResult || m_localCommand->busy())
         return;
     m_inventoryReady = false;
     run(m_localCommand, {QStringLiteral("package"), QStringLiteral("list"), QStringLiteral("--format"), QStringLiteral("json"), QStringLiteral("--workdir"), m_hintWorkdir});
@@ -340,7 +377,7 @@ void PackageManagerDialog::loadInstalled()
 
 void PackageManagerDialog::loadRemote()
 {
-    if (m_remoteCommand->busy())
+    if (m_pendingResult || m_remoteCommand->busy())
         return;
     m_available = {};
     m_manifest.clear();
@@ -363,7 +400,7 @@ QJsonObject PackageManagerDialog::selection() const
 void PackageManagerDialog::installSelected()
 {
     const auto record = selection();
-    if (!m_inventoryReady || record.isEmpty() || m_manifest.isEmpty() || m_remoteCommand->busy() || m_localCommand->busy()
+    if (!m_inventoryReady || record.isEmpty() || m_manifest.isEmpty() || m_pendingResult || commandsBusy()
         || m_tabs->currentIndex() != 1 || versionInstalled(record))
         return;
     m_operation = Operation::Install;
@@ -378,13 +415,42 @@ void PackageManagerDialog::installSelected()
 void PackageManagerDialog::uninstallSelected()
 {
     const auto record = selection();
-    if (!m_inventoryReady || m_tabs->currentIndex() != 0 || !record.value(QStringLiteral("removable")).toBool()
-        || m_remoteCommand->busy() || m_localCommand->busy())
+    if (!canUninstall(record))
         return;
-    m_operation = Operation::Uninstall;
-    m_status->setText(tr("Uninstalling %1…").arg(record.value(QStringLiteral("name")).toString()));
-    run(m_remoteCommand, {QStringLiteral("package"), QStringLiteral("uninstall"),
-                         QStringLiteral("--path"), record.value(QStringLiteral("path")).toString()});
+
+    const QString name = record.value(QStringLiteral("name")).toString();
+    const QString version = record.value(QStringLiteral("version")).toString();
+    const QString selectionLabel = version.isEmpty() ? name : tr("%1 %2").arg(name, version);
+    auto *confirmation = new dockpipe::ui::ContentDialog(this, tr("Uninstall package"));
+    auto *message = new QLabel(tr("Uninstall %1? Package data and settings are kept.")
+                                  .arg(selectionLabel));
+    message->setWordWrap(true);
+    message->setTextFormat(Qt::PlainText);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+    auto *remove = buttons->addButton(tr("Uninstall"), QDialogButtonBox::DestructiveRole);
+    remove->setObjectName(QStringLiteral("dangerButton"));
+    remove->setAutoDefault(false);
+    auto *cancel = buttons->button(QDialogButtonBox::Cancel);
+    cancel->setDefault(true);
+    connect(remove, &QPushButton::clicked, confirmation, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, confirmation, &QDialog::reject);
+    connect(confirmation, &QDialog::accepted, this, [this, record] {
+        if (!canUninstall(record) || selection() != record)
+            return;
+
+        m_operation = Operation::Uninstall;
+        m_status->setText(tr("Uninstalling %1…").arg(record.value(QStringLiteral("name")).toString()));
+        run(m_remoteCommand, {QStringLiteral("package"), QStringLiteral("uninstall"),
+                             QStringLiteral("--path"), record.value(QStringLiteral("path")).toString()});
+    });
+    confirmation->setContent(message, buttons, 420);
+    confirmation->openFor(m_uninstall, cancel);
+}
+
+bool PackageManagerDialog::canUninstall(const QJsonObject &record) const
+{
+    return m_inventoryReady && m_tabs->currentIndex() == 0 && !m_pendingResult && !commandsBusy()
+        && record.value(QStringLiteral("removable")).toBool();
 }
 
 bool PackageManagerDialog::versionInstalled(const QJsonObject &record) const
@@ -459,7 +525,15 @@ void PackageManagerDialog::refreshDetails()
 
 void PackageManagerDialog::updateButtons()
 {
-    const bool busy = m_remoteCommand->busy() || m_localCommand->busy();
+    const bool busy = commandsBusy();
+    if (!busy && m_pendingResult) {
+        QTimer::singleShot(0, this, [this] {
+            if (m_pendingResult)
+                done(*m_pendingResult);
+        });
+        return;
+    }
+
     if (!busy)
         m_cancelling = false;
     const bool marketplace = m_tabs->currentIndex() == 1;
@@ -469,11 +543,12 @@ void PackageManagerDialog::updateButtons()
     m_refresh->setEnabled(!busy);
     m_cancel->setVisible(busy);
     m_cancel->setEnabled(busy && !m_cancelling);
+    m_close->setEnabled(!m_pendingResult);
     m_install->setVisible(marketplace);
     m_install->setText(installed ? tr("Installed") : tr("Install"));
     m_install->setEnabled(m_inventoryReady && !busy && marketplace && !m_manifest.isEmpty() && !record.isEmpty() && !installed);
     m_uninstall->setVisible(!marketplace && !record.isEmpty());
-    m_uninstall->setEnabled(m_inventoryReady && !busy && record.value(QStringLiteral("removable")).toBool());
+    m_uninstall->setEnabled(canUninstall(record));
     QString hint;
     if (!marketplace && !record.isEmpty()) {
         if (record.value(QStringLiteral("kind")).toString() == QStringLiteral("core"))

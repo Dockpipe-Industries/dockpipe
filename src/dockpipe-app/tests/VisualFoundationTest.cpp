@@ -5,6 +5,7 @@
 #include <QComboBox>
 #include <QDialog>
 #include <QDir>
+#include <QFile>
 #include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -16,8 +17,14 @@
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QPainter>
+#include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QTest>
 #include <QVBoxLayout>
+
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+#include <QStyleHints>
+#endif
 
 namespace {
 
@@ -62,11 +69,66 @@ private slots:
     void actionStyleMatchesExistingButtons();
     void referenceControls_data();
     void referenceControls();
+    void linuxSchemeProbeDoesNotBlockOrOverrideExplicitTheme();
 };
 
 void VisualFoundationTest::initTestCase()
 {
     QApplication::setStyle(QStringLiteral("Fusion"));
+}
+
+void VisualFoundationTest::linuxSchemeProbeDoesNotBlockOrOverrideExplicitTheme()
+{
+#ifndef Q_OS_LINUX
+    QSKIP("Linux theme preference probe");
+#else
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    if (QGuiApplication::styleHints()->colorScheme() != Qt::ColorScheme::Unknown)
+        QSKIP("The Qt platform already provides a color scheme");
+#endif
+
+    QTemporaryDir tools;
+    QVERIFY(tools.isValid());
+    QFile preference(tools.filePath(QStringLiteral("scheme")));
+    const auto selectDesktopScheme = [&preference](const QByteArray &scheme) {
+        if (!preference.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+        const auto written = preference.write(scheme);
+        preference.close();
+        return written == scheme.size();
+    };
+    QVERIFY(selectDesktopScheme("prefer-dark"));
+
+    QFile executable(tools.filePath(QStringLiteral("gsettings")));
+    QVERIFY(executable.open(QIODevice::WriteOnly));
+    QVERIFY(executable.write("#!/bin/sh\n/bin/sleep 0.10\n/bin/cat \"${0%/*}/scheme\"\n") > 0);
+    executable.close();
+    QVERIFY(executable.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner));
+
+    const QByteArray oldPath = qgetenv("PATH");
+    const auto restore = qScopeGuard([oldPath] {
+        qputenv("PATH", oldPath);
+    });
+    qputenv("PATH", tools.path().toLocal8Bit());
+    previewDockpipeLauncherTheme(*qApp, LauncherThemeMode::Light);
+    previewDockpipeLauncherTheme(*qApp, LauncherThemeMode::System);
+    QVERIFY(!qApp->property("dockpipeDesktopThemeDark").isValid());
+    QTRY_VERIFY(qApp->property("dockpipeDesktopThemeDark").toBool());
+    QCOMPARE(qApp->palette().color(QPalette::Window), QColor("#303030"));
+
+    previewDockpipeLauncherTheme(*qApp, LauncherThemeMode::Light);
+    QVERIFY(selectDesktopScheme("prefer-light"));
+    previewDockpipeLauncherTheme(*qApp, LauncherThemeMode::System);
+    QVERIFY(!qApp->property("dockpipeDesktopThemeDark").isValid());
+    previewDockpipeLauncherTheme(*qApp, LauncherThemeMode::Dark);
+    QTRY_VERIFY(!qApp->property("dockpipeDesktopThemeProbeRunning").toBool());
+    QCOMPARE(qApp->palette().color(QPalette::Window), QColor("#303030"));
+
+    previewDockpipeLauncherTheme(*qApp, LauncherThemeMode::System);
+    QTRY_VERIFY(qApp->property("dockpipeDesktopThemeDark").isValid());
+    QVERIFY(!qApp->property("dockpipeDesktopThemeDark").toBool());
+    QCOMPARE(qApp->palette().color(QPalette::Window), QColor("#f3f6fa"));
+#endif
 }
 
 void VisualFoundationTest::actionStyleMatchesExistingButtons_data()

@@ -233,8 +233,11 @@ void MainWindow::ensureDashboard(int page)
                     continue;
                 const Context selected = context;
                 const bool local = m_workspaceMachineMenu->currentTarget().isEmpty();
-                if (launchWorkflow(selected) && local)
-                    dashboard->addWindowForApplication(selected.label);
+                const QPointer<DashboardPage> destination = dashboard;
+                launchWorkflow(selected, [destination, local, label = selected.label](bool started) {
+                    if (started && local && destination)
+                        destination->addWindowForApplication(label);
+                });
                 return;
             }
             statusBar()->showMessage(tr("This app is no longer in the project catalog. Refresh Apps and try again."), 10000);

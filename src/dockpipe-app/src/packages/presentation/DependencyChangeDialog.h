@@ -1,6 +1,7 @@
 #pragma once
 
-#include <QDialog>
+#include "ContentDialog.h"
+
 #include <QProcess>
 #include <QTimer>
 #include <QTemporaryDir>
@@ -11,7 +12,7 @@ class QPushButton;
 
 // Thin client of the CLI change/recovery contract. The CLI owns all validation,
 // approval binding and state; this dialog never mutates an installation.
-class DependencyChangeDialog : public QDialog {
+class DependencyChangeDialog : public dockpipe::ui::ContentDialog {
     Q_OBJECT
 public:
     explicit DependencyChangeDialog(const QString &workdir, QWidget *parent = nullptr);

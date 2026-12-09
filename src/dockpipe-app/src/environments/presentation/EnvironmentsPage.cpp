@@ -2,10 +2,12 @@
 
 #include "AccessMatrixDialog.h"
 #include "CanvasIcons.h"
+#include "ContentDialog.h"
 #include "DockpipeChoices.h"
 #include "EnvironmentDialog.h"
 #include "InventoryListPresentation.h"
 #include "InventoryStatusBadge.h"
+#include "OperationFeedback.h"
 #include "ResourceCanvas.h"
 #include "ResponsivePageHeader.h"
 #include "ResponsivePanes.h"
@@ -206,6 +208,12 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     m_status->hide();
     layout->addWidget(m_status);
 
+    m_inventoryFeedback = new dockpipe::ui::OperationFeedback;
+    m_inventoryFeedback->setObjectName(QStringLiteral("environmentInventoryFeedback"));
+    m_inventoryFeedback->setContentsMargins(20, 0, 20, 0);
+    m_inventoryFeedback->hide();
+    layout->addWidget(m_inventoryFeedback);
+
     m_views = new QStackedWidget(this);
     m_canvas = new ResourceCanvas(QStringLiteral("environments"), tr("Environments"),
         tr("Hosts, virtual machines, and containers"), buildInspector(true), m_views);
@@ -303,7 +311,18 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     connect(m_addButton, &QPushButton::clicked, this, &EnvironmentsPage::addEnvironment);
     connect(m_refreshButton, &QPushButton::clicked, this, &EnvironmentsPage::refresh);
     connect(m_back, &QPushButton::clicked, this, [this]() { showControls(m_inventory); });
-    connect(&m_client, &EnvironmentDefinitionsClient::loaded, this, &EnvironmentsPage::showDefinitions);
+    connect(&m_client, &EnvironmentDefinitionsClient::loaded, this, [this](const auto &definitions) {
+        const auto ticket = std::exchange(m_inventoryTicket, 0);
+        if (ticket) {
+            m_inventoryFeedback->finish(ticket, dockpipe::ui::OperationFeedback::Outcome::Succeeded);
+            m_inventoryFeedback->hide();
+            m_refreshButton->setEnabled(true);
+        } else if (m_inventoryFeedback->outcome() == dockpipe::ui::OperationFeedback::Outcome::Failed) {
+            resetInventoryFeedback();
+        }
+        emit inventoryProblemChanged(m_workdir, {});
+        showDefinitions(definitions);
+    });
     connect(&m_client, &EnvironmentDefinitionsClient::failed, this, [this](const QString &error) {
         for (auto &definition : m_definitions) {
             if (!definition.runtimeState.isEmpty()) {
@@ -314,13 +333,20 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
         }
         renderDefinitions();
         emit containerTargetsChanged();
-        m_status->setText(error);
-        m_status->show();
+        const auto ticket = std::exchange(m_inventoryTicket, 0);
+        if (ticket) {
+            m_inventoryFeedback->finish(ticket, dockpipe::ui::OperationFeedback::Outcome::Failed, error);
+            m_refreshButton->setEnabled(true);
+        } else {
+            if (m_inventoryFeedback->outcome() == dockpipe::ui::OperationFeedback::Outcome::Failed)
+                resetInventoryFeedback();
+            emit inventoryProblemChanged(m_workdir, error);
+        }
     });
     m_inventoryRefresh.setInterval(5000);
     connect(&m_inventoryRefresh, &QTimer::timeout, this, [this]() {
         if (!m_client.isLoading()) {
-            m_client.load(m_workdir, m_files);
+            loadInventory(false);
             if (m_active)
                 emit runtimeInventoryRequested();
         }
@@ -435,17 +461,21 @@ void EnvironmentsPage::setWorkspace(const QString &workdir)
     if (m_workdir == workdir)
         return;
 
+    emit inventoryProblemChanged(m_workdir, {});
     m_workdir = workdir;
     m_files.clear();
     m_savedPolicyPath.clear();
     m_client.cancel();
+    resetInventoryFeedback();
     m_vmExpiry.stop();
     m_vmStates.clear();
     m_virtualMachineInventory = {};
     m_vmObservedAt = 0;
     showDefinitions({});
-    if (m_active || m_terminalInventoryActive)
+    if (m_active)
         refresh();
+    else if (m_terminalInventoryActive)
+        loadInventory(false);
 }
 
 void EnvironmentsPage::setActive(bool active)
@@ -459,9 +489,12 @@ void EnvironmentsPage::setActive(bool active)
             setVmObservations({}, 0);
         refresh();
         m_inventoryRefresh.start();
-    } else if (!m_terminalInventoryActive) {
-        m_inventoryRefresh.stop();
-        m_client.cancel();
+    } else {
+        resetInventoryFeedback();
+        if (!m_terminalInventoryActive) {
+            m_inventoryRefresh.stop();
+            m_client.cancel();
+        }
     }
     emit virtualMachineControlsActivityChanged(virtualMachineControlsActive());
 }
@@ -474,7 +507,7 @@ void EnvironmentsPage::setTerminalInventoryActive(bool active)
     m_terminalInventoryActive = active;
     if (active) {
         if (!m_client.isLoading())
-            m_client.load(m_workdir, m_files);
+            loadInventory(false);
         m_inventoryRefresh.start();
     } else if (!m_active) {
         m_inventoryRefresh.stop();
@@ -576,36 +609,54 @@ void EnvironmentsPage::setVmObservations(const QHash<QString, QString> &states, 
 
 void EnvironmentsPage::refresh()
 {
-    m_status->setText(tr("Reading environment definitions…"));
-    m_status->show();
-    m_client.load(m_workdir, m_files);
+    loadInventory(true);
     emit runtimeInventoryRequested();
     emit machineRefreshRequested();
 }
 
+void EnvironmentsPage::loadInventory(bool foreground)
+{
+    if (foreground) {
+        m_inventoryTicket = m_inventoryFeedback->begin(tr("Reading environment definitions…"));
+        m_status->hide();
+        m_inventoryFeedback->show();
+        m_refreshButton->setEnabled(false);
+    }
+
+    m_client.load(m_workdir, m_files);
+}
+
+void EnvironmentsPage::resetInventoryFeedback()
+{
+    m_inventoryTicket = 0;
+    m_inventoryFeedback->reset();
+    m_inventoryFeedback->hide();
+    m_refreshButton->setEnabled(true);
+}
+
 void EnvironmentsPage::addEnvironment()
 {
-    EnvironmentDialog dialog(this);
-    dialog.setWindowTitle(tr("Add Environment"));
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *dialog = new dockpipe::ui::ContentDialog(this, tr("Add Environment"));
+    dialog->setObjectName(QStringLiteral("environmentTypePicker"));
     auto *options = new QWidget;
     auto *tiles = new QGridLayout(options);
     tiles->setContentsMargins(0, 0, 0, 0);
     tiles->setSpacing(10);
-    layout->addWidget(EnvironmentDialog::scrollContent(options), 1);
+
+    enum ChoiceResult { CreateVm = 2, CreateContainer, ImportFile };
 
     struct Choice {
         QString kind;
         QString title;
         QString description;
         CanvasIcons::Symbol icon;
+        ChoiceResult result;
     };
     const Choice choices[]{
-        {"vm", tr("Virtual machine"), tr("Choose an operating system and configure a VM."), CanvasIcons::Symbol::Monitor},
-        {"container", tr("Container"), tr("Choose an image and configure a Docker container."), CanvasIcons::Symbol::Apps},
-        {"file", tr("Import YAML"), tr("Open existing environment definitions."), CanvasIcons::Symbol::Code},
+        {"vm", tr("Virtual machine"), tr("Choose an operating system and configure a VM."), CanvasIcons::Symbol::Monitor, CreateVm},
+        {"container", tr("Container"), tr("Choose an image and configure a Docker container."), CanvasIcons::Symbol::Apps, CreateContainer},
+        {"file", tr("Import YAML"), tr("Open existing environment definitions."), CanvasIcons::Symbol::Code, ImportFile},
     };
-    QString selected;
     QVector<QPushButton *> typeButtons;
     for (const auto &choice : choices) {
         auto *tile = new QPushButton;
@@ -635,16 +686,15 @@ void EnvironmentsPage::addEnvironment()
         content->addStretch();
         typeButtons.append(tile);
 
-        connect(tile, &QPushButton::clicked, &dialog, [&dialog, &selected, kind = choice.kind] {
-            selected = kind;
-            dialog.accept();
+        connect(tile, &QPushButton::clicked, dialog, [dialog, result = choice.result] {
+            dialog->done(result);
         });
     }
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    dialog.setResponsiveLayout(QSize(640, 450), [tiles, typeButtons, buttons](bool compact) {
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    dialog->setContent(options, buttons, 640);
+    dialog->setCompactLayout([tiles, typeButtons, buttons](bool compact) {
         const int columns = compact ? 1 : 2;
         tiles->setColumnStretch(0, 1);
         tiles->setColumnStretch(1, compact ? 0 : 1);
@@ -655,15 +705,19 @@ void EnvironmentsPage::addEnvironment()
         }
         EnvironmentDialog::arrangeButtons(buttons, compact);
     });
-    if (dialog.exec() != QDialog::Accepted)
-        return;
+    const QString workdir = m_workdir;
+    connect(dialog, &QDialog::finished, this, [this, workdir](int result) {
+        if (workdir != m_workdir)
+            return;
 
-    if (selected == "file")
-        includeFiles();
-    else if (selected == "container")
-        createContainerDefinition();
-    else if (selected == "vm")
-        createVmDefinition();
+        if (result == ImportFile)
+            includeFiles();
+        else if (result == CreateContainer)
+            createContainerDefinition();
+        else if (result == CreateVm)
+            createVmDefinition();
+    });
+    dialog->openFor(m_addButton, typeButtons.first());
 }
 
 void EnvironmentsPage::createVmDefinition()
@@ -671,14 +725,11 @@ void EnvironmentsPage::createVmDefinition()
     if (m_generation)
         return;
 
-    EnvironmentDialog dialog(this);
-    dialog.setWindowTitle(tr("Add Virtual Machine"));
-    dialog.setObjectName(QStringLiteral("environmentVmForm"));
-    auto *frame = new QVBoxLayout(&dialog);
+    auto *dialog = new dockpipe::ui::ContentDialog(this, tr("Add Virtual Machine"));
+    dialog->setObjectName(QStringLiteral("environmentVmForm"));
     auto *body = new QWidget;
     auto *layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
-    frame->addWidget(EnvironmentDialog::scrollContent(body), 1);
     auto *host = new QLabel(tr("Runs on this computer’s VM provider."));
     host->setObjectName(QStringLiteral("hintText"));
     host->setWordWrap(true);
@@ -707,15 +758,19 @@ void EnvironmentsPage::createVmDefinition()
     disk->setSuffix(tr(" GiB"));
 
     auto *media = new QLineEdit;
+    media->setAccessibleName(tr("Installer ISO"));
     media->setPlaceholderText(tr("Installer ISO file"));
     auto *browse = new QPushButton(tr("Browse…"));
     auto *mediaLayout = new QHBoxLayout;
     mediaLayout->addWidget(media, 1);
     mediaLayout->addWidget(browse);
-    connect(browse, &QPushButton::clicked, &dialog, [&] {
-        const auto file = QFileDialog::getOpenFileName(&dialog, tr("Select Installer ISO"), m_workdir, tr("ISO images (*.iso *.ISO)"));
-        if (!file.isEmpty())
-            media->setText(file);
+    const QString workdir = m_workdir;
+    connect(browse, &QPushButton::clicked, dialog, [dialog, media, workdir] {
+        auto *picker = new QFileDialog(dialog, tr("Select Installer ISO"), workdir, tr("ISO images (*.iso *.ISO)"));
+        picker->setFileMode(QFileDialog::ExistingFile);
+        picker->setAttribute(Qt::WA_DeleteOnClose);
+        connect(picker, &QFileDialog::fileSelected, media, &QLineEdit::setText);
+        picker->QDialog::open();
     });
 
     auto *scope = new QComboBox;
@@ -741,13 +796,13 @@ void EnvironmentsPage::createVmDefinition()
     create->setDefault(true);
     constexpr int saveOnly = 2;
     constexpr int openRemoteHost = 3;
-    connect(save, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(saveOnly); });
-    connect(remoteHost, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(openRemoteHost); });
+    connect(save, &QPushButton::clicked, dialog, [dialog] { dialog->done(saveOnly); });
+    connect(remoteHost, &QPushButton::clicked, dialog, [dialog] { dialog->done(openRemoteHost); });
 
     const QRegularExpression whitespace(QStringLiteral("\\s+"));
     const QRegularExpression validName(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"));
-    const auto environmentName = [&] { return name->text().trimmed().replace(whitespace, "-"); };
-    const auto update = [&] {
+    const auto environmentName = [name, whitespace] { return name->text().trimmed().replace(whitespace, "-"); };
+    const auto update = [create, save, media, validName, environmentName] {
         const bool valid = validName.match(environmentName()).hasMatch();
         const auto iso = media->text().trimmed();
         const bool isIso = QFileInfo(iso).suffix().compare(QStringLiteral("iso"), Qt::CaseInsensitive) == 0;
@@ -763,7 +818,7 @@ void EnvironmentsPage::createVmDefinition()
         {"ubuntu", {2, 4, 64}}, {"debian", {2, 2, 32}}, {"fedora", {4, 8, 64}},
         {"other-linux", {2, 4, 32}}, {"windows11", {4, 8, 80}},
     };
-    const auto selectPreset = [&] {
+    const auto selectPreset = [os, cpus, memory, disk, defaults] {
         const auto selected = os->currentData().toString();
         const auto hardware = defaults.value(selected);
         const bool windows = selected == "windows11";
@@ -774,13 +829,13 @@ void EnvironmentsPage::createVmDefinition()
         memory->setValue(hardware.memory);
         disk->setValue(hardware.disk);
     };
-    connect(os, &QComboBox::currentIndexChanged, &dialog, selectPreset);
-    connect(name, &QLineEdit::textChanged, &dialog, update);
-    connect(media, &QLineEdit::textChanged, &dialog, update);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    frame->addWidget(buttons);
-    dialog.setResponsiveLayout(QSize(620, 500), [form, buttons, remoteHost, name, os, cpus, memory, disk, media, browse, scope](bool compact) {
+    connect(os, &QComboBox::currentIndexChanged, dialog, selectPreset);
+    connect(name, &QLineEdit::textChanged, dialog, update);
+    connect(media, &QLineEdit::textChanged, dialog, update);
+    connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    dialog->setContent(body, buttons, 620);
+    dialog->setCompactLayout([form, buttons, remoteHost, name, os, cpus, memory, disk, media, browse, scope](bool compact) {
         form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
         for (auto *field : QList<QWidget *>{remoteHost, name, os, cpus, memory, disk, media, browse, scope})
             field->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
@@ -788,24 +843,29 @@ void EnvironmentsPage::createVmDefinition()
     });
     selectPreset();
     update();
-    name->setFocus();
-    const int result = dialog.exec();
-    if (result == openRemoteHost) {
-        emit remoteVmHostDesktopRequested();
-        return;
-    }
-    if (result != QDialog::Accepted && result != saveOnly)
-        return;
+    connect(dialog, &QDialog::finished, this,
+        [this, workdir, environmentName, scope, os, cpus, memory, disk, media](int result) {
+            if (workdir != m_workdir)
+                return;
 
-    EnvironmentDefinition definition;
-    definition.name = environmentName();
-    definition.kind = QStringLiteral("vm");
-    definition.scope = scope->currentData().toBool() ? QStringLiteral("explicit") : QStringLiteral("personal");
-    QStringList arguments{"--os", os->currentData().toString(), "--cpus", QString::number(cpus->value()),
-        "--memory-gib", QString::number(memory->value()), "--disk-gib", QString::number(disk->value())};
-    if (!media->text().trimmed().isEmpty())
-        arguments << "--installer-iso" << media->text().trimmed();
-    saveDefinition(definition, arguments, result == QDialog::Accepted);
+            if (result == openRemoteHost) {
+                emit remoteVmHostDesktopRequested();
+                return;
+            }
+            if (result != QDialog::Accepted && result != saveOnly)
+                return;
+
+            EnvironmentDefinition definition;
+            definition.name = environmentName();
+            definition.kind = QStringLiteral("vm");
+            definition.scope = scope->currentData().toBool() ? QStringLiteral("explicit") : QStringLiteral("personal");
+            QStringList arguments{"--os", os->currentData().toString(), "--cpus", QString::number(cpus->value()),
+                "--memory-gib", QString::number(memory->value()), "--disk-gib", QString::number(disk->value())};
+            if (!media->text().trimmed().isEmpty())
+                arguments << "--installer-iso" << media->text().trimmed();
+            saveDefinition(definition, arguments, result == QDialog::Accepted);
+        });
+    dialog->openFor(m_addButton, name);
 }
 
 void EnvironmentsPage::createContainerDefinition()
@@ -813,9 +873,11 @@ void EnvironmentsPage::createContainerDefinition()
     if (m_generation)
         return;
 
-    EnvironmentDialog dialog(this);
-    dialog.setWindowTitle(tr("Add Container"));
-    auto *layout = new QVBoxLayout(&dialog);
+    auto *dialog = new dockpipe::ui::ContentDialog(this, tr("Add Container"));
+    dialog->setObjectName(QStringLiteral("environmentContainerForm"));
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
     auto *host = new QLabel(tr("Runs on this computer’s Docker engine."));
     host->setObjectName(QStringLiteral("hintText"));
     host->setWordWrap(true);
@@ -825,7 +887,7 @@ void EnvironmentsPage::createContainerDefinition()
     layout->addWidget(tabs, 1);
     auto *general = new QWidget;
     auto *form = new QFormLayout(general);
-    tabs->addTab(EnvironmentDialog::scrollContent(general), tr("General"));
+    tabs->addTab(general, tr("General"));
 
     auto *name = new QLineEdit;
     name->setPlaceholderText(tr("Test Docker"));
@@ -864,7 +926,7 @@ void EnvironmentsPage::createContainerDefinition()
 
     auto *advanced = new QWidget;
     auto *options = new QFormLayout(advanced);
-    tabs->addTab(EnvironmentDialog::scrollContent(advanced), tr("Advanced"));
+    tabs->addTab(advanced, tr("Advanced"));
     auto *user = new QComboBox;
     user->addItem(tr("Use the image’s user"), QStringLiteral("image"));
     user->addItem(tr("Non-root user"), QStringLiteral("non-root"));
@@ -902,16 +964,16 @@ void EnvironmentsPage::createContainerDefinition()
     auto *create = buttons->addButton(tr("Create Container"), QDialogButtonBox::AcceptRole);
     create->setObjectName(QStringLiteral("primaryButton"));
     create->setDefault(true);
-    layout->addWidget(buttons);
     constexpr int saveOnly = 2;
-    connect(save, &QPushButton::clicked, &dialog, [&dialog] { dialog.done(saveOnly); });
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
+    connect(save, &QPushButton::clicked, dialog, [dialog] { dialog->done(saveOnly); });
+    connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
 
     const QRegularExpression whitespace(QStringLiteral("\\s+"));
     const QRegularExpression validName(QStringLiteral("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"));
-    const auto environmentName = [&] { return name->text().trimmed().replace(whitespace, "-"); };
-    const auto update = [&] {
+    const auto environmentName = [name, whitespace] { return name->text().trimmed().replace(whitespace, "-"); };
+    const auto update = [base, form, image, startup, storage, options, dataPath, network,
+                         publish, hostPort, containerPort, validName, environmentName, create, save] {
         const auto preset = base->currentData().toString();
         const bool customImage = preset.isEmpty();
         form->setRowVisible(image, customImage);
@@ -930,13 +992,13 @@ void EnvironmentsPage::createContainerDefinition()
         save->setEnabled(ready);
     };
     for (auto *combo : {base, network, storage})
-        connect(combo, &QComboBox::currentIndexChanged, &dialog, update);
+        connect(combo, &QComboBox::currentIndexChanged, dialog, update);
     for (auto *field : {name, image, dataPath})
-        connect(field, &QLineEdit::textChanged, &dialog, update);
-    connect(publish, &QCheckBox::toggled, &dialog, update);
+        connect(field, &QLineEdit::textChanged, dialog, update);
+    connect(publish, &QCheckBox::toggled, dialog, update);
     update();
-    dialog.setResponsiveLayout(QSize(640, 520),
-        [form, options, tabs, buttons, general, advanced](bool compact) {
+    dialog->setContent(body, buttons, 640);
+    dialog->setCompactLayout([form, options, tabs, buttons, general, advanced](bool compact) {
         for (auto *page : {general, advanced}) {
             for (auto *field : page->findChildren<QWidget *>(QString{}, Qt::FindDirectChildrenOnly)) {
                 if (!qobject_cast<QLabel *>(field))
@@ -948,33 +1010,38 @@ void EnvironmentsPage::createContainerDefinition()
         tabs->tabBar()->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
         EnvironmentDialog::arrangeButtons(buttons, compact);
     });
-    name->setFocus();
+    const QString workdir = m_workdir;
+    connect(dialog, &QDialog::finished, this,
+        [this, workdir, environmentName, scope, base, network, security, user, restart, image,
+         startup, filesystem, storage, dataPath, publish, hostPort, containerPort](int result) {
+            if (workdir != m_workdir || (result != QDialog::Accepted && result != saveOnly))
+                return;
 
-    const int result = dialog.exec();
-    if (result != QDialog::Accepted && result != saveOnly)
-        return;
-
-    EnvironmentDefinition definition;
-    definition.name = environmentName();
-    definition.kind = QStringLiteral("container");
-    definition.scope = scope->currentData().toBool() ? QStringLiteral("explicit") : QStringLiteral("personal");
-    const auto preset = base->currentData().toString();
-    QStringList arguments{"--network", network->currentData().toString(), "--security", security->currentData().toString(),
-        "--user", user->currentData().toString(), "--restart", restart->currentData().toString()};
-    if (preset.isEmpty())
-        arguments << "--image" << image->text().trimmed();
-    else
-        arguments << "--preset" << preset;
-    const auto command = startup->currentData().toString();
-    if (!command.isEmpty())
-        arguments << "--startup" << command;
-    if (filesystem->currentData().toBool())
-        arguments << "--read-only";
-    if (storage->currentData().toBool())
-        arguments << "--data-path" << dataPath->text().trimmed();
-    if (publish->isEnabled() && publish->isChecked())
-        arguments << "--host-port" << QString::number(hostPort->value()) << "--container-port" << QString::number(containerPort->value());
-    saveDefinition(definition, arguments, result == QDialog::Accepted);
+            EnvironmentDefinition definition;
+            definition.name = environmentName();
+            definition.kind = QStringLiteral("container");
+            definition.scope = scope->currentData().toBool() ? QStringLiteral("explicit") : QStringLiteral("personal");
+            const auto preset = base->currentData().toString();
+            QStringList arguments{"--network", network->currentData().toString(), "--security", security->currentData().toString(),
+                "--user", user->currentData().toString(), "--restart", restart->currentData().toString()};
+            if (preset.isEmpty())
+                arguments << "--image" << image->text().trimmed();
+            else
+                arguments << "--preset" << preset;
+            const auto command = startup->currentData().toString();
+            if (!command.isEmpty())
+                arguments << "--startup" << command;
+            if (filesystem->currentData().toBool())
+                arguments << "--read-only";
+            if (storage->currentData().toBool())
+                arguments << "--data-path" << dataPath->text().trimmed();
+            if (publish->isEnabled() && publish->isChecked()) {
+                arguments << "--host-port" << QString::number(hostPort->value())
+                          << "--container-port" << QString::number(containerPort->value());
+            }
+            saveDefinition(definition, arguments, result == QDialog::Accepted);
+        });
+    dialog->openFor(m_addButton, name);
 }
 
 void EnvironmentsPage::saveDefinition(EnvironmentDefinition definition, QStringList arguments, bool start)

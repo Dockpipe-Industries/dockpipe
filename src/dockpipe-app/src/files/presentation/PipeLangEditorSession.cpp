@@ -1,4 +1,5 @@
 #include "PipeLangEditorSession.h"
+#include "ContentDialog.h"
 #include "FileEditorWorkspace.h"
 #include "SourceEditor.h"
 
@@ -59,67 +60,78 @@ QString hoverText(const QJsonValue &value)
 }
 
 PipeLangEditorSession::PipeLangEditorSession(FileEditorWorkspace *workspace)
-    : QObject(workspace), m_workspace(workspace), m_client(this)
+    : QObject(workspace), m_workspace(workspace), m_client(new PipeLangLanguageClient(this))
 {
     setObjectName("pipeLangEditorSession");
     connect(workspace, &FileEditorWorkspace::documentsChanged, this, &PipeLangEditorSession::synchronize);
     connect(workspace, &FileEditorWorkspace::currentChanged, this, [this] {
-        m_client.cancelHover();
+        m_client->cancelHover();
         QToolTip::hideText();
         refreshEditors();
     });
-    connect(&m_client, &PipeLangLanguageClient::problemChanged, this, &PipeLangEditorSession::problemChanged);
-    connect(&m_client, &PipeLangLanguageClient::documentVersionChanged, this,
+    connect(m_client, &PipeLangLanguageClient::problemChanged, this, &PipeLangEditorSession::problemChanged);
+    connect(m_client, &PipeLangLanguageClient::documentVersionChanged, this,
         [this](const QString &path, int version) {
             const auto binding = m_bindings.value(path);
             if (binding.document)
                 binding.document->setProperty("pipeLangDocumentVersion", version);
             QToolTip::hideText();
         });
-    connect(&m_client, &PipeLangLanguageClient::diagnostics,
+    connect(m_client, &PipeLangLanguageClient::diagnostics,
         this, &PipeLangEditorSession::applyDiagnostics);
-    connect(&m_client, &PipeLangLanguageClient::hoverResult,
+    connect(m_client, &PipeLangLanguageClient::hoverResult,
         this, &PipeLangEditorSession::showHover);
 }
 
 PipeLangEditorSession::~PipeLangEditorSession()
 {
-    disconnect(&m_client, nullptr, this, nullptr);
+    m_client->retire();
 }
 
 void PipeLangEditorSession::stop()
 {
-    m_client.stop();
+    m_client->stop();
     emit problemChanged({});
 }
 
 void PipeLangEditorSession::configure()
 {
-    QDialog dialog(m_workspace);
-    dialog.setWindowTitle(tr("Connect PipeLang language server"));
-    auto *layout = new QVBoxLayout(&dialog);
+    if (auto *existing = m_workspace->findChild<QDialog *>("pipeLangConfiguration")) {
+        existing->raise();
+        existing->activateWindow();
+        return;
+    }
+
+    auto *dialog = new dockpipe::ui::ContentDialog(m_workspace, tr("Connect PipeLang language server"));
+    dialog->setObjectName(QStringLiteral("pipeLangConfiguration"));
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
     auto *explanation = new QLabel(tr("Select trusted installed tools. Connecting runs the selected Node and server on this host. "
         "Paths are used only for this session; project files cannot configure executable paths. "
-        "An optional source root authorizes compiler analysis of imports beneath that directory."), &dialog);
+        "An optional source root authorizes compiler analysis of imports beneath that directory."), body);
     explanation->setWordWrap(true);
     layout->addWidget(explanation);
     auto *form = new QFormLayout;
+    form->setRowWrapPolicy(QFormLayout::WrapLongRows);
     layout->addLayout(form);
-    auto addPath = [&](const QString &label, const QString &name, bool directory) {
-        auto *row = new QWidget(&dialog);
+    const auto addPath = [dialog, form, body](const QString &label, const QString &name, bool directory) {
+        auto *row = new QWidget(body);
         auto *rowLayout = new QHBoxLayout(row);
         rowLayout->setContentsMargins(0, 0, 0, 0);
         auto *edit = new QLineEdit(row);
         edit->setObjectName(name);
-        edit->setMinimumWidth(360);
         auto *browse = new QPushButton(tr("Browse…"), row);
         rowLayout->addWidget(edit, 1);
         rowLayout->addWidget(browse);
-        connect(browse, &QPushButton::clicked, &dialog, [&, edit, directory] {
-            const QString path = directory ? QFileDialog::getExistingDirectory(&dialog, tr("Select source root"))
-                : QFileDialog::getOpenFileName(&dialog, tr("Select installed tool"));
-            if (!path.isEmpty())
-                edit->setText(path);
+        connect(browse, &QPushButton::clicked, dialog, [dialog, edit, directory] {
+            auto *picker = new QFileDialog(dialog,
+                directory ? tr("Select source root") : tr("Select installed tool"));
+            picker->setAttribute(Qt::WA_DeleteOnClose);
+            picker->setFileMode(directory ? QFileDialog::Directory : QFileDialog::ExistingFile);
+            picker->setOption(QFileDialog::ShowDirsOnly, directory);
+            connect(picker, &QFileDialog::fileSelected, edit, &QLineEdit::setText);
+            picker->QDialog::open();
         });
         form->addRow(label, row);
         return edit;
@@ -128,16 +140,19 @@ void PipeLangEditorSession::configure()
     auto *server = addPath(tr("Server JavaScript entrypoint"), "pipeLangServerPath", false);
     auto *compiler = addPath(tr("PipeLang compiler executable"), "pipeLangCompilerPath", false);
     auto *root = addPath(tr("Source root (optional)"), "pipeLangSourceRoot", true);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
     buttons->button(QDialogButtonBox::Ok)->setText(tr("Connect"));
-    layout->addWidget(buttons);
-    connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    if (dialog.exec() != QDialog::Accepted)
-        return;
+    connect(buttons, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(dialog, &QDialog::finished, this, [this, node, server, compiler, root](int result) {
+        if (result != QDialog::Accepted)
+            return;
 
-    synchronize();
-    m_client.start({node->text(), server->text(), compiler->text(), root->text()});
+        synchronize();
+        m_client->start({node->text(), server->text(), compiler->text(), root->text()});
+    });
+    dialog->setContent(body, buttons, 680);
+    dialog->openFor(m_workspace, node);
 }
 
 void PipeLangEditorSession::attachEditor(SourceEditor *editor)
@@ -146,7 +161,7 @@ void PipeLangEditorSession::attachEditor(SourceEditor *editor)
     editor->viewport()->installEventFilter(this);
     connect(editor, &QPlainTextEdit::cursorPositionChanged, this, [this, editor] {
         if (m_hoverEditor == editor) {
-            m_client.cancelHover();
+            m_client->cancelHover();
             QToolTip::hideText();
         }
     });
@@ -163,7 +178,7 @@ void PipeLangEditorSession::synchronize()
     const auto previousPaths = m_bindings.keys();
     for (const auto &path : previousPaths) {
         if (!current.contains(path) || current.value(path) != m_bindings.value(path).document) {
-            m_client.closeDocument(path);
+            m_client->closeDocument(path);
             m_bindings.remove(path);
         }
     }
@@ -173,7 +188,7 @@ void PipeLangEditorSession::synchronize()
             continue;
         binding.document = it.value();
         binding.revision = it.value()->revision();
-        m_client.setDocument(it.key(), it.value()->toPlainText());
+        m_client->setDocument(it.key(), it.value()->toPlainText());
     }
 }
 
@@ -209,7 +224,7 @@ void PipeLangEditorSession::applyDiagnostics(const QString &path, int version, c
 bool PipeLangEditorSession::eventFilter(QObject *object, QEvent *event)
 {
     if (event->type() == QEvent::Leave || event->type() == QEvent::MouseMove) {
-        m_client.cancelHover();
+        m_client->cancelHover();
         m_hoverEditor.clear();
         QToolTip::hideText();
     }
@@ -246,7 +261,7 @@ bool PipeLangEditorSession::eventFilter(QObject *object, QEvent *event)
     }
     if (!messages.isEmpty())
         QToolTip::showText(m_hoverPosition, messages.join('\n').toHtmlEscaped(), editor);
-    m_client.hover(path, cursor.blockNumber(), cursor.positionInBlock());
+    m_client->hover(path, cursor.blockNumber(), cursor.positionInBlock());
     return true;
 }
 

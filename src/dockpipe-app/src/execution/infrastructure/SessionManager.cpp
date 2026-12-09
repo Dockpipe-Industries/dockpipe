@@ -165,7 +165,7 @@ bool SessionManager::launch(const Context &ctx, const QString &logsDir, const Se
             return;
 
         QByteArray visible;
-        auto processLine = [this, ctx, &visible](const QByteArray &rawLine) {
+        auto processLine = [this, ctx, proc, &visible](const QByteArray &rawLine) {
             if (ctx.maximumOutputLineBytes > 0 && rawLine.size() > ctx.maximumOutputLineBytes) {
                 emit sessionFailed(ctx.id, tr("Workflow output exceeded the consumer's line capacity."));
                 stop(ctx.id);
@@ -182,7 +182,11 @@ bool SessionManager::launch(const Context &ctx, const QString &logsDir, const Se
                 QString payload = line.mid(promptEventPrefix().size());
                 while (payload.endsWith(QLatin1Char('\n')) || payload.endsWith(QLatin1Char('\r')))
                     payload.chop(1);
-                emit sessionPrompt(ctx.id, payload);
+                // Parallel steps can prompt before the current response is sent.
+                if (proc->state() == QProcess::Running && m_processes.value(ctx.id) == proc) {
+                    m_queuedPrompts[ctx.id].enqueue(std::move(payload));
+                    showNextPrompt(ctx.id);
+                }
                 return !m_info.value(ctx.id).stopRequested;
             }
             visible += rawLine;
@@ -252,6 +256,8 @@ bool SessionManager::launch(const Context &ctx, const QString &logsDir, const Se
         }
         m_processes.remove(ctx.id);
         m_pendingOutput.remove(ctx.id);
+        m_queuedPrompts.remove(ctx.id);
+        const quint64 promptId = m_pendingPrompts.take(ctx.id);
         SessionInfo &session = m_info[ctx.id];
         const bool cancelled = session.stopRequested;
         const bool startupFailed = !startupError.isEmpty() && !cancelled;
@@ -264,6 +270,8 @@ bool SessionManager::launch(const Context &ctx, const QString &logsDir, const Se
         if (!failure.isEmpty())
             session.errorString = failure;
         proc->deleteLater();
+        if (promptId != 0)
+            emit sessionPromptInvalidated(promptId);
         if (startupFailed)
             emit sessionFailed(ctx.id, startupError);
         else {
@@ -343,6 +351,7 @@ void SessionManager::stop(const QString &contextId)
 
     m_info[contextId].stopRequested = true;
     proc->setProperty("sessionStopSent", true);
+    invalidatePrompt(contextId);
     const qint64 pid = proc->processId();
 #ifdef Q_OS_WIN
     proc->terminate();
@@ -399,4 +408,51 @@ void SessionManager::sendInput(const QString &contextId, const QString &text)
     proc->write(payload);
     // QProcess drains its write buffer asynchronously; prompt submission must
     // not wait for a child that has stopped reading stdin.
+}
+
+bool SessionManager::replyToPrompt(const QString &contextId, quint64 promptId, const QString &text)
+{
+    QPointer<QProcess> proc = m_processes.value(contextId);
+    if (promptId == 0 || m_pendingPrompts.value(contextId) != promptId
+        || !proc || proc->state() != QProcess::Running || m_info.value(contextId).stopRequested)
+        return false;
+
+    m_pendingPrompts.remove(contextId);
+    sendInput(contextId, text);
+    // Let the completed dialog restore focus before opening another prompt.
+    QTimer::singleShot(0, this, [this, contextId, proc] {
+        if (proc && m_processes.value(contextId) == proc)
+            showNextPrompt(contextId);
+    });
+    return true;
+}
+
+void SessionManager::showNextPrompt(const QString &contextId)
+{
+    if (m_pendingPrompts.contains(contextId))
+        return;
+
+    auto queued = m_queuedPrompts.find(contextId);
+    if (queued == m_queuedPrompts.end())
+        return;
+
+    const auto proc = m_processes.value(contextId);
+    if (!proc || proc->state() != QProcess::Running || m_info.value(contextId).stopRequested)
+        return;
+
+    const QString payload = queued->dequeue();
+    if (queued->isEmpty())
+        m_queuedPrompts.erase(queued);
+
+    const quint64 promptId = ++m_nextPromptId;
+    m_pendingPrompts.insert(contextId, promptId);
+    emit sessionPrompt(contextId, payload, promptId);
+}
+
+void SessionManager::invalidatePrompt(const QString &contextId)
+{
+    m_queuedPrompts.remove(contextId);
+    const quint64 promptId = m_pendingPrompts.take(contextId);
+    if (promptId != 0)
+        emit sessionPromptInvalidated(promptId);
 }

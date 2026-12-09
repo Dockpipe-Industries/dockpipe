@@ -27,7 +27,10 @@ signals:
 private:
     bool drain(QProcess *process);
     void fail(QProcess *process, const QString &error);
+    void parseOutput(QProcess *process);
 
     QProcess *m_process = nullptr;
     QByteArray m_output;
+    bool m_parseRunning = false;
+    bool m_parsePending = false;
 };

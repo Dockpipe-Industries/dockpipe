@@ -2330,11 +2330,6 @@ Add a widget to get started.</source>
         <translation>有効化の正常性を更新</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>閉じる</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Choose dependency change request</source>
         <translation>依存関係の変更リクエストを選択</translation>
@@ -2400,6 +2395,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>上限付き操作の完了を待ってください。復旧ジャーナルは保持する必要があります。</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>依存関係の操作結果</translation>
     </message>
 </context>
 <context>
@@ -4018,11 +4017,6 @@ Select a row to get started.</source>
         <translation>コンテキストを編集</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>1 行に 1 つの KEY=value を指定し、dockpipe --env として渡します（例: OPENAI_API_KEY=…）</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>一般</translation>
@@ -4104,6 +4098,18 @@ Select a row to get started.</source>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>環境 (*.env *.sh);;すべてのファイル (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>ワークフローファイルを選択</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>環境ファイルを選択</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>KEY=value 形式の割り当てを 1 行に 1 つずつ入力してください。</translation>
     </message>
 </context>
 <context>
@@ -5896,25 +5902,25 @@ Start a workflow from the editor to follow it here.</source>
         <translation>このファイル形式用のパッケージツールはありません</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>先にファイルを保存</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>パッケージのファイルツールは保存済みのファイルを読み取ります。変更を保存してから再実行してください。</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>ファイルツールを利用できません</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>このツールのワークフローはインストール済みパッケージ内で利用できなくなりました。</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>保存済みファイルとインストール済みツールを確認しています…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>保存済みファイルを確認しています…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>選択したフォルダー内の通常ファイルを選択してください。</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>パッケージのツールを実行する前に、このファイルを保存してください。</translation>
     </message>
 </context>
 <context>
@@ -9074,6 +9080,22 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>このバージョンは既にインストールされています。「インストール済み」タブで管理してください。</translation>
     </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>閉じる</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>%1 をアンインストールしますか？ パッケージのデータと設定は保持されます。</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>パッケージをアンインストール</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -10217,11 +10239,6 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>変更する前にリポジトリを更新してください。</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>%1 の保存済み変更を確認中</translation>
@@ -10317,6 +10334,34 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>選択した Git ルートではこの操作は許可されていません。</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>変更を破棄</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git 操作をキャンセルしました。</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>ファイルの変更を読み込んでいます…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Git の状態を更新しています…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>Git の状態を更新できませんでした。</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>確認後に変更内容が更新されました。破棄する前に比較画面を開き直してください。</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Git リポジトリを更新しています…</translation>
     </message>
 </context>
 <context>
@@ -10421,6 +10466,10 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="+1"/>
         <source>No</source>
         <translation>いいえ</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>選択したパスを確認しています…</translation>
     </message>
 </context>
 <context>
@@ -11595,11 +11644,6 @@ Operation: %6</source>
         <translation>%1 でワークフローを実行</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>送信前にソースのスナップショットを確認してください。ワーカーはワークフローの YAML 設定を使用します。必要なソースファイルと展開済みパッケージの依存関係を明示的に含めてください。内容を確認し、認証情報は絶対に含めないでください。</translation>
@@ -11668,6 +11712,14 @@ Operation: %6</source>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>送信は確認されていません。再試行では同じジョブ ID を使用します。応答が失われた場合は「アクティビティ」を確認してください。</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>スナップショットのプレビュー</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>ワークフロー：%1</translation>
     </message>
 </context>
 <context>
@@ -13804,11 +13856,6 @@ Configured address: %2</source>
         <translation>検出パス</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>代替リポジトリルート（任意）</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>代替リポジトリ</translation>
@@ -13818,11 +13865,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>参照…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>グローバル Dockpipe データルート（任意）</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -14032,6 +14074,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>グローバルルートを選択</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>代替リポジトリを選択</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>グローバルデータのルートフォルダーを選択</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Dockpipe がリポジトリを検出できない場合に使用します。</translation>
     </message>
 </context>
 <context>
@@ -15914,6 +15968,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>現在、リストの値は入力区切り文字に「;」を使用します。</translation>
     </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>%1 を選択</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>このワークフローを開始するには値を入力してください。</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowMeta</name>
@@ -16863,6 +16925,21 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     <message>
         <source>Navigate…</source>
         <translation>移動…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1（任意）</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1（必須）</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>エラー：%1</translation>
     </message>
 </context>
 </TS>

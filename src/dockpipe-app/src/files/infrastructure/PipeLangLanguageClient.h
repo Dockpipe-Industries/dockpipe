@@ -22,6 +22,8 @@ public:
     ~PipeLangLanguageClient() override;
     bool start(const Configuration &configuration);
     void stop();
+    // A heap-owned editor session transfers its client to asynchronous cleanup.
+    void retire();
     void setDocument(const QString &path, const QString &text);
     void closeDocument(const QString &path);
     void hover(const QString &path, int line, int character);
@@ -54,7 +56,7 @@ private:
     void clearResults();
     static QString uri(const QString &path);
 
-    QProcess m_process;
+    QProcess *m_process;
     QTimer m_deadline;
     QTimer m_changes;
     Configuration m_configuration;
@@ -62,6 +64,7 @@ private:
     QByteArray m_input;
     qint64 m_bodyLength = -1;
     State m_state = State::Stopped;
+    bool m_retiring = false;
     int m_nextId = 0;
     int m_nextVersion = 0;
     int m_initializeId = 0;

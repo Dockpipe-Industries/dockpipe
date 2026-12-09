@@ -10,6 +10,7 @@
 #include <QGraphicsDropShadowEffect>
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QMenu>
 #include <QResizeEvent>
 #include <QTabBar>
@@ -49,6 +50,44 @@ constexpr int workflowLayoutVersion = 1;
 constexpr qsizetype maxSourceBytes = 1024 * 1024;
 constexpr qsizetype maxResponseBytes = 8 * 1024 * 1024;
 constexpr int maxCanvasCards = 256;
+constexpr int finalValidationCleanupDeadlineMs = 1000;
+
+void retireWorkflowEditorProcess(QProcess *process, QTemporaryFile *validationFile)
+{
+    // Detaching prevents QProcess destruction from waiting on the GUI thread.
+    // A validator still owns its private input until the child is reaped.
+    process->setParent(nullptr);
+    if (validationFile)
+        validationFile->setParent(process);
+
+    QObject::connect(process, &QProcess::finished, process, &QObject::deleteLater);
+    QObject::connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            process->deleteLater();
+    });
+    QObject::connect(process, &QProcess::started, process, &QProcess::kill);
+
+    process->closeReadChannel(QProcess::StandardOutput);
+    process->closeReadChannel(QProcess::StandardError);
+    process->kill();
+
+    if (!validationFile)
+        return;
+
+    // The GUI event loop can stop before a detached validator delivers its
+    // completion. At host exit only, allow a bounded wait to release its input.
+    const auto cleanAtExit = [process, validationFile] {
+        if (process->state() != QProcess::NotRunning)
+            process->waitForFinished(finalValidationCleanupDeadlineMs);
+        validationFile->remove();
+    };
+    auto *application = QCoreApplication::instance();
+    if (!application || QCoreApplication::closingDown() || process->property("workflowHostExiting").toBool())
+        cleanAtExit();
+    else
+        QObject::connect(application, &QCoreApplication::aboutToQuit, process, cleanAtExit);
+}
+
 
 QJsonObject edit(const QString &operation, const QJsonArray &path, const QJsonValue &value = {})
 {
@@ -403,6 +442,14 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     connect(m_noticeTimer, &QTimer::timeout, m_notice, &QWidget::hide);
     m_notice->hide();
     m_process = new QProcess(this);
+    m_process->setObjectName(QStringLiteral("workflowEditorProcess"));
+    if (auto *application = QCoreApplication::instance()) {
+        connect(application, &QCoreApplication::aboutToQuit, m_process, [process = m_process] {
+            process->setProperty("workflowHostExiting", true);
+            if (process->state() != QProcess::NotRunning)
+                process->kill();
+        });
+    }
     m_deadline = new QTimer(this);
     m_deadline->setSingleShot(true);
     connect(m_deadline, &QTimer::timeout, this, [this]() {
@@ -474,9 +521,8 @@ WorkflowEditorWidget::~WorkflowEditorWidget()
     for (auto *child : findChildren<QObject *>())
         QObject::disconnect(child, nullptr, this, nullptr);
     if (m_process->state() != QProcess::NotRunning) {
-        m_process->disconnect(this);
-        m_process->kill();
-        m_process->waitForFinished(1000);
+        retireWorkflowEditorProcess(m_process, m_validationFile);
+        m_validationFile = nullptr;
     }
     delete findChild<WorkspaceFilesClient *>("workflowSourceFiles");
     delete m_validationFile;

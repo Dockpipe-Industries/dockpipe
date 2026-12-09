@@ -1,5 +1,7 @@
 // Controlled transport fixture only; it deliberately provides no language engine.
+const fs = require('node:fs');
 const mode = process.env.DOCKPIPE_LSP_FIXTURE_MODE;
+const trace = process.env.DOCKPIPE_LSP_FIXTURE_SHUTDOWN_TRACE;
 let input = Buffer.alloc(0);
 let document;
 let exiting = false;
@@ -39,12 +41,26 @@ function handle(message) {
                 send({ jsonrpc: '2.0', id: message.id, result: { contents: { kind: 'plaintext', value: 'controlled hover' } } });
         }, 200);
     } else if (message.method === 'shutdown') {
-        send({ jsonrpc: '2.0', id: message.id, result: null });
+        if (trace)
+            fs.appendFileSync(trace, 'shutdown\n');
+        if (mode === 'ignore-shutdown')
+            return;
+
+        const acknowledge = () => send({ jsonrpc: '2.0', id: message.id, result: null });
+        if (mode === 'slow-shutdown')
+            setTimeout(acknowledge, 950);
+        else
+            acknowledge();
     } else if (message.method === 'exit') {
+        if (trace)
+            fs.appendFileSync(trace, 'exit\n');
         exiting = true;
         process.exit(0);
     }
 }
+
+if (mode === 'ignore-shutdown')
+    setInterval(() => {}, 1000);
 
 process.stdin.on('data', chunk => {
     input = Buffer.concat([input, chunk]);

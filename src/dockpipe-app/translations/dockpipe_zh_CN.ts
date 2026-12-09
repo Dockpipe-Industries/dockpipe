@@ -2330,11 +2330,6 @@ Add a widget to get started.</source>
         <translation>刷新激活健康状态</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>关闭</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Choose dependency change request</source>
         <translation>选择依赖项更改请求</translation>
@@ -2400,6 +2395,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>请等待有界操作完成；必须保留其恢复日志。</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>依赖项操作输出</translation>
     </message>
 </context>
 <context>
@@ -4018,11 +4017,6 @@ Select a row to get started.</source>
         <translation>编辑上下文</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>每行一个 KEY=value，通过 dockpipe --env 传递（例如 OPENAI_API_KEY=…）</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>常规</translation>
@@ -4104,6 +4098,18 @@ Select a row to get started.</source>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>环境 (*.env *.sh);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>浏览工作流文件</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>浏览环境文件</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>每行输入一条 KEY=value 赋值。</translation>
     </message>
 </context>
 <context>
@@ -5896,25 +5902,25 @@ Start a workflow from the editor to follow it here.</source>
         <translation>此文件类型没有软件包工具</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>请先保存此文件</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>软件包文件工具读取已保存的文件。请保存更改，然后重新运行工具。</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>文件工具不可用</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>工具的工作流已无法在其已安装软件包中使用。</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>正在检查已保存的文件和已安装的工具…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>正在检查已保存的文件…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>请选择所选文件夹内的普通文件。</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>请先保存此文件，再运行软件包中的工具。</translation>
     </message>
 </context>
 <context>
@@ -9074,6 +9080,22 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>此版本已安装。请从“已安装”标签页管理。</translation>
     </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>要卸载 %1 吗？软件包数据和设置将保留。</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>卸载软件包</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -10217,11 +10239,6 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <translation>更改前请刷新仓库。</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>正在查看 %1 中已保存的更改</translation>
@@ -10317,6 +10334,34 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>所选 Git 根目录未授予此操作的权限。</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>放弃更改</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git 操作已取消。</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>正在加载文件更改…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>正在刷新 Git 状态…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>无法刷新 Git 状态。</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>上次审阅后内容又有更改。请重新打开对比视图，再放弃更改。</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>正在更新 Git 仓库…</translation>
     </message>
 </context>
 <context>
@@ -10421,6 +10466,10 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <location line="+1"/>
         <source>No</source>
         <translation>否</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>正在检查所选路径…</translation>
     </message>
 </context>
 <context>
@@ -11595,11 +11644,6 @@ Operation: %6</source>
         <translation>在 %1 上运行工作流</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>发送前请审查源快照。工作节点使用工作流的 YAML 设置。请明确包含所需源文件和已解压的软件包依赖项。审查内容，切勿包含凭据。</translation>
@@ -11668,6 +11712,14 @@ Operation: %6</source>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>提交未确认。重试使用同一作业 ID；如果响应丢失，请查看“活动”。</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>快照预览</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>工作流：%1</translation>
     </message>
 </context>
 <context>
@@ -13804,11 +13856,6 @@ Configured address: %2</source>
         <translation>发现路径</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>可选的备用仓库根目录</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>备用仓库</translation>
@@ -13818,11 +13865,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>浏览…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>可选的全局 Dockpipe 数据根目录</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -14032,6 +14074,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>选择全局根目录</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>浏览备用仓库</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>浏览全局数据根目录</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>当 Dockpipe 无法找到仓库时使用。</translation>
     </message>
 </context>
 <context>
@@ -15914,6 +15968,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>列表值目前使用 &apos;;&apos; 作为输入分隔符。</translation>
     </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>浏览以选择 %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>请输入值以启动此工作流。</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowMeta</name>
@@ -16863,6 +16925,21 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     <message>
         <source>Navigate…</source>
         <translation>导航…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1（可选）</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1（必填）</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>错误：%1</translation>
     </message>
 </context>
 </TS>

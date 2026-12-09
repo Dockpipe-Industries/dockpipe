@@ -8,6 +8,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QProcess>
+#include <QQueue>
 #include <QByteArray>
 #include <QStringList>
 
@@ -46,6 +47,7 @@ public:
     bool launch(const Context &ctx, const QString &logsDir, const SessionLaunchOptions &options);
     void stop(const QString &contextId);
     void sendInput(const QString &contextId, const QString &text);
+    bool replyToPrompt(const QString &contextId, quint64 promptId, const QString &text);
 
 signals:
     void sessionStarted(const QString &contextId);
@@ -53,9 +55,16 @@ signals:
     void sessionStopped(const QString &contextId, int exitCode, QProcess::ExitStatus);
     void sessionFailed(const QString &contextId, const QString &error);
     void sessionOutput(const QString &contextId, const QString &text);
-    void sessionPrompt(const QString &contextId, const QString &payload);
+    void sessionPrompt(const QString &contextId, const QString &payload, quint64 promptId);
+    void sessionPromptInvalidated(quint64 promptId);
 
 private:
+    void showNextPrompt(const QString &contextId);
+    void invalidatePrompt(const QString &contextId);
+
+    quint64 m_nextPromptId = 0;
+    QHash<QString, quint64> m_pendingPrompts;
+    QHash<QString, QQueue<QString>> m_queuedPrompts;
     QHash<QString, QPointer<QProcess>> m_processes;
     QHash<QString, SessionInfo> m_info;
     QHash<QString, QByteArray> m_pendingOutput;
