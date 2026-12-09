@@ -15,6 +15,6 @@ permissions:
 
 jobs:
   stack-title:
-    uses: Dockpipe-Industries/dorkpipe/.github/workflows/github-pr-stack-title.yml@67efed78ef0daf09a79490d6a5128b757d568257
+    uses: Dockpipe-Industries/.github/.github/workflows/github-pr-stack-title.yml@92b6997aa04327ded2b534d3f5bde96b458befd4
     with:
       pr_number: ${{ inputs.pr_number || github.event.pull_request.number }}
