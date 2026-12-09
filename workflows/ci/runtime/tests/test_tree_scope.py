@@ -571,6 +571,7 @@ class TreeScopeTests(unittest.TestCase):
                 outcomes = {name: {'result': result} for name in required}
                 outcomes['tree-scope'] = {'result': proof}
                 outcomes['host-version'] = {'result': 'success'}
+                outcomes['desktop-styles'] = {'result': 'skipped'}
                 env = dict(os.environ, QUALIFICATION_RESULTS=json.dumps(outcomes),
                            VERIFIED_UNCHANGED=str(decision).lower())
                 run = subprocess.run(['bash', '-c', step['run']], env=env, capture_output=True, timeout=15)

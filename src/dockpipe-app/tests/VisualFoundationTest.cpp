@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QStyle>
 #include <QStyleOptionButton>
 #include <QPainter>
@@ -65,6 +66,7 @@ class VisualFoundationTest : public QObject {
 
 private slots:
     void initTestCase();
+    void stylesheetResources();
     void actionStyleMatchesExistingButtons_data();
     void actionStyleMatchesExistingButtons();
     void referenceControls_data();
@@ -75,6 +77,31 @@ private slots:
 void VisualFoundationTest::initTestCase()
 {
     QApplication::setStyle(QStringLiteral("Fusion"));
+}
+
+void VisualFoundationTest::stylesheetResources()
+{
+    const QRegularExpression comments(QStringLiteral(R"(/\*.*?\*/)"),
+                                      QRegularExpression::DotMatchesEverythingOption);
+    const QRegularExpression url(QStringLiteral(R"re(url\(\s*['"]?([^'")]+?)['"]?\s*\))re"));
+
+    for (const auto *name : {"dockpipe.qss", "dockpipe-light.qss", "dockpipe-dark.qss"}) {
+        QFile file(QStringLiteral(":/theme/") + QString::fromLatin1(name));
+        QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(file.fileName()));
+        const QString stylesheet = QString::fromUtf8(file.readAll()).remove(comments);
+        QVERIFY2(!stylesheet.trimmed().isEmpty(), name);
+
+        auto resources = url.globalMatch(stylesheet);
+        while (resources.hasNext()) {
+            const QString resource = resources.next().captured(1);
+            QVERIFY2(resource.startsWith(QLatin1String(":/")) && QFile::exists(resource),
+                     qPrintable(file.fileName() + QStringLiteral(" references missing Qt resource ") + resource));
+        }
+    }
+
+    QTest::failOnWarning(QRegularExpression(QStringLiteral("Could not parse .*stylesheet")));
+    applyTheme(false);
+    applyTheme(true);
 }
 
 void VisualFoundationTest::linuxSchemeProbeDoesNotBlockOrOverrideExplicitTheme()

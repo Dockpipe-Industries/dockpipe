@@ -12,6 +12,8 @@ on:
     outputs:
       unchanged:
         value: ${{ jobs.compare.outputs.unchanged }}
+      style_only:
+        value: ${{ jobs.compare.outputs.style_only }}
 
 permissions:
   contents: read
@@ -22,6 +24,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       unchanged: ${{ steps.compare.outputs.unchanged }}
+      style_only: ${{ steps.styles.outcome == 'success' && steps.styles.outputs.style_only == 'true' }}
     steps:
       - name: Start comparison budget
         shell: bash
@@ -38,9 +41,27 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Verify the stylesheet scope with the base planner
+        id: styles
+        if: ${{ steps.checkout.outcome == 'success' && github.event_name == 'pull_request' && github.base_ref == 'dev' && vars.DOCKPIPE_CI_CODEX != 'true' }}
+        continue-on-error: true
+        timeout-minutes: 1
+        shell: bash
+        env:
+          CI_SCOPE_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          planner=workflows/ci/efficiency/assets/scripts/plan.py
+          if [[ ! "$CI_SCOPE_BASE" =~ ^[0-9a-f]{40}$ ]] ||
+             ! git cat-file -e "$CI_SCOPE_BASE:$planner" 2>/dev/null; then
+            echo 'The base commit has no available style planner.'
+            exit 0
+          fi
+          git show "$CI_SCOPE_BASE:$planner" | python3 -I -B - emit-style
+
       - name: Verify the event commits and their trees
         id: compare
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && inputs.qualification != 'style-only' }}
         env:
           CI_CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
           CI_REF_PROTECTED: ${{ github.ref_protected }}

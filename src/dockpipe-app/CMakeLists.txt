@@ -43,8 +43,12 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(OpenGL REQUIRED)
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Widgets Network Concurrent WebEngineWidgets PrintSupport WebChannel OpenGLWidgets QuickWidgets)
-add_subdirectory(third_party/ksyntaxhighlighting)
+option(DOCKPIPE_STYLESHEET_TEST_ONLY "Build the visual foundation fixture without the application SDKs" OFF)
+if(DOCKPIPE_STYLESHEET_TEST_ONLY)
+    find_package(Qt6 6.10.3 EXACT REQUIRED COMPONENTS Widgets Test)
+else()
+    find_package(Qt6 REQUIRED COMPONENTS Widgets Network Concurrent WebEngineWidgets PrintSupport WebChannel OpenGLWidgets QuickWidgets)
+endif()
 
 # The launcher and tests each embed these resources. Compile the object once
 # and link it directly so Qt's resource initializer runs in every consumer.
@@ -52,6 +56,14 @@ add_library(dockpipe-launcher-resources OBJECT dockpipe-launcher.qrc)
 set_target_properties(dockpipe-launcher-resources PROPERTIES AUTOMOC OFF AUTOUIC OFF)
 target_link_libraries(dockpipe-launcher-resources PRIVATE Qt6::Core)
 set(DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS $<TARGET_OBJECTS:dockpipe-launcher-resources>)
+
+if(DOCKPIPE_STYLESHEET_TEST_ONLY)
+    enable_testing()
+    include(cmake/VisualFoundationTest.cmake)
+    return()
+endif()
+
+add_subdirectory(third_party/ksyntaxhighlighting)
 
 if(APPLE)
     enable_language(OBJCXX)
