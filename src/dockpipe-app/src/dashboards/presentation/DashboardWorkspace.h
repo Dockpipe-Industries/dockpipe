@@ -90,7 +90,7 @@ private:
     void applyMinimizedPanels();
     QString panelId(QWidget *frame) const;
     QWidget *panelTabPage(const QString &id) const;
-    void materializePanel(const QString &id);
+    QWidget *materializePanel(const QString &id, bool showFrame = true);
     void rememberGeometry();
     void showPanelMenu(const QString &id, const QPoint &position);
     QSize minimumPanelSize(const QString &id) const;

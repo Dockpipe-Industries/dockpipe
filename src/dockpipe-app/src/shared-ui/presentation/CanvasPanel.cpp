@@ -116,8 +116,15 @@ bool CanvasPanel::eventFilter(QObject *object, QEvent *event)
                 && !(static_cast<QMouseEvent *>(event)->buttons() & Qt::LeftButton)))
             finishInteraction();
     }
+    const auto type = event->type();
+    // The application filter sees every layout, paint and native window event.
+    // Only pointer events need a widget ancestry check.
+    if (!m_interactionEnabled || (type != QEvent::MouseButtonPress
+            && type != QEvent::MouseButtonRelease && type != QEvent::MouseMove))
+        return QFrame::eventFilter(object, event);
+
     auto *target = qobject_cast<QWidget *>(object);
-    if (!target || !isVisible() || !m_interactionEnabled)
+    if (!target || !isVisible())
         return QFrame::eventFilter(object, event);
     const bool inside = target == this || isAncestorOf(target);
     if (event->type() == QEvent::MouseButtonPress && inside) {
