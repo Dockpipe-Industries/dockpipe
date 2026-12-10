@@ -100,8 +100,11 @@ void VisualFoundationTest::stylesheetResources()
     }
 
     QTest::failOnWarning(QRegularExpression(QStringLiteral("Could not parse .*stylesheet")));
-    applyTheme(false);
-    applyTheme(true);
+    for (const bool dark : {false, true}) {
+        applyTheme(dark);
+        QWidget probe;
+        probe.ensurePolished();
+    }
 }
 
 void VisualFoundationTest::linuxSchemeProbeDoesNotBlockOrOverrideExplicitTheme()
