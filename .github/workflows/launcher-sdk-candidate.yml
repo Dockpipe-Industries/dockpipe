@@ -12,6 +12,7 @@ on:
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
       - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
+      - workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json
       - workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py
       - workflows/dependencies/browser-sdk/tests/test_browser_runtime.py
       - workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py
@@ -34,6 +35,7 @@ on:
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
       - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
+      - workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json
       - workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py
       - workflows/dependencies/browser-sdk/tests/test_browser_runtime.py
       - workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py
@@ -79,7 +81,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 workflows/shared/launch.py workflows/dependencies/browser-sdk/config.yml -- --lock workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json \
+          python3 workflows/shared/launch.py workflows/dependencies/browser-sdk/config.yml -- --launcher-sdk \
             --platform linux-amd64 --output "$DOCKPIPE_CI_SCRATCH/browser-sdk"
       - name: Build and qualify relocated SDK
         run: |

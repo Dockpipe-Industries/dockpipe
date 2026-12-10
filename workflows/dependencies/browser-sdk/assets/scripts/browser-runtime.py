@@ -46,7 +46,7 @@ def verify(prefix, lock_path, platform, sdk=SDK):
     identity = sdk.receipt_identity(lock)
     if platform == "windows-amd64":
         identity["msvc_runtime"] = lock["msvc_runtime"]
-    expected_receipt = {"schema": 1, "product": sdk.PRODUCT, "version": sdk.VERSION,
+    expected_receipt = {"schema": 1, "product": sdk.PRODUCT, "version": lock["version"],
                         "selected_platform": platform, "identity": identity,
                         "lock_sha256": hashlib.sha256(lock_bytes).hexdigest(),
                         "pins": {key: lock[key] for key in ("artifact", "metadata", "file_manifest")},
@@ -58,20 +58,50 @@ def verify(prefix, lock_path, platform, sdk=SDK):
     return receipt, entries
 
 
+
+def linux_runtime_libraries(version):
+    abi_version = SDK.SDK_ABIS[version]
+    return (f"lib/libSpatialWebBrowser.so.{abi_version}", f"lib/libSpatialWebBrowser.so.{version}",
+            "lib/libSpatialWebBrowser.so")
+
+
+def runtime_libraries(platform, version):
+    if platform.startswith("linux-"):
+        return linux_runtime_libraries(version)
+    abi_version = SDK.SDK_ABIS[version]
+    if platform.startswith("darwin-"):
+        return (f"lib/libSpatialWebBrowser.{abi_version}.dylib", f"lib/libSpatialWebBrowser.{version}.dylib",
+                "lib/libSpatialWebBrowser.dylib")
+    if version == "0.1.0":
+        return ("bin/SpatialWebBrowser.dll",)
+    return (f"bin/SpatialWebBrowser-{abi_version}.dll",)
+
+
+def installed_linux_library(library_dir):
+    installed = []
+    for version in SDK.SDK_ABIS:
+        # A release can provide only its ABI filename or include its full-version copy.
+        abi_name, versioned_name, _ = linux_runtime_libraries(version)
+        selected = None
+        for name in (versioned_name, abi_name):
+            path = library_dir / Path(name).name
+            if path.is_symlink() or (path.exists() and not path.is_file()):
+                raise ValueError("Installed Browser runtime must be a regular file")
+            if selected is None and path.is_file():
+                selected = path
+
+        if selected is not None:
+            installed.append(selected)
+
+    if len(installed) != 1:
+        raise ValueError("Installed deployment requires one versioned Browser runtime")
+    return installed[0]
+
+
 def stage(prefix, lock_path, platform, runtime=None, licenses=None, sdk=SDK):
     receipt, entries = verify(prefix, lock_path, platform, sdk)
     if runtime:
-        names = []
-        for name in entries:
-            path = Path(name)
-            if platform.startswith("linux-"):
-                selected = path.parent.as_posix() == "lib" and path.name.startswith("libSpatialWebBrowser.so")
-            elif platform.startswith("darwin-"):
-                selected = path.parent.as_posix() == "lib" and path.name.startswith("libSpatialWebBrowser") and path.suffix == ".dylib"
-            else:
-                selected = path.parent.as_posix() == "bin" and path.name == "SpatialWebBrowser.dll"
-            if selected:
-                names.append(name)
+        names = [name for name in runtime_libraries(platform, receipt["version"]) if name in entries]
         if not names:
             raise ValueError("Browser SDK has no selected platform shared runtime")
         runtime.mkdir(parents=True, exist_ok=True)
@@ -101,6 +131,8 @@ def main():
     parser.add_argument("--platform", required=True)
     parser.add_argument("--runtime", type=Path)
     parser.add_argument("--licenses", type=Path)
+    parser.add_argument("--print-loader-library", action="store_true",
+                        help="Output the verified SDK loader library path relative to its prefix")
     args = parser.parse_args()
     sdk = SDK
     if args.profile == "flatpak":
@@ -110,6 +142,12 @@ def main():
         spec.loader.exec_module(sdk)
     try:
         receipt = stage(args.sdk, args.lock, args.platform, args.runtime, args.licenses, sdk)
+        if args.print_loader_library:
+            library = runtime_libraries(args.platform, receipt["version"])[0]
+            if not (args.sdk / library).is_file():
+                raise ValueError("Browser SDK lacks its loader library")
+            print(library)
+            return
     except (OSError, ValueError) as error:
         parser.exit(1, f"Browser runtime preparation failed: {error}\n")
     print(json.dumps(receipt, indent=2, sort_keys=True))

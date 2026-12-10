@@ -61,7 +61,7 @@ def inventory(root):
 
 
 
-def source_identity(root):
+def source_identity(root, browser_lock=None):
     files = []
     ignored = {".git", ".dockpipe", "__pycache__", "CMakeFiles", "node_modules", "build"}
     for directory, directories, filenames in os.walk(root / LAUNCHER, followlinks=False):
@@ -80,8 +80,11 @@ def source_identity(root):
         "workflows/build/desktop/assets/licenses/Qt-GPL-3.txt",
         "workflows/build/launcher-sdk/assets/scripts/build.py",
         "workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py",
-        "workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py",
-        "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json"))
+        "workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py"))
+    if browser_lock is None:
+        browser_lock = root / "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json"
+
+    files.append(browser_lock)
     if any(path.is_symlink() or not path.is_file() for path in files):
         raise ValueError("SDK attribution and tooling inputs must be regular authored files")
     identity = [{"path": path.relative_to(root).as_posix(), "bytes": path.stat().st_size,
@@ -139,12 +142,17 @@ def protect_runtime(prefix):
     # The browser is a linkable SDK archive: its link-time symbols are required.
     run(["strip", "--strip-debug", prefix / "lib/libdockpipe-browser.a"], 60)
 
-def browser_dependency(source, prefix):
+def browser_runtime(source):
     helper_path = source / "workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py"
     spec = importlib.util.spec_from_file_location("host_sdk_browser_runtime", helper_path)
     helper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helper)
-    lock_path = source / "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json"
+    return helper
+
+
+def browser_dependency(source, prefix):
+    helper = browser_runtime(source)
+    lock_path = helper.SDK.launcher_browser_lock(source)
     helper.verify(prefix, lock_path, "linux-amd64")
     lock, _ = helper.SDK.load_lock(lock_path, "linux-amd64")
     return lock
@@ -174,7 +182,8 @@ def build(source, source_sha, qt, work, output, jobs, browser_sdk):
         raise ValueError("Launcher SDK requires Qt 6.10.3 exactly")
     browser_sdk = browser_sdk.resolve(strict=True)
     browser = browser_dependency(source, browser_sdk)
-    identity = source_identity(source)
+    browser_lock = browser_runtime(source).SDK.launcher_browser_lock(source)
+    identity = source_identity(source, browser_lock)
     work.mkdir(parents=True)
     output.mkdir(parents=True)
     native_build = work / "build"
@@ -182,6 +191,7 @@ def build(source, source_sha, qt, work, output, jobs, browser_sdk):
     run(["cmake", "-S", source / LAUNCHER, "-B", native_build,
          "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=OFF",
          "-DDOCKPIPE_COCKPIT_ASSETS=", "-DDOCKPIPE_INSTALL_LAUNCHER_SDK=ON",
+         f"-DDOCKPIPE_LAUNCHER_SDK_BROWSER_LOCK={browser_lock}",
          f"-DCMAKE_PREFIX_PATH={qt};{browser_sdk}", f"-DQt6_DIR={qt}/lib/cmake/Qt6",
          f"-DCMAKE_INSTALL_PREFIX={prefix}",
          f"-DCMAKE_CXX_FLAGS_RELEASE=-O2 -DNDEBUG -ffile-prefix-map={source}=. -ffile-prefix-map={work}=."], 300)
@@ -195,7 +205,7 @@ def build(source, source_sha, qt, work, output, jobs, browser_sdk):
     run(["cmake", "-S", source / LAUNCHER / "tests/sdk-consumer", "-B", consumer_build,
          f"-DCMAKE_PREFIX_PATH={relocated};{qt};{browser_sdk}"], 120)
     run(["cmake", "--build", consumer_build, "--parallel", jobs], 300)
-    if source_identity(source) != identity:
+    if source_identity(source, browser_lock) != identity:
         raise ValueError("Source snapshot changed during launcher SDK qualification")
     if browser_dependency(source, browser_sdk) != browser:
         raise ValueError("Browser dependency changed during qualification")
