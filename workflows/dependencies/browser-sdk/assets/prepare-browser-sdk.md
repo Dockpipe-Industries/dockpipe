@@ -18,23 +18,25 @@ verification for all three files. `gh attestation verify` requires access to pub
 GitHub attestations. The helper does not use private repository credentials.
 
 The lock's top-level fields are `schema: 1`,
-`product: "SpatialWebBrowserSDK"`, `version: "0.1.0"`, `qt_version: "6.10.3"`,
+`product: "SpatialWebBrowserSDK"`, an exact `version`, `qt_version: "6.10.3"`,
 `source_repository: "Dockpipe-Industries/Spatial-Web"`, the exact 40-character
 `source_sha`, `release`, and `platforms`. `release` contains only the source
-repository and tag `browser-sdk-0.1.0-staging.<source_sha>`.
+repository and tag `browser-sdk-<version>-staging.<source_sha>`.
 
 `platforms` must contain exactly `linux-amd64`, `linux-arm64`, `darwin-amd64`,
 `darwin-arm64`, and `windows-amd64`. Each entry contains:
 
 - `artifact`, `metadata`, and `file_manifest`: exact `{name, size_bytes, sha256}`
-  pins for `SpatialWebBrowserSDK-0.1.0-<platform>.tar.gz`, `.release.json`, and
+  pins for `SpatialWebBrowserSDK-<version>-<platform>.tar.gz`, `.release.json`, and
   `.files.json` respectively.
 - `compiler`: exact producer `{id, version}`. Linux uses GNU, macOS AppleClang,
   and Windows MSVC. The lock preserves the full producer compiler version.
 - Windows alone also requires `msvc_runtime: "dynamic-release-/MD"`.
 
-No example release digests are provided: populate this lock only from the
-published candidate's verified assets and compiler metadata.
+Populate this lock from the published candidate's verified assets and compiler
+metadata. Dockpipe configures CMake with the exact Browser version from the selected
+lock and exports that same version in the Launcher SDK configuration. The native
+runtime staging rules support the 0.1.0 and 0.2.0 Browser ABI layouts.
 
 The helper validates metadata, inventory, every archive file, required public
 header/CMake package, and rejects Qt/Projection/spatial runtime bundling. Archive

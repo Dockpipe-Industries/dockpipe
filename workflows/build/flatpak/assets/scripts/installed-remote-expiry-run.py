@@ -804,7 +804,10 @@ def main():
         configuration = dict(plan['configuration'], mode='lease-expiry', private_home=str(arguments.output / 'identity-home'))
         Path(configuration['private_home']).mkdir(mode=0o700)
         installed_location = consumer.require_installed(configuration)
-        require(digest(installed_location / 'files/lib/libSpatialWebBrowser.so.0.1.0') == configuration['browser_sha256'],
+        browser = load('expiry_browser_runtime', HERE.parents[4] / 'workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py')
+        browser_library = browser.installed_linux_library(installed_location / 'files/lib')
+        require(browser_library.resolve().is_relative_to(installed_location.resolve())
+                and digest(browser_library) == configuration['browser_sha256'],
                 'Installed browser dependency differs from the admitted immutable app tuple')
         require_runtime(configuration)
         provider = verified['provider']

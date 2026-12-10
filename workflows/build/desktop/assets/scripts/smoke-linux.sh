@@ -32,6 +32,13 @@ if [[ "$(uname -s)" == Linux ]]; then
         "QMAKE_RPATHDIR = /usr/lib/dockpipe/lib" > browser-smoke.pro
       "/opt/Qt/6.10.3/$1/bin/qmake" browser-smoke.pro
       make -j2
+      mkdir network
+      cd network
+      printf "%s\n" "QT += widgets network" "CONFIG += c++17 release" \
+        "SOURCES = /checks/linux-browser-network-smoke.cpp" "TARGET = browser-network-smoke" \
+        "QMAKE_RPATHDIR = /usr/lib/dockpipe/lib" > browser-network-smoke.pro
+      "/opt/Qt/6.10.3/$1/bin/qmake" browser-network-smoke.pro
+      make -j2
     ' bash "$qt_kit"
 fi
 
@@ -50,7 +57,7 @@ run_distribution() {
       # installations retain these notices; this test must inspect them too.
       sed -i "\\|^path-exclude=/usr/share/doc/|d" /etc/dpkg/dpkg.cfg.d/*
       apt-get update
-      apt-get install -y --no-install-recommends python3 binutils \
+      apt-get install -y --no-install-recommends python3 binutils xauth xvfb \
         "/artifacts/dockpipe_${version}_${arch}.deb" \
         "/artifacts/dockpipe-desktop_${version}_${arch}.deb"
       test -f /usr/share/applications/dockpipe-launcher.desktop
@@ -66,6 +73,9 @@ run_distribution() {
           QTWEBENGINE_LOCALES_PATH=/usr/lib/dockpipe/translations/qtwebengine_locales \
           QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu --disable-dev-shm-usage" \
           QTWEBENGINE_DISABLE_SANDBOX=1 /probe/browser-smoke
+        QT_QPA_PLATFORM=xcb QT_PLUGIN_PATH=/usr/lib/dockpipe/plugins \
+          QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu" QTWEBENGINE_DISABLE_SANDBOX=1 \
+          xvfb-run -a /probe/network/browser-network-smoke /usr/bin/dockpipe-launcher
       fi
       python3 /checks/scripts/smoke.py /usr/bin/dockpipe-launcher /usr/bin/dockpipe
       python3 /native-smoke.py /usr/bin/dockpipe

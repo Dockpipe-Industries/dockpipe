@@ -25,6 +25,10 @@ SPEC.loader.exec_module(CONTRACTS)
 SPEC = importlib.util.spec_from_file_location('flatpak_product_commands', Path(__file__).with_name('verify-installed-host.py'))
 COMMANDS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(COMMANDS)
+SPEC = importlib.util.spec_from_file_location(
+    'flatpak_product_browser', ROOT / 'workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py')
+BROWSER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(BROWSER)
 APP_ID = 'com.dockpipe.Dockpipe'
 PLATFORM = 'linux-amd64-flatpak-kde6.10'
 BAZZITE_PLATFORM = 'linux-amd64-flatpak-bazzite-kde6.10'
@@ -32,7 +36,7 @@ RUNTIME = 'runtime/org.kde.Platform/x86_64/6.10'
 RUNTIME_COMMIT = '31742ff0f905913c512ea732960bbdeffa8306dcbebca45eeee62bfed0ca03a3'
 SUPPORTED = {'install.desktop', 'install.cli', 'init.scopes', 'workflow.discovery', 'browser.local', 'files.workspace', 'sdk.pipelang'}
 INSTALLED_ELFS = {'gui': 'libexec/dockpipe/dockpipe-launcher', 'cli': 'libexec/dockpipe/dockpipe',
-                  'browser': 'lib/libSpatialWebBrowser.so.0.1.0',
+                  'browser': 'lib',
                   'ui_library': 'libexec/dockpipe/libdockpipe-launcher-ui.so'}
 
 
@@ -176,7 +180,10 @@ def inspect_installed(run, installation, label=''):
               'installed_commit': run(['flatpak', 'info', '--user', '--show-commit', APP_ID], label + 'installed-commit', 30).strip()}
     installed = location / 'files'
     for name, relative in INSTALLED_ELFS.items():
-        path = (installed / relative).resolve(strict=True)
+        path = installed / relative
+        if name == 'browser':
+            path = BROWSER.installed_linux_library(path)
+        path = path.resolve(strict=True)
         if not path.is_relative_to(installed.resolve(strict=True)):
             raise ValueError('Installed ELF escaped the selected app deployment')
         result[name + '_sha256'] = CONTRACTS.digest_file(path)

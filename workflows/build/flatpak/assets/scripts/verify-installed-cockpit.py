@@ -32,14 +32,14 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def providers(text, assets):
+def providers(text, assets, browser_binary):
     """Require the actual host distribution providers, not native bundled Qt."""
     paths = {line.split()[-1] for line in text.splitlines() if len(line.split()) >= 6}
     expected = {
         "qt_core": "/usr/lib/x86_64-linux-gnu/libQt6Core.so.6.10.3",
         "qt_webengine_core": "/app/lib/x86_64-linux-gnu/libQt6WebEngineCore.so.6.10.2",
         "qt_webengine_widgets": "/app/lib/x86_64-linux-gnu/libQt6WebEngineWidgets.so.6.10.2",
-        "browser": "/app/lib/libSpatialWebBrowser.so.0",
+        "browser": "/app/" + browser_binary,
         "host_ui": "/app/libexec/dockpipe/libdockpipe-launcher-ui.so.1.0",
         "cockpit": str(assets / "ui/libdockpipe-cockpit.so"),
     }
@@ -96,7 +96,7 @@ def verify(lock_path, prepared, browser_sdk, app_build, test_build, output):
     if not location.is_relative_to(installation):
         raise ValueError("Installed app is outside the selected task-owned installation")
     installed = location / "files"
-    browser_binary = "lib/libSpatialWebBrowser.so.0"
+    browser_binary = BROWSER.runtime_libraries(SDK.PLATFORM, browser_lock["version"])[0]
     if browser_binary not in entries or digest(installed / browser_binary) != entries[browser_binary]["sha256"]:
         raise ValueError("Installed app Browser differs from its attested SDK inventory")
     host_ui = Path("libexec/dockpipe/libdockpipe-launcher-ui.so.1.0")
@@ -116,7 +116,7 @@ def verify(lock_path, prepared, browser_sdk, app_build, test_build, output):
                "--command=" + str(test_build / "cockpit-package-rendering-test"), APP_ID]
     text = HOST.run_command(command, environment, output / "rendering.log", timeout=120)
     frames = rendering_result(text)
-    selected = providers((output / "loaded-maps.txt").read_text(), assets)
+    selected = providers((output / "loaded-maps.txt").read_text(), assets, browser_binary)
     runtime_location = Path(subprocess.check_output(
         ["flatpak", "info", "--user", "--show-location", browser_lock["flatpak"]["runtime"]["ref"]],
         text=True, env=environment).strip())

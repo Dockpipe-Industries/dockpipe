@@ -22,6 +22,7 @@ def check(runtime):
     for name in ("LD_LIBRARY_PATH", "QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH",
                  "QTWEBENGINEPROCESS_PATH", "QTWEBENGINE_RESOURCES_PATH", "QTWEBENGINE_LOCALES_PATH"):
         environment.pop(name, None)
+    browser_linked = False
     for relative, digest in manifest["files"].items():
         binary = runtime / relative
         if not binary.resolve().is_relative_to(runtime):
@@ -32,12 +33,19 @@ def check(runtime):
         if "not found" in output:
             raise RuntimeError(f"Incomplete deployed dependencies: {relative}\n{output}")
         for library, path in re.findall(r"(lib(?:Qt6|SpatialWebBrowser)\S+) => (/\S+)", output):
-            if not Path(path).resolve().is_relative_to(runtime):
+            resolved = Path(path).resolve()
+            if not resolved.is_relative_to(runtime):
                 raise RuntimeError(f"{library} escaped the bundled runtime: {path}")
+            if relative == "bin/dockpipe-launcher" and library.startswith("libSpatialWebBrowser.so."):
+                if str(resolved.relative_to(runtime)) not in manifest["files"]:
+                    raise RuntimeError("The launcher loads a Browser runtime outside the deployed inventory")
+                browser_linked = True
         sections = subprocess.check_output(["readelf", "-S", "--wide", str(binary)], text=True, timeout=30)
         if re.search(r"\.(?:z?debug)[_.]", sections):
             raise RuntimeError(f"Debug sections shipped in {relative}")
-    for relative in ("bin/dockpipe-workspace-reader", "bin/dockpipe-terminal-host", "lib/libSpatialWebBrowser.so.0", "libexec/QtWebEngineProcess", "resources/qtwebengine_resources.pak",
+    if not browser_linked:
+        raise RuntimeError("The launcher does not load the deployed Browser runtime")
+    for relative in ("bin/dockpipe-workspace-reader", "bin/dockpipe-terminal-host", "libexec/QtWebEngineProcess", "resources/qtwebengine_resources.pak",
                      "translations/qtwebengine_locales/en-US.pak", "plugins/platforms/libqxcb.so"):
         if not (runtime / relative).is_file():
             raise RuntimeError(f"Missing deployed runtime file: {relative}")

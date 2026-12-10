@@ -25,9 +25,13 @@ endif()
 message(STATUS "KDE/BaseApp Qt Core ${Qt6Core_VERSION}; WebEngine Core ${Qt6WebEngineCore_VERSION}")
 CMAKE
 cmake -S "$probe" -B "$probe/build" -DCMAKE_PREFIX_PATH=/app
-browser="$browser_sdk/lib/libSpatialWebBrowser.so.0.1.0"
-[[ -f "$browser" ]] || { echo 'Missing Browser SDK shared library' >&2; exit 1; }
-dependencies="$(ldd "$browser")"
+shopt -s nullglob
+libraries=("$browser_sdk"/lib/libSpatialWebBrowser.so.[0-9]*.[0-9]*.[0-9]*)
+if [[ ${#libraries[@]} != 1 || ! -f "${libraries[0]}" ]]; then
+  echo 'Expected one versioned Browser SDK shared library' >&2
+  exit 1
+fi
+dependencies="$(ldd "${libraries[0]}")"
 if [[ "$dependencies" == *'not found'* ]]; then
   echo 'Browser SDK cannot resolve its dependencies in this KDE SDK/BaseApp' >&2
   exit 1
