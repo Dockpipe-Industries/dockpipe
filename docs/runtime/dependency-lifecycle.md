@@ -212,7 +212,9 @@ an RFC3339 `expires_at` no more than five minutes after admission. These fields
 participate in the exact `--approve` ID; omitting the object preserves legacy
 activation IDs and behavior.
 
-Manual recovery requires the current failed cutover ID and no supervised process.
+Manual recovery requires the current failed cutover ID and no running supervised
+process. Once the connector exits, the broker can accept recovery without a
+broker service restart.
 Both new candidate and recovery configurations/digests must select the same exact
 prior approved candidate or recovery snapshot, with unchanged arguments, provider
 input digests, readiness URL and broker configuration. For an original activation,
