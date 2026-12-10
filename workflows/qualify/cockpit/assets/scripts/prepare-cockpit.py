@@ -228,7 +228,7 @@ def verify_store(store, lock):
     if manifest.get("platform") != lock["platform"] or set(entries) != {("resolver", "cockpit")}:
         raise ValueError("Cockpit candidate must own exactly resolver/cockpit")
     entry = entries[("resolver", "cockpit")]
-    if lock["version"] not in {"0.1.2", "0.1.3"}:
+    if lock["version"] not in {"0.1.2", "0.1.3", "0.1.4"}:
         raise ValueError("Cockpit candidate requires a supported dependency contract")
     required_checks = LEGACY_CHECKS if lock["version"] == "0.1.2" else CHECKS
     if (entry["version"] != lock["version"] or entry["tarball"] != archive_name

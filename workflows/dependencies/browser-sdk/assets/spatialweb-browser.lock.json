@@ -1,30 +1,30 @@
 {
   "schema": 1,
   "product": "SpatialWebBrowserSDK",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "qt_version": "6.10.3",
   "source_repository": "Dockpipe-Industries/Spatial-Web",
-  "source_sha": "7552a56fa219deccafbd37e4a8b4ffeed59da032",
+  "source_sha": "fd16b286d37efea997131ba0632c0b44f49c615d",
   "release": {
     "repository": "Dockpipe-Industries/Spatial-Web",
-    "tag": "browser-sdk-0.1.0-staging.7552a56fa219deccafbd37e4a8b4ffeed59da032"
+    "tag": "browser-sdk-0.2.0-staging.fd16b286d37efea997131ba0632c0b44f49c615d"
   },
   "platforms": {
     "linux-amd64": {
       "artifact": {
-        "name": "SpatialWebBrowserSDK-0.1.0-linux-amd64.tar.gz",
-        "sha256": "b279457fc205c9b0836e5ea030a6a7bf1d62f836c258dc2f6b8fc91cf5f378d1",
-        "size_bytes": 856657
+        "name": "SpatialWebBrowserSDK-0.2.0-linux-amd64.tar.gz",
+        "size_bytes": 897482,
+        "sha256": "09c6af70a3ea217abdd179780acfe441065b05cf1ae0dc10af6624e36de19084"
       },
       "metadata": {
-        "name": "SpatialWebBrowserSDK-0.1.0-linux-amd64.release.json",
-        "sha256": "02e87f86235a8ef7dab836a405a178daaf01b6e41c633020809c894e1b0cadf1",
-        "size_bytes": 979
+        "name": "SpatialWebBrowserSDK-0.2.0-linux-amd64.release.json",
+        "size_bytes": 979,
+        "sha256": "2add84ae9f3cdac62c7b388a582c5e4fb2e714bad781e678064eb29777605bcf"
       },
       "file_manifest": {
-        "name": "SpatialWebBrowserSDK-0.1.0-linux-amd64.files.json",
-        "sha256": "fb91fe4f2a4f0227e76aa0113aa9e18a028afef686eb965eae3b40af0da15c49",
-        "size_bytes": 4930
+        "name": "SpatialWebBrowserSDK-0.2.0-linux-amd64.files.json",
+        "size_bytes": 4932,
+        "sha256": "479cf6e7404018c6e9b1459872158bde03d07abdf84d730ae455820676aec019"
       },
       "compiler": {
         "id": "GNU",
@@ -33,19 +33,19 @@
     },
     "linux-arm64": {
       "artifact": {
-        "name": "SpatialWebBrowserSDK-0.1.0-linux-arm64.tar.gz",
-        "sha256": "700318341f2e468eefdff41fc7b89f27d6604007da12eeaf910d7dced97b7e3c",
-        "size_bytes": 825135
+        "name": "SpatialWebBrowserSDK-0.2.0-linux-arm64.tar.gz",
+        "size_bytes": 860680,
+        "sha256": "283132b3391fc2dc0421ab74ac7b4944919a6e746b306106017da33a56e22560"
       },
       "metadata": {
-        "name": "SpatialWebBrowserSDK-0.1.0-linux-arm64.release.json",
-        "sha256": "5e2b292698218e8266ebce3d29689c69ec9856e5db872fd74d86ff6427a6481b",
-        "size_bytes": 979
+        "name": "SpatialWebBrowserSDK-0.2.0-linux-arm64.release.json",
+        "size_bytes": 979,
+        "sha256": "45ea9d7392b5a3aa23ba3d57213435db390a98f78f588e848555071fdb05d4b8"
       },
       "file_manifest": {
-        "name": "SpatialWebBrowserSDK-0.1.0-linux-arm64.files.json",
-        "sha256": "e9364d2abb0d5a48d4e74faa09a2d07eb5a4dc7ab3b3dd6bcb6f84b8a3fc4f8d",
-        "size_bytes": 4930
+        "name": "SpatialWebBrowserSDK-0.2.0-linux-arm64.files.json",
+        "size_bytes": 4932,
+        "sha256": "22eaca9b1b9e778123fa365e29d5f198c733c0bd776627d97633ece1866a4097"
       },
       "compiler": {
         "id": "GNU",
@@ -54,19 +54,19 @@
     },
     "darwin-amd64": {
       "artifact": {
-        "name": "SpatialWebBrowserSDK-0.1.0-darwin-amd64.tar.gz",
-        "sha256": "78ec0d48a52d7b2fd8177d26d2ce30cb58a42d49fa7ade1a13831daf9e5421a9",
-        "size_bytes": 639736
+        "name": "SpatialWebBrowserSDK-0.2.0-darwin-amd64.tar.gz",
+        "size_bytes": 677495,
+        "sha256": "e9d867785e05529df5b0d443720d5792b01d531135159605a48d0ebc9d03540c"
       },
       "metadata": {
-        "name": "SpatialWebBrowserSDK-0.1.0-darwin-amd64.release.json",
-        "sha256": "20a9085a3930ab229d9e2f90fcca329bee55532f2f7890307d5621600ba7f61d",
-        "size_bytes": 998
+        "name": "SpatialWebBrowserSDK-0.2.0-darwin-amd64.release.json",
+        "size_bytes": 998,
+        "sha256": "dd69022e4520e1bae61538afa4a00e349cc888bbcd1e92c44dd80665ddb619e7"
       },
       "file_manifest": {
-        "name": "SpatialWebBrowserSDK-0.1.0-darwin-amd64.files.json",
-        "sha256": "2b9fe33b0cfd5cf26d3849b0e398a06177fe008a2f9024be1aec7c08f636a606",
-        "size_bytes": 4939
+        "name": "SpatialWebBrowserSDK-0.2.0-darwin-amd64.files.json",
+        "size_bytes": 4941,
+        "sha256": "9b6bf7f7fe67e5368111f07f825ab1521b32bbe8ea86905dfc20db0551e1c807"
       },
       "compiler": {
         "id": "AppleClang",
@@ -75,19 +75,19 @@
     },
     "darwin-arm64": {
       "artifact": {
-        "name": "SpatialWebBrowserSDK-0.1.0-darwin-arm64.tar.gz",
-        "sha256": "349482bfc9b3caa349843ea6a54813a424123b7dba2f8a53b7b2cb0c560a4ca0",
-        "size_bytes": 625512
+        "name": "SpatialWebBrowserSDK-0.2.0-darwin-arm64.tar.gz",
+        "size_bytes": 664861,
+        "sha256": "9b3c4b96bf619715b97ae05868f2cabe0daadc68c14b61bf5889113d661149da"
       },
       "metadata": {
-        "name": "SpatialWebBrowserSDK-0.1.0-darwin-arm64.release.json",
-        "sha256": "98b8bb9d5c0871a5542ac1bd7ef64ca72163aed8dccc4c8dd4cded5f27666990",
-        "size_bytes": 998
+        "name": "SpatialWebBrowserSDK-0.2.0-darwin-arm64.release.json",
+        "size_bytes": 998,
+        "sha256": "3724c512caa4d8112411cb29c483927dbf6972a1f5fe5b312ec322e8d484dd6b"
       },
       "file_manifest": {
-        "name": "SpatialWebBrowserSDK-0.1.0-darwin-arm64.files.json",
-        "sha256": "64d95345d16356de56afd14df7aeec118ec794c49bd4f612bf1fbe7a489049a0",
-        "size_bytes": 4939
+        "name": "SpatialWebBrowserSDK-0.2.0-darwin-arm64.files.json",
+        "size_bytes": 4941,
+        "sha256": "072576f3f54b8141da09f8ecc7a05d63bf66d46bb27d68ec5a7fde39d01cf686"
       },
       "compiler": {
         "id": "AppleClang",
@@ -96,23 +96,23 @@
     },
     "windows-amd64": {
       "artifact": {
-        "name": "SpatialWebBrowserSDK-0.1.0-windows-amd64.tar.gz",
-        "sha256": "ae0f1fa2bc3bd5646ffe294713f5e4761fa4de815234c827cd3481fb90614eeb",
-        "size_bytes": 238740
+        "name": "SpatialWebBrowserSDK-0.2.0-windows-amd64.tar.gz",
+        "size_bytes": 252702,
+        "sha256": "74f30b051af55e9798e2b11be0d7fecefa57786d9ddc15daf5db863911b19925"
       },
       "metadata": {
-        "name": "SpatialWebBrowserSDK-0.1.0-windows-amd64.release.json",
-        "sha256": "7b3f627d5dd1c2d3b23149e2991340102fe55dfea28a88cf63143b98df3fc693",
-        "size_bytes": 1044
+        "name": "SpatialWebBrowserSDK-0.2.0-windows-amd64.release.json",
+        "size_bytes": 1044,
+        "sha256": "2e9a51010ae7616ec1a6e1f219d8ab3789372113c92ef62906c4fc7f68e47577"
       },
       "file_manifest": {
-        "name": "SpatialWebBrowserSDK-0.1.0-windows-amd64.files.json",
-        "sha256": "ed5db4e81f9ef2b5025ee4fa0e2bbdeaef05cb1ce0f0eb7ad8074f8864364cdf",
-        "size_bytes": 4893
+        "name": "SpatialWebBrowserSDK-0.2.0-windows-amd64.files.json",
+        "size_bytes": 4901,
+        "sha256": "6037a392811ea905a2d69b41416721eaa4fa24478d87c02c78863e606f8c5861"
       },
       "compiler": {
         "id": "MSVC",
-        "version": "19.51.36260.0"
+        "version": "19.52.37029.0"
       },
       "msvc_runtime": "dynamic-release-/MD"
     }
