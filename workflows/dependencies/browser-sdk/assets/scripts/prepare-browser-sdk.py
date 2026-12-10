@@ -23,7 +23,7 @@ from uuid import uuid4
 
 REPOSITORY = "Dockpipe-Industries/Spatial-Web"
 PRODUCT = "SpatialWebBrowserSDK"
-VERSION = "0.1.0"
+SDK_ABIS = {"0.1.0": "0", "0.2.0": "0.2"}
 QT_VERSION = "6.10.3"
 PLATFORMS = {"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64"}
 MAX_METADATA_BYTES = 4 << 20
@@ -33,6 +33,15 @@ MAX_FILES = 10000
 MAX_TAR_BYTES = MAX_INSTALLED_BYTES + MAX_FILES * 4096 + MAX_METADATA_BYTES
 TRANSFER_SECONDS = 300
 SIDECARS = {"consumer-lock.json", "consumer-receipt.json"}
+
+
+def launcher_browser_lock(root):
+    """Select the committed candidate pin when preparing the next Launcher SDK."""
+    candidate = root / "workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json"
+    if candidate.exists() or candidate.is_symlink():
+        return candidate
+
+    return root / "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json"
 
 
 class BoundedTarInfo(tarfile.TarInfo):
@@ -220,22 +229,26 @@ def load_lock(path, platform):
         raise ValueError("Unsupported Browser SDK platform")
     data = read_regular(path, MAX_METADATA_BYTES)
     lock = decode_json(data)
-    expected = {"schema": 1, "product": PRODUCT, "version": VERSION,
+    expected = {"schema": 1, "product": PRODUCT,
                 "qt_version": QT_VERSION, "source_repository": REPOSITORY}
     if (not isinstance(lock, dict) or type(lock.get("schema")) is not int
             or any(lock.get(key) != value for key, value in expected.items())):
         raise ValueError("Browser SDK lock identity differs from the supported contract")
+    version = lock.get("version")
+    if not isinstance(version, str) or version not in SDK_ABIS:
+        raise ValueError("Unsupported Browser SDK version")
+
     source_sha = lock.get("source_sha")
     if not isinstance(source_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", source_sha):
         raise ValueError("Browser SDK source requires an exact commit SHA")
-    release = {"repository": REPOSITORY, "tag": "browser-sdk-0.1.0-staging." + source_sha}
+    release = {"repository": REPOSITORY, "tag": f"browser-sdk-{version}-staging.{source_sha}"}
     if lock.get("release") != release:
         raise ValueError("Browser SDK requires its exact immutable source candidate tag")
     matrix = lock.get("platforms")
     if not isinstance(matrix, dict) or set(matrix) != PLATFORMS:
         raise ValueError("Browser SDK lock must bind all five exact platforms")
     for name, entry in matrix.items():
-        stem = PRODUCT + "-" + VERSION + "-" + name
+        stem = f"{PRODUCT}-{version}-{name}"
         if not isinstance(entry, dict):
             raise ValueError("Browser SDK platform entry must be an object")
         fields = {"artifact", "metadata", "file_manifest", "compiler"}
@@ -401,7 +414,7 @@ def prepare_selected(lock, lock_bytes, platform, output, local_assets=None, *,
                 raise ValueError("Browser SDK payload collides with its release sidecars")
             (destination / name).write_bytes(data)
         (destination / "consumer-lock.json").write_bytes(lock_bytes)
-        receipt = {"schema": 1, "product": product, "version": VERSION,
+        receipt = {"schema": 1, "product": product, "version": lock["version"],
                    "selected_platform": platform, "installed_prefix": str(output.resolve()),
                    "lock_sha256": hashlib.sha256(lock_bytes).hexdigest(),
                    "identity": identity_factory(lock),
@@ -419,7 +432,10 @@ def prepare_selected(lock, lock_bytes, platform, output, local_assets=None, *,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lock", type=Path, required=True)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--lock", type=Path)
+    selection.add_argument("--launcher-sdk", action="store_true",
+                           help="Use the committed Launcher SDK Browser pin")
     parser.add_argument("--platform", choices=sorted(PLATFORMS), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--receipt", type=Path)
@@ -428,7 +444,11 @@ def main():
     try:
         if args.receipt and (args.receipt.exists() or args.receipt.is_symlink()):
             raise ValueError("Browser SDK receipt destination must be fresh")
-        receipt = prepare(args.lock, args.platform, args.output, args.local_assets)
+        lock = args.lock
+        if args.launcher_sdk:
+            lock = launcher_browser_lock(Path(__file__).resolve().parents[5])
+
+        receipt = prepare(lock, args.platform, args.output, args.local_assets)
         rendered = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
         if args.receipt:
             args.receipt.parent.mkdir(parents=True, exist_ok=True)

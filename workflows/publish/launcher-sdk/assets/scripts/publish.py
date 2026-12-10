@@ -28,7 +28,7 @@ def browser_dependency():
     spec = importlib.util.spec_from_file_location("publisher_browser_preparer", helper_path)
     helper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helper)
-    lock, _ = helper.load_lock(ROOT / "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json", "linux-amd64")
+    lock, _ = helper.load_lock(helper.launcher_browser_lock(ROOT), "linux-amd64")
     return lock
 
 

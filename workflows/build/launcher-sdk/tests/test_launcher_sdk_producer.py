@@ -155,6 +155,21 @@ class BrowserDependencyBindingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "receipt"):
             PRODUCER.browser_dependency(source, self.output)
 
+    def test_launcher_candidate_pin_is_selected_and_verified(self):
+        source = self.source_fixture()
+        desktop = source / "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json"
+        candidate = source / "workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json"
+        candidate.parent.mkdir(parents=True)
+        shutil.copy2(desktop, candidate)
+        desktop.write_text("{}")
+
+        dependency = PRODUCER.browser_dependency(source, self.output)
+
+        self.assertEqual(self.lock["source_sha"], dependency["source_sha"])
+        candidate.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "lock"):
+            PRODUCER.browser_dependency(source, self.output)
+
     def test_packaging_rejects_compiler_abi_mismatch_before_writing_assets(self):
         browser = {"compiler": {"id": "GNU", "version": "11.4.0"}}
         with patch.object(PRODUCER, "compiler_identity", return_value={"id": "GNU", "version": "13.3.0"}), \
