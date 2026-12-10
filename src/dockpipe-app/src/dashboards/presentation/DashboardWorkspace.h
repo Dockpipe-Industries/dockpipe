@@ -78,6 +78,7 @@ private:
         QToolButton *tileActions = nullptr;
         QPointer<QWidget> tabPage;
         QRect projectedGeometry;
+        bool projectionPending = false;
     };
     QWidget *buildTree(const QJsonObject &node, QWidget *parent);
     QJsonObject captureTree(QWidget *widget) const;

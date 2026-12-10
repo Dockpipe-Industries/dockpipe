@@ -642,12 +642,17 @@ bool DashboardWorkspace::addPanel(const QString &id, const QString &title, QWidg
         auto &geometries = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
         const QRect saved = geometries.value(id);
         const QRect placement = authoredGeometry(panel.value(), saved);
-        if (placement == saved)
-            return;
+        const bool placementChanged = placement != saved;
+        if (placementChanged)
+            geometries[id] = placement;
 
-        geometries[id] = placement;
-        panel->projectedGeometry = placement;
-        emit layoutChanged();
+        if (panel->projectionPending)
+            projectPanel(id, panel.value(), placement);
+        else if (placementChanged)
+            panel->projectedGeometry = placement;
+
+        if (placementChanged)
+            emit layoutChanged();
     });
     auto *footer = content->findChild<QWidget *>("dashboardWidgetFooter");
     QToolButton *tileActions = nullptr;
@@ -1056,6 +1061,7 @@ QRect DashboardWorkspace::authoredGeometry(const Panel &panel, const QRect &save
 
 void DashboardWorkspace::projectPanel(const QString &id, Panel &panel, const QRect &geometry)
 {
+    panel.projectionPending = false;
     panel.frame->setGeometry(constrainedGeometry(id, geometry));
     panel.projectedGeometry = panel.frame->geometry();
 }
@@ -1883,8 +1889,10 @@ void DashboardWorkspace::resizeEvent(QResizeEvent *event)
         auto &panel = iterator.value();
         if (m_mode != "canvas" && !m_floating.contains(id))
             continue;
-        if (QWidget::mouseGrabber() == panel.frame)
+        if (QWidget::mouseGrabber() == panel.frame) {
+            panel.projectionPending = true;
             continue;
+        }
 
         QRect geometry = saved.value(id, panel.frame->geometry());
         if (!m_restoredGeometryPending) {

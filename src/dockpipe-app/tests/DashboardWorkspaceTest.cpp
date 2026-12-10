@@ -93,6 +93,7 @@ private slots:
     void preservesLiveWidgetsAndBothArrangements();
     void replacingTileViewportPreservesMinimizedAndFloatingPanels();
     void restoresCanvasAfterStartupSizing();
+    void shrinkingDuringCanvasDragProjectsOnRelease();
     void viewportReflowKeepsAuthoredCanvasGeometry();
     void compactPlacementUsesDisplayedPanels();
     void clickingAProjectedPanelKeepsItsAuthoredGeometry();
@@ -1186,6 +1187,33 @@ void DashboardWorkspaceTest::compactPlacementUsesDisplayedPanels()
 
     workspace.resize(1600, 700);
     QCOMPARE(first->geometry(), authored);
+}
+
+void DashboardWorkspaceTest::shrinkingDuringCanvasDragProjectsOnRelease()
+{
+    DashboardWorkspace workspace("shrink-during-canvas-drag");
+    workspace.resize(1600, 700);
+    workspace.show();
+    QVERIFY(workspace.addPanel("one", "One", new QLabel("one")));
+
+    auto *panel = workspace.findChild<CanvasPanel *>("dashboardPanel_one");
+    auto *header = panel ? panel->findChild<QWidget *>("dashboardPanelHeader") : nullptr;
+    QVERIFY(panel && header);
+    const QRect original(1000, 64, 440, 300);
+    panel->setGeometry(original);
+    const auto authored = workspace.saveLayout().value("canvas");
+    const QPoint press = header->rect().center();
+
+    QTest::mousePress(header, Qt::LeftButton, {}, press);
+    QCOMPARE(QWidget::mouseGrabber(), panel);
+    workspace.resize(800, 650);
+    QCOMPARE(panel->geometry(), original);
+    QTest::mouseRelease(header, Qt::LeftButton, {}, press);
+
+    QVERIFY(workspace.rect().contains(panel->geometry()));
+    QCOMPARE(workspace.saveLayout().value("canvas"), authored);
+    workspace.resize(1600, 700);
+    QCOMPARE(panel->geometry(), original);
 }
 
 void DashboardWorkspaceTest::clickingAProjectedPanelKeepsItsAuthoredGeometry()
