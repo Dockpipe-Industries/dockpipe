@@ -1,10 +1,9 @@
 /* Quiet, consistent controls across platforms. */
 QWidget#executionExplorerPage { background: #f3f5f9; }
-QFrame#systemMetricCard { background: #ffffff; border: 1px solid #cdd4df; border-radius: 8px; }
-QFrame#systemMetricCard QLabel { background: transparent; border: none; }
+QFrame#systemMetricCard { background: #ffffff; border-color: #cdd4df; }
 QLabel#systemMetricTitle { color: #53657c; }
-QFrame#systemMetricCard QProgressBar { background: #e2e9f2; border: none; border-radius: 4px; }
-QFrame#systemMetricCard QProgressBar::chunk { background: #307bbd; border-radius: 4px; }
+QFrame#systemMetricCard QProgressBar { background: #e2e9f2; }
+QFrame#systemMetricCard QProgressBar::chunk { background: #307bbd; }
 QDialog { background-color: #f7f8fb; }
 QPushButton { background-color: #ffffff; border-color: #cdd4df; color: #263449; }
 QPushButton:hover { background-color: #edf2f8; border-color: #9aabbe; }
@@ -21,16 +20,11 @@ QWidget#projectFiles QPlainTextEdit, QWidget#projectGit QPlainTextEdit { backgro
 QWidget#projectFiles QTreeView, QWidget#projectGit QListWidget { background: #f4f6fa; color: #263343; border: none; }
 QPushButton#applyStep { background: #e9f2fc; border-color: #bdd4ed; }
 
-QPushButton#primaryButton,
-QPushButton#machinePairingStart,
-QPushButton#machinePairingReview {
-    color: #ffffff;
-}
-
 /* Light UI — high contrast for secondary text and badges (WCAG-friendly on white/near-white) */
 
 QLabel#appSubtitle,
 QLabel#hintText,
+QLabel[dockpipeText="hint"],
 QLabel#contextPath,
 QLabel#contextMeta,
 QLabel#consoleMeta,
@@ -80,9 +74,7 @@ QDialog#packageManagerDialog, QDialog#packageManagerDialog QTextBrowser {
 QDialog#packageManagerDialog QPushButton {
     background-color: #edf1f7;
     color: #263449;
-    border: 1px solid #c4cddd;
-    border-radius: 7px;
-    padding: 7px 14px;
+    border-color: #c4cddd;
 }
 
 QDialog#packageManagerDialog QPushButton:disabled {
@@ -90,18 +82,28 @@ QDialog#packageManagerDialog QPushButton:disabled {
 }
 
 QPushButton#installRemoteProvider,
-QPushButton#secondaryButton {
+QPushButton#secondaryButton,
+QPushButton[dockpipeAction="secondary"],
+QDialog QPushButton[dockpipeAction="secondary"]:default {
     color: #1f1f1f;
     border: 1px solid #9a9a9a;
 }
 
+QDialog QPushButton[dockpipeAction="secondary"]:disabled {
+    border-color: #9a9a9a;
+}
+
 QPushButton#installRemoteProvider:hover,
-QPushButton#secondaryButton:hover {
+QPushButton#secondaryButton:hover,
+QPushButton[dockpipeAction="secondary"]:hover,
+QDialog QPushButton[dockpipeAction="secondary"]:default:hover {
     background-color: #dedede;
     color: #0a0a0a;
 }
 
 QPushButton#primaryButton,
+QPushButton[dockpipeAction="primary"],
+QDialog QPushButton[dockpipeAction="primary"]:default,
 QPushButton#machinePairingStart,
 QPushButton#machinePairingReview {
     background-color: #0d6fd1;
@@ -109,6 +111,8 @@ QPushButton#machinePairingReview {
 }
 
 QPushButton#primaryButton:hover,
+QPushButton[dockpipeAction="primary"]:hover,
+QDialog QPushButton[dockpipeAction="primary"]:default:hover,
 QPushButton#machinePairingStart:hover,
 QPushButton#machinePairingReview:hover {
     background-color: #1b7fe3;
@@ -162,7 +166,8 @@ QFrame#projectSummary {
     border: 1px solid #d9e1ea;
 }
 
-QFrame#surfacePanel {
+QFrame#surfacePanel,
+QFrame[dockpipeSurface="panel"] {
     background-color: #ffffff;
     border: 1px solid #d3d7de;
 }
@@ -465,6 +470,8 @@ QScrollArea#machineScroll QScrollBar {
 }
 
 QPushButton#primaryButton:disabled,
+QPushButton[dockpipeAction="primary"]:disabled,
+QDialog QPushButton[dockpipeAction="primary"]:default:disabled,
 QPushButton#machinePairingStart:disabled,
 QPushButton#machinePairingReview:disabled {
     background: #e4e9f0;
@@ -474,6 +481,8 @@ QPushButton#machinePairingReview:disabled {
 
 QPushButton#installRemoteProvider:disabled,
 QPushButton#secondaryButton:disabled,
+QPushButton[dockpipeAction="secondary"]:disabled,
+QDialog QPushButton[dockpipeAction="secondary"]:default:disabled,
 QPushButton#remoteSetupNavigation:disabled, QPushButton#reviewRemoteSetup:disabled, QPushButton#checkRemoteConnection:disabled, QPushButton#quietButton:disabled {
     color: #8591a2;
     background: transparent;

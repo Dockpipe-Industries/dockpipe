@@ -342,6 +342,8 @@ if(BUILD_TESTING)
     set_tests_properties(project-git PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45 SKIP_RETURN_CODE 77)
     add_test(NAME project-git-responsive COMMAND project-git-test --responsive)
     set_tests_properties(project-git-responsive PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45 SKIP_RETURN_CODE 77)
+    add_test(NAME project-git-theme COMMAND project-git-test --theme)
+    set_tests_properties(project-git-theme PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()
 
 if(BUILD_TESTING)

@@ -59,7 +59,8 @@ QLabel#appSubtitle {
     line-height: 1.5;
 }
 
-QLabel#hintText {
+QLabel#hintText,
+QLabel[dockpipeText="hint"] {
     font-size: 12px;
     line-height: 1.45;
 }
@@ -85,6 +86,7 @@ QFrame#dockerHero {
 }
 
 QFrame#surfacePanel,
+QFrame[dockpipeSurface="panel"],
 QFrame#projectSummary,
 QFrame#listPanel,
 QFrame#inlineConsolePanel,
@@ -93,6 +95,25 @@ QFrame#launchOverlayCard,
 QFrame#promptDialogCard,
 QFrame#promptActionPanel {
     border-radius: 12px;
+}
+
+QFrame#systemMetricCard {
+    border: 1px solid;
+    border-radius: 8px;
+}
+
+QFrame#systemMetricCard QLabel {
+    background: transparent;
+    border: none;
+}
+
+QFrame#systemMetricCard QProgressBar {
+    border: none;
+    border-radius: 4px;
+}
+
+QFrame#systemMetricCard QProgressBar::chunk {
+    border-radius: 4px;
 }
 
 QWidget#launchOverlay {
@@ -268,10 +289,12 @@ QPushButton#openWorkspaceGraph {
 }
 
 QPushButton#primaryButton,
+QPushButton[dockpipeAction="primary"],
 QPushButton#machinePairingStart,
 QPushButton#machinePairingReview,
 QPushButton#installRemoteProvider,
 QPushButton#secondaryButton,
+QPushButton[dockpipeAction="secondary"],
 QPushButton#dangerButton {
     min-height: 26px;
     border-radius: 8px;
@@ -279,15 +302,17 @@ QPushButton#dangerButton {
 }
 
 QPushButton#primaryButton,
+QPushButton[dockpipeAction="primary"],
 QPushButton#machinePairingStart,
 QPushButton#machinePairingReview {
     padding: 10px 18px;
     border: 1px solid palette(highlight);
     background-color: palette(highlight);
-    color: palette(highlighted-text);
+    color: #ffffff;
 }
 
 QPushButton#primaryButton:pressed,
+QPushButton[dockpipeAction="primary"]:pressed,
 QPushButton#machinePairingStart:pressed,
 QPushButton#machinePairingReview:pressed {
     padding-top: 11px;
@@ -296,8 +321,15 @@ QPushButton#machinePairingReview:pressed {
 
 QPushButton#installRemoteProvider,
 QPushButton#secondaryButton,
+QPushButton[dockpipeAction="secondary"],
 QPushButton#dangerButton {
     padding: 10px 14px;
+}
+
+QDialog#packageManagerDialog QPushButton {
+    border: 1px solid;
+    border-radius: 7px;
+    padding: 7px 14px;
 }
 
 QLineEdit,

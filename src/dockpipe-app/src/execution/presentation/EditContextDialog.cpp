@@ -1,5 +1,6 @@
 #include "EditContextDialog.h"
 #include "DockpipeChoices.h"
+#include "Theme.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -74,7 +75,7 @@ EditContextDialog::EditContextDialog(const Context &ctx, QWidget *parent)
     wfLay->setSpacing(8);
     wfLay->addWidget(m_workflowFile, 1);
     auto *wfBrowse = new QPushButton(tr("Browse…"));
-    wfBrowse->setObjectName(QStringLiteral("secondaryButton"));
+    setDockpipeActionStyle(*wfBrowse, LauncherActionStyle::Secondary);
     wfLay->addWidget(wfBrowse);
     wForm->addRow(tr("Workflow file"), wfRow);
 
@@ -84,7 +85,7 @@ EditContextDialog::EditContextDialog(const Context &ctx, QWidget *parent)
     envLay->setSpacing(8);
     envLay->addWidget(m_env, 1);
     auto *envBrowse = new QPushButton(tr("Browse…"));
-    envBrowse->setObjectName(QStringLiteral("secondaryButton"));
+    setDockpipeActionStyle(*envBrowse, LauncherActionStyle::Secondary);
     envLay->addWidget(envBrowse);
     wForm->addRow(tr("Env file"), envRow);
 
@@ -106,8 +107,8 @@ EditContextDialog::EditContextDialog(const Context &ctx, QWidget *parent)
     eForm->addRow(tr("dockpipe binary"), m_dockpipe);
 
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel);
-    buttons->button(QDialogButtonBox::Ok)->setObjectName(QStringLiteral("primaryButton"));
-    buttons->button(QDialogButtonBox::Cancel)->setObjectName(QStringLiteral("secondaryButton"));
+    setDockpipeActionStyle(*buttons->button(QDialogButtonBox::Ok), LauncherActionStyle::Primary);
+    setDockpipeActionStyle(*buttons->button(QDialogButtonBox::Cancel), LauncherActionStyle::Secondary);
 
     auto *root = new QVBoxLayout(this);
     root->setSpacing(14);
