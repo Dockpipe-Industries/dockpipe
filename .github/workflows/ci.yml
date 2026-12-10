@@ -29,6 +29,8 @@ on:
         required: false
         type: boolean
         default: false
+  merge_group:
+    types: [checks_requested]
   pull_request:
     branches: [master, staging, dev]
   push:
