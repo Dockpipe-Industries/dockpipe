@@ -11,6 +11,7 @@ import subprocess
 
 
 APP_ID = "com.dockpipe.Dockpipe"
+BROWSER_LOCK = Path(__file__).resolve().parents[1] / "spatialweb-flatpak-browser.lock.json"
 GL_REF = "runtime/org.freedesktop.Platform.GL.default/x86_64/25.08"
 GL_COMMIT = "fe659a591fe882f573584ae62cfb55b92065e4ff7a972833271438bddfa6669e"
 
@@ -70,14 +71,13 @@ def verify(lock_path, prepared, browser_sdk, app_build, test_build, output):
         raise ValueError("Use a fresh qualification output directory")
     lock = COCKPIT.load_lock(lock_path)
     COCKPIT.verify_store(prepared / "store", lock)
-    browser_lock_path = Path(__file__).resolve().parents[5] / 'workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json'
-    browser_lock, _ = SDK.load_lock(browser_lock_path, SDK.PLATFORM)
+    browser_lock, _ = SDK.load_lock(BROWSER_LOCK, SDK.PLATFORM)
     SDK.verify_refs(browser_lock)
     gl_commit = subprocess.check_output(
         ["flatpak", "info", "--user", "--show-commit", GL_REF], text=True).strip()
     if gl_commit != GL_COMMIT:
         raise ValueError("Software GL qualification input differs from its exact admitted commit")
-    browser_receipt, entries = BROWSER.verify(browser_sdk, browser_lock_path, SDK.PLATFORM, SDK)
+    browser_receipt, entries = BROWSER.verify(browser_sdk, BROWSER_LOCK, SDK.PLATFORM, SDK)
     for name in ("cockpit-package-rendering-test", "libcockpit-rendering-viewport-fixture.so"):
         if not (test_build / name).is_file():
             raise ValueError(f"Missing inherited rendering fixture: {name}")
