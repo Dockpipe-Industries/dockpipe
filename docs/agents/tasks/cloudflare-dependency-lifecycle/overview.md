@@ -235,8 +235,16 @@ one local connector recovery, not broader provider/onboarding or platform suppor
 Older strict readers cannot read the new optional recovery journal, so automatic
 downgrade is not part of this operation.
 
+A retained handle to an exited connector no longer blocks explicit recovery.
+Regression coverage exercises both approved image choices and normal pinned
+startup after recovery. A running connector still blocks explicit recovery.
+On the installed Linux broker, explicit recovery restored signed public
+reachability and fresh paired-worker heartbeats. The failed journal archive
+matched the original bytes.
+
 Security review and isolated regressions cover these boundaries, actual process
 image/listener ownership, abrupt parent death, TLS/identity rejection, provider
-configuration drift and GUI approval separation. Real tunnel cutover and M6
-reconnect, native non-Linux, package-manager/service/Docker and application-specific
-route/TLS matrices remain unqualified. This milestone does not complete TASK-050.
+configuration drift and GUI approval separation. Worker reconnect after a live
+connector update cutover, native non-Linux, package-manager/service/Docker and
+application-specific route/TLS matrices remain unqualified. This milestone does
+not complete TASK-050.
