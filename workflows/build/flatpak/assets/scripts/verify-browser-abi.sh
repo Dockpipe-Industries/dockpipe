@@ -25,9 +25,24 @@ endif()
 message(STATUS "KDE/BaseApp Qt Core ${Qt6Core_VERSION}; WebEngine Core ${Qt6WebEngineCore_VERSION}")
 CMAKE
 cmake -S "$probe" -B "$probe/build" -DCMAKE_PREFIX_PATH=/app
-shopt -s nullglob
-libraries=("$browser_sdk"/lib/libSpatialWebBrowser.so.[0-9]*.[0-9]*.[0-9]*)
-if [[ ${#libraries[@]} != 1 || ! -f "${libraries[0]}" ]]; then
+libraries=()
+for release in 0.1.0:0 0.2.0:0.2; do
+  selected=
+  for suffix in "${release%:*}" "${release#*:}"; do
+    library="$browser_sdk/lib/libSpatialWebBrowser.so.$suffix"
+    if [[ -L "$library" || ( -e "$library" && ! -f "$library" ) ]]; then
+      echo 'Browser SDK shared library must be a regular file' >&2
+      exit 1
+    fi
+    if [[ -f "$library" && -z "$selected" ]]; then
+      selected="$library"
+    fi
+  done
+  if [[ -n "$selected" ]]; then
+    libraries+=("$selected")
+  fi
+done
+if [[ ${#libraries[@]} != 1 ]]; then
   echo 'Expected one versioned Browser SDK shared library' >&2
   exit 1
 fi

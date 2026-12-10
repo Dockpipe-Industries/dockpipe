@@ -4,7 +4,9 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -20,6 +22,56 @@ def module(name, path):
 
 SDK = module("flatpak_sdk_fixture", Path(__file__).resolve().parents[4] / 'workflows/build/flatpak/assets/scripts/prepare-flatpak-browser-sdk.py')
 RUNTIME = module("flatpak_runtime_fixture", Path(__file__).resolve().parents[4] / 'workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py')
+
+
+class FlatpakBrowserABIPreflightTest(unittest.TestCase):
+    def test_abi_filename_fallback_preserves_release_and_regular_file_checks(self):
+        preflight = Path(SDK.__file__).with_name("verify-browser-abi.sh")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tools = root / "tools"
+            tools.mkdir()
+            commands = {
+                "qmake6": "printf '%s\n' 6.10.3",
+                "cmake": "exit 0",
+                "g++": "printf '%s\n' 15.2.0",
+                "ldd": "printf 'libQt6Core.so.6 => %s\nlibQt6WebEngineCore.so.6\n' \"$1\"",
+            }
+            for name, body in commands.items():
+                command = tools / name
+                command.write_text("#!/bin/sh\n" + body + "\n")
+                command.chmod(0o755)
+
+            sdk = root / "sdk"
+            library_dir = sdk / "lib"
+            library_dir.mkdir(parents=True)
+            environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
+            command = ["bash", str(preflight), str(sdk)]
+
+            loader = library_dir / "libSpatialWebBrowser.so.0.2"
+            loader.touch()
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn(str(loader), result.stdout)
+
+            versioned = library_dir / "libSpatialWebBrowser.so.0.2.0"
+            versioned.touch()
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn(str(versioned), result.stdout)
+
+            other_version = library_dir / "libSpatialWebBrowser.so.0.1.0"
+            other_version.touch()
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("one versioned Browser SDK shared library", result.stderr)
+
+            other_version.unlink()
+            versioned.unlink()
+            versioned.symlink_to(loader)
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("must be a regular file", result.stderr)
 
 
 def encoded(value):

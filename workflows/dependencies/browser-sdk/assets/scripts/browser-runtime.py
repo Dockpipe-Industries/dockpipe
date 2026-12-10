@@ -59,11 +59,16 @@ def verify(prefix, lock_path, platform, sdk=SDK):
 
 
 
-def runtime_libraries(platform, version):
+def linux_runtime_libraries(version):
     abi_version = SDK.SDK_ABIS[version]
+    return (f"lib/libSpatialWebBrowser.so.{abi_version}", f"lib/libSpatialWebBrowser.so.{version}",
+            "lib/libSpatialWebBrowser.so")
+
+
+def runtime_libraries(platform, version):
     if platform.startswith("linux-"):
-        return (f"lib/libSpatialWebBrowser.so.{abi_version}", f"lib/libSpatialWebBrowser.so.{version}",
-                "lib/libSpatialWebBrowser.so")
+        return linux_runtime_libraries(version)
+    abi_version = SDK.SDK_ABIS[version]
     if platform.startswith("darwin-"):
         return (f"lib/libSpatialWebBrowser.{abi_version}.dylib", f"lib/libSpatialWebBrowser.{version}.dylib",
                 "lib/libSpatialWebBrowser.dylib")
@@ -73,8 +78,21 @@ def runtime_libraries(platform, version):
 
 
 def installed_linux_library(library_dir):
-    candidates = [library_dir / f"libSpatialWebBrowser.so.{version}" for version in SDK.SDK_ABIS]
-    installed = [path for path in candidates if path.is_file() and not path.is_symlink()]
+    installed = []
+    for version in SDK.SDK_ABIS:
+        # A release can provide only its ABI filename or include its full-version copy.
+        abi_name, versioned_name, _ = linux_runtime_libraries(version)
+        selected = None
+        for name in (versioned_name, abi_name):
+            path = library_dir / Path(name).name
+            if path.is_symlink() or (path.exists() and not path.is_file()):
+                raise ValueError("Installed Browser runtime must be a regular file")
+            if selected is None and path.is_file():
+                selected = path
+
+        if selected is not None:
+            installed.append(selected)
+
     if len(installed) != 1:
         raise ValueError("Installed deployment requires one versioned Browser runtime")
     return installed[0]

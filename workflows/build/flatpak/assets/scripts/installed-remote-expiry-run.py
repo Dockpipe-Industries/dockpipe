@@ -19,6 +19,8 @@ import time
 import traceback
 
 HERE = Path(__file__).resolve().parent
+REPOSITORY = HERE.parents[4]
+BROWSER_SCRIPTS = REPOSITORY / 'workflows/dependencies/browser-sdk/assets/scripts'
 SCHEMA = 'dockpipe.flatpak.remote-lease-expiry-plan/v1'
 
 
@@ -224,6 +226,30 @@ def bound_native_sources(plan):
     return binding
 
 
+def verify_source_pins(pins):
+    require(isinstance(pins, list) and 12 <= len(pins) <= 64, 'Expected bounded complete qualification source pins')
+    paths = set()
+    for record in pins:
+        require(isinstance(record, dict) and set(record) == {'path', 'sha256'}
+                and isinstance(record['path'], str) and Path(record['path']).is_absolute()
+                and digest(record['path']) == record['sha256'], 'Selected source/artifact pin changed')
+        require(record['path'] not in paths, 'Duplicate qualification source pin')
+        paths.add(record['path'])
+    required_paths = {str(HERE / name) for name in ['installed-remote.py', 'installed-remote-watchdog.py',
+        'installed-remote-expiry.py', 'installed-remote-capture.py', 'installed-remote-journal.py',
+        'installed-product-gui.py', 'installed-cli-process.py']}
+    required_paths.update(str(REPOSITORY / relative) for relative in [
+        'workflows/qualify/product/platforms/linux/desktop.py',
+        'workflows/qualify/product/assets/scripts/contracts.py',
+        'workflows/qualify/product/assets/scripts/process.py',
+        'workflows/qualify/product/drivers/portable.py'])
+    browser_sources = [BROWSER_SCRIPTS / name for name in ['browser-runtime.py', 'prepare-browser-sdk.py']]
+    required_paths.update(str(path) for path in browser_sources)
+    require(required_paths <= paths, 'An executing qualification source/helper is missing its exact pin')
+    require(all(not path.is_symlink() for path in browser_sources),
+            'Browser SDK source pins must use regular files')
+
+
 def verify_plan(plan):
     required = {'schema', 'run_id', 'source_pins', 'configuration', 'provider_receipt', 'facade',
                 'source_binding', 'expected_display', 'ui_template', 'installation_baseline', 'registry', 'effects', 'controller_sha256'}
@@ -250,25 +276,7 @@ def verify_plan(plan):
             'Compiled workflow and owner operator must use the same explicitly reviewed CLI')
     require(plan['facade']['configuration'].get('qualification_mode') == 'lease-expiry-view-only',
             'This controller admits no generated input mode')
-    pins = plan['source_pins']
-    require(isinstance(pins, list) and 12 <= len(pins) <= 64, 'Expected bounded complete qualification source pins')
-    paths = set()
-    for record in pins:
-        require(isinstance(record, dict) and set(record) == {'path', 'sha256'}
-                and isinstance(record['path'], str) and Path(record['path']).is_absolute()
-                and digest(record['path']) == record['sha256'], 'Selected source/artifact pin changed')
-        require(record['path'] not in paths, 'Duplicate qualification source pin')
-        paths.add(record['path'])
-    repository = HERE.parents[4]
-    required_paths = {str(HERE / name) for name in ['installed-remote.py', 'installed-remote-watchdog.py',
-        'installed-remote-expiry.py', 'installed-remote-capture.py', 'installed-remote-journal.py',
-        'installed-product-gui.py', 'installed-cli-process.py']}
-    required_paths.update(str(repository / relative) for relative in [
-        'workflows/qualify/product/platforms/linux/desktop.py',
-        'workflows/qualify/product/assets/scripts/contracts.py',
-        'workflows/qualify/product/assets/scripts/process.py',
-        'workflows/qualify/product/drivers/portable.py'])
-    require(required_paths <= paths, 'An executing qualification source/helper is missing its exact pin')
+    verify_source_pins(plan['source_pins'])
     template = plan['ui_template']
     require(isinstance(template, dict) and set(template) == {'image', 'identity', 'result', 'cleanup', 'actions'},
             'Expected the independently observed normal-GUI View-mode fixture evidence')
@@ -804,7 +812,7 @@ def main():
         configuration = dict(plan['configuration'], mode='lease-expiry', private_home=str(arguments.output / 'identity-home'))
         Path(configuration['private_home']).mkdir(mode=0o700)
         installed_location = consumer.require_installed(configuration)
-        browser = load('expiry_browser_runtime', HERE.parents[4] / 'workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py')
+        browser = load('expiry_browser_runtime', BROWSER_SCRIPTS / 'browser-runtime.py')
         browser_library = browser.installed_linux_library(installed_location / 'files/lib')
         require(browser_library.resolve().is_relative_to(installed_location.resolve())
                 and digest(browser_library) == configuration['browser_sha256'],
