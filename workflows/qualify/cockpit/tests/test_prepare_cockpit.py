@@ -182,10 +182,17 @@ class ConsumerTests(unittest.TestCase):
         for item in (self.candidate, self.entry, self.lock):
             item['version'] = '0.1.4'
         self.entry['tarball'] = self.archive_name
+        launcher_abi = self.receipt['dependencies']['launcher_sdk']['abi']
+        launcher_abi['display_interface'] = 'com.dockpipe.launcher.DisplayPackage/1.0'
         write_json(self.store / 'packages-store-manifest.json', self.manifest)
         self.refresh()
 
         consumer.verify_store(self.store, self.lock)
+
+        launcher_abi['display_interface'] = 'com.dockpipe.launcher.DisplayPackage/2.0'
+        self.refresh()
+        with self.assertRaisesRegex(ValueError, 'native ABI'):
+            consumer.verify_store(self.store, self.lock)
 
     def test_workspace_interface_abi_must_match_host(self):
         self.receipt['dependencies']['launcher_sdk']['abi']['workspace_interface'] = 'old/1.0'

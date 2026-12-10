@@ -370,7 +370,7 @@ static int measureBrowserNavigation(int argc, char **argv, const QTemporaryDir &
     return 0;
 }
 
-int main(int argc, char **argv)
+static int runRemoteLauncherTest(int argc, char **argv)
 {
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QTemporaryDir directory;
@@ -3024,4 +3024,13 @@ exec "$@"
     if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }))
         return 636;
     return 0;
+}
+
+int main(int argc, char **argv)
+{
+    const int result = runRemoteLauncherTest(argc, argv);
+    if (result != 0)
+        std::fprintf(stderr, "Remote launcher fixture failed at checkpoint %d\n", result);
+
+    return result;
 }

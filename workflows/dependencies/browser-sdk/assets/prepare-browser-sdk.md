@@ -60,3 +60,14 @@ Network-free boundary tests (only attestation verification is mocked):
 python3 -B -m unittest discover -s workflows/dependencies/browser-sdk/tests \
   -p test_prepare_browser_sdk.py -v
 ```
+
+## Launcher SDK candidates
+
+When a Browser ABI update requires rebuilding optional packages, the Launcher SDK
+workflow can prepare an attested candidate before changing the installed desktop
+and Flatpak pins. Commit the candidate's native matrix lock at
+`workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json`.
+The workflow selects it with `--launcher-sdk`. The build records the selected
+lock in its source identity and the publisher verifies the same lock against the
+qualification receipt. Once the desktop uses that version, remove the candidate
+lock so Launcher SDK publication follows the desktop pin again.

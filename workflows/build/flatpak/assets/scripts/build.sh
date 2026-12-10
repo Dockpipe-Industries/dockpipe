@@ -143,7 +143,14 @@ flatpak build --filesystem="$out" "$app" meson compile -C "$out/xres-build" -j 2
 flatpak build --filesystem="$out" "$app" meson install -C "$out/xres-build"
 mkdir -p "$app/files/share/licenses/libXRes"
 install -m644 "$out/libXres-1.2.3/COPYING" "$app/files/share/licenses/libXRes/COPYING"
-flatpak build --filesystem="$source_dir:ro" --filesystem="$browser_sdk:ro" "${cockpit_mounts[@]}" --filesystem="$out" "$app" \
+cmake_mounts=(
+  "--filesystem=$source_dir:ro"
+  "--filesystem=$browser_sdk:ro"
+  "--filesystem=${browser_lock%/*}:ro"
+  "${cockpit_mounts[@]}"
+  "--filesystem=$out"
+)
+flatpak build "${cmake_mounts[@]}" "$app" \
   cmake -S "$source_dir" -B "$out/qt-build" -DCMAKE_BUILD_TYPE=Release \
   "-DCMAKE_PREFIX_PATH=$browser_sdk;/app" \
   -DDOCKPIPE_BROWSER_ABI_PROFILE=flatpak-kde-6.10 \
@@ -152,7 +159,7 @@ flatpak build --filesystem="$source_dir:ro" --filesystem="$browser_sdk:ro" "${co
 qt_build_started=$SECONDS
 # Qt embeds resource and generated translation mtimes. Use a fixed nonzero
 # epoch so identical resources do not depend on checkout or build time.
-flatpak build --filesystem="$source_dir:ro" --filesystem="$browser_sdk:ro" "${cockpit_mounts[@]}" --filesystem="$out" \
+flatpak build "${cmake_mounts[@]}" \
   --env=SOURCE_DATE_EPOCH=1 "$app" \
   cmake --build "$out/qt-build" --parallel "$qt_build_jobs"
 printf 'Flatpak desktop compilation took %s seconds with %s workers.\n' "$((SECONDS - qt_build_started))" "$qt_build_jobs"

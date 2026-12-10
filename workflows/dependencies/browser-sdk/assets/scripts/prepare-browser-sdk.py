@@ -35,6 +35,15 @@ TRANSFER_SECONDS = 300
 SIDECARS = {"consumer-lock.json", "consumer-receipt.json"}
 
 
+def launcher_browser_lock(root):
+    """Select the committed candidate pin when preparing the next Launcher SDK."""
+    candidate = root / "workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json"
+    if candidate.exists() or candidate.is_symlink():
+        return candidate
+
+    return root / "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json"
+
+
 class BoundedTarInfo(tarfile.TarInfo):
     @classmethod
     def frombuf(cls, buffer, encoding, errors):
@@ -423,7 +432,10 @@ def prepare_selected(lock, lock_bytes, platform, output, local_assets=None, *,
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--lock", type=Path, required=True)
+    selection = parser.add_mutually_exclusive_group(required=True)
+    selection.add_argument("--lock", type=Path)
+    selection.add_argument("--launcher-sdk", action="store_true",
+                           help="Use the committed Launcher SDK Browser pin")
     parser.add_argument("--platform", choices=sorted(PLATFORMS), required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--receipt", type=Path)
@@ -432,7 +444,11 @@ def main():
     try:
         if args.receipt and (args.receipt.exists() or args.receipt.is_symlink()):
             raise ValueError("Browser SDK receipt destination must be fresh")
-        receipt = prepare(args.lock, args.platform, args.output, args.local_assets)
+        lock = args.lock
+        if args.launcher_sdk:
+            lock = launcher_browser_lock(Path(__file__).resolve().parents[5])
+
+        receipt = prepare(lock, args.platform, args.output, args.local_assets)
         rendered = json.dumps(receipt, indent=2, sort_keys=True) + "\n"
         if args.receipt:
             args.receipt.parent.mkdir(parents=True, exist_ok=True)

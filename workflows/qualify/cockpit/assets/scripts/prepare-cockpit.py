@@ -185,10 +185,13 @@ def verify_sdk_identity(dependency, pin, product, version, repository):
             raise ValueError("Cockpit SDK requires its exact supported product, version, repository and source commit")
         validate_identity(value.get("artifact"), MAX_ARCHIVE)
         validate_identity(value.get("metadata"), MAX_METADATA)
-    abi = {"cxx_standard": 17}
+    reported_abi = dependency.get("abi")
+    expected_abi = {"cxx_standard": 17}
     if product == "DockPipeLauncherSDK":
-        abi["workspace_interface"] = "com.dockpipe.launcher.WorkspacePackage/2.0"
-    if dependency.get("abi") != abi:
+        expected_abi["workspace_interface"] = "com.dockpipe.launcher.WorkspacePackage/2.0"
+        if isinstance(reported_abi, dict) and "display_interface" in reported_abi:
+            expected_abi["display_interface"] = "com.dockpipe.launcher.DisplayPackage/1.0"
+    if reported_abi != expected_abi:
         raise ValueError("Cockpit SDK native ABI differs from the host contract")
 
 
