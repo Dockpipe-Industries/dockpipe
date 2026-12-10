@@ -2,6 +2,8 @@ name: CodeQL
 
 on:
   workflow_dispatch:
+  merge_group:
+    types: [checks_requested]
   pull_request:
     branches: [master, staging, dev]
   push:
