@@ -185,10 +185,13 @@ def verify_sdk_identity(dependency, pin, product, version, repository):
             raise ValueError("Cockpit SDK requires its exact supported product, version, repository and source commit")
         validate_identity(value.get("artifact"), MAX_ARCHIVE)
         validate_identity(value.get("metadata"), MAX_METADATA)
-    abi = {"cxx_standard": 17}
+    reported_abi = dependency.get("abi")
+    expected_abi = {"cxx_standard": 17}
     if product == "DockPipeLauncherSDK":
-        abi["workspace_interface"] = "com.dockpipe.launcher.WorkspacePackage/2.0"
-    if dependency.get("abi") != abi:
+        expected_abi["workspace_interface"] = "com.dockpipe.launcher.WorkspacePackage/2.0"
+        if isinstance(reported_abi, dict) and "display_interface" in reported_abi:
+            expected_abi["display_interface"] = "com.dockpipe.launcher.DisplayPackage/1.0"
+    if reported_abi != expected_abi:
         raise ValueError("Cockpit SDK native ABI differs from the host contract")
 
 
@@ -228,7 +231,7 @@ def verify_store(store, lock):
     if manifest.get("platform") != lock["platform"] or set(entries) != {("resolver", "cockpit")}:
         raise ValueError("Cockpit candidate must own exactly resolver/cockpit")
     entry = entries[("resolver", "cockpit")]
-    if lock["version"] not in {"0.1.2", "0.1.3"}:
+    if lock["version"] not in {"0.1.2", "0.1.3", "0.1.4"}:
         raise ValueError("Cockpit candidate requires a supported dependency contract")
     required_checks = LEGACY_CHECKS if lock["version"] == "0.1.2" else CHECKS
     if (entry["version"] != lock["version"] or entry["tarball"] != archive_name

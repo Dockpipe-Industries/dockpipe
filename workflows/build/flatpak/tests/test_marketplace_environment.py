@@ -16,7 +16,7 @@ SPEC.loader.exec_module(CHECK)
 
 
 class MarketplaceEnvironmentTest(unittest.TestCase):
-    def exercise_resolution(self, outside):
+    def exercise_resolution(self, outside, *, check_providers=False):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             installation = root / 'installation'
@@ -38,6 +38,8 @@ class MarketplaceEnvironmentTest(unittest.TestCase):
                      'path': str(archive), 'removable': True}
             discovery = {'platform': manifest['platform'], 'packages': [entry]}
             commands = []
+            assets = root / 'parent-cache' if outside else output / 'project/cache/resolvers/cockpit/assets'
+            mappings = 'fixture process mappings'
 
             def run(command, environment, log, timeout):
                 commands.append((command, environment.copy()))
@@ -47,9 +49,15 @@ class MarketplaceEnvironmentTest(unittest.TestCase):
                 elif 'package' in command and 'list' in command:
                     value = {'packages': [entry] if archive.exists() else []}
                 elif 'scope' in command:
-                    assets = root / 'parent-cache' if outside else output / 'project/cache/resolvers/cockpit/assets'
                     value = str(assets)
+                elif '--command=' + str(build / 'cockpit-package-rendering-test') in command:
+                    (output / 'loaded-maps.txt').write_text(mappings)
+                    return 'mocked rendering'
                 else:
+                    if check_providers:
+                        settings = output / 'home/.var/app/com.dockpipe.Dockpipe/config/launcher.json'
+                        settings.parent.mkdir(parents=True)
+                        settings.write_text(json.dumps({'cockpit': {'enabled': True}}))
                     archive.parent.mkdir(parents=True)
                     archive.write_bytes(archive_bytes)
                     return 'mocked Settings enable'
@@ -70,10 +78,21 @@ class MarketplaceEnvironmentTest(unittest.TestCase):
                  mock.patch.object(CHECK.http.server, 'ThreadingHTTPServer', return_value=server), \
                  mock.patch.object(CHECK.ssl, 'SSLContext'), \
                  mock.patch.object(CHECK.threading, 'Thread'), \
-                 mock.patch.object(CHECK.HOST, 'run_command', side_effect=run):
+                 mock.patch.object(CHECK.HOST, 'run_command', side_effect=run), \
+                 mock.patch.object(CHECK.COMPATIBILITY, 'rendering_result'), \
+                 mock.patch.object(CHECK.COMPATIBILITY, 'providers', autospec=True,
+                                   side_effect=ValueError('reached provider validation')) as providers:
                 message = 'outside the isolated fixture state' if outside else 'Expected one fixture-owned persisted launcher settings file'
+                if check_providers:
+                    message = 'reached provider validation'
                 with self.assertRaisesRegex(ValueError, message):
                     CHECK.verify(catalog, build, root / 'lock.json', output)
+            if check_providers:
+                sdk = CHECK.COMPATIBILITY.SDK
+                lock, _ = sdk.load_lock(CHECK.COMPATIBILITY.BROWSER_LOCK, sdk.PLATFORM)
+                expected_binary = CHECK.COMPATIBILITY.BROWSER.runtime_libraries(sdk.PLATFORM, lock['version'])[0]
+                providers.assert_called_once_with(mappings, assets, expected_binary)
+
             self.assertGreaterEqual(len(commands), 5)
             for command, environment in commands:
                 self.assertFalse(any(key.startswith('DOCKPIPE_') for key in environment))
@@ -93,6 +112,9 @@ class MarketplaceEnvironmentTest(unittest.TestCase):
 
     def test_parent_context_is_removed_and_fixture_workdir_is_explicit(self):
         self.exercise_resolution(outside=False)
+
+    def test_rendering_uses_browser_provider_from_the_flatpak_sdk_lock(self):
+        self.exercise_resolution(outside=False, check_providers=True)
 
     def test_outside_asset_is_still_rejected(self):
         self.exercise_resolution(outside=True)

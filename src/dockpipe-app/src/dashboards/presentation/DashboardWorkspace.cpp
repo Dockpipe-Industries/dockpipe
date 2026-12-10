@@ -274,6 +274,35 @@ public:
         }
     }
 
+    void attachFrame(bool showFrame)
+    {
+        if (!m_frame)
+            return;
+
+        // A reparent can synchronously invalidate both layouts and ask the tab
+        // stack for size hints. Publish constraints once at the final geometry.
+        const bool trackConstraints = m_constraintTrackingEnabled;
+        m_constraintTrackingEnabled = false;
+        auto *slotLayout = layout();
+        const bool slotLayoutEnabled = slotLayout->isEnabled();
+        slotLayout->setEnabled(false);
+
+        auto *frameLayout = m_frame->layout();
+        frameLayout->setEnabled(false);
+        if (m_frame->parentWidget() != this)
+            slotLayout->addWidget(m_frame);
+
+        m_frame->setGeometry(contentsRect());
+        frameLayout->setEnabled(true);
+        if (frameLayout->geometry() != m_frame->contentsRect())
+            frameLayout->invalidate();
+        frameLayout->activate();
+        slotLayout->setEnabled(slotLayoutEnabled);
+        if (showFrame)
+            m_frame->show();
+        setConstraintTrackingEnabled(trackConstraints);
+    }
+
     void synchronizeConstraints()
     {
         if (!m_frame || !m_constraintTrackingEnabled)
@@ -1105,10 +1134,33 @@ void DashboardWorkspace::rebuild()
         m_tileViewport->verticalScrollBar()->setValue(m_retainedScroll.y());
         PROFILE_LAYOUT_PHASE(rebuildPhase, ShowViewport);
         const auto &groups = m_retainedGroups;
+        QVector<QLayout *> settledLayouts;
+        const auto suspendLayout = [&settledLayouts](QWidget *widget) {
+            if (auto *layout = widget->layout(); layout && layout->isEnabled()) {
+                layout->setEnabled(false);
+                settledLayouts.append(layout);
+            }
+        };
+        // The visible tab slots already have their destination geometry.
+        // Attach the live children before letting the viewport recalculate
+        // shared constraints for the completed tree.
+        suspendLayout(m_tileViewport);
         for (auto *group : groups) {
             if (!group->isHidden())
-                materializePanel(panelId(group->currentWidget()));
+                suspendLayout(group);
         }
+        QVector<QWidget *> frames;
+        for (auto *group : groups) {
+            if (group->isHidden())
+                continue;
+
+            if (auto *frame = materializePanel(panelId(group->currentWidget()), false))
+                frames.append(frame);
+        }
+        for (auto *layout : settledLayouts)
+            layout->setEnabled(true);
+        for (auto *frame : frames)
+            frame->show();
         PROFILE_LAYOUT_PHASE(rebuildPhase, AttachLiveFrames);
     }
     for (auto iterator = m_panels.cbegin(); iterator != m_panels.cend(); ++iterator) {
@@ -1872,32 +1924,20 @@ QWidget *DashboardWorkspace::panelTabPage(const QString &id) const
     return panel.tabPage ? panel.tabPage.data() : panel.frame;
 }
 
-void DashboardWorkspace::materializePanel(const QString &id)
+QWidget *DashboardWorkspace::materializePanel(const QString &id, bool showFrame)
 {
     if (m_mode != "tiling" || !m_tiles || !m_panels.contains(id))
-        return;
+        return nullptr;
     Panel &panel = m_panels[id];
-    QWidget *page = panel.tabPage;
+    auto *page = dynamic_cast<PanelSlot *>(panel.tabPage.data());
     if (!page || !m_tiles->isAncestorOf(page))
-        return;
+        return nullptr;
     // Establish the native destination before moving a foreign-window host.
     // Its native ancestor chain must follow the tab stack's position and clip.
     if (panel.frame->property("dashboardExternalApp").toBool())
         page->setAttribute(Qt::WA_NativeWindow);
-    auto *frameLayout = panel.frame->layout();
-    frameLayout->setEnabled(false);
-    if (panel.frame->parentWidget() != page)
-        page->layout()->addWidget(panel.frame);
-
-    // Lay out native children once at the destination size before show maps
-    // them. Qt's parent and geometry changes can otherwise activate the layout
-    // while the frame still has its source size.
-    panel.frame->setGeometry(page->contentsRect());
-    frameLayout->setEnabled(true);
-    if (frameLayout->geometry() != panel.frame->contentsRect())
-        frameLayout->invalidate();
-    frameLayout->activate();
-    panel.frame->show();
+    page->attachFrame(showFrame);
+    return panel.frame;
 }
 
 void DashboardWorkspace::applyPanelChrome(const QString &id, bool tiled)

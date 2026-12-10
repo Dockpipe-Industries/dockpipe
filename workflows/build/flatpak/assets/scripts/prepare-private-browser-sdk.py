@@ -17,7 +17,6 @@ SPEC = importlib.util.spec_from_file_location('private_flatpak_profile', Path(__
 PROFILE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(PROFILE)
 BASE = PROFILE.BASE
-STEM = PROFILE.PRODUCT + '-' + PROFILE.VERSION + '-' + PROFILE.PLATFORM
 SIDECARS = {
     'release': 'private-release.json', 'manifest': 'private-manifest.json',
     'qualification': 'private-qualification.json', 'runtime_proof': 'private-runtime-proof.json',
@@ -56,7 +55,12 @@ def load_selection(path):
     for name in ('release', 'qualification', 'runtime_proof', 'source_context'):
         documents[name], raw[name], paths[name] = selected_document(selection[name])
     release = documents['release']
-    expected = {'schema': 1, 'product': PROFILE.PRODUCT, 'version': PROFILE.VERSION,
+    version = release.get('version') if isinstance(release, dict) else None
+    if not isinstance(version, str) or version not in BASE.SDK_ABIS:
+        raise ValueError('Unsupported private Flatpak Browser SDK version')
+    stem = f'{PROFILE.PRODUCT}-{version}-{PROFILE.PLATFORM}'
+
+    expected = {'schema': 1, 'product': PROFILE.PRODUCT,
                 'platform': PROFILE.PLATFORM, 'source_repository': PROFILE.REPOSITORY,
                 'source_sha': selection['source_sha'], 'source_state': 'local-proof',
                 'compiler': PROFILE.COMPILER, 'qt_components': PROFILE.QT_COMPONENTS,
@@ -93,14 +97,14 @@ def load_selection(path):
     if not isinstance(context, dict) or context.get('base_head') != selection['source_sha']:
         raise ValueError('Private source scope does not identify the selected base revision')
     archive = release.get('archive', {})
-    BASE.validate_pin(archive, STEM + '.tar.gz', BASE.MAX_ARCHIVE_BYTES)
+    BASE.validate_pin(archive, stem + '.tar.gz', BASE.MAX_ARCHIVE_BYTES)
     archive_path = paths['release'].parent / archive['name']
     if (archive_path.is_symlink() or not archive_path.is_file()
             or archive_path.stat().st_size != archive['size_bytes']
             or BASE.digest(archive_path) != archive['sha256']):
         raise ValueError('Private SDK archive differs from the owning producer identity')
     manifest_record = release.get('file_manifest', {})
-    if not isinstance(manifest_record, dict) or manifest_record.get('name') != STEM + '.files.json':
+    if not isinstance(manifest_record, dict) or manifest_record.get('name') != stem + '.files.json':
         raise ValueError('Private SDK file manifest identity is invalid')
     manifest_path = paths['release'].parent / manifest_record['name']
     manifest_bytes = BASE.read_regular(manifest_path, BASE.MAX_METADATA_BYTES)

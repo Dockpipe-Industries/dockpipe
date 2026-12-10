@@ -174,6 +174,26 @@ class ConsumerTests(unittest.TestCase):
                 dependency[field] = original
                 self.refresh()
 
+    def test_cockpit_0_1_4_uses_the_current_candidate_contract(self):
+        old_archive = self.archive_name
+        self.archive_name = 'dockpipe-resolver-cockpit-0.1.4.tar.gz'
+        for suffix in ('', '.sha256'):
+            (self.store / (old_archive + suffix)).rename(self.store / (self.archive_name + suffix))
+        for item in (self.candidate, self.entry, self.lock):
+            item['version'] = '0.1.4'
+        self.entry['tarball'] = self.archive_name
+        launcher_abi = self.receipt['dependencies']['launcher_sdk']['abi']
+        launcher_abi['display_interface'] = 'com.dockpipe.launcher.DisplayPackage/1.0'
+        write_json(self.store / 'packages-store-manifest.json', self.manifest)
+        self.refresh()
+
+        consumer.verify_store(self.store, self.lock)
+
+        launcher_abi['display_interface'] = 'com.dockpipe.launcher.DisplayPackage/2.0'
+        self.refresh()
+        with self.assertRaisesRegex(ValueError, 'native ABI'):
+            consumer.verify_store(self.store, self.lock)
+
     def test_workspace_interface_abi_must_match_host(self):
         self.receipt['dependencies']['launcher_sdk']['abi']['workspace_interface'] = 'old/1.0'
         self.refresh()

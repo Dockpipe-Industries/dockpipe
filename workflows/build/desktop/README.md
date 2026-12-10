@@ -219,6 +219,12 @@ selected shared library aliases and installed Browser notices. Native Linux uses
 the same validator before following ELF dependencies into its private Qt closure.
 The SDK prefix is mounted read-only in Docker and Flatpak builds.
 
+Native Linux desktop release builds require the Browser SDK's isolated-session
+API at configure time. The installed DEB smoke test starts the packaged
+launcher’s Remote Browser helper on X11. It requires the helper to authenticate
+to a loopback proxy, load a page at a remote-only hostname, execute the page's
+JavaScript, and exit after the parent closes its input.
+
 Flatpak records `browser-abi.txt` from the selected KDE SDK, tests the built
 consumer, then checks Browser dependency resolution and the workspace-reader in
 the smaller Platform without the SDK mount. Native installed smoke likewise

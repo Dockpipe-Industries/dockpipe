@@ -36,9 +36,11 @@ class PrivateBrowserSDKTest(unittest.TestCase):
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
             entries.append({'path': relative, 'bytes': len(data), 'sha256': checksum(path)})
-        manifest = producer / (CONSUMER.STEM + '.files.json')
+        version = '0.1.0'
+        stem = f'{CONSUMER.PROFILE.PRODUCT}-{version}-{CONSUMER.PROFILE.PLATFORM}'
+        manifest = producer / (stem + '.files.json')
         manifest.write_text(json.dumps({'schema': 1, 'artifact_class': 'sdk', 'files': entries}))
-        archive = producer / (CONSUMER.STEM + '.tar.gz')
+        archive = producer / (stem + '.tar.gz')
         with tarfile.open(archive, 'w:gz') as output:
             for row in entries:
                 output.add(prefix / row['path'], arcname=row['path'])
@@ -61,11 +63,11 @@ class PrivateBrowserSDKTest(unittest.TestCase):
         release = dict(proof)
         release.pop('qualification_driver')
         release.pop('runtime_proof_sha256')
-        release.update(product=CONSUMER.PROFILE.PRODUCT, version=CONSUMER.PROFILE.VERSION,
+        release.update(product=CONSUMER.PROFILE.PRODUCT, version=version,
                        source_repository=CONSUMER.PROFILE.REPOSITORY, runtime_bundled=False,
                        abi={'cxx_standard': 17}, archive={'name': archive.name, 'size_bytes': archive.stat().st_size, 'sha256': checksum(archive)},
                        file_manifest={'name': manifest.name, 'sha256': checksum(manifest)})
-        release_path = producer / (CONSUMER.STEM + '.release.json')
+        release_path = producer / (stem + '.release.json')
         release_path.write_text(json.dumps(release))
         selected = {'schema': 'dockpipe.flatpak.private-browser-selection/v1', 'source_sha': source}
         for name, path in [('release', release_path), ('qualification', qualification), ('runtime_proof', runtime), ('source_context', context)]:

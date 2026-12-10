@@ -61,7 +61,8 @@ no host display directory or bus is exposed.
 operation. Its private plan binds the installed bundle/deployment/runtime and
 browser dependency, current product registry, provider archive/operator CLI,
 source/build receipts, never-launched nonce fixture and actual normal-GUI View
-selection template. The template contains only local pre-connection chrome; the
+selection template. The reviewed source pins include `browser-runtime.py` and
+its imported `prepare-browser-sdk.py`. The template contains only local pre-connection chrome; the
 current selected-node, View and provider-ready text must match before Connect.
 A read-only provider inspection also requires exactly the approved paired chooser
 identity. The default invocation validates the plan without starting services.

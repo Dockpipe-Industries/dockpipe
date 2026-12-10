@@ -17,7 +17,6 @@ SPEC = importlib.util.spec_from_file_location(
 BASE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(BASE)
 PRODUCT = "SpatialWebFlatpakBrowserSDK"
-VERSION = "0.1.0"
 PLATFORM = "linux-amd64-flatpak-kde-6.10"
 PLATFORMS = {PLATFORM}
 REPOSITORY = BASE.REPOSITORY
@@ -44,21 +43,25 @@ def load_lock(path, platform):
         raise ValueError("Unsupported Flatpak Browser SDK platform")
     data = read_regular(path, MAX_METADATA_BYTES)
     lock = decode_json(data)
-    expected = {"schema": 1, "product": PRODUCT, "version": VERSION,
+    expected = {"schema": 1, "product": PRODUCT,
                 "platform": PLATFORM, "source_repository": REPOSITORY,
                 "compiler": COMPILER, "qt_components": QT_COMPONENTS, "flatpak": FLATPAK}
-    fields = set(expected) | {"source_sha", "release", "artifact", "metadata", "file_manifest"}
+    fields = set(expected) | {"version", "source_sha", "release", "artifact", "metadata", "file_manifest"}
     if (not isinstance(lock, dict) or set(lock) != fields
             or type(lock.get("schema")) is not int
             or any(lock.get(key) != value for key, value in expected.items())):
         raise ValueError("Flatpak Browser SDK lock differs from its exact supported profile")
+    version = lock["version"]
+    if not isinstance(version, str) or version not in BASE.SDK_ABIS:
+        raise ValueError("Unsupported Flatpak Browser SDK version")
+
     source = lock["source_sha"]
     if not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}", source):
         raise ValueError("Flatpak Browser SDK requires an exact source SHA")
-    release = {"repository": REPOSITORY, "tag": "flatpak-browser-sdk-0.1.0-staging." + source}
+    release = {"repository": REPOSITORY, "tag": f"flatpak-browser-sdk-{version}-staging.{source}"}
     if lock["release"] != release:
         raise ValueError("Flatpak Browser SDK requires its exact source release")
-    stem = PRODUCT + "-" + VERSION + "-" + PLATFORM
+    stem = f"{PRODUCT}-{version}-{PLATFORM}"
     for key, suffix, limit in (("artifact", ".tar.gz", BASE.MAX_ARCHIVE_BYTES),
                                ("metadata", ".release.json", MAX_METADATA_BYTES),
                                ("file_manifest", ".files.json", MAX_METADATA_BYTES)):
@@ -73,7 +76,7 @@ def receipt_identity(lock):
 
 def verify_metadata(lock, metadata):
     expected = receipt_identity(lock)
-    expected.update(schema=1, product=PRODUCT, version=VERSION, platform=PLATFORM,
+    expected.update(schema=1, product=PRODUCT, version=lock["version"], platform=PLATFORM,
                     source_state="committed-snapshot", runtime_bundled=False,
                     abi={"cxx_standard": 17})
     # The release locator belongs to the consumer lock, not producer metadata.

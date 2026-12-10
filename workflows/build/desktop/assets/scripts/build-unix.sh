@@ -103,6 +103,7 @@ else
   export LD_LIBRARY_PATH="$DOCKPIPE_QT_ROOT/lib:$browser_sdk/lib"
   prefixes="$browser_sdk;$DOCKPIPE_QT_ROOT${CMAKE_PREFIX_PATH:+;$CMAKE_PREFIX_PATH}"
   args+=(
+         -DDOCKPIPE_REQUIRE_REMOTE_BROWSER=ON
          "-DCMAKE_CXX_FLAGS_RELEASE=-O2 -g -DNDEBUG -ffile-prefix-map=$root=. -ffile-prefix-map=$build=.")
 fi
 if [[ "${DOCKPIPE_BUILD_COCKPIT:-0}" != 0 ]]; then

@@ -104,9 +104,9 @@ def deploy(launcher, qt, stage, private_debug, version, browser_sdk=None, platfo
         raise RuntimeError("An exact verified Browser SDK prefix is required")
     browser_sdk = browser_sdk.resolve(strict=True)
     lock_path = Path(__file__).resolve().parents[5] / 'workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json'
-    BROWSER.verify(browser_sdk, lock_path, platform)
-    browser = linked.get("libSpatialWebBrowser.so.0")
-    if not browser or not browser.is_relative_to(browser_sdk):
+    receipt, entries = BROWSER.verify(browser_sdk, lock_path, platform)
+    browser_runtime = BROWSER.runtime_libraries(platform, receipt["version"])[0]
+    if browser_runtime not in entries or linked.get(Path(browser_runtime).name) != browser_sdk / browser_runtime:
         raise RuntimeError("The launcher does not resolve the selected Browser SDK runtime")
     reader = launcher.parent / "dockpipe-workspace-reader"
     if not reader.is_file():

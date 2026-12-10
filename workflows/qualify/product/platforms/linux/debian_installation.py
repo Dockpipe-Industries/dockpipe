@@ -3,6 +3,7 @@
 from hashlib import sha256
 from pathlib import Path
 import platform
+import re
 import subprocess
 import sys
 import tarfile
@@ -18,30 +19,35 @@ CLI = Path("/usr/bin/dockpipe")
 DESKTOP_FILES = (
     "/usr/lib/dockpipe/bin/dockpipe-launcher",
     "/usr/lib/dockpipe/lib/libdockpipe-launcher-ui.so.1",
-    "/usr/lib/dockpipe/lib/libSpatialWebBrowser.so.0",
 )
 
 
-def package_identity(artifact, names):
+def package_identity(artifact, names, *, require_browser=False):
     pending = set(names)
     hashes = {}
+    browser = None
     with subprocess.Popen(["/usr/bin/dpkg-deb", "--fsys-tarfile", str(artifact)],
                           stdout=subprocess.PIPE) as process:
         try:
             with tarfile.open(fileobj=process.stdout, mode="r|") as archive:
                 for member in archive:
                     name = "/" + member.name.removeprefix("./")
-                    if name in pending:
+                    matches_browser = require_browser and re.fullmatch(
+                        r"/usr/lib/dockpipe/lib/libSpatialWebBrowser\.so\.[0-9]+(?:\.[0-9]+)?", name)
+                    if matches_browser:
+                        require(browser is None, "Selected desktop DEB has multiple Browser runtimes")
+                        browser = name
+                    if name in pending or matches_browser:
                         require(member.isfile() and member.size <= 64 << 20, "Unexpected selected DEB member")
                         checksum = sha256()
                         with archive.extractfile(member) as stream:
                             for block in iter(lambda: stream.read(256 << 10), b""):
                                 checksum.update(block)
                         hashes[name] = checksum.hexdigest()
-                        pending.remove(name)
+                        pending.discard(name)
             for _ in iter(lambda: process.stdout.read(64 << 10), b""):
                 pass
-            require(process.wait(timeout=5) == 0 and not pending, "Selected DEB members are incomplete")
+            require(process.wait(timeout=5) == 0 and not pending and (not require_browser or browser), "Selected DEB members are incomplete")
         finally:
             if process.poll() is None:
                 process.terminate()
@@ -71,7 +77,7 @@ def admit(request, output):
     require(LAUNCHER.resolve() == Path(DESKTOP_FILES[0]), "Installed launcher alias selects another executable")
 
     output.mkdir(mode=0o700, parents=True)
-    binaries = package_identity(Path(config["artifact"]), DESKTOP_FILES)
+    binaries = package_identity(Path(config["artifact"]), DESKTOP_FILES, require_browser=True)
     binaries.update(package_identity(Path(config["cli_artifact"]), [str(CLI)]))
     identity_path = output / "package-identity.json"
     write_json(identity_path, {"package_pins": artifacts, "installed_files": binaries})
