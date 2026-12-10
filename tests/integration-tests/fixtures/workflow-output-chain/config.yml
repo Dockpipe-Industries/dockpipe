@@ -2,7 +2,7 @@ name: workflow-output-chain
 docker_preflight: false
 steps:
   - id: prepare
-    isolate: golang:1.26.11-bookworm
+    isolate: golang:1.26.12-bookworm
     cwd: artifacts
     outputs: prepare.env
     cmd: |
@@ -13,7 +13,7 @@ steps:
         printf "CHAIN_SHA=%s\n" "$digest" > "$DOCKPIPE_STEP_OUTPUTS_FILE"
       '
   - id: verify
-    isolate: golang:1.26.11-bookworm
+    isolate: golang:1.26.12-bookworm
     cwd: artifacts
     outputs: verify.env
     cmd: |
@@ -30,7 +30,7 @@ steps:
         printf "CHAIN_VERIFIED=1\n" > "$DOCKPIPE_STEP_OUTPUTS_FILE"
       '
   - id: report
-    isolate: golang:1.26.11-bookworm
+    isolate: golang:1.26.12-bookworm
     cwd: artifacts
     cmd: |
       bash -euc '

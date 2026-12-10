@@ -489,11 +489,11 @@ class CandidateTests(unittest.TestCase):
             'GOARCH': 'amd64', 'GOOS': 'linux', 'GOAMD64': 'v1', 'vcs': 'git',
             'vcs.revision': self.identity.commit, 'vcs.modified': 'false',
         }
-        go = {'GOVERSION': 'go1.26.11', 'GOAMD64': 'v1'}
+        go = {'GOVERSION': 'go1.26.12', 'GOAMD64': 'v1'}
 
         def metadata(settings):
             return {
-                'GoVersion': 'go1.26.11', 'Path': 'dockpipe/src/cmd',
+                'GoVersion': 'go1.26.12', 'Path': 'dockpipe/src/cmd',
                 'Settings': [{'Key': name, 'Value': value} for name, value in settings.items()],
             }
 
