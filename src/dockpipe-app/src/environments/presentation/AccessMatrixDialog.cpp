@@ -1,4 +1,5 @@
 #include "AccessMatrixDialog.h"
+#include "InventoryListPresentation.h"
 #include "AccessScopePicker.h"
 
 #include <QApplication>
@@ -441,6 +442,7 @@ AccessMatrixDialog::AccessMatrixDialog(QJsonArray rules, const QJsonArray &machi
     auto *ruleLayout = new QVBoxLayout(rulePage);
     m_tabs->addTab(rulePage, label("Access rules"));
     m_tree = new QTreeWidget(rulePage);
+    dockpipe::ui::styleInventoryList(*m_tree, dockpipe::ui::InventoryListStyle::Embedded);
     m_tree->setObjectName(QStringLiteral("accessMatrixRules"));
     m_tree->setRootIsDecorated(false);
     m_tree->setHeaderLabels({label("From computer"), label("To computer"), label("Permissions")});
@@ -590,6 +592,7 @@ QWidget *AccessMatrixDialog::buildGroupPage(bool links)
     hint->setWordWrap(true);
     layout->addWidget(hint);
     auto *tree = new QTreeWidget(page);
+    dockpipe::ui::styleInventoryList(*tree, dockpipe::ui::InventoryListStyle::Embedded);
     tree->setObjectName(links ? QStringLiteral("accessGroupLinks") : QStringLiteral("accessGroups"));
     tree->setRootIsDecorated(false);
     tree->setHeaderLabels(links ? QStringList{label("From group"), label("To group")}
@@ -685,6 +688,7 @@ void AccessMatrixDialog::editGroup(int row)
     layout->addLayout(form);
 
     auto *members = new QTreeWidget(&dialog);
+    dockpipe::ui::styleInventoryList(*members, dockpipe::ui::InventoryListStyle::Embedded);
     members->setObjectName(QStringLiteral("accessGroupMembers"));
     members->setRootIsDecorated(false);
     members->setHeaderLabels({label("Paired computers")});

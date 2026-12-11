@@ -871,6 +871,12 @@ if(BUILD_TESTING)
     target_link_libraries(workflow-editor-test-support PRIVATE dockpipe-launcher-ui Qt6::Widgets)
     target_link_libraries(workflow-studio-test PRIVATE workflow-editor-test-support)
 
+    add_executable(resource-canvas-layout-test tests/ResourceCanvasLayoutTest.cpp)
+    target_link_libraries(resource-canvas-layout-test PRIVATE
+        dockpipe-observability-views workflow-editor-test-support dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
+    add_test(NAME resource-canvas-layout COMMAND resource-canvas-layout-test)
+    set_tests_properties(resource-canvas-layout PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+
     add_library(dashboard-workflow-test-objects OBJECT
         src/dashboards/presentation/DashboardWorkflowView.cpp)
     target_link_libraries(dashboard-workflow-test-objects

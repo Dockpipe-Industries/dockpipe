@@ -1,4 +1,5 @@
 #include "DashboardPage.h"
+#include "InventoryListPresentation.h"
 #include <QShortcut>
 #include <QPointer>
 #include <QMetaMethod>
@@ -1055,6 +1056,7 @@ void DashboardPage::chooseWidget()
     dialog->resize(510, 520);
     auto *layout = new QVBoxLayout(dialog);
     auto *list = new QListWidget;
+    dockpipe::ui::styleInventoryList(*list, dockpipe::ui::InventoryListStyle::Embedded);
     list->setObjectName("dashboardWidgetChoices");
     list->setWordWrap(true);
     for (const auto &descriptor : DashboardWidgetFactory::catalog()) {

@@ -2267,6 +2267,10 @@ Add a widget to get started.</translation>
         <source>Release to desktop</source>
         <translation>Release to desktop</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Reset widget placement</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,41 @@ Select a row to get started.</translation>
         <source>Runtime unavailable</source>
         <translation>Runtime unavailable</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 of %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n environment</numerusform>
+            <numerusform>%n environments</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Environment inventory</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>More environment actions</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>More…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>No environments match your search.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Search environments</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Search environments…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8018,6 @@ Select a card to edit its properties</translation>
         <translation>Run on</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Choose the computer to run this workflow</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Workflow logs &amp; remote jobs</translation>
@@ -8301,6 +8335,10 @@ Select a card to edit its properties</translation>
         <source>Work service change failed</source>
         <translation>Work service change failed</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Navigate to another page</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8451,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — unavailable</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
     </message>
 </context>
 <context>
@@ -11321,6 +11363,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Install provider…</source>
         <translation>Install provider…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13519,11 +13565,6 @@ Configured address: %2</translation>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Find on canvas…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13583,6 +13624,10 @@ Configured address: %2</translation>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Animate graph connections. Decorative only; this does not indicate traffic or execution.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Filter resources…</translation>
     </message>
 </context>
 <context>
@@ -15795,6 +15840,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>The workflow changed during validation. Your draft has been kept.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Reset layout</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16721,6 +16770,14 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
         <source>Refresh machines</source>
         <translation>Refresh machines</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Machine: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Machines</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16793,6 +16850,24 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Looking for the Cockpit download…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Panes</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Navigate workspace. Current page %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Navigate…</translation>
     </message>
 </context>
 </TS>

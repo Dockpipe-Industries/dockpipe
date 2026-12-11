@@ -110,9 +110,13 @@ QVector<QVector3D> WorkspaceGraphLayout::arrange(const QVector<WorkspaceGraphLay
     for (const auto &node : nodes)
         hashes.append(stableHash(node.id));
 
+    if (!nodes.isEmpty() && nodes.first().fixed) {
+        const auto root = nodes.first().position;
+        positions[0] = {root.x(), root.y(), root.z()};
+    }
     for (qsizetype index = 1; index < nodes.size(); ++index) {
         const auto &node = nodes.at(index);
-        if (node.positioned) {
+        if (node.positioned || node.fixed) {
             positions[index] = {node.position.x(), node.position.y(), node.position.z()};
             anchors[index] = positions.at(index);
         } else {
@@ -159,6 +163,9 @@ QVector<QVector3D> WorkspaceGraphLayout::arrange(const QVector<WorkspaceGraphLay
 
         const double cooling = 1.0 - 0.8 * step / (relaxationSteps - 1);
         for (qsizetype index = 1; index < nodes.size(); ++index) {
+            if (nodes.at(index).fixed)
+                continue;
+
             Point force = forces.at(index) - positions.at(index) * 0.004;
             if (nodes.at(index).positioned)
                 force = force + (anchors.at(index) - positions.at(index)) * 0.18;

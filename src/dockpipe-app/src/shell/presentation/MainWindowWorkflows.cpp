@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "InventoryListPresentation.h"
 #include "WorkspaceMachineMenu.h"
 
 #include "DockpipeChoices.h"
@@ -9,6 +10,7 @@
 #include "CanvasPanel.h"
 #include "ActivityWidget.h"
 #include "ExecutionExplorer.h"
+#include "MachineSelectionComboBox.h"
 #include "RemoteAccessMonitor.h"
 #include "RemoteCommand.h"
 #include "ResponsiveDialog.h"
@@ -201,14 +203,11 @@ void MainWindow::setupAdvancedPage(QWidget *page)
         QMessageBox::information(this, tr("Canvas shortcuts"),
             tr("Ctrl / ⌘ + P     Switch workflow\nCtrl / ⌘ + S     Save workflow\nCtrl / ⌘ + `     Toggle output\n\nScroll to zoom · Drag the background to pan\nSelect a card to edit its properties"));
     });
-    m_runTarget = new QComboBox;
+    m_runTarget = new dockpipe::ui::MachineSelectionComboBox(tr("Run on"));
     m_runTarget->setObjectName("runTarget");
-    m_runTarget->setAccessibleName(tr("Run on"));
-    m_runTarget->setToolTip(tr("Choose the computer to run this workflow"));
+    m_runTarget->setAccessibleDescription(tr("Choose the computer with the shared machine selector."));
     m_runTarget->addItem(CanvasIcons::icon(CanvasIcons::Symbol::Monitor), tr("This computer"), QString());
-    m_runTarget->setMinimumWidth(160);
     m_runTarget->setEnabled(false);
-    m_runTarget->setToolTip(tr("Choose the computer with the shared machine selector."));
     bottom->addWidget(m_runTarget);
     m_workflowEditor->setConsoleWidgets(m_consolePanel, bottomBar);
 
@@ -314,6 +313,7 @@ void MainWindow::setupWorkflowPicker()
     listOuter->setContentsMargins(0, 0, 0, 0);
 
     m_list = new QListWidget(m_workflowPicker);
+    dockpipe::ui::styleInventoryList(*m_list, dockpipe::ui::InventoryListStyle::Embedded);
     m_list->setObjectName("workflowPickerList");
     m_list->setFrameShape(QFrame::NoFrame);
     m_list->setSpacing(2);
@@ -362,11 +362,10 @@ void MainWindow::setupWorkflowPicker()
     previewScroll->setWidget(m_workflowPreview);
     previewLayout->addWidget(previewScroll, 1);
     previewLayout->addWidget(new QLabel(tr("Run on")));
-    m_pickerTarget = new QComboBox;
+    m_pickerTarget = new dockpipe::ui::MachineSelectionComboBox(tr("Run on"));
     m_pickerTarget->setObjectName("workflowPickerTarget");
-    m_pickerTarget->setAccessibleName(tr("Run on"));
     m_pickerTarget->setEnabled(false);
-    m_pickerTarget->setToolTip(tr("Use the shared machine or choose a worker for this workflow."));
+    m_pickerTarget->setAccessibleDescription(tr("Use the shared machine or choose a worker for this workflow."));
     m_pickerTarget->addItem(m_runTarget->currentText());
     connect(m_pickerTarget, &QComboBox::currentIndexChanged, this, &MainWindow::updateWorkflowPreview);
     previewLayout->addWidget(m_pickerTarget);

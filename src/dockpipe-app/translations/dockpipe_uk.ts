@@ -2267,6 +2267,10 @@ Add a widget to get started.</source>
         <source>Release to desktop</source>
         <translation>Повернути на стільницю</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Скинути розташування віджетів</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,42 @@ Select a row to get started.</source>
         <source>Runtime unavailable</source>
         <translation>Недоступний робочий день</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 з %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n середовище</numerusform>
+            <numerusform>%n середовища</numerusform>
+            <numerusform>%n середовищ</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Перелік середовищ</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>Інші дії із середовищами</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Ще…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>За вашим запитом середовищ не знайдено.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Пошук середовищ</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Пошук середовищ…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8019,6 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <translation>Запустити на</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Виберіть комп’ютер для запуску цього робочого процесу</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Журнали робочих процесів і віддалені завдання</translation>
@@ -8301,6 +8336,10 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <source>Work service change failed</source>
         <translation>Не вдалося змінити службу виконання завдань</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Перейти на іншу сторінку</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8452,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — недоступно</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Машина</translation>
     </message>
 </context>
 <context>
@@ -11321,6 +11364,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Install provider…</source>
         <translation>Установити постачальника…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Машина</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13517,11 +13564,6 @@ Configured address: %2</source>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Знайти на полотні…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13581,6 +13623,10 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Анімувати зв’язки графа. Лише оформлення; це не показує трафік або виконання.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Фільтрувати ресурси…</translation>
     </message>
 </context>
 <context>
@@ -15793,6 +15839,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>Робочий процес змінився під час перевірки. Чернетку збережено.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Скинути компонування</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16719,6 +16769,14 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <source>Refresh machines</source>
         <translation>Оновити машини</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Комп’ютер: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Машини</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16791,6 +16849,24 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Пошук завантаження Cockpit…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Панелі</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Навігація робочою областю. Поточна сторінка: %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Перейти…</translation>
     </message>
 </context>
 </TS>

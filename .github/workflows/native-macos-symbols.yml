@@ -58,7 +58,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
       - name: Verify native MCP workflow lifecycle and reviewed package cloning
         shell: bash
         run: |
@@ -122,7 +122,7 @@ jobs:
       - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
       - name: Verify the M6 toolchain
         if: ${{ runner.environment == 'self-hosted' }}
         shell: bash
@@ -152,7 +152,7 @@ jobs:
       - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
       - name: Qualify the native Windows host through Dockpipe
         env:
           GH_TOKEN: ${{ github.token }}

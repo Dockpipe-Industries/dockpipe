@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DockpipeChoices.h"
+#include "InventoryListPresentation.h"
 #include "RemoteCommand.h"
 #include "RemoteFeatureClient.h"
 
@@ -247,6 +248,7 @@ private:
             layout->addWidget(addresses);
         } else {
             items = new QListWidget(&dialog);
+            dockpipe::ui::styleInventoryList(*items, dockpipe::ui::InventoryListStyle::Embedded);
             const auto catalog = m_catalog->machine(currentDestination.first, currentDestination.second);
             const auto entries = choices(catalog);
             if (entries.isEmpty()) {

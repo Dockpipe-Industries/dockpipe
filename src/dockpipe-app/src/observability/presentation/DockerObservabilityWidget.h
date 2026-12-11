@@ -181,7 +181,6 @@ private:
     QWidget *m_canvasInspectorHost = nullptr;
     QWidget *m_listMonitoringHost = nullptr;
     QWidget *m_listInventoryHost = nullptr;
-    QGridLayout *m_machineBar = nullptr;
     QWidget *m_viewSwitcher = nullptr;
     QBoxLayout *m_dashboardHeader = nullptr;
     QGridLayout *m_summary = nullptr;

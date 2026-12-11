@@ -100,7 +100,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
 
       - name: Verify CI execution scope
         id: scope
@@ -271,7 +271,7 @@ jobs:
           DOCKPIPE_CI_GO_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
         run: |
           set -euo pipefail
-          docker pull golang:1.26.11-bookworm
+          docker pull golang:1.26.12-bookworm
           ./src/bin/dockpipe --workflow test --runtime docker --workdir "${{ github.workspace }}" \
             --mount "$(go env GOPATH)/pkg:/go/pkg:rw" \
             --env "DOCKPIPE_CI_GO_BUILD_JOBS=$DOCKPIPE_CI_GO_BUILD_JOBS" \
@@ -421,7 +421,7 @@ jobs:
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
-          go-version: "1.26.11"
+          go-version: "1.26.12"
 
       - name: Verify CI execution scope
         id: scope

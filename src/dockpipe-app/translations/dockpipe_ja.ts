@@ -2267,6 +2267,10 @@ Add a widget to get started.</source>
         <source>Release to desktop</source>
         <translation>デスクトップに戻す</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>ウィジェットの配置をリセット</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,40 @@ Select a row to get started.</source>
         <source>Runtime unavailable</source>
         <translation>実行時間不利用</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>全%2件中%1件</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>環境 %n 件</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>環境一覧</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>環境のその他の操作</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>その他…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>検索条件に一致する環境がありません。</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>環境を検索</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>環境を検索…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8017,6 @@ Ctrl / ⌘ + `     出力を切り替え
         <translation>実行先</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>このワークフローを実行するコンピューターを選択</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>ワークフローログとリモートジョブ</translation>
@@ -8301,6 +8334,10 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Work service change failed</source>
         <translation>ジョブ実行サービスの変更に失敗しました</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>別のページに移動</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8450,10 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — 利用不可</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>マシン</translation>
     </message>
 </context>
 <context>
@@ -11319,6 +11360,10 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <source>Install provider…</source>
         <translation>プロバイダーをインストール…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>マシン</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13515,11 +13560,6 @@ Configured address: %2</source>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>キャンバス上で検索…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13579,6 +13619,10 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>グラフの接続をアニメーション表示します。装飾専用で、通信や実行を示すものではありません。</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>リソースを絞り込む…</translation>
     </message>
 </context>
 <context>
@@ -15791,6 +15835,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>検証中にワークフローが変更されました。下書きは保持されています。</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>レイアウトをリセット</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16717,6 +16765,14 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <source>Refresh machines</source>
         <translation>マシンを更新</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>マシン：%1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>マシン</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16789,6 +16845,24 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>コックピットのダウンロードを検索中…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>ペイン</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>ワークスペース内を移動します。現在のページ：%1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>移動…</translation>
     </message>
 </context>
 </TS>

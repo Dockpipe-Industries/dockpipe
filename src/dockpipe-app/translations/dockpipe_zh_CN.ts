@@ -2267,6 +2267,10 @@ Add a widget to get started.</source>
         <source>Release to desktop</source>
         <translation>释放回桌面</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>重置小组件的位置</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,40 @@ Select a row to get started.</source>
         <source>Runtime unavailable</source>
         <translation>运行时间不适用</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 / %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n 个环境</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>环境清单</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>更多环境操作</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>更多…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>没有与搜索条件匹配的环境。</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>搜索环境</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>搜索环境…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8017,6 @@ Ctrl / ⌘ + `     切换输出
         <translation>运行于</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>选择运行此工作流的计算机</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>工作流日志与远程作业</translation>
@@ -8301,6 +8334,10 @@ Ctrl / ⌘ + `     切换输出
         <source>Work service change failed</source>
         <translation>任务执行服务更改失败</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>转到其他页面</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8450,10 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — 不可用</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>计算机</translation>
     </message>
 </context>
 <context>
@@ -11319,6 +11360,10 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <source>Install provider…</source>
         <translation>安装提供程序…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>计算机</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13515,11 +13560,6 @@ Configured address: %2</source>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>在画布上查找…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13579,6 +13619,10 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>为图形连接添加动画。仅作装饰；不表示流量或执行状态。</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>筛选资源…</translation>
     </message>
 </context>
 <context>
@@ -15791,6 +15835,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>工作流在验证期间发生了更改。已保留草稿。</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>重置布局</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16717,6 +16765,14 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <source>Refresh machines</source>
         <translation>刷新机器</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>计算机：%1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>计算机</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16789,6 +16845,24 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>正在查找驾驶舱下载…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>窗格</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>在工作区中导航。当前页面：%1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>导航…</translation>
     </message>
 </context>
 </TS>

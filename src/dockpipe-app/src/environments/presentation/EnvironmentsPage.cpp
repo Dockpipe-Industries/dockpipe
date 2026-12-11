@@ -4,7 +4,10 @@
 #include "CanvasIcons.h"
 #include "DockpipeChoices.h"
 #include "EnvironmentDialog.h"
+#include "InventoryListPresentation.h"
+#include "InventoryStatusBadge.h"
 #include "ResourceCanvas.h"
+#include "ResponsivePageHeader.h"
 #include "ResponsivePanes.h"
 #include "ResponsiveWidth.h"
 
@@ -93,6 +96,24 @@ bool yamlDefinition(const QString &path)
         || extension.compare(QStringLiteral("yml"), Qt::CaseInsensitive) == 0;
 }
 
+dockpipe::ui::InventoryStatusTone inventoryTone(ResourceStatus status)
+{
+    using dockpipe::ui::InventoryStatusTone;
+    switch (status) {
+    case ResourceStatus::Running:
+        return InventoryStatusTone::Positive;
+    case ResourceStatus::Warning:
+        return InventoryStatusTone::Warning;
+    case ResourceStatus::Error:
+        return InventoryStatusTone::Error;
+    case ResourceStatus::Neutral:
+    case ResourceStatus::Inactive:
+        return InventoryStatusTone::Neutral;
+    }
+
+    return InventoryStatusTone::Neutral;
+}
+
 }
 
 EnvironmentsPage::EnvironmentsPage(QWidget *parent)
@@ -113,11 +134,9 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     auto *layout = new QVBoxLayout(m_inventory);
     layout->setContentsMargins(0, 0, 0, 0);
 
-    m_toolbar = new QGridLayout;
     m_viewTabs = new QTabBar;
     m_viewTabs->setObjectName(QStringLiteral("environmentViewTabs"));
     m_viewTabs->setDrawBase(false);
-    m_viewTabs->setUsesScrollButtons(false);
     m_viewTabs->setElideMode(Qt::ElideRight);
     m_viewTabs->addTab(tr("Canvas"));
     m_viewTabs->addTab(tr("List"));
@@ -156,7 +175,28 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     m_refreshButton = new QPushButton(tr("Refresh"));
     m_addButton = new QPushButton(tr("Add Environment"));
     m_addButton->setObjectName(QStringLiteral("primaryButton"));
-    layout->addLayout(m_toolbar);
+    m_toolbarMore = new QPushButton(tr("More…"));
+    m_toolbarMore->setAccessibleName(tr("More environment actions"));
+    auto *moreActions = new QMenu(m_toolbarMore);
+    moreActions->setStyleSheet(QStringLiteral("QMenu::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
+    auto *groupsAction = moreActions->addAction(m_groupsButton->text(), m_groupsButton, &QPushButton::click);
+    auto *refreshAction = moreActions->addAction(m_refreshButton->text(), m_refreshButton, &QPushButton::click);
+    connect(moreActions, &QMenu::aboutToShow, this, [this, groupsAction, refreshAction] {
+        groupsAction->setEnabled(m_groupsButton->isEnabled());
+        refreshAction->setEnabled(m_refreshButton->isEnabled());
+    });
+    m_toolbarMore->setMenu(moreActions);
+
+    auto *actions = new QWidget;
+    auto *actionLayout = new QHBoxLayout(actions);
+    actionLayout->setContentsMargins(0, 0, 0, 0);
+    actionLayout->setSpacing(8);
+    actionLayout->addStretch();
+    actionLayout->addWidget(m_groupsButton);
+    actionLayout->addWidget(m_refreshButton);
+    actionLayout->addWidget(m_toolbarMore);
+    actionLayout->addWidget(m_addButton);
+    layout->addWidget(new dockpipe::ui::ResponsivePageHeader(m_networkButton, m_viewTabs, actions));
 
     m_status = new QLabel;
     m_status->setObjectName(QStringLiteral("environmentDefinitionsStatus"));
@@ -182,11 +222,31 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     tableLayout->addWidget(title);
     m_listPanes = new dockpipe::ui::ResponsivePanes(table);
     m_listPanes->tabBar()->setObjectName(QStringLiteral("environmentListPanes"));
+
+    auto *inventoryPane = new QWidget;
+    auto *inventoryLayout = new QVBoxLayout(inventoryPane);
+    inventoryLayout->setContentsMargins(0, 0, 0, 0);
+    auto *listToolbar = new QHBoxLayout;
+    m_listSearch = new QLineEdit;
+    m_listSearch->setObjectName(QStringLiteral("environmentInventorySearch"));
+    m_listSearch->setAccessibleName(tr("Search environments"));
+    m_listSearch->setPlaceholderText(tr("Search environments…"));
+    m_listSearch->setClearButtonEnabled(true);
+    m_listSearch->addAction(CanvasIcons::icon(CanvasIcons::Symbol::Search), QLineEdit::LeadingPosition);
+    listToolbar->addWidget(m_listSearch, 1);
+    m_listCount = new QLabel;
+    m_listCount->setObjectName(QStringLiteral("environmentInventoryCount"));
+    m_listCount->setProperty("dockpipeText", "hint");
+    m_listCount->setWordWrap(true);
+    listToolbar->addWidget(m_listCount);
+    inventoryLayout->addLayout(listToolbar);
+
     m_list = new QTreeWidget;
     m_list->setObjectName(QStringLiteral("environmentDefinitionsList"));
+    m_list->setAccessibleName(tr("Environment inventory"));
+    dockpipe::ui::styleInventoryList(*m_list, dockpipe::ui::InventoryListStyle::Inset);
     m_list->setRootIsDecorated(false);
     m_list->setUniformRowHeights(true);
-    m_list->setAlternatingRowColors(true);
     m_list->setSelectionBehavior(QAbstractItemView::SelectRows);
     m_list->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_list->setTextElideMode(Qt::ElideRight);
@@ -196,10 +256,21 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
     m_list->header()->setSectionResizeMode(0, QHeaderView::Stretch);
     for (const int column : {1, 2, 3})
         m_list->header()->setSectionResizeMode(column, QHeaderView::ResizeToContents);
+    m_list->setItemDelegateForColumn(3, new dockpipe::ui::InventoryStatusBadge(m_list));
+    inventoryLayout->addWidget(m_list, 1);
+
+    m_listEmpty = new QLabel;
+    m_listEmpty->setObjectName(QStringLiteral("environmentInventoryEmpty"));
+    m_listEmpty->setProperty("dockpipeText", "hint");
+    m_listEmpty->setWordWrap(true);
+    m_listEmpty->setAlignment(Qt::AlignHCenter | Qt::AlignTop);
+    inventoryLayout->addWidget(m_listEmpty, 1);
+    connect(m_listSearch, &QLineEdit::textChanged, this, &EnvironmentsPage::filterInventoryList);
+    filterInventoryList();
 
     auto *listInspector = EnvironmentDialog::scrollContent(buildInspector(false));
     QScroller::grabGesture(m_list->viewport(), QScroller::TouchGesture);
-    m_listPanes->addPane(m_list, tr("Inventory"));
+    m_listPanes->addPane(inventoryPane, tr("Inventory"));
     m_listPanes->addPane(listInspector, tr("Details"));
     m_listPanes->splitter()->setStretchFactor(0, 3);
     m_listPanes->splitter()->setStretchFactor(1, 1);
@@ -266,7 +337,7 @@ EnvironmentsPage::EnvironmentsPage(QWidget *parent)
 void EnvironmentsPage::resizeEvent(QResizeEvent *event)
 {
     QWidget::resizeEvent(event);
-    const bool compact = event->size().width() < dockpipe::ui::compactWidth;
+    const bool compact = dockpipe::ui::widthClass(event->size().width()) == dockpipe::ui::WidthClass::Compact;
     if (compact != m_compact)
         updateInventoryLayout(compact);
 }
@@ -276,29 +347,22 @@ void EnvironmentsPage::updateInventoryLayout(bool compact)
     using dockpipe::ui::touchTarget;
     m_compact = compact;
     const int minimumHeight = compact ? touchTarget : 0;
-    m_toolbar->setContentsMargins(compact ? 12 : 20, 12, compact ? 12 : 20, 0);
-    m_toolbar->setColumnStretch(0, compact ? 1 : 0);
-    m_toolbar->setColumnStretch(1, compact ? 0 : 1);
     m_viewTabs->setMinimumHeight(minimumHeight);
     m_viewTabs->setStyleSheet(compact
         ? QStringLiteral("QTabBar::tab { min-width: %1px; min-height: %1px; }").arg(touchTarget)
         : QString());
-    for (auto *button : {m_addButton, m_refreshButton, m_groupsButton, m_networkButton, m_back})
+    for (auto *button : {m_addButton, m_refreshButton, m_groupsButton, m_toolbarMore, m_networkButton, m_back})
         button->setMinimumHeight(minimumHeight);
 
-    if (compact) {
-        m_toolbar->addWidget(m_networkButton, 0, 0, 1, 2);
-        m_toolbar->addWidget(m_viewTabs, 1, 0, Qt::AlignLeft);
-        m_toolbar->addWidget(m_addButton, 1, 1);
-        m_toolbar->addWidget(m_groupsButton, 2, 0);
-        m_toolbar->addWidget(m_refreshButton, 2, 1);
-    } else {
-        m_toolbar->addWidget(m_viewTabs, 0, 0, Qt::AlignLeft);
-        m_toolbar->addWidget(m_networkButton, 0, 2);
-        m_toolbar->addWidget(m_groupsButton, 0, 3);
-        m_toolbar->addWidget(m_refreshButton, 0, 4);
-        m_toolbar->addWidget(m_addButton, 0, 5);
-    }
+    const bool auxiliaryHadFocus = m_groupsButton->hasFocus() || m_refreshButton->hasFocus();
+    const bool menuHadFocus = m_toolbarMore->hasFocus();
+    m_toolbarMore->setVisible(compact);
+    m_groupsButton->setVisible(!compact);
+    m_refreshButton->setVisible(!compact);
+    if (compact && auxiliaryHadFocus)
+        m_toolbarMore->setFocus(Qt::OtherFocusReason);
+    else if (!compact && menuHadFocus)
+        m_groupsButton->setFocus(Qt::OtherFocusReason);
 
     m_list->setColumnHidden(1, compact);
     m_list->setColumnHidden(2, compact);
@@ -1448,6 +1512,9 @@ void EnvironmentsPage::renderDefinitions()
             node.column = 1;
             edges.append({localHostId, node.id, {}});
         }
+        item->setToolTip(0, name);
+        item->setToolTip(3, node.state);
+        item->setData(3, dockpipe::ui::InventoryStatusBadge::toneRole, int(inventoryTone(node.status)));
         node.motionEligible = false;
         nodes.append(node);
     }
@@ -1485,6 +1552,9 @@ void EnvironmentsPage::renderDefinitions()
         const auto location = node.kind == "machine" || node.kind == "broker" ? tr("Remote") : tr("Local");
         auto *item = new QTreeWidgetItem(m_list, {node.title, resourceKind(node), location, node.state});
         item->setData(0, Qt::UserRole, node.id);
+        item->setData(3, dockpipe::ui::InventoryStatusBadge::toneRole, int(inventoryTone(node.status)));
+        item->setToolTip(0, node.title);
+        item->setToolTip(3, node.state);
         item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
         nodes.append(node);
     }
@@ -1498,12 +1568,41 @@ void EnvironmentsPage::renderDefinitions()
         auto *item = new QTreeWidgetItem(m_list, {group, tr("Access group"), tr("Remote"),
             m_compact ? tr("Access group") : QString()});
         item->setData(0, Qt::UserRole, accessGroupPrefix + group);
+        item->setToolTip(0, group);
         item->setSizeHint(0, QSize(0, m_compact ? dockpipe::ui::touchTarget : 46));
     }
 
     const QString empty = tr("No environments yet. Choose Add Environment to get started.");
     m_canvas->setGraph(nodes, edges, nodes.isEmpty() ? empty : QString());
     selectDefinition(m_selectedPath);
+    filterInventoryList();
+}
+
+void EnvironmentsPage::filterInventoryList()
+{
+    const QSignalBlocker block(m_list);
+    const QString query = m_listSearch->text().trimmed();
+    const int total = m_list->topLevelItemCount();
+    int visible = 0;
+    for (int row = 0; row < total; ++row) {
+        auto *item = m_list->topLevelItem(row);
+        bool matches = query.isEmpty();
+        for (int column = 0; !matches && column < item->columnCount(); ++column)
+            matches = item->text(column).contains(query, Qt::CaseInsensitive);
+
+        item->setHidden(!matches);
+        if (matches)
+            ++visible;
+    }
+
+    m_listCount->setText(query.isEmpty() ? tr("%n environment(s)", nullptr, total)
+                                        : tr("%1 of %2").arg(visible).arg(total));
+    m_listEmpty->setVisible(visible == 0);
+    m_list->setVisible(visible > 0);
+    if (total == 0)
+        m_listEmpty->setText(tr("No environments yet. Choose Add Environment to get started."));
+    else
+        m_listEmpty->setText(tr("No environments match your search."));
 }
 
 void EnvironmentsPage::selectDefinition(const QString &path)

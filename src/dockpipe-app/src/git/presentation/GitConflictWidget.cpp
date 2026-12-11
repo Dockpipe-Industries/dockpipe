@@ -1,4 +1,5 @@
 #include "GitConflictWidget.h"
+#include "InventoryListPresentation.h"
 #include "ProjectFilesWidget.h"
 #include "RemoteGitContext.h"
 #include "ResponsivePanes.h"
@@ -53,6 +54,7 @@ GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
     sidebarLayout->addWidget(filesHeading);
     m_conflicts = new QListWidget;
     m_conflicts->setObjectName("gitConflictFiles");
+    dockpipe::ui::styleInventoryList(*m_conflicts, dockpipe::ui::InventoryListStyle::Embedded);
     m_conflicts->setAccessibleName(tr("Unresolved files"));
     m_conflicts->setTextElideMode(Qt::ElideMiddle);
     m_conflicts->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);

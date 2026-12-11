@@ -2267,6 +2267,10 @@ Add a widget to get started.</source>
         <source>Release to desktop</source>
         <translation>데스크톱으로 해제</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>위젯 배치 초기화</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,40 @@ Select a row to get started.</source>
         <source>Runtime unavailable</source>
         <translation>실행시간 불가능</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%2개 중 %1개</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>환경 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>환경 목록</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>환경 작업 더 보기</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>더 보기…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>검색 조건에 맞는 환경이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>환경 검색</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>환경 검색…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8017,6 @@ Ctrl / ⌘ + `     출력 전환
         <translation>실행 대상</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>이 워크플로를 실행할 컴퓨터 선택</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>워크플로 로그 및 원격 작업</translation>
@@ -8301,6 +8334,10 @@ Ctrl / ⌘ + `     출력 전환
         <source>Work service change failed</source>
         <translation>작업 실행 서비스 변경 실패</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>다른 페이지로 이동</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8450,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — 사용 불가</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>머신</translation>
     </message>
 </context>
 <context>
@@ -11319,6 +11360,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <source>Install provider…</source>
         <translation>공급자 설치…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>머신</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13515,11 +13560,6 @@ Configured address: %2</source>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>캔버스에서 찾기…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13579,6 +13619,10 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>그래프 연결에 애니메이션을 적용합니다. 장식용으로만 사용하며 트래픽이나 실행을 나타내지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>리소스 필터링…</translation>
     </message>
 </context>
 <context>
@@ -15791,6 +15835,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>검증 중에 워크플로가 변경되었습니다. 초안은 보관되었습니다.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>레이아웃 초기화</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16717,6 +16765,14 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <source>Refresh machines</source>
         <translation>머신 새로 고침</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>컴퓨터: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>머신</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16789,6 +16845,24 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>콕핏 다운로드를 찾는 중…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>패널</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>작업 공간 탐색. 현재 페이지: %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>이동…</translation>
     </message>
 </context>
 </TS>

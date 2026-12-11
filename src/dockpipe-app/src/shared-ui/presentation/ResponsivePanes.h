@@ -19,9 +19,11 @@ public:
         auto *layout = new QVBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
 
+        m_tabs->setAccessibleName(QCoreApplication::translate("ResponsivePanes", "Panes"));
         m_tabs->setExpanding(true);
-        m_tabs->setUsesScrollButtons(false);
+        m_tabs->setUsesScrollButtons(true);
         m_tabs->setElideMode(Qt::ElideRight);
+        m_tabs->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
         m_tabs->setMinimumHeight(touchTarget);
         m_tabs->setStyleSheet(QStringLiteral("QTabBar::tab { min-width: %1px; min-height: %1px; }").arg(touchTarget));
         m_tabs->hide();
@@ -53,7 +55,13 @@ public:
 
     void showPane(int index)
     {
+        auto *current = m_splitter->widget(m_tabs->currentIndex());
+        auto *focus = QApplication::focusWidget();
+        const bool moveFocus = m_widthClass == WidthClass::Compact && index != m_tabs->currentIndex()
+            && current && focus && (focus == current || current->isAncestorOf(focus));
         m_tabs->setCurrentIndex(index);
+        if (moveFocus && m_tabs->currentIndex() == index && !restorePaneFocus())
+            m_tabs->setFocus(Qt::OtherFocusReason);
     }
 
     void setPaneTitle(int index, const QString &title)
@@ -87,6 +95,7 @@ protected:
         if (nextClass == m_widthClass)
             return;
 
+        const bool tabsHadFocus = m_tabs->hasFocus();
         m_widthClass = nextClass;
         if (m_widthClass == WidthClass::Compact)
             selectFocusedPane();
@@ -95,8 +104,12 @@ protected:
         m_splitter->setOrientation(m_widthClass == WidthClass::Expanded ? Qt::Horizontal : Qt::Vertical);
         updatePaneVisibility();
 
-        if (m_widthClass != WidthClass::Compact && !m_expandedSizes.isEmpty())
-            m_splitter->setSizes(m_expandedSizes);
+        if (m_widthClass != WidthClass::Compact) {
+            if (!m_expandedSizes.isEmpty())
+                m_splitter->setSizes(m_expandedSizes);
+            if (tabsHadFocus)
+                restorePaneFocus();
+        }
     }
 
 private:
@@ -133,6 +146,22 @@ private:
                 return;
             }
         }
+    }
+
+    bool restorePaneFocus()
+    {
+        auto *pane = m_splitter->widget(m_tabs->currentIndex());
+        if (!pane || !pane->isVisible() || !pane->isEnabled())
+            return false;
+
+        auto *focus = pane->focusWidget();
+        if (!focus)
+            focus = pane;
+        if (!focus->isVisible() || !focus->isEnabled() || focus->focusPolicy() == Qt::NoFocus)
+            return false;
+
+        focus->setFocus(Qt::OtherFocusReason);
+        return true;
     }
 
     QTabBar *m_tabs;

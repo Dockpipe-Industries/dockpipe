@@ -6,6 +6,7 @@
 #include "DockpipeChoices.h"
 #include "DockerObservabilityWidget.h"
 #include "EnvironmentsPage.h"
+#include "MachineSelectionComboBox.h"
 #include "ProjectFilesWidget.h"
 #include "ProjectGitClient.h"
 #include "ProjectGitWidget.h"
@@ -364,6 +365,7 @@ void MainWindow::updateWorkspaceMachineLabels()
     if (m_runTarget->findData(selectedNode) < 0)
         m_runTarget->addItem(tr("%1 · Unavailable").arg(selectedNode), selectedNode);
     m_runTarget->setCurrentIndex(m_runTarget->findData(selectedNode));
+    dockpipe::ui::refreshMachineSelectionLabel(*m_runTarget);
 
     const auto selectedDelivery = m_pickerTarget->currentData().toJsonObject();
     m_pickerTarget->clear();
@@ -410,6 +412,7 @@ void MainWindow::updateWorkspaceMachineLabels()
         m_pickerTarget->setCurrentIndex(index);
     }
     m_pickerTarget->setEnabled(m_pickerTarget->count() > 1);
+    dockpipe::ui::refreshMachineSelectionLabel(*m_pickerTarget);
     updateWorkflowPreview();
     if (local)
         return;

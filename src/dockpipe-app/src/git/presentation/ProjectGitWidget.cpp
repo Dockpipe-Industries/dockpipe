@@ -1,4 +1,5 @@
 #include "ProjectGitWidget.h"
+#include "InventoryListPresentation.h"
 #include "ResponsivePanes.h"
 #include <QPointer>
 #include <QTimer>
@@ -283,6 +284,7 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
         groupLayout->addLayout(heading);
         auto *files = new QListWidget;
         files->setObjectName(staged ? "gitStagedFiles" : "gitChangedFiles");
+        dockpipe::ui::styleInventoryList(*files, dockpipe::ui::InventoryListStyle::Embedded);
         files->setMinimumHeight(66);
         files->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Ignored);
         files->setItemDelegate(new ChangedFileDelegate(files));
@@ -292,6 +294,7 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
         views->addWidget(files);
         auto *tree = new QTreeWidget;
         tree->setObjectName(staged ? "gitStagedTree" : "gitUnstagedTree");
+        dockpipe::ui::styleInventoryList(*tree, dockpipe::ui::InventoryListStyle::Embedded);
         tree->setProperty("gitFolders", true);
         tree->setHeaderHidden(true);
         tree->setIndentation(16);

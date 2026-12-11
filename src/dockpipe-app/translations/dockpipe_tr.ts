@@ -2267,6 +2267,10 @@ Başlamak için bir widget ekleyin.</translation>
         <source>Release to desktop</source>
         <translation>Masaüstüne bırak</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Pencere öğelerinin konumunu sıfırla</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,40 @@ Başlamak için bir satır seçin.</translation>
         <source>Runtime unavailable</source>
         <translation>Yürüyüş saatleri mevcut değil</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%2 öğeden %1 tanesi</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n ortam</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Ortam envanteri</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>Diğer ortam işlemleri</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Daha fazla…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>Aramanızla eşleşen ortam yok.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Ortamları ara</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Ortamları ara…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8017,6 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <translation>Çalıştırılacağı yer</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Bu iş akışının çalışacağı bilgisayarı seçin</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>İş akışı günlükleri ve uzak işler</translation>
@@ -8301,6 +8334,10 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <source>Work service change failed</source>
         <translation>Görev yürütme hizmeti değiştirilemedi</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Başka bir sayfaya git</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8450,10 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — kullanılamıyor</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Makine</translation>
     </message>
 </context>
 <context>
@@ -11319,6 +11360,10 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <source>Install provider…</source>
         <translation>Sağlayıcı yükle…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Makine</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13515,11 +13560,6 @@ Configured address: %2</source>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Tuvalde bul…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13579,6 +13619,10 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Grafik bağlantılarını canlandırın. Yalnızca dekoratiftir; trafiği veya yürütmeyi göstermez.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Kaynakları filtrele…</translation>
     </message>
 </context>
 <context>
@@ -15791,6 +15835,10 @@ Dosya diskte değişmiş olabilir. Taslağınız korundu; yeniden denemeden önc
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>İş akışı doğrulama sırasında değişti. Taslağınız korundu.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Düzeni sıfırla</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16717,6 +16765,14 @@ Yonga yüksekliği, okunabilirlik için sınırlandırılmış logaritmik dosya 
         <source>Refresh machines</source>
         <translation>Makineleri yenile</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Makine: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Makineler</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16789,6 +16845,24 @@ Yonga yüksekliği, okunabilirlik için sınırlandırılmış logaritmik dosya 
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Cockpit indirmesi aranıyor…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Bölmeler</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Çalışma alanında gezin. Geçerli sayfa: %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Gezin…</translation>
     </message>
 </context>
 </TS>

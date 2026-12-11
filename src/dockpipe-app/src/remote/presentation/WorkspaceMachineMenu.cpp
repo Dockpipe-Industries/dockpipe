@@ -1,20 +1,72 @@
 #include "WorkspaceMachineMenu.h"
+#include "MachineSelectorPresentation.h"
 
 #include <QAction>
+#include <QApplication>
+#include <QKeyEvent>
 #include <QMenu>
 #include <QSet>
 #include <QStyleOptionToolButton>
 #include <QStylePainter>
+#include <QTimer>
 
 WorkspaceMachineMenu::WorkspaceMachineMenu(QWidget *parent) : QToolButton(parent)
 {
     setObjectName(QStringLiteral("workspaceMachineMenu"));
-    setPopupMode(QToolButton::InstantPopup);
+    dockpipe::ui::styleMachineSelector(*this);
     setToolButtonStyle(Qt::ToolButtonTextOnly);
+
     auto *choices = new QMenu(this);
+    choices->setProperty("machineSelector", true);
+    choices->setAccessibleName(tr("Machines"));
     setMenu(choices);
-    connect(choices, &QMenu::aboutToShow, this, &WorkspaceMachineMenu::rebuildMenu);
+    connect(this, &QToolButton::clicked, this, &WorkspaceMachineMenu::openMachineMenu);
+    connect(choices, &QMenu::aboutToShow, this, [this] {
+        rebuildMenu();
+        setDown(true);
+    });
+    connect(choices, &QMenu::aboutToHide, this, [this] {
+        setDown(false);
+        QTimer::singleShot(0, this, [this] {
+            if (!QApplication::focusWidget() && window()->isActiveWindow() && isVisible() && isEnabled())
+                setFocus(Qt::PopupFocusReason);
+        });
+    });
     updateLabel();
+}
+
+QSize WorkspaceMachineMenu::sizeHint() const
+{
+    const QSize styledSize = QToolButton::sizeHint();
+    const int chrome = qMax(0, styledSize.width() - fontMetrics().horizontalAdvance(text()));
+    return {dockpipe::ui::machineSelectorWidth(fontMetrics(), text(), chrome),
+            dockpipe::ui::machineSelectorHeight(styledSize.height())};
+}
+
+QSize WorkspaceMachineMenu::minimumSizeHint() const
+{
+    return {dockpipe::ui::touchTarget, sizeHint().height()};
+}
+
+void WorkspaceMachineMenu::keyPressEvent(QKeyEvent *event)
+{
+    if (event->key() == Qt::Key_Down || event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+        openMachineMenu();
+        event->accept();
+        return;
+    }
+
+    QToolButton::keyPressEvent(event);
+}
+
+void WorkspaceMachineMenu::openMachineMenu()
+{
+    if (menu()->isVisible())
+        return;
+
+    setFocus(Qt::PopupFocusReason);
+    const QPoint anchor = mapToGlobal(rect().bottomLeft() + QPoint(0, 1));
+    menu()->popup(anchor);
 }
 
 void WorkspaceMachineMenu::paintEvent(QPaintEvent *)
@@ -22,8 +74,8 @@ void WorkspaceMachineMenu::paintEvent(QPaintEvent *)
     QStyleOptionToolButton option;
     initStyleOption(&option);
     const int textWidth = option.fontMetrics.horizontalAdvance(option.text);
-    const int available = width() - qMax(0, sizeHint().width() - textWidth);
-    option.text = option.fontMetrics.elidedText(option.text, Qt::ElideRight, available);
+    const int chrome = qMax(0, QToolButton::sizeHint().width() - textWidth);
+    option.text = option.fontMetrics.elidedText(option.text, Qt::ElideRight, qMax(0, width() - chrome));
 
     QStylePainter painter(this);
     painter.drawComplexControl(QStyle::CC_ToolButton, option);
@@ -79,13 +131,13 @@ void WorkspaceMachineMenu::setWidgetMode(bool enabled, bool followsMain)
 void WorkspaceMachineMenu::updateLabel()
 {
     if (m_widgetMode && m_followsMain) {
-        setText(tr("Follow main machine"));
-        setToolTip(tr("Shared machine selection. Dashboard widgets can choose their own machine."));
+        setMachineLabel(tr("Follow main machine"),
+                        tr("Shared machine selection. Dashboard widgets can choose their own machine."));
         return;
     }
     if (m_target.isEmpty()) {
-        setText(tr("This computer"));
-        setToolTip(tr("Choose the machine for Containers, Files, Git, Terminal and the dashboard."));
+        setMachineLabel(tr("This computer"),
+                        tr("Choose the machine for Containers, Files, Git, Terminal and the dashboard."));
         return;
     }
     bool available = false;
@@ -113,10 +165,17 @@ void WorkspaceMachineMenu::updateLabel()
         label += tr(" · Locked");
     else if (!available)
         label += tr(" · Unavailable");
-    setText(label);
     const auto help = m_group.isEmpty()
         ? tr("Shared machine selection. Dashboard widgets can choose their own machine.")
         : tr("Open workspace on %1").arg(m_target.value("node").toString());
+    setMachineLabel(label, help);
+}
+
+void WorkspaceMachineMenu::setMachineLabel(const QString &label, const QString &help)
+{
+    setText(label);
+    setAccessibleName(tr("Machine: %1").arg(label));
+    setAccessibleDescription(help);
     setToolTip(label + QLatin1Char('\n') + help);
 }
 
@@ -250,12 +309,27 @@ void WorkspaceMachineMenu::rebuildMenu()
             }
         }
     }
+    const QString selectedNode = m_target.value(QStringLiteral("node")).toString();
     for (const auto &node : m_pairedNodes) {
         if (node.isEmpty() || shown.contains(node))
             continue;
-        const auto label = m_unlocked ? tr("%1 · Unavailable") : tr("%1 · Locked");
-        menu()->addAction(label.arg(QString(node).replace('&', "&&")))->setEnabled(false);
+
+        const QString format = m_unlocked ? tr("%1 · Unavailable") : tr("%1 · Locked");
+        const bool selected = node == selectedNode && !m_followsMain;
+        const QString label = selected ? text() : format.arg(node);
+        auto *action = menu()->addAction(QString(label).replace('&', "&&"));
+        action->setEnabled(false);
+        action->setCheckable(selected);
+        action->setChecked(selected);
+        shown.insert(node);
     }
+    if (!selectedNode.isEmpty() && !m_followsMain && !shown.contains(selectedNode)) {
+        auto *action = menu()->addAction(QString(text()).replace('&', "&&"));
+        action->setEnabled(false);
+        action->setCheckable(true);
+        action->setChecked(true);
+    }
+
     menu()->addSeparator();
     auto *refresh = menu()->addAction(tr("Refresh machines"));
     connect(refresh, &QAction::triggered, this, &WorkspaceMachineMenu::refreshRequested);

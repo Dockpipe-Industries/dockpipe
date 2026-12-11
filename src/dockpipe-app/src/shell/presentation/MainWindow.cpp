@@ -909,7 +909,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     workspace->setSpacing(0);
     m_compactNavigation = new QPushButton(tr("Navigate…"));
     m_compactNavigation->setObjectName(QStringLiteral("compactWorkspaceNavigation"));
+    m_compactNavigation->setToolTip(tr("Navigate to another page"));
     m_compactNavigation->setMinimumSize(dockpipe::ui::touchTarget, dockpipe::ui::touchTarget);
+    m_compactNavigation->setMaximumWidth(dockpipe::ui::compactWidth);
+    m_compactNavigation->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     m_compactNavigation->setStyleSheet(QStringLiteral("QPushButton { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
     auto *compactMenu = new QMenu(m_compactNavigation);
     compactMenu->setStyleSheet(QStringLiteral("QMenu::item { min-height: %1px; }").arg(dockpipe::ui::touchTarget));
@@ -933,7 +936,11 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         compactMenu->addAction(tr("Settings"), this, &MainWindow::onOpenSettings);
     });
     m_compactNavigation->setMenu(compactMenu);
-    workspace->addWidget(m_compactNavigation, 0, Qt::AlignLeft);
+    workspace->addWidget(m_compactNavigation);
+    connect(m_navigation, &QListWidget::itemChanged, this, [this](QListWidgetItem *item) {
+        if (item == m_navigation->currentItem())
+            m_navigation->updateCompactButton(*m_compactNavigation, m_compactNavigation->width());
+    });
     auto *workspaceBar = new QFrame;
     m_workspaceBar = workspaceBar;
     workspaceBar->setObjectName(QStringLiteral("workspaceBar"));
@@ -1648,8 +1655,20 @@ void MainWindow::updateWorkspaceLayout(bool dashboardFullscreen)
     const auto presentation = dockpipe::ui::widthClass(logicalWidth);
     const bool narrow = presentation != dockpipe::ui::WidthClass::Expanded;
     const bool compact = presentation == dockpipe::ui::WidthClass::Compact;
-    m_navigationRail->setVisible(!dashboardFullscreen && !narrow && m_settings.sidebarVisible);
-    m_compactNavigation->setVisible(!dashboardFullscreen && narrow);
+    const bool showRail = !dashboardFullscreen && !narrow && m_settings.sidebarVisible;
+    const bool showCompactNavigation = !dashboardFullscreen && !showRail;
+    const auto *focus = QApplication::focusWidget();
+    const bool railHadFocus = focus && m_navigationRail->isAncestorOf(focus);
+    const bool compactNavigationHadFocus = m_compactNavigation->hasFocus();
+    m_navigationRail->setVisible(showRail);
+    m_compactNavigation->setVisible(showCompactNavigation);
+    if (showCompactNavigation)
+        m_navigation->updateCompactButton(*m_compactNavigation, logicalWidth);
+    if (showCompactNavigation && railHadFocus)
+        m_compactNavigation->setFocus(Qt::OtherFocusReason);
+    else if (showRail && compactNavigationHadFocus)
+        m_navigation->setFocus(Qt::OtherFocusReason);
+
     m_workspaceBarLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     m_workspaceBarLayout->setContentsMargins(compact ? 12 : 28, compact ? 8 : 12, compact ? 12 : 28, compact ? 8 : 12);
     m_workspaceBarLayout->setSpacing(compact ? 6 : 12);

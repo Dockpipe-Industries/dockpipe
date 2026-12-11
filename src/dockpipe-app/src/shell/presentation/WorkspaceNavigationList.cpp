@@ -1,5 +1,8 @@
 #include "WorkspaceNavigationList.h"
 
+#include <QCoreApplication>
+#include <QPushButton>
+#include <QStyle>
 #include <QTimer>
 
 WorkspaceNavigationList::WorkspaceNavigationList(QWidget *parent)
@@ -18,6 +21,27 @@ void WorkspaceNavigationList::ensureCurrentItemVisible()
         if (currentItem() && !currentItem()->isHidden())
             scrollToItem(currentItem(), QAbstractItemView::EnsureVisible);
     });
+}
+
+void WorkspaceNavigationList::updateCompactButton(QPushButton &button, int availableWidth) const
+{
+    const auto *selected = currentItem();
+    if (!selected || selected->isHidden()) {
+        const auto label = QCoreApplication::translate("WorkspaceNavigationList", "Navigate…");
+        button.setText(label);
+        button.setAccessibleName(label);
+        return;
+    }
+
+    const QString title = selected->text();
+    const int styleMargins = 2 * button.style()->pixelMetric(QStyle::PM_ButtonMargin, nullptr, &button);
+    const int indicatorWidth = button.style()->pixelMetric(QStyle::PM_MenuButtonIndicator, nullptr, &button);
+    const int textWidth = qMax(0, qMin(availableWidth, button.maximumWidth()) - styleMargins - indicatorWidth);
+    QString visible = button.fontMetrics().elidedText(title, Qt::ElideRight, textWidth);
+    visible.replace(QLatin1Char('&'), QStringLiteral("&&"));
+    button.setText(visible);
+    button.setAccessibleName(QCoreApplication::translate("WorkspaceNavigationList", "Navigate workspace. Current page %1")
+                                 .arg(title));
 }
 
 void WorkspaceNavigationList::resizeEvent(QResizeEvent *event)

@@ -43,6 +43,7 @@ class ResourceCanvas : public QWidget {
 public:
     ResourceCanvas(const QString &identity, const QString &title, const QString &description,
                    QWidget *details, QWidget *parent = nullptr, bool scrollDetails = true);
+    ~ResourceCanvas() override;
     void setGraph(const QVector<ResourceNode> &nodes, const QVector<ResourceEdge> &edges,
                   const QString &notice = QString());
     void showDetails();
@@ -75,7 +76,14 @@ private:
     void updateEdges();
     void updateAccessGroups();
     void fitGraph();
+    void presentGraph(bool fitAll);
+    void centerGraph(const QPointF &point, const QRect &available);
+    QRect graphViewport() const;
+    QRectF graphBounds() const;
+    bool reflowGraph();
+    void updateGraphViewport();
     void keepSelectionVisible(QGraphicsItem *node);
+    bool moveSelection(const QPoint &direction);
     void arrange();
     void arrangeControls(bool compact);
     QGraphicsView *m_view;
@@ -97,6 +105,10 @@ private:
     int m_compactDetailsMinimumHeight = 180;
     QMap<QString, QGraphicsItem *> m_nodes;
     QMap<QString, QGraphicsItem *> m_accessGroups;
+    QMap<QString, QPointF> m_manualPositions;
+    QString m_selectedResource;
+    QRect m_layoutViewport;
+    bool m_placingNodes = false;
     QVector<ResourceEdge> m_edges;
     QVector<QGraphicsPathItem *> m_paths;
     QString m_filter;

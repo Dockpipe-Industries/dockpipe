@@ -93,6 +93,10 @@ private slots:
     void preservesLiveWidgetsAndBothArrangements();
     void replacingTileViewportPreservesMinimizedAndFloatingPanels();
     void restoresCanvasAfterStartupSizing();
+    void shrinkingDuringCanvasDragProjectsOnRelease();
+    void viewportReflowKeepsAuthoredCanvasGeometry();
+    void compactPlacementUsesDisplayedPanels();
+    void clickingAProjectedPanelKeepsItsAuthoredGeometry();
     void clickingContentSavesStackingOrder();
     void validatesBeforeChangingLayout();
     void onlySelectedTabIsVisibleAfterRebuild();
@@ -1115,6 +1119,147 @@ void DashboardWorkspaceTest::restoresCanvasAfterStartupSizing()
     QCOMPARE(reopened.findChild<CanvasPanel *>("dashboardPanel_one")->geometry(), QRect(40, 60, 420, 280));
     QCOMPARE(reopened.findChild<CanvasPanel *>("dashboardPanel_two")->geometry(), QRect(780, 330, 500, 380));
     QCOMPARE(reopened.saveLayout().value("canvasOrder"), saved.value("canvasOrder"));
+}
+
+void DashboardWorkspaceTest::viewportReflowKeepsAuthoredCanvasGeometry()
+{
+    DashboardWorkspace workspace("adaptive-canvas-positions");
+    workspace.resize(1400, 850);
+    workspace.show();
+    QVERIFY(workspace.addPanel("one", "One", new QLabel("one")));
+    QVERIFY(workspace.addPanel("two", "Two", new QLabel("two")));
+    auto *first = workspace.findChild<CanvasPanel *>("dashboardPanel_one");
+    auto *second = workspace.findChild<CanvasPanel *>("dashboardPanel_two");
+    QVERIFY(first && second);
+    const QRect firstPlacement(40, 60, 420, 280);
+    const QRect secondPlacement(780, 330, 500, 380);
+    first->setGeometry(firstPlacement);
+    second->setGeometry(secondPlacement);
+    const auto authored = workspace.saveLayout().value("canvas");
+
+    workspace.resize(390, 280);
+    QVERIFY(workspace.rect().contains(first->geometry()));
+    QVERIFY(workspace.rect().contains(second->geometry()));
+    QVERIFY(second->geometry() != secondPlacement);
+    QCOMPARE(workspace.saveLayout().value("canvas"), authored);
+    workspace.setMode("tiling");
+    workspace.setMode("canvas");
+    QCOMPARE(workspace.saveLayout().value("canvas"), authored);
+
+    workspace.resize(1400, 850);
+    QCOMPARE(first->geometry(), firstPlacement);
+    QCOMPARE(second->geometry(), secondPlacement);
+
+    auto *arrange = second->findChild<QToolButton *>("dashboardPanelMenuButton");
+    QVERIFY(arrange);
+    arrange->click();
+    auto *reset = workspace.findChild<QAction *>("dashboardResetWidgetPlacement");
+    QVERIFY(reset);
+    reset->trigger();
+    QCOMPARE(first->geometry(), firstPlacement);
+    QVERIFY(second->geometry() != secondPlacement);
+    QVERIFY(!first->geometry().intersects(second->geometry()));
+}
+
+void DashboardWorkspaceTest::compactPlacementUsesDisplayedPanels()
+{
+    DashboardWorkspace workspace("compact-occupied-geometry");
+    workspace.resize(1600, 700);
+    workspace.show();
+    QVERIFY(workspace.addPanel("one", "One", new QLabel("one")));
+    auto *first = workspace.findChild<CanvasPanel *>("dashboardPanel_one");
+    QVERIFY(first);
+    const QRect authored(1000, 8, 440, 300);
+    first->setGeometry(authored);
+    workspace.resize(800, 700);
+    QVERIFY(first->geometry() != authored);
+
+    QVERIFY(workspace.addPanel("two", "Two", new QLabel("two")));
+    auto *second = workspace.findChild<CanvasPanel *>("dashboardPanel_two");
+    QVERIFY(second && !second->geometry().intersects(first->geometry()));
+    auto *arrange = second->findChild<QToolButton *>("dashboardPanelMenuButton");
+    QVERIFY(arrange);
+    arrange->click();
+    auto *reset = workspace.findChild<QAction *>("dashboardResetWidgetPlacement");
+    QVERIFY(reset);
+    reset->trigger();
+    QVERIFY(!second->geometry().intersects(first->geometry()));
+
+    workspace.resize(1600, 700);
+    QCOMPARE(first->geometry(), authored);
+}
+
+void DashboardWorkspaceTest::shrinkingDuringCanvasDragProjectsOnRelease()
+{
+    DashboardWorkspace workspace("shrink-during-canvas-drag");
+    workspace.resize(1600, 700);
+    workspace.show();
+    QVERIFY(workspace.addPanel("one", "One", new QLabel("one")));
+
+    auto *panel = workspace.findChild<CanvasPanel *>("dashboardPanel_one");
+    auto *header = panel ? panel->findChild<QWidget *>("dashboardPanelHeader") : nullptr;
+    QVERIFY(panel && header);
+    const QRect original(1000, 64, 440, 300);
+    panel->setGeometry(original);
+    const auto authored = workspace.saveLayout().value("canvas");
+    const QPoint press = header->rect().center();
+
+    QTest::mousePress(header, Qt::LeftButton, {}, press);
+    QCOMPARE(QWidget::mouseGrabber(), panel);
+    workspace.resize(800, 650);
+    QCOMPARE(panel->geometry(), original);
+    QTest::mouseRelease(header, Qt::LeftButton, {}, press);
+
+    QVERIFY(workspace.rect().contains(panel->geometry()));
+    QCOMPARE(workspace.saveLayout().value("canvas"), authored);
+    workspace.resize(1600, 700);
+    QCOMPARE(panel->geometry(), original);
+}
+
+void DashboardWorkspaceTest::clickingAProjectedPanelKeepsItsAuthoredGeometry()
+{
+    DashboardWorkspace workspace("projected-canvas-gesture");
+    workspace.resize(1600, 700);
+    workspace.show();
+    QVERIFY(workspace.addPanel("one", "One", new QLabel("one")));
+    auto *panel = workspace.findChild<CanvasPanel *>("dashboardPanel_one");
+    auto *header = workspace.findChild<QWidget *>("dashboardPanelHeader");
+    QVERIFY(panel && header);
+    const QRect original(1000, 64, 440, 300);
+    panel->setGeometry(original);
+    const auto authored = workspace.saveLayout().value("canvas");
+    workspace.resize(800, 650);
+    QVERIFY(panel->geometry() != original);
+
+    QSignalSpy placement(panel, &CanvasPanel::placementChanged);
+    QTest::mouseClick(header, Qt::LeftButton, {}, header->rect().center());
+    QTest::mouseClick(panel, Qt::LeftButton, {}, panel->rect().bottomRight());
+    QCOMPARE(placement.count(), 2);
+    QCOMPARE(workspace.saveLayout().value("canvas"), authored);
+    workspace.resize(1600, 700);
+    QCOMPARE(panel->geometry(), original);
+
+    workspace.resize(800, 650);
+    const QRect projected = panel->geometry();
+    const auto drag = [header](const QPoint &offset) {
+        const QPoint point = header->rect().center();
+        const QPoint global = header->mapToGlobal(point);
+        QTest::mousePress(header, Qt::LeftButton, {}, point);
+        movePressedPointer(header, global + offset);
+        QTest::mouseRelease(header, Qt::LeftButton, {}, point);
+    };
+    const QPoint offset(-48, 36);
+    drag(offset);
+    QCOMPARE(panel->geometry(), projected.translated(offset));
+    QCOMPARE(placement.count(), 3);
+
+    drag(-offset);
+    QCOMPARE(panel->geometry(), projected);
+    QCOMPARE(placement.count(), 4);
+    const QJsonArray expected{projected.x(), projected.y(), projected.width(), projected.height()};
+    QCOMPARE(workspace.saveLayout().value("canvas").toObject().value("one").toArray(), expected);
+    workspace.resize(1600, 700);
+    QCOMPARE(panel->geometry(), projected);
 }
 
 void DashboardWorkspaceTest::clickingContentSavesStackingOrder()

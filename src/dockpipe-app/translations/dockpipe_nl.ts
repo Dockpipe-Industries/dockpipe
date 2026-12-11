@@ -2267,6 +2267,10 @@ Voeg een widget toe om te beginnen.</translation>
         <source>Release to desktop</source>
         <translation>Terugzetten op bureaublad</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Positie van widgets herstellen</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -5131,6 +5135,41 @@ Selecteer een rij om te beginnen.</translation>
         <source>Runtime unavailable</source>
         <translation>Runtime ontoegankelijk</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 van %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n omgeving</numerusform>
+            <numerusform>%n omgevingen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Omgevingsinventaris</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>Meer omgevingsacties</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Meer…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>Geen omgevingen komen overeen met je zoekopdracht.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Omgevingen zoeken</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Omgevingen zoeken…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -7979,11 +8018,6 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <translation>Uitvoeren op</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Kies de computer om deze workflow uit te voeren</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Workflowlogboeken en externe taken</translation>
@@ -8301,6 +8335,10 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Work service change failed</source>
         <translation>Wijzigen van de taakuitvoeringsservice mislukt</translation>
     </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Naar een andere pagina gaan</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8413,6 +8451,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — niet beschikbaar</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
     </message>
 </context>
 <context>
@@ -11320,6 +11362,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <source>Install provider…</source>
         <translation>Provider installeren…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -13516,11 +13562,6 @@ Configured address: %2</source>
 <context>
     <name>ResourceCanvas</name>
     <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Zoeken op canvas…</translation>
-    </message>
-    <message>
         <location line="+4"/>
         <location line="+1"/>
         <source>Fit graph</source>
@@ -13580,6 +13621,10 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Grafiekverbindingen animeren. Alleen decoratief; dit geeft geen verkeer of uitvoering aan.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Resources filteren…</translation>
     </message>
 </context>
 <context>
@@ -15792,6 +15837,10 @@ Het bestand is mogelijk op schijf gewijzigd. Uw concept is bewaard; vernieuw voo
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>De workflow is tijdens de validatie gewijzigd. Uw concept is bewaard.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Indeling herstellen</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -16718,6 +16767,14 @@ Chiphoogte gebruikt een logaritmische grootteschaal, begrensd voor leesbaarheid.
         <source>Refresh machines</source>
         <translation>Machines vernieuwen</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Machine: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Machines</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16790,6 +16847,24 @@ Chiphoogte gebruikt een logaritmische grootteschaal, begrensd voor leesbaarheid.
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>De Cockpit-download zoeken…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Deelvensters</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Navigeren in de werkruimte. Huidige pagina: %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Navigeren…</translation>
     </message>
 </context>
 </TS>
