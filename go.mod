@@ -13,7 +13,7 @@ require (
 	github.com/mattn/go-shellwords v1.0.17
 	github.com/modelcontextprotocol/go-sdk v1.8.0
 	github.com/santhosh-tekuri/jsonschema/v5 v5.3.1
-	golang.org/x/mod v0.42.0
+	golang.org/x/mod v0.43.0
 	golang.org/x/net v0.64.0
 	golang.org/x/term v0.48.0
 	gopkg.in/yaml.v3 v3.0.1
@@ -25,8 +25,6 @@ require (
 	github.com/go-webauthn/webauthn v0.17.4
 	golang.org/x/sys v0.50.0
 )
-
-require golang.org/x/tools v0.52.0 // indirect
 
 require (
 	github.com/coreos/go-oidc/v3 v3.19.0
