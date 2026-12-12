@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/domain/secretenv"
 	remoteio "dockpipe/src/lib/infrastructure/remote"
 )
 
@@ -21,10 +22,24 @@ func (values *stringList) Set(value string) error {
 }
 
 func submitDelivery(ctx context.Context, root, node, id, workdir, workflow string, includes, dependencies, artifacts []string, dryRun bool, expectedDigest string) error {
-	return submitCapturedDelivery(ctx, root, node, id, workdir, workflow, includes, dependencies, artifacts, dryRun, expectedDigest, contract.FeatureTarget{}, "", contract.GroupSelection{})
+	return submitCapturedDelivery(ctx, root, node, id, workdir, workflow, includes, dependencies, artifacts, dryRun, expectedDigest, contract.FeatureTarget{}, "", contract.GroupSelection{}, nil)
 }
 
-func submitCapturedDelivery(ctx context.Context, root, node, id, workdir, workflow string, includes, dependencies, artifacts []string, dryRun bool, expectedDigest string, target contract.FeatureTarget, grant string, group contract.GroupSelection) error {
+func submitCapturedDelivery(ctx context.Context,
+	root string,
+	node string,
+	id string,
+	workdir string,
+	workflow string,
+	includes []string,
+	dependencies []string,
+	artifacts []string,
+	dryRun bool,
+	expectedDigest string,
+	target contract.FeatureTarget,
+	grant string,
+	group contract.GroupSelection,
+	cli *secretenv.Selection) error {
 	bundle, err := remoteio.BuildBundle(workdir, workflow, includes, dependencies, artifacts)
 	if err != nil {
 		return err
@@ -36,6 +51,15 @@ func submitCapturedDelivery(ctx context.Context, root, node, id, workdir, workfl
 	if expectedDigest != "" && expectedDigest != digest {
 		return errors.New("workflow snapshot changed since preview; preview again before submitting")
 	}
+
+	selection, err := previewForwarding(bundle, workdir, cli)
+	if err != nil {
+		return err
+	}
+	if selection != nil && !dryRun {
+		return errors.New("forward_secrets is preview-only: worker-encrypted delivery is unavailable")
+	}
+
 	if group.Group != "" && (dryRun || target == (contract.FeatureTarget{})) {
 		target, err = previewGroup(ctx, root, contract.GroupPreview{WorkflowDelivery: true, GroupSelection: group, Target: target, Root: grant})
 		if err != nil {
@@ -56,6 +80,10 @@ func submitCapturedDelivery(ctx context.Context, root, node, id, workdir, workfl
 			total += len(file.Data)
 		}
 		preview := map[string]any{"submission": request.Submission, "files": paths, "bytes": total, "artifacts": bundle.Artifacts}
+		if selection != nil {
+			preview["forward_secrets"] = selection
+			preview["forwarding_supported"] = false
+		}
 		if group.Group != "" {
 			preview["group"] = group.Group
 			if group.GroupMember != "" {

@@ -1200,6 +1200,22 @@
     "action": { "type": "string" },
     "resolver": { "type": "string" },
     "runtime": { "type": "string" },
+    "forward_secrets": {
+      "type": "object",
+      "description": "Preview project binding names on remote submit --dry-run. Execution is unavailable.",
+      "additionalProperties": false,
+      "required": ["environment", "bindings"],
+      "properties": {
+        "environment": { "type": "string", "pattern": "^\\S(?:[^\\r\\n]*\\S)?$" },
+        "bindings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$" }
+        }
+      }
+    },
     "vault": {
       "type": "string",
       "description": "Secret injection mode: environment for a configured named environment, op for legacy templates, or none/off to disable. See docs/runtime/vault.md."
@@ -1250,6 +1266,13 @@
     }
   },
   "allOf": [
+  {
+    "if": { "required": ["forward_secrets"] },
+    "then": {
+      "required": ["vault"],
+      "properties": { "vault": { "const": "environment" } }
+    }
+  },
   {
     "if": {
       "required": [

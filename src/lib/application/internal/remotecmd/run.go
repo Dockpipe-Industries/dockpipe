@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	contract "dockpipe/src/lib/domain/remote"
+	"dockpipe/src/lib/domain/secretenv"
 	"dockpipe/src/lib/infrastructure"
 	"dockpipe/src/lib/infrastructure/process"
 	remoteio "dockpipe/src/lib/infrastructure/remote"
@@ -96,6 +97,7 @@ const usage = `dockpipe remote <command> [options]
   terminal-close --request <reference-file>     Request closure of the captured terminal session
   submit  --node <name> --profile <name> --id <id> Submit once; same ID is idempotent
   submit  --node <name> --workflow-file <path> --id <id>  Deliver local sources
+          --dry-run [--secret-environment <name> --forward-binding <key> ...]  Preview names only
   submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
           [--include <path>] [--dependency <package-dir>] [--artifact <path>] [--workdir <directory>]
                                                  Resolve the worker at submission; add --dry-run to preview without sending
@@ -191,6 +193,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 	expectedGeneration := flags.String("expected-generation", "", "require the captured feature worker generation for workflow delivery")
 	expectedRoot := flags.String("expected-root", "", "retain the captured root grant identity for workflow delivery")
 	dryRun := flags.Bool("dry-run", false, "preview delivery files and digest without submitting")
+	var environments, bindings stringList
+	flags.Var(&environments, "secret-environment", "project secret environment for delivery preview")
+	flags.Var(&bindings, "forward-binding", "preview a project binding name (repeatable)")
 	var includes, dependencies, artifacts stringList
 	flags.Var(&includes, "include", "additional source path inside workdir (repeatable)")
 	flags.Var(&dependencies, "dependency", "unpacked package directory to deliver (repeatable)")
@@ -239,6 +244,18 @@ func Run(args []string, checkDependencies func(string) error) error {
 	if *authentication != "auto" && *authentication != "never" {
 		return errors.New("--auth must be auto or never")
 	}
+
+	var selection *secretenv.Selection
+	if len(environments) != 0 || len(bindings) != 0 {
+		if command != "submit" || *workflow == "" {
+			return errors.New("forwarding preview requires remote submit --workflow-file")
+		}
+		if len(environments) != 1 {
+			return errors.New("forwarding preview requires exactly one --secret-environment")
+		}
+		selection = &secretenv.Selection{Environment: environments[0], Bindings: bindings}
+	}
+
 	securityChanges := map[string]bool{}
 	flags.Visit(func(flag *flag.Flag) {
 		if flag.Name == "idle-seconds" || flag.Name == "absolute-seconds" || flag.Name == "lock-on-screen-lock" || flag.Name == "lock-on-sleep" {
@@ -467,7 +484,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 				if *profile != "" {
 					return errors.New("choose --workflow-file or --profile, not both")
 				}
-				return submitCapturedDelivery(ctx, root, *node, *id, *workdir, *workflow, includes, dependencies, artifacts, *dryRun, *expectedDigest, capturedTarget, *expectedRoot, groupSelection)
+				return submitCapturedDelivery(ctx, root, *node, *id, *workdir, *workflow, includes, dependencies, artifacts, *dryRun, *expectedDigest, capturedTarget, *expectedRoot, groupSelection, selection)
 			}
 			if *dryRun || *expectedDigest != "" || len(includes)+len(dependencies)+len(artifacts) != 0 {
 				return errors.New("delivery options require --workflow-file")

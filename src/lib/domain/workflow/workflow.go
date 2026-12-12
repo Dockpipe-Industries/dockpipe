@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 
+	"dockpipe/src/lib/domain/secretenv"
 	modeldependency "dockpipe/src/lib/model/dependency"
 
 	"gopkg.in/yaml.v3"
@@ -78,7 +79,8 @@ type Workflow struct {
 	// "op" = legacy template injection; "environment" = a named resolver-backed environment.
 	// "none" / "off" = skip secret injection for this workflow.
 	// Omit to use dockpipe.config.json secrets.vault when set, else best-effort inject when the template exists.
-	Vault string `yaml:"vault,omitempty"`
+	Vault          string               `yaml:"vault,omitempty"`
+	ForwardSecrets *secretenv.Selection `yaml:"forward_secrets,omitempty"`
 	// DockerPreflight: when false, skip EnsureDockerReachable before steps when no step uses the container runner.
 	// Use only for workflows where every step is kind: host and host run:/pre_script scripts do not invoke Docker.
 	DockerPreflight *bool `yaml:"docker_preflight,omitempty"`
@@ -646,8 +648,54 @@ func (s *Step) OutputsPath() string {
 	return DefaultOutputsEnvRel
 }
 
+// VaultFields lets delivery inspect the same entrypoint fields without loading
+// imports or resolving any workflow dependencies on the sender.
+type VaultFields struct {
+	Vault          string    `yaml:"vault,omitempty"`
+	ForwardSecrets yaml.Node `yaml:"forward_secrets,omitempty"`
+}
+
+// ForwardSelection distinguishes omitted forwarding from a malformed or null request.
+func (fields VaultFields) ForwardSelection() (*secretenv.Selection, error) {
+	if fields.ForwardSecrets.IsZero() {
+		return nil, nil
+	}
+	if fields.ForwardSecrets.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("forward_secrets requires a mapping")
+	}
+
+	node := fields.ForwardSecrets
+	for index := 0; index < len(node.Content); index += 2 {
+		value := node.Content[index+1]
+		switch node.Content[index].Value {
+		case "environment":
+			if value.ShortTag() != "!!str" {
+				return nil, fmt.Errorf("forward_secrets environment must be a string")
+			}
+		case "bindings":
+			if value.Kind != yaml.SequenceNode {
+				return nil, fmt.Errorf("forward_secrets bindings must be a list")
+			}
+			for _, name := range value.Content {
+				if name.ShortTag() != "!!str" {
+					return nil, fmt.Errorf("forward_secrets binding names must be strings")
+				}
+			}
+		default:
+			return nil, fmt.Errorf("forward_secrets accepts only environment and bindings")
+		}
+	}
+
+	var selection secretenv.Selection
+	if err := fields.ForwardSecrets.Decode(&selection); err != nil {
+		return nil, err
+	}
+	return &selection, nil
+}
+
 // workflowFile is the on-disk shape: steps may mix plain steps and group wrappers.
 type workflowFile struct {
+	VaultFields     `yaml:",inline"`
 	Control         *WorkflowControl               `yaml:"control,omitempty"`
 	Title           string                         `yaml:"title,omitempty"`
 	CatalogType     string                         `yaml:"catalog_type,omitempty"`
@@ -667,7 +715,6 @@ type workflowFile struct {
 	Runtime         string                         `yaml:"runtime,omitempty"`
 	Strategy        string                         `yaml:"strategy,omitempty"`
 	Strategies      []string                       `yaml:"strategies,omitempty"`
-	Vault           string                         `yaml:"vault,omitempty"`
 	DockerPreflight *bool                          `yaml:"docker_preflight,omitempty"`
 	CompileHooks    []string                       `yaml:"compile_hooks,omitempty"`
 	Types           []string                       `yaml:"types,omitempty"`

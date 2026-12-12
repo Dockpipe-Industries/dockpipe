@@ -892,6 +892,22 @@ an update failure stops removal. Removal failures expand the command details.
 Broker service updates wait for the OS authority and local HTTP listener to
 respond before reporting completion; this readiness check does not unlock access.
 
+### Secret binding previews
+
+[Preview a selection](../workflows/workflow-yaml.md#preview-a-remote-binding-selection)
+against the sender's project configuration. The bundle digest covers file content only.
+CLI binding names are outside that digest. Never use the digest as approval for forwarding.
+
+Pairing authenticates identities and transport encryption ends at the broker. Delivery
+and interactive terminal grants provide no worker-only encrypted path for values bound
+to a single execution. A terminal session can run multiple commands. Its input stream
+cannot safely scope a binding to one process. File mounts map paths and do not carry bindings.
+
+Forwarding requires independent sender and worker consent, a fresh encrypted exchange tied
+to the exact operation and worker, and process cleanup on exit or interruption. A receiving
+process and its children could copy or transform values. Output redaction cannot make
+untrusted code safe. No values are resolved or sent by this preview.
+
 ### Choose an installed profile
 
 For an installed workflow or fixed Dockpipe command, supply a local profiles

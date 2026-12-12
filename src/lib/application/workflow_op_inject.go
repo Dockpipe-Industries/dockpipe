@@ -78,6 +78,10 @@ func vaultModeRequiresOp(v string) bool {
 // still runs only when the selected workflow references one of the template keys.
 // Resolved KEY=VAL pairs overwrite env (vault over workflow .env for those keys).
 func mergeOpInjectFromProjectIfEnabled(env map[string]string, opts *CliOpts, wfConfig, wfRoot string, wf *domain.Workflow) error {
+	if wf != nil && wf.ForwardSecrets != nil {
+		return fmt.Errorf("forward_secrets is preview-only and cannot use local vault injection")
+	}
+
 	start := ""
 	if opts != nil {
 		start = strings.TrimSpace(opts.Workdir)

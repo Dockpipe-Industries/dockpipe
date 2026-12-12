@@ -37,6 +37,7 @@ const DOCKPIPE_TOP_LEVEL_KEYS = [
   "strategy",
   "strategies",
   "vault",
+  "forward_secrets",
   "compile_hooks",
   "imports",
   "inject"
@@ -105,6 +106,7 @@ const TOP_LEVEL_KEY_DETAILS = {
   action: "Alias for act.",
   strategy: "Lifecycle wrapper that runs around the workflow.",
   strategies: "Available strategies for selection or validation.",
+  forward_secrets: "Preview environment and binding names with vault: environment and remote submit --dry-run. Execution is unavailable.",
   vault: "Secret injection mode: environment (named resolver), op (template), or none/off.",
   compile_hooks: "Shell hooks run during package compile against the staged copy before the tarball is written. Use DOCKPIPE_COMPILE_* env vars when the hook needs source or staging paths.",
   imports: "Additional workflow YAML merged into this workflow during authoring.",
