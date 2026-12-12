@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>لم ترتبط نافذة مضيف المتصفح بحاويتها الأصلية.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>جارٍ إغلاق المتصفح البعيد…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8038,11 +8042,6 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <translation>تقتصر السجلات المحلية على مساحة العمل هذه. تشمل المهام البعيدة جميع مهام الوسيط.</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>شغّل سير عمل محفوظًا أو افتحه على اللوحة لإجراء تغييرات.</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>البحث في سير العمل بالتسمية أو المجلد أو سير العمل أو المحلّل…</translation>
@@ -8131,11 +8130,6 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;حدد سير عمل&lt;/h3&gt;&lt;p&gt;راجع غرضه ومدخلاته هنا، ثم اختر «تشغيل» أو «تحرير على اللوحة».&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>لم يُقدَّم وصف.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10858,6 +10852,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>الوصول إلى المتصفح البعيد غير متاح. حدّث الأجهزة أو افتح قفل الوصول البعيد.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>جارٍ إغلاق جلسة المتصفح السابقة…</translation>
     </message>
 </context>
 <context>
@@ -13685,6 +13683,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>تصفية الموارد…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>تصفية الموارد</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>استخدم مفاتيح الأسهم لتحديد مورد، ثم اضغط على Enter لفتح تفاصيله.</translation>
     </message>
 </context>
 <context>

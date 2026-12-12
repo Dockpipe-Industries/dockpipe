@@ -10,6 +10,7 @@ class QWebEngineView;
 class WorkspaceMachineMenu;
 class QStackedWidget;
 class BrowserNetworkContext;
+class BrowserNetworkHostTest;
 
 class RemoteBrowserWidget final : public QWidget {
     Q_OBJECT
@@ -43,6 +44,7 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
+    friend class BrowserNetworkHostTest;
     QString contextKey(const QJsonObject &target) const;
     void activateContext();
     void refreshNetworkCatalog();
@@ -61,6 +63,7 @@ private:
     bool m_canvasPresentation = false;
     bool m_canvasViewport = true;
     bool m_backgroundSuspended = false;
+    bool m_waitingForDrain = false;
     WorkspaceMachineMenu *m_machine;
     QStackedWidget *m_stack;
     BrowserWidget *m_local = nullptr;

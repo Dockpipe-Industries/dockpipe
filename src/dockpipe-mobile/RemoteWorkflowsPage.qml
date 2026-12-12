@@ -83,13 +83,48 @@ Item {
         return JSON.stringify([target.node, target.fingerprint, choice.profile])
     }
 
-    function showList(showHistory) {
+    function restoreListPosition(entry, showHistory, requestFocus) {
+        if (!active || history !== showHistory || !workflowList.visible || (!requestFocus && !workflowList.activeFocus))
+            return
+
+        if (entry) {
+            const index = workflowList.model.findIndex(function(candidate) {
+                return showHistory ? candidate.id === entry.id && candidate.machine === entry.machine
+                                   : page.workflowKey(candidate) === page.workflowKey(entry)
+            })
+            if (index >= 0) {
+                workflowList.currentIndex = index
+                workflowList.positionViewAtIndex(index, ListView.Contain)
+            }
+        }
+
+        if (requestFocus)
+            workflowList.forceActiveFocus(Qt.BacktabFocusReason)
+    }
+
+    function replaceListEntries(entries, showHistory) {
+        const entry = history === showHistory && workflowList.activeFocus && workflowList.currentItem
+            ? workflowList.currentItem.modelData : null
+        if (showHistory)
+            runs = entries
+        else
+            choices = entries
+
+        if (entry)
+            Qt.callLater(page.restoreListPosition, entry, showHistory, false)
+    }
+
+    function showList(showHistory, restoreFocus) {
+        const openedChoice = selected
         selected = null
         run = null
         history = showHistory
         message = ""
         missedUpdates = 0
         refresh()
+
+        if (restoreFocus)
+            Qt.callLater(page.restoreListPosition, openedChoice, showHistory, true)
     }
 
     function refreshWhenReady() {
@@ -140,7 +175,7 @@ Item {
             page.message = reply.message || ""
             switch (page.action) {
             case "catalog":
-                page.choices = reply.choices || []
+                page.replaceListEntries(reply.choices || [], false)
                 if (page.selected && !page.run && !reply.message) {
                     const previous = page.selected
                     page.selected = page.choices.find(choice => choice.profile === previous.profile
@@ -151,7 +186,7 @@ Item {
                 }
                 break
             case "history":
-                page.runs = reply.history || []
+                page.replaceListEntries(reply.history || [], true)
                 break
             case "run":
             case "retry":
@@ -243,6 +278,10 @@ Item {
         WorkflowText {
             visible: text.length > 0
             text: page.message || (transport.busy && !page.viewingDetails ? qsTr("Loading…") : "")
+            onTextChanged: {
+                if (page.active && page.message && typeof Accessible.announce === "function")
+                    Accessible.announce(text)
+            }
         }
 
         WorkflowText {
@@ -262,6 +301,7 @@ Item {
             visible: !page.viewingDetails
             clip: true
             spacing: 0
+            keyNavigationEnabled: true
             model: page.history ? page.runs : page.choices.filter(entry => page.theme.matchesMachine(entry.target, page.theme.machineContext))
             ScrollBar.vertical: ScrollBar {}
 
@@ -275,6 +315,7 @@ Item {
                 implicitHeight: Math.max(page.theme.touchTarget, contentItem.implicitHeight + 2 * padding)
                 padding: 12
                 text: modelData.profile || modelData.id
+                Accessible.selected: ListView.isCurrentItem
                 Accessible.description: page.history
                     ? qsTr("%1 on %2").arg(page.theme.workflowStatus(modelData.status)).arg(modelData.machine)
                     : qsTr("Run on %1").arg(modelData.target.node)
@@ -285,6 +326,11 @@ Item {
                     page.run = page.history ? modelData : page.unconfirmedRuns[page.workflowKey(modelData)] || null
                     if (page.run)
                         page.refresh()
+
+                    Qt.callLater(function() {
+                        if (page.active && detail.visible)
+                            detail.forceActiveFocus(Qt.TabFocusReason)
+                    })
                 }
 
                 background: Rectangle {
@@ -349,6 +395,8 @@ Item {
             visible: page.viewingDetails
             contentWidth: availableWidth
             clip: true
+            Accessible.role: Accessible.Pane
+            Accessible.name: page.detailTitle
 
             ColumnLayout {
                 width: detail.availableWidth

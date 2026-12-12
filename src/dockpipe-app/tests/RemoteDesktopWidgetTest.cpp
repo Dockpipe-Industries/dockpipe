@@ -10,6 +10,8 @@
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QElapsedTimer>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QFile>
 #include <QJsonArray>
@@ -466,46 +468,41 @@ private slots:
         QFETCH(bool, save);
         RemoteDesktopWidget page;
         page.show();
-        bool visited = false;
-        QTimer::singleShot(0, &page, [&] {
-            auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
-            if (!dialog)
-                return;
-            visited = true;
-            auto *quality = dialog->findChild<QComboBox *>("desktopQuality");
-            auto *frameRate = dialog->findChild<QComboBox *>("desktopFrameRate");
-            auto *scale = dialog->findChild<QComboBox *>("desktopScale");
-            auto *cursor = dialog->findChild<QCheckBox *>("desktopHideCursor");
-            auto *swapControlCommand = dialog->findChild<QCheckBox *>("desktopSwapControlCommand");
-            auto *clipboard = dialog->findChild<QCheckBox *>("desktopShareClipboard");
-            auto *images = dialog->findChild<QCheckBox *>("desktopShareImages");
-            auto *files = dialog->findChild<QCheckBox *>("desktopShareFiles");
-            auto *decoder = dialog->findChild<QComboBox *>("desktopDecoder");
-            auto *displaySource = dialog->findChild<QComboBox *>("desktopDisplaySource");
-            QCOMPARE(quality->currentData().toString(), QStringLiteral("high"));
-            QCOMPARE(frameRate->currentData().toInt(), 30);
-            QCOMPARE(scale->currentData().toString(), QStringLiteral("fit"));
-            QVERIFY(cursor->isChecked());
-            QVERIFY(!swapControlCommand->isChecked());
-            QVERIFY(clipboard->isChecked());
-            QVERIFY(!images->isChecked());
-            QVERIFY(!files->isChecked());
-            QCOMPARE(decoder->currentData().toString(), QStringLiteral("software"));
-            QCOMPARE(displaySource->currentData().toString(), QStringLiteral("existing"));
-            displaySource->setCurrentIndex(displaySource->findData("virtual"));
-            quality->setCurrentIndex(0);
-            frameRate->setCurrentIndex(1);
-            scale->setCurrentIndex(1);
-            cursor->setChecked(false);
-            swapControlCommand->setChecked(true);
-            clipboard->setChecked(false);
-            images->setChecked(true);
-            files->setChecked(true);
-            auto *buttons = dialog->findChild<QDialogButtonBox *>();
-            QTest::mouseClick(buttons->button(save ? QDialogButtonBox::Save : QDialogButtonBox::Cancel), Qt::LeftButton);
-        });
         QTest::mouseClick(page.findChild<QPushButton *>("desktopSettings"), Qt::LeftButton);
-        QVERIFY(visited);
+        auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
+        QVERIFY(dialog);
+        QVERIFY(dialog->isVisible());
+        auto *quality = dialog->findChild<QComboBox *>("desktopQuality");
+        auto *frameRate = dialog->findChild<QComboBox *>("desktopFrameRate");
+        auto *scale = dialog->findChild<QComboBox *>("desktopScale");
+        auto *cursor = dialog->findChild<QCheckBox *>("desktopHideCursor");
+        auto *swapControlCommand = dialog->findChild<QCheckBox *>("desktopSwapControlCommand");
+        auto *clipboard = dialog->findChild<QCheckBox *>("desktopShareClipboard");
+        auto *images = dialog->findChild<QCheckBox *>("desktopShareImages");
+        auto *files = dialog->findChild<QCheckBox *>("desktopShareFiles");
+        auto *decoder = dialog->findChild<QComboBox *>("desktopDecoder");
+        auto *displaySource = dialog->findChild<QComboBox *>("desktopDisplaySource");
+        QCOMPARE(quality->currentData().toString(), QStringLiteral("high"));
+        QCOMPARE(frameRate->currentData().toInt(), 30);
+        QCOMPARE(scale->currentData().toString(), QStringLiteral("fit"));
+        QVERIFY(cursor->isChecked());
+        QVERIFY(!swapControlCommand->isChecked());
+        QVERIFY(clipboard->isChecked());
+        QVERIFY(!images->isChecked());
+        QVERIFY(!files->isChecked());
+        QCOMPARE(decoder->currentData().toString(), QStringLiteral("software"));
+        QCOMPARE(displaySource->currentData().toString(), QStringLiteral("existing"));
+        displaySource->setCurrentIndex(displaySource->findData("virtual"));
+        quality->setCurrentIndex(0);
+        frameRate->setCurrentIndex(1);
+        scale->setCurrentIndex(1);
+        cursor->setChecked(false);
+        swapControlCommand->setChecked(true);
+        clipboard->setChecked(false);
+        images->setChecked(true);
+        files->setChecked(true);
+        auto *buttons = dialog->findChild<QDialogButtonBox *>();
+        QTest::mouseClick(buttons->button(save ? QDialogButtonBox::Save : QDialogButtonBox::Cancel), Qt::LeftButton);
         const QSettings preferences;
         QCOMPARE(preferences.value("remote/desktopQuality", "high").toString(), save ? "low" : "high");
         QCOMPARE(preferences.value("remote/desktopFrameRate", 30).toInt(), save ? 15 : 30);
@@ -516,6 +513,33 @@ private slots:
         QCOMPARE(preferences.value("remote/desktopHideCursor", true).toBool(), !save);
         QCOMPARE(preferences.value("remote/desktopSwapControlCommand", false).toBool(), save);
         QCOMPARE(preferences.value("remote/desktopDisplaySource", "existing").toString(), save ? "virtual" : "existing");
+    }
+    void settingsActionsStayVisibleInShortWindow()
+    {
+        RemoteDesktopWidget page;
+        page.setCompactPresentation(true);
+        page.resize(390, 240);
+        page.show();
+        auto *settings = page.findChild<QPushButton *>("desktopSettings");
+        QTest::mouseClick(settings, Qt::LeftButton);
+
+        QPointer<RemoteDesktopSettingsDialog> dialog = page.findChild<RemoteDesktopSettingsDialog *>();
+        QVERIFY(dialog && dialog->isVisible());
+        auto *scroll = dialog->findChild<QScrollArea *>("dialogContentScroll");
+        auto *buttons = dialog->findChild<QDialogButtonBox *>();
+        QVERIFY(scroll && buttons);
+        QVERIFY(!scroll->isAncestorOf(buttons));
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+        for (auto action : {QDialogButtonBox::Save, QDialogButtonBox::Cancel}) {
+            auto *button = buttons->button(action);
+            QVERIFY(button->isVisible());
+            QVERIFY(button->height() >= dockpipe::ui::touchTarget);
+            QVERIFY(dialog->rect().contains(QRect(button->mapTo(dialog, QPoint()), button->size())));
+        }
+
+        QTest::keyClick(dialog, Qt::Key_Escape);
+        QTRY_VERIFY(dialog.isNull());
+        QVERIFY(!QSettings().contains("remote/desktopQuality"));
     }
     void displaySourcePreferences_data()
     {
@@ -533,20 +557,16 @@ private slots:
         preferences.setValue("remote/desktopShareFiles", true);
         RemoteDesktopWidget page;
         page.show();
-        bool visited = false;
-        QTimer::singleShot(0, &page, [&] {
-            auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
-            QVERIFY(dialog);
-            visited = true;
-            QCOMPARE(dialog->presentationOptions().value("swap_control_command"), QJsonValue(true));
-            const auto capture = dialog->captureOptions();
-            QVERIFY(!capture.contains("clipboard_text"));
-            QCOMPARE(capture.value("clipboard_images"), QJsonValue(true));
-            QCOMPARE(capture.value("clipboard_files"), QJsonValue(true));
-            dialog->reject();
-        });
         QTest::mouseClick(page.findChild<QPushButton *>("desktopSettings"), Qt::LeftButton);
-        QVERIFY(visited);
+        auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
+        QVERIFY(dialog);
+        QVERIFY(dialog->isVisible());
+        QCOMPARE(dialog->presentationOptions().value("swap_control_command"), QJsonValue(true));
+        const auto capture = dialog->captureOptions();
+        QVERIFY(!capture.contains("clipboard_text"));
+        QCOMPARE(capture.value("clipboard_images"), QJsonValue(true));
+        QCOMPARE(capture.value("clipboard_files"), QJsonValue(true));
+        dialog->reject();
     }
     void displaySourcePreferences()
     {
@@ -555,20 +575,16 @@ private slots:
         preferences.setValue("remote/desktopDisplaySource", source);
         RemoteDesktopWidget page;
         page.show();
-        bool visited = false;
-        QTimer::singleShot(0, &page, [&] {
-            auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
-            QVERIFY(dialog);
-            visited = true;
-            const auto options = dialog->captureOptions();
-            if (source == "virtual")
-                QCOMPARE(options.value("display_source").toString(), QStringLiteral("virtual"));
-            else
-                QVERIFY(!options.contains("display_source"));
-            dialog->accept();
-        });
         QTest::mouseClick(page.findChild<QPushButton *>("desktopSettings"), Qt::LeftButton);
-        QVERIFY(visited);
+        auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
+        QVERIFY(dialog);
+        QVERIFY(dialog->isVisible());
+        const auto options = dialog->captureOptions();
+        if (source == "virtual")
+            QCOMPARE(options.value("display_source").toString(), QStringLiteral("virtual"));
+        else
+            QVERIFY(!options.contains("display_source"));
+        dialog->accept();
         QCOMPARE(preferences.value("remote/desktopDisplaySource").toString(), source == "virtual" ? "virtual" : "existing");
     }
     void virtualDesktopUsesExistingResolutionPresets()
@@ -608,19 +624,14 @@ private slots:
         }
         RemoteDesktopWidget page;
         page.show();
-        bool visited = false;
-        QTimer::singleShot(0, &page, [&] {
-            auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
-            if (!dialog)
-                return;
-            visited = true;
-            QCOMPARE(dialog->captureOptions(), (QJsonObject{{"quality", quality}, {"frame_rate", frameRate}, {"clipboard_text", true}}));
-            QCOMPARE(dialog->decoderMode(), decoder);
-            auto *buttons = dialog->findChild<QDialogButtonBox *>();
-            QTest::mouseClick(buttons->button(QDialogButtonBox::Save), Qt::LeftButton);
-        });
         QTest::mouseClick(page.findChild<QPushButton *>("desktopSettings"), Qt::LeftButton);
-        QVERIFY(visited);
+        auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
+        QVERIFY(dialog);
+        QVERIFY(dialog->isVisible());
+        QCOMPARE(dialog->captureOptions(), (QJsonObject{{"quality", quality}, {"frame_rate", frameRate}, {"clipboard_text", true}}));
+        QCOMPARE(dialog->decoderMode(), decoder);
+        auto *buttons = dialog->findChild<QDialogButtonBox *>();
+        QTest::mouseClick(buttons->button(QDialogButtonBox::Save), Qt::LeftButton);
         QCOMPARE(preferences.value("remote/desktopQuality").toString(), quality);
         QCOMPARE(preferences.value("remote/desktopFrameRate").toInt(), frameRate);
         QCOMPARE(preferences.value("remote/desktopDecoder").toString(), decoder);
@@ -739,7 +750,10 @@ private slots:
             dialog.resize(width, dialog.height());
             QApplication::processEvents();
             QCOMPARE(dialog.width(), width);
-            QVERIFY(dialog.rect().contains(QRect(install->mapTo(&dialog, QPoint()), install->size())));
+            auto *scroll = dialog.findChild<QScrollArea *>("dialogContentScroll");
+            QVERIFY(scroll);
+            QCOMPARE(scroll->horizontalScrollBar()->maximum(), 0);
+            QVERIFY(install->width() <= scroll->viewport()->width());
         }
 
         // Automatic is initially displayed as a fallback. An explicit
@@ -804,17 +818,16 @@ private slots:
         QVERIFY(tips.last().at(0).toString().isEmpty());
         QVERIFY(QSettings().value("remote/desktopHiddenCodecTips/h264").toBool());
 
-        QTimer::singleShot(0, &page, [&page] {
-            auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
-            QVERIFY(dialog);
-            auto *picker = dialog->findChild<QComboBox *>("desktopCodec");
-            QCOMPARE(picker->count(), 3);
-            QVERIFY(dialog->findChild<QPushButton *>("desktopInstallCodec")->isVisible());
-            QVERIFY(!dialog->findChild<QCheckBox *>("desktopShowCodecTip")->isChecked());
-            picker->setCurrentIndex(picker->findData(QStringLiteral("vp9")));
-            dialog->accept();
-        });
         QTest::mouseClick(page.findChild<QPushButton *>("desktopSettings"), Qt::LeftButton);
+        auto *dialog = page.findChild<RemoteDesktopSettingsDialog *>();
+        QVERIFY(dialog);
+        QVERIFY(dialog->isVisible());
+        auto *picker = dialog->findChild<QComboBox *>("desktopCodec");
+        QCOMPARE(picker->count(), 3);
+        QVERIFY(dialog->findChild<QPushButton *>("desktopInstallCodec")->isVisible());
+        QVERIFY(!dialog->findChild<QCheckBox *>("desktopShowCodecTip")->isChecked());
+        picker->setCurrentIndex(picker->findData(QStringLiteral("vp9")));
+        dialog->accept();
         QCOMPARE(QSettings().value("remote/desktopCodec").toString(), QString("vp9"));
         page.disconnectDesktop();
         QTRY_VERIFY(!display->hasPackageSurface());

@@ -1,5 +1,9 @@
 <RCC>
   <qresource prefix="/">
+    <file alias="fonts/Inter-Regular.otf">../dockpipe-mobile/resources/inter/Inter-Regular.otf</file>
+    <file alias="fonts/Inter-Medium.otf">../dockpipe-mobile/resources/inter/Inter-Medium.otf</file>
+    <file alias="fonts/Inter-SemiBold.otf">../dockpipe-mobile/resources/inter/Inter-SemiBold.otf</file>
+    <file alias="fonts/Inter-LICENSE.txt">../dockpipe-mobile/resources/inter/LICENSE.txt</file>
     <file alias="theme/settings-check.svg">resources/theme/settings-check.svg</file>
     <file alias="icon.png">resources/images/dockpipe-launcher.png</file>
     <file alias="icons/hicolor/16x16/apps/dockpipe-launcher.png">resources/icons/hicolor/16x16/apps/dockpipe-launcher.png</file>
@@ -11,9 +15,9 @@
     <file alias="icons/hicolor/128x128/apps/dockpipe-launcher.png">resources/icons/hicolor/128x128/apps/dockpipe-launcher.png</file>
     <file alias="icons/hicolor/256x256/apps/dockpipe-launcher.png">resources/icons/hicolor/256x256/apps/dockpipe-launcher.png</file>
     <file alias="icons/hicolor/512x512/apps/dockpipe-launcher.png">resources/icons/hicolor/512x512/apps/dockpipe-launcher.png</file>
-    <file alias="theme/pipeon.qss">resources/theme/pipeon.qss</file>
-    <file alias="theme/pipeon-light.qss">resources/theme/pipeon-light.qss</file>
-    <file alias="theme/pipeon-dark.qss">resources/theme/pipeon-dark.qss</file>
+    <file alias="theme/dockpipe.qss">resources/theme/dockpipe.qss</file>
+    <file alias="theme/dockpipe-light.qss">resources/theme/dockpipe-light.qss</file>
+    <file alias="theme/dockpipe-dark.qss">resources/theme/dockpipe-dark.qss</file>
     <file alias="theme/tab-close-dark.svg">resources/theme/tab-close-dark.svg</file>
     <file alias="theme/tab-close-light.svg">resources/theme/tab-close-light.svg</file>
     <file alias="theme/chevron-down-dark.svg">resources/theme/chevron-down-dark.svg</file>

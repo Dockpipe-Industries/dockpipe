@@ -82,6 +82,9 @@ private:
     QRectF graphBounds() const;
     bool reflowGraph();
     void updateGraphViewport();
+    void updateAccessibleSelection();
+    void openDetailsFrom(QWidget *opener);
+    void closeDetails();
     void keepSelectionVisible(QGraphicsItem *node);
     bool moveSelection(const QPoint &direction);
     void arrange();
@@ -98,6 +101,7 @@ private:
     QPushButton *m_detailsButton;
     QPushButton *m_closeDetails;
     CanvasPanel *m_details;
+    QWidget *m_detailsOpener = nullptr;
     QScrollArea *m_detailsScroll = nullptr;
     bool m_compactDetails = false;
     bool m_responsiveControls = false;

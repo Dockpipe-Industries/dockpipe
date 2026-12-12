@@ -1,5 +1,7 @@
 #pragma once
 
+#include "AccessibleAnnouncement.h"
+
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QProgressBar>
@@ -16,7 +18,8 @@ public:
     enum class Outcome { Idle, Running, Succeeded, Cancelled, Failed };
 
     explicit OperationFeedback(QWidget *parent = nullptr)
-        : QWidget(parent), m_message(new QLabel(this)), m_progress(new QProgressBar(this))
+        : QWidget(parent), m_message(new QLabel(this)), m_progress(new QProgressBar(this)),
+          m_progressValue(new QLabel(this))
     {
         auto *layout = new QHBoxLayout(this);
         layout->setContentsMargins(0, 0, 0, 0);
@@ -30,10 +33,18 @@ public:
         m_progress->setMaximumWidth(128);
         m_progress->hide();
         layout->addWidget(m_progress);
+        m_progressValue->setObjectName(QStringLiteral("operationProgressValue"));
+        m_progressValue->setTextFormat(Qt::PlainText);
+        m_progressValue->setAlignment(Qt::AlignTrailing | Qt::AlignVCenter);
+        m_progressValue->hide();
+        layout->addWidget(m_progressValue);
 
         m_reveal.setSingleShot(true);
         m_reveal.setInterval(150);
-        connect(&m_reveal, &QTimer::timeout, m_progress, &QWidget::show);
+        connect(&m_reveal, &QTimer::timeout, this, [this] {
+            m_progress->show();
+            m_progressValue->setVisible(!m_progressValue->text().isEmpty());
+        });
     }
 
     Ticket begin(const QString &status)
@@ -41,6 +52,8 @@ public:
         m_active = ++m_next;
         m_outcome = Outcome::Running;
         m_progress->setRange(0, 0);
+        m_progressValue->clear();
+        m_progressValue->hide();
         m_progress->setAccessibleName(status);
         showMessage(status);
         if (m_progress->isHidden())
@@ -56,6 +69,8 @@ public:
 
         m_progress->setRange(0, total);
         m_progress->setValue(qBound(0, completed, total));
+        m_progressValue->setText(m_progress->text());
+        m_progressValue->setVisible(!m_progress->isHidden());
     }
 
     void finish(Ticket ticket, Outcome outcome, const QString &status = {})
@@ -74,6 +89,8 @@ public:
         m_outcome = Outcome::Idle;
         m_reveal.stop();
         m_progress->hide();
+        m_progressValue->clear();
+        m_progressValue->hide();
         showMessage({});
     }
 
@@ -83,16 +100,28 @@ public:
 private:
     void showMessage(const QString &message)
     {
+        const bool changed = m_message->text() != message;
+        if (changed)
+            ++m_messageRevision;
         m_message->setText(message);
         m_message->setAccessibleName(message);
         m_message->setVisible(!message.isEmpty());
+
+        if (changed && !message.isEmpty() && accessibleAnnouncementsEnabled()) {
+            QTimer::singleShot(0, this, [this, revision = m_messageRevision, message] {
+                if (revision == m_messageRevision && m_message->text() == message && window()->isActiveWindow())
+                    announceForAccessibility(*m_message, message);
+            });
+        }
     }
 
     QLabel *m_message;
     QProgressBar *m_progress;
+    QLabel *m_progressValue;
     QTimer m_reveal;
     Ticket m_next = 0;
     Ticket m_active = 0;
+    quint64 m_messageRevision = 0;
     Outcome m_outcome = Outcome::Idle;
 };
 

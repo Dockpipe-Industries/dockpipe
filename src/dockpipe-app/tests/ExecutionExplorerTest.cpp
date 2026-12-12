@@ -71,8 +71,8 @@ int main(int argc, char **argv)
 
     applyDockpipeLauncherTheme(app);
     if (qEnvironmentVariableIsSet("DOCKPIPE_EXPLORER_LIGHT")) {
-        QFile base(":/theme/pipeon.qss");
-        QFile light(":/theme/pipeon-light.qss");
+        QFile base(":/theme/dockpipe.qss");
+        QFile light(":/theme/dockpipe-light.qss");
         if (!base.open(QIODevice::ReadOnly) || !light.open(QIODevice::ReadOnly))
             return 11;
         app.setPalette(app.style()->standardPalette());

@@ -1,5 +1,6 @@
 #include "NotificationBell.h"
 
+#include "AccessibleAnnouncement.h"
 #include "CanvasIcons.h"
 #include "ContentDialog.h"
 #include "RemoteAccessMonitor.h"
@@ -235,6 +236,7 @@ void NotificationBell::setOperationFailure(const QString &source, const QString 
     auto existing = std::find_if(actions.begin(), actions.end(), [&id](const auto &item) {
         return item.id == id;
     });
+    const bool announceNewCondition = !details.isEmpty() && (existing == actions.end() || existing->title != title);
 
     if (details.isEmpty()) {
         if (existing == actions.end())
@@ -252,6 +254,8 @@ void NotificationBell::setOperationFailure(const QString &source, const QString 
     }
 
     setPendingActions(source, actions);
+    if (announceNewCondition && window()->isActiveWindow())
+        dockpipe::ui::announceForAccessibility(*this, title);
 }
 
 int NotificationBell::pendingActionCount() const

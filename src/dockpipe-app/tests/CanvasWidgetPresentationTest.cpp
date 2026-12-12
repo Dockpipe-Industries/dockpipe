@@ -41,7 +41,7 @@ private slots:
 
 void CanvasWidgetPresentationTest::initTestCase()
 {
-    QVERIFY(QFile::exists(":/theme/pipeon.qss"));
+    QVERIFY(QFile::exists(":/theme/dockpipe.qss"));
     qApp->setStyle("Fusion");
     applyDockpipeLauncherTheme(*qApp);
 }
@@ -173,8 +173,8 @@ void CanvasWidgetPresentationTest::canvasRulesFollowPresentationAndTheme()
         qApp->setStyleSheet(originalStyleSheet);
     });
     auto applyTheme = [](bool useLight) {
-        QFile common(":/theme/pipeon.qss");
-        QFile companion(useLight ? ":/theme/pipeon-light.qss" : ":/theme/pipeon-dark.qss");
+        QFile common(":/theme/dockpipe.qss");
+        QFile companion(useLight ? ":/theme/dockpipe-light.qss" : ":/theme/dockpipe-dark.qss");
         if (!common.open(QIODevice::ReadOnly) || !companion.open(QIODevice::ReadOnly))
             return false;
         QPalette palette = qApp->palette();

@@ -4,8 +4,8 @@ Dockpipe uses Qt Fusion and its application palette, with one shared stylesheet
 and a light or dark color overlay. Use the palette for native text and controls,
 and the shared styles for the roles below. The feature owns layout, input,
 accessibility names and when to show a state. The resource files define how
-those states look. [Shared stylesheet](resources/theme/pipeon.qss) ·
-[Light colors](resources/theme/pipeon-light.qss) · [Dark colors](resources/theme/pipeon-dark.qss)
+those states look. [Shared stylesheet](resources/theme/dockpipe.qss) ·
+[Light colors](resources/theme/dockpipe-light.qss) · [Dark colors](resources/theme/dockpipe-dark.qss)
 
 ## Surfaces and text
 
@@ -44,7 +44,7 @@ Containers already distinguishes a healthy resource, a running resource, a
 paused resource and one that is restarting. Use its labels and scoped pill
 styles for those states. The paused pill uses `#fff1d6` / `#8a5300` in light
 and `rgba(245, 158, 11, 0.22)` / `#f6c56a` in dark. Match feedback to the
-underlying state and keep the meaning available in text. [Containers styles](resources/theme/pipeon-light.qss)
+underlying state and keep the meaning available in text. [Containers styles](resources/theme/dockpipe-light.qss)
 
 ## Type, spacing and size
 
@@ -72,7 +72,7 @@ underlying state and keep the meaning available in text. [Containers styles](res
 | Assigning `primaryButton` or `secondaryButton` as the object name | Call `setDockpipeActionStyle` with `LauncherActionStyle::Primary` or `LauncherActionStyle::Secondary` during construction. Edit Context uses this for OK, Cancel and Browse. |
 | A custom-colored background mimicking `surfacePanel` | Use a `QFrame` with `dockpipeSurface` set to `QStringLiteral("panel")` before its first show. |
 | An ad hoc local stylesheet matching `hintText` | Give the `QLabel` the `dockpipeText` property with value `QStringLiteral("hint")`. |
-| Copying metric progress geometry or package dialog button dimensions between theme files | Use the shared component selector in `pipeon.qss`. Its color overlay supplies the light and dark colors. |
+| Copying metric progress geometry or package dialog button dimensions between theme files | Use the shared component selector in `dockpipe.qss`. Its color overlay supplies the light and dark colors. |
 | Using hard-coded body text or focus colors in custom drawing | Read the appropriate widget palette role and color group, and update on palette changes if the view caches a render. |
 
 Keep existing names where a test, accessibility integration or feature selector
@@ -88,6 +88,27 @@ Generic descendant text rules can force Qt to restyle dashboard children every
 time a live panel changes parents. Keep default text in the palette and retain
 the theme switch order that clears the old stylesheet before applying new
 palette roles. [Theme application](src/shared-ui/presentation/Theme.cpp)
+
+## Typography and progress
+
+Dockpipe uses Inter for desktop and mobile UI text. The desktop loads the regular,
+medium, and semibold faces from the same licensed files as mobile and leaves
+the system UI font available for scripts Inter does not cover. Use regular for
+forms and descriptive text, medium for secondary actions, and semibold for
+titles and primary actions. Respect the host text size and keep technical
+editors on a monospace face. Windows and GNOME design guidance both favor a
+small set of weights and a clear reading order.
+[Font files and license](../dockpipe-mobile/resources/inter/LICENSE.txt) ·
+[Windows typography](https://learn.microsoft.com/en-us/windows/apps/design/signature-experiences/typography) ·
+[GNOME typography](https://developer.gnome.org/hig/guidelines/typography.html)
+
+Use a six-logical-pixel track for progress. Place the action label and measured
+value beside or above the track, where their contrast stays consistent at every
+fill level. Prefer counts or units if they explain the work better than a
+percentage. An indeterminate bar keeps the action label and omits the value.
+Keep Cancel or Retry with its owning action and show it when it is available.
+[GNOME progress patterns](https://developer.gnome.org/hig/patterns/feedback/progress-bars.html) ·
+[Apple progress guidance](https://developer.apple.com/design/human-interface-guidelines/progress-indicators)
 
 ## Reproduce the reference
 

@@ -634,6 +634,10 @@ Przeglądaj pakiety, aby dodać używane narzędzia.</translation>
         <source>Browser host window did not attach to its native container.</source>
         <translation>Okno hosta przeglądarki nie zostało dołączone do natywnego kontenera.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Zamykanie zdalnej przeglądarki…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8035,11 +8039,6 @@ Wybierz kartę, aby edytować jej właściwości</translation>
         <translation>Lokalne dzienniki są ograniczone do tej przestrzeni roboczej. Zadania zdalne obejmują wszystkie zadania brokera.</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Uruchom zapisany przepływ pracy lub otwórz go na płótnie, aby wprowadzić zmiany.</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>Szukaj przepływów pracy według etykiety, folderu, przepływu, resolvera…</translation>
@@ -8128,11 +8127,6 @@ Wybierz kartę, aby edytować jej właściwości</translation>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Wybierz przepływ pracy&lt;/h3&gt;&lt;p&gt;Sprawdź tutaj jego cel i dane wejściowe, a następnie wybierz Uruchom lub Edytuj na płótnie.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>Nie podano opisu.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10852,6 +10846,10 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>Dostęp do przeglądarki zdalnej jest niedostępny. Odśwież komputery lub odblokuj dostęp zdalny.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Zamykanie poprzedniej sesji przeglądarki…</translation>
     </message>
 </context>
 <context>
@@ -13679,6 +13677,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>Filtruj zasoby…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Filtruj zasoby</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Wybierz zasób klawiszami strzałek, a następnie naciśnij Enter, aby wyświetlić jego szczegóły.</translation>
     </message>
 </context>
 <context>

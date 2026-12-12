@@ -98,6 +98,13 @@ remote package management also remain pending.
 Run from the repository root with Go, a C compiler, a C++17-capable compiler,
 CMake 3.22 or later, and Qt Quick installed.
 
+Run the keyboard and right-to-left target picker fixture with Qt's Quick Test runner.
+
+```sh
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+  qmltestrunner -input src/dockpipe-mobile/tests
+```
+
 ```sh
 mobile_build="$(mktemp -d)"
 GOWORK=off go test ./src/dockpipe-mobile/...

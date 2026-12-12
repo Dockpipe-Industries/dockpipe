@@ -1,7 +1,7 @@
 #pragma once
 
+#include "ContentDialog.h"
 #include "DashboardStore.h"
-#include <QDialog>
 
 class QCheckBox;
 class QComboBox;
@@ -12,7 +12,7 @@ class QStackedWidget;
 
 // Choices stay local until the owner applies them after Finish. Dismissal can
 // separately retain the user's global "Do not show again" preference.
-class DashboardTourDialog final : public QDialog {
+class DashboardTourDialog final : public dockpipe::ui::ContentDialog {
     Q_OBJECT
 public:
     explicit DashboardTourDialog(const DashboardOptions &options, QWidget *parent = nullptr);
@@ -20,6 +20,9 @@ public:
     QString initialEnvironment() const;
     bool doNotShowAgain() const;
     void setDoNotShowAgain(bool suppressed);
+
+public slots:
+    void accept() override;
 
 private:
     void showPage(int index);

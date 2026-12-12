@@ -18,6 +18,7 @@
 #include <QStandardPaths>
 #include <QVBoxLayout>
 #include <QWebEngineView>
+#include <algorithm>
 
 RemoteBrowserWidget::RemoteBrowserWidget(const QString &contextId, QWidget *parent)
     : QWidget(parent), m_contextId(contextId), m_machine(new WorkspaceMachineMenu(this)),
@@ -199,6 +200,7 @@ void RemoteBrowserWidget::selectMachineContext(const QJsonObject &target, const 
 
 void RemoteBrowserWidget::activateContext()
 {
+    m_waitingForDrain = false;
     const auto selectedKey = m_target.isEmpty() ? QString() : contextKey(m_target);
     // One network browser process per panel. Inactive machines retain their
     // private persistent sessions and reopen them when selected again.
@@ -232,22 +234,37 @@ void RemoteBrowserWidget::activateContext()
     if (!context) {
         // A panel retains at most the 64-machine catalog's browser contexts.
         if (m_contexts.size() >= 64) {
-            auto *old = m_contexts.take(m_contexts.constBegin().key());
-            delete old;
+            auto old = std::find_if(m_contexts.begin(), m_contexts.end(),
+                [](const BrowserNetworkContext *entry) { return !entry->draining(); });
+            if (old == m_contexts.end()) {
+                m_waitingForDrain = true;
+                return;
+            }
+            delete old.value();
+            m_contexts.erase(old);
         }
         context = new BrowserNetworkContext(networkTarget.isEmpty() ? m_target : networkTarget,
             QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)
                 + QStringLiteral("/browser-contexts/") + key, m_stack);
         m_contexts.insert(key, context);
         m_stack->addWidget(context);
+        connect(context, &BrowserNetworkContext::drained, this, [this] {
+            if (m_waitingForDrain)
+                activateContext();
+        }, Qt::QueuedConnection);
     }
     context->setPresentation(m_chromeVisible, m_canvasPresentation, m_canvasViewport, m_backgroundSuspended);
     m_stack->setCurrentWidget(context);
-    if (!m_unlocked || networkTarget.isEmpty())
+    if (!m_unlocked || networkTarget.isEmpty()) {
         context->stop(tr("Remote browser access is unavailable. Refresh machines or unlock remote access."));
-    else {
+    } else {
         context->setTarget(networkTarget);
-        context->start();
+        m_waitingForDrain = std::any_of(m_contexts.cbegin(), m_contexts.cend(),
+            [](const BrowserNetworkContext *entry) { return entry->draining(); });
+        if (m_waitingForDrain)
+            context->stop(tr("Closing the previous browser session…"));
+        else
+            context->start();
     }
     emit activeViewChanged(nullptr);
 }

@@ -2456,7 +2456,6 @@ void MainWindow::applyAdvancedContextFilter()
 
         auto *item = new QListWidgetItem;
         item->setData(Qt::UserRole, m_advancedContexts.size() - 1);
-        item->setSizeHint(QSize(0, 76));
         m_list->addItem(item);
         if (!selectedKey.isEmpty() && contextDisplayKey(c) == selectedKey)
             restoreRow = m_list->count() - 1;
@@ -2465,7 +2464,13 @@ void MainWindow::applyAdvancedContextFilter()
         if (!meta.sourceLabel().isEmpty())
             rowContext.label = meta.catalogTitle();
         auto *row = new ContextRowWidget(rowContext, st, running, failed, m_list);
-        row->setToolTip(meta.catalogDescription());
+        const QString description = meta.catalogDescription();
+        const QString toolTip = description.isEmpty() ? c.workdir.toHtmlEscaped()
+            : description.toHtmlEscaped() + QStringLiteral("<br>") + c.workdir.toHtmlEscaped();
+        row->setToolTip(QStringLiteral("<p>%1</p>").arg(toolTip));
+        item->setSizeHint(row->sizeHint().expandedTo(QSize(0, row->minimumHeight())));
+        item->setData(Qt::AccessibleTextRole, row->accessibleName());
+        item->setData(Qt::AccessibleDescriptionRole, row->accessibleDescription());
         m_list->setItemWidget(item, row);
     }
 

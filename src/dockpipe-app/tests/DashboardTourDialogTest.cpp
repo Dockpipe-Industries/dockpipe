@@ -9,11 +9,14 @@
 #include <QDir>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTimer>
+#include <QVBoxLayout>
 
 namespace {
 template<typename T>
@@ -39,6 +42,7 @@ class DashboardTourDialogTest final : public QObject {
 private slots:
     void experimentalTilingGate();
     void defaultsAndNavigation();
+    void compactStepsKeepActionsReachableAndRestoreFocus();
     void backgroundChoices_data();
     void backgroundChoices();
     void unavailableAcquisitionPreservesSavedChoice();
@@ -93,6 +97,9 @@ void DashboardTourDialogTest::defaultsAndNavigation()
     QCOMPARE(background->currentIndex(), 0);
     QVERIFY(dialog.findChildren<QTimer *>().isEmpty());
     QVERIFY(captureIfRequested(dialog, "page-1"));
+    dialog.accept();
+    QVERIFY(dialog.isVisible());
+    QCOMPARE(accepted.count(), 0);
 
     tiling->click();
     // Enter advances the current page; it must not accept the tour early.
@@ -135,6 +142,52 @@ void DashboardTourDialogTest::defaultsAndNavigation()
     QVERIFY(original.compactTiling);
     QVERIFY(!original.autoAcquireApps);
     QCOMPARE(original.canvasBackground, QString("grid"));
+}
+
+void DashboardTourDialogTest::compactStepsKeepActionsReachableAndRestoreFocus()
+{
+    QWidget owner;
+    auto *layout = new QVBoxLayout(&owner);
+    auto *opener = new QPushButton(QStringLiteral("Dashboard settings"), &owner);
+    layout->addWidget(opener);
+    owner.resize(390, 390);
+    owner.show();
+    opener->setFocus();
+
+    DashboardTourDialog dialog(DashboardOptions{}, &owner);
+    QFont font = dialog.font();
+    font.setPointSize(14);
+    dialog.setFont(font);
+    auto *pages = control<QStackedWidget>(dialog, "dashboardTourPages");
+    auto *back = control<QPushButton>(dialog, "dashboardTourBack");
+    auto *next = control<QPushButton>(dialog, "dashboardTourNext");
+    auto *finish = control<QPushButton>(dialog, "dashboardTourFinish");
+    auto *dismiss = control<QPushButton>(dialog, "dashboardTourDismiss");
+    auto *scroll = control<QScrollArea>(dialog, "dialogContentScroll");
+    QVERIFY(pages && back && next && finish && dismiss && scroll);
+    dialog.openFor(opener, next, dockpipe::ui::ContentDialog::Lifetime::Reusable);
+    QTRY_COMPARE_WITH_TIMEOUT(QApplication::focusWidget(), next, 1000);
+    QCOMPARE(dialog.findChildren<QScrollArea *>().size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(scroll->verticalScrollBar()->maximum() > 0, 1000);
+
+    for (int step = 0; step < pages->count(); ++step) {
+        auto *forward = step == pages->count() - 1 ? finish : next;
+        QCOMPARE(pages->currentIndex(), step);
+        for (auto *button : {dismiss, back, forward}) {
+            QVERIFY(button->isVisible());
+            QVERIFY(button->height() >= 48);
+            const QRect bounds(button->mapTo(&dialog, QPoint()), button->size());
+            QVERIFY2(dialog.rect().contains(bounds), qPrintable(button->objectName()));
+        }
+        if (forward == next)
+            QTest::keyClick(next, Qt::Key_Return);
+    }
+
+    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+    QTest::keyClick(finish, Qt::Key_Escape);
+    QVERIFY(!dialog.isVisible());
+    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+    QTRY_COMPARE_WITH_TIMEOUT(QApplication::focusWidget(), opener, 1000);
 }
 
 void DashboardTourDialogTest::backgroundChoices_data()

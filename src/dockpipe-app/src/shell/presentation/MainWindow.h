@@ -62,6 +62,10 @@ class EnvironmentsPage;
 class NativeHostConnection;
 class LauncherLock;
 
+namespace dockpipe::ui {
+class ContentDialog;
+}
+
 struct AsyncWorkflowCatalogResult {
     QString workdir;
     QString repoRoot;
@@ -278,7 +282,8 @@ private:
     ProjectFilesWidget *m_projectFiles = nullptr;
     ProjectGitWidget *m_projectGit = nullptr;
     LauncherWorkspaceSurface *m_cockpit = nullptr;
-    QDialog *m_workflowPicker = nullptr;
+    dockpipe::ui::ContentDialog *m_workflowPicker = nullptr;
+    quint64 m_workflowPickerGeneration = 0;
     QWidget *m_consolePanel = nullptr;
     QPushButton *m_consoleToggle = nullptr;
     QWidget *m_workspaceBar = nullptr;

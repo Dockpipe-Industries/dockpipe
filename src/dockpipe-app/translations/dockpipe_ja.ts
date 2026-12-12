@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>ブラウザーホストウィンドウがネイティブコンテナーに接続されませんでした。</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>リモートブラウザーを閉じています…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -8033,11 +8037,6 @@ Ctrl / ⌘ + `     出力を切り替え
         <translation>ローカルログはこのワークスペースの範囲に限られます。リモートジョブにはブローカーのすべてのジョブを含みます。</translation>
     </message>
     <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>保存済みのワークフローを実行するか、キャンバスで開いて編集してください。</translation>
-    </message>
-    <message>
         <location line="+8"/>
         <source>Search workflows by label, folder, workflow, resolver…</source>
         <translation>ラベル、フォルダー、ワークフロー、リゾルバーで検索…</translation>
@@ -8126,11 +8125,6 @@ Ctrl / ⌘ + `     出力を切り替え
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;ワークフローを選択&lt;/h3&gt;&lt;p&gt;ここで目的と入力を確認してから、「実行」または「キャンバスで編集」を選択してください。&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>説明はありません。</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -10848,6 +10842,10 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>リモートブラウザーへのアクセスは利用できません。マシンを更新するか、リモートアクセスのロックを解除してください。</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>前のブラウザーセッションを終了しています…</translation>
     </message>
 </context>
 <context>
@@ -13675,6 +13673,18 @@ Configured address: %2</source>
     <message>
         <source>Filter resources…</source>
         <translation>リソースを絞り込む…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1。%2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>リソースを絞り込む</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>矢印キーでリソースを選択し、Enter キーを押して詳細を開きます。</translation>
     </message>
 </context>
 <context>

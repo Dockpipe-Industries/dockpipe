@@ -16,6 +16,9 @@
 #include <QUrl>
 #include <QVBoxLayout>
 #include <QWindow>
+#include <array>
+#include <functional>
+#include <utility>
 #if defined(Q_OS_LINUX)
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
@@ -59,6 +62,139 @@ bool ownsWindow(quint64 id, qint64 pid)
 }
 }
 
+class BrowserNetworkDrain final : public QObject {
+public:
+    BrowserNetworkDrain(QProcess *host, QProcess *relay,
+                        std::unique_ptr<QTemporaryFile> relayRequest,
+                        std::unique_ptr<QTemporaryFile> hostRequest,
+                        std::function<void()> completed)
+        : m_processes{host, relay}, m_relayRequest(std::move(relayRequest)),
+          m_hostRequest(std::move(hostRequest)), m_completed(std::move(completed))
+    {
+        m_grace.setSingleShot(true);
+        connect(&m_grace, &QTimer::timeout, this, [this] {
+            m_forced = true;
+            advance();
+        });
+        for (auto *process : m_processes) {
+            if (!process)
+                continue;
+
+            process->setParent(this);
+            connect(process, &QProcess::started, this, &BrowserNetworkDrain::advance, Qt::QueuedConnection);
+            connect(process, &QProcess::finished, this, &BrowserNetworkDrain::advance, Qt::QueuedConnection);
+            connect(process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+                if (error == QProcess::FailedToStart)
+                    advance();
+            }, Qt::QueuedConnection);
+            connect(process, &QProcess::readyReadStandardOutput, this, [process] { process->readAllStandardOutput(); });
+            connect(process, &QProcess::readyReadStandardError, this, [process] { process->readAllStandardError(); });
+        }
+        if (auto *application = QCoreApplication::instance()) {
+            connect(application, &QCoreApplication::aboutToQuit,
+                this, &BrowserNetworkDrain::finishAtApplicationExit);
+        }
+    }
+
+    void start()
+    {
+        QTimer::singleShot(0, this, &BrowserNetworkDrain::advance);
+    }
+
+    void finishAtApplicationExit()
+    {
+        finishBeforeNativeOwnerIsDestroyed();
+        m_relayRequest.reset();
+        m_hostRequest.reset();
+    }
+
+    bool hasLiveHost() const
+    {
+        return running(m_processes[0]);
+    }
+
+    void finishBeforeNativeOwnerIsDestroyed()
+    {
+        if (m_finalAttempted)
+            return;
+        m_finalAttempted = true;
+
+        // A parent QWidget must not destroy its native container while a
+        // browser host still uses it. This is the final-owner fallback. A
+        // selection change holds its container and uses the asynchronous path.
+        m_grace.stop();
+        QDeadlineTimer grace(shutdownGraceMs);
+        QDeadlineTimer force(QDeadlineTimer::Forever);
+        for (auto *process : m_processes) {
+            if (!running(process))
+                continue;
+
+            process->closeWriteChannel();
+            process->waitForFinished(int(grace.remainingTime()));
+            if (!running(process))
+                continue;
+
+            process->kill();
+            if (force.isForever())
+                force.setRemainingTime(shutdownGraceMs);
+            process->waitForFinished(int(force.remainingTime()));
+        }
+        m_forced = true;
+        advance();
+    }
+
+private:
+    static constexpr int shutdownGraceMs = 1000;
+
+    static bool running(const QProcess *process)
+    {
+        return process && process->state() != QProcess::NotRunning;
+    }
+
+    void advance()
+    {
+        while (m_index < m_processes.size()) {
+            auto *process = m_processes[m_index];
+            if (running(process)) {
+                // The first process is the browser host. The relay must
+                // remain connected until that host finishes saving its tabs.
+                if (!m_sentEof) {
+                    m_sentEof = true;
+                    process->closeWriteChannel();
+                    if (!m_grace.isActive() && !m_forced)
+                        m_grace.start(shutdownGraceMs);
+                }
+                if (m_forced)
+                    process->kill();
+                return;
+            }
+
+            m_sentEof = false;
+            ++m_index;
+        }
+
+        if (!m_completed)
+            return;
+
+        m_grace.stop();
+        m_hostRequest.reset();
+        m_relayRequest.reset();
+        auto completed = std::exchange(m_completed, {});
+        deleteLater();
+        completed();
+    }
+
+    std::array<QProcess *, 2> m_processes;
+    std::unique_ptr<QTemporaryFile> m_relayRequest;
+    std::unique_ptr<QTemporaryFile> m_hostRequest;
+    std::function<void()> m_completed;
+    QTimer m_grace;
+    size_t m_index = 0;
+    bool m_sentEof = false;
+    bool m_forced = false;
+    bool m_finalAttempted = false;
+};
+
 BrowserNetworkContext::BrowserNetworkContext(const QJsonObject &target, const QString &storagePath,
                                            QWidget *parent)
     : QWidget(parent), m_target(target), m_storagePath(storagePath),
@@ -72,11 +208,23 @@ BrowserNetworkContext::BrowserNetworkContext(const QJsonObject &target, const QS
     connect(m_deadline, &QTimer::timeout, this, [this] {
         stop(tr("Remote browser startup timed out."));
     });
+    if (auto *application = QCoreApplication::instance()) {
+        connect(application, &QCoreApplication::aboutToQuit, this, [this] {
+            m_hostExiting = true;
+            stop(tr("Closing remote browser…"));
+            if (m_drain)
+                m_drain->finishAtApplicationExit();
+        });
+    }
 }
 
 BrowserNetworkContext::~BrowserNetworkContext()
 {
+    m_destroying = true;
+    m_deadline->stop();
     releaseProcesses();
+    if (m_container && m_drain && m_drain->hasLiveHost())
+        m_drain->finishBeforeNativeOwnerIsDestroyed();
 }
 
 void BrowserNetworkContext::setTarget(const QJsonObject &target)
@@ -89,8 +237,12 @@ void BrowserNetworkContext::setTarget(const QJsonObject &target)
 
 void BrowserNetworkContext::start()
 {
-    if (m_relay)
+    if (m_hostExiting || m_destroying || m_relay)
         return;
+    if (m_drain) {
+        m_restartAfterDrain = true;
+        return;
+    }
 #if !defined(Q_OS_LINUX)
     stop(tr("Remote browser embedding is currently supported on Linux X11 only."));
     return;
@@ -114,7 +266,6 @@ void BrowserNetworkContext::start()
         stop(tr("Could not create the private remote browser request."));
         return;
     }
-    m_stopping = false;
     m_relayBuffer.clear();
     m_hostBuffer.clear();
     m_relay = new QProcess(this);
@@ -280,45 +431,46 @@ void BrowserNetworkContext::writeCommand(const QJsonObject &command)
 
 void BrowserNetworkContext::stop(const QString &reason)
 {
-    if (m_stopping)
-        return;
-    m_stopping = true;
+    m_restartAfterDrain = false;
     m_deadline->stop();
     m_ready = false;
     releaseProcesses();
-    delete m_container;
-    m_container = nullptr;
+    if (m_container)
+        m_container->hide();
     m_status->setText(reason);
     m_status->show();
 }
 
 void BrowserNetworkContext::releaseProcesses()
 {
-    // Closing the helper's stdin lets it persist tabs before the proxy disappears.
-    const QList<QProcess *> processes{m_host, m_relay};
-    m_host = nullptr;
-    m_relay = nullptr;
-    QDeadlineTimer gracefulDeadline(1000);
-    for (auto *process : processes) {
-        if (!process)
-            continue;
-        process->disconnect(this);
-        process->closeWriteChannel();
-        if (process->state() != QProcess::NotRunning)
-            process->waitForFinished(int(gracefulDeadline.remainingTime()));
+    if (m_drain)
+        return;
+    if (!m_host && !m_relay) {
+        m_request.reset();
+        m_hostRequest.reset();
+        return;
     }
-    for (auto *process : processes) {
-        if (process && process->state() != QProcess::NotRunning)
-            process->kill();
-    }
-    QDeadlineTimer forcedDeadline(1000);
-    for (auto *process : processes) {
-        if (!process)
-            continue;
-        if (process->state() != QProcess::NotRunning)
-            process->waitForFinished(int(forcedDeadline.remainingTime()));
-        delete process;
-    }
-    m_request.reset();
-    m_hostRequest.reset();
+
+    auto *host = std::exchange(m_host, nullptr);
+    auto *relay = std::exchange(m_relay, nullptr);
+    if (host)
+        host->disconnect(this);
+    if (relay)
+        relay->disconnect(this);
+
+    const QPointer<BrowserNetworkContext> owner(this);
+    m_drain = new BrowserNetworkDrain(host, relay, std::move(m_request), std::move(m_hostRequest), [owner] {
+        if (!owner)
+            return;
+
+        owner->m_drain = nullptr;
+        delete std::exchange(owner->m_container, nullptr);
+        if (owner->m_destroying || owner->m_hostExiting)
+            return;
+
+        emit owner->drained();
+        if (owner && std::exchange(owner->m_restartAfterDrain, false))
+            owner->start();
+    });
+    m_drain->start();
 }
