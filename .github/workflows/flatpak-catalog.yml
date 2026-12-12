@@ -45,7 +45,7 @@ jobs:
 
   catalog:
     needs: tree-scope
-    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
+    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     permissions:
       contents: read
       attestations: read

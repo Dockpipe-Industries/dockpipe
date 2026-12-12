@@ -16,12 +16,13 @@ def workflow():
     return yaml.safe_load(WORKFLOW.read_text())
 
 
-def run_gateway(results, dev_docs=False, unchanged=False):
+def run_gateway(results, dev_docs=False, unchanged=False, styles=False):
     gate = workflow()['jobs']['required-host']
     shell = gate['steps'][0]['run']
     code = shell.split("<<'PYTHON'\n", 1)[1].rsplit('PYTHON', 1)[0]
     with patch.dict(os.environ, QUALIFICATION_RESULTS=json.dumps(results),
                     QUALIFICATION_DEV_DOCS='true' if dev_docs else 'false',
+                    QUALIFICATION_DEV_STYLES='true' if styles else 'false',
                     VERIFIED_UNCHANGED='true' if unchanged else 'false'):
         return subprocess.run([sys.executable, '-c', code], capture_output=True, timeout=10)
 
@@ -37,7 +38,8 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertIn('always()', gateway['if'])
         self.assertEqual(gateway['permissions'], {})
         self.assertEqual(set(gateway['needs']),
-                         {'host-version', 'tree-scope', 'owned-symbols', 'windows-terminal', 'flatpak-host'})
+                         {'host-version', 'tree-scope', 'owned-symbols', 'windows-terminal', 'flatpak-host',
+                          'desktop-styles'})
         self.assertEqual(gateway['steps'][0]['env']['QUALIFICATION_DEV_DOCS'],
                          "${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && "
                          "needs.host-version.outputs.mode == 'docs' }}")
@@ -130,9 +132,10 @@ class NativeHostGatewayTests(unittest.TestCase):
 
     def test_gateway_executes_and_rejects_each_failed_skipped_cancelled_or_missing_dependency(self):
         gate = workflow()['jobs']['required-host']
-        for dependency in set(gate['needs']) - {'tree-scope'}:
+        for dependency in set(gate['needs']) - {'tree-scope', 'desktop-styles'}:
             for result in ('success', 'failure', 'skipped', 'cancelled', 'missing'):
                 results = {name: {'result': 'success'} for name in gate['needs']}
+                results['desktop-styles']['result'] = 'skipped'
                 if result == 'missing':
                     del results[dependency]
                 else:
@@ -147,6 +150,7 @@ class NativeHostGatewayTests(unittest.TestCase):
             'owned-symbols': {'result': 'skipped'},
             'windows-terminal': {'result': 'skipped'},
             'flatpak-host': {'result': 'skipped'},
+            'desktop-styles': {'result': 'skipped'},
         }
         self.assertEqual(0, run_gateway(results, dev_docs=True).returncode)
         self.assertNotEqual(0, run_gateway(results).returncode)
@@ -154,6 +158,24 @@ class NativeHostGatewayTests(unittest.TestCase):
             with self.subTest(job=name):
                 self.assertNotEqual(0, run_gateway({**results, name: {'result': 'failure'}},
                                                    dev_docs=True).returncode)
+
+    def test_verified_styles_require_the_focused_suite_and_skip_the_full_hosts(self):
+        results = {
+            'host-version': {'result': 'success'},
+            'tree-scope': {'result': 'success'},
+            'desktop-styles': {'result': 'success'},
+            'owned-symbols': {'result': 'skipped'},
+            'windows-terminal': {'result': 'skipped'},
+            'flatpak-host': {'result': 'skipped'},
+        }
+        self.assertEqual(0, run_gateway(results, styles=True).returncode)
+        self.assertNotEqual(0, run_gateway(results).returncode)
+        for job, outcome in (('desktop-styles', 'skipped'), ('desktop-styles', 'failure'),
+                             ('desktop-styles', 'cancelled'), ('tree-scope', 'failure'),
+                             ('owned-symbols', 'success'), ('flatpak-host', 'failure')):
+            with self.subTest(job=job, outcome=outcome):
+                self.assertNotEqual(0, run_gateway({**results, job: {'result': outcome}},
+                                                   styles=True).returncode)
 
     def test_no_native_matrix_job_or_assertion_can_ignore_or_skip_failure(self):
         jobs = workflow()['jobs']

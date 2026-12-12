@@ -102,7 +102,7 @@ jobs:
   owned-symbols:
     needs: [host-version, tree-scope, m6-capacity]
     if: >-
-      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
+      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     strategy:
       fail-fast: false
       matrix:
@@ -142,7 +142,7 @@ jobs:
   windows-terminal:
     needs: [host-version, tree-scope]
     if: >-
-      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
+      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
@@ -209,7 +209,7 @@ jobs:
   flatpak-host:
     needs: [host-version, tree-scope]
     if: >-
-      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') }}
+      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     uses: ./.github/workflows/flatpak.yml
     permissions:
       contents: read
@@ -218,17 +218,54 @@ jobs:
       native_host_owns_scope: true
       version: ${{ needs.host-version.outputs.version }}
 
+  desktop-styles:
+    name: Desktop stylesheet qualification
+    needs: [host-version, tree-scope]
+    if: >-
+      ${{ !cancelled() && needs.host-version.result == 'success' &&
+      github.event_name == 'pull_request' && github.base_ref == 'dev' &&
+      needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true' &&
+      needs.tree-scope.outputs.unchanged != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install pinned Qt for stylesheet qualification
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgl-dev libegl-dev libxkbcommon-dev
+          studio="$RUNNER_TEMP/dockpipe-style-qt"
+          python3 -m venv "$studio/aqt"
+          "$studio/aqt/bin/python" -m pip install --disable-pip-version-check aqtinstall==3.3.0
+          "$studio/aqt/bin/python" -m aqt install-qt linux desktop 6.10.3 linux_gcc_64 \
+            --outputdir "$studio" --archives icu qtbase qtsvg
+          printf 'DOCKPIPE_STYLE_QT=%s\n' "$studio/6.10.3/gcc_64" >> "$GITHUB_ENV"
+      - name: Build and test the affected Qt resources and visual controls
+        run: |
+          set -euo pipefail
+          build="$RUNNER_TEMP/dockpipe-styles"
+          cmake -S src/dockpipe-app -B "$build" -DDOCKPIPE_STYLESHEET_TEST_ONLY=ON \
+            -DCMAKE_PREFIX_PATH="$DOCKPIPE_STYLE_QT"
+          cmake --build "$build" --parallel 4
+          ctest --test-dir "$build" --output-on-failure --no-tests=error
+
   required-host:
     name: Native desktop host qualification
     permissions: {}
     if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.mcp_lifecycle_only) }}
-    needs: [host-version, tree-scope, owned-symbols, windows-terminal, flatpak-host]
+    needs: [host-version, tree-scope, owned-symbols, windows-terminal, flatpak-host, desktop-styles]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every real host qualification result
         env:
           QUALIFICATION_RESULTS: ${{ toJSON(needs) }}
           VERIFIED_UNCHANGED: ${{ needs.tree-scope.result == 'success' && needs.tree-scope.outputs.unchanged == 'true' }}
+          QUALIFICATION_DEV_STYLES: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true' }}
           QUALIFICATION_DEV_DOCS: ${{ github.event_name == 'pull_request' && github.base_ref == 'dev' && needs.host-version.outputs.mode == 'docs' }}
         run: |
           python3 - <<'PYTHON'
@@ -238,7 +275,7 @@ jobs:
 
           results = json.loads(os.environ['QUALIFICATION_RESULTS'])
           expected = {'owned-symbols', 'windows-terminal', 'flatpak-host'}
-          if set(results) != expected | {'host-version', 'tree-scope'}:
+          if set(results) != expected | {'host-version', 'tree-scope', 'desktop-styles'}:
               sys.exit('Host qualification result set differs')
           if results['host-version']['result'] != 'success':
               sys.exit('Native host preparation failed, skipped or cancelled')
@@ -250,6 +287,17 @@ jobs:
                   print('Native qualification reuses the identical Git tree verified in the comparison job.')
                   sys.exit(0)
               sys.exit('Host qualification outcomes differ from the verified unchanged tree')
+
+          if os.environ.get('QUALIFICATION_DEV_STYLES') == 'true':
+              if (results['tree-scope']['result'] == 'success'
+                      and results['desktop-styles']['result'] == 'success'
+                      and all(results[name]['result'] == 'skipped' for name in expected)):
+                  print('The verified desktop styles passed the focused Qt suite.')
+                  sys.exit(0)
+              sys.exit('Native host outcomes differ from the verified stylesheet scope')
+
+          if results['desktop-styles']['result'] != 'skipped':
+              sys.exit('Unexpected focused stylesheet result outside the verified stylesheet scope')
 
           if os.environ.get('QUALIFICATION_DEV_DOCS') == 'true':
               if all(results[name]['result'] == 'skipped' for name in expected):

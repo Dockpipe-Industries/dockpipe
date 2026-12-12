@@ -121,7 +121,7 @@ jobs:
 
           case "$CI_SCOPE_HINT_MODE" in
             go|go-source|go-tests) ;;
-            docs|integration|full)
+            docs|integration|styles|full)
               printf '%s\n' "mode=$CI_SCOPE_HINT_MODE" "selective=$CI_SCOPE_HINT_SELECTIVE" \
                 "targets=$CI_SCOPE_HINT_TARGETS" >> "$GITHUB_OUTPUT"
               exit 0
@@ -148,7 +148,7 @@ jobs:
 
       # Native desktop and Flatpak qualification install their own Qt SDKs.
       - name: Install build and shell-test dependencies
-        if: ${{ !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
+        if: ${{ !contains(fromJSON('["docs","integration","styles"]'), steps.scope.outputs.mode) }}
         env:
           CI_DEPENDENCY_SCOPE: ${{ steps.scope.outputs.mode }}
           CI_RUNNER_ENVIRONMENT: ${{ runner.environment }}
@@ -215,7 +215,7 @@ jobs:
       - name: Runtime Go tests
         id: runtime
         timeout-minutes: 20
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !contains(fromJSON('["docs","integration","styles"]'), steps.scope.outputs.mode) }}
         shell: bash
         env:
           CGO_ENABLED: '1'
@@ -244,7 +244,7 @@ jobs:
 
       - name: ShellCheck syntax gate
         id: shellcheck
-        if: ${{ steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'go' }}
+        if: ${{ !contains(fromJSON('["docs","go","styles"]'), steps.scope.outputs.mode) }}
         shell: bash
         env:
           CI_INTEGRATION_TESTS: ${{ steps.scope.outputs.targets }}
@@ -320,7 +320,7 @@ jobs:
       - name: Integration tests (Docker)
         id: integration
         timeout-minutes: 20
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && env.ACT != 'true' && steps.scope.outputs.mode != 'docs' && steps.scope.outputs.mode != 'go' }}
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && env.ACT != 'true' && !contains(fromJSON('["docs","go","styles"]'), steps.scope.outputs.mode) }}
         shell: bash
         env:
           CI_INTEGRATION_TESTS: ${{ steps.scope.outputs.targets }}
@@ -441,7 +441,7 @@ jobs:
 
           case "$CI_SCOPE_HINT_MODE" in
             go|go-source|go-tests) ;;
-            docs|integration|full)
+            docs|integration|styles|full)
               printf '%s\n' "mode=$CI_SCOPE_HINT_MODE" "selective=$CI_SCOPE_HINT_SELECTIVE" \
                 "targets=$CI_SCOPE_HINT_TARGETS" >> "$GITHUB_OUTPUT"
               exit 0
@@ -470,7 +470,7 @@ jobs:
       - name: Runtime Go tests
         id: runtime
         timeout-minutes: 20
-        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !contains(fromJSON('["docs","integration"]'), steps.scope.outputs.mode) }}
+        if: ${{ (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !contains(fromJSON('["docs","integration","styles"]'), steps.scope.outputs.mode) }}
         shell: bash
         env:
           CI_SCOPE_TARGETS: ${{ steps.scope.outputs.targets }}

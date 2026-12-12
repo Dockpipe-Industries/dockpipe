@@ -59,7 +59,11 @@ HOST_RUNTIME_TEST_PACKAGES = frozenset((
 GO_PACKAGE = re.compile(r'dockpipe/[A-Za-z0-9_-][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*')
 JSON_SPACE = re.compile(r'\s*')
 TEST_FIXTURE_DIRS = frozenset(('assets', 'examples', 'fixtures', 'samples', 'testdata'))
-SELECTIVE_MODES = frozenset(('docs', 'integration', 'go'))
+SELECTIVE_MODES = frozenset(('docs', 'integration', 'go', 'styles'))
+DESKTOP_STYLESHEETS = frozenset(
+    f'src/dockpipe-app/resources/theme/{name}.qss'
+    for name in ('dockpipe', 'dockpipe-light', 'dockpipe-dark')
+)
 
 
 def git(*arguments):
@@ -96,6 +100,25 @@ def verified_changes(event_name, event, head):
 
     paths = git('diff', '--no-renames', '--name-only', '-z', base, head, '--')
     return sorted(set(os.fsdecode(path) for path in paths.split(b'\0') if path))
+
+
+def verified_style_edits(target, paths):
+    if (target != 'dev' or os.environ.get('GITHUB_EVENT_NAME') != 'pull_request'
+            or not paths or not DESKTOP_STYLESHEETS.issuperset(paths)):
+        return False
+
+    try:
+        changes = git('diff', '--raw', '--no-renames', '-z', 'HEAD^1', 'HEAD', '--').split(b'\0')
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+    # Each path must be an ordinary edit to an existing, non-executable file.
+    if changes[-1] != b'' or len(changes) != 2 * len(paths) + 1:
+        return False
+
+    return all(re.fullmatch(rb':100644 100644 [0-9a-f]+ [0-9a-f]+ M', header)
+               and os.fsdecode(path) in paths
+               for header, path in zip(changes[:-1:2], changes[1::2]))
 
 
 def impact(path):
@@ -316,6 +339,11 @@ def go_test_scope(target, paths):
 
 def summary(target, paths, outcomes, job, mode='full'):
     reason, affected, impacts, unknown = plan(target, paths)
+    if mode == 'styles':
+        reason = 'Verified stylesheet edits use the desktop visual qualification job'
+        affected = REPOSITORY_LANES
+        impacts = {path: ('Shared Qt stylesheet', frozenset()) for path in paths}
+        unknown = []
     if mode not in SELECTIVE_MODES and affected != ALL_LANES:
         reason = 'Full qualification because no selective scope was applied'
         affected = ALL_LANES
@@ -372,8 +400,21 @@ def event_changes():
 def main():
     target, paths = event_changes()
     operation = sys.argv[1:]
-    if operation in (['emit'], ['emit-verified']):
-        mode, targets = execution_scope(target, paths)
+    if operation in (['emit'], ['emit-verified'], ['emit-style']):
+        styles = verified_style_edits(target, paths)
+        if operation == ['emit-style']:
+            with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+                output.write(f'style_only={str(styles).lower()}\n')
+            message = ('Verified desktop stylesheets only. Run the shared Qt visual suite.'
+                       if styles else 'No verified stylesheet-only scope. Existing qualification applies.')
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary_file:
+                summary_file.write(f'\n{message}\n')
+                if styles:
+                    for path in paths:
+                        summary_file.write(f'- `{path}`\n')
+            return
+
+        mode, targets = ('styles', []) if styles else execution_scope(target, paths)
         go_targets = []
         if operation == ['emit-verified'] and mode in ('go', 'go-source', 'go-tests'):
             go_targets = go_test_scope(target, paths)
