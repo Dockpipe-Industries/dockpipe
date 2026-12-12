@@ -116,33 +116,16 @@ are under `stores/<platform>/`.
 
 ### Homebrew on a test Mac
 
-The public [Dockpipe tap](https://github.com/Dockpipe-Industries/homebrew-dockpipe)
-is active. Its first [native validation run](https://github.com/Dockpipe-Industries/homebrew-dockpipe/actions/runs/37397290496)
-passed installation and formula tests on Apple Silicon and Intel before publishing:
+Follow the [Homebrew installation instructions](../../docs/install.md) to set
+the tap remote before installing either package. The CLI and desktop cask
+share a pinned staging candidate. Their versions include the run and attempt.
+Use `brew update` followed by `brew upgrade dockpipe-staging` and include
+`dockpipe-desktop-staging` if installed.
 
-```sh
-brew install Dockpipe-Industries/dockpipe/dockpipe-staging
-dockpipe --version
-```
-
-Subsequent candidates use `brew update` followed by `brew upgrade dockpipe-staging`.
-The tap polls completed staging releases every 15 minutes and tests installation
-on Apple Silicon and Intel before updating. GitHub schedules can run late; manual
-dispatch is also available. No additional upload secret is required.
-
-The Homebrew formula version includes the candidate provenance in addition to the
-generated numeric version. It installs the
-self-contained native CLI. The command is still `dockpipe` and uses normal user data unless
-`DOCKPIPE_GLOBAL_ROOT` is set to a separate test directory.
-The stable formula is not yet published, so a conflict declaration against it is invalid.
-
-The desktop cask is published and passed
-[native Homebrew validation on both Mac architectures](https://github.com/Dockpipe-Industries/homebrew-dockpipe/actions/runs/37419531103).
-Run `brew update`, then use
-`brew install --cask dockpipe-industries/dockpipe/dockpipe-desktop-staging` for the
-launcher and CLI together. The DMG offers a direct Apple Installer alternative.
-See [desktop installation](../../docs/install.md#desktop-installation) for platform
-choices and the outstanding Apple signing/notarization boundary.
+The [tap workflow](../../workflows/publish/homebrew/README.md) qualifies updates
+on Apple Silicon and Intel. Users receive reviewed candidates when they reach
+master. Set `DOCKPIPE_GLOBAL_ROOT` to a separate test directory to isolate data.
+The DMG remains available as a direct installer.
 
 ### APT staging installation and upgrades
 

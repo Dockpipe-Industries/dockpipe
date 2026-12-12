@@ -41,7 +41,41 @@ use the DMG above or the native CLI installer below.
 <!-- dockpipe:end-channel -->
 
 <!-- dockpipe:channel staging -->
-**Homebrew on macOS (staging):** refresh the tap, then install the Dockpipe GUI and CLI together:
+### Homebrew tap setup
+
+Wait until the [Dockpipe default branch](https://github.com/Dockpipe-Industries/dockpipe/tree/master/Formula)
+contains the staging formula and the migration is announced.
+
+**Existing users of the separate tap** should replace its checkout once.
+Changing the remote alone can make Homebrew replay unrelated history.
+The following commands move the old checkout to a new backup directory in
+your home folder and clone the new tap. Installed packages stay in place.
+Keep the backup until you have recovered any local edits. Resetting or
+deleting the old checkout would discard them.
+
+```sh
+(
+  set -eu
+  tap=dockpipe-industries/dockpipe
+  checkout="$(brew --repository "$tap")"
+  backup="$(mktemp -d "$HOME/dockpipe-tap.XXXXXXXX")"
+  echo "Saving the old tap in $backup"
+  mv "$checkout" "$backup/tap"
+  brew tap dockpipe-industries/dockpipe https://github.com/Dockpipe-Industries/dockpipe.git
+)
+```
+
+If cloning fails, move the saved `tap` directory back to its original location
+once the destination is clear. After a successful switch, use the upgrade
+commands below for packages you already have.
+
+**New users** only need to add the tap once.
+
+```sh
+brew tap dockpipe-industries/dockpipe https://github.com/Dockpipe-Industries/dockpipe.git
+```
+
+**Homebrew on macOS (staging)** installs the GUI and CLI together.
 
 ```sh
 brew update
@@ -277,7 +311,9 @@ The portable installer installs the self-contained CLI into `~/.local/bin`; add 
 your shell PATH and check `dockpipe --version`.
 
 <!-- dockpipe:channel staging -->
-For the staging Homebrew CLI:
+For the staging Homebrew CLI, first follow [Homebrew tap setup](#homebrew-tap-setup).
+If you have the old tap, replace its checkout before updating. Keep the installed CLI
+and use the upgrade command below. For a new installation, run
 
 ```sh
 brew install dockpipe-industries/dockpipe/dockpipe-staging
