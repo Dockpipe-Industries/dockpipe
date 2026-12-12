@@ -160,7 +160,7 @@ func TestOptionsRejectDowngradesAndBoundsBeforeDeviceAccess(t *testing.T) {
 		"user": func(value *protocol.CredentialCreation) { value.Response.User.ID = "invalid" },
 		"nul":  func(value *protocol.CredentialCreation) { value.Response.User.Name = "bad\x00name" },
 		"extension": func(value *protocol.CredentialCreation) {
-			value.Response.Extensions = protocol.AuthenticationExtensions{"appid": "https://example.com"}
+			value.Response.Extensions = protocol.AuthenticationExtensions{AppID: "https://example.com"}
 		},
 		"credential": func(value *protocol.CredentialCreation) {
 			value.Response.CredentialExcludeList = []protocol.CredentialDescriptor{{Type: "public-key", CredentialID: make([]byte, maxCredentialID+1)}}

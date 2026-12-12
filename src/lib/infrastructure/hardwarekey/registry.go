@@ -282,7 +282,7 @@ func (r Registry) verifyHardware(credential webauthn.Credential, registeredAt ti
 	// path are still checked on load.
 	if verifyAttestation {
 		digest := sha256.Sum256(credential.Attestation.ClientDataJSON)
-		if err := object.VerifyAttestation(digest[:], nil); err != nil {
+		if err := object.VerifyAttestation(digest[:], nil, protocol.AttestationPolicy{}, protocol.SignaturePolicy{}); err != nil {
 			return errors.New("hardware-key manufacturer signature verification failed")
 		}
 	}
