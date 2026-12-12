@@ -72,7 +72,14 @@ class HomebrewDispatchTests(unittest.TestCase):
         self.assertNotIn("secrets.", yaml.dump(workflow))
 
         jobs = workflow["jobs"]
-        self.assertIn("refs/heads/master", jobs["prepare"]["if"])
+        for name in ("prepare", "propose"):
+            self.assertIn("vars.HOMEBREW_SYNC_ENABLED == 'true'", jobs[name]["if"])
+            self.assertIn("refs/heads/master", jobs[name]["if"])
+
+        self.assertTrue(jobs["prepare"]["if"].startswith("github.event_name == 'pull_request' ||"))
+        check = next(step for step in jobs["prepare"]["steps"] if "TAP_BASE_SHA" in step.get("env", {}))
+        self.assertEqual(check["env"]["TAP_BASE_SHA"], "${{ github.event.pull_request.base.sha }}")
+        self.assertIn("sync_staging.py check", check["run"])
         self.assertEqual(jobs["verify"]["strategy"]["matrix"]["runner"], ["macos-15", "macos-15-intel"])
         self.assertEqual(jobs["propose"]["needs"], ["prepare", "verify"])
         self.assertIn("github.event_name != 'pull_request'", jobs["propose"]["if"])

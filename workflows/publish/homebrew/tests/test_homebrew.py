@@ -148,6 +148,39 @@ class HomebrewTests(unittest.TestCase):
         self.assertEqual(cli, formula.render(candidate, checksums))
         self.assertEqual(desktop, formula.render_cask(candidate, checksums))
 
+    def test_pr_checks_destination_and_current_proposal(self):
+        contents = self.contents()
+        base_sha = "1" * 40
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            for name, content in contents.items():
+                path = directory / name
+                path.parent.mkdir()
+                path.write_text(content)
+
+            with patch.object(sync, "github", return_value=None) as api:
+                sync.check_pair(directory, base_sha, "initial-import")
+                self.assertEqual(api.call_count, 2)
+                for request in api.call_args_list:
+                    self.assertTrue(request.args[0].endswith(f"?ref={base_sha}"))
+
+                branch = f"homebrew/{self.candidate}"
+                with patch.object(sync, "latest_release", return_value=(self.candidate, contents)):
+                    sync.check_pair(directory, base_sha, branch)
+
+                with patch.object(sync, "latest_release", return_value=None):
+                    with self.assertRaisesRegex(ValueError, "current verified release"):
+                        sync.check_pair(directory, base_sha, branch)
+
+                newer = "0.6.0-staging.124.1.bbbbbbbbbbbb"
+                next_cask = formula.render_cask(newer, self.checksums)
+                api.side_effect = [None, {"content": base64.b64encode(next_cask.encode()).decode()}]
+                with self.assertRaisesRegex(ValueError, "roll back"):
+                    sync.check_pair(directory, base_sha, "staging")
+
+                (directory / sync.CASK).write_text(next_cask)
+                with self.assertRaisesRegex(ValueError, "candidates differ"):
+                    sync.check_pair(directory, base_sha, "staging")
 
     def test_proposal_is_atomic_and_restricted_to_the_tested_pair(self):
         contents = self.contents()

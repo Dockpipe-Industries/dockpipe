@@ -25,7 +25,8 @@ jobs:
   prepare:
     if: >-
       github.event_name == 'pull_request' ||
-      (github.repository == 'Dockpipe-Industries/dockpipe' && github.ref == 'refs/heads/master' &&
+      (vars.HOMEBREW_SYNC_ENABLED == 'true' &&
+       github.repository == 'Dockpipe-Industries/dockpipe' && github.ref == 'refs/heads/master' &&
        (github.event_name == 'workflow_dispatch' ||
         (github.event.workflow_run.conclusion == 'success' &&
          github.event.workflow_run.event == 'push' &&
@@ -57,7 +58,12 @@ jobs:
 
       - name: Stage the checked-in pair for read-only PR tests
         if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAP_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          TAP_HEAD_REF: ${{ github.head_ref }}
         run: |
+          python3 workflows/publish/homebrew/assets/tap/scripts/sync_staging.py check
           mkdir prepared
           cp Formula/dockpipe-staging.rb Casks/dockpipe-desktop-staging.rb prepared/
 
@@ -129,7 +135,10 @@ jobs:
 
   propose:
     needs: [prepare, verify]
-    if: github.event_name != 'pull_request' && needs.prepare.outputs.changed == 'true' && github.repository == 'Dockpipe-Industries/dockpipe' && github.ref == 'refs/heads/master'
+    if: >-
+      github.event_name != 'pull_request' && needs.prepare.outputs.changed == 'true' &&
+      vars.HOMEBREW_SYNC_ENABLED == 'true' &&
+      github.repository == 'Dockpipe-Industries/dockpipe' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -146,4 +155,4 @@ jobs:
       - name: Prepare the tested pair for review against dev
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 workflows/shared/launch.py workflows/publish/homebrew/config.yml -- propose
+        run: python3 workflows/publish/homebrew/assets/tap/scripts/sync_staging.py propose

@@ -190,6 +190,34 @@ def prepare(directory):
     print(f"Prepared {candidate} for native Homebrew validation.")
 
 
+def check_pair(directory, base_sha, head_ref):
+    if not re.fullmatch(r"[0-9a-f]{40}", base_sha):
+        raise ValueError("Expected an exact pull request base SHA")
+
+    contents = {name: (directory / name).read_text() for name in (FORMULA, CASK)}
+    versions = set()
+    for content in contents.values():
+        matches = re.findall(r'^  version "([^"]+)"$', content, re.MULTILINE)
+        if len(matches) != 1:
+            raise ValueError("Expected one version per tap file")
+        versions.add(matches[0])
+
+    if len(versions) != 1:
+        raise ValueError("Formula and cask candidates differ")
+
+    candidate = versions.pop()
+    candidate_parts(candidate)
+    for name, content in contents.items():
+        existing = github(f"{SOURCE}/contents/{name}?ref={base_sha}", allow_missing=True)
+        if existing is not None:
+            current = base64.b64decode(existing["content"]).decode()
+            require_forward_update(current, candidate, content)
+
+    if head_ref.startswith("homebrew/"):
+        if head_ref != f"homebrew/{candidate}" or latest_release() != (candidate, contents):
+            raise ValueError("Proposal no longer matches the current verified release")
+
+
 def propose(directory):
     if os.environ.get("GITHUB_REPOSITORY") != SOURCE or os.environ.get("GITHUB_REF") != "refs/heads/master":
         raise ValueError("Proposals require Dockpipe's trusted master branch")
@@ -256,11 +284,13 @@ def propose(directory):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("prepare", "propose"))
+    parser.add_argument("command", choices=("prepare", "propose", "check"))
     parser.add_argument("--output", type=Path, default=Path("prepared"))
     arguments = parser.parse_args()
 
-    if arguments.command == "prepare":
+    if arguments.command == "check":
+        check_pair(Path.cwd(), os.environ["TAP_BASE_SHA"], os.environ["TAP_HEAD_REF"])
+    elif arguments.command == "prepare":
         prepare(arguments.output)
     else:
         propose(arguments.output)
