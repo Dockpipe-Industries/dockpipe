@@ -16,6 +16,7 @@ const MaxBundlePackageDependencies = 16
 // Bundle carries selected workflow files or reviewed Dockpipe argv.
 // It carries no archive entries, environment, executable override or staging metadata.
 type Bundle struct {
+	TerminalArgv             []string          `json:"terminal_argv,omitempty"`
 	WorkflowFile             string            `json:"workflow_file"`
 	TestScript               string            `json:"test_script,omitempty"`
 	Files                    []BundleFile      `json:"files"`
@@ -57,6 +58,13 @@ type DeliveryPermission struct {
 }
 
 func (b Bundle) Validate() error {
+	if len(b.TerminalArgv) != 0 {
+		if len(b.CLIArguments) != 0 || b.WorkflowFile != "" || b.TestScript != "" || len(b.Files) != 0 ||
+			len(b.Artifacts) != 0 || b.PackageRuntimeArtifacts || len(b.PackageDependencyDigests) != 0 {
+			return errors.New("a scoped terminal command cannot include other delivery content")
+		}
+		return ValidateReviewedCLIArguments(b.TerminalArgv)
+	}
 	if len(b.CLIArguments) != 0 {
 		if b.WorkflowFile != "" || b.TestScript != "" || len(b.Files) != 0 || len(b.Artifacts) != 0 || b.PackageRuntimeArtifacts || len(b.PackageDependencyDigests) != 0 {
 			return errors.New("CLI deliveries cannot include workflows, files or artifacts")

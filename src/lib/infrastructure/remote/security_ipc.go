@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net"
+	"os"
 	"sync"
 	"time"
 
@@ -22,6 +23,7 @@ func (broker *Broker) OperatorAuthority() *SecurityAuthority {
 }
 
 type SecurityRequest struct {
+	Forward  *bindingRequest                `json:"forward,omitempty"`
 	Action   string                         `json:"action"`
 	Audience string                         `json:"audience,omitempty"`
 	Path     string                         `json:"path,omitempty"`
@@ -30,6 +32,7 @@ type SecurityRequest struct {
 }
 
 type SecurityResponse struct {
+	Ticket    string          `json:"ticket,omitempty"`
 	ErrorCode string          `json:"error_code,omitempty"`
 	Status    *SecurityStatus `json:"status,omitempty"`
 	Proof     *SecurityProof  `json:"proof,omitempty"`
@@ -66,6 +69,12 @@ func (broker *Broker) startOperatorSecurityAt(ctx context.Context, platform osau
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(ctx)
+	authority.checkTarget = func(submission contract.Submission) bool {
+		broker.mutex.Lock()
+		defer broker.mutex.Unlock()
+		_, _, err := broker.lookupJob(submission.ID)
+		return os.IsNotExist(err) && !broker.poisoned && broker.validateDeliveryTarget(submission) == nil
+	}
 	broker.security = authority
 	authority.Sample(ctx)
 	var connections sync.Map
@@ -155,7 +164,9 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 		return
 	}
 	var request SecurityRequest
-	if err := Decode(line, &request); err != nil {
+	err = Decode(line, &request)
+	clear(line)
+	if err != nil {
 		return
 	}
 	ctx, cancel := context.WithTimeout(parent, 120*time.Second)
@@ -165,10 +176,19 @@ func (authority *SecurityAuthority) serveSecurityConnection(parent context.Conte
 	response := SecurityResponse{}
 	if request.Action != "sign" && (request.Audience != "" || request.Path != "" || request.Digest != "") {
 		err = errors.New("unexpected fields in remote security request")
+	} else if (request.Action == "forward") != (request.Forward != nil) {
+		err = errors.New("unexpected binding request")
 	} else if request.Action != "policy" && request.Policy != nil {
 		err = errors.New("unexpected security policy")
 	} else {
 		switch request.Action {
+		case "forward":
+			response.Ticket, err = authority.prepareBindings(ctx, peerPID, *request.Forward)
+		case "revoke-forward":
+			authority.mutex.Lock()
+			authority.forwardRevision++
+			authority.discardBindings()
+			authority.mutex.Unlock()
 		case "status":
 		case "unlock":
 			err = authority.Unlock(ctx, peerPID)
@@ -222,6 +242,7 @@ func CallSecurity(ctx context.Context, request SecurityRequest) (SecurityRespons
 func callSecurityAt(ctx context.Context, directory string, request SecurityRequest) (SecurityResponse, error) {
 	var response SecurityResponse
 	encoded, err := json.Marshal(request)
+	defer clear(encoded)
 	if err != nil || len(encoded)+1 > securityIPCBytes {
 		return response, errors.New("remote security request is too large")
 	}

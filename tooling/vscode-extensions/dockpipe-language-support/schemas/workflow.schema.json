@@ -1202,7 +1202,7 @@
     "runtime": { "type": "string" },
     "forward_secrets": {
       "type": "object",
-      "description": "Preview project binding names on remote submit --dry-run. Execution is unavailable.",
+      "description": "Select named project bindings for a paired host workflow. Requires vault: environment and separate sender and worker approval.",
       "additionalProperties": false,
       "required": ["environment", "bindings"],
       "properties": {

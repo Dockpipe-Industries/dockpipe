@@ -126,6 +126,7 @@ func (root FeatureRoot) AllowsWorkspaceFeature(action string) bool {
 }
 
 type FeatureCatalog struct {
+	BindingGrants            []string                     `json:"binding_grants,omitempty"`
 	Apps                     []RemoteApp                  `json:"apps,omitempty"`
 	AccessContainers         []FeatureContainerChoice     `json:"access_containers,omitempty"`
 	ScopedTerminalContainers []string                     `json:"scoped_terminal_containers,omitempty"`
@@ -161,6 +162,10 @@ func (catalog FeatureCatalog) Validate() error {
 }
 
 func (catalog FeatureCatalog) validate() error {
+	if !validAccessValues(catalog.BindingGrants, featureDigest) || len(catalog.BindingGrants) > MaxProfiles ||
+		len(catalog.BindingGrants) != 0 && !catalog.WorkflowDelivery {
+		return errors.New("invalid binding delivery grants")
+	}
 	if !validAccessValues(catalog.WorkflowProfiles, ValidID) {
 		return errors.New("invalid advertised workflow profiles")
 	}

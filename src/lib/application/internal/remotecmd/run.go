@@ -59,7 +59,7 @@ const usage = `dockpipe remote <command> [options]
   invite  --node <name> --out <private-file>       Disabled; use hardware-key pairing
   pair    --invite <file> --allow-delivery        Trust this broker to send workflows
           [--profiles <json-file>]                Or approve installed profiles
-  worker                                         Run the outbound worker
+  worker [--allow-binding-grant <sha256> ...]     Run the outbound worker with optional process-local binding grants
   job-log --id <job>                             Read the bounded live workflow log preview
   monitoring --system --docker                    Opt in locally on a paired worker
              --disable                           Stop sharing machine snapshots
@@ -97,7 +97,15 @@ const usage = `dockpipe remote <command> [options]
   terminal-close --request <reference-file>     Request closure of the captured terminal session
   submit  --node <name> --profile <name> --id <id> Submit once; same ID is idempotent
   submit  --node <name> --workflow-file <path> --id <id>  Deliver local sources
-          --dry-run [--secret-environment <name> --forward-binding <key> ...]  Preview names only
+  submit  --node <name> --terminal-command <absolute-path> [--terminal-arg <arg> ...] --id <id>
+          --expected-root <grant>                Run one scoped terminal command with selected bindings
+          [--secret-environment <name> --forward-binding <key> ...]  Select named project bindings
+          --dry-run --expected-fingerprint <sha256> [--expected-generation <sha256>]
+                                                 Preview worker binding grant and, with generation, sender scope
+          --expected-fingerprint <sha256> --expected-generation <sha256>
+          --approve-forward <sender-scope> [--lease <duration>] | --reuse-forward
+                                                 Authorize this forwarding scope or use an approved local lease
+  revoke-forward                                 Revoke all forwarding leases in the local broker
   submit  --group <name> [--group-member <node>] --workflow-file <path> --id <id>
           [--include <path>] [--dependency <package-dir>] [--artifact <path>] [--workdir <directory>]
                                                  Resolve the worker at submission; add --dry-run to preview without sending
@@ -187,15 +195,25 @@ func Run(args []string, checkDependencies func(string) error) error {
 	disableMonitoring := flags.Bool("disable", false, "disable worker monitoring")
 	timeout := flags.Int("timeout", 3600, "worker-local delivery timeout in seconds")
 	workflow := flags.String("workflow-file", "", "local workflow to deliver with its source directory")
+	terminalCommand := flags.String("terminal-command", "", "absolute executable for a scoped remote command")
+	var terminalArgs stringList
+	flags.Var(&terminalArgs, "terminal-arg", "one argument to pass verbatim to the scoped command (repeatable)")
 	workdir := flags.String("workdir", ".", "source project directory")
 	expectedDigest := flags.String("expected-digest", "", "require the exact previously previewed bundle digest")
-	expectedFingerprint := flags.String("expected-fingerprint", "", "require the captured paired machine fingerprint for workflow delivery")
-	expectedGeneration := flags.String("expected-generation", "", "require the captured feature worker generation for workflow delivery")
-	expectedRoot := flags.String("expected-root", "", "retain the captured root grant identity for workflow delivery")
+	expectedFingerprint := flags.String("expected-fingerprint", "", "require the captured paired machine fingerprint for remote delivery")
+	expectedGeneration := flags.String("expected-generation", "", "require the captured worker generation for remote delivery")
+	expectedRoot := flags.String("expected-root", "", "retain the captured root grant identity for remote delivery")
 	dryRun := flags.Bool("dry-run", false, "preview delivery files and digest without submitting")
-	var environments, bindings stringList
-	flags.Var(&environments, "secret-environment", "project secret environment for delivery preview")
-	flags.Var(&bindings, "forward-binding", "preview a project binding name (repeatable)")
+	var forwarding forwardingOptions
+	flags.StringVar(&forwarding.approval, "approve-forward", "", "approve the reviewed sender scope for this forwarding operation")
+	flags.DurationVar(&forwarding.lease, "lease", 0, "allow forwarding scope reuse for a fixed duration of 1s to 1h")
+	flags.BoolVar(&forwarding.reuse, "reuse-forward", false, "require an existing approved local lease for this forwarding scope")
+	flags.BoolVar(&forwarding.skipVault, "no-vault", false, "refuse delivery that requests secret forwarding")
+	flags.BoolVar(&forwarding.skipVault, "no-op-inject", false, "alias for --no-vault")
+	var environments, bindings, workerGrants stringList
+	flags.Var(&environments, "secret-environment", "project secret environment for scoped delivery")
+	flags.Var(&bindings, "forward-binding", "explicit project binding name (repeatable)")
+	flags.Var(&workerGrants, "allow-binding-grant", "reviewed binding grant digest for this worker process (repeatable)")
 	var includes, dependencies, artifacts stringList
 	flags.Var(&includes, "include", "additional source path inside workdir (repeatable)")
 	flags.Var(&dependencies, "dependency", "unpacked package directory to deliver (repeatable)")
@@ -245,23 +263,68 @@ func Run(args []string, checkDependencies func(string) error) error {
 		return errors.New("--auth must be auto or never")
 	}
 
-	var selection *secretenv.Selection
-	if len(environments) != 0 || len(bindings) != 0 {
-		if command != "submit" || *workflow == "" {
-			return errors.New("forwarding preview requires remote submit --workflow-file")
-		}
-		if len(environments) != 1 {
-			return errors.New("forwarding preview requires exactly one --secret-environment")
-		}
-		selection = &secretenv.Selection{Environment: environments[0], Bindings: bindings}
-	}
-
+	var terminalRequested, approvalRequested bool
 	securityChanges := map[string]bool{}
 	flags.Visit(func(flag *flag.Flag) {
-		if flag.Name == "idle-seconds" || flag.Name == "absolute-seconds" || flag.Name == "lock-on-screen-lock" || flag.Name == "lock-on-sleep" {
+		switch flag.Name {
+		case "idle-seconds", "absolute-seconds", "lock-on-screen-lock", "lock-on-sleep":
 			securityChanges[flag.Name] = true
+		case "terminal-command":
+			terminalRequested = true
+		case "approve-forward":
+			approvalRequested = true
+		case "lease":
+			forwarding.leaseRequested = true
 		}
 	})
+	if approvalRequested && forwarding.approval == "" {
+		return errors.New("--approve-forward requires the reviewed sender_scope digest")
+	}
+
+	deliveryRequested := *workflow != "" || *terminalCommand != ""
+	var terminalArgv []string
+	if terminalRequested || len(terminalArgs) != 0 {
+		if command != "submit" || !absoluteTerminalCommand(*terminalCommand) || *workflow != "" || *profile != "" || len(includes)+len(dependencies)+len(artifacts) != 0 {
+			return errors.New("an absolute --terminal-command requires remote submit without a workflow, profile, includes, dependencies or artifacts")
+		}
+		if *expectedRoot == "" {
+			return errors.New("--terminal-command requires --expected-root")
+		}
+		terminalArgv = append([]string{*terminalCommand}, terminalArgs...)
+	}
+
+	if len(environments) != 0 || len(bindings) != 0 {
+		if command != "submit" || !deliveryRequested {
+			return errors.New("forwarding requires remote submit with --workflow-file or --terminal-command")
+		}
+		if len(environments) != 1 {
+			return errors.New("forwarding requires exactly one --secret-environment")
+		}
+		forwarding.selection = &secretenv.Selection{Environment: environments[0], Bindings: bindings}
+	}
+	if len(terminalArgv) != 0 && forwarding.selection == nil {
+		return errors.New("--terminal-command requires --secret-environment and at least one --forward-binding")
+	}
+	if len(workerGrants) != 0 {
+		if command != "worker" {
+			return errors.New("--allow-binding-grant requires remote worker")
+		}
+		if err := validateWorkerBindingGrants(workerGrants); err != nil {
+			return err
+		}
+	}
+
+	if forwarding.hasAuthorization() {
+		if command != "submit" || !deliveryRequested || *dryRun {
+			return errors.New("forwarding authorization flags require a remote delivery submission without --dry-run")
+		}
+		if err := forwarding.validateAuthorization(); err != nil {
+			return err
+		}
+	}
+	if forwarding.skipVault && (command != "submit" || !deliveryRequested) {
+		return errors.New("--no-vault requires a remote delivery submission")
+	}
 	if len(securityChanges) != 0 && command != "security-policy" {
 		return errors.New("remote lock policy flags are supported only by remote security-policy")
 	}
@@ -287,8 +350,14 @@ func Run(args []string, checkDependencies func(string) error) error {
 	var capturedTarget contract.FeatureTarget
 	if *expectedFingerprint != "" || *expectedGeneration != "" || *expectedRoot != "" {
 		capturedTarget = contract.FeatureTarget{Node: *node, Fingerprint: *expectedFingerprint, Generation: *expectedGeneration}
-		if command != "submit" || *workflow == "" || capturedTarget.Validate() != nil || (*expectedRoot != "" && !contract.ValidID(*expectedRoot)) {
-			return errors.New("captured target flags require workflow delivery and an exact valid machine identity")
+		if command != "submit" || !deliveryRequested || (*expectedRoot != "" && !contract.ValidID(*expectedRoot)) {
+			return errors.New("captured target flags require remote delivery and an exact valid machine identity")
+		}
+		if *dryRun && *expectedGeneration == "" && contract.ValidID(*node) && validForwardingDigest(*expectedFingerprint) {
+			forwarding.previewFingerprint = *expectedFingerprint
+			capturedTarget = contract.FeatureTarget{}
+		} else if capturedTarget.Validate() != nil {
+			return errors.New("captured target flags require remote delivery and an exact valid machine identity")
 		}
 	}
 	if *expectedDigest != "" && command != "submit" && !desktopWorkerService {
@@ -398,6 +467,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 			return authenticateAppUser(ctx)
 		case "unlock", "lock", "security-status", "security-policy":
 			return remoteSecurity(ctx, root, command, securityChanges, *idleSeconds, *absoluteSeconds, *lockOnScreenLock, *lockOnSleep)
+		case "revoke-forward":
+			return revokeForwarding(ctx, root)
 		case "security-key-register":
 			return registerPairingKey(ctx, root, *attestationRoots)
 		case "monitoring":
@@ -465,6 +536,7 @@ func Run(args []string, checkDependencies func(string) error) error {
 			if err := remoteio.ReadPrivate(filepath.Join(root, "worker.json"), &config); err != nil {
 				return err
 			}
+			config.BindingGrants = workerGrants
 			executable, err := process.Executable()
 			if err != nil {
 				return err
@@ -480,11 +552,11 @@ func Run(args []string, checkDependencies func(string) error) error {
 			}
 			return installServiceWithReplacement(ctx, root, *role, *replaceService)
 		case "submit":
-			if *workflow != "" {
+			if deliveryRequested {
 				if *profile != "" {
 					return errors.New("choose --workflow-file or --profile, not both")
 				}
-				return submitCapturedDelivery(ctx, root, *node, *id, *workdir, *workflow, includes, dependencies, artifacts, *dryRun, *expectedDigest, capturedTarget, *expectedRoot, groupSelection, selection)
+				return submitCapturedDelivery(ctx, root, *node, *id, *workdir, *workflow, terminalArgv, includes, dependencies, artifacts, *dryRun, *expectedDigest, capturedTarget, *expectedRoot, groupSelection, forwarding)
 			}
 			if *dryRun || *expectedDigest != "" || len(includes)+len(dependencies)+len(artifacts) != 0 {
 				return errors.New("delivery options require --workflow-file")

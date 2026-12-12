@@ -6,6 +6,11 @@ New projects created with `dockpipe init` have no vault template or secret provi
 
 ## Named environments
 
+For paired host workflows and scoped terminal commands, see
+[Forward selected development bindings](remote-nodes.md#forward-selected-development-bindings).
+The optional `requested_lease_seconds` field on a named environment is a preview hint only.
+It cannot enable forwarding, change local vault behavior or authorize reuse.
+
 Install the published `secrets` package and its chosen vendor CLI. Follow the package’s provider setup instructions before selecting a named environment. Configure references, never credentials, in your private project's `dockpipe.config.json`. Public repositories must use placeholders for account, environment and vault identifiers; see the [public repository boundary](../public-repository-boundary.md):
 
 ```json

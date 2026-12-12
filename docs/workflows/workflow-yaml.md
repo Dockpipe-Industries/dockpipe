@@ -803,7 +803,7 @@ package expose stable field paths and editor help while still exporting the env 
 
 Top-level `vault: environment` loads the named resolver-backed environment selected by `--secret-environment NAME` or `secrets.environment` in project configuration. `vault: op` retains template injection; `vault: none` disables both. Bindings explicitly select which variables enter the workflow. Configuration and provider examples are in [Secret environments](../runtime/vault.md).
 
-#### Preview a remote binding selection
+#### Select remote bindings
 
 Existing workflows forward nothing. To preview a selection, start with a workflow such as
 `workflows/demo/config.yml` and a private project configuration that defines
@@ -815,10 +815,11 @@ vault: environment
 docker_preflight: false
 steps:
   - kind: host
-    run: echo ready
+    run: verify.sh
 ```
 
-Add one top-level field to the entry workflow.
+Place an executable `verify.sh` beside the workflow. Add one top-level field to
+the entry workflow to select the binding.
 
 ```diff
  vault: environment
@@ -832,11 +833,10 @@ to the same command. Repeat `--forward-binding` for each additional name. Both f
 `vault: environment`. Mixing them fails, even for identical selections. Use distinct variable
 names ignoring case. Provider settings and references stay in the project configuration.
 
-**Preview only.** The preview checks names without running the resolver. It reports
-`forwarding_supported: false`. Submission with a selection and local execution of a workflow
-declaring it fail before vault injection. Interactive terminals reject the flags. A selection
-does not grant access to a worker, a provider, or infrastructure. See
-[remote delivery limits](../runtime/remote-nodes.md#secret-binding-previews).
+Selecting bindings never authorizes a provider read. A local run of a workflow declaring
+`forward_secrets` fails instead of loading the full local environment. Use a paired worker
+and [review both grants](../runtime/remote-nodes.md#forward-selected-development-bindings).
+Ordinary workflows without a selection retain their existing vault behavior.
 
 ## Visual authoring and the document bridge
 

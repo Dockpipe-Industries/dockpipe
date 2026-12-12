@@ -239,7 +239,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = 1024
 	case ScopedSignInPath, ScopedOIDCAuthorizePath, contract.NetworkUserChangeFinishPath:
 		limit = hardwarekey.MaxResponseBytes + 1024
-	case "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
+	case bindingPath, "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
 		limit = 1024
 	case "/v1/job-log-publish":
 		// The payload is a base64-encoded preview plus bounded job and session IDs.
@@ -502,6 +502,14 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		}
 		if err := request.GroupSelection.ValidateSelection(); err != nil {
 			return nil, err
+		}
+		if request.Bundle != nil && len(request.Bundle.TerminalArgv) > 0 && (request.BindingGrant == "" || request.Root == "") {
+			return nil, errAccessDenied
+		}
+		if request.BindingGrant != "" && (clientKey != "" || request.Group != "" || b.security == nil ||
+			request.Bundle == nil || len(request.Bundle.Artifacts) != 0 || len(request.Bundle.CLIArguments) != 0 ||
+			request.Bundle.TestScript != "" || !b.security.pendingBindings(request.Submission)) {
+			return nil, errAccessDenied
 		}
 		if request.Group != "" && request.Target == (contract.FeatureTarget{}) {
 			return nil, errors.New("group delivery requires its reviewed worker identity")

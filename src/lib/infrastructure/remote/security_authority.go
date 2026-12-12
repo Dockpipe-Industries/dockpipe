@@ -69,6 +69,9 @@ type SecurityProof struct {
 // authentication. OS account compromise is outside this boundary; it is not a
 // substitute for a privileged keystore or a sandbox for same-user malware.
 type SecurityAuthority struct {
+	forwardRevision         uint64
+	forward                 *bindingLease
+	checkTarget             func(contract.Submission) bool
 	mutex                   sync.Mutex
 	platform                osauth.Platform
 	policy                  contract.RemoteSecurityPolicy
@@ -140,6 +143,7 @@ func (authority *SecurityAuthority) Lock() {
 }
 
 func (authority *SecurityAuthority) locked(reason string) {
+	authority.discardBindings()
 	wasActive := authority.identity != nil || authority.authCancel != nil
 	authority.generation++
 	if authority.authCancel != nil {
@@ -203,6 +207,9 @@ func (authority *SecurityAuthority) Sample(parent context.Context) {
 		if sequence < authority.publishedSampleSequence {
 			return
 		}
+		if snapshot.LockKnown && snapshot.Locked {
+			authority.discardBindings()
+		}
 		if authority.identity != nil || authority.authCancel != nil {
 			if authority.policy.LockOnScreenLock && snapshot.LockKnown && snapshot.Locked {
 				authority.locked("OS session locked during an interrupted security sample.")
@@ -220,6 +227,11 @@ func (authority *SecurityAuthority) Sample(parent context.Context) {
 	authority.publishedSampleSequence = sequence
 	previous := authority.snapshot
 	authority.snapshot = snapshot
+	if !snapshot.LockKnown || snapshot.Locked || err != nil {
+		authority.discardBindings()
+	} else {
+		authority.expireBindings()
+	}
 	// Using query start avoids extending trusted activity by command latency.
 	authority.sampledAt = started
 	authority.available = err == nil
@@ -365,6 +377,7 @@ func (authority *SecurityAuthority) Unlock(ctx context.Context, pid int) error {
 	if authority.identity != nil {
 		clear(authority.identity.PrivateKey)
 	}
+	authority.discardBindings()
 	authority.identity = &remoteidentity.Identity{PublicKey: identity.PublicKey, PrivateKey: append([]byte(nil), identity.PrivateKey...)}
 	authority.session = session
 	authority.unlockedAt = authority.now()

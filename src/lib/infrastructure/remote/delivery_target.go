@@ -19,6 +19,7 @@ func workflowOnlyTarget(config contract.WorkerConfig, instance string) contract.
 
 func advertiseWorkflowGrants(catalog *contract.FeatureCatalog, config contract.WorkerConfig) {
 	catalog.WorkflowDelivery = config.Delivery != nil
+	catalog.BindingGrants = config.BindingGrants
 	if len(config.Profiles) > contract.MaxProfiles {
 		return
 	}
@@ -43,6 +44,7 @@ func publishFeatureCatalog(ctx context.Context, client *Client, catalog contract
 	if (catalog.WorkflowDelivery || len(catalog.WorkflowProfiles) != 0) && brokerRejectedCatalog(err) {
 		// Old strict decoders reject the optional workflow grants. Leave
 		// existing features available until the broker supports policy.
+		catalog.BindingGrants = nil
 		catalog.WorkflowDelivery = false
 		catalog.WorkflowProfiles = nil
 		return client.Call(ctx, "/v1/features-next", catalog, output)
@@ -91,12 +93,16 @@ func (broker *Broker) validateDeliveryTarget(submission contract.Submission) err
 		remoteidentity.Fingerprint(enrollment.MachineKey) != submission.Target.Fingerprint {
 		return errors.New("captured workflow machine or worker generation changed")
 	}
+	if submission.BindingGrant != "" && (!catalog.WorkflowDelivery || enrollment.GuestGrant != "" ||
+		!slices.Contains(catalog.BindingGrants, submission.BindingGrant)) {
+		return errors.New("worker does not grant this binding delivery")
+	}
 	if submission.Profile != "" && !slices.Contains(catalog.WorkflowProfiles, submission.Profile) {
 		return errors.New("captured workflow profile is unavailable on this worker")
 	}
 	if submission.Root != "" {
 		for _, root := range catalog.Roots {
-			if root.ID == submission.Root {
+			if root.ID == submission.Root && (submission.BindingGrant == "" || root.Terminal && !root.RestrictedTerminal) {
 				return nil
 			}
 		}

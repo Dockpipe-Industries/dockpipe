@@ -391,6 +391,8 @@ func (broker *Broker) runFeatureOperator(path string, raw []byte, admission oper
 				continue
 			}
 			if broker.featureCatalogCurrent(catalog) {
+				// Binding grants are admission evidence, never delegated capabilities.
+				catalog.BindingGrants = nil
 				if request.IncludeAccessChoices && catalog.DockerRead {
 					snapshot, err := broker.observeMachine(MonitoringRequest{Node: catalog.Target.Node, Fingerprint: catalog.Target.Fingerprint})
 					if err == nil && snapshot.State == "live" && snapshot.Docker != nil {

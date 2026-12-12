@@ -33,12 +33,8 @@ func ValidateWorkerAuthority(config contract.WorkerConfig) error {
 }
 
 func deliveryProfile(ctx context.Context, client *Client, root string, job contract.Job, permission *contract.DeliveryPermission) (contract.Profile, error) {
-	if permission == nil {
-		return contract.Profile{}, errors.New("workflow delivery is disabled on this worker; pair with --allow-delivery to approve operator-supplied code")
-	}
-	var bundle contract.Bundle
-	request := map[string]string{"id": job.ID, "session": job.Session}
-	if err := client.callWithRetry(ctx, "/v1/bundle", request, &bundle); err != nil {
+	bundle, err := fetchDeliveryBundle(ctx, client, job, permission)
+	if err != nil {
 		return contract.Profile{}, err
 	}
 	if len(bundle.CLIArguments) != 0 {
@@ -46,6 +42,20 @@ func deliveryProfile(ctx context.Context, client *Client, root string, job contr
 	}
 
 	return StageBundle(ctx, root, job.Submission, bundle, permission.TimeoutSeconds)
+}
+
+func fetchDeliveryBundle(ctx context.Context,
+	client *Client,
+	job contract.Job,
+	permission *contract.DeliveryPermission) (contract.Bundle, error) {
+	if permission == nil {
+		return contract.Bundle{}, errors.New("workflow delivery is disabled on this worker; pair with --allow-delivery to approve operator-supplied code")
+	}
+
+	var bundle contract.Bundle
+	request := map[string]string{"id": job.ID, "session": job.Session}
+	err := client.callWithRetry(ctx, "/v1/bundle", request, &bundle)
+	return bundle, err
 }
 
 func deliveredCLIProfile(submission contract.Submission, bundle contract.Bundle, permission contract.DeliveryPermission) (contract.Profile, error) {
@@ -78,6 +88,9 @@ func StageBundle(ctx context.Context, root string, submission contract.Submissio
 	}
 	if len(bundle.CLIArguments) != 0 {
 		return contract.Profile{}, errors.New("CLI delivery requires the worker's separate CLI workdir")
+	}
+	if len(bundle.TerminalArgv) != 0 {
+		return contract.Profile{}, errors.New("a terminal command requires separate worker authorization")
 	}
 	if err := validateBundlePackages(bundle); err != nil {
 		return contract.Profile{}, err

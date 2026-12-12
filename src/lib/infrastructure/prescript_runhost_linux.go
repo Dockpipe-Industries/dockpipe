@@ -18,6 +18,13 @@ func setRunHostProcAttrs(cmd *exec.Cmd) {
 		return
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+	// The remote worker already owns a process group for the entire handoff.
+	// Keep host descendants in it so the worker can retire them on every exit.
+	if os.Getenv("DOCKPIPE_REMOTE_BINDINGS") == "stdin" && os.Getenv("DOCKPIPE_REMOTE_WORKER") == "1" &&
+		os.Getenv("DOCKPIPE_PROCESS_TREE") == "unix-group" && syscall.Getpgrp() == os.Getpid() {
+		return
+	}
+
 	if hostHasNoTerminal() {
 		cmd.SysProcAttr.Setpgid = true
 	}

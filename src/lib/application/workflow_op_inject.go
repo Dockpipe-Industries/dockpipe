@@ -2,7 +2,10 @@ package application
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +13,7 @@ import (
 	"strings"
 
 	"dockpipe/src/lib/domain"
+	"dockpipe/src/lib/domain/secretenv"
 	"dockpipe/src/lib/infrastructure"
 )
 
@@ -78,8 +82,14 @@ func vaultModeRequiresOp(v string) bool {
 // still runs only when the selected workflow references one of the template keys.
 // Resolved KEY=VAL pairs overwrite env (vault over workflow .env for those keys).
 func mergeOpInjectFromProjectIfEnabled(env map[string]string, opts *CliOpts, wfConfig, wfRoot string, wf *domain.Workflow) error {
+	if os.Getenv("DOCKPIPE_REMOTE_BINDINGS") == "stdin" {
+		if os.Getenv("DOCKPIPE_REMOTE_WORKER") != "1" || wf == nil || wf.Vault != "environment" {
+			return fmt.Errorf("invalid remote binding handoff")
+		}
+		return mergeWorkerBindings(env, wf, os.Stdin)
+	}
 	if wf != nil && wf.ForwardSecrets != nil {
-		return fmt.Errorf("forward_secrets is preview-only and cannot use local vault injection")
+		return fmt.Errorf("forward_secrets requires an authorized remote worker")
 	}
 
 	start := ""
@@ -153,6 +163,36 @@ func mergeOpInjectFromProjectIfEnabled(env map[string]string, opts *CliOpts, wfC
 	if len(m) > 0 {
 		fmt.Fprintf(os.Stderr, "[dockpipe] vault: merged %d key(s) via op inject (%s)\n", len(m), tmplPath)
 	}
+	return nil
+}
+
+// The worker authenticates the delivery and supplies a single response over
+// stdin. A missing or mismatched handoff must never trigger a local resolver.
+func mergeWorkerBindings(env map[string]string, wf *domain.Workflow, input io.Reader) error {
+	data, err := io.ReadAll(io.LimitReader(input, secretenv.MaxBytes+1))
+	defer clear(data)
+	var response secretenv.Response
+	if err != nil || len(data) > secretenv.MaxBytes || json.Unmarshal(data, &response) != nil {
+		return fmt.Errorf("invalid remote binding handoff")
+	}
+
+	request := secretenv.Request{Bindings: make(map[string]string)}
+	if wf.ForwardSecrets != nil {
+		for _, name := range wf.ForwardSecrets.Bindings {
+			request.Bindings[name] = name
+		}
+	} else {
+		// CLI selections were checked against the reviewed grant before launch.
+		for name := range response.Values {
+			request.Bindings[name] = name
+		}
+	}
+	if secretenv.ValidateBindings(request.Bindings) != nil || secretenv.ValidateResponse(request, response) != nil {
+		return fmt.Errorf("remote binding selection does not match the workflow")
+	}
+
+	delete(env, "DOCKPIPE_REMOTE_BINDINGS")
+	maps.Copy(env, response.Values)
 	return nil
 }
 

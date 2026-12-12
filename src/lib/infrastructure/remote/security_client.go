@@ -16,6 +16,8 @@ func (client *Client) ProtectLocalOperator(brokerKey string) {
 }
 
 func (client *Client) protectLocalOperator(brokerKey string, call func(context.Context, SecurityRequest) (SecurityResponse, error)) {
+	client.BrokerKey = brokerKey
+	client.securityCall = call
 	client.OperatorProof = func(ctx context.Context, path string, body []byte) (SecurityProof, error) {
 		request := SecurityRequest{Action: "sign", Audience: brokerKey, Path: path, Digest: bodyDigest(body)}
 		response, err := call(ctx, request)
