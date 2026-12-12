@@ -1,4 +1,5 @@
 #include "GitRepositoryWidget.h"
+#include "InventoryListPresentation.h"
 #include "HostedReviewDialog.h"
 #include "CanvasIcons.h"
 #include "RemoteGitContext.h"
@@ -63,7 +64,7 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     panes->tabBar()->setObjectName("gitRepositoryPaneTabs");
     panes->tabBar()->setAccessibleName(tr("Repository panes"));
     auto *branches = new QWidget;
-    branches->setProperty("gitCard", true);
+    branches->setObjectName("gitBranchesPanel");
     branches->setAttribute(Qt::WA_StyledBackground);
     auto *branchLayout = new QVBoxLayout(branches);
     branchLayout->setContentsMargins(16, 16, 16, 16);
@@ -73,6 +74,7 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     branchLayout->addWidget(branchHeading);
     m_branches = new QListWidget;
     m_branches->setObjectName("gitRepositoryBranches");
+    dockpipe::ui::styleInventoryList(*m_branches, dockpipe::ui::InventoryListStyle::Embedded);
     m_branches->setAccessibleName(tr("Branches"));
     m_branches->setTextElideMode(Qt::ElideMiddle);
     m_branches->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -106,7 +108,7 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     panes->addPane(branches, tr("Branches"));
 
     auto *stashes = new QWidget;
-    stashes->setProperty("gitCard", true);
+    stashes->setObjectName("gitStashesPanel");
     stashes->setAttribute(Qt::WA_StyledBackground);
     auto *stashLayout = new QVBoxLayout(stashes);
     stashLayout->setContentsMargins(16, 16, 16, 16);
@@ -116,6 +118,7 @@ GitRepositoryWidget::GitRepositoryWidget(QWidget *parent)
     stashLayout->addWidget(stashHeading);
     m_stashes = new QListWidget;
     m_stashes->setObjectName("gitRepositoryStashes");
+    dockpipe::ui::styleInventoryList(*m_stashes, dockpipe::ui::InventoryListStyle::Embedded);
     m_stashes->setAccessibleName(tr("Stashes"));
     m_stashes->setTextElideMode(Qt::ElideMiddle);
     m_stashes->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);

@@ -16,11 +16,12 @@ SPEC.loader.exec_module(CHECK)
 class InstalledCockpitBoundaryTest(unittest.TestCase):
     def setUp(self):
         self.assets = Path("/owned/package/resolvers/cockpit/assets")
+        self.browser_binary = "lib/libSpatialWebBrowser.so.0.2"
         self.paths = [
             "/usr/lib/x86_64-linux-gnu/libQt6Core.so.6.10.3",
             "/app/lib/x86_64-linux-gnu/libQt6WebEngineCore.so.6.10.2",
             "/app/lib/x86_64-linux-gnu/libQt6WebEngineWidgets.so.6.10.2",
-            "/app/lib/libSpatialWebBrowser.so.0",
+            "/app/" + self.browser_binary,
             "/app/libexec/dockpipe/libdockpipe-launcher-ui.so.1.0",
             str(self.assets / "ui/libdockpipe-cockpit.so"),
         ]
@@ -29,10 +30,10 @@ class InstalledCockpitBoundaryTest(unittest.TestCase):
         return "\n".join("1000-2000 r-xp 0 00:00 1 " + path for path in paths)
 
     def test_exact_host_providers_and_plugin_required(self):
-        result = CHECK.providers(self.mappings(self.paths), self.assets)
+        result = CHECK.providers(self.mappings(self.paths), self.assets, self.browser_binary)
         self.assertEqual(6, len(result))
         with self.assertRaisesRegex(ValueError, "cockpit providers"):
-            CHECK.providers(self.mappings(self.paths[:-1]), self.assets)
+            CHECK.providers(self.mappings(self.paths[:-1]), self.assets, self.browser_binary)
 
     def test_native_or_duplicate_qt_provider_rejected(self):
         native_qt = str(self.assets / "lib/libQt6WebEngineCore.so.6")
@@ -40,13 +41,13 @@ class InstalledCockpitBoundaryTest(unittest.TestCase):
         for paths in (changed, self.paths + [native_qt]):
             with self.subTest(paths=paths):
                 with self.assertRaisesRegex(ValueError, "qt_webengine_core providers"):
-                    CHECK.providers(self.mappings(paths), self.assets)
+                    CHECK.providers(self.mappings(paths), self.assets, self.browser_binary)
 
     def test_build_tree_host_ui_rejected(self):
         paths = ["/build/libdockpipe-launcher-ui.so.1.0" if "libdockpipe-launcher-ui" in path else path
                  for path in self.paths]
         with self.assertRaisesRegex(ValueError, "host_ui providers"):
-            CHECK.providers(self.mappings(paths), self.assets)
+            CHECK.providers(self.mappings(paths), self.assets, self.browser_binary)
 
     def test_frame_completion_recovery_and_compositor_failures(self):
         valid = ("phase=product movement_frames=92 frame_p95_ms=16 compositor_failures=0\n"

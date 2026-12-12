@@ -1,6 +1,8 @@
 #include "NotificationBell.h"
 
+#include "AccessibleAnnouncement.h"
 #include "CanvasIcons.h"
+#include "ContentDialog.h"
 #include "RemoteAccessMonitor.h"
 
 #include <QAction>
@@ -76,8 +78,29 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
                     const auto pending = std::find_if(actions->cbegin(), actions->cend(), [&](const auto &notice) {
                         return notice.id == id && (!notice.expiresAt.isValid() || notice.expiresAt > now);
                     });
-                    if (pending != actions->cend())
+                    if (pending == actions->cend())
+                        return;
+
+                    if (pending->details.isEmpty()) {
                         emit pendingActionRequested(sourceId, id);
+                        return;
+                    }
+
+                    auto *dialog = new dockpipe::ui::ContentDialog(this, pending->title);
+                    dialog->setObjectName(QStringLiteral("operationFailureDetails"));
+                    auto *body = new QWidget;
+                    auto *layout = new QVBoxLayout(body);
+                    layout->setContentsMargins(0, 0, 0, 0);
+                    auto *details = new QPlainTextEdit(pending->details, body);
+                    details->setObjectName(QStringLiteral("operationFailureLog"));
+                    details->setReadOnly(true);
+                    details->setAccessibleName(pending->title);
+                    layout->addWidget(details);
+
+                    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+                    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+                    dialog->setContent(body, buttons, 560);
+                    dialog->openFor(this, buttons->button(QDialogButtonBox::Close));
                 });
             }
         }
@@ -204,6 +227,35 @@ void NotificationBell::setPendingActions(const QString &source, const QVector<Pe
     else
         m_pendingActions.insert(source, actions);
     updateState();
+}
+
+void NotificationBell::setOperationFailure(const QString &source, const QString &id, const QString &title,
+                                           const QString &actionLabel, const QString &details)
+{
+    auto actions = m_pendingActions.value(source);
+    auto existing = std::find_if(actions.begin(), actions.end(), [&id](const auto &item) {
+        return item.id == id;
+    });
+    const bool announceNewCondition = !details.isEmpty() && (existing == actions.end() || existing->title != title);
+
+    if (details.isEmpty()) {
+        if (existing == actions.end())
+            return;
+        actions.erase(existing);
+    } else {
+        const auto bounded = details.right(4096);
+        if (existing == actions.end()) {
+            actions.append({id, title, actionLabel, {}, bounded});
+        } else if (existing->details != bounded || existing->title != title || existing->actionLabel != actionLabel) {
+            *existing = {id, title, actionLabel, {}, bounded};
+        } else {
+            return;
+        }
+    }
+
+    setPendingActions(source, actions);
+    if (announceNewCondition && window()->isActiveWindow())
+        dockpipe::ui::announceForAccessibility(*this, title);
 }
 
 int NotificationBell::pendingActionCount() const

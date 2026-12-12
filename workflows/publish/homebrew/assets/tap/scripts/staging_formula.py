@@ -35,15 +35,13 @@ def render(candidate, checksums):
     blocks = []
     for architecture, condition in (("arm64", "on_arm"), ("amd64", "on_intel")):
         binary = f"dockpipe_{version}_darwin_{architecture}.tar.gz"
-        for filename in (binary,):
-            if not re.fullmatch(r"[0-9a-f]{64}", checksums.get(filename, "")):
-                raise ValueError(f"Missing or invalid checksum: {filename}")
+        if not re.fullmatch(r"[0-9a-f]{64}", checksums.get(binary, "")):
+            raise ValueError(f"Missing or invalid checksum: {binary}")
         blocks.append(f'''  {condition} do
     url "{base}/{binary}"
     sha256 "{checksums[binary]}"
-
   end''')
-    template = (Path(__file__).resolve().parents[6] / 'workflows/publish/homebrew/assets/tap/scripts/staging_formula.rb.template').read_text()
+    template = Path(__file__).with_name("staging_formula.rb.template").read_text()
     return template.replace("@CANDIDATE@", candidate).replace("@RELEASE_VERSION@", version).replace("@PLATFORMS@", "\n\n".join(blocks))
 
 
@@ -60,5 +58,5 @@ def render_cask(candidate, checksums):
     url "{base}/{filename}"
     sha256 "{checksum}"
   end''')
-    template = (Path(__file__).resolve().parents[6] / 'workflows/publish/homebrew/assets/tap/scripts/staging_cask.rb.template').read_text()
+    template = Path(__file__).with_name("staging_cask.rb.template").read_text()
     return template.replace("@CANDIDATE@", candidate).replace("@PLATFORMS@", "\n\n".join(blocks))

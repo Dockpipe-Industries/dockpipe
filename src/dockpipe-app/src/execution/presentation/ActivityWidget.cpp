@@ -1,4 +1,5 @@
 #include "ActivityWidget.h"
+#include "InventoryListPresentation.h"
 #include "DockpipeChoices.h"
 #include "LogViewerDialog.h"
 #include "CanvasIcons.h"
@@ -27,6 +28,7 @@ namespace {
 QTableWidget *makeTable(const QStringList &headers)
 {
     auto *view = new QTableWidget(0, headers.size());
+    dockpipe::ui::styleInventoryList(*view, dockpipe::ui::InventoryListStyle::Embedded);
     view->setHorizontalHeaderLabels(headers);
     view->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
     view->horizontalHeader()->setDefaultAlignment(Qt::AlignLeft | Qt::AlignVCenter);

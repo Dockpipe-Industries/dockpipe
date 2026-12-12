@@ -4,8 +4,11 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QDialogButtonBox>
+#include <QKeyEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QTemporaryDir>
 #include <QThread>
 #include <cstdio>
@@ -55,7 +58,16 @@ printf '%s\n' '{"result":{"schema":"dockpipe.dependency.change/v1","status":"rea
     source.write("{\"target\":\"reviewed-original\"}");
     source.close();
 
-    DependencyChangeDialog dialog(directory.path());
+    QWidget owner;
+    owner.resize(390, 410);
+    owner.show();
+    DependencyChangeDialog dialog(directory.path(), &owner);
+    dialog.show();
+    const auto *buttons = dialog.findChild<QDialogButtonBox *>();
+    CHECK(buttons && dialog.findChildren<QScrollArea *>().size() == 1);
+    const auto *close = buttons->button(QDialogButtonBox::Close);
+    CHECK(close && close->isVisible());
+    CHECK(dialog.rect().contains(QRect(close->mapTo(&dialog, QPoint()), close->size())));
     auto *apply = dialog.findChild<QPushButton *>("dependencyApply");
     auto *recover = dialog.findChild<QPushButton *>("dependencyRecover");
     auto *review = dialog.findChild<QPushButton *>("dependencyReviewUpdate");
@@ -69,6 +81,9 @@ printf '%s\n' '{"result":{"schema":"dockpipe.dependency.change/v1","status":"rea
     source.write("{\"target\":\"changed-on-disk\"}");
     source.close();
     review->click();
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(&dialog, &escape);
+    CHECK(dialog.isVisible());
     CHECK(waitUntil([&]() { return apply->isEnabled(); }));
     CHECK(!recover->isEnabled());
     QFile arguments(argsPath);
@@ -109,5 +124,7 @@ printf '%s\n' '{"result":{"schema":"dockpipe.dependency.change/v1","status":"rea
     const QByteArray healthArguments = arguments.readAll();
     CHECK(healthArguments.contains("dependency\nactivation-status\n"));
     CHECK(!healthArguments.contains("--approve") && !healthArguments.contains("--dry-run"));
+    QApplication::sendEvent(&dialog, &escape);
+    CHECK(!dialog.isVisible() && dialog.result() == QDialog::Rejected);
     return 0;
 }

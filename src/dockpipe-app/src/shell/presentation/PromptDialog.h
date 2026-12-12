@@ -1,12 +1,15 @@
 #pragma once
 
-#include "ResponsiveDialog.h"
+#include "ContentDialog.h"
 #include <QStringList>
 
 class QLineEdit;
+class QHBoxLayout;
+class QPushButton;
 class QVBoxLayout;
+namespace dockpipe::ui { class OperationFeedback; }
 
-class PromptDialog : public dockpipe::ui::ResponsiveDialog {
+class PromptDialog : public dockpipe::ui::ContentDialog {
     Q_OBJECT
 public:
     struct Spec {
@@ -34,12 +37,16 @@ public:
 
 private:
     QVBoxLayout *m_contentLayout = nullptr;
+    QWidget *m_actions = nullptr;
     void buildChoiceUi();
     void buildInputUi();
     void buildConfirmUi();
     void buildFileUi();
     void buildResourceUi();
+    QHBoxLayout *buildActionRow();
+    void buildSubmitActions();
     void chooseFilePath();
+    void validatePaths(const QStringList &paths, bool directory, const QString &response);
     QString resourceResponse() const;
     QStringList resourceEntries() const;
 
@@ -57,4 +64,7 @@ private:
     bool m_sensitive = false;
     bool m_mustExist = false;
     QLineEdit *m_input = nullptr;
+    QPushButton *m_submit = nullptr;
+    dockpipe::ui::OperationFeedback *m_validation = nullptr;
+    quint64 m_inputVersion = 0;
 };

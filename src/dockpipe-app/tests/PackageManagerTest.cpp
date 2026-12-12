@@ -5,11 +5,14 @@
 #include <QApplication>
 #include <QDir>
 #include <QComboBox>
+#include <QDialogButtonBox>
+#include <QKeyEvent>
 #include <QLineEdit>
 #include <QElapsedTimer>
 #include <QFile>
 #include <QLabel>
 #include <QPushButton>
+#include <QPointer>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QTableWidget>
@@ -28,6 +31,57 @@ static bool waitUntil(const std::function<bool()> &predicate)
         QThread::msleep(5);
     }
     return predicate();
+}
+
+static void pressEscape(QWidget &widget)
+{
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(&widget, &escape);
+}
+
+static bool dismissCancelledInstallReconciliation(const QTemporaryDir &directory, bool useEscape)
+{
+    PackageManagerDialog dialog(directory.path());
+    dialog.show();
+    auto *tabs = dialog.findChild<QTabWidget *>();
+    auto *install = dialog.findChild<QPushButton *>(QStringLiteral("installPackage"));
+    auto *cancel = dialog.findChild<QPushButton *>(QStringLiteral("cancelPackageOperation"));
+    auto *close = dialog.findChild<QPushButton *>(QStringLiteral("closePackageManager"));
+    if (!tabs || !install || !cancel || !close)
+        return false;
+
+    tabs->setCurrentIndex(1);
+    if (!waitUntil([&]() { return install->isEnabled(); }))
+        return false;
+
+    const auto holdInstall = directory.filePath(QStringLiteral("hold-install"));
+    const auto holdReconciliation = directory.filePath(QStringLiteral("hold-reconciliation"));
+    for (const auto &path : {holdInstall, holdReconciliation}) {
+        QFile marker(path);
+        if (!marker.open(QIODevice::WriteOnly))
+            return false;
+    }
+
+    const auto installed = directory.filePath(QStringLiteral("installed-marker"));
+    const auto reconciling = directory.filePath(QStringLiteral("reconciliation-started"));
+    install->click();
+    if (!waitUntil([&]() { return QFile::exists(installed) && cancel->isEnabled(); }))
+        return false;
+
+    cancel->click();
+    if (!waitUntil([&]() { return QFile::exists(reconciling); }))
+        return false;
+
+    if (useEscape)
+        pressEscape(dialog);
+    else
+        close->click();
+
+    if (!waitUntil([&]() { return !dialog.isVisible(); }) || dialog.result() != QDialog::Rejected)
+        return false;
+
+    return QFile::remove(holdInstall) && QFile::remove(holdReconciliation)
+        && QFile::remove(installed) && QFile::remove(reconciling);
 }
 
 int main(int argc, char **argv)
@@ -56,6 +110,10 @@ int main(int argc, char **argv)
     file.write(R"SCRIPT(#!/bin/sh
 case "$2" in
 list)
+    if [ -f hold-reconciliation ]; then
+        touch reconciliation-started
+        exec sleep 15
+    fi
     if [ -f installed-marker ]; then
         echo '{"packages":[{"name":"installed-tool","kind":"workflow","version":"1.0.0","source":"System","removable":false},{"name":"remote-tool","title":"Example desktop workspace","catalog_type":"app","categories":["development"],"kind":"workflow","version":"1.2.3","size_bytes":2048,"source":"User","path":"/user/packages/workflows/dockpipe-workflow-remote-tool-1.2.3.tar.gz","removable":true}],"install_root":"/user/packages","warnings":[]}'
     else
@@ -75,6 +133,9 @@ catalog)
 install)
     printf '%s\n' "$@" > install-args
     touch installed-marker
+    if [ -f hold-install ]; then
+        exec sleep 15
+    fi
     echo '{"path":"/user/packages/workflows/dockpipe-workflow-remote-tool-1.2.3.tar.gz"}'
     ;;
 uninstall)
@@ -107,6 +168,7 @@ esac
     auto *uninstall = dialog.findChild<QPushButton *>(QStringLiteral("uninstallPackage"));
     auto *cancel = dialog.findChild<QPushButton *>(QStringLiteral("cancelPackageOperation"));
     auto *refresh = dialog.findChild<QPushButton *>(QStringLiteral("refreshPackages"));
+    auto *close = dialog.findChild<QPushButton *>(QStringLiteral("closePackageManager"));
     if (!waitUntil([&]() { return installed->rowCount() == 1 && marketplace->rowCount() == 1; })) {
         std::fprintf(stderr, "Package tables did not load\n");
         return 1;
@@ -122,14 +184,15 @@ esac
     dialog.resize(320, 620);
     QApplication::processEvents();
     if (dialog.width() != 320 || !paneTabs || !paneTabs->isVisible() || !details
-        || refresh->height() < 48 || !installed->isColumnHidden(2)) {
+        || !close || close->height() < 48 || refresh->height() < 48 || !installed->isColumnHidden(2)) {
         std::fprintf(stderr, "Compact Packages did not fit or reflow its catalog\n");
         return 1;
     }
     tabs->setCurrentIndex(1);
     paneTabs->setCurrentIndex(1);
+    status->setText(QStringLiteral("The catalog is available. Use the details pane to review this package."));
     QApplication::processEvents();
-    if (!details->isVisible() || marketplace->isVisible()
+    if (dialog.width() != 320 || !details->isVisible() || marketplace->isVisible()
         || !details->toPlainText().contains(QStringLiteral("Example desktop workspace"))) {
         std::fprintf(stderr, "Compact Packages did not retain access to the selected package details\n");
         return 1;
@@ -184,6 +247,24 @@ esac
     if (!uninstall->isEnabled() || install->isVisible())
         return 1;
     uninstall->click();
+    QPointer<QDialog> confirmation = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+    if (!confirmation || confirmation == &dialog)
+        return 1;
+    auto *dismissing = confirmation->findChild<QDialogButtonBox *>();
+    if (!dismissing || !waitUntil([&]() { return dismissing->button(QDialogButtonBox::Cancel)->hasFocus(); }))
+        return 1;
+    pressEscape(*confirmation);
+    if (!waitUntil([&]() { return confirmation.isNull(); })
+        || QFile::exists(directory.filePath(QStringLiteral("uninstall-args"))) || installed->rowCount() != 2) {
+        std::fprintf(stderr, "Dismissing uninstall confirmation changed installed packages\n");
+        return 1;
+    }
+    uninstall->click();
+    confirmation = qobject_cast<QDialog *>(QApplication::activeModalWidget());
+    auto *confirmed = confirmation ? confirmation->findChild<QPushButton *>(QStringLiteral("dangerButton")) : nullptr;
+    if (!confirmed)
+        return 1;
+    confirmed->click();
     if (!waitUntil([&]() { return installed->rowCount() == 1 && !cancel->isVisible(); }))
         return 1;
     QFile removedArguments(directory.filePath(QStringLiteral("uninstall-args")));
@@ -245,5 +326,36 @@ esac
     settings.packageRemotes.clear();
     if (!settings.save() || !LauncherSettings::current().packageRemotes.isEmpty())
         return 1;
+    if (!waitUntil([&]() { return !cancel->isVisible(); }) || !slowCatalog.open(QIODevice::WriteOnly))
+        return 1;
+    slowCatalog.close();
+    refresh->click();
+    pressEscape(dialog);
+    if (!dialog.isVisible() || !waitUntil([&]() { return !dialog.isVisible(); })
+        || dialog.result() != QDialog::Rejected) {
+        std::fprintf(stderr, "Dismissal did not wait for the active catalog command to cancel\n");
+        return 1;
+    }
+
+    PackageManagerDialog providerAccepted(directory.path());
+    providerAccepted.show();
+    providerAccepted.accept();
+    if (!waitUntil([&]() { return !providerAccepted.isVisible(); })
+        || providerAccepted.result() != QDialog::Accepted) {
+        std::fprintf(stderr, "Provider acceptance lost its result after stopping inventory refresh\n");
+        return 1;
+    }
+
+    settings.packageRemotes = {QStringLiteral("https://example.com")};
+    if (!settings.save() || !slowCatalog.remove() || !providerCatalog.remove()
+        || !QFile::remove(directory.filePath(QStringLiteral("installed-marker"))))
+        return 1;
+    for (const bool useEscape : {false, true}) {
+        if (!dismissCancelledInstallReconciliation(directory, useEscape)) {
+            std::fprintf(stderr, "%s did not cancel inventory reconciliation after a partially applied install\n",
+                         useEscape ? "Escape" : "Close");
+            return 1;
+        }
+    }
     return 0;
 }

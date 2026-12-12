@@ -1,4 +1,4 @@
-/* Dockpipe shared layout. Color accents live in pipeon-light.qss / pipeon-dark.qss. */
+/* Dockpipe shared layout. Color accents live in dockpipe-light.qss / dockpipe-dark.qss. */
 
 QWidget#mainCentral,
 QWidget#dashboardPage,
@@ -59,7 +59,8 @@ QLabel#appSubtitle {
     line-height: 1.5;
 }
 
-QLabel#hintText {
+QLabel#hintText,
+QLabel[dockpipeText="hint"] {
     font-size: 12px;
     line-height: 1.45;
 }
@@ -85,6 +86,7 @@ QFrame#dockerHero {
 }
 
 QFrame#surfacePanel,
+QFrame[dockpipeSurface="panel"],
 QFrame#projectSummary,
 QFrame#listPanel,
 QFrame#inlineConsolePanel,
@@ -93,6 +95,27 @@ QFrame#launchOverlayCard,
 QFrame#promptDialogCard,
 QFrame#promptActionPanel {
     border-radius: 12px;
+}
+
+QFrame#systemMetricCard {
+    border: 1px solid;
+    border-radius: 8px;
+}
+
+QFrame#systemMetricCard QLabel {
+    background: transparent;
+    border: none;
+}
+
+QProgressBar {
+    min-height: 6px;
+    max-height: 6px;
+    border: none;
+    border-radius: 3px;
+}
+
+QProgressBar::chunk {
+    border-radius: 3px;
 }
 
 QWidget#launchOverlay {
@@ -268,10 +291,12 @@ QPushButton#openWorkspaceGraph {
 }
 
 QPushButton#primaryButton,
+QPushButton[dockpipeAction="primary"],
 QPushButton#machinePairingStart,
 QPushButton#machinePairingReview,
 QPushButton#installRemoteProvider,
 QPushButton#secondaryButton,
+QPushButton[dockpipeAction="secondary"],
 QPushButton#dangerButton {
     min-height: 26px;
     border-radius: 8px;
@@ -279,15 +304,17 @@ QPushButton#dangerButton {
 }
 
 QPushButton#primaryButton,
+QPushButton[dockpipeAction="primary"],
 QPushButton#machinePairingStart,
 QPushButton#machinePairingReview {
     padding: 10px 18px;
     border: 1px solid palette(highlight);
     background-color: palette(highlight);
-    color: palette(highlighted-text);
+    color: #ffffff;
 }
 
 QPushButton#primaryButton:pressed,
+QPushButton[dockpipeAction="primary"]:pressed,
 QPushButton#machinePairingStart:pressed,
 QPushButton#machinePairingReview:pressed {
     padding-top: 11px;
@@ -296,8 +323,20 @@ QPushButton#machinePairingReview:pressed {
 
 QPushButton#installRemoteProvider,
 QPushButton#secondaryButton,
+QPushButton[dockpipeAction="secondary"],
 QPushButton#dangerButton {
     padding: 10px 14px;
+}
+
+QPushButton#secondaryButton,
+QPushButton[dockpipeAction="secondary"] {
+    font-weight: 500;
+}
+
+QDialog#packageManagerDialog QPushButton {
+    border: 1px solid;
+    border-radius: 7px;
+    padding: 7px 14px;
 }
 
 QLineEdit,
@@ -639,8 +678,15 @@ QTabWidget#canvasDocument::pane { border: 0; }
 QPushButton#canvasCloseProperties { min-width: 0; min-height: 0; padding: 0; font-size: 18px; border: none; background: transparent; }
 
 /* Canvas controls use one density, icon scale, and focus treatment. */
-QFrame[canvasOverlay="true"] { border-radius: 12px; }
-QFrame[canvasWindow="true"][canvasPanelTransparent="true"] { background: transparent; }
+CanvasPanel,
+QFrame#canvasDocumentControls,
+QFrame#canvasRunControls,
+QFrame#canvasViewControls,
+QFrame#canvasNotice,
+QFrame#workflowCanvasBar,
+QFrame#resourceCanvasOverlay { border-radius: 12px; }
+/* A transparent panel keeps its background when it also uses spatial chrome. */
+CanvasPanel[canvasWindow="true"][canvasPanelTransparent="true"] { background: transparent; }
 QFrame#canvasDocumentControls QPushButton,
 QFrame#canvasRunControls QPushButton,
 QFrame#workflowCanvasBar QPushButton {
@@ -717,7 +763,7 @@ QTabBar#dashboardTabBar::close-button {
     height: 14px;
     margin: 0 2px;
 }
-QFrame[canvasWindow="true"][dashboardTile="true"] {
+CanvasPanel[dashboardTile="true"] {
     border: 0;
     border-radius: 0;
 }
@@ -727,59 +773,59 @@ QSplitter#dashboardSplit[dashboardCompact="false"]::handle:horizontal { width: 7
 QSplitter#dashboardSplit[dashboardCompact="false"]::handle:vertical { height: 7px; }
 
 /* Canvas presentation uses the same retained widgets as pages and tiling. */
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] {
+QWidget#compactCanvasDashboardView {
     background: transparent;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QFrame#systemMetricCard {
+QWidget#compactCanvasDashboardView QFrame#systemMetricCard {
     background: palette(base);
     border: none;
     border-radius: 14px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QLabel#systemMetricTitle {
+QWidget#compactCanvasDashboardView QLabel#systemMetricTitle {
     color: palette(highlight);
     font-size: 11px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QProgressBar {
+QWidget#compactCanvasDashboardView QProgressBar {
     border: none;
     border-radius: 3px;
     background: palette(alternate-base);
     max-height: 5px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QProgressBar::chunk {
+QWidget#compactCanvasDashboardView QProgressBar::chunk {
     border-radius: 3px;
     background: palette(highlight);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QListWidget,
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QTableWidget {
+QWidget#compactCanvasDashboardView QListWidget,
+QWidget#compactCanvasDashboardView QTableWidget {
     background: transparent;
     border: none;
     border-radius: 10px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QListWidget::item {
+QWidget#compactCanvasDashboardView QListWidget::item {
     padding: 5px 7px;
     border-radius: 7px;
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QListWidget::item:selected {
+QWidget#compactCanvasDashboardView QListWidget::item:selected {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QLineEdit {
+QWidget#compactCanvasDashboardView QLineEdit {
     border: none;
     border-radius: 14px;
     padding: 7px 10px;
     background: palette(base);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QPushButton {
+QWidget#compactCanvasDashboardView QPushButton {
     border: none;
     border-radius: 14px;
     padding: 7px 12px;
     background: palette(alternate-base);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QPushButton:hover {
+QWidget#compactCanvasDashboardView QPushButton:hover {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
-QWidget#canvasDashboardView[dashboardCanvasPresentation="true"] QLabel#dashboardWidgetStatus {
+QWidget#compactCanvasDashboardView QLabel#dashboardWidgetStatus {
     font-size: 11px;
     padding: 3px;
 }
@@ -804,8 +850,13 @@ QTabWidget#dockerInventoryTabs QTabBar::tab { border: none; border-bottom: 2px s
 QTabWidget#dockerInspectorTabs::pane { border-radius: 7px; }
 QTabWidget#dockerInspectorTabs QTabBar::tab { padding: 8px 10px; margin-right: 3px; font-size: 11px; }
 QWidget#dockerDashboard QTableWidget#dockerTable { border: none; border-radius: 0; }
-QWidget#dockerDashboard QHeaderView::section { padding: 10px; font-size: 11px; font-weight: 600; }
-QWidget#dockerDashboard QTableWidget#dockerTable::item { padding: 8px 10px; border-bottom: 1px solid palette(midlight); }
+QAbstractItemView[dockpipeInventoryInset="true"] { border: 1px solid palette(midlight); border-radius: 8px; }
+QAbstractItemView[dockpipeInventoryList="true"] QHeaderView::section { padding: 10px; font-weight: 600; }
+QAbstractItemView[dockpipeInventoryList="true"]::item { padding: 8px 10px; border-bottom: 1px solid palette(midlight); }
+QAbstractItemView[dockpipeInventoryEmbedded="true"] QHeaderView::section { padding: 4px 8px; }
+QAbstractItemView[dockpipeInventoryEmbedded="true"]::item { padding: 4px 8px; }
+QAbstractItemView[dockpipeInventoryList="true"]::item:focus { border-bottom-color: palette(highlight); }
+QAbstractItemView[dockpipeInventoryInset="true"]:focus { border-color: palette(highlight); }
 
 /* Workflow activity and machine monitoring share the desktop's inventory hierarchy. */
 QLabel#observabilityPageTitle { font-size: 26px; font-weight: 600; }
@@ -903,3 +954,46 @@ QWidget#workflowRunInspector QPlainTextEdit { font-size: 11px; border-radius: 7p
 QLabel#machinePairingAddress { font-size: 16px; font-weight: 600; padding: 12px 0; }
 
 QFrame#machinePairingBody { background: transparent; border: none; }
+
+QToolButton[machineSelector="true"], QComboBox[machineSelector="true"] {
+    background-color: palette(button);
+    color: palette(button-text);
+    border: 1px solid palette(midlight);
+    border-radius: 8px;
+    padding: 7px 29px 7px 12px;
+}
+QToolButton[machineSelector="true"]:hover:enabled, QComboBox[machineSelector="true"]:hover:enabled {
+    background-color: palette(alternate-base);
+    border-color: palette(mid);
+}
+QToolButton[machineSelector="true"]:pressed, QComboBox[machineSelector="true"]:on {
+    background-color: palette(midlight);
+}
+QToolButton[machineSelector="true"]:focus, QComboBox[machineSelector="true"]:focus {
+    border-color: palette(highlight);
+}
+QToolButton[machineSelector="true"]:disabled, QComboBox[machineSelector="true"]:disabled {
+    color: palette(placeholder-text);
+}
+QToolButton[machineSelector="true"]::menu-indicator {
+    image: url(:/theme/chevron-down-dark.svg);
+    subcontrol-origin: border;
+    subcontrol-position: right center;
+    width: 12px;
+    height: 12px;
+    right: 9px;
+}
+QComboBox[machineSelector="true"]::down-arrow {
+    image: url(:/theme/chevron-down-dark.svg);
+    width: 12px;
+    height: 12px;
+}
+QMenu[machineSelector="true"]::item { padding: 7px 22px 7px 27px; }
+QMenu[machineSelector="true"]::item:checked, QComboBox[machineSelector="true"] QAbstractItemView::item:selected {
+    background-color: palette(alternate-base);
+    color: palette(text);
+}
+QMenu[machineSelector="true"]::item:selected, QComboBox[machineSelector="true"] QAbstractItemView::item:hover {
+    background-color: palette(highlight);
+    color: palette(highlighted-text);
+}

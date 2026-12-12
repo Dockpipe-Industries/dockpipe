@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>Окно хост-процесса браузера не подключилось к своему нативному контейнеру.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Закрытие удалённого браузера…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -2267,6 +2271,10 @@ Add a widget to get started.</source>
         <source>Release to desktop</source>
         <translation>Вернуть на рабочий стол</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Сбросить расположение виджетов</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -2324,11 +2332,6 @@ Add a widget to get started.</source>
         <location line="+1"/>
         <source>Refresh activation health</source>
         <translation>Обновить состояние активации</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>Закрыть</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -2396,6 +2399,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>Дождитесь завершения ограниченной операции; её журнал восстановления должен быть сохранён.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>Вывод операции с зависимостями</translation>
     </message>
 </context>
 <context>
@@ -4014,11 +4021,6 @@ Select a row to get started.</source>
         <translation>Изменить контекст</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>Одна строка KEY=value, передаваемая как dockpipe --env (например, OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>Общие</translation>
@@ -4100,6 +4102,18 @@ Select a row to get started.</source>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>Окружение (*.env *.sh);;Все файлы (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>Выбрать файл рабочего процесса</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>Выбрать файл среды</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>Введите по одному присваиванию в формате KEY=value на строку.</translation>
     </message>
 </context>
 <context>
@@ -5131,6 +5145,42 @@ Select a row to get started.</source>
         <source>Runtime unavailable</source>
         <translation>Недоступный маршрут</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 из %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n среда</numerusform>
+            <numerusform>%n среды</numerusform>
+            <numerusform>%n сред</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Список сред</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>Другие действия со средами</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Ещё…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>По запросу не найдено ни одной среды.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Поиск сред</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Поиск сред…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -5858,25 +5908,25 @@ Start a workflow from the editor to follow it here.</source>
         <translation>Нет инструментов пакетов для этого типа файла</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>Сначала сохраните этот файл</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>Файловые инструменты пакетов читают сохранённый файл. Сохраните изменения и запустите инструмент снова.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>Файловый инструмент недоступен</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>Рабочий процесс инструмента больше недоступен в установленном пакете.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>Проверка сохранённого файла и установленного инструмента…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>Проверка сохранённого файла…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>Выберите обычный файл в выбранной папке.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>Сохраните этот файл перед запуском инструмента из пакета.</translation>
     </message>
 </context>
 <context>
@@ -7979,11 +8029,6 @@ Ctrl / ⌘ + `     Переключить вывод
         <translation>Запустить на</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Выберите компьютер для запуска этого рабочего процесса</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Журналы рабочих процессов и удалённые задания</translation>
@@ -7992,11 +8037,6 @@ Ctrl / ⌘ + `     Переключить вывод
         <location line="+4"/>
         <source>Local logs are scoped to this workspace. Remote jobs includes all broker jobs.</source>
         <translation>Локальные журналы ограничены этой рабочей областью. Удалённые задания включают все задания брокера.</translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Запустите сохранённый рабочий процесс или откройте его на холсте для изменения.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -8087,11 +8127,6 @@ Ctrl / ⌘ + `     Переключить вывод
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Выберите рабочий процесс&lt;/h3&gt;&lt;p&gt;Изучите его назначение и входные данные, затем выберите «Выполнить» или «Редактировать на холсте».&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>Описание не задано.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -8289,6 +8324,22 @@ Ctrl / ⌘ + `     Переключить вывод
         <source>Unlock remote access…</source>
         <translation>Разблокировать удалённый доступ…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>Не удалось изменить службу подключений</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>Подробнее</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>Не удалось изменить службу выполнения задач</translation>
+    </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Перейти на другую страницу</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8401,6 +8452,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — недоступно</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Машина</translation>
     </message>
 </context>
 <context>
@@ -9020,6 +9075,22 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+2"/>
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>Эта версия уже установлена. Управляйте ею на вкладке «Установленные».</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>Удалить %1? Данные и настройки пакета сохранятся.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>Удалить пакет</translation>
     </message>
 </context>
 <context>
@@ -10166,11 +10237,6 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Обновите репозиторий перед его изменением.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>Просмотр сохранённых изменений в %1</translation>
@@ -10266,6 +10332,34 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>Выбранный корневой каталог Git не разрешает эту операцию.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Отбросить изменения</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Операция Git отменена.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>Загрузка изменений файлов…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Обновление состояния Git…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>Не удалось обновить состояние Git.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>После проверки изменения были обновлены. Откройте сравнение заново, прежде чем отбрасывать их.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Обновление репозитория Git…</translation>
     </message>
 </context>
 <context>
@@ -10370,6 +10464,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+1"/>
         <source>No</source>
         <translation>Нет</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>Проверка выбранных путей…</translation>
     </message>
 </context>
 <context>
@@ -10748,6 +10846,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>Доступ к удалённому браузеру недоступен. Обновите список компьютеров или разблокируйте удалённый доступ.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Завершение предыдущего сеанса браузера…</translation>
     </message>
 </context>
 <context>
@@ -11309,6 +11411,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Install provider…</source>
         <translation>Установить провайдер…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Машина</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -11540,11 +11646,6 @@ Operation: %6</source>
         <translation>Запустить рабочий процесс на %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>Проверьте снимок исходников перед отправкой. Рабочий узел использует настройки YAML рабочего процесса. Явно включите необходимые исходные файлы и распакованные зависимости пакетов. Проверьте содержимое и никогда не включайте учётные данные.</translation>
@@ -11613,6 +11714,14 @@ Operation: %6</source>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>Отправка не подтверждена. Повтор использует тот же ID задания; проверьте «Активность», если ответ потерян.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>Предпросмотр снимка</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>Рабочий процесс: %1</translation>
     </message>
 </context>
 <context>
@@ -13493,14 +13602,17 @@ Configured address: %2</source>
         <source>Advanced</source>
         <translation>Дополнительно</translation>
     </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>Изменение фоновой службы не завершилось.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>Не удалось обновить службу выполнения задач.</translation>
+    </message>
 </context>
 <context>
     <name>ResourceCanvas</name>
-    <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Найти на холсте…</translation>
-    </message>
     <message>
         <location line="+4"/>
         <location line="+1"/>
@@ -13561,6 +13673,22 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Анимировать связи графа. Только оформление; это не показывает трафик или выполнение.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Фильтр ресурсов…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Фильтр ресурсов</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Выберите ресурс клавишами со стрелками, затем нажмите Enter, чтобы открыть подробные сведения.</translation>
     </message>
 </context>
 <context>
@@ -13742,11 +13870,6 @@ Configured address: %2</source>
         <translation>Пути поиска</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>Необязательный резервный корень репозитория</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>Резервный репозиторий</translation>
@@ -13756,11 +13879,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>Обзор…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>Необязательный глобальный корень данных Dockpipe</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -13970,6 +14088,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>Выберите глобальный корень</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>Выбрать резервный репозиторий</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>Выбрать корневой каталог общих данных</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Используется, если Dockpipe не удаётся найти репозиторий.</translation>
     </message>
 </context>
 <context>
@@ -15773,6 +15903,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>Рабочий процесс изменился во время проверки. Черновик сохранён.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Сбросить компоновку</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -15847,6 +15981,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <location line="+5"/>
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>Значения списков сейчас используют &apos;;&apos; как разделитель ввода.</translation>
+    </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>Выбрать %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>Введите значение, чтобы запустить этот рабочий процесс.</translation>
     </message>
 </context>
 <context>
@@ -16699,6 +16841,14 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <source>Refresh machines</source>
         <translation>Обновить список машин</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Компьютер: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Машины</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16771,6 +16921,39 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Поиск загрузки Cockpit…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Панели</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Навигация по рабочей области. Текущая страница: %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Перейти…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (необязательно)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (обязательно)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Ошибка: %1</translation>
     </message>
 </context>
 </TS>

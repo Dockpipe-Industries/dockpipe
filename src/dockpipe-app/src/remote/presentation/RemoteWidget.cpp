@@ -1,9 +1,13 @@
 #include "RemoteWidget.h"
+#include "InventoryListPresentation.h"
 #include "AccessScopePicker.h"
 
 #include <algorithm>
 #include "DependencyChangeDialog.h"
+#include "ContentDialog.h"
 #include "HardwareKeyDialog.h"
+#include "MachineSelectionComboBox.h"
+#include "OperationFeedback.h"
 #include "ResourceCanvas.h"
 #include "ResponsiveWidth.h"
 #include "ResponsiveDialog.h"
@@ -38,7 +42,6 @@
 #include <QProcess>
 #include <QPushButton>
 #include <QResizeEvent>
-#include <QScreen>
 #include <QScrollArea>
 #include <QScroller>
 #include <QStackedWidget>
@@ -62,6 +65,23 @@ enum Page { Overview, Pairing, Connection, Setup };
 constexpr int MachineFingerprintRole = Qt::UserRole + 1;
 constexpr int MachineAccessGroupRole = Qt::UserRole + 2;
 constexpr int PairingClientRole = Qt::UserRole + 3;
+
+void applyMachineFormWidth(QWidget *content, int width)
+{
+    const bool compact = width < dockpipe::ui::compactWidth;
+    for (auto *form : content->findChildren<QFormLayout *>())
+        form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
+    for (auto *row : content->findChildren<QHBoxLayout *>()) {
+        if (row->property("mobileMachineActions").toBool())
+            row->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    }
+
+    const int minimumHeight = compact ? dockpipe::ui::touchTarget : 0;
+    for (auto *button : content->findChildren<QPushButton *>())
+        button->setMinimumHeight(minimumHeight);
+    for (auto *field : content->findChildren<QLineEdit *>())
+        field->setMinimumHeight(minimumHeight);
+}
 
 class MachineFormScroll final : public QScrollArea {
 public:
@@ -87,28 +107,139 @@ private:
         if (!widget())
             return;
 
-        const bool compact = width() < dockpipe::ui::compactWidth;
-        for (auto *form : widget()->findChildren<QFormLayout *>())
-            form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
-        for (auto *row : widget()->findChildren<QHBoxLayout *>()) {
-            if (row->property("mobileMachineActions").toBool())
-                row->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-        }
-        const int target = compact ? dockpipe::ui::touchTarget : 0;
-        for (auto *button : widget()->findChildren<QPushButton *>()) {
-            button->ensurePolished();
-            button->setMinimumHeight(target);
-        }
-        for (auto *field : widget()->findChildren<QLineEdit *>()) {
-            field->ensurePolished();
-            field->setMinimumHeight(target);
-        }
+        applyMachineFormWidth(widget(), width());
         if (m_resized)
             QTimer::singleShot(0, this, m_resized);
     }
 
     std::function<void()> m_resized;
 };
+}
+
+class MachinePageStack final : public QStackedWidget {
+public:
+    explicit MachinePageStack(std::function<void()> pairingResized)
+        : m_pairingResized(std::move(pairingResized))
+    {
+        connect(this, &QStackedWidget::currentChanged, this, [this] {
+            updateVisibleForm();
+        });
+    }
+
+    void addScreen(QScrollArea *scroll)
+    {
+        m_inlineScrollAreas.append(scroll);
+        addWidget(scroll);
+    }
+
+    void setDialogMode(bool dialogMode)
+    {
+        if (m_dialogMode == dialogMode)
+            return;
+
+        const QSignalBlocker blocker(this);
+        const int selected = currentIndex();
+        m_dialogMode = dialogMode;
+        layout()->setSizeConstraint(dialogMode ? QLayout::SetNoConstraint : QLayout::SetDefaultConstraint);
+        if (dialogMode)
+            setMinimumSize(0, 0);
+        else
+            setMaximumHeight(QWIDGETSIZE_MAX);
+
+        for (int index = Pairing; index < count(); ++index) {
+            auto *scroll = m_inlineScrollAreas[index];
+            QWidget *previous = widget(index);
+            removeWidget(previous);
+            previous->hide();
+
+            if (dialogMode) {
+                insertWidget(index, scroll->takeWidget());
+            } else {
+                scroll->setWidget(previous);
+                insertWidget(index, scroll);
+            }
+        }
+
+        setCurrentIndex(selected);
+        updateVisibleForm();
+    }
+
+    QSize sizeHint() const override
+    {
+        if (m_dialogMode && currentWidget())
+            return currentWidget()->sizeHint();
+
+        return QStackedWidget::sizeHint();
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        return m_dialogMode ? QSize(0, 0) : QStackedWidget::minimumSizeHint();
+    }
+
+    bool hasHeightForWidth() const override
+    {
+        return m_dialogMode && currentWidget();
+    }
+
+    int heightForWidth(int width) const override
+    {
+        if (!m_dialogMode || !currentWidget())
+            return QStackedWidget::heightForWidth(width);
+
+        auto *layout = currentWidget()->layout();
+        return layout && layout->hasHeightForWidth() ? layout->totalHeightForWidth(width)
+                                                     : currentWidget()->sizeHint().height();
+    }
+
+protected:
+    bool event(QEvent *event) override
+    {
+        const bool handled = QStackedWidget::event(event);
+        if (m_dialogMode && event->type() == QEvent::LayoutRequest)
+            fitVisiblePage();
+
+        return handled;
+    }
+
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QStackedWidget::resizeEvent(event);
+        if (event->size().width() != event->oldSize().width())
+            updateVisibleForm();
+    }
+
+private:
+    void updateVisibleForm()
+    {
+        if (!m_dialogMode || currentIndex() <= Overview)
+            return;
+
+        applyMachineFormWidth(currentWidget(), width());
+        if (currentIndex() == Pairing)
+            QTimer::singleShot(0, this, m_pairingResized);
+        fitVisiblePage();
+    }
+
+    void fitVisiblePage()
+    {
+        if (currentIndex() <= Overview)
+            return;
+
+        // Qt's stacked layout otherwise measures the tallest page at this
+        // width, including setup steps the user has not opened.
+        const int height = qMax(0, heightForWidth(qMax(1, width())));
+        if (maximumHeight() != height)
+            setMaximumHeight(height);
+        updateGeometry();
+    }
+
+    QList<QScrollArea *> m_inlineScrollAreas;
+    std::function<void()> m_pairingResized;
+    bool m_dialogMode = false;
+};
+
+namespace {
 
 #ifdef Q_OS_WIN
 QString installedWindowsInputHelper()
@@ -268,7 +399,7 @@ RemoteWidget::RemoteWidget(QWidget *parent)
     root->setContentsMargins(20, 16, 20, 16);
     root->setSpacing(14);
 
-    m_pages = new QStackedWidget;
+    m_pages = new MachinePageStack([this] { updatePairingStepHeight(); });
     m_pages->setObjectName(QStringLiteral("machinePages"));
     // Each screen scrolls independently so hidden setup forms cannot enlarge the overview.
     const auto addPage = [this](QWidget *page) {
@@ -296,17 +427,18 @@ RemoteWidget::RemoteWidget(QWidget *parent)
         scroll->setWidget(content);
         if (!overview)
             QScroller::grabGesture(scroll->viewport(), QScroller::TouchGesture);
-        m_pages->addWidget(scroll);
+        m_pages->addScreen(scroll);
     };
     addPage(buildOverview());
     addPage(buildPairing());
     addPage(buildConnection());
     addPage(buildSetup());
     root->addWidget(m_pages, 1);
-    m_status = textLabel(QString(), "hintText");
+    m_operationFeedback = new dockpipe::ui::OperationFeedback(m_management);
+    m_status = m_operationFeedback->messageLabel();
     m_status->setObjectName(QStringLiteral("machineStatus"));
-    m_status->hide();
-    root->addWidget(m_status);
+    m_status->setProperty("dockpipeText", QStringLiteral("hint"));
+    root->addWidget(m_operationFeedback);
 
     auto *footer = new QHBoxLayout;
     auto *details = actionButton(tr("Show details"), footer, "quietButton");
@@ -332,7 +464,10 @@ RemoteWidget::RemoteWidget(QWidget *parent)
         m_output->setVisible(expanded);
         details->setText(expanded ? tr("Hide details") : tr("Show details"));
     });
-    connect(m_cancel, &QPushButton::clicked, &m_command, &RemoteCommand::cancel);
+    connect(m_cancel, &QPushButton::clicked, this, [this] {
+        m_interactiveCancelRequested = m_interactiveCommand;
+        m_command.cancel();
+    });
     connect(&m_command, &RemoteCommand::output, this, [this](const QString &text) {
         m_output->appendPlainText(text.trimmed());
     });
@@ -377,6 +512,14 @@ RemoteWidget::RemoteWidget(QWidget *parent)
         }
     });
     connect(&m_command, &RemoteCommand::busyChanged, this, &RemoteWidget::updateActions);
+    connect(&m_command, &RemoteCommand::busyChanged, this, [this](bool busy) {
+        if (!busy && m_workerServiceRefreshPending) {
+            QTimer::singleShot(0, this, [this] {
+                if (m_workerServiceRefreshPending && !m_command.busy())
+                    refresh();
+            });
+        }
+    });
     m_pairingTimer = new QTimer(this);
     m_pairingTimer->setInterval(5000);
     connect(m_pairingTimer, &QTimer::timeout, this, [this]() {
@@ -415,13 +558,16 @@ RemoteWidget::RemoteWidget(QWidget *parent)
         m_canvasManagementHost->layout()->addWidget(m_machineSettingsPanel);
         m_machineSettingsPanel->show();
     });
-    m_managementDialog = new QDialog(this);
+    m_managementDialog = new dockpipe::ui::ContentDialog(this, tr("Machine setup"));
     m_managementDialog->setObjectName("machineSetupDialog");
-    m_managementDialog->setWindowTitle(tr("Machine setup"));
-    m_managementDialog->setWindowModality(Qt::WindowModal);
-    m_managementDialog->resize(760, 680);
-    auto *setupLayout = new QVBoxLayout(m_managementDialog);
-    setupLayout->setContentsMargins(0, 0, 0, 0);
+    m_managementFooter = new QWidget(m_managementDialog);
+    auto *managementFooterLayout = new QVBoxLayout(m_managementFooter);
+    managementFooterLayout->setContentsMargins(0, 0, 0, 0);
+    m_managementFooter->hide();
+    m_managementDialog->setCompactLayout([this](bool compact) {
+        applyMachineFormWidth(m_managementFooter, compact ? dockpipe::ui::compactWidth - 1
+                                                         : dockpipe::ui::compactWidth);
+    });
     connect(m_managementDialog, &QDialog::finished, this, &RemoteWidget::finishEnvironmentFlow);
 
     auto *workspaceLayout = new QVBoxLayout(this);
@@ -568,7 +714,7 @@ QWidget *RemoteWidget::buildOverview()
     m_nodes->setColumnWidth(3, 110);
     m_nodes->setToolTip(tr("Access shows pairing permission. Connection health is not checked here."));
     m_nodes->setObjectName(QStringLiteral("managedMachines"));
-    m_nodes->setAlternatingRowColors(true);
+    dockpipe::ui::styleInventoryList(*m_nodes, dockpipe::ui::InventoryListStyle::Inset);
     m_nodes->horizontalHeader()->setMinimumSectionSize(110);
     m_nodes->horizontalHeader()->setSectionResizeMode(0, QHeaderView::Interactive);
     m_nodes->horizontalHeader()->setSectionResizeMode(1, QHeaderView::Interactive);
@@ -857,10 +1003,6 @@ void RemoteWidget::setPairingStep(int step)
     const QStringList progress{tr("1 of 3 · Prepare"), tr("2 of 3 · Connect"), tr("3 of 3 · Approve"), tr("Pairing complete")};
     m_pairingProgress->setText(progress.value(step));
     updatePairingStepHeight();
-    if (m_managementDialog && (m_environmentFlow || (m_canvasView && m_canvasView->isChecked()))) {
-        QWidget *page = m_pairingSteps->parentWidget()->parentWidget();
-        resizeManagementDialog(QSize(700, qBound(440, page->sizeHint().height() + 160, 740)));
-    }
 }
 
 void RemoteWidget::updatePairingStepHeight()
@@ -880,6 +1022,7 @@ QWidget *RemoteWidget::buildConnection()
     auto *layout = pageLayout(page);
     auto *back = new QPushButton(tr("← Machines"));
     m_connectionBack = back;
+    back->setAutoDefault(false);
     back->setObjectName(QStringLiteral("quietButton"));
     connect(back, &QPushButton::clicked, this, [this]() {
         if (m_connectionFromSetup)
@@ -888,7 +1031,8 @@ QWidget *RemoteWidget::buildConnection()
             leaveManagementPage();
     });
     layout->addWidget(back, 0, Qt::AlignLeft);
-    layout->addWidget(textLabel(tr("Connect to a network"), "sectionTitle"));
+    m_connectionTitle = textLabel(tr("Connect to a network"), "sectionTitle");
+    layout->addWidget(m_connectionTitle);
     layout->addWidget(textLabel(tr("Enter the address from the person who manages the network.")));
     auto *form = new QFormLayout;
     form->setSpacing(12);
@@ -903,13 +1047,23 @@ QWidget *RemoteWidget::buildConnection()
     form->addRow(m_endpointError);
     form->addRow(tr("Name for this computer"), m_name);
     layout->addLayout(form);
-    layout->addWidget(textLabel(tr("A network owner approves this computer using a registered security key."), "hintText"));
-    layout->addWidget(textLabel(tr("After approval, open Settings → Security to sign in. The network’s access policy controls which machines and features you can use."), "hintText"));
-    auto *actions = new QHBoxLayout;
+    for (const auto &message : {tr("A network owner approves this computer using a registered security key."),
+             tr("After approval, open Settings → Security to sign in. The network’s access policy controls which machines and features you can use.")}) {
+        auto *help = textLabel(message, "");
+        help->setProperty("dockpipeText", QStringLiteral("supporting"));
+        layout->addWidget(help);
+    }
+    m_connectionActionHost = new QWidget;
+    auto *actionHostLayout = new QVBoxLayout(m_connectionActionHost);
+    actionHostLayout->setContentsMargins(0, 0, 0, 0);
+    m_connectionActions = new QWidget;
+    auto *actions = new QHBoxLayout(m_connectionActions);
+    actions->setContentsMargins(0, 0, 0, 0);
     m_request = actionButton(tr("Request pairing"), actions, "primaryButton");
     m_actions.append(m_request);
     actions->addStretch();
-    layout->addLayout(actions);
+    actionHostLayout->addWidget(m_connectionActions);
+    layout->addWidget(m_connectionActionHost);
     connect(m_endpoint, &QLineEdit::textChanged, this, &RemoteWidget::updateActions);
     connect(m_name, &QLineEdit::textChanged, this, &RemoteWidget::updateActions);
     connect(m_request, &QPushButton::clicked, this, [this]() {
@@ -935,6 +1089,7 @@ QWidget *RemoteWidget::buildConnection()
     m_workerServiceRecovery = new QPushButton(tr("Already paired? Manage access"));
     m_workerServiceRecovery->setObjectName("machineConnectionRecovery");
     m_workerServiceRecovery->setCheckable(true);
+    m_workerServiceRecovery->setAutoDefault(false);
     layout->addWidget(m_workerServiceRecovery, 0, Qt::AlignLeft);
     auto *recovery = new QWidget;
     auto *recoveryLayout = pageLayout(recovery);
@@ -1042,6 +1197,43 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
     m_workerServiceRecovery->setVisible(!windowsBootWorker);
 }
 
+void RemoteWidget::updateWorkerServiceOnStartup(const QJsonObject &service)
+{
+    if (m_checkedWorkerUpdate)
+        return;
+
+    m_checkedWorkerUpdate = true;
+    if (service.value("state").toString() != "update-required"
+        || service.value("manager").toString() == "windows-service") {
+        return;
+    }
+
+    QString error;
+    const auto program = DockpipeChoices::operatorDockpipeBinary(&error);
+    if (program.isEmpty()) {
+        emit serviceProblemChanged(QStringLiteral("worker"), error);
+        return;
+    }
+
+    connect(&m_workerUpdateCommand, &RemoteCommand::output, this, [this](const QString &text) {
+        m_workerUpdateOutput = (m_workerUpdateOutput + text).right(4096);
+    });
+    m_workerUpdateCommand.run(program, {"remote", "service", "--role", "worker", "--update", "--auth", "never"},
+        [this](bool ok, const QByteArray &) {
+            if (!ok) {
+                const auto details = m_workerUpdateOutput.trimmed();
+                emit serviceProblemChanged(QStringLiteral("worker"),
+                    details.isEmpty() ? tr("The work service could not be updated.") : details);
+                return;
+            }
+
+            emit serviceProblemChanged(QStringLiteral("worker"), {});
+            m_workerServiceRefreshPending = true;
+            if (!m_command.busy())
+                refresh();
+        }, 45000);
+}
+
 void RemoteWidget::removeMachine(const QString &node)
 {
     run({"remove", "--id", node}, [this, node](bool ok, const QByteArray &) {
@@ -1063,6 +1255,9 @@ void RemoteWidget::removeMachine(const QString &node)
 void RemoteWidget::replaceService(const QString &role)
 {
     const bool managesConnections = role == "broker";
+    if (!managesConnections && m_workerUpdateCommand.busy())
+        return;
+
     const QString title = managesConnections ? m_updateBrokerService->text() : m_updateWorkerService->text();
     if (QMessageBox::question(this, title,
             tr("Replace this background service's configuration with the current Dockpipe installation and restart it? "
@@ -1076,7 +1271,7 @@ void RemoteWidget::replaceService(const QString &role)
             m_status->setText(managesConnections
                 ? tr("The connection service change did not finish. Your pairing is preserved. See details before trying again.")
                 : tr("The work service change did not finish. Your pairing is preserved. See details before trying again."));
-    }, 35000);
+    }, 45000);
 }
 
 void RemoteWidget::startWorkerService(bool terminalSetupFailed)
@@ -1310,6 +1505,7 @@ void RemoteWidget::updatePairingNotificationPolling()
     m_pairingNoticeCommand.cancel();
     m_requestedPairingCode.clear();
     emit pendingPairingsChanged({});
+    emit pairingPollProblemChanged({});
 }
 
 void RemoteWidget::pollPairingNotifications()
@@ -1318,9 +1514,12 @@ void RemoteWidget::pollPairingNotifications()
         || m_command.busy() || m_pairingTimer->isActive())
         return;
 
-    const auto program = DockpipeChoices::operatorDockpipeBinary();
-    if (program.isEmpty())
+    QString error;
+    const auto program = DockpipeChoices::operatorDockpipeBinary(&error);
+    if (program.isEmpty()) {
+        emit pairingPollProblemChanged(error);
         return;
+    }
 
     m_pairingNoticeCommand.run(program, {"remote", "pairings", "--auth", "never"},
         [this, generation = m_pairingNoticeGeneration](bool ok, const QByteArray &output) {
@@ -1328,7 +1527,13 @@ void RemoteWidget::pollPairingNotifications()
                 return;
 
             const auto requests = QJsonDocument::fromJson(output);
-            emit pendingPairingsChanged(ok && requests.isArray() ? requests.array() : QJsonArray{});
+            if (!ok || !requests.isArray()) {
+                emit pairingPollProblemChanged(tr("Couldn't check requests. Use Check for requests to retry."));
+                return;
+            }
+
+            emit pairingPollProblemChanged({});
+            emit pendingPairingsChanged(requests.array());
         }, 5000);
 }
 
@@ -1483,8 +1688,11 @@ void RemoteWidget::finishEnvironmentFlow()
         return;
 
     m_environmentFlow = false;
-    if (m_interactiveCommand)
+    if (m_interactiveCommand) {
+        m_interactiveCancelRequested = true;
         m_command.cancel();
+        m_operationFeedback->reset();
+    }
     if (!isVisible())
         m_securityStatusTimer->stop();
 
@@ -1493,10 +1701,8 @@ void RemoteWidget::finishEnvironmentFlow()
     m_setupConnectionLayout->parentWidget()->hide();
     m_openProviderSetup->show();
     m_connectionDone->hide();
-    if (m_listView->isChecked()) {
-        m_listManagementHost->layout()->addWidget(m_management);
-        m_management->show();
-    }
+    if (m_listView->isChecked())
+        mountManagementList();
 
     showPage(Overview);
     emit environmentFlowFinished();
@@ -1514,18 +1720,15 @@ void RemoteWidget::showPage(int index)
     updateManagementPresentation();
     if (index == Pairing)
         setPairingStep(0);
-    if (index == Setup && (m_environmentFlow || m_canvasView->isChecked()))
-        resizeManagementDialog(QSize(760, 680));
-
     if (m_environmentFlow || m_canvasView->isChecked()) {
         if (index == Overview) {
             if (m_managementDialog->isVisible())
                 m_managementDialog->reject();
         } else if (!m_managementDialog->isVisible()) {
-            resizeManagementDialog(m_managementDialog->size());
-            m_managementDialog->layout()->addWidget(m_management);
-            m_management->show();
-            m_managementDialog->open();
+            auto *opener = QApplication::focusWidget();
+            mountManagementDialog();
+            m_managementDialog->openFor(opener, index == Connection ? m_endpoint : nullptr,
+                                       dockpipe::ui::ContentDialog::Lifetime::Reusable);
         }
     }
 
@@ -1544,16 +1747,25 @@ void RemoteWidget::showPage(int index)
         refreshSecurityStatus();
 }
 
-void RemoteWidget::resizeManagementDialog(const QSize &preferred)
+void RemoteWidget::mountManagementDialog()
 {
-    QSize available = m_managementDialog->screen()->availableGeometry().size();
-    if (window()->width() < dockpipe::ui::expandedWidth)
-        available = available.boundedTo(window()->size());
-    auto maximum = (available - QSize(24, 48)).expandedTo(QSize(220, 300));
-    if (m_managementDialog->isVisible() && m_managementDialog->width() < dockpipe::ui::compactWidth)
-        maximum = maximum.boundedTo(m_managementDialog->size());
-    const auto size = preferred.boundedTo(maximum);
-    m_managementDialog->resize(size);
+    if (m_managementDialog->isAncestorOf(m_management))
+        return;
+
+    m_management->layout()->setSizeConstraint(QLayout::SetNoConstraint);
+    m_management->setMinimumSize(0, 0);
+    m_pages->setDialogMode(true);
+    m_managementDialog->setContent(m_management, m_managementFooter, 700);
+    m_management->show();
+}
+
+void RemoteWidget::mountManagementList()
+{
+    m_managementDialog->takeBody();
+    m_management->layout()->setSizeConstraint(QLayout::SetDefaultConstraint);
+    m_pages->setDialogMode(false);
+    m_listManagementHost->layout()->addWidget(m_management);
+    m_management->show();
 }
 
 void RemoteWidget::updateManagementPresentation()
@@ -1561,12 +1773,19 @@ void RemoteWidget::updateManagementPresentation()
     const bool inDialog = m_environmentFlow || (m_canvasView && m_canvasView->isChecked());
     m_management->layout()->setContentsMargins(inDialog ? 0 : 20, inDialog ? 0 : 16,
                                                inDialog ? 0 : 20, inDialog ? 0 : 16);
+    m_management->layout()->setSpacing(inDialog ? 8 : 14);
     const QString backLabel = m_environmentFlow ? tr("← Environments") : tr("← Machines");
     for (auto *back : {m_pairingBack, m_setupBack})
         back->setText(backLabel);
     m_connectionBack->setText(m_connectionFromSetup ? tr("← Network settings") : backLabel);
     m_pairingBack->setVisible(m_environmentFlow || !inDialog);
     m_pairingTitle->setVisible(!inDialog);
+    m_connectionTitle->setVisible(!inDialog);
+    auto *actionHost = inDialog ? m_managementFooter : m_connectionActionHost;
+    if (m_connectionActions->parentWidget() != actionHost)
+        actionHost->layout()->addWidget(m_connectionActions);
+    m_connectionActionHost->setVisible(!inDialog);
+    m_managementFooter->setVisible(inDialog && m_pages->currentIndex() == Connection);
     if (m_managementDialog) {
         const QStringList titles{tr("Machines"), tr("Allow computers to join"), tr("Connect to a network"), tr("Network settings")};
         m_managementDialog->setWindowTitle(titles.value(m_pages->currentIndex(), tr("Machine setup")));
@@ -1590,10 +1809,11 @@ void RemoteWidget::updateActions()
     if (!m_request || !m_cancel)
         return;
     updateSetup();
-    m_cancel->setVisible(!idle);
-    m_cancel->setEnabled(!idle);
-    m_endpoint->setEnabled(idle);
-    m_name->setEnabled(idle);
+    const bool loadingConnection = m_pages->currentIndex() == Connection && !m_interactiveCommand;
+    m_cancel->setVisible(!idle && !loadingConnection);
+    m_cancel->setEnabled(!idle && !loadingConnection);
+    m_endpoint->setEnabled(idle || loadingConnection);
+    m_name->setEnabled(idle || loadingConnection);
     const QString address = m_endpoint->text().trimmed();
     const QUrl endpoint(address);
     const bool validEndpoint = endpoint.isValid() && endpoint.scheme() == "https" && !endpoint.host().isEmpty();
@@ -1627,31 +1847,60 @@ void RemoteWidget::run(const QStringList &arguments, RemoteCommand::Completion c
     m_output->clear();
     m_pendingOutput.clear();
     const bool listing = arguments.first() == "nodes" || arguments.first() == "pairings" || arguments.first() == "info";
-    if (!listing) {
-        m_status->show();
-        m_status->setText(tr("Working…"));
-    }
     QStringList args{"remote"};
     args.append(arguments);
     args << QStringLiteral("--auth")
          << (allowAuthentication ? QStringLiteral("auto") : QStringLiteral("never"));
     QString program;
     QString error;
+    const auto serviceRole = arguments.first() == "service"
+        ? arguments.value(arguments.indexOf(QStringLiteral("--role")) + 1) : QString();
     program = DockpipeChoices::operatorDockpipeBinary(&error);
     if (program.isEmpty()) {
         m_status->setText(error);
         m_status->show();
         m_output->appendPlainText(error);
+        if (!serviceRole.isEmpty())
+            emit serviceProblemChanged(serviceRole, error);
         return;
     }
+    if (arguments.first() == "info")
+        m_workerServiceRefreshPending = false;
+
     m_interactiveCommand = !listing;
+    m_interactiveCancelRequested = false;
+    const auto ticket = listing ? 0 : m_operationFeedback->begin(tr("Working…"));
     m_command.run(program, args,
-                  [this, completion](bool ok, const QByteArray &output) {
+                  [this, completion, serviceRole, ticket](bool ok, const QByteArray &output) {
+        using Outcome = dockpipe::ui::OperationFeedback::Outcome;
         m_interactiveCommand = false;
-        if (!ok)
+        const bool cancelled = std::exchange(m_interactiveCancelRequested, false);
+        if (!ok && !cancelled)
             m_detailsToggle->show();
-        m_status->setText(ok ? QString() : tr("Could not complete this step. See details for the error; saved setup is preserved."));
-        m_status->setVisible(!ok);
+
+        const auto outcome = cancelled ? Outcome::Cancelled : (ok ? Outcome::Succeeded : Outcome::Failed);
+        QString status;
+        if (cancelled)
+            status = QCoreApplication::translate("WorkflowRunStateDelegate", "Cancelled");
+        else if (!ok)
+            status = tr("Could not complete this step. See details for the error; saved setup is preserved.");
+
+        if (ticket) {
+            m_operationFeedback->finish(ticket, outcome, status);
+        } else {
+            m_status->setText(status);
+            m_status->setVisible(!status.isEmpty());
+        }
+
+        if (!serviceRole.isEmpty() && !cancelled) {
+            QString details;
+            if (!ok) {
+                details = m_output->toPlainText().trimmed().right(4096);
+                if (details.isEmpty())
+                    details = tr("The background service change did not finish.");
+            }
+            emit serviceProblemChanged(serviceRole, details);
+        }
         if (completion)
             completion(ok, output);
         if (!m_status->text().isEmpty())
@@ -1807,7 +2056,8 @@ void RemoteWidget::refreshPairings(bool allowAuthentication)
 {
     run({"pairings"}, [this](bool ok, const QByteArray &requests) {
         ++m_pairingNoticeGeneration;
-        if (!ok) {
+        const auto result = QJsonDocument::fromJson(requests);
+        if (!ok || !result.isArray()) {
             m_requestedPairingCode.clear();
             if (m_localPairingOwner)
                 emit pendingPairingsChanged({});
@@ -1824,9 +2074,11 @@ void RemoteWidget::refreshPairings(bool allowAuthentication)
         const int selectedRow = m_pairings->currentRow();
         const QString selectedCode = !requestedCode.isEmpty() ? requestedCode
             : selectedRow < 0 ? QString() : m_pairings->item(selectedRow, 1)->text();
-        const auto pending = QJsonDocument::fromJson(requests).array();
-        if (m_pairingNotificationsEnabled && m_localPairingOwner)
+        const auto pending = result.array();
+        if (m_pairingNotificationsEnabled && m_localPairingOwner) {
+            emit pairingPollProblemChanged({});
             emit pendingPairingsChanged(pending);
+        }
 
         m_pairings->setRowCount(0);
         bool requestFound = false;
@@ -1924,7 +2176,7 @@ QJsonArray RemoteWidget::reviewPairingAccess(const QString &name, const QString 
     verificationCode->setAccessibleName(tr("Verification code %1").arg(code));
     layout->addWidget(verificationCode);
 
-    auto *machines = new QComboBox;
+    auto *machines = new dockpipe::ui::MachineSelectionComboBox(tr("Machine"));
     machines->setObjectName("pairingAccessMachine");
     machines->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     auto *machineLabel = new QLabel(tr("&Machine"));
@@ -2291,6 +2543,7 @@ void RemoteWidget::refresh(bool allowAuthentication)
         updateServiceNotices(info);
         const auto broker = info.value("broker").toObject();
         const auto worker = info.value("worker").toObject();
+        updateWorkerServiceOnStartup(worker.value("service").toObject());
         const bool managesConnections = broker.value("mode").toString() == "local";
         m_localPairingOwner = managesConnections;
         updatePairingNotificationPolling();
@@ -2426,9 +2679,10 @@ void RemoteWidget::setListView(bool list)
     if (m_machineSettingsDialog->isVisible())
         m_machineSettingsDialog->reject();
     m_managementDialog->reject();
-    QWidget *host = list ? m_listManagementHost : m_managementDialog;
-    host->layout()->addWidget(m_management);
-    m_management->show();
+    if (list)
+        mountManagementList();
+    else
+        mountManagementDialog();
     m_views->setCurrentWidget(list ? m_listManagementHost : m_canvas);
     m_listView->setChecked(list);
     m_canvasView->setChecked(!list);
@@ -2437,7 +2691,7 @@ void RemoteWidget::setListView(bool list)
         setPairingStep(m_pairingSteps->currentIndex());
     m_canvasAdd->setVisible(!list);
     if (!list && m_pages->currentIndex() != Overview)
-        m_managementDialog->open();
+        m_managementDialog->openFor(m_canvasView, nullptr, dockpipe::ui::ContentDialog::Lifetime::Reusable);
     QSettings().setValue("machines/viewMode", list ? "list" : "canvas");
 }
 

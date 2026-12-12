@@ -3,14 +3,18 @@
 #include "DockpipeChoices.h"
 
 #include <QDir>
+#include <QFutureWatcher>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QPointer>
 #include <QRegularExpression>
 #include <QSet>
 #include <QTimer>
+#include <QtConcurrentRun>
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 namespace {
@@ -162,19 +166,48 @@ void EnvironmentDefinitionsClient::load(const QString &workdir, const QStringLis
                 return;
             }
 
-            QVector<EnvironmentDefinition> definitions;
-            if (!parseDefinitions(m_output, definitions)) {
-                fail(process, tr("Dockpipe returned an invalid environment definition list."));
-                return;
-            }
-
-            cancel();
-            emit loaded(definitions);
+            parseOutput(process);
         });
     QTimer::singleShot(requestTimeoutMs, process, [this, process]() {
         fail(process, tr("Reading environment definitions timed out."));
     });
     process->start();
+}
+
+void EnvironmentDefinitionsClient::parseOutput(QProcess *process)
+{
+    if (m_parseRunning) {
+        m_parsePending = true;
+        return;
+    }
+
+    using Definitions = std::optional<QVector<EnvironmentDefinition>>;
+    m_parseRunning = true;
+    const QPointer<QProcess> owner(process);
+    auto *parsed = new QFutureWatcher<Definitions>(this);
+    connect(parsed, &QFutureWatcher<Definitions>::finished, this, [this, parsed, owner]() {
+        m_parseRunning = false;
+        parsed->deleteLater();
+        if (owner && owner == m_process) {
+            const auto definitions = parsed->result();
+            if (definitions) {
+                cancel();
+                emit loaded(*definitions);
+            } else {
+                fail(owner, tr("Dockpipe returned an invalid environment definition list."));
+            }
+        }
+
+        if (std::exchange(m_parsePending, false))
+            parseOutput(m_process);
+    });
+    parsed->setFuture(QtConcurrent::run([output = std::exchange(m_output, QByteArray())]() -> Definitions {
+        QVector<EnvironmentDefinition> definitions;
+        if (!parseDefinitions(output, definitions))
+            return std::nullopt;
+
+        return definitions;
+    }));
 }
 
 bool EnvironmentDefinitionsClient::drain(QProcess *process)
@@ -204,6 +237,7 @@ void EnvironmentDefinitionsClient::cancel()
 {
     auto *process = std::exchange(m_process, nullptr);
     m_output.clear();
+    m_parsePending = false;
     if (!process)
         return;
 

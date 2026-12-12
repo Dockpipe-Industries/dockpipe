@@ -61,6 +61,10 @@ func TestEdgeManualRecoveryOneExactApprovedImageAndImmutableFailedArchive(t *tes
 	for _, role := range []string{"candidate", "recovery"} {
 		t.Run(role, func(t *testing.T) {
 			supervisor, request, previous, originalBytes := manualRecoveryFixture(t, role)
+			exited := newFixtureEdge(request.CandidateSHA256)
+			exited.live.Store(false)
+			supervisor.current = exited
+
 			preview, err := supervisor.accept(request, true)
 			if err != nil || preview.Status != "ready" || len(supervisor.requests) != 0 {
 				t.Fatal(preview, err)
@@ -105,6 +109,9 @@ func TestEdgeManualRecoveryOneExactApprovedImageAndImmutableFailedArchive(t *tes
 			supervisor.activateManualRecovery(&journal)
 			if journal.Result.Status != "healthy" || starts != 1 || publicChecks == 0 || previous.stops.Load() != 0 || supervisor.now().Before(journal.Result.RecoveryUntil) {
 				t.Fatal(journal.Result, starts, publicChecks, previous.stops.Load())
+			}
+			if exited.stops.Load() != 0 {
+				t.Fatal("explicit recovery tried to stop an exited connector")
 			}
 			if status, err := supervisor.accept(request, false); err != nil || status.Status != "healthy" || len(supervisor.requests) != 0 {
 				t.Fatal("exact approval replayed a start", status, err)

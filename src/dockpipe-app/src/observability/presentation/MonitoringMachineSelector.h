@@ -1,22 +1,21 @@
 #pragma once
 
-#include <QCoreApplication>
+#include "MachineSelectionComboBox.h"
 #include "NativeHostConnection.h"
 
-#include <QComboBox>
+#include <QCoreApplication>
 #include <QSignalBlocker>
 
 // Node discovery is owned by the existing Machines connection. Retain a missing
 // selection explicitly; never silently route a remote inspection to localhost.
-class MonitoringMachineSelector : public QComboBox {
+class MonitoringMachineSelector : public dockpipe::ui::MachineSelectionComboBox {
     Q_DECLARE_TR_FUNCTIONS(MonitoringMachineSelector)
 public:
-    explicit MonitoringMachineSelector(QWidget *parent = nullptr) : QComboBox(parent)
+    explicit MonitoringMachineSelector(QWidget *parent = nullptr)
+        : MachineSelectionComboBox(tr("Machine"), parent)
     {
         setObjectName("monitoringMachine");
         addItem(localLabel(), QString());
-        setMinimumWidth(180);
-        setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     }
 
     void setNodes(const QStringList &nodes)
@@ -49,6 +48,7 @@ private:
             index = count() - 1;
         }
         setCurrentIndex(index);
+        dockpipe::ui::refreshMachineSelectionLabel(*this);
     }
 
     QString localLabel() const

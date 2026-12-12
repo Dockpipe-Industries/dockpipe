@@ -17,6 +17,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSaveFile>
 #include <QSettings>
 #include <QTableWidget>
 #include <QTemporaryDir>
@@ -38,11 +39,10 @@ static int remoteFixture(int argc, char **argv)
         return marker.open(QIODevice::WriteOnly) ? 31 : 32;
     }
 
-    QFile arguments(QDir(root).filePath("operator-args"));
+    QSaveFile arguments(QDir(root).filePath("operator-args"));
     const QByteArray encoded = (application.arguments().mid(1).join('\n') + '\n').toUtf8();
-    if (!arguments.open(QIODevice::WriteOnly) || arguments.write(encoded) != encoded.size())
+    if (!arguments.open(QIODevice::WriteOnly) || arguments.write(encoded) != encoded.size() || !arguments.commit())
         return 33;
-    arguments.close();
 
     QFile output;
     const QByteArray snapshot = "{\"schema\":\"dockpipe.machine_snapshot.v1\",\"node\":\"fixture-node\",\"state\":\"live\",\"captured_at\":\"2026-01-01T12:00:00Z\",\"execution\":{}}\n";
@@ -71,8 +71,8 @@ int main(int argc, char **argv)
 
     applyDockpipeLauncherTheme(app);
     if (qEnvironmentVariableIsSet("DOCKPIPE_EXPLORER_LIGHT")) {
-        QFile base(":/theme/pipeon.qss");
-        QFile light(":/theme/pipeon-light.qss");
+        QFile base(":/theme/dockpipe.qss");
+        QFile light(":/theme/dockpipe-light.qss");
         if (!base.open(QIODevice::ReadOnly) || !light.open(QIODevice::ReadOnly))
             return 11;
         app.setPalette(app.style()->standardPalette());
@@ -388,8 +388,10 @@ int main(int argc, char **argv)
     }
     QFile operatorArgs(operatorArgsPath);
     if (!operatorArgs.open(QIODevice::ReadOnly)
-        || operatorArgs.readAll() != "remote\nobserve\n--node\nfixture-node\n--auth\nnever\n")
+        || operatorArgs.readAll() != "remote\nobserve\n--node\nfixture-node\n--auth\nnever\n") {
+        std::fprintf(stderr, "Trusted remote observation fixture wrote unexpected arguments.\n");
         return 25;
+    }
     explorer.setActive(false);
     return 0;
 }

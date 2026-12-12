@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -8,8 +10,8 @@ ComboBox {
     required property var theme
     property string contextLabel
 
-    leftPadding: 12
-    rightPadding: 36
+    leftPadding: mirrored ? 36 : 12
+    rightPadding: mirrored ? 12 : 36
     topPadding: 7
     bottomPadding: 7
     Accessible.name: qsTr("%1: %2").arg(contextLabel).arg(displayText)
@@ -34,7 +36,7 @@ ComboBox {
     }
 
     indicator: Canvas {
-        x: picker.width - width - 12
+        x: picker.mirrored ? 12 : picker.width - width - 12
         y: (picker.height - height) / 2
         width: 12
         height: 8
@@ -80,21 +82,28 @@ ComboBox {
     }
 
     delegate: ItemDelegate {
+        id: choice
+
         required property int index
 
-        width: picker.width
+        width: picker.popup.availableWidth
         implicitHeight: Math.max(picker.theme.touchTarget, implicitContentHeight + 16)
         text: picker.textAt(index)
         highlighted: picker.highlightedIndex === index
+        Accessible.selected: picker.currentIndex === index
 
         background: Rectangle {
-            color: parent.highlighted ? picker.theme.selectionColor : picker.theme.surfaceColor
+            color: choice.highlighted || choice.Accessible.selected ? picker.theme.selectionColor : picker.theme.surfaceColor
+            border.width: choice.visualFocus ? 1 : 0
+            border.color: picker.theme.accentColor
         }
 
         contentItem: Text {
-            text: parent.text
+            text: choice.text
             textFormat: Text.PlainText
             verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
             elide: Text.ElideRight
             color: picker.theme.textColor
         }

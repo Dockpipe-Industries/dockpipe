@@ -1,31 +1,29 @@
 {
   "schema": 1,
   "product": "Cockpit",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "platform": "linux-amd64",
   "qt_version": "6.10.3",
   "source_repository": "Dockpipe-Industries/SpatialPipe",
-  "source_sha": "d5716567d213b25c85231d6943e3c449558aee63",
+  "source_sha": "a803c249e4c9048820c0957b6872518fcbefd5b0",
   "publisher": {
     "repository": "Dockpipe-Industries/dockpipe",
-    "release_tag": "cockpit-0.1.3-staging.d5716567d213.run39474547346.1",
-    "source_sha": "c740d9dcefcdf04c558b93359c232a1938a01f80",
-    "tag_commit_sha": "994358984e608bc882420259499e94642ccdce81",
-    "source_tree_sha": "c9a5e91e50aad66c213fab9c8ca58aba9523e907"
+    "release_tag": "cockpit-0.1.4-staging.a803c249e4c9.run48502101844.1",
+    "source_sha": "84d3e07b3c039ce24e96a743b8f7b3f4dab0f08d"
   },
   "artifact": {
-    "url": "https://github.com/Dockpipe-Industries/dockpipe/releases/download/cockpit-0.1.3-staging.d5716567d213.run39474547346.1/dockpipe-resolver-cockpit-0.1.3.tar.gz",
-    "sha256": "3adfe96567afd30f4fe354f5205cc7769bc7a0b545ca1ef380b8dc8c8cc65211",
-    "size_bytes": 189322989
-  },
-  "qualification": {
-    "url": "https://github.com/Dockpipe-Industries/dockpipe/releases/download/cockpit-0.1.3-staging.d5716567d213.run39474547346.1/cockpit-qualification.json",
-    "sha256": "4a35afdcd3584e30e1ac44e83f4f6739c7164f83e80ba6369cdc4f41023a1e32",
-    "size_bytes": 7957
+    "url": "https://github.com/Dockpipe-Industries/dockpipe/releases/download/cockpit-0.1.4-staging.a803c249e4c9.run48502101844.1/dockpipe-resolver-cockpit-0.1.4.tar.gz",
+    "sha256": "37a431feafc15ea3aa348b7988dbe1637cc0e223d1866d0d726e99ccaf06d6df",
+    "size_bytes": 191038916
   },
   "candidate": {
-    "url": "https://github.com/Dockpipe-Industries/dockpipe/releases/download/cockpit-0.1.3-staging.d5716567d213.run39474547346.1/cockpit-candidate.json",
-    "sha256": "a3a56f84984f924a7d4dca88c1ce78566901cd3f6021411bf062284aa3d0764d",
-    "size_bytes": 7377
+    "url": "https://github.com/Dockpipe-Industries/dockpipe/releases/download/cockpit-0.1.4-staging.a803c249e4c9.run48502101844.1/cockpit-candidate.json",
+    "sha256": "4ee91196a4802db73834dd5a8ae7510b9735749d543f2ed9a53307e9f8031aac",
+    "size_bytes": 7460
+  },
+  "qualification": {
+    "url": "https://github.com/Dockpipe-Industries/dockpipe/releases/download/cockpit-0.1.4-staging.a803c249e4c9.run48502101844.1/cockpit-qualification.json",
+    "sha256": "1e0b7b5d097c167a36e020ae60908231de50204cb515cfdded31f27b4f05efe2",
+    "size_bytes": 8031
   }
 }

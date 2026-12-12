@@ -1,4 +1,5 @@
 #include "GitCommitPreviewDialog.h"
+#include "InventoryListPresentation.h"
 #include "FileExplorerIcons.h"
 #include "GitDiffWidget.h"
 
@@ -29,7 +30,7 @@ GitCommitPreviewDialog::GitCommitPreviewDialog(const QString &workdir, const QSt
     splitter->setChildrenCollapsible(false);
     splitter->setHandleWidth(12);
     auto *filesPanel = new QWidget;
-    filesPanel->setProperty("gitCard", true);
+    filesPanel->setObjectName("gitCommitPreviewFilePanel");
     filesPanel->setAttribute(Qt::WA_StyledBackground);
     filesPanel->setMinimumWidth(200);
     auto *filesLayout = new QVBoxLayout(filesPanel);
@@ -44,6 +45,7 @@ GitCommitPreviewDialog::GitCommitPreviewDialog(const QString &workdir, const QSt
     filter->setClearButtonEnabled(true);
     filesLayout->addWidget(filter);
     m_files = new QListWidget;
+    dockpipe::ui::styleInventoryList(*m_files, dockpipe::ui::InventoryListStyle::Embedded);
     m_files->setObjectName("gitCommitPreviewFiles");
     m_files->setAccessibleName(tr("Files changed in this commit"));
     m_files->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);

@@ -1,0 +1,20 @@
+name: Check PR stack title
+
+on:
+  pull_request:
+    types: [opened, reopened, edited, synchronize, ready_for_review, stacked]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number in the stack to check
+        type: number
+        required: true
+
+permissions:
+  pull-requests: read
+
+jobs:
+  stack-title:
+    uses: Dockpipe-Industries/.github/.github/workflows/github-pr-stack-title.yml@92b6997aa04327ded2b534d3f5bde96b458befd4
+    with:
+      pr_number: ${{ inputs.pr_number || github.event.pull_request.number }}

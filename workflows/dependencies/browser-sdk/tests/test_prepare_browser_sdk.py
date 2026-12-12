@@ -86,7 +86,7 @@ class BrowserSDKPreparationTest(unittest.TestCase):
 
     def make_candidate(self, platform, *, payload=None, members=None, metadata_update=None):
         payload = self.payload if payload is None else payload
-        stem = SDK.PRODUCT + "-0.1.0-" + platform
+        stem = f"{SDK.PRODUCT}-{self.lock['version']}-{platform}"
         archive_name = stem + ".tar.gz"
         archive_path = self.assets / archive_name
         with tarfile.open(archive_path, "w:gz") as bundle:
@@ -111,7 +111,7 @@ class BrowserSDKPreparationTest(unittest.TestCase):
             compiler_id = "MSVC"
         compiler = {"id": compiler_id, "version": "11.4.0"}
         metadata = {
-            "schema": 1, "product": SDK.PRODUCT, "version": "0.1.0", "platform": platform,
+            "schema": 1, "product": SDK.PRODUCT, "version": self.lock["version"], "platform": platform,
             "qt_version": "6.10.3", "source_repository": SDK.REPOSITORY, "source_sha": SOURCE_SHA,
             "source_state": "committed-snapshot", "runtime_bundled": False,
             "compiler": compiler, "abi": {"cxx_standard": 17},

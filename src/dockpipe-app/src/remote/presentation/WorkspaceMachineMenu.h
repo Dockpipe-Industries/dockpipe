@@ -24,6 +24,8 @@ public:
     QString currentRoot() const { return m_root; }
     QString currentGroup() const { return m_group; }
     QJsonArray catalog() const { return m_catalog; }
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void contextRequested(const QJsonObject &target, const QString &root);
@@ -33,12 +35,15 @@ signals:
     void followMainRequested();
 
 protected:
+    void keyPressEvent(QKeyEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 
 private:
     void rebuildMenu();
     void addConnectionGroupMenus();
     void updateLabel();
+    void setMachineLabel(const QString &label, const QString &help);
+    void openMachineMenu();
     QJsonArray m_catalog;
     QJsonArray m_connectionGroups;
     QStringList m_pairedNodes;

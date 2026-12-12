@@ -70,6 +70,7 @@ explicit, and avoid overlapping edits or automatic fanout.
 | Package promotion | `docs/agents/packages/package-promotion.md`, `docs/agents/core/validation-commands.md` | `dorkpipe-package-authoring`, `dorkpipe-core-review` |
 | Agentic/DorkPipe workflows | [DorkPipe guidance](https://github.com/Dockpipe-Industries/dorkpipe/blob/master/docs/agents/index.yaml), `docs/agents/workflows/yaml-workflows.md` for generic fields | `dorkpipe-agentic-yaml`, `dorkpipe-yaml-workflows` |
 | GUI or editor surface | `src/dockpipe-app/ARCHITECTURE.md`, `docs/agents/workflows/tooling-surfaces.md`, `docs/packages/editor-extensions.md` | `dorkpipe-core-review` |
+| Dependent pull or merge requests | `docs/agents/docs/skills.md` | `dorkpipe-pr-stacks` |
 | Docs or agent guidance | `docs/agents/docs/token-optimization.md`, `docs/agents/docs/skills.md` | `dorkpipe-token-optimization` |
 | Docs system or sync rules | `docs/agents/docs/docs-system.md`, `docs/agents/docs/token-optimization.md` | `dorkpipe-token-optimization`, `dorkpipe-core-review` |
 | Artifacts or MCP | `docs/agents/runtime/artifacts-and-mcp.md`, `docs/agents/runtime/safety-guardrails.md` | `dorkpipe-core-review` |
@@ -89,6 +90,7 @@ Curated skills available from the separately installed DorkPipe package (verify 
 
 - `dorkpipe-agentic-yaml`
 - `dorkpipe-core-review`
+- `dorkpipe-pr-stacks`
 - `dorkpipe-objective-execution`
 - `dorkpipe-package-authoring`
 - `dorkpipe-task-handoff`
@@ -134,3 +136,14 @@ open core work. Package-owned routing lives with its owner; closed records are
 historical evidence, not pending instructions. See `docs/agents/TASKS.md`.
 
 Dockpipe runs anything, anywhere, in isolation. Keep it simple. Keep it composable.
+
+## Parameter wrapping and method documentation
+
+- When a method or function declaration wraps, keep the first parameter on the
+  declaration line. Put each remaining parameter on its own line, indented one
+  level from the declaration. Follow language syntax and any required formatter.
+- Use language-native documentation comments for public methods and functions,
+  such as `///` XML comments in C#. Document private helpers the same way when
+  callers need to know about a deadline, a side effect, or a failure condition.
+  Describe the contract and meaningful parameters, results, cancellation, and
+  failure behavior where they affect callers.

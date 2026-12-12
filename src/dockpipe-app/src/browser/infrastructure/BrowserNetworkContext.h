@@ -4,6 +4,8 @@
 #include <QWidget>
 #include <memory>
 
+class BrowserNetworkDrain;
+class BrowserNetworkHostTest;
 class QProcess;
 class QLabel;
 class QTemporaryFile;
@@ -19,10 +21,15 @@ public:
     void start();
     void setTarget(const QJsonObject &target);
     void stop(const QString &reason);
+    bool draining() const { return m_drain != nullptr; }
     void navigate(const QUrl &url);
     void setPresentation(bool chrome, bool canvas, bool viewport, bool suspended);
 
+signals:
+    void drained();
+
 private:
+    friend class BrowserNetworkHostTest;
     void relayOutput();
     void hostOutput();
     void launchHost(const QJsonObject &ready);
@@ -35,6 +42,7 @@ private:
     QWidget *m_container = nullptr;
     QProcess *m_relay = nullptr;
     QProcess *m_host = nullptr;
+    BrowserNetworkDrain *m_drain = nullptr;
     QTimer *m_deadline;
     QByteArray m_relayBuffer;
     QByteArray m_hostBuffer;
@@ -43,5 +51,7 @@ private:
     QJsonObject m_presentation{{"type", "presentation"}, {"chrome", true}, {"canvas", false},
         {"viewport", true}, {"suspended", false}};
     bool m_ready = false;
-    bool m_stopping = false;
+    bool m_restartAfterDrain = false;
+    bool m_destroying = false;
+    bool m_hostExiting = false;
 };

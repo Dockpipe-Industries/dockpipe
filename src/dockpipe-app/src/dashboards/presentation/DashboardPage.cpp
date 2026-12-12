@@ -1,4 +1,5 @@
 #include "DashboardPage.h"
+#include "InventoryListPresentation.h"
 #include <QShortcut>
 #include <QPointer>
 #include <QMetaMethod>
@@ -8,6 +9,7 @@
 #include "LauncherSettings.h"
 #include <QFutureWatcher>
 #include <QFileInfo>
+#include <QScopeGuard>
 #include <QScopedValueRollback>
 #include <QtConcurrent/QtConcurrentRun>
 #include "DashboardWidgetFactory.h"
@@ -29,6 +31,7 @@
 #include <QWebEngineView>
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDateTime>
@@ -1055,6 +1058,7 @@ void DashboardPage::chooseWidget()
     dialog->resize(510, 520);
     auto *layout = new QVBoxLayout(dialog);
     auto *list = new QListWidget;
+    dockpipe::ui::styleInventoryList(*list, dockpipe::ui::InventoryListStyle::Embedded);
     list->setObjectName("dashboardWidgetChoices");
     list->setWordWrap(true);
     for (const auto &descriptor : DashboardWidgetFactory::catalog()) {
@@ -1228,18 +1232,30 @@ bool DashboardPage::applyOptions(const DashboardOptions &options)
 
 void DashboardPage::showSettings()
 {
-    DashboardSettingsDialog dialog(m_definition.options, window());
-    if (m_definition.id == DashboardStore::defaultDashboardId()) {
-        dialog.findChild<QPushButton *>("dashboardRenameButton")->hide();
-        dialog.findChild<QPushButton *>("dashboardRemoveButton")->hide();
+    const auto dialogs = findChildren<DashboardSettingsDialog *>(QString(), Qt::FindDirectChildrenOnly);
+    for (auto *existing : dialogs) {
+        if (existing->isVisible())
+            return;
     }
-    connect(&dialog, &DashboardSettingsDialog::renameRequested, this, &DashboardPage::renameRequested);
-    connect(&dialog, &DashboardSettingsDialog::removeRequested, this, &DashboardPage::removeRequested);
-    connect(&dialog, &DashboardSettingsDialog::tourRequested, this, [this]() {
+
+    auto *dialog = new DashboardSettingsDialog(m_definition.options, this);
+    if (m_definition.id == DashboardStore::defaultDashboardId()) {
+        dialog->findChild<QPushButton *>("dashboardRenameButton")->hide();
+        dialog->findChild<QPushButton *>("dashboardRemoveButton")->hide();
+    }
+    connect(dialog, &DashboardSettingsDialog::renameRequested, this, &DashboardPage::renameRequested);
+    connect(dialog, &DashboardSettingsDialog::removeRequested, this, &DashboardPage::removeRequested);
+    connect(dialog, &DashboardSettingsDialog::tourRequested, this, [this]() {
         QTimer::singleShot(0, this, [this]() { showTour(); });
     });
-    if (dialog.exec() == QDialog::Accepted)
-        applyOptions(dialog.selectedOptions());
+    connect(dialog, &QDialog::accepted, this, [this, dialog] {
+        applyOptions(dialog->selectedOptions());
+    });
+
+    auto *opener = qobject_cast<QWidget *>(sender());
+    if (!opener)
+        opener = m_compactActions->isVisible() ? m_compactActions : findChild<QPushButton *>("dashboardSettingsButton");
+    dialog->openFor(opener, dialog->findChild<QCheckBox *>("dashboardSettingsCompact"));
 }
 
 void DashboardPage::closePanel(const QString &id, DashboardWorkspace *workspace)
@@ -1368,28 +1384,37 @@ void DashboardPage::showTour(bool automatic)
     }
     if (automatic && (completed || suppressed))
         return;
-    QScopedValueRollback<bool> guard(m_tourOpen, true);
-    DashboardTourDialog dialog(m_definition.options, window());
-    dialog.setDoNotShowAgain(suppressed);
-    const bool finished = dialog.exec() == QDialog::Accepted;
-    if (finished) {
-        // Apply the accepted mode and options together. Acquisition must only
-        // run for the final environment, never an intermediate Tiling state.
-        {
-            QScopedValueRollback<bool> loading(m_loading, true);
-            if (!applyOptions(dialog.selectedOptions()))
-                return;
-            setEnvironment(dialog.initialEnvironment());
+    m_tourOpen = true;
+    auto *dialog = new DashboardTourDialog(m_definition.options, this);
+    dialog->setDoNotShowAgain(suppressed);
+    connect(dialog, &QDialog::finished, this, [this, dialog, completed](int result) {
+        const QPointer<DashboardPage> page(this);
+        const auto resetOpen = qScopeGuard([page] {
+            if (page)
+                page->m_tourOpen = false;
+        });
+
+        const bool finished = result == QDialog::Accepted;
+        if (finished) {
+            // Apply both choices before allowing native acquisition to run.
+            {
+                QScopedValueRollback<bool> loading(m_loading, true);
+                if (!applyOptions(dialog->selectedOptions()))
+                    return;
+                setEnvironment(dialog->initialEnvironment());
+            }
+            scheduleSave();
+            if (isVisible() && environment() == "tiling")
+                enterTiling();
+            refreshDesktopBackground();
         }
-        scheduleSave();
-        if (isVisible() && environment() == "tiling")
-            enterTiling();
-        refreshDesktopBackground();
-    }
-    // Dismissing never applies draft choices. Only explicit suppression is saved.
-    if ((finished || dialog.doNotShowAgain())
-        && !LauncherSettings::saveDashboardTourState(completed || finished, dialog.doNotShowAgain()))
-        showSaveError(tr("Could not save dashboard tour preferences. You can replay the tour from Dashboard settings."));
+        if ((finished || dialog->doNotShowAgain())
+            && !LauncherSettings::saveDashboardTourState(completed || finished, dialog->doNotShowAgain())) {
+            showSaveError(tr("Could not save dashboard tour preferences. You can replay the tour from Dashboard settings."));
+        }
+    });
+    auto *opener = m_compactActions->isVisible() ? m_compactActions : findChild<QPushButton *>("dashboardSettingsButton");
+    dialog->openFor(opener, dialog->findChild<QPushButton *>("dashboardTourNext"));
 }
 
 void DashboardPage::refreshDesktopBackground()

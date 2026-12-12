@@ -616,7 +616,7 @@ ApplicationWindow {
                         if (app.showingDiff)
                             workspacePage.closeGitDiff()
                         else if (app.showingWorkflowDetails)
-                            workflowPage.showList(workflowPage.history)
+                            workflowPage.showList(workflowPage.history, true)
                         else if (app.showingContainer)
                             containerPage.back()
                         else

@@ -164,7 +164,9 @@ def verify(catalog, test_build, lock_path, output):
                                                "DOCKPIPE_PACKAGE_RENDER_MAPS": str(output / "loaded-maps.txt"),
                                                "DOCKPIPE_PACKAGE_RENDER_CAPTURE": str(output / "render.png")})
         frames = COMPATIBILITY.rendering_result(rendering_log)
-        providers = COMPATIBILITY.providers((output / "loaded-maps.txt").read_text(), assets)
+        browser_lock, _ = COMPATIBILITY.SDK.load_lock(COMPATIBILITY.BROWSER_LOCK, COMPATIBILITY.SDK.PLATFORM)
+        browser_binary = COMPATIBILITY.BROWSER.runtime_libraries(COMPATIBILITY.SDK.PLATFORM, browser_lock["version"])[0]
+        providers = COMPATIBILITY.providers((output / "loaded-maps.txt").read_text(), assets, browser_binary)
         run([str(test_build / "workspace-package-test")], "disable", graphical=True,
             extra_environment={"DOCKPIPE_PACKAGE_TEST_REMOTE": remote, "DOCKPIPE_PACKAGE_TEST_ACTION": "disable"})
         disabled = json.loads(settings_file.read_text())

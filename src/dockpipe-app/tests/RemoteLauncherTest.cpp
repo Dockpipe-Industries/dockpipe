@@ -63,6 +63,7 @@
 #include <QStatusBar>
 #include <QSettings>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QTimer>
@@ -370,7 +371,7 @@ static int measureBrowserNavigation(int argc, char **argv, const QTemporaryDir &
     return 0;
 }
 
-int main(int argc, char **argv)
+static int runRemoteLauncherTest(int argc, char **argv)
 {
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QTemporaryDir directory;
@@ -548,6 +549,8 @@ remote:info)
   elif [ -f "$DOCKPIPE_TEST_ROOT/boot-worker-state" ]; then
     state=$(cat "$DOCKPIPE_TEST_ROOT/boot-worker-state")
     printf '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"windows-fixture","service":{"state":"current","manager":"windows-service","status":"%s"}}}\n' "$state"
+  elif [ -f "$DOCKPIPE_TEST_ROOT/startup-worker-updated" ]; then
+    echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"current"}}}'
   elif [ -f "$DOCKPIPE_TEST_ROOT/dual-service" ]; then
     echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"update-required"}}}'
   elif [ -f "$DOCKPIPE_TEST_ROOT/stale-service" ]; then
@@ -578,6 +581,10 @@ remote:nodes)
   if [ -f "$DOCKPIPE_TEST_ROOT/nodes-fail" ]; then
     echo 'Fixture broker unavailable' >&2
     exit 1
+  fi
+  if [ -f "$DOCKPIPE_TEST_ROOT/startup-refresh" ] && [ ! -f "$DOCKPIPE_TEST_ROOT/startup-worker-updated" ]; then
+    : > "$DOCKPIPE_TEST_ROOT/startup-nodes-active"
+    sleep 0.3
   fi
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/nodes-args"
   if [ "$4" = "auto" ]; then printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/nodes-auto-args"; fi
@@ -610,6 +617,11 @@ remote:observe)
   if [ -f "$DOCKPIPE_TEST_ROOT/monitor-delay" ]; then sleep 0.2; fi
   cat "$DOCKPIPE_TEST_ROOT/monitor.json" ;;
 remote:pairings)
+  if [ -f "$DOCKPIPE_TEST_ROOT/fail-pairing-poll" ]; then
+    echo 'Fixture could not check pairing requests' >&2
+    exit 1
+  fi
+  if [ -f "$DOCKPIPE_TEST_ROOT/startup-refresh" ]; then sleep 0.2; fi
   if [ -f "$DOCKPIPE_TEST_ROOT/notify-pairings" ]; then
     printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/pairing-notice-args"
     echo '[{"node":"first","code":"ABCD-1234-5678","status":"pending","expires_at":"2099-01-01T00:00:00Z"},{"node":"second","code":"BBBB-1234-5678","status":"pending","expires_at":"2099-01-01T00:00:00Z"}]'
@@ -647,6 +659,15 @@ remote:service)
   fi
   if [ "$5" = "--replace" ]; then
     rm -f "$DOCKPIPE_TEST_ROOT/stale-service"
+  fi
+  if [ "$5" = "--update" ] && [ -f "$DOCKPIPE_TEST_ROOT/startup-refresh" ]; then
+    attempts=0
+    while [ ! -f "$DOCKPIPE_TEST_ROOT/startup-nodes-active" ] && [ "$attempts" -lt 250 ]; do
+      sleep 0.02
+      attempts=$((attempts + 1))
+    done
+    [ -f "$DOCKPIPE_TEST_ROOT/startup-nodes-active" ] || exit 1
+    : > "$DOCKPIPE_TEST_ROOT/startup-worker-updated"
   fi ;;
 remote:submit)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/submit-args"
@@ -745,11 +766,75 @@ exec "$@"
     if (!LauncherSettings::saveDashboardTourState(true, false))
         return 236;
     QSettings().setValue("workflowStudio/panels/machinesDetails", QRect(1000, 100, 730, 1800));
+    const bool workerServiceStartup = argc == 2 && QByteArray(argv[1]) == "--worker-service-startup";
+    const bool workerServiceRefresh = argc == 2 && QByteArray(argv[1]) == "--worker-service-startup-refresh";
+    if (workerServiceStartup || workerServiceRefresh) {
+        QFile stale(directory.filePath("dual-service"));
+        QFile outcome(directory.filePath(workerServiceStartup ? "service-fails" : "startup-refresh"));
+        if (!stale.open(QIODevice::WriteOnly) || !outcome.open(QIODevice::WriteOnly))
+            return 1;
+    }
+
     MainWindow window;
     window.show();
     auto *startupNotifications = window.findChild<NotificationBell *>();
     if (!startupNotifications || startupNotifications->unreadCount() != 0)
         return 427;
+    if (workerServiceRefresh) {
+        auto *remoteWidget = window.findChild<RemoteWidget *>();
+        auto *hint = remoteWidget ? remoteWidget->findChild<QLabel *>("workerServiceHint") : nullptr;
+        if (!hint || !waitUntil([&] {
+            return QFile::exists(directory.filePath("startup-worker-updated")) && hint->text().isEmpty();
+        })) {
+            return 2;
+        }
+        return startupNotifications->pendingActionCount() == 0 ? 0 : 3;
+    }
+    if (workerServiceStartup) {
+        if (!waitUntil([&] { return startupNotifications->pendingActionCount() == 1; }))
+            return 2;
+
+        QFile calls(directory.filePath("service-calls"));
+        if (!calls.open(QIODevice::ReadOnly)
+            || calls.readAll() != "remote\nservice\n--role\nworker\n--update\n--auth\nnever\n") {
+            return 3;
+        }
+
+        auto *menu = startupNotifications->menu();
+        if (!QMetaObject::invokeMethod(menu, "aboutToShow", Qt::DirectConnection))
+            return 4;
+
+        const auto actions = menu->findChildren<QAction *>("pendingNotificationAction");
+        if (actions.size() != 1 || !actions.first()->text().contains("Work service change failed"))
+            return 5;
+
+        actions.first()->trigger();
+        const auto dialog = startupNotifications->findChild<QDialog *>("operationFailureDetails");
+        const auto details = dialog ? dialog->findChild<QPlainTextEdit *>("operationFailureLog") : nullptr;
+        if (!details || !details->toPlainText().contains("Service fixture failed"))
+            return 6;
+
+        dialog->close();
+        const auto producer = QStringLiteral("remote-service");
+        const auto worker = QStringLiteral("worker");
+        const auto broker = QStringLiteral("broker");
+        startupNotifications->setOperationFailure(producer, worker, "Worker", "Details", "Still failing");
+        startupNotifications->setOperationFailure(producer, worker, "Worker", "Details", "Still failing");
+        startupNotifications->setOperationFailure(producer, broker, "Broker", "Details", "Separate failure");
+        if (startupNotifications->pendingActionCount() != 2)
+            return 7;
+
+        startupNotifications->setOperationFailure(producer, worker, {}, {}, {});
+        if (startupNotifications->pendingActionCount() != 1)
+            return 8;
+
+        startupNotifications->setOperationFailure(producer, broker, {}, {}, {});
+        if (startupNotifications->pendingActionCount() != 0)
+            return 9;
+
+        return 0;
+    }
+
     auto *navigation = window.findChild<QListWidget *>("workspaceNavigation");
     auto *target = window.findChild<QComboBox *>("runTarget");
     auto *remote = window.findChild<RemoteWidget *>();
@@ -899,31 +984,37 @@ exec "$@"
     };
     // Cloned workflows lose source provenance but retain imported input names.
     // Configure the native fixture through the real shell and verify its durable state.
-    bool clonedInputsConfigured = false;
-    QTimer::singleShot(0, &window, [&]() {
-        auto *dialog = qobject_cast<WorkflowLaunchDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        auto *text = dialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_TEXT");
-        auto *empty = dialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_EMPTY");
-        auto *secret = dialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_SECRET");
-        auto *mode = dialog->findChild<QLineEdit *>("workflowInput_FIXTURE_MODE");
-        auto *clear = dialog->findChild<QLineEdit *>("workflowInput_FIXTURE_CLEAR");
-        if (text && empty && secret && mode && clear) {
-            mode->setText("persistent");
-            clear->clear();
-            text->setText("  exact value  ");
-            empty->setText(QString());
-            secret->setText("transient fixture secret");
-            clonedInputsConfigured = true;
-            dialog->accept();
-        } else {
-            dialog->reject();
-        }
-    });
-    QMetaObject::invokeMethod(&window, "onBasicConfigure", Qt::DirectConnection, Q_ARG(QString, "editor"));
+    const auto openCloneConfiguration = [&]() {
+        QMetaObject::invokeMethod(&window, "onBasicConfigure", Qt::DirectConnection, Q_ARG(QString, "editor"));
+        WorkflowLaunchDialog *dialog = nullptr;
+        waitUntil([&]() {
+            dialog = qobject_cast<WorkflowLaunchDialog *>(QApplication::activeModalWidget());
+            return dialog != nullptr;
+        });
+        return dialog;
+    };
+    auto *cloneDialog = openCloneConfiguration();
+    if (!cloneDialog)
+        return 167;
+
+    auto *text = cloneDialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_TEXT");
+    auto *empty = cloneDialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_EMPTY");
+    auto *secret = cloneDialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_SECRET");
+    auto *mode = cloneDialog->findChild<QLineEdit *>("workflowInput_FIXTURE_MODE");
+    auto *clear = cloneDialog->findChild<QLineEdit *>("workflowInput_FIXTURE_CLEAR");
+    if (!text || !empty || !secret || !mode || !clear) {
+        cloneDialog->reject();
+        return 167;
+    }
+
+    mode->setText("persistent");
+    clear->clear();
+    text->setText("  exact value  ");
+    empty->setText(QString());
+    secret->setText("transient fixture secret");
+    cloneDialog->accept();
     ContextStore clonedStore;
-    if (!clonedInputsConfigured || !clonedStore.load())
+    if (!clonedStore.load())
         return 167;
     const auto configuredClone = std::find_if(clonedStore.contexts.cbegin(), clonedStore.contexts.cend(),
         [](const Context &context) { return context.workflow == "editor"; });
@@ -936,17 +1027,14 @@ exec "$@"
         || !SessionManager::dockpipeArguments(*configuredClone).contains("DOCKPIPE_VSCODE_INPUT_TEXT=  exact value  ")
         || !SessionManager::dockpipeArguments(*configuredClone).contains("DOCKPIPE_VSCODE_INPUT_EMPTY="))
         return 168;
-    bool reloadedExactInputs = false;
-    QTimer::singleShot(0, &window, [&]() {
-        auto *dialog = qobject_cast<WorkflowLaunchDialog *>(QApplication::activeModalWidget());
-        if (!dialog)
-            return;
-        auto *text = dialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_TEXT");
-        auto *secret = dialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_SECRET");
-        reloadedExactInputs = text && text->text() == "  exact value  " && secret && secret->text().isEmpty();
-        dialog->reject();
-    });
-    QMetaObject::invokeMethod(&window, "onBasicConfigure", Qt::DirectConnection, Q_ARG(QString, "editor"));
+    auto *reloadedDialog = openCloneConfiguration();
+    if (!reloadedDialog)
+        return 169;
+    const auto *reloadedText = reloadedDialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_TEXT");
+    const auto *reloadedSecret = reloadedDialog->findChild<QLineEdit *>("workflowInput_DOCKPIPE_VSCODE_INPUT_SECRET");
+    const bool reloadedExactInputs = reloadedText && reloadedText->text() == "  exact value  "
+        && reloadedSecret && reloadedSecret->text().isEmpty();
+    reloadedDialog->reject();
     if (!reloadedExactInputs)
         return 169;
     bool noInputInformation = false;
@@ -1028,8 +1116,8 @@ exec "$@"
         const QColor headingColor = window.findChild<QLabel *>("appTitle")->palette().color(QPalette::WindowText);
         const auto palette = app.palette();
         const QString stylesheet = app.styleSheet();
-        QFile shared(":/theme/pipeon.qss");
-        QFile light(":/theme/pipeon-light.qss");
+        QFile shared(":/theme/dockpipe.qss");
+        QFile light(":/theme/dockpipe-light.qss");
         if (!shared.open(QIODevice::ReadOnly) || !light.open(QIODevice::ReadOnly))
             return 19;
         app.setStyleSheet(QString());
@@ -1211,7 +1299,6 @@ exec "$@"
     if (!animation->isActive())
         return 56;
     dependenciesToggle->setChecked(true);
-    const QPointF networkPosition = resource("network:" + networkId)->pos();
     networksToggle->setChecked(false);
     volumesToggle->setChecked(false);
     stoppedToggle->setChecked(false);
@@ -1249,9 +1336,25 @@ exec "$@"
     volumesToggle->setChecked(true);
     stoppedToggle->setChecked(true);
     dependenciesToggle->setChecked(true);
+    const auto *movedCard = resource("container:" + runningContainerId);
     if (!resource("container:" + stoppedContainerId)->isVisible()
-        || resource("network:" + networkId)->pos() != networkPosition)
+        || !resource("network:" + networkId)->isVisible()
+        || !resource("volume:data")->isVisible()
+        || !movedCard->isSelected() || movedCard->pos() != movedPosition)
         return 47;
+    // Reopening the filters may repack automatic cards around the authored
+    // position. Every restored card must remain clear of that position.
+    QList<QRectF> visibleCards;
+    for (const auto *item : graph->scene()->items()) {
+        if (!item->isVisible() || !(item->flags() & QGraphicsItem::ItemIsSelectable))
+            continue;
+        const QRectF bounds = item->sceneBoundingRect();
+        for (const auto &other : visibleCards) {
+            if (bounds.intersects(other))
+                return 47;
+        }
+        visibleCards.append(bounds);
+    }
     if (!animation->isActive())
         return 52;
     navigation->setCurrentRow(3);
@@ -1312,36 +1415,53 @@ exec "$@"
             runControls->width(), runControls->height());
         return 64;
     }
-    bool compactPickerFits = false;
-    QTimer::singleShot(0, &window, [&compactPickerFits] {
-        auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!picker || picker->objectName() != "workflowPicker")
-            return;
+    // The earlier Machines visit can leave its remote access prompt open.
+    auto *unlockPrompt = window.findChild<QDialog *>("remoteUnlockDialog");
+    if (unlockPrompt && unlockPrompt->isVisible())
+        unlockPrompt->reject();
 
-        auto *panes = picker->findChild<QTabBar *>("workflowPickerPanes");
-        auto *run = picker->findChild<QPushButton *>("runPickedWorkflow");
-        compactPickerFits = panes && panes->isVisible() && run && run->height() >= 48
-            && picker->rect().contains(QRect(run->mapTo(picker, QPoint()), run->size())) && picker->width() <= 390;
-        picker->reject();
-    });
-    compactStudio->findChild<QPushButton *>("workflowPickerButton")->click();
-    if (!compactPickerFits) {
-        std::fprintf(stderr, "Workflow picker did not fit the compact shell.\n");
+    auto *pickerButton = compactStudio->findChild<QPushButton *>("workflowPickerButton");
+    window.activateWindow();
+    pickerButton->setFocus();
+    if (!waitUntil([&] { return !QApplication::activeModalWidget() && pickerButton->hasFocus(); })) {
+        std::fprintf(stderr, "Workflow picker opener did not receive initial focus.\n");
         return 65;
     }
+    pickerButton->click();
+    auto *picker = window.findChild<QDialog *>("workflowPicker");
+    auto *pickerSearch = picker ? picker->findChild<QLineEdit *>("surfaceSearch") : nullptr;
+    auto *panes = picker ? picker->findChild<QTabBar *>("workflowPickerPanes") : nullptr;
+    auto *runPicked = picker ? picker->findChild<QPushButton *>("runPickedWorkflow") : nullptr;
+    auto *pickerScroll = picker ? picker->findChild<QScrollArea *>("dialogContentScroll") : nullptr;
+    if (!waitUntil([&] {
+            return picker && picker->isVisible() && pickerSearch && pickerSearch->hasFocus()
+                && panes && panes->isVisible() && panes->parentWidget()->height() >= 248
+                && runPicked && runPicked->height() >= 48
+                && pickerScroll && !pickerScroll->isAncestorOf(runPicked)
+                && picker->rect().contains(QRect(runPicked->mapTo(picker, QPoint()), runPicked->size()))
+                && picker->width() <= 390;
+        })) {
+        std::fprintf(stderr, "Workflow picker did not fit the compact shell or focus search.\n");
+        return 65;
+    }
+    picker->reject();
+    if (!waitUntil([&] { return pickerButton->hasFocus(); })) {
+        std::fprintf(stderr, "Workflow picker did not return focus after dismissal.\n");
+        return 65;
+    }
+
     PromptDialog::Spec promptSpec;
     promptSpec.message = QStringLiteral("Review the workflow input before continuing. ").repeated(18);
     PromptDialog prompt(promptSpec, &window);
-    prompt.resize(320, 240);
+    prompt.setMaximumSize(320, 240);
     prompt.show();
     auto *promptScroll = prompt.findChild<QScrollArea *>();
     auto *acceptPrompt = prompt.findChild<QPushButton *>("primaryButton");
     if (!promptScroll || !acceptPrompt || !waitUntil([&]() { return acceptPrompt->height() >= 48; }))
         return 66;
 
-    promptScroll->ensureWidgetVisible(acceptPrompt);
-    const QRect promptAction(acceptPrompt->mapTo(promptScroll->viewport(), QPoint()), acceptPrompt->size());
-    if (prompt.width() != 320 || !promptScroll->viewport()->rect().contains(promptAction))
+    const QRect promptAction(acceptPrompt->mapTo(&prompt, QPoint()), acceptPrompt->size());
+    if (prompt.width() > 320 || promptScroll->isAncestorOf(acceptPrompt) || !prompt.rect().contains(promptAction))
         return 67;
 
     prompt.reject();
@@ -1350,10 +1470,18 @@ exec "$@"
     auto *compactPairing = remote->findChild<QDialog *>("machineSetupDialog");
     auto *compactStart = remote->findChild<QPushButton *>("machinePairingStart");
     auto *machinePagesAtCompactWidth = remote->findChild<QStackedWidget *>("machinePages");
+    const auto containingScroll = [](QWidget *page) -> QScrollArea * {
+        for (auto *widget = page; widget; widget = widget->parentWidget()) {
+            if (auto *scroll = qobject_cast<QScrollArea *>(widget))
+                return scroll;
+        }
+        return nullptr;
+    };
     const auto compactActionFits = [&](QWidget *action) {
-        auto *scroll = qobject_cast<QScrollArea *>(machinePagesAtCompactWidth->currentWidget());
-        return scroll && action->isVisible() && action->height() >= 48
-            && scroll->viewport()->rect().contains(QRect(action->mapTo(scroll->viewport(), QPoint()), action->size()));
+        auto *scroll = containingScroll(action);
+        auto *surface = scroll ? scroll->viewport() : compactPairing;
+        return action->isVisible() && action->height() >= 48
+            && surface->rect().contains(QRect(action->mapTo(surface, QPoint()), action->size()));
     };
     if (!compactPairing || !compactStart || !machinePagesAtCompactWidth
         || !waitUntil([&]() { return compactPairing->isVisible() && compactPairing->width() <= window.width()
@@ -1367,17 +1495,18 @@ exec "$@"
     connectHere->click();
     auto *compactEndpoint = compactPairing->findChild<QLineEdit *>("machinePairingEndpoint");
     auto *compactRequest = button(compactPairing, "Request pairing");
-    auto *connectionScroll = qobject_cast<QScrollArea *>(machinePagesAtCompactWidth->currentWidget());
+    auto *connectionScroll = containingScroll(machinePagesAtCompactWidth->currentWidget());
     if (!compactEndpoint || !compactRequest || !connectionScroll)
         return 391;
     compactEndpoint->setText("https://compact.example.com");
     if (!waitUntil([&]() {
-        connectionScroll->ensureWidgetVisible(compactRequest, 0, 8);
-        return compactActionFits(compactRequest) && compactRequest->isEnabled();
+        return !connectionScroll->isAncestorOf(compactRequest)
+            && compactActionFits(compactRequest) && compactRequest->isEnabled();
     })) {
         std::fprintf(stderr, "Connection setup did not keep its request action reachable.\n");
         return 392;
     }
+    capture("-connect-network-compact");
     compactPairing->resize(680, 680);
     if (compactEndpoint->text() != "https://compact.example.com" || !compactRequest->isEnabled())
         return 393;
@@ -1386,23 +1515,17 @@ exec "$@"
     window.resize(wideSize);
     if (!waitUntil([&]() { return !compactNavigation->isVisible(); }))
         return 63;
-    bool environmentPickerFits = false;
-    QTimer::singleShot(0, &window, [&] {
-        auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!picker)
-            return;
-
-        const auto tiles = picker->findChildren<QPushButton *>("environmentTypeTile");
-        const auto remoteTile = std::find_if(tiles.cbegin(), tiles.cend(), [](const auto *tile) {
-            return tile->property("environmentKind").toString() == "machine";
-        });
-        const bool hasAccessPolicy = std::any_of(tiles.cbegin(), tiles.cend(), [](const auto *tile) {
-            return tile->property("environmentKind").toString() == "access-policy";
-        });
-        environmentPickerFits = tiles.size() == 3 && remoteTile == tiles.cend() && !hasAccessPolicy;
-        picker->reject();
-    });
     addEnvironment->click();
+    auto *environmentPicker = environments->findChild<QDialog *>("environmentTypePicker");
+    if (!environmentPicker || !waitUntil([&]() { return environmentPicker->isVisible(); }))
+        return 22;
+    const auto tiles = environmentPicker->findChildren<QPushButton *>("environmentTypeTile");
+    const auto unexpected = std::find_if(tiles.cbegin(), tiles.cend(), [](const auto *tile) {
+        const auto kind = tile->property("environmentKind").toString();
+        return kind == "machine" || kind == "access-policy";
+    });
+    const bool environmentPickerFits = tiles.size() == 3 && unexpected == tiles.cend();
+    environmentPicker->reject();
     auto *connectNetwork = environments->findChild<QAction *>("connectNetwork");
     auto *createNetwork = environments->findChild<QAction *>("createNetwork");
     auto *allowEnrollment = environments->findChild<QAction *>("allowNetworkEnrollment");
@@ -1411,8 +1534,22 @@ exec "$@"
     connectNetwork->trigger();
     auto *networkDialog = remote->findChild<QDialog *>("machineSetupDialog");
     auto *networkEndpoint = remote->findChild<QLineEdit *>("machinePairingEndpoint");
-    if (!networkDialog || !networkEndpoint || !networkEndpoint->isVisible())
+    auto *networkScroll = networkDialog ? networkDialog->findChild<QScrollArea *>("dialogContentScroll") : nullptr;
+    auto *submitPairing = networkDialog ? button(networkDialog, "Request pairing") : nullptr;
+    if (networkEndpoint)
+        networkEndpoint->setText("https://review.example.com");
+    if (!networkEndpoint || !networkScroll || !submitPairing || !waitUntil([&]() {
+            auto *viewport = networkScroll->viewport();
+            const QRect field(networkEndpoint->mapTo(viewport, QPoint()), networkEndpoint->size());
+
+            return networkDialog->isVisible() && networkEndpoint->isVisible() && submitPairing->isEnabled()
+                && !networkScroll->verticalScrollBar()->isVisible() && viewport->rect().contains(field);
+        })) {
+        std::fprintf(stderr, "Expanded network setup did not grow to fit the visible form.\n");
         return 22;
+    }
+    capture("-connect-network-expanded");
+    networkEndpoint->clear();
     networkDialog->reject();
     createNetwork->trigger();
     auto *advancedNetwork = remote->findChild<QPushButton *>("advancedBrokerSetup");
@@ -1690,7 +1827,7 @@ exec "$@"
         if (!action || !action->isEnabled() || !action->isVisible())
             return false;
 
-        auto *scroll = qobject_cast<QScrollArea *>(machinePages->currentWidget());
+        auto *scroll = containingScroll(machinePages->currentWidget());
         if (!scroll)
             return false;
 
@@ -1791,8 +1928,10 @@ exec "$@"
         install->click();
     });
     installProvider->click();
-    if (!providerInstalled || !waitUntil([&]() { return resolver->currentData().toString() == "example.hosted"; })
-        || hostname->isVisible() || machinePages->currentIndex() != 3)
+    if (!waitUntil([&]() {
+            return providerInstalled && resolver->currentData().toString() == "example.hosted"
+                && !qobject_cast<PackageManagerDialog *>(QApplication::activeModalWidget());
+        }) || hostname->isVisible() || machinePages->currentIndex() != 3)
         return 41;
     legacy.remove();
     for (auto *back : remote->findChildren<QPushButton *>()) {
@@ -1812,7 +1951,7 @@ exec "$@"
     if (!waitUntil([&]() { return pairingStart->isEnabled(); }))
         return 358;
     const auto pairingActionVisible = [&](QWidget *action) {
-        auto *scroll = qobject_cast<QScrollArea *>(machinePages->currentWidget());
+        auto *scroll = containingScroll(machinePages->currentWidget());
         if (!scroll)
             return false;
         const QRect actionBounds(action->mapTo(scroll->viewport(), QPoint()), action->size());
@@ -2293,15 +2432,20 @@ exec "$@"
     if (!serviceFails.open(QIODevice::WriteOnly))
         return 61;
     serviceFails.close();
+    const int noticesBeforeRepair = startupNotifications->pendingActionCount();
     answerConfirmation(QMessageBox::Yes);
     repair->click();
-    if (!waitUntil([&]() { return hasRemoteStatus("The connection service change did not finish."); }) || !repair->isVisible())
+    if (!waitUntil([&]() { return hasRemoteStatus("The connection service change did not finish."); })
+        || !repair->isVisible() || startupNotifications->pendingActionCount() != noticesBeforeRepair + 1) {
         return 62;
+    }
     serviceFails.remove();
     answerConfirmation(QMessageBox::Yes);
     repair->click();
-    if (!waitUntil([&]() { return !repair->isVisible(); }))
+    if (!waitUntil([&]() { return !repair->isVisible(); })
+        || startupNotifications->pendingActionCount() != noticesBeforeRepair) {
         return 63;
+    }
     if (!serviceCalls.open(QIODevice::ReadOnly)
         || serviceCalls.readAll().mid(beforeRepair.size()) != "remote\nservice\n--role\nbroker\n--replace\n--auth\nauto\n"
                                                               "remote\nservice\n--role\nbroker\n--replace\n--auth\nauto\n")
@@ -2478,7 +2622,15 @@ exec "$@"
         return 445;
 
     auto *pairingNotifications = window.findChild<NotificationBell *>();
-    if (!pairingNotifications || !waitUntil([&]() { return pairingNotifications->pendingActionCount() == 2; }))
+    const auto pairingNoticeCount = [&]() {
+        auto *menu = pairingNotifications->menu();
+        QMetaObject::invokeMethod(menu, "aboutToShow", Qt::DirectConnection);
+        const auto actions = menu->findChildren<QAction *>("pendingNotificationAction");
+        return std::count_if(actions.cbegin(), actions.cend(), [](const auto *action) {
+            return action->toolTip() == "first" || action->toolTip() == "second";
+        });
+    };
+    if (!pairingNotifications || !waitUntil([&]() { return pairingNoticeCount() == 2; }))
         return 447;
     QFile noticeArgs(directory.filePath("pairing-notice-args"));
     if (!noticeArgs.open(QIODevice::ReadOnly)
@@ -2500,12 +2652,38 @@ exec "$@"
         }))
         return 451;
     pairingDialog->reject();
+
+    QFile failedPoll(directory.filePath("fail-pairing-poll"));
+    if (!failedPoll.open(QIODevice::WriteOnly))
+        return 452;
+    failedPoll.close();
+    remote->setPairingNotificationsEnabled(false);
+    remote->setPairingNotificationsEnabled(true);
+    const auto hasPollingProblem = [&]() {
+        QMetaObject::invokeMethod(pairingNotifications->menu(), "aboutToShow", Qt::DirectConnection);
+        const auto actions = pairingNotifications->menu()->findChildren<QAction *>("pendingNotificationAction");
+        return std::any_of(actions.cbegin(), actions.cend(), [](const auto *entry) {
+            return entry->toolTip().startsWith(QStringLiteral("Couldn't check for requests."));
+        });
+    };
+    if (!waitUntil(hasPollingProblem)) {
+        std::fprintf(stderr, "A failed background pairing poll did not reach Notifications.\n");
+        return 452;
+    }
+    failedPoll.remove();
+    remote->openPairingReview(QStringLiteral("BBBB-1234-5678"));
+    if (!waitUntil([&]() { return pairingDialog->isVisible() && pairingSteps->currentIndex() == 2
+            && !hasPollingProblem(); })) {
+        std::fprintf(stderr, "A successful foreground pairing retry did not clear Notifications.\n");
+        return 453;
+    }
+    pairingDialog->reject();
     notifyPairings.remove();
     unlockedWorkspace.remove();
     sharedMachine->setCurrent({}, {});
     accessMonitor->refresh();
     if (!waitUntil([&]() { return accessMonitor->state() == RemoteAccessMonitor::State::Locked
-            && pairingNotifications->pendingActionCount() == 0; }))
+            && pairingNoticeCount() == 0; }))
         return 446;
 
     sharedMachine->setCatalog({capturedCatalog});
@@ -2533,6 +2711,7 @@ exec "$@"
     });
     dismissDashboardRun.start();
     dashboardLaunch->click();
+    waitUntil([&]() { return !dismissDashboardRun.isActive(); });
     dismissDashboardRun.stop();
     if (!sawDashboardRunReview)
         return 196;
@@ -2957,4 +3136,13 @@ exec "$@"
     if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }))
         return 636;
     return 0;
+}
+
+int main(int argc, char **argv)
+{
+    const int result = runRemoteLauncherTest(argc, argv);
+    if (result != 0)
+        std::fprintf(stderr, "Remote launcher fixture failed at checkpoint %d\n", result);
+
+    return result;
 }

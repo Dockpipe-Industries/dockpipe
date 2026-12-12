@@ -65,6 +65,21 @@ to the main view. Medium layouts can stack them. Compact layouts should show
 one pane and provide a visible way to switch or return. Reflow the existing
 widgets so selections, drafts, and running operations survive resizing.
 
+Page headers put the active context first, then the view switch and actions.
+Environments and Containers keep those controls in one row at expanded
+content widths and stack them in the same order at medium and compact widths.
+Environments keeps Add Environment visible and moves Blue/green targets and
+Refresh into More at compact widths. The workspace navigation menu shows the
+current page when the sidebar is hidden, and keyboard focus follows the
+navigation control when switching between the sidebar and menu.
+
+The shared inventory and details panes show both regions side by side at
+expanded widths, stack them at medium widths, and use tabs at compact widths.
+Environments List, the workflow workspace, and Git review reuse that behavior.
+Container and environment canvases own their viewports and inspector
+navigation. The Containers List retains its scroll area, and browser, terminal,
+remote desktop and editor viewports keep their own input and scrolling.
+
 Aim for 48 logical units in both dimensions for compact touch controls.
 The mobile target aligns with [Android accessibility guidance](https://developer.android.com/guide/topics/ui/accessibility/apps)
 and meets [Apple’s recommended 44-point target](https://developer.apple.com/design/human-interface-guidelines/accessibility).
@@ -268,6 +283,30 @@ Windows/Super keys to Control. Alt/Option is unchanged. A live change releases
 already-sent keys before applying the new map. The physical emergency release
 chord remains Ctrl+Alt+Shift+Escape. This is local viewer behavior and changes no
 Mac keyboard preference or generic input protocol.
+
+## Operation feedback
+
+Keep process waits, filesystem discovery, and network requests off the UI
+thread. Apply results on the UI thread only while the initiating page,
+operation and target still match. Keep the controls for unrelated work
+available. Use the current operation's local state to prevent duplicate
+submissions and distinguish cancellation from failure.
+
+[OperationFeedback](src/shared-ui/presentation/OperationFeedback.h) supplies
+delayed pending state for foreground actions. Keep a status beside the owning
+control and show determinate progress when the service provides real work
+units. An error the user can fix belongs with the field or action and should
+preserve their input. Use a [content dialog](MODAL_INVENTORY.md) when a failure
+requires a decision or when the originating surface cannot present sufficient
+details. Cancel and retry should run through the same lifecycle as the first
+attempt.
+
+Send background failures the user can act on to Notifications under a stable
+producer and operation ID. Repeated failures update the same entry. Clear it
+when recovery is confirmed or the operation no longer applies. Provide the
+specific failed action, a short summary and details the user can inspect.
+The remote service and pairing flows demonstrate their notification routing in
+[RemoteWidget](src/remote/presentation/RemoteWidget.cpp).
 
 ## Actionable notifications
 

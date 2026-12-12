@@ -1,4 +1,5 @@
 #include "DashboardAppsDialog.h"
+#include "InventoryListPresentation.h"
 #include "CanvasIcons.h"
 #include "DesktopWindowWidget.h"
 
@@ -33,6 +34,7 @@ DashboardAppsDialog::DashboardAppsDialog(const QVector<WorkflowMeta> &workflows,
     m_search->setMaxLength(180);
     layout->addWidget(m_search);
     m_list = new QListWidget;
+    dockpipe::ui::styleInventoryList(*m_list, dockpipe::ui::InventoryListStyle::Embedded);
     m_list->setObjectName("dashboardAppList");
     layout->addWidget(m_list, 1);
     auto *hint = new QLabel(allowDesktopApps

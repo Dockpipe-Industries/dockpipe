@@ -6,6 +6,7 @@
 #include "DockpipeChoices.h"
 #include "DockerObservabilityWidget.h"
 #include "EnvironmentsPage.h"
+#include "MachineSelectionComboBox.h"
 #include "ProjectFilesWidget.h"
 #include "ProjectGitClient.h"
 #include "ProjectGitWidget.h"
@@ -254,8 +255,10 @@ void MainWindow::showConnectionGroups()
     }
     auto *name = new QLineEdit(dialog);
     name->setPlaceholderText(tr("Target name"));
-    auto *blue = new QComboBox(dialog);
-    auto *green = new QComboBox(dialog);
+    const QString blueLabel = tr("Blue");
+    const QString greenLabel = tr("Green");
+    auto *blue = new dockpipe::ui::MachineSelectionComboBox(blueLabel, dialog);
+    auto *green = new dockpipe::ui::MachineSelectionComboBox(greenLabel, dialog);
     for (const auto &value : m_pairedMachineRecords) {
         const auto data = value.toObject();
         const auto node = data.value("node").toString();
@@ -270,8 +273,8 @@ void MainWindow::showConnectionGroups()
     green->setCurrentIndex(-1);
     layout->addRow(tr("Target"), groups);
     layout->addRow(tr("Name"), name);
-    layout->addRow(tr("Blue"), blue);
-    layout->addRow(tr("Green"), green);
+    layout->addRow(blueLabel, blue);
+    layout->addRow(greenLabel, green);
     auto *detail = new QLabel(dialog);
     detail->setWordWrap(true);
     detail->setTextFormat(Qt::PlainText);
@@ -364,6 +367,7 @@ void MainWindow::updateWorkspaceMachineLabels()
     if (m_runTarget->findData(selectedNode) < 0)
         m_runTarget->addItem(tr("%1 · Unavailable").arg(selectedNode), selectedNode);
     m_runTarget->setCurrentIndex(m_runTarget->findData(selectedNode));
+    dockpipe::ui::refreshMachineSelectionLabel(*m_runTarget);
 
     const auto selectedDelivery = m_pickerTarget->currentData().toJsonObject();
     m_pickerTarget->clear();
@@ -410,6 +414,7 @@ void MainWindow::updateWorkspaceMachineLabels()
         m_pickerTarget->setCurrentIndex(index);
     }
     m_pickerTarget->setEnabled(m_pickerTarget->count() > 1);
+    dockpipe::ui::refreshMachineSelectionLabel(*m_pickerTarget);
     updateWorkflowPreview();
     if (local)
         return;

@@ -1,6 +1,7 @@
 #include "RemoteDesktopWidget.h"
 
 #include "DockpipeChoices.h"
+#include "MachineSelectionComboBox.h"
 #include "PackageDisplayWidget.h"
 #include "RemoteAccessMonitor.h"
 #include "RemoteDesktopRecoveryDialog.h"
@@ -191,12 +192,11 @@ RemoteDesktopWidget::RemoteDesktopWidget(QWidget *parent)
     title->setObjectName(QStringLiteral("pageTitle"));
     layout->addWidget(title);
     m_connectionControls = new QGridLayout;
-    m_machine = new QComboBox;
+    m_machine = new dockpipe::ui::MachineSelectionComboBox(tr("Machine"));
     m_machine->setObjectName(QStringLiteral("desktopMachine"));
-    m_machine->setMinimumContentsLength(18);
-    m_machine->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     m_machine->setMaximumWidth(320);
     m_machine->setPlaceholderText(tr("Choose a paired computer"));
+    dockpipe::ui::refreshMachineSelectionLabel(*m_machine);
     m_mode = new QComboBox;
     m_mode->setObjectName(QStringLiteral("desktopMode"));
     m_mode->addItem(tr("View"), QStringLiteral("view"));
@@ -377,7 +377,6 @@ void RemoteDesktopWidget::updateResponsiveLayout()
     m_keepConnected->setText(condensed ? tr("Keep connected") : tr("Keep connected across tabs"));
     m_keepConnected->setToolTip(tr("Keep connected across tabs"));
     m_keepConnected->setAccessibleName(m_keepConnected->toolTip());
-    m_machine->setMinimumContentsLength(condensed ? 8 : 18);
     m_mode->setMinimumContentsLength(condensed ? 10 : 0);
     m_mode->setSizeAdjustPolicy(condensed ? QComboBox::AdjustToMinimumContentsLengthWithIcon
                                          : QComboBox::AdjustToContentsOnFirstShow);
@@ -396,8 +395,7 @@ void RemoteDesktopWidget::updateResponsiveLayout()
     };
     for (auto *button : {m_connect, m_disconnect, m_refresh, m_unlock, m_settings, m_fullscreen, m_packages, m_retained})
         updateTouchStyle(button);
-    for (auto *field : {m_machine, m_mode})
-        updateTouchStyle(field);
+    updateTouchStyle(m_mode);
     m_keepConnected->setMinimumHeight(touch ? dockpipe::ui::touchTarget : 0);
 
     if (m_narrowLayout == narrow)
@@ -443,16 +441,27 @@ void RemoteDesktopWidget::updateResponsiveLayout()
 
 void RemoteDesktopWidget::showDesktopSettings()
 {
+    if (findChild<RemoteDesktopSettingsDialog *>(QString(), Qt::FindDirectChildrenOnly))
+        return;
+
     const auto catalog = m_connected ? m_displayCatalog : selectedCatalog();
+    const auto sameTarget = [this, target = catalog.value("target"), provider = catalog.value("provider"),
+                             connected = m_connected] {
+        if (connected != m_connected)
+            return false;
+
+        const auto current = m_connected ? m_displayCatalog : selectedCatalog();
+        return current.value("target") == target && current.value("provider") == provider;
+    };
     const auto displays = catalog.value("displays").toArray();
     const auto restrictions = restrictionsFor(catalog);
     QSettings preferences;
     const auto physicalDisplayKey = displayPreferenceKey(catalog);
     const auto previousDisplay = preferences.value(physicalDisplayKey).toString();
-    RemoteDesktopSettingsDialog dialog(m_captureOptions, m_presentationOptions, m_decoderMode, this);
-    dialog.setProviderRestrictions(restrictions.clipboardUnavailable, restrictions.virtualDesktopUnavailable,
+    auto *dialog = new RemoteDesktopSettingsDialog(m_captureOptions, m_presentationOptions, m_decoderMode, this);
+    dialog->setProviderRestrictions(restrictions.clipboardUnavailable, restrictions.virtualDesktopUnavailable,
         restrictions.showLocalCursor, restrictions.clipboardImagesUnavailable, restrictions.clipboardFilesUnavailable);
-    dialog.setPhysicalDisplays(displays, previousDisplay);
+    dialog->setPhysicalDisplays(displays, previousDisplay);
     const auto codecs = codecOptionsFor(catalog);
     const auto recommendation = codecs.value("recommended_install").toObject();
     const auto recommendedId = recommendation.value("id").toString();
@@ -460,84 +469,90 @@ void RemoteDesktopWidget::showDesktopSettings()
     const auto previousCodec = preferences.value(codecPreference, QStringLiteral("auto")).toString();
     const bool installable = (m_connected && recommendation.value("native_install") == QJsonValue(true))
         || !codecInstallWorkflow(catalog, recommendedId).isEmpty();
-    dialog.setCodecOptions(codecs.value("available").toArray(), previousCodec,
+    dialog->setCodecOptions(codecs.value("available").toArray(), previousCodec,
         installable ? recommendation.value("title").toString() : QString(),
         !preferences.value(codecTipPreference(recommendedId)).toBool());
-    connect(&dialog, &RemoteDesktopSettingsDialog::installCodecRequested, this,
-        [this, recommendedId] { installRecommendedCodec(recommendedId); });
+    connect(dialog, &RemoteDesktopSettingsDialog::installCodecRequested, this,
+        [this, sameTarget, recommendedId] {
+            if (sameTarget())
+                installRecommendedCodec(recommendedId);
+        });
     const bool nativeControls = (m_connected && codecs.value("native_codec_settings") == QJsonValue(true))
         || (!m_connected && catalog.value("target") == m_displayCatalog.value("target")
             && m_display->surfaceMetadata(QByteArrayLiteral("codecManagement")).value("available") == QJsonValue(true));
     if (nativeControls && m_display->supportsOptionalCodecSettings()) {
-        auto *controls = new QPushButton(tr("Optional codecs and licenses…"), &dialog);
-        dialog.layout()->addWidget(controls);
-        connect(controls, &QPushButton::clicked, this, [this, &dialog, controls] {
-            if (m_display->showOptionalCodecSettings()) {
-                dialog.reject();
+        auto *controls = new QPushButton(tr("Optional codecs and licenses…"));
+        dialog->addOptionalCodecSettingsControl(controls);
+        connect(controls, &QPushButton::clicked, this, [this, dialog, controls, sameTarget] {
+            if (sameTarget() && m_display->showOptionalCodecSettings()) {
+                dialog->reject();
                 return;
             }
             controls->setText(tr("Codec settings are unavailable"));
             controls->setEnabled(false);
         });
     }
-    connect(&dialog, &RemoteDesktopSettingsDialog::codecTipVisibilityChanged, this,
+    connect(dialog, &RemoteDesktopSettingsDialog::codecTipVisibilityChanged, this,
         [this, recommendedId](bool enabled) {
             QSettings().setValue(codecTipPreference(recommendedId), !enabled);
             updateCodecTip();
         });
-    if (dialog.exec() != QDialog::Accepted)
-        return;
-    const bool codecChanged = dialog.codecSelection() != previousCodec;
-    if (codecChanged) {
-        preferences.setValue(codecPreference, dialog.codecSelection());
-        updateCodecTip();
-    }
-    auto capture = dialog.captureOptions();
-    auto presentation = dialog.presentationOptions();
-    if (restrictions.clipboardUnavailable && m_captureOptions.contains("clipboard_text"))
-        capture.insert("clipboard_text", m_captureOptions.value("clipboard_text"));
-    if (restrictions.clipboardImagesUnavailable && m_captureOptions.contains("clipboard_images"))
-        capture.insert("clipboard_images", m_captureOptions.value("clipboard_images"));
-    if (restrictions.clipboardFilesUnavailable && m_captureOptions.contains("clipboard_files"))
-        capture.insert("clipboard_files", m_captureOptions.value("clipboard_files"));
-    bool physicalDisplayChanged = false;
-    if (!displays.isEmpty()) {
-        const auto physicalDisplay = capture.take("display_source").toString();
-        physicalDisplayChanged = physicalDisplay != previousDisplay;
-        if (physicalDisplay.isEmpty())
-            preferences.remove(physicalDisplayKey);
-        else
-            preferences.setValue(physicalDisplayKey, physicalDisplay);
-    }
-    if ((!displays.isEmpty() || restrictions.virtualDesktopUnavailable) && m_captureOptions.contains("display_source"))
-        capture.insert("display_source", m_captureOptions.value("display_source"));
-    if (restrictions.showLocalCursor)
-        presentation.insert("hide_cursor", m_presentationOptions.value("hide_cursor").toBool(true));
-    const bool captureChanged = capture != m_captureOptions;
-    const bool presentationChanged = presentation != m_presentationOptions;
-    const bool decoderChanged = dialog.decoderMode() != m_decoderMode;
-    m_captureOptions = capture;
-    m_presentationOptions = presentation;
-    m_decoderMode = dialog.decoderMode();
-    preferences.setValue(QStringLiteral("remote/desktopQuality"), capture.value("quality").toString());
-    preferences.setValue(QStringLiteral("remote/desktopFrameRate"), capture.value("frame_rate").toInt());
-    preferences.setValue(QStringLiteral("remote/desktopShareClipboard"), capture.value("clipboard_text").toBool());
-    preferences.setValue(QStringLiteral("remote/desktopShareImages"), capture.value("clipboard_images").toBool());
-    preferences.setValue(QStringLiteral("remote/desktopShareFiles"), capture.value("clipboard_files").toBool());
-    preferences.setValue(QStringLiteral("remote/desktopDisplaySource"),
-        capture.value("display_source").toString(QStringLiteral("existing")));
-    preferences.setValue(QStringLiteral("remote/desktopScale"), presentation.value("scale").toString());
-    preferences.setValue(QStringLiteral("remote/desktopHideCursor"), presentation.value("hide_cursor").toBool());
-    preferences.setValue(QStringLiteral("remote/desktopSwapControlCommand"), presentation.value("swap_control_command").toBool());
-    preferences.setValue(QStringLiteral("remote/desktopDecoder"), m_decoderMode);
+    connect(dialog, &QDialog::accepted, this, [this, dialog, sameTarget, restrictions, displays,
+                                                physicalDisplayKey, previousDisplay, codecPreference, previousCodec] {
+        QSettings preferences;
+        const bool codecChanged = dialog->codecSelection() != previousCodec;
+        if (codecChanged) {
+            preferences.setValue(codecPreference, dialog->codecSelection());
+            updateCodecTip();
+        }
+        auto capture = dialog->captureOptions();
+        auto presentation = dialog->presentationOptions();
+        if (restrictions.clipboardUnavailable && m_captureOptions.contains("clipboard_text"))
+            capture.insert("clipboard_text", m_captureOptions.value("clipboard_text"));
+        if (restrictions.clipboardImagesUnavailable && m_captureOptions.contains("clipboard_images"))
+            capture.insert("clipboard_images", m_captureOptions.value("clipboard_images"));
+        if (restrictions.clipboardFilesUnavailable && m_captureOptions.contains("clipboard_files"))
+            capture.insert("clipboard_files", m_captureOptions.value("clipboard_files"));
+        bool physicalDisplayChanged = false;
+        if (!displays.isEmpty()) {
+            const auto physicalDisplay = capture.take("display_source").toString();
+            physicalDisplayChanged = physicalDisplay != previousDisplay;
+            if (physicalDisplay.isEmpty())
+                preferences.remove(physicalDisplayKey);
+            else
+                preferences.setValue(physicalDisplayKey, physicalDisplay);
+        }
+        if ((!displays.isEmpty() || restrictions.virtualDesktopUnavailable) && m_captureOptions.contains("display_source"))
+            capture.insert("display_source", m_captureOptions.value("display_source"));
+        if (restrictions.showLocalCursor)
+            presentation.insert("hide_cursor", m_presentationOptions.value("hide_cursor").toBool(true));
+        const bool captureChanged = capture != m_captureOptions;
+        const bool presentationChanged = presentation != m_presentationOptions;
+        const bool decoderChanged = dialog->decoderMode() != m_decoderMode;
+        m_captureOptions = capture;
+        m_presentationOptions = presentation;
+        m_decoderMode = dialog->decoderMode();
+        preferences.setValue(QStringLiteral("remote/desktopQuality"), capture.value("quality").toString());
+        preferences.setValue(QStringLiteral("remote/desktopFrameRate"), capture.value("frame_rate").toInt());
+        preferences.setValue(QStringLiteral("remote/desktopShareClipboard"), capture.value("clipboard_text").toBool());
+        preferences.setValue(QStringLiteral("remote/desktopShareImages"), capture.value("clipboard_images").toBool());
+        preferences.setValue(QStringLiteral("remote/desktopShareFiles"), capture.value("clipboard_files").toBool());
+        preferences.setValue(QStringLiteral("remote/desktopDisplaySource"),
+            capture.value("display_source").toString(QStringLiteral("existing")));
+        preferences.setValue(QStringLiteral("remote/desktopScale"), presentation.value("scale").toString());
+        preferences.setValue(QStringLiteral("remote/desktopHideCursor"), presentation.value("hide_cursor").toBool());
+        preferences.setValue(QStringLiteral("remote/desktopSwapControlCommand"), presentation.value("swap_control_command").toBool());
+        preferences.setValue(QStringLiteral("remote/desktopDecoder"), m_decoderMode);
 
-    restrictions.apply(capture, presentation);
-    const bool presentationDeferred = m_connected && presentationChanged
-        && !m_display->updatePresentationOptions(presentation);
-    if (m_connected && (captureChanged || decoderChanged || codecChanged || presentationDeferred || physicalDisplayChanged)) {
-        m_preferencesNotice->setText(tr("Some settings will apply on the next connection."));
-        m_preferencesNotice->show();
-    }
+        restrictions.apply(capture, presentation);
+        const bool presentationDeferred = m_connected && presentationChanged
+            && (!sameTarget() || !m_display->updatePresentationOptions(presentation));
+        if (m_connected && (captureChanged || decoderChanged || codecChanged || presentationDeferred || physicalDisplayChanged)) {
+            m_preferencesNotice->setText(tr("Some settings will apply on the next connection."));
+            m_preferencesNotice->show();
+        }
+    });
+    dialog->openFor(m_settings);
 }
 
 void RemoteDesktopWidget::enterFullscreen()
@@ -757,6 +772,7 @@ void RemoteDesktopWidget::setPairedMachines(const QJsonArray &machines)
             selectedIndex = m_machine->count() - 1;
     }
     m_machine->setCurrentIndex(selectedIndex);
+    dockpipe::ui::refreshMachineSelectionLabel(*m_machine);
     if (m_connected && selectedIndex < 0)
         disconnectDesktop();
     applySelection();

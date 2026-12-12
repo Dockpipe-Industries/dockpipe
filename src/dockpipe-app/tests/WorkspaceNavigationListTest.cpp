@@ -1,6 +1,8 @@
 #include "WorkspaceNavigationList.h"
 
 #include <QFile>
+#include <QMenu>
+#include <QPushButton>
 #include <QScrollBar>
 #include <QSignalSpy>
 #include <QStyleFactory>
@@ -47,13 +49,14 @@ private slots:
     void selectedContributionSurvivesResize();
     void reselectingCurrentItemRestoresVisibility();
     void normalShowAndDynamicContribution();
+    void compactButtonShowsCurrentPageWithoutChangingSelection();
 };
 
 void WorkspaceNavigationListTest::initTestCase()
 {
     QApplication::setStyle(QStyleFactory::create(QStringLiteral("Fusion")));
     QString sheet;
-    for (const QString &name : {"pipeon.qss", "pipeon-light.qss"}) {
+    for (const QString &name : {"dockpipe.qss", "dockpipe-light.qss"}) {
         const QString path = QFINDTESTDATA("../resources/theme/" + name);
         QVERIFY2(!path.isEmpty(), qPrintable(name));
         QFile file(path);
@@ -123,6 +126,36 @@ void WorkspaceNavigationListTest::normalShowAndDynamicContribution()
     QTRY_VERIFY(currentFullyVisible(list));
     QCOMPARE(observedTitles(list), titles());
     QCOMPARE(selection.count(), 1);
+    QCOMPARE(activation.count(), 0);
+}
+
+void WorkspaceNavigationListTest::compactButtonShowsCurrentPageWithoutChangingSelection()
+{
+    WorkspaceNavigationList list;
+    populate(list);
+    QPushButton compact;
+    QMenu menu;
+    compact.setMenu(&menu);
+    list.updateCompactButton(compact, 320);
+    QCOMPARE(compact.text(), QStringLiteral("Navigate\u2026"));
+
+    const QString title = QStringLiteral("Atlas & Orchard workspace with a long dashboard title");
+    list.item(10)->setText(title);
+    list.setCurrentRow(10);
+    QSignalSpy selection(&list, &QListWidget::currentRowChanged);
+    QSignalSpy activation(&list, &QListWidget::itemActivated);
+
+    const int titleWidth = compact.fontMetrics().horizontalAdvance(title);
+    list.updateCompactButton(compact, titleWidth / 2);
+    QVERIFY(compact.accessibleName().contains(title));
+    QVERIFY(!compact.text().isEmpty());
+    QVERIFY(!compact.text().contains(title));
+    QVERIFY(compact.text().endsWith(QChar(0x2026)) || compact.text().endsWith(QStringLiteral("...")));
+
+    list.updateCompactButton(compact, 2 * titleWidth);
+    QVERIFY(compact.text().contains(QStringLiteral("&&")));
+    QCOMPARE(list.currentRow(), 10);
+    QCOMPARE(selection.count(), 0);
     QCOMPARE(activation.count(), 0);
 }
 

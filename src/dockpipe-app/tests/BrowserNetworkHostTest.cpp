@@ -25,6 +25,7 @@
 #include <QWindow>
 #include <QVBoxLayout>
 #include <QSettings>
+#include <QSignalSpy>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTemporaryFile>
@@ -199,6 +200,9 @@ private slots:
     void retainsOfflineMachineWithoutCreatingLocalBrowser();
     void nodeOnlyMenuExposesNetworkMachines();
     void helperUsesAuthenticatedLoopbackProxyAndStopsOnParentEof();
+    void shutdownDrainsHostBeforeRelay();
+    void closingUnembeddedContextReapsUnresponsiveHost();
+    void panelStartsOnlyTheLatestSelectionAfterDrain();
     void contextReleasesOwnedChildren();
     void productionContextResizesRenderedChild();
     void productionContextAcceptsNativeKeyboardFocus();
@@ -499,6 +503,169 @@ void BrowserNetworkHostTest::helperUsesAuthenticatedLoopbackProxyAndStopsOnParen
     QCOMPARE(child.exitCode(), 0);
 }
 
+void BrowserNetworkHostTest::shutdownDrainsHostBeforeRelay()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("The synthetic browser children use a POSIX shell.");
+#else
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const QString tracePath = directory.filePath("stages");
+    const QString inputPath = directory.filePath("input-served");
+    const QString scriptPath = directory.filePath("child");
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    QVERIFY(script.write(R"SH(
+printf '%s-started\n' "$1" >> "$2"
+cat >/dev/null
+test -r "$3" || exit 2
+printf '%s-eof\n' "$1" >> "$2"
+if [ "$1" = host ]; then
+    while [ ! -f "$4" ]; do sleep 0.01; done
+    sleep 0.1
+    test -r "$3" || exit 2
+    printf '%s-saved\n' "$1" >> "$2"
+fi
+)SH") > 0);
+    script.close();
+
+    BrowserNetworkContext context({}, directory.filePath("profile"));
+    context.m_hostRequest = std::make_unique<QTemporaryFile>(directory.filePath("host-XXXXXX"));
+    context.m_request = std::make_unique<QTemporaryFile>(directory.filePath("relay-XXXXXX"));
+    QVERIFY(context.m_hostRequest->open());
+    QVERIFY(context.m_request->open());
+    const auto hostPath = context.m_hostRequest->fileName();
+    const auto relayPath = context.m_request->fileName();
+    context.m_host = new QProcess(&context);
+    context.m_relay = new QProcess(&context);
+    QPointer host(context.m_host);
+    QPointer relay(context.m_relay);
+    QSignalSpy hostFinished(host.data(), &QProcess::finished);
+    QSignalSpy relayFinished(relay.data(), &QProcess::finished);
+    QSignalSpy drained(&context, &BrowserNetworkContext::drained);
+    host->start("/bin/sh", {scriptPath, "host", tracePath, hostPath, inputPath});
+    relay->start("/bin/sh", {scriptPath, "relay", tracePath, relayPath});
+    const auto trace = [&tracePath] {
+        QFile stages(tracePath);
+        return stages.open(QIODevice::ReadOnly) ? stages.readAll() : QByteArray{};
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(trace().contains("host-started") && trace().contains("relay-started"), 3000);
+
+    QElapsedTimer stopDuration;
+    stopDuration.start();
+    context.stop("Closing by test");
+    QVERIFY2(stopDuration.elapsed() < 250, "Closing waited for the browser host to save.");
+    QVERIFY(context.draining() && host && relay);
+    QVERIFY(QFile::exists(hostPath) && QFile::exists(relayPath));
+    QVERIFY(relayFinished.isEmpty());
+
+    QTimer::singleShot(0, &context, [&inputPath] {
+        QFile signal(inputPath);
+        QVERIFY(signal.open(QIODevice::WriteOnly));
+    });
+
+    // A busy GUI thread may dispatch EOF after the old shutdown deadline.
+    // The host must still receive time to save once EOF is actually sent.
+    QTest::qSleep(1200);
+    QVERIFY(!QFile::exists(inputPath));
+    QTRY_COMPARE_WITH_TIMEOUT(drained.count(), 1, 3000);
+    QVERIFY(QFile::exists(inputPath));
+    QVERIFY(!context.draining());
+    QVERIFY(!QFile::exists(hostPath) && !QFile::exists(relayPath));
+    QCOMPARE(hostFinished.first().at(0).toInt(), 0);
+    QCOMPARE(hostFinished.first().at(1).value<QProcess::ExitStatus>(), QProcess::NormalExit);
+    QCOMPARE(relayFinished.first().at(0).toInt(), 0);
+    QVERIFY(trace().indexOf("host-saved") >= 0);
+    QVERIFY(trace().indexOf("host-saved") < trace().indexOf("relay-eof"));
+    QTRY_VERIFY_WITH_TIMEOUT(host.isNull() && relay.isNull(), 2000);
+#endif
+}
+
+void BrowserNetworkHostTest::closingUnembeddedContextReapsUnresponsiveHost()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("The synthetic browser child uses a POSIX shell.");
+#else
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    auto context = std::make_unique<BrowserNetworkContext>(QJsonObject{}, directory.filePath("profile"));
+    context->m_hostRequest = std::make_unique<QTemporaryFile>(directory.filePath("host-XXXXXX"));
+    QVERIFY(context->m_hostRequest->open());
+    const auto requestPath = context->m_hostRequest->fileName();
+    const auto startedPath = directory.filePath("started");
+    context->m_host = new QProcess(context.get());
+    QPointer host(context->m_host);
+    QSignalSpy hostFinished(host.data(), &QProcess::finished);
+    host->start("/bin/sh", {"-c", "touch \"$1\"; cat >/dev/null; exec sleep 30", "host", startedPath});
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(startedPath), 3000);
+
+    QElapsedTimer closeDuration;
+    closeDuration.start();
+    context.reset();
+    QVERIFY2(closeDuration.elapsed() < 250, "Closing an unembedded pane waited for its child.");
+    QVERIFY(host && QFile::exists(requestPath));
+
+    QTRY_COMPARE_WITH_TIMEOUT(hostFinished.count(), 1, 3000);
+    QCOMPARE(hostFinished.first().at(1).value<QProcess::ExitStatus>(), QProcess::CrashExit);
+    QTRY_VERIFY_WITH_TIMEOUT(host.isNull(), 2000);
+    QVERIFY(!QFile::exists(requestPath));
+#endif
+}
+
+void BrowserNetworkHostTest::panelStartsOnlyTheLatestSelectionAfterDrain()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("The synthetic browser children use a POSIX shell.");
+#else
+    if (QGuiApplication::platformName() == "xcb")
+        QSKIP("The panel fixture uses offscreen preflight to record start attempts without a network relay.");
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto target = [](const QString &name) {
+        return QJsonObject{{"node", name}, {"fingerprint", QString(64, 'b')},
+            {"generation", QString(64, 'c')}};
+    };
+    const auto first = target("first");
+    const auto second = target("second");
+    const auto latest = target("latest");
+    const QString contextId = QStringLiteral("shutdown-coalescing-fixture");
+    QSettings().setValue("browserMachines/" + contextId,
+        QJsonDocument(QJsonObject{{"target", first}}).toJson(QJsonDocument::Compact));
+    RemoteBrowserWidget pane(contextId);
+    pane.m_unlocked = true;
+    pane.m_networkCatalog = QJsonArray{QJsonObject{{"target", first}, {"enabled", true}},
+        QJsonObject{{"target", second}, {"enabled", true}},
+        QJsonObject{{"target", latest}, {"enabled", true}}};
+    pane.setMachineContext(first);
+
+    auto *previous = pane.m_contexts.value(pane.contextKey(first));
+    QVERIFY(previous);
+    previous->m_host = new QProcess(previous);
+    const QString marker = directory.filePath("ready");
+    previous->m_host->start("/bin/sh", {"-c", "touch \"$1\"; cat >/dev/null; sleep 0.45", "host", marker});
+    QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(marker), 3000);
+    pane.setMachineContext(second);
+    QVERIFY(previous->draining());
+    auto *intermediate = pane.m_contexts.value(pane.contextKey(second));
+    QVERIFY(intermediate);
+    QVERIFY(intermediate->m_status->text().contains("Closing the previous"));
+
+    pane.setMachineContext(latest);
+    auto *selected = pane.m_contexts.value(pane.contextKey(latest));
+    QVERIFY(selected);
+    QVERIFY(selected->m_status->text().contains("Closing the previous"));
+    QCOMPARE(pane.m_stack->currentWidget(), selected);
+    QVERIFY(pane.m_waitingForDrain);
+
+    QTRY_VERIFY_WITH_TIMEOUT(!previous->draining() && !pane.m_waitingForDrain, 3000);
+    QCOMPARE(pane.machineTarget(), latest);
+    QCOMPARE(pane.m_stack->currentWidget(), selected);
+    QVERIFY(intermediate->m_status->text().contains("Select this machine to reconnect"));
+    QVERIFY(!selected->m_status->text().contains("Closing the previous"));
+#endif
+}
+
 void BrowserNetworkHostTest::contextReleasesOwnedChildren()
 {
     if (!browserNetworkHostSupportsIsolatedSessions())
@@ -540,7 +707,7 @@ void BrowserNetworkHostTest::contextReleasesOwnedChildren()
     QTRY_VERIFY_WITH_TIMEOUT(context.findChild<QWidget *>("remoteBrowserContainer"), 15000);
     QCOMPARE(context.findChildren<QProcess *>().size(), 2);
     context.stop("Closed by test");
-    QVERIFY(!context.findChild<QWidget *>("remoteBrowserContainer"));
+    QTRY_VERIFY_WITH_TIMEOUT(!context.findChild<QWidget *>("remoteBrowserContainer") && !context.draining(), 4000);
     QVERIFY(context.findChildren<QProcess *>().isEmpty());
 }
 
@@ -699,6 +866,7 @@ void BrowserNetworkHostTest::checkProductionContext(bool focus)
         QVERIFY(key("Return"));
         QTRY_VERIFY_WITH_TIMEOUT(nativeRequests.contains("GET http://focus-fixture.invalid/typed-three HTTP/1.1"), 8000);
         context.stop("Native focus proof completed");
+        QTRY_VERIFY_WITH_TIMEOUT(!context.findChild<QWidget *>("remoteBrowserContainer") && !context.draining(), 4000);
         QVERIFY(context.findChildren<QProcess *>().isEmpty());
         return;
     }
@@ -733,6 +901,7 @@ void BrowserNetworkHostTest::checkProductionContext(bool focus)
     QCOMPARE(nativeWindowState(largestMappedNativeChild(surfaceId)).rootGeometry, restored.rootGeometry);
     QTRY_COMPARE_WITH_TIMEOUT(nativeContentPixel(surfaceId), QColor(26, 201, 64), 5000);
     context.stop("Resize proof completed");
+    QTRY_VERIFY_WITH_TIMEOUT(!context.findChild<QWidget *>("remoteBrowserContainer") && !context.draining(), 4000);
     QVERIFY(context.findChildren<QProcess *>().isEmpty());
 #endif
 }

@@ -1,3 +1,4 @@
+#include "CanvasPanel.h"
 #include "DashboardWidgetFactory.h"
 #include "ContextStore.h"
 #include "SendInputWidget.h"
@@ -8,16 +9,19 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDir>
+#include <QImage>
 #include <QJsonArray>
 #include <QFrame>
 #include <QFile>
 #include <QLayout>
 #include <QLabel>
+#include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QProgressBar>
 #include <QScopeGuard>
 #include <QStyle>
+#include <QStyleOption>
 #include <QScrollBar>
 #include <QTextDocument>
 #include <QTest>
@@ -37,7 +41,7 @@ private slots:
 
 void CanvasWidgetPresentationTest::initTestCase()
 {
-    QVERIFY(QFile::exists(":/theme/pipeon.qss"));
+    QVERIFY(QFile::exists(":/theme/dockpipe.qss"));
     qApp->setStyle("Fusion");
     applyDockpipeLauncherTheme(*qApp);
 }
@@ -169,8 +173,8 @@ void CanvasWidgetPresentationTest::canvasRulesFollowPresentationAndTheme()
         qApp->setStyleSheet(originalStyleSheet);
     });
     auto applyTheme = [](bool useLight) {
-        QFile common(":/theme/pipeon.qss");
-        QFile companion(useLight ? ":/theme/pipeon-light.qss" : ":/theme/pipeon-dark.qss");
+        QFile common(":/theme/dockpipe.qss");
+        QFile companion(useLight ? ":/theme/dockpipe-light.qss" : ":/theme/dockpipe-dark.qss");
         if (!common.open(QIODevice::ReadOnly) || !companion.open(QIODevice::ReadOnly))
             return false;
         QPalette palette = qApp->palette();
@@ -183,6 +187,27 @@ void CanvasWidgetPresentationTest::canvasRulesFollowPresentationAndTheme()
         return true;
     };
     QVERIFY(applyTheme(light));
+
+    auto panelBackground = [](bool transparent) {
+        CanvasPanel panel("transparency-fixture", nullptr, false);
+        panel.setGraphicsEffect(nullptr);
+        panel.resize(64, 64);
+        panel.setProperty("dashboardSpatial", true);
+        panel.setProperty("canvasPanelTransparent", transparent);
+        panel.ensurePolished();
+
+        QImage image(panel.size(), QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QStyleOption option;
+        option.initFrom(&panel);
+        {
+            QPainter painter(&image);
+            panel.style()->drawPrimitive(QStyle::PE_Widget, &option, &painter, &panel);
+        }
+        return image.pixelColor(panel.rect().center());
+    };
+    QCOMPARE(panelBackground(false).alpha(), 255);
+    QCOMPARE(panelBackground(true).alpha(), 0);
 
     SessionManager sessions;
     ContextStore store;

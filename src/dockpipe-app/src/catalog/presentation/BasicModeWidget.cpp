@@ -1,4 +1,5 @@
 #include "BasicModeWidget.h"
+#include "InventoryListPresentation.h"
 #include <algorithm>
 #include "AppCardWidget.h"
 #include "ResponsiveWidth.h"
@@ -135,6 +136,7 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     homeHeroLay->addWidget(homeSub);
 
     m_recentList = new QListWidget;
+    dockpipe::ui::styleInventoryList(*m_recentList, dockpipe::ui::InventoryListStyle::Embedded);
     m_recentList->setObjectName(QStringLiteral("basicRecentList"));
     m_recentList->setSpacing(2);
     m_recentList->setUniformItemSizes(true);
@@ -237,6 +239,7 @@ BasicModeWidget::BasicModeWidget(QWidget *parent) : QWidget(parent)
     appsLay->setContentsMargins(0, 0, 0, 0);
 
     m_list = new QListWidget(m_appsPage);
+    dockpipe::ui::styleInventoryList(*m_list, dockpipe::ui::InventoryListStyle::Embedded);
     m_list->setObjectName(QStringLiteral("basicAppList"));
     m_list->setMovement(QListWidget::Static);
     m_list->setResizeMode(QListWidget::Adjust);

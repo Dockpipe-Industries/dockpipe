@@ -1,12 +1,12 @@
 # Exact Flatpak Browser SDK consumer
 
-Flatpak uses the separately published `SpatialWebFlatpakBrowserSDK` 0.1.0,
+Flatpak uses the separately published `SpatialWebFlatpakBrowserSDK` on
 platform `linux-amd64-flatpak-kde-6.10`. It does not consume or modify the five
 native `SpatialWebBrowserSDK` pins. The two SDKs export the same public header
 and `SpatialWeb::Browser` target, through distinct CMake package names.
 
 The committed lock is `workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json`.
-It binds one exact source SHA, immutable source release, three asset size/digest
+It binds the exact SDK version, one source SHA, immutable source release, three asset size/digest
 pins, GNU 15.2.0/C++17, all seven Qt component versions, and the immutable KDE
 SDK, Platform and QtWebEngine BaseApp refs/commits. Core, Gui, Widgets, Network
 and PrintSupport are 6.10.3; WebEngineCore and WebEngineWidgets are 6.10.2.
@@ -37,7 +37,7 @@ installed inventory and receipt back before copying only Browser runtime files
 and notices. Set `DOCKPIPE_FLATPAK_BROWSER_SDK` to this verified prefix. Native
 `DOCKPIPE_BROWSER_SDK` is intentionally not a Flatpak fallback.
 
-The launcher selects the distinct package only with
+The launcher selects the distinct package and its exact locked version with
 `-DDOCKPIPE_BROWSER_ABI_PROFILE=flatpak-kde-6.10`. The Flatpak preflight checks all
 seven actual CMake package versions, GNU compiler identity, and shared-library
 resolution in the selected SDK/BaseApp. Installed tests run against the Platform;

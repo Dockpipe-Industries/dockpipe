@@ -7,6 +7,7 @@ shared inputs and contracts, unknown paths, an unavailable planner or comparison
 
 | Verified change | Validation |
 | --- | --- |
+| Content edits to existing desktop theme stylesheets | Repository checks, CodeQL, and the focused Qt resource and visual suite. |
 | Documentation only | Public configuration and repository layout checks. |
 | Individual Docker integration test files | Repository checks, a fresh Linux CLI, ShellCheck on the selected files, and those Docker cases. |
 | Go test source in domain packages under `src/lib/domain` | Repository checks and the owning Go test packages on Linux and Windows. Go files in SDK and other package trees keep full CI. |
@@ -19,6 +20,16 @@ verified docs-only PR targeting `dev` or when the separate Git tree comparison
 confirms an identical checkout and a recent full qualification for its base.
 The native host workflow owns that decision for its called Flatpak job.
 CodeQL and standalone Flatpak workflows use their own triggers.
+
+The stylesheet route uses the verified candidate diff on PRs targeting `dev`.
+It accepts ordinary content edits to the three existing theme files. Additions,
+removals, renames, resource manifest changes, and mixed diffs use full
+qualification. The native gateway requires a fresh pass from the focused Linux
+Qt fixture before it accepts platform skips. The Launcher SDK, Cockpit, and
+Flatpak Catalog workflows also use the trusted style decision. An unavailable
+base planner, failed comparison, or unsupported stacked event uses the existing
+qualification route. Promotion and manual runs keep their full qualification.
+
 
 An unchanged tree can reuse a native Go result only if the prior run explicitly
 confirmed a full package scope on both Linux and Windows. Scoped runs do not

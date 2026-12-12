@@ -1,4 +1,5 @@
 #include "GitConflictWidget.h"
+#include "InventoryListPresentation.h"
 #include "ProjectFilesWidget.h"
 #include "RemoteGitContext.h"
 #include "ResponsivePanes.h"
@@ -43,7 +44,7 @@ GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
     m_workspace->tabBar()->setObjectName("gitConflictPaneTabs");
     m_workspace->tabBar()->setAccessibleName(tr("Conflict panes"));
     auto *sidebar = new QWidget;
-    sidebar->setProperty("gitCard", true);
+    sidebar->setObjectName("gitConflictSidebar");
     sidebar->setAttribute(Qt::WA_StyledBackground);
     auto *sidebarLayout = new QVBoxLayout(sidebar);
     sidebarLayout->setContentsMargins(14, 14, 14, 14);
@@ -53,6 +54,7 @@ GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
     sidebarLayout->addWidget(filesHeading);
     m_conflicts = new QListWidget;
     m_conflicts->setObjectName("gitConflictFiles");
+    dockpipe::ui::styleInventoryList(*m_conflicts, dockpipe::ui::InventoryListStyle::Embedded);
     m_conflicts->setAccessibleName(tr("Unresolved files"));
     m_conflicts->setTextElideMode(Qt::ElideMiddle);
     m_conflicts->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
@@ -135,7 +137,6 @@ GitConflictWidget::GitConflictWidget(QWidget *parent) : QWidget(parent)
     layout->addWidget(operationBar);
     auto *empty = new QWidget;
     empty->setObjectName("gitConflictEmpty");
-    empty->setProperty("gitCard", true);
     empty->setAttribute(Qt::WA_StyledBackground);
     auto *emptyLayout = new QVBoxLayout(empty);
     emptyLayout->addStretch();

@@ -13,15 +13,15 @@
 #include <functional>
 
 class QLabel;
+class QLineEdit;
 class QBoxLayout;
-class QGridLayout;
 class QPushButton;
 class QStackedWidget;
 class QTabBar;
 class QTreeWidget;
 class QAction;
 class QProcess;
-namespace dockpipe::ui { class ResponsivePanes; }
+namespace dockpipe::ui { class OperationFeedback; class ResponsivePanes; }
 
 class EnvironmentsPage final : public QWidget {
     Q_OBJECT
@@ -66,6 +66,7 @@ signals:
     void brokerBackupRequested();
     void remoteVmHostDesktopRequested();
     void containerTargetsChanged();
+    void inventoryProblemChanged(const QString &workdir, const QString &error);
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -73,6 +74,8 @@ protected:
 private:
     void updateInventoryLayout(bool compact);
     void refresh();
+    void loadInventory(bool foreground);
+    void resetInventoryFeedback();
     void addEnvironment();
     void createVmDefinition();
     void createContainerDefinition();
@@ -89,6 +92,7 @@ private:
                                 int timeoutMs = 10000, const QString &command = QStringLiteral("environment"));
     void showDefinitions(const QVector<EnvironmentDefinition> &definitions);
     void renderDefinitions();
+    void filterInventoryList();
     void selectDefinition(const QString &path);
     QString definitionStatus(const EnvironmentDefinition &definition) const;
     QString definitionKind(const EnvironmentDefinition &definition) const;
@@ -123,7 +127,7 @@ private:
     QWidget *m_inventory = nullptr;
     QWidget *m_virtualMachineControls = nullptr;
     QStackedWidget *m_views = nullptr;
-    QGridLayout *m_toolbar = nullptr;
+    QPushButton *m_toolbarMore = nullptr;
     QTabBar *m_viewTabs = nullptr;
     QPushButton *m_refreshButton = nullptr;
     QPushButton *m_addButton = nullptr;
@@ -137,9 +141,14 @@ private:
     dockpipe::ui::ResponsivePanes *m_listPanes = nullptr;
     ResourceCanvas *m_canvas = nullptr;
     QTreeWidget *m_list = nullptr;
+    QLineEdit *m_listSearch = nullptr;
+    QLabel *m_listCount = nullptr;
+    QLabel *m_listEmpty = nullptr;
     QLabel *m_canvasDetails = nullptr;
     QLabel *m_listDetails = nullptr;
     QLabel *m_status = nullptr;
+    dockpipe::ui::OperationFeedback *m_inventoryFeedback = nullptr;
+    quint64 m_inventoryTicket = 0;
     QVector<QLabel *> m_inspectorTitles;
     QProcess *m_generation = nullptr;
     QProcess *m_accessMatrixCommand = nullptr;

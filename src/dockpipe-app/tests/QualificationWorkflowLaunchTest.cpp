@@ -1,5 +1,6 @@
 #include "QualificationWorkflowLaunch.h"
 #include "WorkflowLaunchDialog.h"
+#include "FormField.h"
 
 #include <QAction>
 #include <QApplication>
@@ -7,9 +8,12 @@
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFileDialog>
+#include <QFormLayout>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSignalSpy>
+#include <QTabWidget>
 #include <QTest>
 #include <QTimer>
 
@@ -106,8 +110,12 @@ private slots:
     {
         auto metadata = workflow();
         metadata.inputs[0].attributes.insert("secret", "true");
+        metadata.inputs[0].defaultValue = "fixture-private-default";
         WorkflowLaunchDialog secretDialog(metadata, {});
         secretDialog.show();
+        auto *secret = secretDialog.findChild<QLineEdit *>("workflowInput_FIXTURE_NAME");
+        QVERIFY(secret);
+        QVERIFY(!secret->accessibleDescription().contains(metadata.inputs[0].defaultValue));
         QString error;
         QVERIFY(QualificationWorkflowLaunch::submit(secretDialog, metadata, {{"FIXTURE_NAME", "private-value"}}, error) == QualificationWorkflowLaunch::Outcome::Failure);
         QVERIFY(!error.contains("private-value"));
@@ -327,6 +335,121 @@ private slots:
         WorkflowLaunchDialog dialog(metadata, {});
         QTimer::singleShot(0, &dialog, &QDialog::reject);
         QCOMPARE(dialog.exec(), int(QDialog::Rejected));
+    }
+
+    void requiredInputErrorsRevealTheFieldAndKeepDrafts()
+    {
+        auto metadata = workflow();
+        metadata.inputs[0].attributes.insert("required", "true");
+        metadata.inputs[0].attributes.insert("displayname",
+            "Translated destination name for the selected workspace or project area");
+        metadata.inputs[0].description =
+            "This name appears in the workspace.\nChoose a descriptive name that other contributors can recognize.";
+        metadata.inputs[1].attributes.insert("required", "false");
+        metadata.view.pages = {
+            {"plan", "Plan", {}, {{"choices", "Options", {}, {"Mode", "Enabled"}}}},
+            {"details", "Details", {}, {{"target", "Target", {}, {"Name"}}}},
+        };
+        QWidget owner;
+        owner.resize(390, 430);
+        owner.show();
+        WorkflowLaunchDialog dialog(metadata, {}, &owner);
+        QFont font = dialog.font();
+        font.setPointSize(14);
+        dialog.setFont(font);
+        dialog.show();
+        QTRY_VERIFY_WITH_TIMEOUT(dialog.isActiveWindow(), 1000);
+
+        auto *tabs = dialog.findChild<QTabWidget *>();
+        auto *buttons = dialog.findChild<QDialogButtonBox *>();
+        auto *name = dialog.findChild<QLineEdit *>("workflowInput_FIXTURE_NAME");
+        auto *mode = dialog.findChild<QComboBox *>("workflowInput_FIXTURE_MODE");
+        auto *enabled = dialog.findChild<QCheckBox *>("workflowInput_FIXTURE_ENABLED");
+        QVERIFY(tabs && buttons && name && mode && enabled);
+        auto *launch = buttons->button(QDialogButtonBox::Ok);
+        QVERIFY(launch);
+        mode->setCurrentIndex(1);
+        enabled->setChecked(true);
+        QCOMPARE(tabs->currentIndex(), 0);
+        QVERIFY(mode->accessibleName().contains(QStringLiteral("optional")));
+        QSignalSpy accepted(&dialog, &QDialog::accepted);
+
+        launch->click();
+        QTRY_COMPARE_WITH_TIMEOUT(QApplication::focusWidget(), name, 1000);
+        QCOMPARE(tabs->currentIndex(), 1);
+        QCOMPARE(accepted.size(), 0);
+        QVERIFY(dialog.width() <= owner.width());
+        QVERIFY(dialog.rect().contains(QRect(launch->mapTo(&dialog, QPoint()), launch->size())));
+        QVERIFY(name->height() >= dockpipe::ui::touchTarget);
+        QVERIFY(name->accessibleName().contains(QStringLiteral("required")));
+        QVERIFY(name->accessibleDescription().contains(QStringLiteral("Enter a value")));
+        QVERIFY(name->accessibleDescription().contains(QStringLiteral("other contributors")));
+        auto *fieldError = name->parentWidget()->findChild<QLabel *>("formFieldError");
+        QVERIFY(fieldError && fieldError->isVisible());
+
+        name->setText(QStringLiteral("Atlas workspace"));
+        QVERIFY(!fieldError->isVisible());
+        QVERIFY(!name->accessibleDescription().contains(QStringLiteral("Enter a value")));
+        owner.resize(1000, 620);
+        dialog.resize(760, 560);
+        QCOMPARE(dialog.values().value("FIXTURE_NAME"), QStringLiteral("Atlas workspace"));
+        QCOMPARE(dialog.values().value("FIXTURE_MODE"), QStringLiteral("second"));
+        QCOMPARE(dialog.values().value("FIXTURE_ENABLED"), QStringLiteral("1"));
+
+        QTest::keyClick(name, Qt::Key_Return);
+        QCOMPARE(accepted.size(), 1);
+        QCOMPARE(dialog.result(), int(QDialog::Accepted));
+    }
+
+    void repeatedRequiredInputValidatesTheSubmittedEditor()
+    {
+        auto metadata = workflow();
+        metadata.inputs[0].attributes.insert("required", "true");
+        metadata.view.pages = {
+            {"plan", "Plan", {}, {{"initial", "Initial", {}, {"Name"}}}},
+            {"details", "Details", {}, {{"target", "Target", {}, {"Name"}}}},
+        };
+        WorkflowLaunchDialog dialog(metadata, {});
+        dialog.show();
+        auto *tabs = dialog.findChild<QTabWidget *>();
+        QVERIFY(tabs && tabs->count() == 2);
+        auto *earlier = tabs->widget(0)->findChild<QLineEdit *>("workflowInput_FIXTURE_NAME");
+        auto *submitted = tabs->widget(1)->findChild<QLineEdit *>("workflowInput_FIXTURE_NAME");
+        QVERIFY(earlier && submitted);
+        QSignalSpy accepted(&dialog, &QDialog::accepted);
+
+        earlier->setText(QStringLiteral("Earlier editor value"));
+        QVERIFY(dialog.values().value("FIXTURE_NAME").isEmpty());
+        dialog.accept();
+        QVERIFY(accepted.isEmpty());
+        QCOMPARE(tabs->currentIndex(), 1);
+        QVERIFY(submitted->accessibleDescription().contains(QStringLiteral("Enter a value")));
+
+        earlier->clear();
+        submitted->setText(QStringLiteral("Submitted editor value"));
+        QCOMPARE(dialog.values().value("FIXTURE_NAME"), QStringLiteral("Submitted editor value"));
+        dialog.accept();
+        QCOMPARE(accepted.size(), 1);
+    }
+
+    void sharedFieldPreservesReadOnlyAndDisabledState()
+    {
+        QWidget body;
+        QFormLayout form(&body);
+        auto *field = new QLineEdit(QStringLiteral("This computer"));
+        field->setReadOnly(true);
+        field->setEnabled(false);
+        auto *row = new dockpipe::ui::FormField(form, *field, QStringLiteral("Target"),
+            QStringLiteral("Selected by workspace policy."));
+        row->setCompact(true);
+
+        auto *accessible = QAccessible::queryAccessibleInterface(field);
+        QVERIFY(accessible);
+        QCOMPARE(accessible->text(QAccessible::Name), QStringLiteral("Target"));
+        QCOMPARE(accessible->text(QAccessible::Description), QStringLiteral("Selected by workspace policy."));
+        QVERIFY(accessible->state().readOnly);
+        QVERIFY(accessible->state().disabled);
+        QCOMPARE(field->text(), QStringLiteral("This computer"));
     }
 
     void onlyFreshExactLaunchResourceIsAdmitted()

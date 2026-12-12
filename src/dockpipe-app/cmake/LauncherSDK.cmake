@@ -80,8 +80,24 @@ file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/generated/SDKTheme" "#include \"../theme
 install(FILES "${CMAKE_CURRENT_BINARY_DIR}/generated/SDKTheme"
     DESTINATION include/dockpipe-launcher/syntax/KSyntaxHighlighting RENAME Theme COMPONENT LauncherSDK)
 
-install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/dockpipe-launcher.qrc"
+# Keep the installed resource manifest and its font files inside the SDK.
+# The desktop and mobile source builds share the same font files.
+set(launcher_resource_manifest "${CMAKE_CURRENT_SOURCE_DIR}/dockpipe-launcher.qrc")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${launcher_resource_manifest}")
+file(READ "${launcher_resource_manifest}" sdk_resource_manifest)
+string(REPLACE "../dockpipe-mobile/resources/inter/" "resources/fonts/"
+    sdk_resource_manifest "${sdk_resource_manifest}")
+set(installed_resource_manifest "${CMAKE_CURRENT_BINARY_DIR}/generated/sdk/dockpipe-launcher.qrc")
+file(CONFIGURE OUTPUT "${installed_resource_manifest}" CONTENT "${sdk_resource_manifest}" @ONLY)
+install(FILES "${installed_resource_manifest}"
     DESTINATION ${sdk_resource_directory} COMPONENT LauncherSDK)
+set(launcher_font_source "${CMAKE_CURRENT_SOURCE_DIR}/../dockpipe-mobile/resources/inter")
+install(FILES
+    "${launcher_font_source}/Inter-Regular.otf"
+    "${launcher_font_source}/Inter-Medium.otf"
+    "${launcher_font_source}/Inter-SemiBold.otf"
+    "${launcher_font_source}/LICENSE.txt"
+    DESTINATION ${sdk_resource_directory}/resources/fonts COMPONENT LauncherSDK)
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/images"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/icons"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/theme"

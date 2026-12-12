@@ -60,7 +60,7 @@ func parseOptions(value []byte, creation bool) (ceremonyOptions, error) {
 			selection.UserVerification != protocol.VerificationRequired ||
 			selection.ResidentKey != protocol.ResidentKeyRequirementDiscouraged ||
 			(selection.RequireResidentKey != nil && *selection.RequireResidentKey) ||
-			public.Attestation != protocol.PreferDirectAttestation || len(public.Extensions) != 0 ||
+			public.Attestation != protocol.PreferDirectAttestation || !public.Extensions.IsZero() ||
 			len(public.Hints) != 0 || len(public.AttestationFormats) != 0 {
 			return result, errors.New("native registration requires localhost, hardware attachment, direct attestation, required verification, and nonresident credentials")
 		}
@@ -89,7 +89,7 @@ func parseOptions(value []byte, creation bool) (ceremonyOptions, error) {
 		}
 		public := &options.Response
 		if options.Mediation != "" || public.RelyingPartyID != "localhost" ||
-			public.UserVerification != protocol.VerificationRequired || len(public.Extensions) != 0 ||
+			public.UserVerification != protocol.VerificationRequired || !public.Extensions.IsZero() ||
 			len(public.Hints) != 0 || len(public.AllowedCredentials) == 0 {
 			return result, errors.New("native assertion requires localhost, required verification, and an explicit credential allowlist")
 		}

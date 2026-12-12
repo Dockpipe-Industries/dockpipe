@@ -1,6 +1,7 @@
 #include "ExecutionExplorer.h"
 #include "ResponsiveWidth.h"
 #include "MonitoringMachineSelector.h"
+#include "InventoryListPresentation.h"
 #include "SystemResourceOverview.h"
 #include "SystemProcessInspector.h"
 #include "WorkflowRunInspector.h"
@@ -261,6 +262,7 @@ ExecutionExplorer::ExecutionExplorer(QWidget *parent, Purpose purpose) : QWidget
     runTableLayout->addLayout(runToolbar);
     m_runs = new QTableWidget(0, 6);
     m_runs->setObjectName("workflowRunsTable");
+    dockpipe::ui::styleInventoryList(*m_runs, dockpipe::ui::InventoryListStyle::Inventory);
     m_runs->setItemDelegateForColumn(2, new WorkflowRunStateDelegate(m_runs));
     m_runs->setHorizontalHeaderLabels({tr("Workflow"), tr("Task"), tr("State"), tr("Runtime"), tr("Started"), tr("Duration")});
     m_runs->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
@@ -528,6 +530,7 @@ QWidget *ExecutionExplorer::buildSystemPage()
     toolbar->addWidget(m_processFilter);
     cardLayout->addLayout(toolbar);
     m_system = new QTableWidget(0, 6);
+    dockpipe::ui::styleInventoryList(*m_system, dockpipe::ui::InventoryListStyle::Inventory);
     m_system->setObjectName("systemProcesses");
     m_system->setHorizontalHeaderLabels({tr("Process"), tr("PID"), tr("Parent PID"), tr("State"), tr("Memory"), tr("CPU")});
     m_system->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);

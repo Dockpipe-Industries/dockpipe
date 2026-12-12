@@ -634,6 +634,10 @@ Bekijk pakketten om de hulpmiddelen toe te voegen die u gebruikt.</translation>
         <source>Browser host window did not attach to its native container.</source>
         <translation>Het browserhostvenster is niet aan zijn native container gekoppeld.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Externe browser sluiten…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -2267,6 +2271,10 @@ Voeg een widget toe om te beginnen.</translation>
         <source>Release to desktop</source>
         <translation>Terugzetten op bureaublad</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Positie van widgets herstellen</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -2324,11 +2332,6 @@ Voeg een widget toe om te beginnen.</translation>
         <location line="+1"/>
         <source>Refresh activation health</source>
         <translation>Activeringsstatus vernieuwen</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>Sluiten</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -2396,6 +2399,10 @@ De bewerking is niet geslaagd. Bewaar en inspecteer het providerjournaal voordat
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>Wacht tot de begrensde bewerking is voltooid; het hersteljournaal moet behouden blijven.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>Uitvoer van de afhankelijkheidsbewerking</translation>
     </message>
 </context>
 <context>
@@ -4014,11 +4021,6 @@ Selecteer een rij om te beginnen.</translation>
         <translation>Context bewerken</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>Eén KEY=value per regel, doorgegeven als dockpipe --env (bijv. OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>Algemeen</translation>
@@ -4100,6 +4102,18 @@ Selecteer een rij om te beginnen.</translation>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>Omgeving (*.env *.sh);;Alle bestanden (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>Workflowbestand kiezen</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>Omgevingsbestand kiezen</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>Voer één toewijzing in de vorm KEY=value per regel in.</translation>
     </message>
 </context>
 <context>
@@ -5131,6 +5145,41 @@ Selecteer een rij om te beginnen.</translation>
         <source>Runtime unavailable</source>
         <translation>Runtime ontoegankelijk</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 van %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n omgeving</numerusform>
+            <numerusform>%n omgevingen</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Omgevingsinventaris</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>Meer omgevingsacties</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Meer…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>Geen omgevingen komen overeen met je zoekopdracht.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Omgevingen zoeken</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Omgevingen zoeken…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -5858,25 +5907,25 @@ Start een workflow vanuit de editor om deze hier te volgen.</translation>
         <translation>Geen pakkethulpmiddelen voor dit bestandstype</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>Sla dit bestand eerst op</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>Pakketbestandshulpmiddelen lezen het opgeslagen bestand. Sla uw wijzigingen op en voer het hulpmiddel opnieuw uit.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>Bestandshulpmiddel niet beschikbaar</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>De workflow van het hulpmiddel is niet meer beschikbaar in het geïnstalleerde pakket.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>Opgeslagen bestand en geïnstalleerd hulpmiddel controleren…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>Opgeslagen bestand controleren…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>Kies een gewoon bestand in de geselecteerde map.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>Sla dit bestand op voordat je een hulpmiddel uit het pakket uitvoert.</translation>
     </message>
 </context>
 <context>
@@ -7979,11 +8028,6 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <translation>Uitvoeren op</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Kies de computer om deze workflow uit te voeren</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Workflowlogboeken en externe taken</translation>
@@ -7992,11 +8036,6 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <location line="+4"/>
         <source>Local logs are scoped to this workspace. Remote jobs includes all broker jobs.</source>
         <translation>Lokale logboeken zijn beperkt tot deze werkruimte. Externe taken bevat alle brokertaken.</translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Voer een opgeslagen workflow uit of open deze op het canvas om wijzigingen aan te brengen.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -8087,11 +8126,6 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Selecteer een workflow&lt;/h3&gt;&lt;p&gt;Bekijk hier het doel en de invoer en kies daarna Uitvoeren of Bewerken op canvas.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>Geen beschrijving beschikbaar.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -8289,6 +8323,22 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Unlock remote access…</source>
         <translation>Externe toegang ontgrendelen…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>Wijzigen van de verbindingsservice mislukt</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>Details bekijken</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>Wijzigen van de taakuitvoeringsservice mislukt</translation>
+    </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Naar een andere pagina gaan</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8401,6 +8451,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — niet beschikbaar</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
     </message>
 </context>
 <context>
@@ -9020,6 +9074,22 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="+2"/>
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>Deze versie is al geïnstalleerd. Beheer deze via het tabblad Geïnstalleerd.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Sluiten</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>%1 verwijderen? Pakketgegevens en instellingen blijven behouden.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>Pakket verwijderen</translation>
     </message>
 </context>
 <context>
@@ -10165,11 +10235,6 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <translation>Vernieuw de repository voordat u deze wijzigt.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>Opgeslagen wijzigingen in %1 bekijken</translation>
@@ -10265,6 +10330,34 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>De geselecteerde Git-hoofdmap staat deze bewerking niet toe.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Wijzigingen verwerpen</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git-bewerking geannuleerd.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>Bestandswijzigingen laden…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Git-status vernieuwen…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>De Git-status kon niet worden vernieuwd.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>De wijzigingen zijn sinds de beoordeling aangepast. Open de vergelijking opnieuw voordat je ze verwerpt.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Git-repository bijwerken…</translation>
     </message>
 </context>
 <context>
@@ -10369,6 +10462,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="+1"/>
         <source>No</source>
         <translation>Nee</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>Geselecteerde paden controleren…</translation>
     </message>
 </context>
 <context>
@@ -10747,6 +10844,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>Toegang tot de externe browser is niet beschikbaar. Vernieuw de computers of ontgrendel externe toegang.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Vorige browsersessie sluiten…</translation>
     </message>
 </context>
 <context>
@@ -11308,6 +11409,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <source>Install provider…</source>
         <translation>Provider installeren…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -11539,11 +11644,6 @@ Bewerking: %6</translation>
         <translation>Workflow uitvoeren op %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>Beoordeel de bronmomentopname voordat u verzendt. De worker gebruikt de YAML-instellingen van de workflow. Neem vereiste bronbestanden en uitgepakte pakketafhankelijkheden expliciet op. Controleer de inhoud en neem nooit inloggegevens op.</translation>
@@ -11612,6 +11712,14 @@ Bewerking: %6</translation>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>Indiening is niet bevestigd. Opnieuw proberen gebruikt dezelfde taak-ID; inspecteer Activiteit als het antwoord verloren is gegaan.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>Voorbeeld van de momentopname</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>Workflow: %1</translation>
     </message>
 </context>
 <context>
@@ -13492,14 +13600,17 @@ Configured address: %2</source>
         <source>Advanced</source>
         <translation>Geavanceerd</translation>
     </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>De wijziging van de achtergrondservice is niet voltooid.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>De taakuitvoeringsservice kon niet worden bijgewerkt.</translation>
+    </message>
 </context>
 <context>
     <name>ResourceCanvas</name>
-    <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Zoeken op canvas…</translation>
-    </message>
     <message>
         <location line="+4"/>
         <location line="+1"/>
@@ -13560,6 +13671,22 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Grafiekverbindingen animeren. Alleen decoratief; dit geeft geen verkeer of uitvoering aan.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Resources filteren…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Resources filteren</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Selecteer een resource met de pijltjestoetsen en druk op Enter om de details te openen.</translation>
     </message>
 </context>
 <context>
@@ -13741,11 +13868,6 @@ Configured address: %2</source>
         <translation>Zoekpaden</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>Optionele terugvalhoofdmap voor repository</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>Repositoryterugval</translation>
@@ -13755,11 +13877,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>Bladeren…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>Optionele globale Dockpipe-gegevenshoofdmap</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -13969,6 +14086,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>Globale hoofdmap kiezen</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>Reserve-repository kiezen</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>Hoofdmap voor globale gegevens kiezen</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Wordt gebruikt wanneer Dockpipe geen repository kan vinden.</translation>
     </message>
 </context>
 <context>
@@ -15772,6 +15901,10 @@ Het bestand is mogelijk op schijf gewijzigd. Uw concept is bewaard; vernieuw voo
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>De workflow is tijdens de validatie gewijzigd. Uw concept is bewaard.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Indeling herstellen</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -15846,6 +15979,14 @@ Het bestand is mogelijk op schijf gewijzigd. Uw concept is bewaard; vernieuw voo
         <location line="+5"/>
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>Lijstwaarden gebruiken momenteel &apos;;&apos; als invoerscheidingsteken.</translation>
+    </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>Bladeren naar %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>Voer een waarde in om deze workflow te starten.</translation>
     </message>
 </context>
 <context>
@@ -16698,6 +16839,14 @@ Chiphoogte gebruikt een logaritmische grootteschaal, begrensd voor leesbaarheid.
         <source>Refresh machines</source>
         <translation>Machines vernieuwen</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Machine: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Machines</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16770,6 +16919,39 @@ Chiphoogte gebruikt een logaritmische grootteschaal, begrensd voor leesbaarheid.
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>De Cockpit-download zoeken…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Deelvensters</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Navigeren in de werkruimte. Huidige pagina: %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Navigeren…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (optioneel)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (verplicht)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Fout: %1</translation>
     </message>
 </context>
 </TS>

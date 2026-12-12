@@ -1,7 +1,7 @@
 #include "PipeLangLanguageClient.h"
 
 #include <QDir>
-#include <QElapsedTimer>
+#include <QCoreApplication>
 #include <QProcessEnvironment>
 #include <QFileInfo>
 #include <QJsonDocument>
@@ -17,6 +17,8 @@ constexpr qint64 MaximumOpenBytes = 16 * MaximumDocumentBytes;
 constexpr qint64 MaximumFrameBytes = MaximumOpenBytes + 1024 * 1024;
 constexpr qint64 MaximumHeaderBytes = 8192;
 constexpr int RequestDeadlineMs = 15000;
+constexpr int ShutdownDeadlineMs = 2000;
+constexpr int EndOfInputGraceMs = 500;
 
 bool selectedFile(const QString &path, bool executable)
 {
@@ -26,9 +28,17 @@ bool selectedFile(const QString &path, bool executable)
 }
 }
 
-PipeLangLanguageClient::PipeLangLanguageClient(QObject *parent) : QObject(parent)
+PipeLangLanguageClient::PipeLangLanguageClient(QObject *parent)
+    : QObject(parent), m_process(new QProcess(this))
 {
-    m_process.setProcessChannelMode(QProcess::SeparateChannels);
+    m_process->setObjectName(QStringLiteral("pipeLangServerProcess"));
+    m_process->setProcessChannelMode(QProcess::SeparateChannels);
+    if (auto *application = QCoreApplication::instance()) {
+        connect(application, &QCoreApplication::aboutToQuit, m_process, [process = m_process] {
+            if (process->state() != QProcess::NotRunning)
+                process->kill();
+        });
+    }
     m_deadline.setSingleShot(true);
     m_changes.setSingleShot(true);
     m_changes.setInterval(150);
@@ -40,13 +50,13 @@ PipeLangLanguageClient::PipeLangLanguageClient(QObject *parent) : QObject(parent
     });
     connect(&m_deadline, &QTimer::timeout, this, [this] {
         if (m_state == State::Failed) {
-            m_process.kill();
+            m_process->kill();
             emit statusChanged(tr("PipeLang server required forced termination after stdin closure."));
         } else {
             fail(tr("PipeLang server lifecycle deadline exceeded."));
         }
     });
-    connect(&m_process, &QProcess::started, this, [this] {
+    connect(m_process, &QProcess::started, this, [this] {
         if (m_state != State::Starting)
             return;
 
@@ -62,25 +72,35 @@ PipeLangLanguageClient::PipeLangLanguageClient(QObject *parent) : QObject(parent
                 {"positionEncodings", QJsonArray{"utf-16"}}}}}},
             {"initializationOptions", options}});
     });
-    connect(&m_process, &QProcess::readyReadStandardOutput, this, &PipeLangLanguageClient::receive);
-    connect(&m_process, &QProcess::readyReadStandardError, this, [this] {
+    connect(m_process, &QProcess::readyReadStandardOutput, this, &PipeLangLanguageClient::receive);
+    connect(m_process, &QProcess::readyReadStandardError, this, [this] {
         // Drain in bounded chunks. Child stderr is never retained as an unbounded
         // log or rendered as markup supplied by the selected executable.
-        const auto channel = m_process.readChannel();
-        m_process.setReadChannel(QProcess::StandardError);
-        while (m_process.bytesAvailable() > 0)
-            m_process.read(4096);
-        m_process.setReadChannel(channel);
+        const auto channel = m_process->readChannel();
+        m_process->setReadChannel(QProcess::StandardError);
+        while (m_process->bytesAvailable() > 0)
+            m_process->read(4096);
+        m_process->setReadChannel(channel);
     });
-    connect(&m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
-        if (error == QProcess::FailedToStart)
-            fail(tr("PipeLang server could not start: %1").arg(m_process.errorString()));
+    connect(m_process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
+        if (error != QProcess::FailedToStart)
+            return;
+        if (m_retiring) {
+            deleteLater();
+            return;
+        }
+        fail(tr("PipeLang server could not start: %1").arg(m_process->errorString()));
     });
-    connect(&m_process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
+    connect(m_process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
         [this](int code, QProcess::ExitStatus exitStatus) {
+            m_deadline.stop();
+            if (m_retiring) {
+                deleteLater();
+                return;
+            }
+
             const bool expected = m_state == State::Stopping;
             const bool reportedFailure = m_state == State::Failed;
-            m_deadline.stop();
             m_state = State::Stopped;
             clearResults();
             const QString message = expected && code == 0 && exitStatus == QProcess::NormalExit
@@ -93,19 +113,47 @@ PipeLangLanguageClient::PipeLangLanguageClient(QObject *parent) : QObject(parent
 
 PipeLangLanguageClient::~PipeLangLanguageClient()
 {
+    disconnect(m_process, nullptr, this, nullptr);
+    if (m_process->state() == QProcess::NotRunning)
+        return;
+
+    // Ordinary editor closure uses retire() and completes the LSP handshake.
+    // A directly destroyed client has no protocol receiver, so give the server
+    // EOF and reap asynchronously. Destroying a live QProcess would wait.
+    auto *process = m_process;
+    process->setParent(nullptr);
+    connect(process, &QProcess::finished, process, &QObject::deleteLater);
+    connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            process->deleteLater();
+    });
+    process->closeReadChannel(QProcess::StandardOutput);
+    process->closeReadChannel(QProcess::StandardError);
+    process->closeWriteChannel();
+    if (QCoreApplication::closingDown() || !QCoreApplication::instance()) {
+        process->kill();
+        return;
+    }
+    QTimer::singleShot(EndOfInputGraceMs, process, [process] {
+        if (process->state() != QProcess::NotRunning)
+            process->kill();
+    });
+}
+
+void PipeLangLanguageClient::retire()
+{
+    if (m_retiring)
+        return;
+
+    m_retiring = true;
+    setParent(nullptr);
+    disconnect(this, nullptr, nullptr, nullptr);
+    m_documents.clear();
+    if (m_process->state() == QProcess::NotRunning) {
+        deleteLater();
+        return;
+    }
     stop();
-    disconnect(&m_process, nullptr, this, nullptr);
-    QElapsedTimer shutdown;
-    shutdown.start();
-    while (m_process.state() != QProcess::NotRunning && shutdown.elapsed() < 1000) {
-        m_process.waitForReadyRead(25);
-        receive();
-        m_process.waitForFinished(0);
-    }
-    if (m_process.state() != QProcess::NotRunning) {
-        m_process.kill();
-        m_process.waitForFinished(1000);
-    }
 }
 
 QString PipeLangLanguageClient::uri(const QString &path)
@@ -115,7 +163,7 @@ QString PipeLangLanguageClient::uri(const QString &path)
 
 bool PipeLangLanguageClient::start(const Configuration &configuration)
 {
-    if (m_state != State::Stopped || m_process.state() != QProcess::NotRunning) {
+    if (m_state != State::Stopped || m_process->state() != QProcess::NotRunning) {
         const QString message = tr("Stop the current PipeLang server before reconnecting.");
         emit statusChanged(message);
         emit problemChanged(message);
@@ -145,15 +193,15 @@ bool PipeLangLanguageClient::start(const Configuration &configuration)
     clearResults();
     m_state = State::Starting;
     // The installed server's directory is the process cwd, never the project.
-    m_process.setWorkingDirectory(QFileInfo(configuration.serverPath).absolutePath());
+    m_process->setWorkingDirectory(QFileInfo(configuration.serverPath).absolutePath());
     auto environment = QProcessEnvironment::systemEnvironment();
     environment.remove(QStringLiteral("NODE_OPTIONS"));
     environment.remove(QStringLiteral("NODE_PATH"));
-    m_process.setProcessEnvironment(environment);
-    m_process.setProgram(configuration.nodePath);
-    m_process.setArguments({configuration.serverPath});
+    m_process->setProcessEnvironment(environment);
+    m_process->setProgram(configuration.nodePath);
+    m_process->setArguments({configuration.serverPath});
     m_deadline.start(RequestDeadlineMs);
-    m_process.start();
+    m_process->start();
     emit statusChanged(tr("Starting selected PipeLang server…"));
     return true;
 }
@@ -181,24 +229,24 @@ void PipeLangLanguageClient::stop()
     const bool initialized = m_state == State::Ready;
     m_state = State::Stopping;
     clearResults();
-    m_deadline.start(2000);
+    m_deadline.start(ShutdownDeadlineMs);
     if (initialized) {
         m_shutdownId = request(QStringLiteral("shutdown"));
     } else {
-        m_process.kill();
+        m_process->kill();
     }
 }
 
 void PipeLangLanguageClient::fail(const QString &message)
 {
     m_deadline.stop();
-    m_state = m_process.state() == QProcess::NotRunning ? State::Stopped : State::Failed;
+    m_state = m_process->state() == QProcess::NotRunning ? State::Stopped : State::Failed;
     clearResults();
     if (m_state == State::Failed) {
         // The canonical server aborts compiler work when stdin ends. Give that
         // cleanup a bounded grace before terminating the directly owned Node.
-        m_process.closeWriteChannel();
-        m_deadline.start(500);
+        m_process->closeWriteChannel();
+        m_deadline.start(EndOfInputGraceMs);
     }
     emit statusChanged(message);
     emit problemChanged(message);
@@ -209,13 +257,13 @@ void PipeLangLanguageClient::send(const QJsonObject &message)
     const QByteArray body = QJsonDocument(message).toJson(QJsonDocument::Compact);
     const QByteArray header = "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n";
     if (body.size() > MaximumFrameBytes
-        || m_process.bytesToWrite() + header.size() + body.size() > 2 * MaximumFrameBytes) {
+        || m_process->bytesToWrite() + header.size() + body.size() > 2 * MaximumFrameBytes) {
         fail(tr("PipeLang protocol output limit exceeded."));
         return;
     }
 
     const QByteArray frame = header + body;
-    if (m_process.write(frame) != frame.size())
+    if (m_process->write(frame) != frame.size())
         fail(tr("PipeLang protocol write failed."));
 }
 
@@ -336,16 +384,16 @@ void PipeLangLanguageClient::hover(const QString &path, int line, int character)
 
 void PipeLangLanguageClient::receive()
 {
-    while (m_process.bytesAvailable() > 0) {
+    while (m_process->bytesAvailable() > 0) {
         if (m_state == State::Failed || m_state == State::Stopped) {
-            m_process.read(65536);
+            m_process->read(65536);
             continue;
         }
         if (m_input.size() >= MaximumFrameBytes + MaximumHeaderBytes) {
             fail(tr("PipeLang protocol input limit exceeded."));
             return;
         }
-        m_input += m_process.read(qMin<qint64>(65536,
+        m_input += m_process->read(qMin<qint64>(65536,
             MaximumFrameBytes + MaximumHeaderBytes - m_input.size()));
         while (true) {
             if (m_bodyLength < 0) {
@@ -449,7 +497,7 @@ void PipeLangLanguageClient::handle(const QJsonObject &message)
             return;
         }
         notify(QStringLiteral("exit"));
-        m_process.closeWriteChannel();
+        m_process->closeWriteChannel();
     } else if (isReady() && m_hoverId && id == m_hoverId) {
         m_hoverDeadline.stop();
         m_hoverId = 0;

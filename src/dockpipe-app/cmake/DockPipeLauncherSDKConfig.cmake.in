@@ -5,7 +5,7 @@ set(_DockPipeLauncherSDK_prefix "${PACKAGE_PREFIX_DIR}")
 include(CMakeFindDependencyMacro)
 find_dependency(Qt6 6.10.3 EXACT COMPONENTS Widgets Network Concurrent
     WebEngineWidgets PrintSupport WebChannel)
-find_dependency(SpatialWebBrowser 0.1.0 EXACT CONFIG)
+find_dependency(@browser_package@ @browser_sdk_version@ EXACT CONFIG)
 if("@CMAKE_SYSTEM_NAME@" STREQUAL "Linux")
     find_dependency(X11)
 endif()

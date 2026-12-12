@@ -94,6 +94,10 @@ class LauncherSDKProducerTests(unittest.TestCase):
                 "workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py",
                 "workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py",
                 "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json",
+                "src/dockpipe-mobile/resources/inter/Inter-Regular.otf",
+                "src/dockpipe-mobile/resources/inter/Inter-Medium.otf",
+                "src/dockpipe-mobile/resources/inter/Inter-SemiBold.otf",
+                "src/dockpipe-mobile/resources/inter/LICENSE.txt",
             ):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -107,6 +111,10 @@ class LauncherSDKProducerTests(unittest.TestCase):
             dependency.write_bytes(b"changed dependency pin")
             self.assertNotEqual(PRODUCER.source_identity(root), before)
             dependency.write_bytes(b"authored input")
+            font = root / "src/dockpipe-mobile/resources/inter/Inter-Medium.otf"
+            font.write_bytes(b"changed font")
+            self.assertNotEqual(PRODUCER.source_identity(root), before)
+            font.write_bytes(b"authored input")
             (root / "LICENSE").write_bytes(b"changed license")
             self.assertNotEqual(PRODUCER.source_identity(root), before)
             (root / PRODUCER.LAUNCHER / "sibling").symlink_to(root, target_is_directory=True)
@@ -153,6 +161,21 @@ class BrowserDependencyBindingTests(unittest.TestCase):
         receipt["identity"]["compiler"]["version"] = "13.3.0"
         receipt_path.write_text(json.dumps(receipt))
         with self.assertRaisesRegex(ValueError, "receipt"):
+            PRODUCER.browser_dependency(source, self.output)
+
+    def test_launcher_candidate_pin_is_selected_and_verified(self):
+        source = self.source_fixture()
+        desktop = source / "workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json"
+        candidate = source / "workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json"
+        candidate.parent.mkdir(parents=True)
+        shutil.copy2(desktop, candidate)
+        desktop.write_text("{}")
+
+        dependency = PRODUCER.browser_dependency(source, self.output)
+
+        self.assertEqual(self.lock["source_sha"], dependency["source_sha"])
+        candidate.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "lock"):
             PRODUCER.browser_dependency(source, self.output)
 
     def test_packaging_rejects_compiler_abi_mismatch_before_writing_assets(self):

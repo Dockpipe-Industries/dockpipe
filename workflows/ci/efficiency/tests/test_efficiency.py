@@ -33,6 +33,37 @@ def git(*arguments):
 
 
 class PlannerTests(unittest.TestCase):
+    def test_stylesheet_scope_checks_the_verified_merge_diff_and_file_mode(self):
+        path = 'src/dockpipe-app/resources/theme/dockpipe.qss'
+        manifest = 'src/dockpipe-app/dockpipe-launcher.qrc'
+        old = 'a' * 40
+        topic = 'b' * 40
+        candidate = 'c' * 40
+        event = {'action': 'stacked', 'pull_request': {'base': {'sha': old}, 'head': {'sha': topic}}}
+
+        def raw(path, mode='100644', status='M'):
+            return f':100644 {mode} 1234567 1234568 {status}\0{path}\0'.encode()
+
+        cases = (
+            ('dev', 'pull_request', topic, [path], raw(path), True),
+            ('dev', 'pull_request', old, [path], raw(path), False),
+            ('dev', 'pull_request', topic, [path, manifest], raw(path) + raw(manifest), False),
+            ('dev', 'pull_request', topic, [path], raw(path, '120000', 'T'), False),
+            ('dev', 'pull_request', topic, [path], raw(path, '000000', 'D'), False),
+            ('staging', 'pull_request', topic, [path], raw(path), False),
+            ('master', 'pull_request', topic, [path], raw(path), False),
+            ('codex/unknown', 'pull_request', topic, [path], raw(path), False),
+            ('dev', 'push', topic, [path], raw(path), False),
+        )
+        for target, event_name, second_parent, paths, raw_changes, expected in cases:
+            with self.subTest(target=target, event=event_name, parent=second_parent, paths=paths):
+                answers = (candidate.encode(), f'{old} {second_parent}'.encode(),
+                           ('\0'.join(paths) + '\0').encode(), raw_changes)
+                with patch.object(plan, 'git', side_effect=answers), patch.dict(
+                        os.environ, GITHUB_EVENT_NAME=event_name):
+                    changed = plan.verified_changes('pull_request', event, candidate)
+                    self.assertEqual(expected, plan.verified_style_edits(target, changed))
+
     def test_docs_only_retains_repository_checks(self):
         _, affected, _, unknown = plan.plan('dev', ['docs/runtime/artifacts.md'])
 
@@ -489,11 +520,11 @@ class CandidateTests(unittest.TestCase):
             'GOARCH': 'amd64', 'GOOS': 'linux', 'GOAMD64': 'v1', 'vcs': 'git',
             'vcs.revision': self.identity.commit, 'vcs.modified': 'false',
         }
-        go = {'GOVERSION': 'go1.26.11', 'GOAMD64': 'v1'}
+        go = {'GOVERSION': 'go1.26.12', 'GOAMD64': 'v1'}
 
         def metadata(settings):
             return {
-                'GoVersion': 'go1.26.11', 'Path': 'dockpipe/src/cmd',
+                'GoVersion': 'go1.26.12', 'Path': 'dockpipe/src/cmd',
                 'Settings': [{'Key': name, 'Value': value} for name, value in settings.items()],
             }
 

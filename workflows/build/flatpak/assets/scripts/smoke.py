@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check the shipped Flatpak runtime, standalone inventory, and real workflow execution."""
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,9 @@ def smoke(app):
             return subprocess.run([*options, str(app), *args], check=True, text=True,
                                   stdout=subprocess.PIPE, timeout=90).stdout
 
-        closure = run("ldd", "/app/lib/libSpatialWebBrowser.so.0")
+        closure = run("ldd", "/app/libexec/dockpipe/dockpipe-launcher")
+        if not re.search(r"libSpatialWebBrowser\.so\.[0-9.]+ => /app/lib/libSpatialWebBrowser\.so\.[0-9.]+ ", closure):
+            raise RuntimeError("Installed launcher does not load the staged Browser SDK")
         if "not found" in closure:
             raise RuntimeError("Installed Browser SDK cannot resolve the KDE Platform runtime")
         if "libQt6Core.so.6" not in closure or "libQt6WebEngineCore.so.6" not in closure:

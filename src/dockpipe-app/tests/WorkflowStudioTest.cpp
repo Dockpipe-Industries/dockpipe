@@ -17,7 +17,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMenu>
 #include <QPlainTextEdit>
+#include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QStyle>
@@ -26,6 +29,7 @@
 #include <QTimer>
 #include <cstdio>
 #include <functional>
+#include <memory>
 
 namespace {
 bool waitUntil(const std::function<bool()> &predicate)
@@ -63,6 +67,63 @@ QPushButton *button(QWidget *widget, const QString &text)
     return nullptr;
 }
 
+#ifdef Q_OS_UNIX
+bool validateAndCloseWithoutWaiting(const QTemporaryDir &fixture)
+{
+    QFile cli(fixture.filePath("validator-cli"));
+    if (!cli.open(QIODevice::WriteOnly))
+        return false;
+    cli.write(R"SH(#!/bin/sh
+case "$2" in
+document)
+    cat >/dev/null
+    printf '%s\n' '{"document":{"name":"my-workflow","description":"","steps":[]},"source":"name: my-workflow\ndescription: \"\"\ndocker_preflight: false\nsteps: []\n"}'
+    ;;
+validate)
+    printf '%s' "$3" > validation-request-path
+    exec sleep 15
+    ;;
+esac
+)SH");
+    cli.close();
+    if (!cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
+        return false;
+
+    auto editor = std::make_unique<WorkflowEditorWidget>(fixture.path(), cli.fileName());
+    editor->show();
+    auto *more = editor->findChild<QPushButton *>("canvasMoreButton");
+    QPointer<QProcess> process(editor->findChild<QProcess *>("workflowEditorProcess"));
+    if (!more || !more->menu() || !process || !waitUntil([&] { return process->arguments().size() == 2
+        && process->state() == QProcess::NotRunning && !editor->operationPending(); }))
+        return false;
+
+    QAction *validate = nullptr;
+    for (auto *action : more->menu()->actions()) {
+        if (action->text() == "Validate workflow")
+            validate = action;
+    }
+    if (!validate)
+        return false;
+    validate->trigger();
+    QFile request(fixture.filePath("validation-request-path"));
+    if (!waitUntil([&] { return request.exists() && process->state() == QProcess::Running; })
+        || !request.open(QIODevice::ReadOnly))
+        return false;
+    const QString validationFile = QFile::decodeName(request.readAll());
+    if (!QFile::exists(validationFile))
+        return false;
+
+    auto independentEvent = std::make_shared<bool>(false);
+    QTimer::singleShot(0, qApp, [independentEvent] { *independentEvent = true; });
+    QElapsedTimer close;
+    close.start();
+    editor.reset();
+    if (close.elapsed() >= 300 || !process || !QFile::exists(validationFile))
+        return false;
+    return waitUntil([&] { return *independentEvent && process.isNull() && !QFile::exists(validationFile); });
+}
+#endif
+
 bool selectCard(WorkflowCanvas *canvas, const QJsonArray &path)
 {
     canvas->scene()->clearSelection();
@@ -85,8 +146,8 @@ int main(int argc, char **argv)
     app.setApplicationName("WorkflowStudioTest");
     applyDockpipeLauncherTheme(app);
     if (qEnvironmentVariable("DOCKPIPE_TEST_THEME") == "light") {
-        QFile shared(":/theme/pipeon.qss");
-        QFile light(":/theme/pipeon-light.qss");
+        QFile shared(":/theme/dockpipe.qss");
+        QFile light(":/theme/dockpipe-light.qss");
         if (!shared.open(QIODevice::ReadOnly) || !light.open(QIODevice::ReadOnly))
             return 28;
         app.setStyleSheet(QString());
@@ -132,6 +193,10 @@ int main(int argc, char **argv)
     if (!waitUntil([&]() { return containsLabel(&cancellable, "Operation cancelled"); }))
         return 22;
     cancellable.hide();
+    if (!validateAndCloseWithoutWaiting(temporary)) {
+        std::fputs("Closing active validation did not reap the CLI or release its temporary source asynchronously.\n", stderr);
+        return 29;
+    }
 #endif
 
     const QString cli = qEnvironmentVariable("DOCKPIPE_STUDIO_TEST_CLI");
@@ -161,8 +226,7 @@ steps:
         - id: Check formatting
           kind: host
           cmd: echo Check formatting here
-  - id: Start application
-    kind: host
+  - kind: host
     cmd: echo Start your application here
     vars:
       APP_ENV: development
@@ -212,11 +276,52 @@ steps:
     if (editor.width() > 1020 || !editor.findChild<QPushButton *>("applyStep")->isVisible())
         return 29;
     editor.resize(1320, 840);
+    const QJsonArray unnamedRootPath{"steps", "2"};
+    if (!selectCard(view, unnamedRootPath) || !editor.findChild<QLineEdit *>("stepId")->text().isEmpty())
+        return 60;
+    const QPointF unnamedPin(735, 305);
+    view->scene()->selectedItems().first()->setPos(unnamedPin);
+    editor.findChild<QPlainTextEdit *>("stepCommand")->setPlainText("echo Edited unnamed step");
+    editor.findChild<QPushButton *>("applyStep")->click();
+    if (!waitUntil([&]() { return yaml->toPlainText().contains("echo Edited unnamed step")
+            && button(&editor, "Save")->isEnabled(); }))
+        return 61;
+    if (view->selectedPath() != unnamedRootPath
+        || view->savedPositions().value("2").toArray() != QJsonArray{unnamedPin.x(), unnamedPin.y()})
+        return 62;
+
     if (!selectCard(view, {"steps", "1"}))
         return 23;
+    button(&editor, "Move later")->click();
+    if (!waitUntil([&]() { return view->selectedPath() == QJsonArray{"steps", "2"}
+            && button(&editor, "Save")->isEnabled(); }))
+        return 53;
+    if (view->savedPositions().contains("2"))
+        return 63;
+    button(&editor, "Move earlier")->click();
+    if (!waitUntil([&]() { return view->selectedPath() == QJsonArray{"steps", "1"}
+            && button(&editor, "Save")->isEnabled(); }))
+        return 54;
+    const QPointF pinnedGroup(390, 330);
+    view->scene()->selectedItems().first()->setPos(pinnedGroup);
+    const QJsonArray taskPath{"steps", "1", "group", "tasks", "0"};
+    if (!selectCard(view, taskPath))
+        return 56;
+    editor.findChild<QPlainTextEdit *>("stepCommand")->setPlainText("echo Edited unit tests");
+    editor.findChild<QPushButton *>("applyStep")->click();
+    if (!waitUntil([&]() { return yaml->toPlainText().contains("echo Edited unit tests")
+            && button(&editor, "Save")->isEnabled(); }))
+        return 57;
+    if (view->selectedPath() != taskPath
+        || view->savedPositions().value("1").toArray() != QJsonArray{pinnedGroup.x(), pinnedGroup.y()})
+        return 58;
+    if (!selectCard(view, {"steps", "1"}))
+        return 59;
     editor.findChild<QAction *>("addCommand")->trigger();
     if (!waitUntil([&]() { return yaml->toPlainText().contains("echo ready") && button(&editor, "Save")->isEnabled(); }))
         return 24;
+    if (view->savedPositions().contains("1"))
+        return 64;
     if (!selectCard(view, {"steps", "1", "group", "tasks", "2"}))
         return 25;
     button(&editor, "Remove step")->click();
@@ -224,6 +329,9 @@ steps:
         return 26;
     if (!selectCard(view, {"steps", "0"}))
         return 27;
+    const QPointF pinned(73, 316);
+    view->scene()->selectedItems().first()->setPos(pinned);
+    editor.findChild<QLineEdit *>("stepId")->setText("Prepare updated workspace");
     auto *commandEdit = editor.findChild<QPlainTextEdit *>("stepCommand");
     commandEdit->setPlainText("echo changed");
     button(&editor, "Save")->click();
@@ -234,6 +342,10 @@ steps:
         return 9;
     if (!yaml->toPlainText().contains("# Keep this workflow note."))
         return 10;
+    if (!yaml->toPlainText().contains("Prepare updated workspace")
+        || view->selectedPath() != QJsonArray{"steps", "0"}
+        || view->savedPositions().value("0").toArray() != QJsonArray{pinned.x(), pinned.y()})
+        return 55;
     int saves = 0;
     int runs = 0;
     QObject::connect(&editor, &WorkflowEditorWidget::workflowSaved, [&saves](const QString &) { ++saves; });

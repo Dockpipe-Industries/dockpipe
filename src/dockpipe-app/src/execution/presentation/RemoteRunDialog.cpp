@@ -1,7 +1,10 @@
 #include "RemoteRunDialog.h"
 #include "DockpipeChoices.h"
+#include "FormField.h"
+#include "Theme.h"
 
 #include <QFormLayout>
+#include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
@@ -13,50 +16,65 @@
 #include <utility>
 
 RemoteRunDialog::RemoteRunDialog(const Context &context, const QString &node, QWidget *parent)
-    : QDialog(parent), m_context(context), m_node(node), m_command(this)
+    : ContentDialog(parent, tr("Run workflow on %1").arg(node)), m_context(context), m_node(node), m_command(this)
 {
-    setWindowTitle(tr("Run workflow on %1").arg(node));
-    resize(720, 650);
     m_job = QStringLiteral("launcher-") + QUuid::createUuid().toString(QUuid::WithoutBraces);
-    auto *root = new QVBoxLayout(this);
-    auto *heading = new QLabel(tr("%1 → %2").arg(context.label, node));
-    heading->setObjectName(QStringLiteral("appTitle"));
-    root->addWidget(heading);
+    auto *body = new QWidget;
+    auto *root = new QVBoxLayout(body);
+    root->setContentsMargins(0, 0, 0, 0);
+    auto *workflow = new QLabel(tr("Workflow: %1").arg(context.label));
+    workflow->setTextFormat(Qt::PlainText);
+    workflow->setWordWrap(true);
+    workflow->setObjectName(QStringLiteral("sectionTitle"));
+    root->addWidget(workflow);
     auto *intro = new QLabel(tr("Review the source snapshot before sending. The worker uses the workflow's YAML settings. "
                                "Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials."));
     intro->setWordWrap(true);
     root->addWidget(intro);
     auto *form = new QFormLayout;
-    auto editor = [this, form](const QString &label, const QString &placeholder) {
+    root->addLayout(form);
+    auto editor = [this, form](const QString &label, const QString &help) {
         auto *field = new QPlainTextEdit;
         field->setMaximumHeight(65);
-        field->setPlaceholderText(placeholder);
-        form->addRow(label, field);
+        field->setTabChangesFocus(true);
+        new dockpipe::ui::FormField(*form, *field, label, help, dockpipe::ui::FormField::Requirement::Optional);
         connect(field, &QPlainTextEdit::textChanged, this, &RemoteRunDialog::invalidatePreview);
         return field;
     };
     m_includes = editor(tr("Additional source paths"), tr("One path inside the project per line"));
     m_dependencies = editor(tr("Package dependencies"), tr("One unpacked package directory per line"));
     m_artifacts = editor(tr("Files to collect"), tr("One result path relative to the delivered project per line"));
-    root->addLayout(form);
     m_status = new QLabel(tr("Preview the snapshot to enable Run."));
     m_status->setWordWrap(true);
     root->addWidget(m_status);
     m_preview = new QPlainTextEdit;
     m_preview->setReadOnly(true);
     m_preview->setMaximumBlockCount(5000);
+    m_preview->setAccessibleName(tr("Snapshot preview"));
+    m_preview->setMinimumHeight(120);
     root->addWidget(m_preview, 1);
-    auto *buttons = new QHBoxLayout;
+    auto *actions = new QWidget;
+    auto *buttons = new QHBoxLayout(actions);
+    buttons->setContentsMargins(0, 0, 0, 0);
     auto *preview = new QPushButton(tr("Preview files"));
     m_send = new QPushButton(tr("Run on %1").arg(node));
     m_send->setEnabled(false);
     auto *close = new QPushButton(tr("Close"));
+    setDockpipeActionStyle(*preview, LauncherActionStyle::Secondary);
+    setDockpipeActionStyle(*close, LauncherActionStyle::Secondary);
+    setDockpipeActionStyle(*m_send, LauncherActionStyle::Primary);
     buttons->addWidget(preview);
     buttons->addStretch();
     buttons->addWidget(close);
     buttons->addWidget(m_send);
-    root->addLayout(buttons);
-    connect(close, &QPushButton::clicked, this, &QDialog::reject);
+    setContent(body, actions, 720);
+    setCompactLayout([form, buttons, preview, close, send = m_send](bool compact) {
+        form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
+        buttons->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        for (auto *button : {preview, close, send})
+            button->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+    });
+    connect(close, &QPushButton::clicked, this, &RemoteRunDialog::reject);
     connect(&m_command, &RemoteCommand::output, this, [this](const QString &text) {
         m_preview->appendPlainText(text.trimmed());
     });
@@ -100,6 +118,13 @@ RemoteRunDialog::RemoteRunDialog(const Context &context, const QString &node, QW
             }
         });
     });
+}
+
+void RemoteRunDialog::reject()
+{
+    if (m_command.busy())
+        m_command.cancel();
+    ContentDialog::reject();
 }
 
 void RemoteRunDialog::setCapturedTarget(const QJsonObject &target, const QString &root)

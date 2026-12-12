@@ -8,10 +8,12 @@ on:
       - workflows/shared/**
       - workflows/publish/shared/**
       - src/dockpipe-app/**
+      - src/dockpipe-mobile/resources/inter/**
       - workflows/shared/lib/elf_artifacts.py
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
       - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
+      - workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json
       - workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py
       - workflows/dependencies/browser-sdk/tests/test_browser_runtime.py
       - workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py
@@ -30,10 +32,12 @@ on:
       - workflows/shared/**
       - workflows/publish/shared/**
       - src/dockpipe-app/**
+      - src/dockpipe-mobile/resources/inter/**
       - workflows/shared/lib/elf_artifacts.py
       - workflows/build/desktop/assets/licenses/**
       - workflows/build/desktop/assets/scripts/install-linux-qt.sh
       - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
+      - workflows/build/launcher-sdk/assets/spatialweb-browser.lock.json
       - workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py
       - workflows/dependencies/browser-sdk/tests/test_browser_runtime.py
       - workflows/dependencies/browser-sdk/assets/scripts/prepare-browser-sdk.py
@@ -48,7 +52,15 @@ permissions:
   contents: read
 
 jobs:
+  tree-scope:
+    if: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/ci-tree-scope.yml
+    with:
+      qualification: style-only
+
   build:
+    needs: tree-scope
+    if: ${{ !cancelled() && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     permissions:
       contents: read
       attestations: read
@@ -79,7 +91,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 workflows/shared/launch.py workflows/dependencies/browser-sdk/config.yml -- --lock workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json \
+          python3 workflows/shared/launch.py workflows/dependencies/browser-sdk/config.yml -- --launcher-sdk \
             --platform linux-amd64 --output "$DOCKPIPE_CI_SCRATCH/browser-sdk"
       - name: Build and qualify relocated SDK
         run: |

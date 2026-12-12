@@ -1,6 +1,6 @@
 #pragma once
 
-#include "EnvironmentDialog.h"
+#include "ContentDialog.h"
 #include <QJsonArray>
 #include <QJsonObject>
 
@@ -9,7 +9,7 @@ class QTreeWidget;
 class QLabel;
 class QTabWidget;
 
-class AccessMatrixDialog final : public EnvironmentDialog {
+class AccessMatrixDialog final : public dockpipe::ui::ContentDialog {
     Q_OBJECT
 
 public:

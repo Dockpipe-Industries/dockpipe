@@ -11,13 +11,16 @@
 #include <QIODevice>
 #include <QPalette>
 #include <QProcess>
+#include <QPushButton>
 #include <QSettings>
 #include <QVariant>
 #include <QString>
 #include <QStyle>
 #include <QTextStream>
+#include <QThread>
 #include <QtGlobal>
 #include <cstdlib>
+#include <memory>
 #include <optional>
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -34,14 +37,14 @@ QString loadResource(const QString &path)
     return QString::fromUtf8(f.readAll());
 }
 
-/// Fusion-friendly dark palette so palette(base/window/…) match pipeon-dark.qss.
+/// Fusion-friendly dark palette so palette(base/window/…) match dockpipe-dark.qss.
 QPalette fusionDarkPalette()
 {
     QPalette p;
     const QColor win(48, 48, 48);
     const QColor base(40, 40, 40);
     const QColor alt(56, 56, 56);
-    const QColor text(235, 235, 235);
+    const QColor text("#e7ebf2");
     const QColor mid(120, 120, 120);
     const QColor highlight(42, 130, 218);
 
@@ -64,6 +67,10 @@ QPalette fusionDarkPalette()
     p.setColor(QPalette::Mid, mid);
     p.setColor(QPalette::Dark, QColor(30, 30, 30));
     p.setColor(QPalette::Shadow, QColor(20, 20, 20));
+    const QColor disabledText("#858e9c");
+    p.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
+    p.setColor(QPalette::Disabled, QPalette::Text, disabledText);
+    p.setColor(QPalette::Disabled, QPalette::ButtonText, disabledText);
     return p;
 }
 
@@ -90,6 +97,10 @@ QPalette fusionLightPalette()
     palette.setColor(QPalette::Mid, QColor("#a1afbf"));
     palette.setColor(QPalette::Dark, QColor("#64758b"));
     palette.setColor(QPalette::Shadow, QColor("#34465d"));
+    const QColor disabledText("#8993a1");
+    palette.setColor(QPalette::Disabled, QPalette::WindowText, disabledText);
+    palette.setColor(QPalette::Disabled, QPalette::Text, disabledText);
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, disabledText);
     return palette;
 }
 
@@ -173,7 +184,49 @@ bool gtkThemeEnvDark()
     return t.contains(QStringLiteral("dark"));
 }
 
-bool isDarkUi(const QPalette &systemPalette)
+#ifdef Q_OS_LINUX
+std::optional<bool> desktopThemePreference()
+{
+    if (const auto preference = tryGnomeColorScheme(); preference.has_value())
+        return preference;
+    if (gtkSettingsIniPreferDark() || kdeGlobalsPreferDark())
+        return true;
+    if (tryGnomeGtkThemeDark().value_or(false) || gtkThemeEnvDark())
+        return true;
+
+    return std::nullopt;
+}
+
+void discoverDesktopThemePreference(QApplication &app)
+{
+    const int generation = app.property("dockpipeDesktopThemeGeneration").toInt();
+    if (app.property("dockpipeDesktopThemeProbeRunning").toBool()
+        || app.property("dockpipeDesktopThemeProbedGeneration").toInt() == generation) {
+        return;
+    }
+
+    app.setProperty("dockpipeDesktopThemeProbeRunning", true);
+    app.setProperty("dockpipeDesktopThemeProbedGeneration", generation);
+    auto preference = std::make_shared<std::optional<bool>>();
+    auto *probe = QThread::create([preference] { *preference = desktopThemePreference(); });
+    QObject::connect(probe, &QThread::finished, &app, [&app, preference, generation] {
+        app.setProperty("dockpipeDesktopThemeProbeRunning", false);
+        const bool current = generation == app.property("dockpipeDesktopThemeGeneration").toInt();
+        if (current && preference->has_value())
+            app.setProperty("dockpipeDesktopThemeDark", **preference);
+
+        const QVariant preview = app.property("dockpipeThemePreview");
+        const auto mode = preview.isValid() ? static_cast<LauncherThemeMode>(preview.toInt())
+                                            : dockpipeLauncherThemeMode();
+        if (mode == LauncherThemeMode::System && (!current || preference->has_value()))
+            applyDockpipeLauncherTheme(app);
+    });
+    QObject::connect(probe, &QThread::finished, probe, &QObject::deleteLater);
+    probe->start();
+}
+#endif
+
+bool isDarkUi(QApplication &app, const QPalette &systemPalette)
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     switch (QGuiApplication::styleHints()->colorScheme()) {
@@ -187,16 +240,13 @@ bool isDarkUi(const QPalette &systemPalette)
 #endif
 
 #ifdef Q_OS_LINUX
-    if (const auto g = tryGnomeColorScheme(); g.has_value())
-        return *g;
-    if (gtkSettingsIniPreferDark())
-        return true;
-    if (kdeGlobalsPreferDark())
-        return true;
-    if (const auto g = tryGnomeGtkThemeDark(); g.has_value() && *g)
-        return true;
-    if (gtkThemeEnvDark())
-        return true;
+    const QVariant desktopDark = app.property("dockpipeDesktopThemeDark");
+    if (desktopDark.isValid())
+        return desktopDark.toBool();
+
+    discoverDesktopThemePreference(app);
+#else
+    Q_UNUSED(app);
 #endif
 
     // Last resort (e.g. qt6ct / custom platform theme with a dark palette). Fusion alone often stays light at startup on Linux.
@@ -206,29 +256,38 @@ bool isDarkUi(const QPalette &systemPalette)
 
 void applyLauncherFont(QApplication &app)
 {
-    const QStringList preferredFamilies{
-        QStringLiteral("Aptos"),
-        QStringLiteral("Segoe UI Variable Text"),
-        QStringLiteral("SF Pro Text"),
-        QStringLiteral("Noto Sans"),
-        QStringLiteral("Segoe UI"),
-        QStringLiteral("Ubuntu"),
-    };
+    auto typeface = app.property("dockpipeUiTypeface");
+    if (!typeface.isValid()) {
+        const int regular = QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-Regular.otf"));
+        if (regular >= 0) {
+            QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-Medium.otf"));
+            QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Inter-SemiBold.otf"));
+        }
 
-    const QStringList families = QFontDatabase::families();
-    QFont font = app.font();
-    for (const QString &family : preferredFamilies) {
-        if (!families.contains(family))
-            continue;
-        font.setFamily(family);
-        break;
+        typeface = regular >= 0 ? QFontDatabase::applicationFontFamilies(regular).value(0) : QString();
+        app.setProperty("dockpipeUiTypeface", typeface);
     }
-    font.setPointSizeF(qMax(10.0, font.pointSizeF()));
+
+    QFont font = app.font();
+    if (!typeface.toString().isEmpty()) {
+        const auto systemFamily = QFontDatabase::systemFont(QFontDatabase::GeneralFont).family();
+        font.setFamilies({typeface.toString(), systemFamily});
+    }
+
+    if (font.pointSizeF() > 0.0)
+        font.setPointSizeF(qMax(10.0, font.pointSizeF()));
     if (app.font() != font)
         app.setFont(font);
 }
 
 } // namespace
+
+void setDockpipeActionStyle(QPushButton &button, LauncherActionStyle style)
+{
+    const QString role = style == LauncherActionStyle::Primary
+        ? QStringLiteral("primary") : QStringLiteral("secondary");
+    button.setProperty("dockpipeAction", role);
+}
 
 LauncherThemeMode dockpipeLauncherThemeMode()
 {
@@ -282,19 +341,32 @@ void applyDockpipeLauncherTheme(QApplication &app)
     LauncherThemeMode mode = dockpipeLauncherThemeMode();
     if (app.property("dockpipeThemePreview").isValid())
         mode = static_cast<LauncherThemeMode>(app.property("dockpipeThemePreview").toInt());
+#ifdef Q_OS_LINUX
+    const auto previousMode = app.property("dockpipeDesktopThemeMode");
+    if (!previousMode.isValid() || previousMode.toInt() != int(mode)) {
+        app.setProperty("dockpipeDesktopThemeMode", int(mode));
+        const int generation = app.property("dockpipeDesktopThemeGeneration").toInt();
+        app.setProperty("dockpipeDesktopThemeGeneration", generation + 1);
+        if (mode == LauncherThemeMode::System)
+            app.setProperty("dockpipeDesktopThemeDark", QVariant());
+    }
+#endif
     const bool dark = mode == LauncherThemeMode::Dark
-        || (mode == LauncherThemeMode::System && isDarkUi(qvariant_cast<QPalette>(app.property("dockpipeSystemPalette"))));
+        || (mode == LauncherThemeMode::System
+            && isDarkUi(app, qvariant_cast<QPalette>(app.property("dockpipeSystemPalette"))));
 
     applyLauncherFont(app);
 
-    QString sheet = loadResource(QStringLiteral(":/theme/pipeon.qss"));
-    sheet += loadResource(dark ? QStringLiteral(":/theme/pipeon-dark.qss")
-                               : QStringLiteral(":/theme/pipeon-light.qss"));
+    QString sheet = loadResource(QStringLiteral(":/theme/dockpipe.qss"));
+    sheet += loadResource(dark ? QStringLiteral(":/theme/dockpipe-dark.qss")
+                               : QStringLiteral(":/theme/dockpipe-light.qss"));
     const bool stylesheetChanged = app.styleSheet() != sheet;
     // Unpolish the old stylesheet before changing the palette. Otherwise its
     // saved widget palettes can restore dark roles during a switch to Light.
     if (stylesheetChanged)
         app.setStyleSheet(QString());
+    // Keep default text colors in the palette. A generic QWidget color rule
+    // makes Qt restyle every descendant when a dashboard panel changes parents.
     app.setPalette(dark ? fusionDarkPalette() : fusionLightPalette());
     if (stylesheetChanged)
         app.setStyleSheet(sheet);

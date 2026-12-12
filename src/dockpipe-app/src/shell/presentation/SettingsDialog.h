@@ -14,6 +14,8 @@ class QBoxLayout;
 class QFormLayout;
 class DesktopPermissionsWidget;
 
+namespace dockpipe::ui { class FormField; }
+
 class SettingsDialog : public QDialog {
     Q_OBJECT
 public:
@@ -55,6 +57,8 @@ private:
     QComboBox *m_sectionPicker = nullptr;
     QFormLayout *m_themeForm = nullptr;
     QFormLayout *m_pathsForm = nullptr;
+    dockpipe::ui::FormField *m_repoRootField = nullptr;
+    dockpipe::ui::FormField *m_globalRootField = nullptr;
     QBoxLayout *m_remotePresets = nullptr;
     RemoteSecurityWidget *m_remoteSecurity = nullptr;
     DesktopPermissionsWidget *m_desktopPermissions = nullptr;

@@ -1,5 +1,7 @@
 #include "DashboardSettingsDialog.h"
 #include "DesktopWindowWidget.h"
+#include "ResponsiveWidth.h"
+#include "Theme.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -10,26 +12,15 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
-#include <QScrollArea>
-#include <QScroller>
 #include <QVBoxLayout>
 
 DashboardSettingsDialog::DashboardSettingsDialog(const DashboardOptions &options, QWidget *parent)
-    : ResponsiveDialog(parent)
+    : ContentDialog(parent, tr("Dashboard settings"))
 {
     setObjectName("dashboardSettingsDialog");
-    setWindowTitle(tr("Dashboard settings"));
-    auto *root = new QVBoxLayout(this);
     auto *content = new QWidget;
     auto *layout = new QVBoxLayout(content);
     layout->setContentsMargins(0, 0, 4, 0);
-    auto *scroll = new QScrollArea;
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setWidget(content);
-    QScroller::grabGesture(scroll->viewport(), QScroller::TouchGesture);
-    root->addWidget(scroll, 1);
     auto *description = new QLabel(tr("Canvas is your independent workspace. Desktop applications stay attached in Tiling while you use Canvas. When app management is enabled, closing a panel asks that OS window to close. Quitting DockPipe releases the apps to the desktop."));
     description->setWordWrap(true);
     layout->addWidget(description);
@@ -77,6 +68,7 @@ DashboardSettingsDialog::DashboardSettingsDialog(const DashboardOptions &options
     m_image->setPlaceholderText(tr("Choose a wallpaper or image"));
     imageLayout->addWidget(m_image, 1);
     auto *browse = new QPushButton(tr("Browse…"));
+    setDockpipeActionStyle(*browse, LauncherActionStyle::Secondary);
     imageLayout->addWidget(browse);
     connect(browse, &QPushButton::clicked, this, [this]() {
         const QString path = QFileDialog::getOpenFileName(this, tr("Dashboard background"), m_image->text(),
@@ -132,23 +124,25 @@ DashboardSettingsDialog::DashboardSettingsDialog(const DashboardOptions &options
     actions->addStretch();
     layout->addLayout(actions);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
+    setDockpipeActionStyle(*buttons->button(QDialogButtonBox::Save), LauncherActionStyle::Primary);
+    setDockpipeActionStyle(*buttons->button(QDialogButtonBox::Cancel), LauncherActionStyle::Secondary);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    root->addWidget(buttons);
-    setResponsiveLayout(QSize(560, 540), [this, form, imageLayout, actions, buttons, browse, rename, remove, tour](bool compact) {
-        form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
+    setContent(content, buttons, 560);
+    setCompactLayout([this, form, imageLayout, actions, buttons, browse, rename, remove, tour](bool compact) {
+        form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
         imageLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         actions->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
         m_compact->setText(compact ? tr("Compact tiling") : tr("Compact tiling — no gaps, borders, or extra widget footers"));
         m_headers->setText(compact ? tr("Show widget titles") : tr("Show widget titles on canvas and floating panels"));
         m_acquire->setText(compact ? tr("Bring open apps into Tiling") : tr("Bring open desktop apps into Tiling when I enter it"));
-        const QString touch = compact ? QStringLiteral("min-height: %1px;").arg(dockpipe::ui::touchTarget) : QString();
-        for (auto *button : {browse, rename, remove, tour})
-            button->setStyleSheet(touch);
+        const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+        const QList<QWidget *> controls{browse, rename, remove, tour, m_compact, m_headers, m_acquire,
+                                        m_autoHideDock, m_background, m_canvasFiles, m_tilingFiles, m_image};
+        for (auto *control : controls)
+            control->setMinimumHeight(minimum);
         for (auto *button : buttons->buttons())
-            button->setStyleSheet(touch);
-        for (auto *option : {m_compact, m_headers, m_acquire, m_autoHideDock})
-            option->setStyleSheet(touch);
+            button->setMinimumHeight(minimum);
     });
 }
 

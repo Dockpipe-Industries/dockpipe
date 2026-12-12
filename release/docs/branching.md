@@ -45,11 +45,12 @@ suite. See the [change scope, baseline, and build-reuse probe](../../docs/ci-eff
 
 ### Dependabot
 
-**`.github/dependabot.yml`** runs **weekly** version updates for **`gomod`**
-(repo root), **`github-actions`** (grouped), and **`cargo`** (Pipeon desktop,
-grouped). Version-update PRs target **`dev`** and follow **`dev` → `staging` →
-`master`**. CI and CodeQL cover both PRs and pushes to `dev`; pushes to `dev`
-do not publish a staging candidate or a production release.
+[`.github/dependabot.yml`](../../.github/dependabot.yml) groups weekly Go,
+GitHub Actions and npm updates for Wrangler and the VS Code extension into one
+version-update PR targeting `dev`. The group allows one open PR at a time.
+Leave the Dependabot branch unmodified so the bot can refresh it. If a dependency
+needs code changes, qualify the combined changes in a separate integration PR
+and close the superseded bot PR. Follow `dev` → `staging` → `master` for promotion.
 
 Dependabot reads its configuration from the repository's default branch, so
 configuration changes become active after promotion to `master`. Fork owners

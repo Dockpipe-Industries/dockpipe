@@ -36,7 +36,15 @@ env:
   GOTOOLCHAIN: local
 
 jobs:
+  tree-scope:
+    if: ${{ github.event_name == 'pull_request' }}
+    uses: ./.github/workflows/ci-tree-scope.yml
+    with:
+      qualification: style-only
+
   cockpit-native:
+    needs: tree-scope
+    if: ${{ !cancelled() && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     name: Cockpit native SDK and rendering
     runs-on: ubuntu-22.04
     timeout-minutes: 60
@@ -50,7 +58,7 @@ jobs:
       - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.11'
+          go-version: '1.26.12'
       - name: Install matching native SDK prerequisites
         run: |
           sudo apt-get update

@@ -11,6 +11,7 @@
 #include <QDialogButtonBox>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QCache>
 #include <QFormLayout>
 #include <QFutureWatcher>
 #include <QFileInfo>
@@ -24,6 +25,7 @@
 #include <QScrollArea>
 #include <QPointer>
 #include <QSignalBlocker>
+#include <utility>
 #include <QSet>
 #include <QSpinBox>
 #include <QTimer>
@@ -97,11 +99,14 @@ private:
 // state in an owned child so separately compiled consumers retain its layout.
 class GraphLayoutState final : public QObject {
 public:
-    explicit GraphLayoutState(QObject *parent) : QObject(parent)
+    explicit GraphLayoutState(QObject *parent)
+        : QObject(parent), manualPositions(WorkspaceGraphPage::maximumVisibleNodes)
     {
         setObjectName("workspaceGraphLayoutState");
     }
     QFutureWatcher<QVector<QVector3D>> watcher;
+    QCache<QString, QVector3D> manualPositions;
+    QString restoreSelection;
     QVector<WorkspaceGraphLayoutNode> pendingInputs;
     std::function<void()> completed;
     quint64 generation = 0;
@@ -203,6 +208,7 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
             m_view->centerOn(m_nodes.value(m_directory).item);
         };
         if (!spatial()) {
+            graphLayoutState(this).manualPositions.clear();
             for (auto &node : m_nodes)
                 node.item->setProperty("graphPosition", QVariant());
             arrangeGraph(resetCamera);
@@ -210,7 +216,9 @@ WorkspaceGraphWidget::WorkspaceGraphWidget(const QString &workspaceRoot, const Q
             resetCamera();
         }
     });
-    menu->addAction(CanvasIcons::icon(CanvasIcons::Symbol::Refresh), tr("Refresh view"), this, [this]() { navigate(m_directory); });
+    auto *refresh = menu->addAction(CanvasIcons::icon(CanvasIcons::Symbol::Refresh), tr("Refresh view"),
+        this, [this]() { navigate(m_directory); });
+    refresh->setObjectName("workspaceGraphRefresh");
     options->setMenu(menu);
     header->addControl(options);
     layout->addWidget(header);
@@ -588,7 +596,9 @@ void WorkspaceGraphWidget::arrangeGraph(std::function<void()> completed)
         const int parent = node.parent.isEmpty() ? -1 : indexes.value(node.parent, -1);
         indexes.insert(it.key(), state.pendingInputs.size());
         const QVariant position = node.item->property("graphPosition");
-        state.pendingInputs.append({it.key(), parent, position.value<QVector3D>(), position.isValid()});
+        const auto *manual = state.manualPositions.object(it.key());
+        const auto seed = manual ? *manual : position.value<QVector3D>();
+        state.pendingInputs.append({it.key(), parent, seed, position.isValid(), manual != nullptr});
     }
     state.completed = std::move(completed);
     state.pending = true;
@@ -668,6 +678,11 @@ void WorkspaceGraphWidget::moveGraphNode(const QString &path)
         position += m_view->unprojectDelta(node.item->pos() - projected);
         node.item->setProperty("graphPosition", QVariant::fromValue(position));
         auto &layout = graphLayoutState(this);
+        if (auto *saved = layout.manualPositions.object(path))
+            *saved = position;
+        else
+            layout.manualPositions.insert(path, new QVector3D(position));
+
         if (layout.active || layout.pending) {
             auto completed = std::move(layout.completed);
             arrangeGraph(std::move(completed));
@@ -716,6 +731,14 @@ void WorkspaceGraphWidget::selectPath(const QString &path)
 
 void WorkspaceGraphWidget::navigate(const QString &directory)
 {
+    auto &layout = graphLayoutState(this);
+    if (directory == m_directory) {
+        layout.restoreSelection = selection();
+    } else {
+        layout.restoreSelection.clear();
+        layout.manualPositions.clear();
+    }
+
     cancelTransition();
     m_droneMotion.stop();
     m_dronePath.clear();
@@ -778,6 +801,8 @@ void WorkspaceGraphWidget::addNode(const QString &path, const QString &kind, con
     node.depth = parent.isEmpty() ? 0 : m_nodes.value(parent).depth + 1;
     node.item = new WorkspaceGraphNode(path, kind, fileBytes);
     node.item->setGraphView(!spatial());
+    if (const auto *saved = graphLayoutState(this).manualPositions.object(path))
+        node.item->setProperty("graphPosition", QVariant::fromValue(*saved));
     m_view->scene()->addItem(node.item);
     QSet<int> usedRows;
     for (const auto &existing : m_nodes) {
@@ -846,6 +871,13 @@ void WorkspaceGraphWidget::applyPage(quint64 token, const QJsonObject &page)
     node.expanded = true;
     updateSummary(path);
     const auto finishPage = [this, path, firstRootPage, limited, layout] {
+        QString &restoreSelection = graphLayoutState(this).restoreSelection;
+        if (!restoreSelection.isEmpty() && m_nodes.contains(restoreSelection)) {
+            const QString target = std::exchange(restoreSelection, QString());
+            if (selection() == m_directory)
+                selectPath(target);
+        }
+
         const auto &node = m_nodes[path];
         m_view->setSceneRect(m_view->scene()->itemsBoundingRect().adjusted(-150, -150, 300, 200));
         if (firstRootPage && (!spatial() || m_nodes.size() <= 30)) {

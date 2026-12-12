@@ -282,10 +282,16 @@ class ReleaseWorkflowTests(unittest.TestCase):
             (Path(__file__).resolve().parents[4] / '.github/workflows/cockpit-sdk-compatibility.yml').read_text(),
             Loader=yaml.BaseLoader)
         self.assertIn("workflow_dispatch", compatibility["on"])
-        self.assertEqual(set(compatibility["jobs"]), {"cockpit-native"})
+        self.assertEqual(set(compatibility["jobs"]), {"tree-scope", "cockpit-native"})
+        scope = compatibility["jobs"]["tree-scope"]
+        self.assertEqual(scope["if"], "${{ github.event_name == 'pull_request' }}")
+        self.assertEqual(scope["uses"], "./.github/workflows/ci-tree-scope.yml")
+        self.assertEqual(scope["with"], {"qualification": "style-only"})
         native = compatibility["jobs"]["cockpit-native"]
         self.assertNotIn("continue-on-error", native)
-        self.assertNotIn("if", native)
+        self.assertEqual(native["needs"], "tree-scope")
+        self.assertEqual(native["if"], "${{ !cancelled() && !(needs.tree-scope.result == 'success' && "
+                         "needs.tree-scope.outputs.style_only == 'true') }}")
         for step in native["steps"]:
             self.assertNotIn("continue-on-error", step)
         self.assertEqual(native["runs-on"], "ubuntu-22.04")

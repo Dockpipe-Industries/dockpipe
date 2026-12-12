@@ -20,8 +20,8 @@ func (supervisor *EdgeSupervisor) validateManualRecovery(request contract.EdgeAc
 		failed.Result.ID != approval.FailedActivationID || failed.Request.ID() != approval.FailedActivationID {
 		return errors.New("manual recovery requires the exact current failed cutover")
 	}
-	if supervisor.current != nil {
-		return errors.New("manual recovery requires no supervised connector; existing processes are not stopped")
+	if supervisor.current != nil && supervisor.current.alive() {
+		return errors.New("manual recovery requires no running supervised connector; existing processes are not stopped")
 	}
 	now := supervisor.now()
 	if !approval.ExpiresAt.After(now) || approval.ExpiresAt.After(now.Add(5*time.Minute)) {
@@ -138,10 +138,14 @@ func (supervisor *EdgeSupervisor) activateManualRecovery(journal *edgeActivation
 	fail := func(message string) {
 		_ = supervisor.publish(journal, "failed", message, "")
 	}
-	if request.ManualRecovery == nil || supervisor.current != nil {
+	if request.ManualRecovery == nil || (supervisor.current != nil && supervisor.current.alive()) {
 		fail("Explicit recovery ownership changed; no connector was started or stopped.")
 		return
 	}
+	// The watchdog can leave the handle of an exited connector in place.
+	// Release it without signaling the already reaped process.
+	supervisor.current = nil
+
 	ctx, cancel := context.WithDeadline(supervisor.ctx, journal.Result.RecoveryUntil)
 	defer cancel()
 	if ctx.Err() != nil || !supervisor.now().Before(request.ManualRecovery.ExpiresAt) {

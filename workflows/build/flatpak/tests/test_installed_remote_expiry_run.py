@@ -24,6 +24,33 @@ class ExpiryControllerTests(unittest.TestCase):
                     image.putpixel((x, y), ((x + y) % 256, x % 251, y % 241))
         return image
 
+    def test_runtime_and_preparer_must_be_in_exact_source_closure(self):
+        runtime_sources = [RUN.BROWSER_SCRIPTS / name for name in ['browser-runtime.py', 'prepare-browser-sdk.py']]
+        sources = [
+            RUN.HERE / 'installed-remote.py',
+            RUN.HERE / 'installed-remote-watchdog.py',
+            RUN.HERE / 'installed-remote-expiry.py',
+            RUN.HERE / 'installed-remote-capture.py',
+            RUN.HERE / 'installed-remote-journal.py',
+            RUN.HERE / 'installed-product-gui.py',
+            RUN.HERE / 'installed-cli-process.py',
+            RUN.REPOSITORY / 'workflows/qualify/product/platforms/linux/desktop.py',
+            RUN.REPOSITORY / 'workflows/qualify/product/assets/scripts/contracts.py',
+            RUN.REPOSITORY / 'workflows/qualify/product/assets/scripts/process.py',
+            RUN.REPOSITORY / 'workflows/qualify/product/drivers/portable.py',
+            *runtime_sources,
+        ]
+        pins = [{'path': str(source), 'sha256': RUN.digest(source)} for source in sources]
+        RUN.verify_source_pins(pins)
+
+        for source in runtime_sources:
+            with self.subTest(source=source):
+                missing = [record for record in pins if record['path'] != str(source)]
+                with self.assertRaisesRegex(ValueError, 'missing its exact pin'):
+                    RUN.verify_source_pins(missing)
+                with self.assertRaisesRegex(ValueError, 'pin changed'):
+                    RUN.verify_source_pins([*missing, {'path': str(source), 'sha256': '0' * 64}])
+
     def test_actual_selected_node_view_and_ready_text_must_match_all_pixels(self):
         template = self.template()
         result = RUN.compare_preconnection_ui(template.copy(), template)

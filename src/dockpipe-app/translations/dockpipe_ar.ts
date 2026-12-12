@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>لم ترتبط نافذة مضيف المتصفح بحاويتها الأصلية.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>جارٍ إغلاق المتصفح البعيد…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -2267,6 +2271,10 @@ Add a widget to get started.</source>
         <source>Release to desktop</source>
         <translation>إعادة إلى سطح المكتب</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>إعادة ضبط مواضع الأدوات</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -2324,11 +2332,6 @@ Add a widget to get started.</source>
         <location line="+1"/>
         <source>Refresh activation health</source>
         <translation>تحديث صحة التفعيل</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>إغلاق</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -2396,6 +2399,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>انتظر حتى تنتهي العملية المحدودة؛ يجب الحفاظ على سجل استعادتها.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>مخرجات عملية التبعيات</translation>
     </message>
 </context>
 <context>
@@ -4014,11 +4021,6 @@ Select a row to get started.</source>
         <translation>تحرير السياق</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>KEY=value واحد في كل سطر، يُمرر كـdockpipe --env (مثل OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>عام</translation>
@@ -4100,6 +4102,18 @@ Select a row to get started.</source>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>البيئة (*.env *.sh);;جميع الملفات (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>استعراض ملفات سير العمل</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>استعراض ملفات البيئة</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>أدخل تعيينًا واحدًا بصيغة KEY=value في كل سطر.</translation>
     </message>
 </context>
 <context>
@@ -5131,6 +5145,45 @@ Select a row to get started.</source>
         <source>Runtime unavailable</source>
         <translation>أوقات غير متوفرة</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 من %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n بيئات</numerusform>
+            <numerusform>بيئة واحدة (%n)</numerusform>
+            <numerusform>بيئتان (%n)</numerusform>
+            <numerusform>%n بيئات</numerusform>
+            <numerusform>%n بيئة</numerusform>
+            <numerusform>%n بيئة</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>قائمة البيئات</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>المزيد من إجراءات البيئة</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>المزيد…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>لا توجد بيئات تطابق بحثك.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>البحث في البيئات</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>البحث في البيئات…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -5858,25 +5911,25 @@ Start a workflow from the editor to follow it here.</source>
         <translation>لا توجد أدوات حزم لهذا النوع من الملفات</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>احفظ هذا الملف أولًا</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>تقرأ أدوات ملفات الحزم الملف المحفوظ. احفظ تغييراتك، ثم شغّل الأداة مجددًا.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>أداة الملف غير متاحة</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>لم يعد سير عمل الأداة متاحًا داخل حزمتها المثبتة.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>جارٍ التحقق من الملف المحفوظ والأداة المثبّتة…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>جارٍ التحقق من الملف المحفوظ…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>اختر ملفًا عاديًا داخل المجلد المحدد.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>احفظ هذا الملف قبل تشغيل أداة من الحزمة.</translation>
     </message>
 </context>
 <context>
@@ -7979,11 +8032,6 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <translation>التشغيل على</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>اختر الكمبيوتر لتشغيل سير العمل هذا</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>سجلات سير العمل والمهام البعيدة</translation>
@@ -7992,11 +8040,6 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <location line="+4"/>
         <source>Local logs are scoped to this workspace. Remote jobs includes all broker jobs.</source>
         <translation>تقتصر السجلات المحلية على مساحة العمل هذه. تشمل المهام البعيدة جميع مهام الوسيط.</translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>شغّل سير عمل محفوظًا أو افتحه على اللوحة لإجراء تغييرات.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -8087,11 +8130,6 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;حدد سير عمل&lt;/h3&gt;&lt;p&gt;راجع غرضه ومدخلاته هنا، ثم اختر «تشغيل» أو «تحرير على اللوحة».&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>لم يُقدَّم وصف.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -8289,6 +8327,22 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <source>Unlock remote access…</source>
         <translation>فتح الوصول البعيد…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>تعذّر تغيير خدمة الاتصال</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>عرض التفاصيل</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>تعذّر تغيير خدمة تنفيذ المهام</translation>
+    </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>الانتقال إلى صفحة أخرى</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8401,6 +8455,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — غير متاح</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>الجهاز</translation>
     </message>
 </context>
 <context>
@@ -9020,6 +9078,22 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+2"/>
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>هذا الإصدار مثبت بالفعل. أدره من علامة تبويب «المثبتة».</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>إغلاق</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>هل تريد إلغاء تثبيت %1؟ ستُحفظ بيانات الحزمة وإعداداتها.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>إلغاء تثبيت الحزمة</translation>
     </message>
 </context>
 <context>
@@ -10169,11 +10243,6 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>حدّث المستودع قبل تغييره.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>مراجعة التغييرات المحفوظة في %1</translation>
@@ -10269,6 +10338,34 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>لا يسمح جذر Git المحدد بهذه العملية.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>تجاهل التغييرات</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>أُلغيت عملية Git.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>جارٍ تحميل تغييرات الملفات…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>جارٍ تحديث حالة Git…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>تعذّر تحديث حالة Git.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>تبدّلت التغييرات منذ مراجعتها. افتح المقارنة مجددًا قبل تجاهلها.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>جارٍ تحديث مستودع Git…</translation>
     </message>
 </context>
 <context>
@@ -10373,6 +10470,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+1"/>
         <source>No</source>
         <translation>لا</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>جارٍ التحقق من المسارات المحددة…</translation>
     </message>
 </context>
 <context>
@@ -10751,6 +10852,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>الوصول إلى المتصفح البعيد غير متاح. حدّث الأجهزة أو افتح قفل الوصول البعيد.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>جارٍ إغلاق جلسة المتصفح السابقة…</translation>
     </message>
 </context>
 <context>
@@ -11312,6 +11417,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Install provider…</source>
         <translation>تثبيت مزوّد…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>الجهاز</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -11543,11 +11652,6 @@ Operation: %6</source>
         <translation>تشغيل سير العمل على %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>راجع لقطة المصدر قبل الإرسال. يستخدم العامل إعدادات YAML لسير العمل. ضمّن ملفات المصدر المطلوبة وتبعيات الحزم غير المضغوطة صراحةً. راجع المحتويات ولا تضمّن بيانات اعتماد أبدًا.</translation>
@@ -11616,6 +11720,14 @@ Operation: %6</source>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>لم يُؤكد الإرسال. تستخدم إعادة المحاولة معرف المهمة نفسه؛ افحص «النشاط» إذا فُقد الرد.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>معاينة اللقطة</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>سير العمل: %1</translation>
     </message>
 </context>
 <context>
@@ -13496,14 +13608,17 @@ Configured address: %2</source>
         <source>Advanced</source>
         <translation>متقدم</translation>
     </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>لم يكتمل تغيير خدمة الخلفية.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>تعذّر تحديث خدمة تنفيذ المهام.</translation>
+    </message>
 </context>
 <context>
     <name>ResourceCanvas</name>
-    <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>البحث على اللوحة…</translation>
-    </message>
     <message>
         <location line="+4"/>
         <location line="+1"/>
@@ -13564,6 +13679,22 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>تحريك اتصالات الرسم. للزينة فقط؛ لا يشير إلى حركة بيانات أو تنفيذ.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>تصفية الموارد…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>تصفية الموارد</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>استخدم مفاتيح الأسهم لتحديد مورد، ثم اضغط على Enter لفتح تفاصيله.</translation>
     </message>
 </context>
 <context>
@@ -13745,11 +13876,6 @@ Configured address: %2</source>
         <translation>مسارات الاكتشاف</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>جذر مستودع احتياطي اختياري</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>المستودع الاحتياطي</translation>
@@ -13759,11 +13885,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>تصفح…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>جذر بيانات Dockpipe عام اختياري</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -13973,6 +14094,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>اختيار الجذر العام</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>استعراض لاختيار المستودع الاحتياطي</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>استعراض لاختيار جذر البيانات العام</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>يُستخدم هذا المسار عندما يتعذّر على Dockpipe العثور على مستودع.</translation>
     </message>
 </context>
 <context>
@@ -15776,6 +15909,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>تغير سير العمل أثناء التحقق. حُفظت مسودتك.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>إعادة تعيين التخطيط</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -15850,6 +15987,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <location line="+5"/>
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>تستخدم قيم القوائم حاليًا &apos;;&apos; كفاصل إدخال.</translation>
+    </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>استعراض لاختيار %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>أدخل قيمة لتشغيل سير العمل هذا.</translation>
     </message>
 </context>
 <context>
@@ -16702,6 +16847,14 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <source>Refresh machines</source>
         <translation>تحديث الأجهزة</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>الجهاز: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>الأجهزة</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16774,6 +16927,39 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>جارٍ البحث عن تنزيل قمرة القيادة…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>الأجزاء</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>التنقل في مساحة العمل. الصفحة الحالية %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>التنقل…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (اختياري)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (مطلوب)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>خطأ: %1</translation>
     </message>
 </context>
 </TS>

@@ -1,5 +1,7 @@
 #include "RemoteDesktopSettingsDialog.h"
 
+#include "ResponsiveWidth.h"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -11,11 +13,12 @@
 
 RemoteDesktopSettingsDialog::RemoteDesktopSettingsDialog(const QJsonObject &capture,
     const QJsonObject &display, const QString &decoder, QWidget *parent)
-    : QDialog(parent)
+    : ContentDialog(parent, tr("Remote desktop settings"))
 {
     setObjectName(QStringLiteral("desktopSettingsDialog"));
-    setWindowTitle(tr("Remote desktop settings"));
-    auto *layout = new QVBoxLayout(this);
+    auto *body = new QWidget;
+    m_bodyLayout = new QVBoxLayout(body);
+    m_bodyLayout->setContentsMargins(0, 0, 0, 0);
     m_form = new QFormLayout;
     auto *form = m_form;
     m_displaySource = new QComboBox;
@@ -97,7 +100,7 @@ RemoteDesktopSettingsDialog::RemoteDesktopSettingsDialog(const QJsonObject &capt
     m_shareFiles->setChecked(capture.value("clipboard_files").toBool());
     m_shareFiles->setToolTip(tr("Drop files onto the desktop to transfer them, then paste in the remote app. Folders are not supported."));
     form->addRow(m_shareFiles);
-    layout->addLayout(form);
+    m_bodyLayout->addLayout(form);
 
     auto *hint = new QLabel;
     hint->setWordWrap(true);
@@ -109,11 +112,17 @@ RemoteDesktopSettingsDialog::RemoteDesktopSettingsDialog(const QJsonObject &capt
     };
     connect(m_displaySource, &QComboBox::currentIndexChanged, this, updateHint);
     updateHint();
-    layout->addWidget(hint);
+    m_bodyLayout->addWidget(hint);
+
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    layout->addWidget(buttons);
+    setContent(body, buttons, 480);
+    setCompactLayout([form, buttons](bool compact) {
+        form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
+        for (auto *button : buttons->buttons())
+            button->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+    });
 }
 
 void RemoteDesktopSettingsDialog::setCodecOptions(const QJsonArray &codecs, const QString &selection,
@@ -156,6 +165,11 @@ void RemoteDesktopSettingsDialog::setCodecOptions(const QJsonArray &codecs, cons
     tips->setChecked(showTip);
     connect(tips, &QCheckBox::toggled, this, &RemoteDesktopSettingsDialog::codecTipVisibilityChanged);
     m_form->addRow(tips);
+}
+
+void RemoteDesktopSettingsDialog::addOptionalCodecSettingsControl(QPushButton *button)
+{
+    m_bodyLayout->addWidget(button);
 }
 
 QString RemoteDesktopSettingsDialog::codecSelection() const

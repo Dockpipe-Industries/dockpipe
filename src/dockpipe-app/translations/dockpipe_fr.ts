@@ -634,6 +634,10 @@ Parcourez les paquets pour ajouter les outils que vous utilisez.</translation>
         <source>Browser host window did not attach to its native container.</source>
         <translation>La fenêtre du processus hôte du navigateur ne s’est pas rattachée à son conteneur natif.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Fermeture du navigateur distant…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -2267,6 +2271,10 @@ Ajoutez un widget pour commencer.</translation>
         <source>Release to desktop</source>
         <translation>Renvoyer sur le bureau</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Réinitialiser la position des widgets</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -2324,11 +2332,6 @@ Ajoutez un widget pour commencer.</translation>
         <location line="+1"/>
         <source>Refresh activation health</source>
         <translation>Actualiser l’état de l’activation</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>Fermer</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -2396,6 +2399,10 @@ L’opération ne s’est pas terminée correctement. Conservez et examinez le j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>Attendez la fin de l’opération à durée limitée ; son journal de récupération doit être conservé.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>Sortie de l’opération sur les dépendances</translation>
     </message>
 </context>
 <context>
@@ -4014,11 +4021,6 @@ Sélectionnez une ligne pour commencer.</translation>
         <translation>Modifier le contexte</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>Une entrée KEY=value par ligne, transmise via dockpipe --env (par exemple OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>Général</translation>
@@ -4100,6 +4102,18 @@ Sélectionnez une ligne pour commencer.</translation>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>Environnement (*.env *.sh);;Tous les fichiers (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>Choisir un fichier de workflow</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>Choisir un fichier d’environnement</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>Saisissez une affectation au format KEY=value par ligne.</translation>
     </message>
 </context>
 <context>
@@ -5131,6 +5145,41 @@ Sélectionnez une ligne pour commencer.</translation>
         <source>Runtime unavailable</source>
         <translation>Résultats inaccessibles</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 sur %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n environnement</numerusform>
+            <numerusform>%n environnements</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Inventaire des environnements</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>Autres actions sur les environnements</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>Plus…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>Aucun environnement ne correspond à votre recherche.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Rechercher des environnements</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Rechercher des environnements…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -5858,25 +5907,25 @@ Démarrez un workflow depuis l’éditeur pour le suivre ici.</translation>
         <translation>Aucun outil de paquet pour ce type de fichier</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>Enregistrez d’abord ce fichier</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>Les outils de fichiers des paquets lisent le fichier enregistré. Enregistrez vos modifications, puis relancez l’outil.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>Outil de fichier indisponible</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>Le workflow de l’outil n’est plus disponible dans son paquet installé.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>Vérification du fichier enregistré et de l’outil installé…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>Vérification du fichier enregistré…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>Choisissez un fichier ordinaire dans le dossier sélectionné.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>Enregistrez ce fichier avant d’exécuter un outil du paquet.</translation>
     </message>
 </context>
 <context>
@@ -7979,11 +8028,6 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <translation>Exécuter sur</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Choisir l’ordinateur sur lequel exécuter ce workflow</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Journaux de workflow &amp; tâches distantes</translation>
@@ -7992,11 +8036,6 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <location line="+4"/>
         <source>Local logs are scoped to this workspace. Remote jobs includes all broker jobs.</source>
         <translation>Les journaux locaux sont limités à cet espace de travail. Les tâches distantes incluent toutes les tâches du courtier.</translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Exécutez un workflow enregistré ou ouvrez-le sur le canevas pour le modifier.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -8087,11 +8126,6 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Sélectionnez un workflow&lt;/h3&gt;&lt;p&gt;Examinez ici son objectif et ses saisies, puis choisissez Exécuter ou Modifier sur le canevas.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>Aucune description fournie.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -8289,6 +8323,22 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <source>Unlock remote access…</source>
         <translation>Déverrouiller l’accès distant…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>Échec de la modification du service de connexion</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>Voir les détails</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>Échec de la modification du service d’exécution des tâches</translation>
+    </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Accéder à une autre page</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8401,6 +8451,10 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — indisponible</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
     </message>
 </context>
 <context>
@@ -9020,6 +9074,22 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <location line="+2"/>
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>Cette version est déjà installée. Gérez-la depuis l’onglet Installés.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Fermer</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>Désinstaller %1 ? Les données et les paramètres du paquet seront conservés.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>Désinstaller le paquet</translation>
     </message>
 </context>
 <context>
@@ -10165,11 +10235,6 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <translation>Actualisez le dépôt avant de le modifier.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>Examen des modifications enregistrées dans %1</translation>
@@ -10265,6 +10330,34 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>La racine Git sélectionnée n’autorise pas cette opération.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Abandonner les modifications</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Opération Git annulée.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>Chargement des modifications des fichiers…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Actualisation de l’état Git…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>Impossible d’actualiser l’état Git.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>Les modifications ont évolué depuis leur examen. Rouvrez la comparaison avant de les abandonner.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Mise à jour du dépôt Git…</translation>
     </message>
 </context>
 <context>
@@ -10369,6 +10462,10 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <location line="+1"/>
         <source>No</source>
         <translation>Non</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>Vérification des chemins sélectionnés…</translation>
     </message>
 </context>
 <context>
@@ -10747,6 +10844,10 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>L’accès au navigateur distant est indisponible. Actualisez les machines ou déverrouillez l’accès distant.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Fermeture de la session de navigation précédente…</translation>
     </message>
 </context>
 <context>
@@ -11308,6 +11409,10 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <source>Install provider…</source>
         <translation>Installer un fournisseur…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -11539,11 +11644,6 @@ Opération : %6</translation>
         <translation>Exécuter le workflow sur %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>Examinez l’instantané des sources avant l’envoi. La machine d’exécution utilise les paramètres YAML du workflow. Incluez explicitement les fichiers sources requis et les dépendances de paquets décompressées. Examinez le contenu et n’incluez jamais d’identifiants secrets.</translation>
@@ -11612,6 +11712,14 @@ Opération : %6</translation>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>L’envoi n’a pas été confirmé. Réessayer utilise le même identifiant de tâche ; consultez Activité si la réponse a été perdue.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>Aperçu de l’instantané</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>Workflow : %1</translation>
     </message>
 </context>
 <context>
@@ -13492,14 +13600,17 @@ Configured address: %2</source>
         <source>Advanced</source>
         <translation>Avancé</translation>
     </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>La modification du service en arrière-plan n’a pas abouti.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>Le service d’exécution des tâches n’a pas pu être mis à jour.</translation>
+    </message>
 </context>
 <context>
     <name>ResourceCanvas</name>
-    <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Rechercher sur le canevas…</translation>
-    </message>
     <message>
         <location line="+4"/>
         <location line="+1"/>
@@ -13560,6 +13671,22 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Animer les connexions du graphe. Effet décoratif uniquement ; il ne représente ni le trafic ni l’exécution.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Filtrer les ressources…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Filtrer les ressources</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Sélectionnez une ressource avec les touches fléchées, puis appuyez sur Entrée pour afficher ses détails.</translation>
     </message>
 </context>
 <context>
@@ -13741,11 +13868,6 @@ Configured address: %2</source>
         <translation>Chemins de recherche</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>Racine de dépôt de secours facultative</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>Dépôt de secours</translation>
@@ -13755,11 +13877,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>Parcourir…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>Racine globale facultative des données Dockpipe</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -13969,6 +14086,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>Choisir la racine globale</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>Choisir le dépôt de secours</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>Choisir le dossier racine des données globales</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Utilisé lorsque Dockpipe ne trouve pas de dépôt.</translation>
     </message>
 </context>
 <context>
@@ -15772,6 +15901,10 @@ Le fichier a peut-être changé sur le disque. Votre brouillon a été conservé
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>Le workflow a changé pendant la validation. Votre brouillon a été conservé.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Réinitialiser la disposition</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -15846,6 +15979,14 @@ Le fichier a peut-être changé sur le disque. Votre brouillon a été conservé
         <location line="+5"/>
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>Les listes utilisent actuellement « ; » comme séparateur de saisie.</translation>
+    </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>Parcourir pour trouver %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>Saisissez une valeur pour lancer ce workflow.</translation>
     </message>
 </context>
 <context>
@@ -16698,6 +16839,14 @@ La hauteur des cartes utilise une échelle de taille logarithmique, plafonnée p
         <source>Refresh machines</source>
         <translation>Actualiser les machines</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Machine : %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Machines</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16770,6 +16919,39 @@ La hauteur des cartes utilise une échelle de taille logarithmique, plafonnée p
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Recherche du téléchargement de Cockpit…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Volets</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Naviguer dans l’espace de travail. Page actuelle : %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Naviguer…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (facultatif)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (obligatoire)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Erreur : %1</translation>
     </message>
 </context>
 </TS>

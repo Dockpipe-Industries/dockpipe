@@ -4,7 +4,9 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -20,6 +22,56 @@ def module(name, path):
 
 SDK = module("flatpak_sdk_fixture", Path(__file__).resolve().parents[4] / 'workflows/build/flatpak/assets/scripts/prepare-flatpak-browser-sdk.py')
 RUNTIME = module("flatpak_runtime_fixture", Path(__file__).resolve().parents[4] / 'workflows/dependencies/browser-sdk/assets/scripts/browser-runtime.py')
+
+
+class FlatpakBrowserABIPreflightTest(unittest.TestCase):
+    def test_abi_filename_fallback_preserves_release_and_regular_file_checks(self):
+        preflight = Path(SDK.__file__).with_name("verify-browser-abi.sh")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            tools = root / "tools"
+            tools.mkdir()
+            commands = {
+                "qmake6": "printf '%s\n' 6.10.3",
+                "cmake": "exit 0",
+                "g++": "printf '%s\n' 15.2.0",
+                "ldd": "printf 'libQt6Core.so.6 => %s\nlibQt6WebEngineCore.so.6\n' \"$1\"",
+            }
+            for name, body in commands.items():
+                command = tools / name
+                command.write_text("#!/bin/sh\n" + body + "\n")
+                command.chmod(0o755)
+
+            sdk = root / "sdk"
+            library_dir = sdk / "lib"
+            library_dir.mkdir(parents=True)
+            environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ["PATH"])
+            command = ["bash", str(preflight), str(sdk)]
+
+            loader = library_dir / "libSpatialWebBrowser.so.0.2"
+            loader.touch()
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn(str(loader), result.stdout)
+
+            versioned = library_dir / "libSpatialWebBrowser.so.0.2.0"
+            versioned.touch()
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=10)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertIn(str(versioned), result.stdout)
+
+            other_version = library_dir / "libSpatialWebBrowser.so.0.1.0"
+            other_version.touch()
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("one versioned Browser SDK shared library", result.stderr)
+
+            other_version.unlink()
+            versioned.unlink()
+            versioned.symlink_to(loader)
+            result = subprocess.run(command, env=environment, capture_output=True, text=True, timeout=10)
+            self.assertNotEqual(0, result.returncode)
+            self.assertIn("must be a regular file", result.stderr)
 
 
 def encoded(value):
@@ -46,7 +98,7 @@ class FlatpakBrowserSDKTest(unittest.TestCase):
         package = "SpatialWebFlatpakBrowser"
         for suffix in ("Config", "ConfigVersion", "Targets"):
             self.payload[f"lib/cmake/{package}/{package}{suffix}.cmake"] = b"package fixture"
-        self.lock = {"schema": 1, "product": SDK.PRODUCT, "version": SDK.VERSION,
+        self.lock = {"schema": 1, "product": SDK.PRODUCT, "version": "0.1.0",
                      "platform": SDK.PLATFORM, "source_repository": SDK.REPOSITORY,
                      "source_sha": "b" * 40, "compiler": copy.deepcopy(SDK.COMPILER),
                      "qt_components": copy.deepcopy(SDK.QT_COMPONENTS), "flatpak": copy.deepcopy(SDK.FLATPAK),
@@ -59,7 +111,7 @@ class FlatpakBrowserSDKTest(unittest.TestCase):
         self.temporary.cleanup()
 
     def write_candidate(self):
-        stem = SDK.PRODUCT + "-0.1.0-" + SDK.PLATFORM
+        stem = f"{SDK.PRODUCT}-{self.lock['version']}-{SDK.PLATFORM}"
         archive = self.assets / (stem + ".tar.gz")
         with tarfile.open(archive, "w:gz") as bundle:
             for name, data in self.payload.items():
@@ -74,7 +126,7 @@ class FlatpakBrowserSDKTest(unittest.TestCase):
         self.lock["file_manifest"] = pin(stem + ".files.json", inventory_bytes)
         self.metadata = SDK.receipt_identity(self.lock)
         self.metadata.pop("release")
-        self.metadata.update(schema=1, product=SDK.PRODUCT, version=SDK.VERSION, platform=SDK.PLATFORM,
+        self.metadata.update(schema=1, product=SDK.PRODUCT, version=self.lock["version"], platform=SDK.PLATFORM,
                              source_state="committed-snapshot", runtime_bundled=False,
                              abi={"cxx_standard": 17}, archive=self.lock["artifact"],
                              file_manifest={key: self.lock["file_manifest"][key] for key in ("name", "sha256")},
@@ -95,6 +147,19 @@ class FlatpakBrowserSDKTest(unittest.TestCase):
             receipt = SDK.prepare(self.lock_path, SDK.PLATFORM, self.output, self.assets)
         self.assertEqual(3, verifier.call_count)
         return receipt
+
+    def test_flatpak_runtime_staging_uses_the_selected_release_version(self):
+        self.lock["version"] = "0.2.0"
+        self.lock["release"]["tag"] = "flatpak-browser-sdk-0.2.0-staging." + self.lock["source_sha"]
+        self.payload["lib/libSpatialWebBrowser.so.0.2"] = b"new qualified ABI"
+        self.write_candidate()
+
+        receipt = self.prepare()
+        destination = self.root / "runtime"
+        RUNTIME.stage(self.output, self.lock_path, SDK.PLATFORM, destination, sdk=SDK)
+
+        self.assertEqual("0.2.0", receipt["version"])
+        self.assertEqual(["libSpatialWebBrowser.so.0.2"], [path.name for path in destination.iterdir()])
 
     def test_local_assets_still_attested_and_runtime_only_staging(self):
         receipt = self.prepare()

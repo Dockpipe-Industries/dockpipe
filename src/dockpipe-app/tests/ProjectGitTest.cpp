@@ -19,13 +19,16 @@
 #include <QStyle>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QImage>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPlainTextEdit>
 #include <QProcess>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QSettings>
+#include <QStackedWidget>
 #include <QTemporaryDir>
 #include <QThread>
 #include <cstdio>
@@ -58,6 +61,224 @@ bool writeFile(const QString &path, const QByteArray &bytes)
     QFile file(path);
     return file.open(QIODevice::WriteOnly | QIODevice::Truncate) && file.write(bytes) == bytes.size();
 }
+
+bool verifyPageTheme(QApplication &app)
+{
+    QStackedWidget workspace;
+    workspace.addWidget(new QWidget);
+    auto *gitPage = new ProjectGitWidget;
+    workspace.addWidget(gitPage);
+    workspace.resize(1180, 760);
+    workspace.show();
+
+    auto *scroller = gitPage->findChild<QScrollArea *>(QStringLiteral("gitPageScroller"));
+    if (!scroller)
+        return false;
+
+    for (const bool dark : {true, false, true}) {
+        workspace.setCurrentIndex(0);
+        previewDockpipeLauncherTheme(app, dark ? LauncherThemeMode::Dark : LauncherThemeMode::Light);
+        workspace.setCurrentWidget(gitPage);
+        QApplication::processEvents();
+
+        // This viewport margin is empty at desktop width and must show the
+        // themed page background through the transparent content widget.
+        const QPixmap paint = scroller->viewport()->grab();
+        const int inset = qRound(8 * paint.devicePixelRatio());
+        const QColor expected(dark ? "#10161e" : "#f3f6fa");
+        const QColor actual = paint.toImage().pixelColor(inset, inset);
+        if (actual != expected) {
+            std::fprintf(stderr, "Git page margin in %s theme was %s, expected %s.\n",
+                         dark ? "dark" : "light", qPrintable(actual.name()), qPrintable(expected.name()));
+            return false;
+        }
+    }
+
+    return true;
+}
+
+#ifdef Q_OS_UNIX
+int verifyAsyncFeedback()
+{
+    QTemporaryDir fixture;
+    const QString executable = fixture.filePath("git-fixture");
+    const QString mode = fixture.filePath("mode");
+    const QString started = fixture.filePath("started");
+    if (!fixture.isValid()
+        || !writeFile(executable, R"SH(#!/bin/sh
+case "$(cat "$DOCKPIPE_TEST_GIT_MODE")" in
+slow)
+    touch "$DOCKPIPE_TEST_GIT_STARTED"
+    exec sleep 10
+    ;;
+failure)
+    echo "Controlled refresh failure" >&2
+    exit 1
+    ;;
+comparison|comparison-retry)
+    request="$(cat "$3")"
+    case "$request" in
+    *'"action":"status"'*)
+        printf '%s\n' '{"root":"/fixture","branch":"fixture","changes":[{"path":"first.txt","status":" M"},{"path":"second.txt","status":" M"}],"snapshot":"compare-fixture"}'
+        ;;
+    *'"paths":["first.txt"]'*)
+        printf '%s\n' '{"review":{"path":"first.txt","patch":"@@ -1 +1 @@\n-first old\n+first new\n","before_label":"disk","after_label":"working"}}'
+        ;;
+    *'"paths":["second.txt"]'*)
+        if [ "$(cat "$DOCKPIPE_TEST_GIT_MODE")" = "comparison" ]; then
+            echo "Controlled comparison failure" >&2
+            exit 1
+        fi
+        printf '%s\n' '{"review":{"path":"second.txt","patch":"@@ -1 +1 @@\n-second old\n+second new\n","before_label":"disk","after_label":"working"}}'
+        ;;
+    esac
+    ;;
+*)
+    printf '%s\n' '{"root":"/fixture","branch":"fixture","changes":[],"snapshot":"fixture"}'
+    ;;
+esac
+)SH")
+        || !QFile::setPermissions(executable, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner)
+        || !writeFile(mode, "slow"))
+        return 1;
+
+    qputenv("DOCKPIPE_BIN", QFile::encodeName(executable));
+    qputenv("DOCKPIPE_TEST_GIT_MODE", QFile::encodeName(mode));
+    qputenv("DOCKPIPE_TEST_GIT_STARTED", QFile::encodeName(started));
+    const auto waitUntil = [](const auto &ready) {
+        QElapsedTimer deadline;
+        deadline.start();
+        while (!ready() && deadline.elapsed() < 3000) {
+            QApplication::processEvents();
+            QThread::msleep(10);
+        }
+        return ready();
+    };
+
+    ProjectGitWidget widget;
+    widget.resize(1000, 700);
+    const QString firstTarget = fixture.filePath("first");
+    const QString secondTarget = fixture.filePath("second");
+    widget.setWorkdir(firstTarget);
+    widget.show();
+
+    auto *passive = widget.findChild<ProjectGitClient *>("projectGitPassiveReader");
+    auto *poll = widget.findChild<QTimer *>("projectGitStatusPoll");
+    auto *progress = widget.findChild<QProgressBar *>("operationProgress");
+    auto *cancel = widget.findChild<QPushButton *>("gitCancelOperation");
+    auto *status = widget.findChild<QLabel *>("gitStatus");
+    auto *filter = widget.findChild<QLineEdit *>("gitFileFilter");
+    if (!passive || !poll || !progress || !cancel || !status || !filter)
+        return 2;
+    filter->setFocus();
+    poll->stop();
+
+    QString problemId;
+    QString problemTarget;
+    QString problemDetails;
+    int failures = 0;
+    int resolutions = 0;
+    QObject::connect(&widget, &ProjectGitWidget::operationProblemChanged, &widget,
+        [&](const QString &id, const QString &target, const QString &details) {
+            if (!details.isEmpty()) {
+                problemId = id;
+                problemTarget = target;
+                problemDetails = details;
+                ++failures;
+            } else if (id == problemId) {
+                ++resolutions;
+            }
+        });
+
+    if (!QMetaObject::invokeMethod(poll, "timeout") || !waitUntil([&] { return QFile::exists(started); })
+        || !passive->busy()) {
+        std::fprintf(stderr, "The delayed Git refresh did not start. Visible %d, filter focus %d, details %s.\n",
+            widget.isVisible(), filter->hasFocus(), qPrintable(problemDetails));
+        return 3;
+    }
+    widget.setWorkdir(secondTarget);
+    if (!writeFile(mode, "failure")
+        || !waitUntil([&] { return !passive->busy(); }) || failures != 0)
+        return 4;
+
+    if (!QMetaObject::invokeMethod(poll, "timeout") || !waitUntil([&] { return failures == 1; })
+        || problemTarget != QDir::toNativeSeparators(secondTarget) || problemId.isEmpty()
+        || !problemDetails.contains("Controlled refresh failure")
+        || status->text().contains("Controlled refresh failure"))
+        return 5;
+    const QString stableIssueId = problemId;
+    if (!QMetaObject::invokeMethod(poll, "timeout") || !waitUntil([&] { return failures == 2; })
+        || problemId != stableIssueId)
+        return 6;
+    if (!writeFile(mode, "success") || !QMetaObject::invokeMethod(poll, "timeout")
+        || !waitUntil([&] { return resolutions == 1; }))
+        return 7;
+
+    if (!writeFile(mode, "slow"))
+        return 8;
+    widget.refresh();
+    bool inputEventRan = false;
+    QTimer::singleShot(0, &widget, [&] { inputEventRan = true; });
+    if (!widget.busy() || !status->text().contains("Refreshing")
+        || !waitUntil([&] { return inputEventRan && progress->isVisible(); }))
+        return 9;
+    cancel->click();
+    if (!waitUntil([&] { return !widget.busy(); }) || !status->text().contains("cancelled")
+        || progress->isVisible() || failures != 2)
+        return 10;
+
+    auto *files = widget.findChild<QListWidget *>("gitChangedFiles");
+    auto *reviewTitle = widget.findChild<QLabel *>("gitDiffTitle");
+    auto *fileActions = widget.findChild<QWidget *>("gitReviewToolbar");
+    if (!files || !reviewTitle || !fileActions || !writeFile(mode, "comparison"))
+        return 11;
+
+    widget.refresh();
+    if (!waitUntil([&] { return files->count() == 2 && fileActions->isEnabled(); })
+        || !reviewTitle->text().startsWith("first.txt"))
+        return 12;
+
+    files->setCurrentRow(1);
+    if (!waitUntil([&] { return !widget.busy() && status->text().contains("Controlled comparison failure"); })
+        || files->count() != 2 || fileActions->isEnabled()
+        || reviewTitle->text().contains("first.txt") || !reviewTitle->toolTip().isEmpty())
+        return 13;
+
+    if (!writeFile(mode, "comparison-retry"))
+        return 14;
+    files->setCurrentRow(0);
+    if (!waitUntil([&] { return !widget.busy() && fileActions->isEnabled(); }))
+        return 14;
+    files->setCurrentRow(1);
+    if (!waitUntil([&] { return !widget.busy() && fileActions->isEnabled(); })
+        || !reviewTitle->text().startsWith("second.txt"))
+        return 14;
+
+    if (!writeFile(mode, "slow"))
+        return 15;
+    QFile::remove(started);
+    widget.refresh();
+    if (!waitUntil([&] { return QFile::exists(started); }))
+        return 15;
+    cancel->click();
+    if (!waitUntil([&] { return !widget.busy() && fileActions->isEnabled(); })
+        || !reviewTitle->text().startsWith("second.txt"))
+        return 15;
+
+    QFile::remove(started);
+    widget.refresh();
+    if (!waitUntil([&] { return QFile::exists(started); }))
+        return 16;
+    files->setCurrentRow(0);
+    cancel->click();
+    if (!waitUntil([&] { return !widget.busy(); }) || files->count() != 2 || fileActions->isEnabled()
+        || reviewTitle->text().contains("second.txt") || !reviewTitle->toolTip().isEmpty())
+        return 16;
+
+    std::puts("Git asynchronous feedback passed stale targets, recovery, and review invalidation on failure or cancellation.");
+    return 0;
+}
+#endif
 
 bool verifyResponsiveChanges(ProjectGitWidget &widget, QListWidget *files, QPlainTextEdit *diff, QLineEdit *message)
 {
@@ -207,6 +428,18 @@ int main(int argc, char **argv)
     app.setOrganizationName("DockpipeGitTests");
     app.setApplicationName("ProjectGitTest");
     const auto arguments = app.arguments();
+    if (arguments.contains(QStringLiteral("--theme"))) {
+        QApplication::setStyle(QStringLiteral("Fusion"));
+        return verifyPageTheme(app) ? 0 : 1;
+    }
+
+    if (arguments.contains(QStringLiteral("--async-feedback"))) {
+#ifdef Q_OS_UNIX
+        return verifyAsyncFeedback();
+#else
+        return 77;
+#endif
+    }
     const bool measure = arguments.size() == 3 && arguments.at(1) == QStringLiteral("--measure-changes");
     if (measure) {
         QSettings::setDefaultFormat(QSettings::IniFormat);

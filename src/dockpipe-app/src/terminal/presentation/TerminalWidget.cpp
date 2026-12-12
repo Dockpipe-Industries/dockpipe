@@ -7,6 +7,7 @@
 #include "TerminalPreferences.h"
 #include "TerminalSettingsDialog.h"
 #include "CanvasIcons.h"
+#include "MachineSelectionComboBox.h"
 #include "ResponsiveWidth.h"
 
 #include <QComboBox>
@@ -104,11 +105,8 @@ TerminalWidget::TerminalWidget(TerminalHub &hub, const QString &workdir, QWidget
     title->setObjectName("terminalHeading");
     toolbar->addWidget(title, 0, 0);
     if (!dashboard) {
-        m_targets = new QComboBox;
+        m_targets = new dockpipe::ui::MachineSelectionComboBox(tr("Terminal target"));
         m_targets->setObjectName("terminalTargets");
-        m_targets->setAccessibleName(tr("Terminal target"));
-        m_targets->setMinimumContentsLength(16);
-        m_targets->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
         toolbar->addWidget(m_targets, 0, 1);
         refreshTargets();
         connect(m_targets, &QComboBox::activated, this, [this](int index) {
@@ -282,8 +280,6 @@ void TerminalWidget::updateResponsiveToolbar()
     heading->setVisible(!compact);
     const int target = dockpipe::ui::touchTarget;
     const QString touchStyle = QStringLiteral("min-height: %1px; padding-top: 0; padding-bottom: 0;").arg(target);
-    m_targets->setStyleSheet(compact ? touchStyle : QString());
-    m_targets->setMinimumContentsLength(compact ? 4 : 16);
     create->setText(compact ? QString() : tr("New terminal"));
     create->setStyleSheet(compact ? touchStyle : QString());
     create->setMinimumWidth(compact ? target : 0);
@@ -454,8 +450,13 @@ void TerminalWidget::refreshShells()
 
 void TerminalWidget::showSettings()
 {
-    TerminalSettingsDialog dialog(window());
-    dialog.exec();
+    auto *dialog = new TerminalSettingsDialog(window());
+    auto *opener = qobject_cast<QWidget *>(sender());
+    if (!opener)
+        opener = m_view ? static_cast<QWidget *>(m_view) : this;
+
+    auto *theme = dialog->findChild<QComboBox *>(QStringLiteral("terminalSettingsTheme"));
+    dialog->openFor(opener, theme);
 }
 
 void TerminalWidget::showStatus(const QString &message, bool issue)
@@ -657,6 +658,7 @@ void TerminalWidget::refreshTargets()
     if (m_targets->findData(m_target) < 0)
         m_targets->addItem(tr("%1 · Unavailable").arg(m_targetLabel), m_target);
     m_targets->setCurrentIndex(m_targets->findData(m_target));
+    dockpipe::ui::refreshMachineSelectionLabel(*m_targets);
 }
 
 void TerminalWidget::selectTarget(const QString &target)

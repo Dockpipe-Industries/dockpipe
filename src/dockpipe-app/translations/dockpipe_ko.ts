@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</source>
         <source>Browser host window did not attach to its native container.</source>
         <translation>브라우저 호스트 창이 네이티브 컨테이너에 연결되지 않았습니다.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>원격 브라우저를 닫는 중…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -2267,6 +2271,10 @@ Add a widget to get started.</source>
         <source>Release to desktop</source>
         <translation>데스크톱으로 해제</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>위젯 배치 초기화</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -2324,11 +2332,6 @@ Add a widget to get started.</source>
         <location line="+1"/>
         <source>Refresh activation health</source>
         <translation>활성화 상태 새로 고침</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>닫기</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -2396,6 +2399,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>제한된 작업이 끝날 때까지 기다리세요. 복구 저널을 보존해야 합니다.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>종속성 작업 출력</translation>
     </message>
 </context>
 <context>
@@ -4014,11 +4021,6 @@ Select a row to get started.</source>
         <translation>컨텍스트 편집</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>줄마다 KEY=value 하나를 입력하며 dockpipe --env로 전달합니다(예: OPENAI_API_KEY=…).</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>일반</translation>
@@ -4100,6 +4102,18 @@ Select a row to get started.</source>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>환경 (*.env *.sh);;모든 파일 (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>워크플로 파일 찾아보기</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>환경 파일 찾아보기</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>한 줄에 하나씩 KEY=value 형식으로 값을 입력하세요.</translation>
     </message>
 </context>
 <context>
@@ -5131,6 +5145,40 @@ Select a row to get started.</source>
         <source>Runtime unavailable</source>
         <translation>실행시간 불가능</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%2개 중 %1개</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>환경 %n개</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>환경 목록</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>환경 작업 더 보기</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>더 보기…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>검색 조건에 맞는 환경이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>환경 검색</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>환경 검색…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -5858,25 +5906,25 @@ Start a workflow from the editor to follow it here.</source>
         <translation>이 파일 형식에 대한 패키지 도구 없음</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>먼저 파일 저장</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>패키지 파일 도구는 저장된 파일을 읽습니다. 변경 사항을 저장한 다음 도구를 다시 실행하세요.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>파일 도구 사용 불가</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>도구의 워크플로를 설치된 패키지 내에서 더 이상 사용할 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>저장된 파일과 설치된 도구를 확인하는 중…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>저장된 파일을 확인하는 중…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>선택한 폴더 안에 있는 일반 파일을 선택하세요.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>패키지 도구를 실행하기 전에 이 파일을 저장하세요.</translation>
     </message>
 </context>
 <context>
@@ -7979,11 +8027,6 @@ Ctrl / ⌘ + `     출력 전환
         <translation>실행 대상</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>이 워크플로를 실행할 컴퓨터 선택</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>워크플로 로그 및 원격 작업</translation>
@@ -7992,11 +8035,6 @@ Ctrl / ⌘ + `     출력 전환
         <location line="+4"/>
         <source>Local logs are scoped to this workspace. Remote jobs includes all broker jobs.</source>
         <translation>로컬 로그는 이 작업 공간으로 제한됩니다. 원격 작업에는 모든 브로커 작업이 포함됩니다.</translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>저장된 워크플로를 실행하거나 캔버스에서 열어 변경하세요.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -8087,11 +8125,6 @@ Ctrl / ⌘ + `     출력 전환
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;워크플로 선택&lt;/h3&gt;&lt;p&gt;여기서 목적과 입력을 검토한 후 실행 또는 캔버스에서 편집을 선택하세요.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>제공된 설명이 없습니다.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -8289,6 +8322,22 @@ Ctrl / ⌘ + `     출력 전환
         <source>Unlock remote access…</source>
         <translation>원격 액세스 잠금 해제…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>연결 서비스 변경 실패</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>세부 정보 보기</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>작업 실행 서비스 변경 실패</translation>
+    </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>다른 페이지로 이동</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8401,6 +8450,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — 사용 불가</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>머신</translation>
     </message>
 </context>
 <context>
@@ -9020,6 +9073,22 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+2"/>
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>이 버전은 이미 설치되어 있습니다. 설치됨 탭에서 관리하세요.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>닫기</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>%1을(를) 제거하시겠습니까? 패키지 데이터와 설정은 유지됩니다.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>패키지 제거</translation>
     </message>
 </context>
 <context>
@@ -10164,11 +10233,6 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>변경하기 전에 저장소를 새로 고침하세요.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>%1의 저장된 변경 사항 검토 중</translation>
@@ -10264,6 +10328,34 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>선택한 Git 루트에는 이 작업을 수행할 권한이 없습니다.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>변경 사항 버리기</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git 작업이 취소되었습니다.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>파일 변경 사항을 불러오는 중…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Git 상태를 새로 고치는 중…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>Git 상태를 새로 고칠 수 없습니다.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>검토한 뒤 변경 내용이 달라졌습니다. 버리기 전에 비교를 다시 여세요.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Git 저장소를 업데이트하는 중…</translation>
     </message>
 </context>
 <context>
@@ -10368,6 +10460,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+1"/>
         <source>No</source>
         <translation>아니요</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>선택한 경로를 확인하는 중…</translation>
     </message>
 </context>
 <context>
@@ -10746,6 +10842,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>원격 브라우저에 액세스할 수 없습니다. 컴퓨터 목록을 새로 고치거나 원격 액세스 잠금을 해제하세요.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>이전 브라우저 세션을 종료하는 중…</translation>
     </message>
 </context>
 <context>
@@ -11307,6 +11407,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <source>Install provider…</source>
         <translation>공급자 설치…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>머신</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -11538,11 +11642,6 @@ Operation: %6</source>
         <translation>%1에서 워크플로 실행</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>보내기 전에 소스 스냅샷을 검토하세요. 워커는 워크플로의 YAML 설정을 사용합니다. 필요한 소스 파일과 압축 해제된 패키지 종속성을 명시적으로 포함하세요. 내용을 검토하고 자격 증명은 절대 포함하지 마세요.</translation>
@@ -11611,6 +11710,14 @@ Operation: %6</source>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>제출이 확인되지 않았습니다. 다시 시도하면 동일한 작업 ID를 사용합니다. 응답이 유실되었다면 활동을 확인하세요.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>스냅샷 미리보기</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>워크플로: %1</translation>
     </message>
 </context>
 <context>
@@ -13491,14 +13598,17 @@ Configured address: %2</source>
         <source>Advanced</source>
         <translation>고급</translation>
     </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>백그라운드 서비스 변경이 완료되지 않았습니다.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>작업 실행 서비스를 업데이트하지 못했습니다.</translation>
+    </message>
 </context>
 <context>
     <name>ResourceCanvas</name>
-    <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>캔버스에서 찾기…</translation>
-    </message>
     <message>
         <location line="+4"/>
         <location line="+1"/>
@@ -13559,6 +13669,22 @@ Configured address: %2</source>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>그래프 연결에 애니메이션을 적용합니다. 장식용으로만 사용하며 트래픽이나 실행을 나타내지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>리소스 필터링…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>리소스 필터링</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>화살표 키로 리소스를 선택한 다음 Enter 키를 눌러 세부 정보를 여세요.</translation>
     </message>
 </context>
 <context>
@@ -13740,11 +13866,6 @@ Configured address: %2</source>
         <translation>검색 경로</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>대체 저장소 루트(선택 사항)</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>대체 저장소</translation>
@@ -13754,11 +13875,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>찾아보기…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>전역 Dockpipe 데이터 루트(선택 사항)</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -13968,6 +14084,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>전역 루트 선택</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>대체 저장소 찾아보기</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>전역 데이터 루트 찾아보기</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Dockpipe에서 저장소를 찾을 수 없을 때 사용합니다.</translation>
     </message>
 </context>
 <context>
@@ -15771,6 +15899,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>검증 중에 워크플로가 변경되었습니다. 초안은 보관되었습니다.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>레이아웃 초기화</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -15845,6 +15977,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <location line="+5"/>
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>목록 값은 현재 &apos;;&apos;를 입력 구분자로 사용합니다.</translation>
+    </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>%1 찾아보기</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>이 워크플로를 시작하려면 값을 입력하세요.</translation>
     </message>
 </context>
 <context>
@@ -16697,6 +16837,14 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <source>Refresh machines</source>
         <translation>머신 새로 고침</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>컴퓨터: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>머신</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16769,6 +16917,39 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>콕핏 다운로드를 찾는 중…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>패널</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>작업 공간 탐색. 현재 페이지: %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>이동…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1(선택 사항)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1(필수)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>오류: %1</translation>
     </message>
 </context>
 </TS>

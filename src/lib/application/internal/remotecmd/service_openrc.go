@@ -2,6 +2,7 @@ package remotecmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -122,12 +123,37 @@ func quoteOpenRCWord(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
 }
 
-func activateOpenRCWorker(ctx context.Context, definition serviceDefinition, replace bool) error {
-	service, err := findOpenRCTool("rc-service")
+func requireEnabledOpenRCWorker(definition serviceDefinition) error {
+	enabledPath := filepath.Join(filepath.Dir(filepath.Dir(definition.path)), "runlevels", "default", definition.name)
+	expected, err := os.Stat(definition.path)
 	if err != nil {
 		return err
 	}
-	update, err := findOpenRCTool("rc-update")
+	enabled, err := os.Stat(enabledPath)
+	if err != nil || !os.SameFile(enabled, expected) {
+		return errors.New("work service is not registered in the OpenRC default runlevel; review it in Connection settings")
+	}
+	return nil
+}
+
+func restartEnabledOpenRCWorker(ctx context.Context, definition serviceDefinition, pending bool) error {
+	mode := updateStandardWorker
+	if pending {
+		mode = recoverStandardOpenRCWorker
+	}
+	return changeOpenRCWorker(ctx, definition, mode)
+}
+
+func activateOpenRCWorker(ctx context.Context, definition serviceDefinition, replace bool) error {
+	mode := installServiceOnly
+	if replace {
+		mode = replaceServiceRegistration
+	}
+	return changeOpenRCWorker(ctx, definition, mode)
+}
+
+func changeOpenRCWorker(ctx context.Context, definition serviceDefinition, mode serviceUpdateMode) error {
+	service, err := findOpenRCTool("rc-service")
 	if err != nil {
 		return err
 	}
@@ -151,15 +177,30 @@ func activateOpenRCWorker(ctx context.Context, definition serviceDefinition, rep
 	if filepath.Clean(strings.TrimSpace(string(resolved))) != definition.path {
 		return fmt.Errorf("OpenRC resolved a different user worker definition for %s", definition.name)
 	}
-	add := command(update, "add", definition.name, "default")
-	add.Stdout = os.Stderr
-	if err := add.Run(); err != nil {
-		return fmt.Errorf("register OpenRC user worker in default runlevel: %w", err)
+	if mode == installServiceOnly || mode == replaceServiceRegistration {
+		update, err := findOpenRCTool("rc-update")
+		if err != nil {
+			return err
+		}
+		add := command(update, "add", definition.name, "default")
+		add.Stdout = os.Stderr
+		if err := add.Run(); err != nil {
+			return fmt.Errorf("register OpenRC user worker in default runlevel: %w", err)
+		}
+	} else if err := requireEnabledOpenRCWorker(definition); err != nil {
+		return err
 	}
 
 	action := "start"
-	if replace {
+	switch mode {
+	case updateStandardWorker, replaceServiceRegistration:
 		action = "restart"
+	case recoverStandardOpenRCWorker:
+		err := command(service, "--nodeps", definition.name, "status").Run()
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+			return errors.New("OpenRC could not confirm the worker is stopped after an interrupted update; review its version before restarting it")
+		}
 	}
 	activate := command(service, "--nodeps", definition.name, action)
 	activate.Stdout = os.Stderr

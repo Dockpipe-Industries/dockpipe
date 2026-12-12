@@ -10,6 +10,7 @@
 #include <QGraphicsDropShadowEffect>
 
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QMenu>
 #include <QResizeEvent>
 #include <QTabBar>
@@ -42,11 +43,51 @@
 #include <QTemporaryFile>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace {
+constexpr int workflowLayoutVersion = 1;
 constexpr qsizetype maxSourceBytes = 1024 * 1024;
 constexpr qsizetype maxResponseBytes = 8 * 1024 * 1024;
 constexpr int maxCanvasCards = 256;
+constexpr int finalValidationCleanupDeadlineMs = 1000;
+
+void retireWorkflowEditorProcess(QProcess *process, QTemporaryFile *validationFile)
+{
+    // Detaching prevents QProcess destruction from waiting on the GUI thread.
+    // A validator still owns its private input until the child is reaped.
+    process->setParent(nullptr);
+    if (validationFile)
+        validationFile->setParent(process);
+
+    QObject::connect(process, &QProcess::finished, process, &QObject::deleteLater);
+    QObject::connect(process, &QProcess::errorOccurred, process, [process](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart)
+            process->deleteLater();
+    });
+    QObject::connect(process, &QProcess::started, process, &QProcess::kill);
+
+    process->closeReadChannel(QProcess::StandardOutput);
+    process->closeReadChannel(QProcess::StandardError);
+    process->kill();
+
+    if (!validationFile)
+        return;
+
+    // The GUI event loop can stop before a detached validator delivers its
+    // completion. At host exit only, allow a bounded wait to release its input.
+    const auto cleanAtExit = [process, validationFile] {
+        if (process->state() != QProcess::NotRunning)
+            process->waitForFinished(finalValidationCleanupDeadlineMs);
+        validationFile->remove();
+    };
+    auto *application = QCoreApplication::instance();
+    if (!application || QCoreApplication::closingDown() || process->property("workflowHostExiting").toBool())
+        cleanAtExit();
+    else
+        QObject::connect(application, &QCoreApplication::aboutToQuit, process, cleanAtExit);
+}
+
 
 QJsonObject edit(const QString &operation, const QJsonArray &path, const QJsonValue &value = {})
 {
@@ -96,7 +137,6 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     auto floatingPanel = [this](const QString &name) {
         auto *panel = new QFrame(this);
         panel->setObjectName(name);
-        panel->setProperty("canvasOverlay", true);
         auto *shadow = new QGraphicsDropShadowEffect(panel);
         shadow->setBlurRadius(16);
         shadow->setOffset(0, 3);
@@ -160,6 +200,12 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
             static_cast<CanvasPanel *>(m_activityPanel)->resetPlacement();
         arrangeOverlays();
     });
+    auto *resetLayout = menu->addAction(tr("Reset layout"), this, [this]() {
+        m_canvas->resetLayout();
+        if (!m_path.isEmpty())
+            QSettings().remove(layoutKey());
+    });
+    resetLayout->setObjectName("workflowResetLayout");
     more->setMenu(menu);
     actions->addWidget(more);
 
@@ -272,7 +318,9 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     scroll->setObjectName("studioInspectorScroll");
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
-    m_inspector = new CanvasPanel("properties", this);
+    auto *inspectorPanel = new CanvasPanel("properties", this);
+    m_inspector = inspectorPanel;
+    connect(inspectorPanel, &CanvasPanel::placementChanged, this, &WorkflowEditorWidget::arrangeOverlays);
     m_inspector->setObjectName("studioSidebar");
     m_inspector->setMinimumWidth(280);
 
@@ -394,6 +442,14 @@ WorkflowEditorWidget::WorkflowEditorWidget(const QString &workdir, const QString
     connect(m_noticeTimer, &QTimer::timeout, m_notice, &QWidget::hide);
     m_notice->hide();
     m_process = new QProcess(this);
+    m_process->setObjectName(QStringLiteral("workflowEditorProcess"));
+    if (auto *application = QCoreApplication::instance()) {
+        connect(application, &QCoreApplication::aboutToQuit, m_process, [process = m_process] {
+            process->setProperty("workflowHostExiting", true);
+            if (process->state() != QProcess::NotRunning)
+                process->kill();
+        });
+    }
     m_deadline = new QTimer(this);
     m_deadline->setSingleShot(true);
     connect(m_deadline, &QTimer::timeout, this, [this]() {
@@ -465,9 +521,8 @@ WorkflowEditorWidget::~WorkflowEditorWidget()
     for (auto *child : findChildren<QObject *>())
         QObject::disconnect(child, nullptr, this, nullptr);
     if (m_process->state() != QProcess::NotRunning) {
-        m_process->disconnect(this);
-        m_process->kill();
-        m_process->waitForFinished(1000);
+        retireWorkflowEditorProcess(m_process, m_validationFile);
+        m_validationFile = nullptr;
     }
     delete findChild<WorkspaceFilesClient *>("workflowSourceFiles");
     delete m_validationFile;
@@ -625,11 +680,35 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
         showStatus(tr("Workflow exceeds the 1 MiB editor limit."), true);
         return;
     }
+    const auto selected = m_canvas->selectedPath();
+    QJsonArray editedSelection;
+    int editedRoot = -1;
+    const bool selectedOrdinaryRoot = selected.size() == 2 && selected.at(0) == "steps"
+        && selected == m_selection && !selectedValue().toObject().contains("group");
+    const bool selectedTask = selected.size() == 5 && selected.at(0) == "steps"
+        && selected.at(2) == "group" && selected.at(3) == "tasks";
+    for (const auto &entry : edits) {
+        const auto operation = entry.toObject();
+        const auto path = operation.value("path").toArray();
+        const auto kind = operation.value("operation").toString();
+        if (kind == "move" && !selected.isEmpty() && path == selected) {
+            editedSelection = path;
+            editedSelection.replace(path.size() - 1, QString::number(operation.value("destination").toInt()));
+            continue;
+        }
+
+        if ((selectedOrdinaryRoot || selectedTask) && (kind == "set" || kind == "remove") && path.size() > selected.size()
+            && std::equal(selected.cbegin(), selected.cend(), path.cbegin())) {
+            editedSelection = selected;
+            editedRoot = selected.at(1).toString().toInt();
+        }
+    }
+
     m_editPending = !edits.isEmpty();
     m_canvasReady = false;
     const QJsonObject request{{"source", source}, {"edits", edits}};
     startCli({"workflow", "document"}, QJsonDocument(request).toJson(QJsonDocument::Compact),
-             [this, source, edits](const QByteArray &output) {
+             [this, source, edits, editedSelection, editedRoot](const QByteArray &output) {
         QJsonParseError error;
         const QJsonObject response = QJsonDocument::fromJson(output, &error).object();
         if (error.error != QJsonParseError::NoError || !response.value("document").isObject() || !response.value("source").isString()) {
@@ -670,19 +749,26 @@ void WorkflowEditorWidget::refreshCanvas(const QJsonArray &edits)
         m_document = document;
         updateDocumentTitle();
         m_yaml->setPlainText(response.value("source").toString());
-        m_canvas->setDocument(document);
+        m_canvas->setDocument(document, editedRoot);
+        if (!editedSelection.isEmpty())
+            m_canvas->selectPath(editedSelection);
         QSettings settings;
         if (m_restoreLayout) {
             const QJsonObject layout = QJsonDocument::fromJson(settings.value(layoutKey()).toByteArray()).object();
             const QString digest = QString::fromLatin1(QCryptographicHash::hash(m_yaml->toPlainText().toUtf8(), QCryptographicHash::Sha256).toHex());
-            if (layout.value("sourceHash").toString() == digest)
-                m_canvas->restorePositions(layout.value("positions").toObject());
+            if (layout.value("sourceHash").toString() == digest) {
+                const QJsonObject positions = layout.value("positions").toObject();
+                if (!layout.contains("version"))
+                    m_canvas->restorePositions(positions, WorkflowCanvas::PositionFormat::LegacySnapshot);
+                else if (layout.value("version").toInt() == workflowLayoutVersion)
+                    m_canvas->restorePositions(positions);
+            }
             m_restoreLayout = false;
         }
         m_name->setText(document.value("name").toString());
         m_description->setText(document.value("description").toString());
         m_refreshing = true;
-        selectNode({});
+        selectNode(m_canvas->selectedPath());
         m_refreshing = false;
         showStatus(tr("%1 steps · Scroll to zoom · Drag to pan").arg(steps.size()));
         m_notice->hide();
@@ -976,7 +1062,7 @@ void WorkflowEditorWidget::saveWorkflow(bool run)
         }
     }
     const QString inspector = inspectorState();
-    const QJsonObject positions = m_canvas->positions();
+    const QJsonObject positions = m_canvas->savedPositions();
     auto publish = [this, destination, source, editorSource, inspector, positions, run](bool existing, const QString &revision) {
         validateSource(QFileInfo(destination).absolutePath(), [this, destination, source, editorSource, inspector, positions, existing, revision, run]() {
             if (m_yaml->toPlainText() != editorSource || inspectorState() != inspector) {
@@ -1007,7 +1093,8 @@ void WorkflowEditorWidget::saveWorkflow(bool run)
                 m_savedSource = editorSource;
                 QSettings settings;
                 const QString digest = QString::fromLatin1(QCryptographicHash::hash(editorSource.toUtf8(), QCryptographicHash::Sha256).toHex());
-                settings.setValue(layoutKey(), QJsonDocument(QJsonObject{{"sourceHash", digest}, {"positions", positions}}).toJson(QJsonDocument::Compact));
+                const QJsonObject layout{{"version", workflowLayoutVersion}, {"sourceHash", digest}, {"positions", positions}};
+                settings.setValue(layoutKey(), QJsonDocument(layout).toJson(QJsonDocument::Compact));
                 updateDocumentTitle();
                 setWindowTitle(tr("Workflow studio"));
                 showStatus(tr("Workflow saved."));
@@ -1277,8 +1364,6 @@ void WorkflowEditorWidget::setConsoleWidgets(QWidget *panel, QWidget *controls)
     m_consoleControls = controls;
     panel->setParent(this);
     controls->setParent(this);
-    panel->setProperty("canvasOverlay", true);
-    controls->setProperty("canvasOverlay", true);
     panel->hide();
     controls->show();
     if (m_compact) {
@@ -1360,7 +1445,6 @@ void WorkflowEditorWidget::updateCompactControls(bool compact)
         activity->setAccessibleName(tr("Runs and logs"));
         output->setText(compact ? QString() : tr("Output"));
         activity->setText(compact ? QString() : tr("Runs && logs"));
-        m_consoleControls->findChild<QComboBox *>("runTarget")->setMinimumWidth(compact ? 130 : 160);
     }
 }
 
@@ -1394,6 +1478,7 @@ void WorkflowEditorWidget::arrangeOverlays()
             if (overlay)
                 overlay->raise();
         }
+        m_canvas->setLayoutWidth(-1);
         return;
     }
 
@@ -1410,6 +1495,9 @@ void WorkflowEditorWidget::arrangeOverlays()
     const bool stackedPanels = width() < 800 && m_consolePanel && !m_consolePanel->isHidden();
     const int inspectorHeight = stackedPanels ? height() - consoleHeight - 172 : height() - 152;
     static_cast<CanvasPanel *>(m_inspector)->placeDefault(QRect(width() - 352, 80, 336, qMax(220, inspectorHeight)));
+    const int layoutWidth = m_inspector->isHidden() ? -1
+        : qMax(m_inspector->geometry().left(), width() - m_inspector->geometry().right() - 1);
+    m_canvas->setLayoutWidth(layoutWidth);
     if (m_consoleControls) {
         m_consoleControls->adjustSize();
         m_consoleControls->move(width() - margin - m_consoleControls->width(), height() - margin - m_consoleControls->height());

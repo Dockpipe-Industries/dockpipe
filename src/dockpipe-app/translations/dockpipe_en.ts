@@ -634,6 +634,10 @@ Browse packages to add the tools you use.</translation>
         <source>Browser host window did not attach to its native container.</source>
         <translation>Browser host window did not attach to its native container.</translation>
     </message>
+    <message>
+        <source>Closing remote browser…</source>
+        <translation>Closing remote browser…</translation>
+    </message>
 </context>
 <context>
     <name>CanvasPanel</name>
@@ -2267,6 +2271,10 @@ Add a widget to get started.</translation>
         <source>Release to desktop</source>
         <translation>Release to desktop</translation>
     </message>
+    <message>
+        <source>Reset widget placement</source>
+        <translation>Reset widget placement</translation>
+    </message>
 </context>
 <context>
     <name>DependencyChangeDialog</name>
@@ -2324,11 +2332,6 @@ Add a widget to get started.</translation>
         <location line="+1"/>
         <source>Refresh activation health</source>
         <translation>Refresh activation health</translation>
-    </message>
-    <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>Close</translation>
     </message>
     <message>
         <location line="+29"/>
@@ -2396,6 +2399,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>Wait for the bounded operation to finish; its recovery journal must be preserved.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>Dependency operation output</translation>
     </message>
 </context>
 <context>
@@ -4014,11 +4021,6 @@ Select a row to get started.</translation>
         <translation>Edit context</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>General</translation>
@@ -4100,6 +4102,18 @@ Select a row to get started.</translation>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>Env (*.env *.sh);;All files (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>Browse for a workflow file</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>Browse for an environment file</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>Enter one KEY=value assignment per line.</translation>
     </message>
 </context>
 <context>
@@ -5131,6 +5145,41 @@ Select a row to get started.</translation>
         <source>Runtime unavailable</source>
         <translation>Runtime unavailable</translation>
     </message>
+    <message>
+        <source>%1 of %2</source>
+        <translation>%1 of %2</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n environment(s)</source>
+        <translation>
+            <numerusform>%n environment</numerusform>
+            <numerusform>%n environments</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Environment inventory</source>
+        <translation>Environment inventory</translation>
+    </message>
+    <message>
+        <source>More environment actions</source>
+        <translation>More environment actions</translation>
+    </message>
+    <message>
+        <source>More…</source>
+        <translation>More…</translation>
+    </message>
+    <message>
+        <source>No environments match your search.</source>
+        <translation>No environments match your search.</translation>
+    </message>
+    <message>
+        <source>Search environments</source>
+        <translation>Search environments</translation>
+    </message>
+    <message>
+        <source>Search environments…</source>
+        <translation>Search environments…</translation>
+    </message>
 </context>
 <context>
     <name>ExecutionExplorer</name>
@@ -5858,25 +5907,25 @@ Start a workflow from the editor to follow it here.</translation>
         <translation>No package tools for this file type</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>Save this file first</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>Package file tools read the saved file. Save your changes, then run the tool again.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>File tool unavailable</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>The tool&apos;s workflow is no longer available inside its installed package.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>Checking the saved file and installed tool…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>Checking the saved file…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>Choose a regular file inside the selected folder.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>Save this file before running a package tool.</translation>
     </message>
 </context>
 <context>
@@ -7979,11 +8028,6 @@ Select a card to edit its properties</translation>
         <translation>Run on</translation>
     </message>
     <message>
-        <location line="-160"/>
-        <source>Choose the computer to run this workflow</source>
-        <translation>Choose the computer to run this workflow</translation>
-    </message>
-    <message>
         <location line="+55"/>
         <source>Workflow logs &amp; remote jobs</source>
         <translation>Workflow logs &amp; remote jobs</translation>
@@ -7992,11 +8036,6 @@ Select a card to edit its properties</translation>
         <location line="+4"/>
         <source>Local logs are scoped to this workspace. Remote jobs includes all broker jobs.</source>
         <translation>Local logs are scoped to this workspace. Remote jobs includes all broker jobs.</translation>
-    </message>
-    <message>
-        <location line="+28"/>
-        <source>Run a saved workflow, or open it on the canvas to make changes.</source>
-        <translation>Run a saved workflow, or open it on the canvas to make changes.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -8087,11 +8126,6 @@ Select a card to edit its properties</translation>
         <location filename="../src/shell/presentation/MainWindowWorkflows.cpp" line="-23"/>
         <source>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</source>
         <translation>&lt;h3&gt;Select a workflow&lt;/h3&gt;&lt;p&gt;Review its purpose and inputs here, then choose Run or Edit on canvas.&lt;/p&gt;</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>No description provided.</source>
-        <translation>No description provided.</translation>
     </message>
     <message>
         <location line="+2"/>
@@ -8289,6 +8323,22 @@ Select a card to edit its properties</translation>
         <source>Unlock remote access…</source>
         <translation>Unlock remote access…</translation>
     </message>
+    <message>
+        <source>Connection service change failed</source>
+        <translation>Connection service change failed</translation>
+    </message>
+    <message>
+        <source>View details</source>
+        <translation>View details</translation>
+    </message>
+    <message>
+        <source>Work service change failed</source>
+        <translation>Work service change failed</translation>
+    </message>
+    <message>
+        <source>Navigate to another page</source>
+        <translation>Navigate to another page</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -8401,6 +8451,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-11"/>
         <source> — unavailable</source>
         <translation> — unavailable</translation>
+    </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
     </message>
 </context>
 <context>
@@ -9020,6 +9074,22 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+2"/>
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>This version is already installed. Manage it from the Installed tab.</translation>
+    </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Close</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>Uninstall %1? Package data and settings are kept.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>Uninstall package</translation>
     </message>
 </context>
 <context>
@@ -10165,11 +10235,6 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Refresh the repository before changing it.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>Reviewing saved changes in %1</translation>
@@ -10265,6 +10330,34 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>The selected Git root does not grant this operation.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Discard changes</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git operation cancelled.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>Loading file changes…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Refreshing Git status…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>The Git status could not be refreshed.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>The reviewed changes have changed. Open the comparison again before discarding.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Updating the Git repository…</translation>
     </message>
 </context>
 <context>
@@ -10369,6 +10462,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+1"/>
         <source>No</source>
         <translation>No</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>Checking selected paths…</translation>
     </message>
 </context>
 <context>
@@ -10747,6 +10844,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+40"/>
         <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
         <translation>Remote browser access is unavailable. Refresh machines or unlock remote access.</translation>
+    </message>
+    <message>
+        <source>Closing the previous browser session…</source>
+        <translation>Closing the previous browser session…</translation>
     </message>
 </context>
 <context>
@@ -11309,6 +11410,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>Install provider…</source>
         <translation>Install provider…</translation>
     </message>
+    <message>
+        <source>Machine</source>
+        <translation>Machine</translation>
+    </message>
 </context>
 <context>
     <name>RemoteFeatureClient</name>
@@ -11540,11 +11645,6 @@ Operation: %6</translation>
         <translation>Run workflow on %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</translation>
@@ -11613,6 +11713,14 @@ Operation: %6</translation>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>Snapshot preview</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>Workflow: %1</translation>
     </message>
 </context>
 <context>
@@ -13495,14 +13603,17 @@ Configured address: %2</translation>
         <source>Advanced</source>
         <translation>Advanced</translation>
     </message>
+    <message>
+        <source>The background service change did not finish.</source>
+        <translation>The background service change did not finish.</translation>
+    </message>
+    <message>
+        <source>The work service could not be updated.</source>
+        <translation>The work service could not be updated.</translation>
+    </message>
 </context>
 <context>
     <name>ResourceCanvas</name>
-    <message>
-        <location filename="../src/observability/presentation/ResourceCanvas.cpp" line="+225"/>
-        <source>Find on canvas…</source>
-        <translation>Find on canvas…</translation>
-    </message>
     <message>
         <location line="+4"/>
         <location line="+1"/>
@@ -13563,6 +13674,22 @@ Configured address: %2</translation>
         <location line="+1"/>
         <source>Animate graph connections. Decorative only; this does not indicate traffic or execution.</source>
         <translation>Animate graph connections. Decorative only; this does not indicate traffic or execution.</translation>
+    </message>
+    <message>
+        <source>Filter resources…</source>
+        <translation>Filter resources…</translation>
+    </message>
+    <message>
+        <source>%1. %2</source>
+        <translation>%1. %2</translation>
+    </message>
+    <message>
+        <source>Filter resources</source>
+        <translation>Filter resources</translation>
+    </message>
+    <message>
+        <source>Use the arrow keys to select a resource, then press Enter to open its details.</source>
+        <translation>Use the arrow keys to select a resource, then press Enter to open its details.</translation>
     </message>
 </context>
 <context>
@@ -13744,11 +13871,6 @@ Configured address: %2</translation>
         <translation>Discovery paths</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>Optional fallback repo root</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>Repository fallback</translation>
@@ -13758,11 +13880,6 @@ Configured address: %2</translation>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>Browse…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>Optional global Dockpipe data root</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -13972,6 +14089,18 @@ Configured address: %2</translation>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>Choose global root</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>Browse for the fallback repository</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>Browse for the global data root</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Used when Dockpipe cannot discover a repository.</translation>
     </message>
 </context>
 <context>
@@ -15775,6 +15904,10 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>The workflow changed during validation. Your draft has been kept.</source>
         <translation>The workflow changed during validation. Your draft has been kept.</translation>
     </message>
+    <message>
+        <source>Reset layout</source>
+        <translation>Reset layout</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowLaunchDialog</name>
@@ -15849,6 +15982,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <location line="+5"/>
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>List values currently use &apos;;&apos; as the input separator.</translation>
+    </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>Browse for %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>Enter a value to launch this workflow.</translation>
     </message>
 </context>
 <context>
@@ -16701,6 +16842,14 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
         <source>Refresh machines</source>
         <translation>Refresh machines</translation>
     </message>
+    <message>
+        <source>Machine: %1</source>
+        <translation>Machine: %1</translation>
+    </message>
+    <message>
+        <source>Machines</source>
+        <translation>Machines</translation>
+    </message>
 </context>
 <context>
     <name>WorkspacePackageManager</name>
@@ -16773,6 +16922,39 @@ Chip height uses a logarithmic size scale, capped for readability.</translation>
         <location line="+7"/>
         <source>Looking for the Cockpit download…</source>
         <translation>Looking for the Cockpit download…</translation>
+    </message>
+</context>
+<context>
+    <name>ResponsivePanes</name>
+    <message>
+        <source>Panes</source>
+        <translation>Panes</translation>
+    </message>
+</context>
+<context>
+    <name>WorkspaceNavigationList</name>
+    <message>
+        <source>Navigate workspace. Current page %1</source>
+        <translation>Navigate workspace. Current page %1</translation>
+    </message>
+    <message>
+        <source>Navigate…</source>
+        <translation>Navigate…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (optional)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (required)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Error: %1</translation>
     </message>
 </context>
 </TS>

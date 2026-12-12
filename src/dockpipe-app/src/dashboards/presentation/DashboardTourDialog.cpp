@@ -2,6 +2,8 @@
 #include "LauncherSettings.h"
 #include "CanvasIcons.h"
 #include "DesktopWindowWidget.h"
+#include "ResponsiveWidth.h"
+#include "Theme.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -10,10 +12,44 @@
 #include <QLabel>
 #include <QPushButton>
 #include <QRadioButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
 namespace {
+class TourPages final : public QStackedWidget {
+public:
+    TourPages()
+    {
+        auto policy = sizePolicy();
+        policy.setHeightForWidth(true);
+        setSizePolicy(policy);
+    }
+
+    QSize sizeHint() const override
+    {
+        const auto *page = currentWidget();
+        return page ? page->sizeHint() : QStackedWidget::sizeHint();
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        const auto *page = currentWidget();
+        return page ? page->minimumSizeHint() : QStackedWidget::minimumSizeHint();
+    }
+
+    int heightForWidth(int width) const override
+    {
+        const auto *page = currentWidget();
+        if (!page)
+            return QStackedWidget::heightForWidth(width);
+
+        const int height = page->heightForWidth(width);
+        return height >= 0 ? height : page->sizeHint().height();
+    }
+};
+
 QLabel *description(const QString &text)
 {
     auto *label = new QLabel(text);
@@ -47,19 +83,18 @@ QWidget *tourPage(QStackedWidget *pages, CanvasIcons::Symbol symbol, const QStri
 }
 
 DashboardTourDialog::DashboardTourDialog(const DashboardOptions &options, QWidget *parent)
-    : QDialog(parent), m_options(options)
+    : ContentDialog(parent, tr("Make this dashboard yours")), m_options(options)
 {
     const bool tilingEnabled = LauncherSettings::current().tilingEnabled;
     setObjectName("dashboardTourDialog");
-    setWindowTitle(tr("Make this dashboard yours"));
-    resize(580, 470);
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(24, 20, 24, 20);
+    auto *content = new QWidget;
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(8, 0, 8, 0);
     layout->setSpacing(16);
     m_step = new QLabel;
     m_step->setObjectName("dashboardTourStep");
     layout->addWidget(m_step);
-    m_pages = new QStackedWidget;
+    m_pages = new TourPages;
     m_pages->setObjectName("dashboardTourPages");
     layout->addWidget(m_pages, 1);
 
@@ -118,7 +153,9 @@ DashboardTourDialog::DashboardTourDialog(const DashboardOptions &options, QWidge
     m_doNotShowAgain = new QCheckBox(tr("Do not show this tour again"));
     m_doNotShowAgain->setObjectName("dashboardTourDoNotShowAgain");
     layout->addWidget(m_doNotShowAgain);
-    auto *buttons = new QHBoxLayout;
+    auto *actions = new QWidget;
+    auto *buttons = new QHBoxLayout(actions);
+    buttons->setContentsMargins(0, 0, 0, 0);
     auto *dismiss = new QPushButton(tr("Dismiss"));
     dismiss->setObjectName("dashboardTourDismiss");
     dismiss->setAutoDefault(false);
@@ -134,11 +171,24 @@ DashboardTourDialog::DashboardTourDialog(const DashboardOptions &options, QWidge
     m_finish = new QPushButton(tr("Finish"));
     m_finish->setObjectName("dashboardTourFinish");
     buttons->addWidget(m_finish);
-    layout->addLayout(buttons);
+    setDockpipeActionStyle(*dismiss, LauncherActionStyle::Secondary);
+    setDockpipeActionStyle(*m_back, LauncherActionStyle::Secondary);
+    setDockpipeActionStyle(*m_next, LauncherActionStyle::Primary);
+    setDockpipeActionStyle(*m_finish, LauncherActionStyle::Primary);
+    setContent(content, actions, 580);
+    setCompactLayout([this, form, buttons, dismiss](bool compact) {
+        form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
+        buttons->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+        const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+        const QList<QWidget *> controls{dismiss, m_back, m_next, m_finish, m_canvas, m_tiling,
+                                        m_compact, m_background, m_acquire, m_doNotShowAgain};
+        for (auto *control : controls)
+            control->setMinimumHeight(minimum);
+    });
     connect(dismiss, &QPushButton::clicked, this, &QDialog::reject);
     connect(m_back, &QPushButton::clicked, this, [this]() { showPage(m_pages->currentIndex() - 1); });
     connect(m_next, &QPushButton::clicked, this, [this]() { showPage(m_pages->currentIndex() + 1); });
-    connect(m_finish, &QPushButton::clicked, this, &QDialog::accept);
+    connect(m_finish, &QPushButton::clicked, this, &DashboardTourDialog::accept);
     showPage(0);
 }
 
@@ -146,7 +196,9 @@ void DashboardTourDialog::showPage(int index)
 {
     if (index < 0 || index >= m_pages->count())
         return;
+
     m_pages->setCurrentIndex(index);
+    m_pages->updateGeometry();
     m_step->setText(tr("Step %1 of %2").arg(index + 1).arg(m_pages->count()));
     m_back->setEnabled(index > 0);
     const bool last = index == m_pages->count() - 1;
@@ -154,7 +206,15 @@ void DashboardTourDialog::showPage(int index)
     m_next->setDefault(!last);
     m_finish->setVisible(last);
     m_finish->setDefault(last);
+    if (auto *scroll = findChild<QScrollArea *>(QStringLiteral("dialogContentScroll")))
+        scroll->verticalScrollBar()->setValue(0);
     (last ? m_finish : m_next)->setFocus();
+}
+
+void DashboardTourDialog::accept()
+{
+    if (m_pages->currentIndex() == m_pages->count() - 1)
+        ContentDialog::accept();
 }
 
 DashboardOptions DashboardTourDialog::selectedOptions() const

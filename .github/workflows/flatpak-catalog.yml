@@ -45,7 +45,7 @@ jobs:
 
   catalog:
     needs: tree-scope
-    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') }}
+    if: ${{ !cancelled() && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     permissions:
       contents: read
       attestations: read
@@ -58,8 +58,8 @@ jobs:
       - uses: ./.github/actions/job-scratch
       - uses: actions/setup-go@v7
         with:
-          go-version: '1.26.11'
-      - uses: actions/setup-node@v7.1.0
+          go-version: '1.26.12'
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: '24.21.0'
       - name: Install Flatpak SDK and runtime

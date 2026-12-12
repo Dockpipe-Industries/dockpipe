@@ -106,6 +106,16 @@ int main(int argc, char **argv)
         || !check(totalMovement / nodes.size() < 30.0, "expansion discarded existing spatial positions"))
         return 1;
 
+    auto saved = expanded;
+    saved[0].position = QVector3D(15, -30, 5);
+    saved[0].fixed = true;
+    saved[4].position = QVector3D(-75, 180, 220);
+    saved[4].fixed = true;
+    const auto pinned = WorkspaceGraphLayout::arrange(saved);
+    if (!check(finitePositions(pinned) && pinned[0] == saved[0].position
+               && pinned[4] == saved[4].position, "an authored position moved during expansion"))
+        return 1;
+
     auto coincident = tree(70);
     for (auto &node : coincident) {
         node.id = QStringLiteral("identical-id");

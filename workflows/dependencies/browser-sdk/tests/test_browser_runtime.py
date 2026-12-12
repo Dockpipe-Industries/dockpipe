@@ -47,6 +47,60 @@ class BrowserRuntimeTest(unittest.TestCase):
                 self.assertTrue(licenses.joinpath("consumer-receipt.json").is_file())
                 self.assertEqual(platform, receipt["selected_platform"])
 
+    def test_versioned_runtime_is_selected_from_the_verified_lock(self):
+        self.lock["version"] = "0.2.0"
+        self.lock["release"]["tag"] = "browser-sdk-0.2.0-staging." + FIXTURES.SOURCE_SHA
+        for platform in sorted(FIXTURES.SDK.PLATFORMS):
+            self.make_candidate(platform)
+
+        for platform, library, previous_abi in [
+            ("linux-amd64", "lib/libSpatialWebBrowser.so.0.2", "lib/libSpatialWebBrowser.so.0"),
+            ("darwin-arm64", "lib/libSpatialWebBrowser.0.2.dylib", "lib/libSpatialWebBrowser.0.dylib"),
+            ("windows-amd64", "bin/SpatialWebBrowser-0.2.dll", "bin/SpatialWebBrowser.dll"),
+        ]:
+            with self.subTest(platform=platform):
+                self.make_candidate(platform, payload=dict(self.payload, **{library: b"runtime", previous_abi: b"legacy"}))
+                self.output = self.root / ("sdk-" + platform)
+                self.prepare(platform)
+                target = self.root / ("runtime-" + platform)
+
+                receipt = RUNTIME.stage(self.output, self.lock_path, platform, target)
+
+                self.assertEqual("0.2.0", receipt["version"])
+                self.assertEqual([Path(library).name], [path.name for path in target.iterdir()])
+
+    def test_installed_linux_library_accepts_an_abi_filename_and_prefers_the_exact_release_copy(self):
+        for version, abi in [("0.1.0", "0"), ("0.2.0", "0.2")]:
+            with self.subTest(version=version):
+                library_dir = self.root / version
+                library_dir.mkdir()
+                loader = library_dir / f"libSpatialWebBrowser.so.{abi}"
+                loader.touch()
+                self.assertEqual(loader, RUNTIME.installed_linux_library(library_dir))
+
+                versioned = library_dir / f"libSpatialWebBrowser.so.{version}"
+                versioned.touch()
+                self.assertEqual(versioned, RUNTIME.installed_linux_library(library_dir))
+
+    def test_installed_linux_library_rejects_conflicting_releases_and_nonregular_candidates(self):
+        loader = self.root / "libSpatialWebBrowser.so.0.2"
+        loader.touch()
+        other_version = self.root / "libSpatialWebBrowser.so.0.1.0"
+        other_version.touch()
+        with self.assertRaisesRegex(ValueError, "one versioned Browser runtime"):
+            RUNTIME.installed_linux_library(self.root)
+
+        other_version.unlink()
+        versioned = self.root / "libSpatialWebBrowser.so.0.2.0"
+        versioned.symlink_to(loader)
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            RUNTIME.installed_linux_library(self.root)
+
+        versioned.unlink()
+        versioned.mkdir()
+        with self.assertRaisesRegex(ValueError, "regular file"):
+            RUNTIME.installed_linux_library(self.root)
+
     def test_readback_rejects_changed_file_receipt_and_new_lock(self):
         self.prepare()
         header = self.output / "include/SpatialWeb/Browser/BrowserWidget.h"

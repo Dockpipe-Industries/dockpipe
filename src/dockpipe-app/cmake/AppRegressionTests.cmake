@@ -3,6 +3,8 @@ if(NOT BUILD_TESTING)
     return()
 endif()
 
+include(cmake/VisualFoundationTest.cmake)
+
 # Keep the production source and Qt Core/Test compile profile shared by these
 # fixtures. Each executable still links only the adapters it exercises.
 add_library(app-operator-cli-test-objects OBJECT
@@ -91,10 +93,18 @@ set_tests_properties(app-remote-git-context PROPERTIES ENVIRONMENT "QT_QPA_PLATF
 
 add_executable(app-workspace-machine-menu-test
     tests/WorkspaceMachineMenuTest.cpp
-    src/remote/presentation/WorkspaceMachineMenu.cpp)
+    src/remote/presentation/WorkspaceMachineMenu.cpp
+    src/shared-ui/presentation/Theme.cpp
+    src/shared-ui/presentation/WindowChrome.cpp
+    ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
 target_link_libraries(app-workspace-machine-menu-test PRIVATE Qt6::Widgets Qt6::Test)
 add_test(NAME app-workspace-machine-menu COMMAND app-workspace-machine-menu-test)
 set_tests_properties(app-workspace-machine-menu PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+
+add_executable(responsive-page-layout-test tests/ResponsivePageLayoutTest.cpp)
+target_link_libraries(responsive-page-layout-test PRIVATE Qt6::Widgets Qt6::Test)
+add_test(NAME responsive-page-layout COMMAND responsive-page-layout-test)
+set_tests_properties(responsive-page-layout PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
 add_executable(app-remote-terminal-session-test
     tests/RemoteTerminalSessionTest.cpp
