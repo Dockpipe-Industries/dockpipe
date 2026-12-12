@@ -37,6 +37,10 @@ func advertiseWorkflowGrants(catalog *contract.FeatureCatalog, config contract.W
 
 func publishFeatureCatalog(ctx context.Context, client *Client, catalog contract.FeatureCatalog, output any) error {
 	err := client.Call(ctx, "/v1/features-next", catalog, output)
+	if len(catalog.BindingGrants) != 0 && brokerRejectedCatalog(err) {
+		catalog.BindingGrants = nil
+		err = client.Call(ctx, "/v1/features-next", catalog, output)
+	}
 	if len(catalog.Apps) != 0 && brokerRejectedCatalog(err) {
 		catalog.Apps = nil
 		err = client.Call(ctx, "/v1/features-next", catalog, output)
@@ -44,7 +48,6 @@ func publishFeatureCatalog(ctx context.Context, client *Client, catalog contract
 	if (catalog.WorkflowDelivery || len(catalog.WorkflowProfiles) != 0) && brokerRejectedCatalog(err) {
 		// Old strict decoders reject the optional workflow grants. Leave
 		// existing features available until the broker supports policy.
-		catalog.BindingGrants = nil
 		catalog.WorkflowDelivery = false
 		catalog.WorkflowProfiles = nil
 		return client.Call(ctx, "/v1/features-next", catalog, output)

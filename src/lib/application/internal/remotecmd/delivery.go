@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"strings"
 
@@ -76,7 +77,7 @@ func submitCapturedDelivery(ctx context.Context,
 				return errors.New("secret forwarding requires --approve-forward with the reviewed sender_scope or --reuse-forward")
 			}
 		}
-	} else if forwarding.hasAuthorization() || forwarding.previewFingerprint != "" || forwarding.skipVault {
+	} else if forwarding.hasAuthorization() || forwarding.previewFingerprint != "" {
 		return errors.New("forwarding review flags require an explicit secret binding selection")
 	}
 
@@ -123,6 +124,23 @@ func submitCapturedDelivery(ctx context.Context,
 		// Losing the local authorization between handoff and submit invalidates the
 		// operation. An HTTP proof must not trigger an unlock and retry.
 		client.ReauthenticateOperator = nil
+
+		// Reconcile an accepted submission before requesting a new handoff.
+		// A missing job returns conflict. IPC checks absence again before resolution.
+		var previous contract.Job
+		err := client.Call(ctx, "/v1/job", map[string]string{"id": id}, &previous)
+		if err == nil {
+			if previous.RequestedBy != "" || previous.SubmissionFenced || previous.Submission != request.Submission {
+				return errors.New("job ID already binds different work")
+			}
+			previous.Result = nil
+			return json.NewEncoder(os.Stdout).Encode(previous)
+		}
+		var status *remoteio.HTTPError
+		if !remoteio.IsAuthenticatedRejection(err) || !errors.As(err, &status) || status.StatusCode != http.StatusConflict {
+			return err
+		}
+
 		if err := plan.authorize(ctx, client, request.Submission, scope, forwarding); err != nil {
 			return err
 		}

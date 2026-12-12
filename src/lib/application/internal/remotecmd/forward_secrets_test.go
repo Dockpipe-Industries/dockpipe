@@ -45,6 +45,7 @@ func TestForwardSecretsPlan(t *testing.T) {
 	}{
 		{name: "project defaults forward nothing", source: "name: ordinary"},
 		{name: "worker local vault forwards nothing", source: previewVault},
+		{name: "imported forwarding", source: "imports: [other.yml]", reject: true},
 		{name: "YAML", source: previewVault + previewSelection, want: selected},
 		{name: "CLI", source: previewVault, cli: selected, want: selected},
 		{name: "conflict", source: previewVault + previewSelection, cli: selected, reject: true},
@@ -116,7 +117,7 @@ func TestForwardSecretsPreviewAndReview(t *testing.T) {
 	}
 
 	writeForwardingFixture(t, workflow, previewVault)
-	ordinary := runForwardingPreview(t, append(slices.Clone(exact), "--dry-run"))
+	ordinary := runForwardingPreview(t, append(slices.Clone(exact), "--dry-run", "--no-vault"))
 	if ordinary.BindingGrant != "" || ordinary.SenderScope != "" || ordinary.ForwardSecrets != nil {
 		t.Fatalf("ordinary worker-local vault was converted to forwarding: %#v", ordinary)
 	}

@@ -52,6 +52,10 @@ func newBindingFixture(t *testing.T, bundle contract.Bundle) *bindingFixture {
 	}
 	job := contract.Submission{ID: "first", Node: config.Node, BundleHash: digest, Target: catalog.Target}
 	if len(bundle.TerminalArgv) != 0 {
+		permissions.Roots[0].Path, err = filepath.EvalSymlinks(permissions.Roots[0].Path)
+		if err != nil {
+			t.Fatal(err)
+		}
 		permissions.Roots[0].Terminal = true
 		permissions.TerminalProfile = &TerminalProfile{Executable: "/bin/sh"}
 		job.Root = permissions.Roots[0].ID
@@ -432,5 +436,131 @@ printf '%s' "$TOKEN" >&2
 				t.Fatalf("workflow execution failed or disclosed output, status %s, exit %d", job.Status, job.Result.ExitCode)
 			}
 		})
+	}
+}
+
+func TestBindingLeaseRechecksApproval(t *testing.T) {
+	for _, event := range []string{"worker restart", "screen lock"} {
+		t.Run(event, func(t *testing.T) {
+			f := newBindingFixture(t, syntheticTerminal())
+			authority := f.broker.security
+			authority.mutex.Lock()
+			authority.policy.LockOnScreenLock = false
+			authority.mutex.Unlock()
+
+			f.platform.mutex.Lock()
+			f.platform.authenticate = func(ctx context.Context) error {
+				if event == "worker restart" {
+					f.broker.mutex.Lock()
+					delete(f.broker.features.catalogs, f.job.Node)
+					f.broker.mutex.Unlock()
+					return nil
+				}
+
+				for _, locked := range []bool{true, false} {
+					f.platform.mutex.Lock()
+					f.platform.snapshot.Locked = locked
+					f.platform.mutex.Unlock()
+					authority.Sample(ctx)
+				}
+				return nil
+			}
+			f.platform.mutex.Unlock()
+
+			if f.authorize(t.Context(), time.Minute, false) == nil || f.resolutions != 0 {
+				t.Fatal("invalidated approval reached the resolver")
+			}
+			if event == "screen lock" {
+				f.platform.mutex.Lock()
+				f.platform.authenticate = nil
+				f.platform.mutex.Unlock()
+				if err := f.authorize(t.Context(), time.Minute, false); err != nil {
+					t.Fatal("fresh approval unavailable after unlock", err)
+				}
+			}
+		})
+	}
+}
+
+func TestBindingLeaseCancellationAndRetry(t *testing.T) {
+	f := newBindingFixture(t, syntheticTerminal())
+	if err := f.authorize(t.Context(), time.Minute, false); err != nil {
+		t.Fatal(err)
+	}
+	request := contract.SubmitRequest{Submission: f.job, Bundle: &f.bundle}
+	if err := f.sender.Call(t.Context(), "/v1/submit", request, nil); err != nil {
+		t.Fatal(err)
+	}
+	cancel := contract.JobCancelRequest{ID: f.job.ID, Submission: &f.job}
+	if err := f.sender.Call(t.Context(), "/v1/cancel", cancel, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	f.job.ID = "replacement"
+	if err := f.authorize(t.Context(), 0, true); err != nil || f.resolutions != 1 {
+		t.Fatal("cancelled job blocked reuse", err)
+	}
+	job := f.assign(t)
+	if _, err := receiveBindings(t.Context(), f.worker, job); err != nil {
+		t.Fatal(err)
+	}
+
+	request.Submission = f.job
+	var existing contract.Job
+	if err := f.sender.Call(t.Context(), "/v1/submit", request, &existing); err != nil || existing.Submission != job.Submission || existing.Status != "running" {
+		t.Fatal("same submission was not reconciled after claim", err)
+	}
+	request.BindingGrant = Hash("different")
+	if f.sender.Call(t.Context(), "/v1/submit", request, nil) == nil {
+		t.Fatal("changed grant reused the same job ID")
+	}
+	if _, err := receiveBindings(t.Context(), f.worker, job); err == nil {
+		t.Fatal("submission retry restored a consumed handoff")
+	}
+}
+
+func TestBindingCatalogFallbackRetainsWorkflowGrants(t *testing.T) {
+	broker, _, worker, _, _, _, catalog := featureFixture(t)
+	catalog.WorkflowDelivery = true
+	catalog.WorkflowProfiles = []string{"demo"}
+	// Force a signed rejection of only the new field, like a strict older broker.
+	catalog.BindingGrants = []string{"invalid"}
+	if err := publishFeatureCatalog(t.Context(), worker, catalog, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	broker.mutex.Lock()
+	stored := broker.features.catalogs[catalog.Target.Node]
+	broker.mutex.Unlock()
+	if !stored.WorkflowDelivery || len(stored.WorkflowProfiles) != 1 || stored.WorkflowProfiles[0] != "demo" || len(stored.BindingGrants) != 0 {
+		t.Fatal("catalog fallback dropped an existing workflow grant")
+	}
+}
+
+func TestBindingHandoffRechecksEnrollmentAfterSample(t *testing.T) {
+	f := newBindingFixture(t, syntheticTerminal())
+	if err := f.authorize(t.Context(), 0, false); err != nil {
+		t.Fatal(err)
+	}
+	job := f.assign(t)
+
+	// Simulate concurrent revocation during the HTTP claim's native query.
+	// Background samples have no HTTP server in their context.
+	var revoked atomic.Bool
+	f.platform.mutex.Lock()
+	f.platform.beforeSample = func(ctx context.Context) {
+		if ctx.Value(http.ServerContextKey) == nil || !f.broker.mutex.TryLock() {
+			return
+		}
+		defer f.broker.mutex.Unlock()
+		enrollment := f.broker.state.Nodes[job.Node]
+		enrollment.Revoked = true
+		f.broker.state.Nodes[job.Node] = enrollment
+		revoked.Store(true)
+	}
+	f.platform.mutex.Unlock()
+
+	if _, err := receiveBindings(t.Context(), f.worker, job); err == nil || !revoked.Load() {
+		t.Fatal("claim blocked concurrent revocation or released a handoff after revocation")
 	}
 }

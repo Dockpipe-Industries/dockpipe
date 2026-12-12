@@ -508,7 +508,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		}
 		if request.BindingGrant != "" && (clientKey != "" || request.Group != "" || b.security == nil ||
 			request.Bundle == nil || len(request.Bundle.Artifacts) != 0 || len(request.Bundle.CLIArguments) != 0 ||
-			request.Bundle.TestScript != "" || !b.security.pendingBindings(request.Submission)) {
+			request.Bundle.TestScript != "") {
 			return nil, errAccessDenied
 		}
 		if request.Group != "" && request.Target == (contract.FeatureTarget{}) {
@@ -538,6 +538,9 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		}
 		if !os.IsNotExist(err) {
 			return nil, err
+		}
+		if request.BindingGrant != "" && !b.security.pendingBindings(request.Submission) {
+			return nil, errAccessDenied
 		}
 		if _, err := b.readJobInterruptionAcknowledgement(request.ID); !os.IsNotExist(err) {
 			return nil, errors.New("job interruption acknowledgement requires matching historical job metadata")
@@ -639,6 +642,9 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 				if err := b.save(); err != nil {
 					b.state.Jobs[job.ID] = job
 					return nil, err
+				}
+				if job.BindingGrant != "" && b.security != nil {
+					b.security.cancelHandoff(job.Submission)
 				}
 				return cancelled, nil
 			}

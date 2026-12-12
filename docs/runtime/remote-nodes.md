@@ -961,6 +961,18 @@ distinct ignoring case and avoid runtime, shell and loader controls. Older peers
 without matching grants fail closed. The complete local IPC request including values
 must fit 8192 bytes. The job must claim its handoff within one minute and before expiry.
 
+Retry the same submission with its original ID and unchanged arguments if the
+reply is lost. The sender checks for an accepted job before invoking the resolver.
+A retry returns the existing job without restoring a consumed handoff. Cancelling
+a queued job frees its handoff and leaves the original lease deadline unchanged.
+
+**Broker downgrade warning.** The first accepted forwarding job records its
+`binding_grant` digest in job history. Older brokers that reject unknown fields
+cannot open that state, even after completion or lease revocation. Keep a broker
+that understands forwarding for this state directory. Do not delete the field or
+restore an older snapshot, as either can lose execution history or authorization
+constraints. Use a separate broker state directory for an isolated trial.
+
 #### Optional workstation lease
 
 By default each submission resolves once. A named project environment may set

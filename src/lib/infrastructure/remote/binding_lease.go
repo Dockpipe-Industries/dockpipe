@@ -140,6 +140,10 @@ func (a *SecurityAuthority) prepareBindings(ctx context.Context,
 	}
 
 	a.Sample(ctx)
+	if approve && !a.checkTarget(job) {
+		return "", errBindingDenied
+	}
+
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	if ctx.Err() != nil || a.checkLocked() != nil || !a.snapshot.LockKnown || a.snapshot.Locked {
@@ -223,6 +227,23 @@ func (a *SecurityAuthority) expireBindings() {
 		} else {
 			a.discardBindings()
 		}
+	}
+}
+
+func (a *SecurityAuthority) cancelHandoff(job contract.Submission) {
+	a.mutex.Lock()
+	defer a.mutex.Unlock()
+	if a.forward != nil && a.forward.pending == job {
+		a.consumeHandoff()
+	}
+}
+
+// consumeHandoff requires the authority lock. Reuse retains the fixed deadline.
+func (a *SecurityAuthority) consumeHandoff() {
+	if a.forward.reusable {
+		a.forward.pending = contract.Submission{}
+	} else {
+		a.discardBindings()
 	}
 }
 

@@ -40,7 +40,7 @@ func CaptureWorkspaceWorkflowBundle(workspace, relative string, selection Worksp
 		bundle.Files = append(bundle.Files, file)
 		return nil
 	}
-	_, digest, err := validateWorkspaceWorkflow(workspace, relative, func(filename string, data []byte) error {
+	workflow, digest, err := validateWorkspaceWorkflow(workspace, relative, func(filename string, data []byte) error {
 		name, err := filepath.Rel(workspace, filename)
 		if err != nil || !contract.SafeBundlePath(filepath.ToSlash(name)) {
 			return fmt.Errorf("reviewed source cannot be sent in a delivery bundle")
@@ -69,6 +69,9 @@ func CaptureWorkspaceWorkflowBundle(workspace, relative string, selection Worksp
 	})
 	if err != nil {
 		return contract.Bundle{}, "", err
+	}
+	if workflow.ForwardSecrets != nil {
+		return contract.Bundle{}, "", fmt.Errorf("forward_secrets requires an approved remote submit operation")
 	}
 	if len(selection.Files) != 0 {
 		root, err := os.OpenRoot(workspace)

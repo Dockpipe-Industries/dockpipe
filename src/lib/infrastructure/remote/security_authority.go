@@ -208,6 +208,7 @@ func (authority *SecurityAuthority) Sample(parent context.Context) {
 			return
 		}
 		if snapshot.LockKnown && snapshot.Locked {
+			authority.forwardRevision++
 			authority.discardBindings()
 		}
 		if authority.identity != nil || authority.authCancel != nil {
@@ -228,6 +229,7 @@ func (authority *SecurityAuthority) Sample(parent context.Context) {
 	previous := authority.snapshot
 	authority.snapshot = snapshot
 	if !snapshot.LockKnown || snapshot.Locked || err != nil {
+		authority.forwardRevision++
 		authority.discardBindings()
 	} else {
 		authority.expireBindings()

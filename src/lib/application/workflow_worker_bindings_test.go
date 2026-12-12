@@ -3,11 +3,14 @@ package application
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"dockpipe/src/lib/domain"
 	"dockpipe/src/lib/domain/secretenv"
+	"dockpipe/src/lib/infrastructure"
 )
 
 func TestWorkerBindingHandoff(t *testing.T) {
@@ -57,5 +60,34 @@ func TestWorkflowCannotEnableWorkerBindingHandoff(t *testing.T) {
 	env := map[string]string{"DOCKPIPE_REMOTE_WORKER": "1"}
 	if mergeOpInjectFromProjectIfEnabled(env, nil, "", "", wf) == nil {
 		t.Fatal("workflow variables enabled a worker handoff")
+	}
+}
+
+func TestForwardSecretsRejectUnsupportedExecutionBeforeWorkspace(t *testing.T) {
+	withRunSeams(t)
+	t.Setenv("DOCKPIPE_REMOTE_WORKER", "")
+	root := t.TempDir()
+	repoRootAppFn = func() (string, error) { return root, nil }
+	const source = `name: demo
+vault: environment
+forward_secrets: {environment: dev, bindings: [TOKEN]}
+workspace: {mode: managed, storage: volume}
+steps:
+  - kind: host
+    run: verify.sh
+`
+	path := filepath.Join(root, "config.yml")
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := Run([]string{"--workdir", root, "--workflow-file", path, "--no-op-inject"}, nil)
+	if err == nil || !strings.Contains(err.Error(), "forward_secrets requires an authorized remote worker") {
+		t.Fatalf("local run passed forwarding preflight or failed elsewhere: %v", err)
+	}
+
+	_, _, err = infrastructure.CaptureWorkspaceWorkflowBundle(root, "config.yml", infrastructure.WorkspaceDeliverySelection{})
+	if err == nil || !strings.Contains(err.Error(), "forward_secrets requires an approved remote submit") {
+		t.Fatalf("workspace offered an unsupported forwarding operation: %v", err)
 	}
 }

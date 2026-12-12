@@ -156,9 +156,6 @@ func (b *Broker) machineOperation(node string, enrollment Enrollment, path strin
 			return nil, errors.New("operation is outside disposable guest workflow authority")
 		}
 	}
-	if path == bindingPath {
-		return b.releaseBindings(node, raw)
-	}
 	if path == "/v1/guest-enroll" {
 		return b.enrollGuest(node, raw)
 	}

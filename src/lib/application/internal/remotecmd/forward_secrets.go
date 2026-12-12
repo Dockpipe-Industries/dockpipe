@@ -19,8 +19,6 @@ import (
 	"dockpipe/src/lib/infrastructure"
 	remoteio "dockpipe/src/lib/infrastructure/remote"
 	secretio "dockpipe/src/lib/infrastructure/secretenv"
-
-	"gopkg.in/yaml.v3"
 )
 
 type forwardingOptions struct {
@@ -64,20 +62,39 @@ type forwardingPlan struct {
 func planForwarding(bundle *contract.Bundle,
 	workdir string,
 	cli *secretenv.Selection) (*forwardingPlan, error) {
-	var entry workflow.VaultFields
-	for _, file := range bundle.Files {
-		if file.Path == bundle.WorkflowFile {
-			if err := yaml.Unmarshal(file.Data, &entry); err != nil {
-				return nil, errors.New("cannot read workflow vault selection")
-			}
-			break
+	entry := &workflow.Workflow{}
+	if len(bundle.TerminalArgv) == 0 {
+		sources := make(map[string][]byte, len(bundle.Files))
+		for _, file := range bundle.Files {
+			sources[file.Path] = file.Data
 		}
+
+		// Count repeated imports against the same limits as the captured sources.
+		remainingBytes := contract.MaxBundleBytes - len(sources[bundle.WorkflowFile])
+		remainingFiles := contract.MaxBundleFiles - 1
+		readImport := func(path string) ([]byte, error) {
+			data, exists := sources[filepath.ToSlash(path)]
+			if !exists {
+				return nil, errors.New("workflow import absent from delivery")
+			}
+
+			if remainingFiles == 0 || len(data) > remainingBytes {
+				return nil, errors.New("expanded workflow imports exceed delivery bounds")
+			}
+
+			remainingFiles--
+			remainingBytes -= len(data)
+			return data, nil
+		}
+
+		parsed, err := workflow.ParseWorkflowFromDisk(sources[bundle.WorkflowFile], filepath.Dir(bundle.WorkflowFile), readImport)
+		if err != nil {
+			return nil, errors.New("cannot read captured workflow or imports; forward_secrets is only allowed on the entry workflow")
+		}
+		entry = parsed
 	}
 
-	selection, err := entry.ForwardSelection()
-	if err != nil {
-		return nil, errors.New("invalid workflow forwarding selection")
-	}
+	selection := entry.ForwardSecrets
 	if cli != nil {
 		if selection != nil {
 			return nil, errors.New("choose forward_secrets or CLI forwarding flags, never both")

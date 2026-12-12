@@ -50,12 +50,11 @@ func machineMessage(kind, nonce, path string, status int, body []byte) []byte {
 
 func (b *Broker) serveMachine(w http.ResponseWriter, r *http.Request, node string, enrollment Enrollment, body []byte) {
 	b.serveSignedMachine(w, r, node, enrollment.MachineKey, body, false, func() (any, error) {
-		if r.URL.Path == bindingPath && b.security != nil {
-			// Refresh lock evidence after checking the worker's signed request.
-			b.security.Sample(r.Context())
-			if r.Context().Err() != nil {
+		if r.URL.Path == bindingPath {
+			if enrollment.GuestGrant != "" {
 				return nil, errBindingDenied
 			}
+			return b.releaseBindings(r.Context(), node, enrollment, body)
 		}
 		return b.machineOperation(node, enrollment, r.URL.Path, body)
 	})

@@ -34,7 +34,10 @@ func bindingContext(job contract.Job) []byte {
 // releaseBindings runs only inside signed machine admission, under the broker
 // mutex. The worker signs its ephemeral public key with the assignment claim.
 // Consume the handoff even if the encrypted response is lost in transit.
-func (b *Broker) releaseBindings(node string, raw []byte) ([]byte, error) {
+func (b *Broker) releaseBindings(ctx context.Context,
+	node string,
+	enrollment Enrollment,
+	raw []byte) ([]byte, error) {
 	var claim bindingClaim
 	if Decode(raw, &claim) != nil || b.security == nil {
 		return nil, errBindingDenied
@@ -50,6 +53,21 @@ func (b *Broker) releaseBindings(node string, raw []byte) ([]byte, error) {
 	}
 
 	a := b.security
+	if !a.pendingBindings(job.Submission) {
+		return nil, errBindingDenied
+	}
+
+	// Native lock queries can block. Recheck the caller, assignment and grants
+	// after reacquiring the broker lock, before consuming the one-use handoff.
+	b.sampleBindingAuthority(ctx, a)
+	current, err := contract.Queue(b.state.Jobs).Assigned(claim.ID, node, claim.Session)
+	if ctx.Err() != nil || b.poisoned || b.security != a || b.state.Nodes[node] != enrollment ||
+		!b.enrollmentActive(enrollment, time.Now()) || err != nil || current.Submission != job.Submission ||
+		current.Status != "running" || current.CancelRequested || current.RequestedBy != "" ||
+		b.validateDeliveryTarget(current.Submission) != nil {
+		return nil, errBindingDenied
+	}
+
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	if !a.bindingReady(job.Submission) {
@@ -59,12 +77,15 @@ func (b *Broker) releaseBindings(node string, raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, errBindingDenied
 	}
-	if a.forward.reusable {
-		a.forward.pending = contract.Submission{}
-	} else {
-		a.discardBindings()
-	}
+	a.consumeHandoff()
 	return sealed, nil
+}
+
+// sampleBindingAuthority temporarily releases the caller's broker lock.
+func (b *Broker) sampleBindingAuthority(ctx context.Context, authority *SecurityAuthority) {
+	b.mutex.Unlock()
+	defer b.mutex.Lock()
+	authority.Sample(ctx)
 }
 
 // receiveBindings never retries a claim. The existing signed client checks

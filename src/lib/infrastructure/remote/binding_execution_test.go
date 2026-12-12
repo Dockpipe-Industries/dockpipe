@@ -167,11 +167,6 @@ fi`
 			submission.Root = "work"
 			ctx, cancel := context.WithCancelCause(t.Context())
 			defer cancel(nil)
-			if mode == "timeout" {
-				var stop context.CancelFunc
-				ctx, stop = context.WithTimeout(ctx, 250*time.Millisecond)
-				defer stop()
-			}
 
 			command, err := bindingCommand(ctx, root, "", "instance", submission, bundle, 5)
 			if err != nil || command.Dir != workdir || command.Stdin != nil || command.Stdout != nil || command.Stderr != nil {
@@ -197,6 +192,11 @@ fi`
 				t.Fatal(err)
 			}
 			switch mode {
+			case "timeout":
+				timeout, stop := context.WithTimeout(ctx, 100*time.Millisecond)
+				defer stop()
+				<-timeout.Done()
+				cancel(timeout.Err())
 			case "cancel":
 				cancel(context.Canceled)
 			case "disconnect":
