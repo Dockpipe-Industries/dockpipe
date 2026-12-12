@@ -127,6 +127,9 @@ func executeAdmittedWorkflowRun(argv []string, baseEnviron []string, services ru
 		projectRoot = ap
 	}
 	if wf != nil {
+		if wf.ForwardSecrets != nil && (os.Getenv("DOCKPIPE_REMOTE_WORKER") != "1" || os.Getenv("DOCKPIPE_REMOTE_BINDINGS") != "stdin") {
+			return fmt.Errorf("forward_secrets requires an authorized remote worker")
+		}
 		if err := domain.ValidateLoadedWorkflow(wf); err != nil {
 			return err
 		}

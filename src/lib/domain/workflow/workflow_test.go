@@ -961,3 +961,30 @@ func TestValidateLoadedWorkflowRejectsFinallyWithoutSteps(t *testing.T) {
 		t.Fatalf("expected finally without steps validation error, got %v", err)
 	}
 }
+
+func TestWorkflowForwardSecrets(t *testing.T) {
+	const selection = "forward_secrets: {environment: development, bindings: [TOKEN]}\n"
+	workflow, err := ParseWorkflowYAML([]byte("vault: environment\n" + selection))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if workflow.ForwardSecrets == nil || ValidateWorkflowVaultField(workflow) != nil {
+		t.Fatal("expected a valid explicit selection")
+	}
+
+	for _, source := range []string{
+		selection,
+		"vault: op\n" + selection,
+		"vault: environment\nforward_secrets: {}",
+		"vault: environment\nforward_secrets: null",
+		"vault: environment\nforward_secrets: {environment: development, bindings: []}",
+		"vault: environment\nforward_secrets: {environment: development, bindings: [TOKEN, token]}",
+		"vault: environment\nforward_secrets: {environment: development, bindings: [BAD-KEY]}",
+		"vault: environment\nforward_secrets: {environment: development, bindings: [TOKEN], resolver: other}",
+	} {
+		workflow, err := ParseWorkflowYAML([]byte(source))
+		if err == nil && ValidateWorkflowVaultField(workflow) == nil {
+			t.Errorf("accepted invalid selection %q", source)
+		}
+	}
+}

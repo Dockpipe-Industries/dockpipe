@@ -892,6 +892,123 @@ an update failure stops removal. Removal failures expand the command details.
 Broker service updates wait for the OS authority and local HTTP listener to
 respond before reporting completion; this readiness check does not unlock access.
 
+### Forward selected development bindings
+
+Use a locally operated broker and a paired, non-guest worker with workflow delivery
+enabled. Start with the [workflow example](../workflows/workflow-yaml.md#select-remote-bindings)
+and your private [named environment](vault.md#named-environments). Only the workstation
+needs the provider and resolver. The sender reads `dockpipe.config.json` from `--workdir`
+(default `.`). Configure references there and keep provider configuration out of delivery
+files. Mounts map paths and do not carry environment bindings.
+
+1. On the workstation run `dockpipe remote unlock` and `dockpipe remote nodes`.
+   Verify the paired fingerprint, then preview the exact source files and names.
+   Use the following Bash array from the project root with the example workflow.
+   Replace the example node and set `FINGERPRINT` to the verified value.
+
+   ```bash
+   job=(remote submit --node worker --workflow-file workflows/demo/config.yml
+        --expected-fingerprint "$FINGERPRINT")
+   dockpipe "${job[@]}" --id demo1 --dry-run
+   ```
+
+2. The worker owner reviews the operation, selected names and source digest.
+   On the worker, start the paired worker with the preview's `binding_grant` value.
+   This opt-in lasts only for the process. Repeat the flag for additional reviewed
+   operations (up to 32). Ordinary pairing or delivery permission alone is insufficient.
+
+   ```bash
+   dockpipe remote worker --allow-binding-grant "$BINDING_GRANT"
+   ```
+
+3. On the workstation run `dockpipe remote features`. Match the fingerprint again and
+   use the live target's `generation`. Review the new preview and set `SENDER_SCOPE`
+   to its `sender_scope`. No preview invokes the resolver.
+
+   ```bash
+   job+=(--expected-generation "$GENERATION")
+   dockpipe "${job[@]}" --id demo1 --dry-run
+   dockpipe "${job[@]}" --id demo1 --approve-forward "$SENDER_SCOPE"
+   dockpipe remote result --id demo1
+   ```
+
+The operator confirms through native OS authentication before the sender resolves
+only the selected references. The worker grant binds the node, fingerprint, bundle
+digest (including argv for a terminal command), root, environment and binding names.
+The sender additionally reviews the canonical project, live generation, selected
+reference map, resolver parameters, and profile and hook paths and contents.
+Review source changes again. Trust your installed resolver, its dependencies and
+the project while it runs. The bundle hash alone cannot authorize forwarding.
+
+For CLI selection, omit the YAML `forward_secrets` block and add
+`--secret-environment development --forward-binding TOKEN` to the original array.
+Repeat the review with the changed bundle. For a single command, use this array
+instead and follow the same review steps. The worker must also grant an unrestricted
+Terminal root named `project`. The command runs there under the worker account.
+Its starting directory is not a sandbox. Each argument is literal and reviewable.
+Never put values in arguments.
+
+```bash
+job=(remote submit --node worker --expected-fingerprint "$FINGERPRINT"
+     --expected-root project --terminal-command /usr/bin/python3
+     --terminal-arg=-c --terminal-arg='import os; assert os.environ["TOKEN"]' --secret-environment development --forward-binding TOKEN)
+```
+
+Use plain host workflows or one absolute executable. Interactive terminal sessions,
+groups, hosted or delegated operators, installed profiles, dependency bundles,
+artifact collection, and test scripts cannot use these grants. Keep binding names
+distinct ignoring case and avoid runtime, shell and loader controls. Older peers
+without matching grants fail closed. The complete local IPC request including values
+must fit 8192 bytes. The job must claim its handoff within one minute and before expiry.
+
+Retry the same submission with its original ID and unchanged arguments if the
+reply is lost. The sender checks for an accepted job before invoking the resolver.
+A retry returns the existing job without restoring a consumed handoff. Cancelling
+a queued job frees its handoff and leaves the original lease deadline unchanged.
+
+**Broker downgrade warning.** The first accepted forwarding job records its
+`binding_grant` digest in job history. Older brokers that reject unknown fields
+cannot open that state, even after completion or lease revocation. Keep a broker
+that understands forwarding for this state directory. Do not delete the field or
+restore an older snapshot, as either can lose execution history or authorization
+constraints. Use a separate broker state directory for an isolated trial.
+
+#### Optional workstation lease
+
+By default each submission resolves once. A named project environment may set
+`requested_lease_seconds` (0–3600) to suggest a duration in the preview. This hint
+does not change the default or set the approved duration. To explicitly reuse an approval for
+five minutes, use the following in place of the one-time submission. Wait for each
+handoff before reusing the approval and use a new job ID each time.
+
+```bash
+dockpipe "${job[@]}" --id demo1 --approve-forward "$SENDER_SCOPE" --lease 5m
+dockpipe "${job[@]}" --id demo2 --reuse-forward
+dockpipe remote revoke-forward
+```
+
+One OS account has one active approval on its local broker. A fresh approval
+replaces it. Durations are whole seconds from one second to one hour, bounded by
+the OS session. Neither YAML nor project settings grant trust. Reuse never slides
+the deadline or falls back to provider login. Changing the project, provider
+source, selection, operation or worker requires fresh approval. Explicit revocation,
+expiry, lock, loss of lock evidence, broker shutdown or a new unlock clears the
+lease. Restart cannot restore it. Expiry cannot recall values already delivered or
+guarantee a fresh provider prompt. Infrastructure approvals remain independent.
+
+The OS-user socket carries the local handoff. The workstation broker holds the
+selected values in memory. No HTTP client can retrieve lease plaintext. The worker
+signs a fresh X25519 public key with its paired identity. The broker seals the response
+with HPKE bound to the assignment and worker session, then signs the response.
+A lost response consumes the claim. Check the job before submitting again.
+
+Trust the local OS account, broker, worker, receiving process and descendants.
+Dockpipe suppresses forwarded job output and disables artifact collection. A
+trusted program can still write files, send data elsewhere or transform values in
+ways redaction cannot detect. Avoid commands that print secrets, store credentials
+or detach background services. Process memory is not guaranteed to be locked or
+completely erased.
+
 ### Choose an installed profile
 
 For an installed workflow or fixed Dockpipe command, supply a local profiles

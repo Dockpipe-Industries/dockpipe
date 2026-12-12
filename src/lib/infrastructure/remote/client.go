@@ -18,6 +18,7 @@ import (
 )
 
 type Client struct {
+	securityCall           func(context.Context, SecurityRequest) (SecurityResponse, error)
 	CheckScopedSession     func() error
 	ReauthenticateOperator func(context.Context) error
 	OperatorProof          func(context.Context, string, []byte) (SecurityProof, error)

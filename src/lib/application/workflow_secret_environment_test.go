@@ -95,3 +95,17 @@ func TestSecretEnvironmentFlagsAndOptOut(t *testing.T) {
 		t.Fatal("generic vault opt-out ignored")
 	}
 }
+
+func TestForwardSecretsCannotFallBackToLocalVault(t *testing.T) {
+	workflow := &domain.Workflow{
+		Vault:          "environment",
+		ForwardSecrets: &contract.Selection{Environment: "development", Bindings: []string{"TOKEN"}},
+	}
+	env := make(map[string]string)
+	root := t.TempDir()
+
+	err := mergeOpInjectFromProjectIfEnabled(env, &CliOpts{Workdir: root}, "", root, workflow)
+	if err == nil || len(env) != 0 {
+		t.Fatal("forwarding must stop before local injection")
+	}
+}

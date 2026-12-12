@@ -239,7 +239,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = 1024
 	case ScopedSignInPath, ScopedOIDCAuthorizePath, contract.NetworkUserChangeFinishPath:
 		limit = hardwarekey.MaxResponseBytes + 1024
-	case "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
+	case bindingPath, "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
 		limit = 1024
 	case "/v1/job-log-publish":
 		// The payload is a base64-encoded preview plus bounded job and session IDs.
@@ -503,6 +503,14 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		if err := request.GroupSelection.ValidateSelection(); err != nil {
 			return nil, err
 		}
+		if request.Bundle != nil && len(request.Bundle.TerminalArgv) > 0 && (request.BindingGrant == "" || request.Root == "") {
+			return nil, errAccessDenied
+		}
+		if request.BindingGrant != "" && (clientKey != "" || request.Group != "" || b.security == nil ||
+			request.Bundle == nil || len(request.Bundle.Artifacts) != 0 || len(request.Bundle.CLIArguments) != 0 ||
+			request.Bundle.TestScript != "") {
+			return nil, errAccessDenied
+		}
 		if request.Group != "" && request.Target == (contract.FeatureTarget{}) {
 			return nil, errors.New("group delivery requires its reviewed worker identity")
 		}
@@ -530,6 +538,9 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		}
 		if !os.IsNotExist(err) {
 			return nil, err
+		}
+		if request.BindingGrant != "" && !b.security.pendingBindings(request.Submission) {
+			return nil, errAccessDenied
 		}
 		if _, err := b.readJobInterruptionAcknowledgement(request.ID); !os.IsNotExist(err) {
 			return nil, errors.New("job interruption acknowledgement requires matching historical job metadata")
@@ -632,6 +643,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 					b.state.Jobs[job.ID] = job
 					return nil, err
 				}
+				b.clearPendingHandoff(job.Submission)
 				return cancelled, nil
 			}
 		}
@@ -737,7 +749,11 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 				return nil, err
 			}
 			b.state.Jobs[completed.ID] = completed
-			return nil, b.save()
+			if err := b.save(); err != nil {
+				return nil, err
+			}
+			b.clearPendingHandoff(completed.Submission)
+			return nil, nil
 		}
 		b.state.Jobs[selected.ID] = *selected
 		return selected, b.save()
@@ -794,7 +810,11 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 		job = completed
 		b.state.Jobs[job.ID] = job
 		delete(b.liveLogs, job.ID)
-		return map[string]string{"id": job.ID}, b.save()
+		if err := b.save(); err != nil {
+			return nil, err
+		}
+		b.clearPendingHandoff(job.Submission)
+		return map[string]string{"id": job.ID}, nil
 	}
 	return nil, errors.New("unknown worker operation")
 }

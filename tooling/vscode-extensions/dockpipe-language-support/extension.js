@@ -37,6 +37,7 @@ const DOCKPIPE_TOP_LEVEL_KEYS = [
   "strategy",
   "strategies",
   "vault",
+  "forward_secrets",
   "compile_hooks",
   "imports",
   "inject"
@@ -105,6 +106,7 @@ const TOP_LEVEL_KEY_DETAILS = {
   action: "Alias for act.",
   strategy: "Lifecycle wrapper that runs around the workflow.",
   strategies: "Available strategies for selection or validation.",
+  forward_secrets: "Select project bindings for a paired host workflow. Requires vault: environment and separate sender and worker approval.",
   vault: "Secret injection mode: environment (named resolver), op (template), or none/off.",
   compile_hooks: "Shell hooks run during package compile against the staged copy before the tarball is written. Use DOCKPIPE_COMPILE_* env vars when the hook needs source or staging paths.",
   imports: "Additional workflow YAML merged into this workflow during authoring.",
@@ -335,7 +337,7 @@ const DOCKPIPE_PROJECT_SECTION_KEY_DETAILS = {
     vault_template: "Preferred env template file containing secret references such as op:// entries.",
     op_inject_template: "Legacy alias for vault_template.",
     environment: "Default named secret environment; --secret-environment overrides it explicitly.",
-    environments: "Named resolver configurations with non-secret parameters and explicit variable bindings.",
+    environments: "Named resolver configurations with explicit bindings. Optional requested_lease_seconds is a preview hint only.",
     vault: "Default vault mode used when workflow YAML omits vault.",
     notes: "Optional maintainer-facing notes shown by tooling such as dockpipe doctor."
   },

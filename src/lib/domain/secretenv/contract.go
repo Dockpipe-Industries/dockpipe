@@ -8,6 +8,7 @@ import (
 )
 
 const Schema = "dockpipe.secret-environment/v1"
+const maxBindings = 256
 const MaxBytes = 1 << 20
 
 var ErrAuthenticationRequired = errors.New("secret environment authentication required; rerun from an interactive terminal or configure an unattended credential")
@@ -31,7 +32,7 @@ func AuthenticationRequired(response Response) bool {
 }
 
 func ValidateBindings(bindings map[string]string) error {
-	if len(bindings) == 0 || len(bindings) > 256 {
+	if len(bindings) == 0 || len(bindings) > maxBindings {
 		return errors.New("secret environment requires between 1 and 256 bindings")
 	}
 	for name, reference := range bindings {

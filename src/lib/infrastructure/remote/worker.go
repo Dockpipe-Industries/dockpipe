@@ -87,6 +87,9 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 	if config.Features && client.Identity == nil {
 		return errors.New("remote features require paired worker and broker machine identities")
 	}
+	if len(config.BindingGrants) != 0 && (config.Delivery == nil || client.Identity == nil || config.GuestGrant != "") {
+		return errors.New("binding grants require a paired non-guest worker with delivery permission")
+	}
 	instance := ""
 	workflowOnly := !config.Features && (config.Delivery != nil || len(config.Profiles) != 0) && client.Identity != nil
 	if config.Features || workflowOnly {
@@ -204,6 +207,11 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			profile, approved := config.Profiles[job.Profile]
 			if job.CancelRequested {
 				journal.Result = &contract.Result{Status: "cancelled", ExitCode: -1}
+			} else if job.BindingGrant != "" {
+				result := executeWithHeartbeatUsing(ctx, client, job.ID, job.Session, func(runCtx context.Context, _ *boundedLog) contract.Result {
+					return executeBindingDelivery(runCtx, client, root, executable, config, instance, *job)
+				})
+				journal.Result = &result
 			} else if job.BundleHash != "" {
 				if err := validateWorkerDeliveryTarget(root, config, instance, job.Submission, job.RequestedBy); err != nil {
 					journal.Result = &contract.Result{Status: "failure", ExitCode: -1, Log: err.Error()}
