@@ -64,16 +64,18 @@ func planForwarding(bundle *contract.Bundle,
 	cli *secretenv.Selection) (*forwardingPlan, error) {
 	entry := &workflow.Workflow{}
 	if len(bundle.TerminalArgv) == 0 {
+		// Bundle validation already rejects duplicate case-folded paths.
+		// Preserve the original spelling for the worker's native filesystem.
 		sources := make(map[string][]byte, len(bundle.Files))
 		for _, file := range bundle.Files {
-			sources[file.Path] = file.Data
+			sources[strings.ToLower(file.Path)] = file.Data
 		}
 
 		// Only inspect placement here. The worker expands every occurrence
 		// at execution time, including repeated imports of the same source.
 		inspected := make(map[string]bool)
 		readImport := func(path string) ([]byte, error) {
-			name := filepath.ToSlash(path)
+			name := strings.ToLower(filepath.ToSlash(path))
 			data, exists := sources[name]
 			if !exists {
 				return nil, errors.New("workflow import absent from delivery")
@@ -86,7 +88,8 @@ func planForwarding(bundle *contract.Bundle,
 			return data, nil
 		}
 
-		parsed, err := workflow.ParseWorkflowFromDisk(sources[bundle.WorkflowFile], filepath.Dir(bundle.WorkflowFile), readImport)
+		source := sources[strings.ToLower(bundle.WorkflowFile)]
+		parsed, err := workflow.ParseWorkflowFromDisk(source, filepath.Dir(bundle.WorkflowFile), readImport)
 		if err != nil {
 			return nil, errors.New("cannot read captured workflow or imports; forward_secrets is only allowed on the entry workflow")
 		}

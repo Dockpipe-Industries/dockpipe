@@ -47,6 +47,8 @@ func TestForwardSecretsPlan(t *testing.T) {
 		{name: "worker local vault forwards nothing", source: previewVault},
 		{name: "repeated ordinary imports", source: "imports: [" + strings.Repeat("common.yml,", contract.MaxBundleFiles) + "common.yml]"},
 		{name: "imported forwarding", source: "imports: [other.yml]", reject: true},
+		{name: "case-insensitive ordinary import", source: "imports: [Common.yml]"},
+		{name: "case-insensitive imported forwarding", source: "imports: [Other.yml]", reject: true},
 		{name: "YAML", source: previewVault + previewSelection, want: selected},
 		{name: "CLI", source: previewVault, cli: selected, want: selected},
 		{name: "conflict", source: previewVault + previewSelection, cli: selected, reject: true},
