@@ -1,87 +1,149 @@
-name: Notify Homebrew after staging publication
+name: Qualify Homebrew staging updates
 
-# This must live on the default branch. The tap requires the entire source CI
-# attempt to have completed, so dispatching inside release.yml would race it.
 on:
   workflow_run:
     workflows: [CI]
     branches: [staging]
     types: [completed]
   workflow_dispatch:
-    inputs:
-      run_id:
-        description: Completed staging CI run to verify before notifying the tap
-        required: true
-        type: string
+  pull_request:
+    paths:
+      - 'Formula/**'
+      - 'Casks/**'
+      - 'workflows/publish/homebrew/**'
+      - '.github/workflows/homebrew-staging.yml'
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: homebrew-staging-notification
+  group: homebrew-staging-${{ github.event.pull_request.number || 'sync' }}
   cancel-in-progress: false
 
 jobs:
-  notify:
+  prepare:
     if: >-
-      vars.HOMEBREW_SYNC_ENABLED == 'true' &&
-      (github.event_name == 'workflow_dispatch' ||
-       (github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.head_repository.full_name == github.repository))
+      github.event_name == 'pull_request' ||
+      (github.repository == 'Dockpipe-Industries/dockpipe' && github.ref == 'refs/heads/master' &&
+       (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+         github.event.workflow_run.event == 'push' &&
+         github.event.workflow_run.head_repository.full_name == github.repository)))
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      changed: ${{ steps.prepare.outputs.changed }}
     steps:
-      # Never execute the triggering branch's code in this privileged workflow.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
 
       - name: Verify completed staging publication
+        if: github.event_name == 'workflow_run'
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN_ID: ${{ github.event.workflow_run.id || inputs.run_id }}
+          SOURCE_RUN_ID: ${{ github.event.workflow_run.id }}
           SOURCE_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
         run: python3 workflows/shared/launch.py workflows/publish/homebrew/verify-dispatch.yml
 
-      - name: Validate tap configuration
-        if: steps.source.outputs.published == 'true'
+      - name: Prepare completed staging candidate
+        if: github.event_name == 'workflow_dispatch' || steps.source.outputs.published == 'true'
+        id: prepare
         env:
-          TAP_OWNER: ${{ vars.HOMEBREW_TAP_OWNER }}
-          TAP_REPOSITORY: ${{ vars.HOMEBREW_TAP_REPOSITORY }}
-          TAP_REF: ${{ vars.HOMEBREW_TAP_REF }}
-          APP_CLIENT_ID: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          APP_PRIVATE_KEY: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          for name in TAP_OWNER TAP_REPOSITORY TAP_REF APP_CLIENT_ID APP_PRIVATE_KEY; do
-            [[ -n "${!name}" ]] || { echo "::error::Missing Homebrew setting: $name"; exit 1; }
-          done
-          [[ "$TAP_OWNER" =~ ^[A-Za-z0-9-]+$ && "$TAP_REPOSITORY" =~ ^[A-Za-z0-9_.-]+$ ]]
+          GH_TOKEN: ${{ github.token }}
+        run: python3 workflows/shared/launch.py workflows/publish/homebrew/config.yml -- prepare
 
-      - name: Create token for the tap only
-        if: steps.source.outputs.published == 'true'
-        id: tap-token
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+      - name: Stage the checked-in pair for read-only PR tests
+        if: github.event_name == 'pull_request'
+        run: |
+          mkdir prepared
+          cp Formula/dockpipe-staging.rb Casks/dockpipe-desktop-staging.rb prepared/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name == 'pull_request' || steps.prepare.outputs.changed == 'true'
         with:
-          client-id: ${{ vars.HOMEBREW_APP_CLIENT_ID }}
-          private-key: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
-          owner: ${{ vars.HOMEBREW_TAP_OWNER }}
-          repositories: ${{ vars.HOMEBREW_TAP_REPOSITORY }}
-          permission-actions: write
+          name: staging-formula
+          path: prepared/
+          if-no-files-found: error
 
-      - name: Request native Homebrew qualification and sync
-        if: steps.source.outputs.published == 'true'
-        env:
-          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
-          TAP_OWNER: ${{ vars.HOMEBREW_TAP_OWNER }}
-          TAP_REPOSITORY: ${{ vars.HOMEBREW_TAP_REPOSITORY }}
-          TAP_REF: ${{ vars.HOMEBREW_TAP_REF }}
+  verify:
+    needs: prepare
+    if: github.event_name == 'pull_request' || needs.prepare.outputs.changed == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: staging-formula
+          path: prepared
+      - name: Install and test the candidate through Homebrew
         shell: bash
         run: |
           set -euo pipefail
-          gh workflow run update-staging.yml --repo "$TAP_OWNER/$TAP_REPOSITORY" --ref "$TAP_REF"
-          echo 'Homebrew sync requested. The tap independently verifies the latest candidate and both native Mac installations before publishing.' >> "$GITHUB_STEP_SUMMARY"
+          brew tap-new --no-git dockpipe-industries/dockpipe
+          tap="$(brew --repository dockpipe-industries/dockpipe)"
+          mkdir -p "$tap/Casks"
+          cp prepared/dockpipe-staging.rb "$tap/Formula/dockpipe-staging.rb"
+          cp prepared/dockpipe-desktop-staging.rb "$tap/Casks/dockpipe-desktop-staging.rb"
+          brew install --formula dockpipe-industries/dockpipe/dockpipe-staging
+          brew test dockpipe-industries/dockpipe/dockpipe-staging
+          dockpipe --version
+          brew install --cask dockpipe-industries/dockpipe/dockpipe-desktop-staging
+          QT_QPA_PLATFORM=cocoa /Applications/DockPipe.app/Contents/MacOS/DockPipe --check-installation
+          # Inspect the actual app inventory, independently of the formula's test.
+          inventory_home="$(mktemp -d)"
+          DOCKPIPE_GLOBAL_ROOT="$inventory_home" /Applications/DockPipe.app/Contents/MacOS/dockpipe-cli \
+            package list --format json --workdir "$inventory_home" > "$inventory_home/inventory.json"
+          python3 - "$inventory_home/inventory.json" <<'PYTHON'
+          import json, sys
+          with open(sys.argv[1]) as stream:
+              inventory = json.load(stream)
+          assert not inventory["warnings"], inventory
+          assert not inventory["packages"], inventory
+          PYTHON
+          brew uninstall --cask dockpipe-desktop-staging
+          dockpipe --version
+          brew uninstall --formula dockpipe-staging
+      - name: Verify candidate upgrade ordering
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/check-versions.rb" <<'RUBY'
+          require "version"
+
+          previous_run = Version.new("0.6.0-staging.123.9.bbbbbbbbbbbb")
+          next_run = Version.new("0.6.0-staging.124.1.aaaaaaaaaaaa")
+          next_attempt = Version.new("0.6.0-staging.124.2.aaaaaaaaaaaa")
+          unless next_run > previous_run && next_attempt > next_run
+            abort "candidate versions do not advance"
+          end
+          RUBY
+          brew ruby "$RUNNER_TEMP/check-versions.rb"
+
+  propose:
+    needs: [prepare, verify]
+    if: github.event_name != 'pull_request' && needs.prepare.outputs.changed == 'true' && github.repository == 'Dockpipe-Industries/dockpipe' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: staging-formula
+          path: prepared
+      - name: Prepare the tested pair for review against dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 workflows/shared/launch.py workflows/publish/homebrew/config.yml -- propose

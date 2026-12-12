@@ -41,9 +41,13 @@ use the DMG above or the native CLI installer below.
 <!-- dockpipe:end-channel -->
 
 <!-- dockpipe:channel staging -->
-**Homebrew on macOS (staging):** refresh the tap, then install the Dockpipe GUI and CLI together:
+**Homebrew on macOS (staging):** set the tap remote once, then install the Dockpipe GUI and CLI together.
+The same command redirects an existing tap without uninstalling packages.
+Use it once the [Dockpipe default branch](https://github.com/Dockpipe-Industries/dockpipe/tree/master/Formula)
+contains the staging formula. Until then, keep the original tap.
 
 ```sh
+brew tap --custom-remote dockpipe-industries/dockpipe https://github.com/Dockpipe-Industries/dockpipe.git
 brew update
 brew install --cask dockpipe-industries/dockpipe/dockpipe-desktop-staging
 ```
@@ -280,6 +284,7 @@ your shell PATH and check `dockpipe --version`.
 For the staging Homebrew CLI:
 
 ```sh
+brew tap --custom-remote dockpipe-industries/dockpipe https://github.com/Dockpipe-Industries/dockpipe.git
 brew install dockpipe-industries/dockpipe/dockpipe-staging
 dockpipe --version
 ```

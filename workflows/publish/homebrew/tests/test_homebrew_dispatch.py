@@ -68,14 +68,16 @@ class HomebrewDispatchTests(unittest.TestCase):
         )
         self.assertEqual(workflow["on"]["workflow_run"]["types"], ["completed"])
         self.assertEqual(workflow["on"]["workflow_run"]["branches"], ["staging"])
-        job = workflow["jobs"]["notify"]
-        self.assertIn("vars.HOMEBREW_SYNC_ENABLED == 'true'", job["if"])
-        checkout = job["steps"][0]
-        self.assertEqual(checkout["with"]["ref"], "${{ github.event.repository.default_branch }}")
-        token = next(step for step in job["steps"] if step.get("id") == "tap-token")
-        self.assertEqual(token["with"]["permission-actions"], "write")
-        self.assertEqual(token["with"]["repositories"], "${{ vars.HOMEBREW_TAP_REPOSITORY }}")
-        self.assertEqual(token["if"], "steps.source.outputs.published == 'true'")
+        self.assertEqual(workflow["permissions"], {"contents": "read", "actions": "read"})
+        self.assertNotIn("secrets.", yaml.dump(workflow))
+
+        jobs = workflow["jobs"]
+        self.assertIn("refs/heads/master", jobs["prepare"]["if"])
+        self.assertEqual(jobs["verify"]["strategy"]["matrix"]["runner"], ["macos-15", "macos-15-intel"])
+        self.assertEqual(jobs["propose"]["needs"], ["prepare", "verify"])
+        self.assertIn("github.event_name != 'pull_request'", jobs["propose"]["if"])
+        self.assertIn("refs/heads/master", jobs["propose"]["if"])
+        self.assertEqual(jobs["propose"]["permissions"], {"contents": "write", "actions": "read"})
 
 
 if __name__ == "__main__":

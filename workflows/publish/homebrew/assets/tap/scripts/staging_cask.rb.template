@@ -5,10 +5,10 @@ cask "dockpipe-desktop-staging" do
 @PLATFORMS@
 
   name "Dockpipe Desktop (staging)"
-  desc "GUI shell and command-line runtime for Dockpipe workflows"
+  desc "Desktop launcher and command-line runtime for Dockpipe workflows"
   homepage "https://github.com/Dockpipe-Industries/dockpipe"
 
-  depends_on macos: :ventura
+  depends_on macos: ">= :ventura"
   depends_on formula: "dockpipe-industries/dockpipe/dockpipe-staging"
 
   app "DockPipe.app"

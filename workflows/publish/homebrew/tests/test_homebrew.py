@@ -4,8 +4,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import sys
+import re
 import subprocess
+import sys
 import tempfile
 import unittest
 import urllib.error
@@ -15,7 +16,7 @@ import yaml
 
 
 TAP = Path(__file__).resolve().parents[4] / 'workflows/publish/homebrew/assets/tap'
-sys.path.insert(0, str(Path(__file__).resolve().parents[4] / 'workflows/publish/homebrew/assets/tap/scripts'))
+sys.path.insert(0, str(TAP / 'scripts'))
 import staging_formula as formula
 import sync_staging as sync
 sys.path.pop(0)
@@ -46,7 +47,7 @@ class HomebrewTests(unittest.TestCase):
             self.assertIn(f"dockpipe-desktop_0.6.0_darwin_{arch}.zip", rendered)
         self.assertIn('depends_on formula: "dockpipe-industries/dockpipe/dockpipe-staging"', rendered)
         self.assertIn('app "DockPipe.app"', rendered)
-        self.assertIn("depends_on macos: :ventura", rendered)
+        self.assertIn('depends_on macos: ">= :ventura"', rendered)
         self.checksums.pop("dockpipe-desktop_0.6.0_darwin_arm64.zip")
         with self.assertRaises(ValueError):
             formula.render_cask(self.candidate, self.checksums)
@@ -88,7 +89,8 @@ class HomebrewTests(unittest.TestCase):
                 sync.completed_candidate(self.pointer, self.catalog, dict(self.run, **{key: value}))
         for status, conclusion in (("in_progress", None), ("completed", "failure"), ("completed", "cancelled")):
             run = dict(self.run, status=status, conclusion=conclusion)
-            self.assertFalse(sync.completed_candidate(self.pointer, self.catalog, run))
+            with patch.object(sync, "github", return_value=run):
+                self.assertFalse(sync.completed_candidate(self.pointer, self.catalog, run))
         for pointer in (dict(self.pointer, channel="stable"), dict(self.pointer, manifest="https://evil.test/x")):
             with self.assertRaises(ValueError):
                 sync.completed_candidate(pointer, self.catalog, self.run)
@@ -136,65 +138,67 @@ class HomebrewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 sync.require_forward_update(current, candidate, formula.render(candidate, self.checksums))
 
-    def test_publication_rechecks_current_candidate_and_uses_contents_compare_and_swap(self):
-        rendered = formula.render(self.candidate, self.checksums)
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            (directory / "candidate.txt").write_text(self.candidate)
-            for name, content in self.contents().items():
-                (directory / Path(name).name).write_text(content)
-            environment = {"GITHUB_REPOSITORY": sync.TAP, "GITHUB_REF": "refs/heads/main"}
-            old = formula.render("0.6.0-staging.122.1.bbbbbbbbbbbb", self.checksums)
-            existing = {"content": base64.b64encode(old.encode()).decode(), "sha": "old-blob"}
-            with patch.dict(os.environ, environment), patch.object(sync, "latest_release", return_value=(self.candidate, self.contents())):
-                verified = {"content": base64.b64encode(rendered.encode()).decode()}
-                with patch.object(sync, "github", side_effect=[existing, {"content": base64.b64encode(self.contents()[sync.CASK].encode()).decode()}, {"commit": {"sha": "new-commit"}}, verified]) as api:
-                    sync.publish(directory)
-                    payload = api.call_args_list[2].args[1]
-                    self.assertEqual(payload["sha"], "old-blob")
-                    self.assertEqual(payload["branch"], "main")
-                    self.assertEqual(base64.b64decode(payload["content"]).decode(), rendered)
-            with patch.dict(os.environ, environment), patch.object(sync, "latest_release", return_value=None):
-                with patch.object(sync, "github") as api:
-                    sync.publish(directory)
-                    api.assert_not_called()
-            with patch.dict(os.environ, environment), patch.object(sync, "latest_release", return_value=(self.candidate, dict(self.contents(), **{sync.FORMULA: rendered + "# modified"}))):
-                with self.assertRaises(ValueError):
-                    sync.publish(directory)
-            with patch.dict(os.environ, {"GITHUB_REPOSITORY": "fork/tap", "GITHUB_REF": "refs/heads/main"}):
-                with self.assertRaises(ValueError):
-                    sync.publish(directory)
+    def test_checked_in_pair_matches_templates_and_pinned_checksums(self):
+        repository = Path(__file__).resolve().parents[4]
+        cli = (repository / sync.FORMULA).read_text()
+        desktop = (repository / sync.CASK).read_text()
+        candidate = re.search(r'^  version "([^"]+)"$', cli, re.MULTILINE)[1]
+        checksums = dict(re.findall(r'url ".*/([^/"]+)"\n    sha256 "([0-9a-f]{64})"', cli + desktop))
 
-    def test_publication_recovers_an_interrupted_formula_and_cask_pair(self):
+        self.assertEqual(cli, formula.render(candidate, checksums))
+        self.assertEqual(desktop, formula.render_cask(candidate, checksums))
+
+
+    def test_proposal_is_atomic_and_restricted_to_the_tested_pair(self):
         contents = self.contents()
-        environment = {"GITHUB_REPOSITORY": sync.TAP, "GITHUB_REF": "refs/heads/main"}
-        formula_record = {"content": base64.b64encode(contents[sync.FORMULA].encode()).decode()}
-        cask_record = {"content": base64.b64encode(contents[sync.CASK].encode()).decode()}
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
+            summary = directory / "summary"
+            environment = {
+                "GITHUB_REPOSITORY": sync.SOURCE,
+                "GITHUB_REF": "refs/heads/master",
+                "GITHUB_STEP_SUMMARY": str(summary),
+            }
             (directory / "candidate.txt").write_text(self.candidate)
-            for name, content in contents.items():
-                (directory / Path(name).name).write_text(content)
-            with patch.dict(os.environ, environment), patch.object(sync, "latest_release", return_value=(self.candidate, contents)):
-                responses = [formula_record, None, {"commit": {"sha": "cask-commit"}}, cask_record]
-                with patch.object(sync, "github", side_effect=responses) as api:
-                    sync.publish(directory)
-                    self.assertEqual(api.call_args_list[2].args[0], f"{sync.TAP}/contents/{sync.CASK}")
-                    self.assertEqual(base64.b64decode(api.call_args_list[2].args[1]["content"]).decode(), contents[sync.CASK])
-                with patch.object(sync, "github", side_effect=[formula_record, cask_record]) as api:
-                    sync.publish(directory)
-                    self.assertEqual(api.call_count, 2)
+            for path, content in contents.items():
+                (directory / Path(path).name).write_text(content)
 
-    def test_tap_workflow_gates_writes_on_both_native_tests(self):
-        workflow = yaml.load((Path(__file__).resolve().parents[4] / 'workflows/publish/homebrew/assets/tap/.github/workflows/update-staging.yml').read_text(), Loader=yaml.BaseLoader)
-        self.assertEqual(workflow["on"]["schedule"], [{"cron": "7,22,37,52 * * * *"}])
-        self.assertEqual(workflow["permissions"], {"contents": "read"})
-        jobs = workflow["jobs"]
-        self.assertEqual(jobs["verify"]["strategy"]["matrix"]["runner"], ["macos-15", "macos-15-intel"])
-        self.assertEqual(jobs["publish"]["needs"], ["prepare", "verify"])
-        self.assertEqual(jobs["publish"]["permissions"], {"contents": "write"})
-        self.assertNotIn("secrets.", yaml.dump(workflow))
-        self.assertNotIn("workflow_run", workflow["on"])
+            old = {"content": base64.b64encode(b'  version "0.6.0-staging.122.1.bbbbbbbbbbbb"').decode()}
+            current = [{"content": base64.b64encode(value.encode()).decode()} for value in contents.values()]
+            base = [{"object": {"sha": "dev-head"}}, {"sha": "dev-head", "tree": {"sha": "base"}}]
+            head = {"object": {"sha": "proposal"}}
+            responses = base + [old, old, {"sha": "tree"}, None, {"sha": "proposal"}, head, *current, head]
+
+            with patch.dict(os.environ, environment), patch.object(sync, "latest_release", return_value=(self.candidate, contents)):
+                with patch.object(sync, "github", side_effect=responses) as api:
+                    sync.propose(directory)
+
+                writes = [call for call in api.call_args_list if call.kwargs.get("method") == "POST"]
+                tree, commit, reference = writes
+                self.assertEqual(tree.args[1]["base_tree"], "base")
+                self.assertEqual({entry["path"]: entry["content"] for entry in tree.args[1]["tree"]}, contents)
+                self.assertEqual(commit.args[1]["parents"], ["dev-head"])
+                self.assertEqual(reference.args[1]["ref"], f"refs/heads/homebrew/{self.candidate}")
+                self.assertIn(f"compare/dev...homebrew/{self.candidate}", summary.read_text())
+
+                with patch.object(sync, "github", side_effect=base + current) as api:
+                    sync.propose(directory)
+                    self.assertEqual(api.call_count, 4)
+
+                unrelated = {"parents": [{"sha": "dev-head"}], "tree": {"sha": "other"}}
+                with patch.object(sync, "github", side_effect=responses[:5] + [head, unrelated]):
+                    with self.assertRaisesRegex(ValueError, "manual review"):
+                        sync.propose(directory)
+
+                (directory / Path(sync.CASK).name).write_text("changed")
+                with self.assertRaisesRegex(ValueError, "Tested tap content"):
+                    sync.propose(directory)
+
+    def test_untrusted_refs_cannot_propose(self):
+        for repository, ref in [(sync.SOURCE, "refs/heads/dev"), ("fork/dockpipe", "refs/heads/master")]:
+            with patch.dict(os.environ, GITHUB_REPOSITORY=repository, GITHUB_REF=ref):
+                with self.assertRaisesRegex(ValueError, "trusted master"):
+                    sync.propose(Path("prepared"))
 
 
 class RuntimePointerTransportTests(unittest.TestCase):
@@ -333,6 +337,41 @@ sys.exit(22 if status >= 400 else 0)
         self.assertEqual(self.requested_paths(), [
             "packages/runtime/latest.json", f"{self.base}/release-manifest.json",
         ])
+
+    def test_publisher_retry_requires_the_original_metadata_job_and_exact_release(self):
+        run_path = f"{sync.SOURCE}/actions/runs/123"
+        release_path = f"{sync.SOURCE}/releases/tags/v{self.candidate}"
+        original = dict(self.run, conclusion="failure")
+        latest = dict(self.run, run_attempt=3)
+        meta = {"name": "staging-release / meta", "conclusion": "success",
+                "started_at": "2026-11-25T04:37:37Z", "completed_at": "2026-11-25T04:37:54Z"}
+        release = {"tag_name": f"v{self.candidate}", "target_commitish": self.run["head_sha"],
+                   "draft": False, "prerelease": True}
+        publisher = {"name": "staging-release / Publish staging candidate", "conclusion": "success"}
+        responses = {
+            f"{run_path}/attempts/2": original,
+            run_path: latest,
+            release_path: release,
+            f"{run_path}/attempts/2/jobs?per_page=100": {"jobs": [meta]},
+            f"{run_path}/attempts/3/jobs?per_page=100": {"jobs": [dict(meta), publisher]},
+        }
+        self.fixture.write_text(json.dumps(self.responses))
+        with patch.object(sync, "github", side_effect=lambda path, **kwargs: responses[path]):
+            candidate, contents = sync.latest_release()
+            self.assertEqual(candidate, self.candidate)
+            self.assertNotIn('resource "core"', contents[sync.FORMULA])
+
+            publisher["conclusion"] = "failure"
+            self.assertIsNone(sync.latest_release())
+            publisher["conclusion"] = "success"
+
+            retained_meta = responses[f"{run_path}/attempts/3/jobs?per_page=100"]["jobs"][0]
+            retained_meta["started_at"] = "2026-11-25T06:08:35Z"
+            self.assertIsNone(sync.latest_release())
+            retained_meta["started_at"] = meta["started_at"]
+
+            release["target_commitish"] = "b" * 40
+            self.assertIsNone(sync.latest_release())
 
     def test_release_checksum_mismatch_fails_closed(self):
         self.responses[f"{self.base}/release-manifest.json"]["body"] += " "

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare or publish a verified staging formula and desktop cask; never execute downloaded code."""
+"""Prepare or propose a verified staging formula and desktop cask; never execute downloaded code."""
 import argparse
 import base64
 import hashlib
@@ -16,7 +16,7 @@ from staging_formula import ORIGIN, candidate_order, candidate_parts, parse_chec
 
 
 SOURCE = "Dockpipe-Industries/dockpipe"
-TAP = "Dockpipe-Industries/homebrew-dockpipe"
+BASE = "dev"
 FORMULA = "Formula/dockpipe-staging.rb"
 CASK = "Casks/dockpipe-desktop-staging.rb"
 
@@ -41,7 +41,7 @@ def download(path):
         return body.read_bytes()
 
 
-def github(path, payload=None, allow_missing=False):
+def github(path, payload=None, allow_missing=False, method="GET"):
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "dockpipe-homebrew-sync",
                "X-GitHub-Api-Version": "2022-11-28"}
     token = os.environ.get("GH_TOKEN")
@@ -51,9 +51,11 @@ def github(path, payload=None, allow_missing=False):
     if payload is not None:
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(f"https://api.github.com/repos/{path}", data=data,
-                                     headers=headers, method="GET" if payload is None else "PUT")
+                                     headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
+            if response.status == 204:
+                return {}
             return json.load(response)
     except urllib.error.HTTPError as error:
         if allow_missing and error.code == 404:
@@ -72,12 +74,52 @@ def completed_candidate(pointer, catalog, run):
             or catalog.get("candidate") != candidate or catalog.get("version") != version
             or not re.fullmatch(r"[0-9a-f]{40}", source_sha) or not source_sha.startswith(short_sha)):
         raise ValueError("Staging catalog provenance mismatch")
-    if (run.get("id") != int(run_id) or run.get("run_attempt") != int(attempt)
+    validate_run(run, int(run_id), int(attempt), source_sha)
+    if run.get("status") == "completed" and run.get("conclusion") == "success":
+        return True
+    if run.get("status") != "completed":
+        return False
+
+    # A publisher-only retry can reuse the release identity allocated earlier.
+    run_path = f"{SOURCE}/actions/runs/{run_id}"
+    latest = github(run_path)
+    latest_attempt = latest.get("run_attempt")
+    if not isinstance(latest_attempt, int) or latest_attempt <= int(attempt):
+        return False
+    validate_run(latest, int(run_id), latest_attempt, source_sha)
+    if latest.get("status") != "completed" or latest.get("conclusion") != "success":
+        return False
+
+    release = github(f"{SOURCE}/releases/tags/v{candidate}", allow_missing=True)
+    if (not release or release.get("tag_name") != f"v{candidate}"
+            or release.get("target_commitish") != source_sha
+            or release.get("draft") is not False or release.get("prerelease") is not True):
+        return False
+
+    original_jobs = github(f"{run_path}/attempts/{attempt}/jobs?per_page=100")["jobs"]
+    latest_jobs = github(f"{run_path}/attempts/{latest_attempt}/jobs?per_page=100")["jobs"]
+    original_meta = successful_job(original_jobs, "staging-release / meta")
+    retained_meta = successful_job(latest_jobs, "staging-release / meta")
+    publisher = successful_job(latest_jobs, "staging-release / Publish staging candidate")
+    return bool(original_meta and retained_meta and publisher
+                and original_meta.get("started_at") and original_meta.get("completed_at")
+                and retained_meta.get("started_at") == original_meta["started_at"]
+                and retained_meta.get("completed_at") == original_meta["completed_at"])
+
+
+def validate_run(run, run_id, attempt, source_sha):
+    if (run.get("id") != run_id or run.get("run_attempt") != attempt
             or run.get("head_sha") != source_sha or run.get("head_branch") != "staging"
             or run.get("event") != "push" or run.get("path") != ".github/workflows/ci.yml"
             or run.get("repository", {}).get("full_name") != SOURCE):
         raise ValueError("Release does not match the staging CI run")
-    return run.get("status") == "completed" and run.get("conclusion") == "success"
+
+
+def successful_job(jobs, name):
+    matches = [job for job in jobs if job.get("name") == name]
+    if len(matches) == 1 and matches[0].get("conclusion") == "success":
+        return matches[0]
+    return None
 
 
 def latest_release():
@@ -148,45 +190,77 @@ def prepare(directory):
     print(f"Prepared {candidate} for native Homebrew validation.")
 
 
-def publish(directory):
-    if os.environ.get("GITHUB_REPOSITORY") != TAP or os.environ.get("GITHUB_REF") != "refs/heads/main":
-        raise ValueError("Publication requires the official tap's main branch")
+def propose(directory):
+    if os.environ.get("GITHUB_REPOSITORY") != SOURCE or os.environ.get("GITHUB_REF") != "refs/heads/master":
+        raise ValueError("Proposals require Dockpipe's trusted master branch")
+
     candidate = (directory / "candidate.txt").read_text().strip()
-    contents = {name: (directory / Path(name).name).read_text() for name in (FORMULA, CASK)}
     latest = latest_release()
     if latest is None or latest[0] != candidate:
-        print("A different candidate is current; leaving the tap unchanged.")
+        print("Candidate superseded or unavailable. Skipping proposal.")
         return
-    if latest[1] != contents:
-        raise ValueError("Tested tap content differs from the current release metadata")
-    # Validate both installed versions before the first write. Publish the CLI
-    # first: the cask's dependency must exist. Each update is independently
-    # idempotent, so a retry safely completes an interrupted pair.
-    updates = []
+
+    contents = latest[1]
     for name, content in contents.items():
-        endpoint = f"{TAP}/contents/{name}"
-        existing = github(endpoint + "?ref=main", allow_missing=True)
-        current = base64.b64decode(existing["content"]).decode() if existing else ""
+        if (directory / Path(name).name).read_text() != content:
+            raise ValueError("Tested tap content differs from the current release metadata")
+
+    base_ref = github(f"{SOURCE}/git/ref/heads/{BASE}")
+    base = github(f"{SOURCE}/git/commits/{base_ref['object']['sha']}")
+    entries = []
+    for name, content in contents.items():
+        existing = github(f"{SOURCE}/contents/{name}?ref={base['sha']}")
+        current = base64.b64decode(existing["content"]).decode()
         if require_forward_update(current, candidate, content):
-            updates.append((endpoint, content, existing))
-    for endpoint, content, existing in updates:
-        payload = {"message": f"Update Dockpipe staging to {candidate}", "branch": "main",
-                   "content": base64.b64encode(content.encode()).decode()}
-        if existing:
-            payload["sha"] = existing["sha"]
-        result = github(endpoint, payload)
-        verified = github(endpoint + "?ref=main")
+            entries.append({"path": name, "mode": "100644", "type": "blob", "content": content})
+
+    if not entries:
+        print(f"{BASE} already contains {candidate}.")
+        return
+
+    tree = github(f"{SOURCE}/git/trees", {
+        "base_tree": base["tree"]["sha"],
+        "tree": entries,
+    }, method="POST")
+
+    # A retry can reuse only the exact expected tree on the same dev parent.
+    branch = f"homebrew/{candidate}"
+    reference = github(f"{SOURCE}/git/ref/heads/{branch}", allow_missing=True)
+    if reference:
+        head = reference["object"]["sha"]
+        existing = github(f"{SOURCE}/git/commits/{head}")
+        parents = [parent["sha"] for parent in existing["parents"]]
+        if parents != [base["sha"]] or existing["tree"]["sha"] != tree["sha"]:
+            raise ValueError("Existing proposal requires manual review")
+    else:
+        commit = github(f"{SOURCE}/git/commits", {
+            "message": f"Update Dockpipe Homebrew staging to {candidate}",
+            "tree": tree["sha"],
+            "parents": [base["sha"]],
+        }, method="POST")
+        head = commit["sha"]
+        github(f"{SOURCE}/git/refs", {"ref": f"refs/heads/{branch}", "sha": head}, method="POST")
+
+    for name, content in contents.items():
+        verified = github(f"{SOURCE}/contents/{name}?ref={head}")
         if base64.b64decode(verified["content"]).decode() != content:
-            raise ValueError("Published tap read-back differs from the tested content")
-        print(f"Published {candidate}: {result['commit']['sha']}")
+            raise ValueError("Proposal differs from the tested content")
+
+    if github(f"{SOURCE}/git/ref/heads/{branch}")["object"]["sha"] != head:
+        raise ValueError("Proposal branch moved during verification")
+
+    review = f"https://github.com/{SOURCE}/compare/{BASE}...{branch}?expand=1"
+    with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+        summary.write(f"[Review {candidate} against {BASE}]({review}) at `{head}`\n")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("prepare", "publish"))
+    parser.add_argument("command", choices=("prepare", "propose"))
     parser.add_argument("--output", type=Path, default=Path("prepared"))
     arguments = parser.parse_args()
+
     if arguments.command == "prepare":
         prepare(arguments.output)
     else:
-        publish(arguments.output)
+        propose(arguments.output)
