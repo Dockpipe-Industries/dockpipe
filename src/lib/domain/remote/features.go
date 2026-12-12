@@ -126,6 +126,8 @@ func (root FeatureRoot) AllowsWorkspaceFeature(action string) bool {
 }
 
 type FeatureCatalog struct {
+	// TerminalOnly marks broker-local discovery without a live feature publication.
+	TerminalOnly             bool                         `json:"-"`
 	BindingGrants            []string                     `json:"binding_grants,omitempty"`
 	Apps                     []RemoteApp                  `json:"apps,omitempty"`
 	AccessContainers         []FeatureContainerChoice     `json:"access_containers,omitempty"`

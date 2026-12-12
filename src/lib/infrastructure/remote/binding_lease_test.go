@@ -564,3 +564,17 @@ func TestBindingHandoffRechecksEnrollmentAfterSample(t *testing.T) {
 		t.Fatal("claim blocked concurrent revocation or released a handoff after revocation")
 	}
 }
+
+func TestBindingLeaseFailureBeforeClaimReleasesHandoff(t *testing.T) {
+	f := newBindingFixture(t, syntheticTerminal())
+	if err := f.authorize(t.Context(), time.Minute, false); err != nil {
+		t.Fatal(err)
+	}
+	job := f.assign(t)
+	f.complete(t, job, contract.Result{Status: "failure", ExitCode: -1})
+
+	f.job.ID = "retry-after-failure"
+	if err := f.authorize(t.Context(), 0, true); err != nil || f.resolutions != 1 {
+		t.Fatal("terminal failure left a handoff pending", err)
+	}
+}

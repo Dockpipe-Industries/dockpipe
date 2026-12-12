@@ -69,21 +69,20 @@ func planForwarding(bundle *contract.Bundle,
 			sources[file.Path] = file.Data
 		}
 
-		// Count repeated imports against the same limits as the captured sources.
-		remainingBytes := contract.MaxBundleBytes - len(sources[bundle.WorkflowFile])
-		remainingFiles := contract.MaxBundleFiles - 1
+		// Only inspect placement here. The worker expands every occurrence
+		// at execution time, including repeated imports of the same source.
+		inspected := make(map[string]bool)
 		readImport := func(path string) ([]byte, error) {
-			data, exists := sources[filepath.ToSlash(path)]
+			name := filepath.ToSlash(path)
+			data, exists := sources[name]
 			if !exists {
 				return nil, errors.New("workflow import absent from delivery")
 			}
-
-			if remainingFiles == 0 || len(data) > remainingBytes {
-				return nil, errors.New("expanded workflow imports exceed delivery bounds")
+			if inspected[name] {
+				return []byte("{}"), nil
 			}
 
-			remainingFiles--
-			remainingBytes -= len(data)
+			inspected[name] = true
 			return data, nil
 		}
 

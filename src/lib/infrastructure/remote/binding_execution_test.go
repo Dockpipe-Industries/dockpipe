@@ -148,9 +148,23 @@ func TestBindingTerminalRootAndProcessLifetime(t *testing.T) {
 test -z "$AMBIENT" || exit 2
 printf '%s' "$SYNTHETIC"
 printf '%s' "$SYNTHETIC" >&2
-(sleep 0.5 && touch survived) &
-touch ready
-if [ "$1" != "complete" ]; then
+(
+    touch "$1-ready"
+    attempt=0
+    while [ "$attempt" -lt 200 ]; do
+        attempt=$((attempt + 1))
+        if [ -f "$1-release" ]; then
+            touch "$1-survived"
+            exit
+        fi
+        sleep 0.05
+    done
+) &
+if [ "$1" = "complete" ]; then
+    while [ ! -f "$1-ready" ]; do
+        sleep 0.01
+    done
+else
     wait
 fi`
 	t.Setenv("AMBIENT", "ignored")
@@ -177,7 +191,7 @@ fi`
 				done <- runBindingCommand(command, true, map[string]string{"SYNTHETIC": "child-only"})
 			}()
 
-			ready := filepath.Join(workdir, "ready")
+			ready := filepath.Join(workdir, mode+"-ready")
 			deadline := time.Now().Add(3 * time.Second)
 			for {
 				if _, err := os.Stat(ready); err == nil {
@@ -187,9 +201,6 @@ fi`
 					t.Fatal("terminal did not start")
 				}
 				time.Sleep(5 * time.Millisecond)
-			}
-			if err := os.Remove(ready); err != nil {
-				t.Fatal(err)
 			}
 			switch mode {
 			case "timeout":
@@ -206,8 +217,11 @@ fi`
 			if (err == nil) != (mode == "complete") || strings.Contains(strings.Join(command.Args, " "), "child-only") {
 				t.Fatalf("unexpected process result: %v", err)
 			}
-			time.Sleep(600 * time.Millisecond)
-			if _, err := os.Stat(filepath.Join(workdir, "survived")); !os.IsNotExist(err) {
+			if err := os.WriteFile(filepath.Join(workdir, mode+"-release"), nil, 0600); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(300 * time.Millisecond)
+			if _, err := os.Stat(filepath.Join(workdir, mode+"-survived")); !os.IsNotExist(err) {
 				t.Fatal("descendant outlived the handoff")
 			}
 			next := workerCommand(t.Context(), "/bin/sh", []string{"-c", "test -z \"$SYNTHETIC\""}, contract.Profile{Workdir: workdir})

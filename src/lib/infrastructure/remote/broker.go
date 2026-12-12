@@ -643,9 +643,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 					b.state.Jobs[job.ID] = job
 					return nil, err
 				}
-				if job.BindingGrant != "" && b.security != nil {
-					b.security.cancelHandoff(job.Submission)
-				}
+				b.clearPendingHandoff(job.Submission)
 				return cancelled, nil
 			}
 		}
@@ -751,7 +749,11 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 				return nil, err
 			}
 			b.state.Jobs[completed.ID] = completed
-			return nil, b.save()
+			if err := b.save(); err != nil {
+				return nil, err
+			}
+			b.clearPendingHandoff(completed.Submission)
+			return nil, nil
 		}
 		b.state.Jobs[selected.ID] = *selected
 		return selected, b.save()
@@ -808,7 +810,11 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 		job = completed
 		b.state.Jobs[job.ID] = job
 		delete(b.liveLogs, job.ID)
-		return map[string]string{"id": job.ID}, b.save()
+		if err := b.save(); err != nil {
+			return nil, err
+		}
+		b.clearPendingHandoff(job.Submission)
+		return map[string]string{"id": job.ID}, nil
 	}
 	return nil, errors.New("unknown worker operation")
 }

@@ -45,6 +45,7 @@ func TestForwardSecretsPlan(t *testing.T) {
 	}{
 		{name: "project defaults forward nothing", source: "name: ordinary"},
 		{name: "worker local vault forwards nothing", source: previewVault},
+		{name: "repeated ordinary imports", source: "imports: [" + strings.Repeat("common.yml,", contract.MaxBundleFiles) + "common.yml]"},
 		{name: "imported forwarding", source: "imports: [other.yml]", reject: true},
 		{name: "YAML", source: previewVault + previewSelection, want: selected},
 		{name: "CLI", source: previewVault, cli: selected, want: selected},
@@ -57,6 +58,7 @@ func TestForwardSecretsPlan(t *testing.T) {
 			bundle := &contract.Bundle{
 				WorkflowFile: "config.yml",
 				Files: []contract.BundleFile{
+					{Path: "common.yml", Data: []byte("name: common")},
 					{Path: "other.yml", Data: []byte(previewVault + previewSelection)},
 					{Path: "config.yml", Data: []byte(test.source)},
 				},

@@ -230,7 +230,13 @@ func (a *SecurityAuthority) expireBindings() {
 	}
 }
 
-func (a *SecurityAuthority) cancelHandoff(job contract.Submission) {
+// clearPendingHandoff runs only after a cancellation or result was persisted.
+func (b *Broker) clearPendingHandoff(job contract.Submission) {
+	if job.BindingGrant == "" || b.security == nil {
+		return
+	}
+
+	a := b.security
 	a.mutex.Lock()
 	defer a.mutex.Unlock()
 	if a.forward != nil && a.forward.pending == job {

@@ -391,6 +391,39 @@ func (broker *Broker) terminalLease(record *terminalRecord) int64 {
 	return max(int64(0), time.Until(until).Milliseconds())
 }
 
+func (broker *Broker) mergeTerminalHeartbeat(node string, catalog contract.FeatureCatalog) {
+	previous, exists := broker.features.catalogs[node]
+	current := exists && !previous.TerminalOnly && broker.featureCatalogCurrent(previous)
+	hasWorkflows := previous.WorkflowDelivery || len(previous.WorkflowProfiles) > 0
+	if current && hasWorkflows && previous.Target != catalog.Target {
+		// Cleanup reports from an old target are still processed by the caller.
+		return
+	}
+
+	catalog.TerminalOnly = true
+	catalog.WorkflowDelivery = false
+	catalog.WorkflowProfiles = nil
+	catalog.Apps = nil
+	catalog.ContainerTerminals = nil
+	catalog.HostTerminals = nil
+	// Only the feature worker publishes durable recovery discovery. A terminal
+	// heartbeat renews its matching catalog without erasing those references.
+	if exists && previous.Target == catalog.Target {
+		catalog.ContainerTerminals = append([]contract.ContainerTerminalReference(nil), previous.ContainerTerminals...)
+		catalog.HostTerminals = append([]contract.HostTerminalReference(nil), previous.HostTerminals...)
+		if current {
+			// A terminal heartbeat cannot replace or extend workflow discovery.
+			catalog.TerminalOnly = false
+			catalog.WorkflowDelivery = previous.WorkflowDelivery
+			catalog.BindingGrants = previous.BindingGrants
+			catalog.WorkflowProfiles = previous.WorkflowProfiles
+			catalog.Apps = previous.Apps
+			catalog.ReceivedAt = previous.ReceivedAt
+		}
+	}
+	broker.features.catalogs[node] = catalog
+}
+
 func (broker *Broker) terminalWorker(node string, raw []byte) (any, error) {
 	state := broker.terminalState()
 	enrollment := broker.state.Nodes[node]
@@ -407,24 +440,7 @@ func (broker *Broker) terminalWorker(node string, raw []byte) (any, error) {
 	}
 	exchange.Catalog.ReceivedAt = time.Now().UTC()
 	state.catalogs[node] = exchange.Catalog
-	catalog := exchange.Catalog
-	catalog.ContainerTerminals = nil
-	catalog.HostTerminals = nil
-	// Only the feature worker publishes durable recovery discovery. A terminal
-	// heartbeat renews its matching catalog without erasing those references.
-	if previous, exists := broker.features.catalogs[node]; exists && previous.Target == catalog.Target {
-		catalog.ContainerTerminals = append([]contract.ContainerTerminalReference(nil), previous.ContainerTerminals...)
-		catalog.HostTerminals = append([]contract.HostTerminalReference(nil), previous.HostTerminals...)
-		if (previous.WorkflowDelivery || len(previous.WorkflowProfiles) > 0) && broker.featureCatalogCurrent(previous) {
-			// A terminal heartbeat cannot replace or extend workflow discovery.
-			catalog.WorkflowDelivery = previous.WorkflowDelivery
-			catalog.BindingGrants = previous.BindingGrants
-			catalog.WorkflowProfiles = previous.WorkflowProfiles
-			catalog.Apps = previous.Apps
-			catalog.ReceivedAt = previous.ReceivedAt
-		}
-	}
-	broker.features.catalogs[node] = catalog
+	broker.mergeTerminalHeartbeat(node, exchange.Catalog)
 	for _, report := range exchange.Reports {
 		if report.Validate() != nil || report.Reference.Epoch != state.epoch || report.Reference.Target != exchange.Catalog.Target {
 			return nil, errors.New("invalid terminal report identity")
