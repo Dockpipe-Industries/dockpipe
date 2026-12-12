@@ -1,7 +1,9 @@
 #pragma once
 
-#include <QDialog>
+#include "ContentDialog.h"
+
 #include <QJsonArray>
+#include <optional>
 
 class QComboBox;
 class QLabel;
@@ -12,7 +14,7 @@ class QTableWidget;
 class QTextBrowser;
 class PackageCommand;
 
-class PackageManagerDialog : public QDialog {
+class PackageManagerDialog : public dockpipe::ui::ContentDialog {
     Q_OBJECT
 public:
     explicit PackageManagerDialog(const QString &hintWorkdir, QWidget *parent = nullptr);
@@ -23,13 +25,17 @@ signals:
     void packageInstalled(const QString &name);
 
 protected:
-    void resizeEvent(QResizeEvent *event) override;
+    void done(int result) override;
 
 private:
     void loadInstalled();
     void loadRemote();
     void installSelected();
     void uninstallSelected();
+    bool canUninstall(const QJsonObject &record) const;
+    void cancelOperations();
+    bool commandsBusy() const;
+    void updateCompactLayout(bool compact);
     bool versionInstalled(const QJsonObject &record) const;
     void applyFilter();
     void refreshDetails();
@@ -43,6 +49,7 @@ private:
     enum class Operation { Catalog, Install, Uninstall };
     Operation m_operation = Operation::Catalog;
     bool m_cancelling = false;
+    std::optional<int> m_pendingResult;
     bool m_inventoryReady = false;
     bool m_remoteProvidersOnly = false;
     int m_tableRowHeight = 0;
@@ -62,6 +69,7 @@ private:
     QPushButton *m_install = nullptr;
     QPushButton *m_uninstall = nullptr;
     QPushButton *m_cancel = nullptr;
+    QPushButton *m_close = nullptr;
     QTabWidget *m_tabs = nullptr;
     QTableWidget *m_installedTable = nullptr;
     QTableWidget *m_marketplaceTable = nullptr;

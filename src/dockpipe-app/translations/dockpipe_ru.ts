@@ -2330,11 +2330,6 @@ Add a widget to get started.</source>
         <translation>Обновить состояние активации</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>Закрыть</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Choose dependency change request</source>
         <translation>Выбрать запрос изменения зависимостей</translation>
@@ -2400,6 +2395,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>Дождитесь завершения ограниченной операции; её журнал восстановления должен быть сохранён.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>Вывод операции с зависимостями</translation>
     </message>
 </context>
 <context>
@@ -4018,11 +4017,6 @@ Select a row to get started.</source>
         <translation>Изменить контекст</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>Одна строка KEY=value, передаваемая как dockpipe --env (например, OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>Общие</translation>
@@ -4104,6 +4098,18 @@ Select a row to get started.</source>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>Окружение (*.env *.sh);;Все файлы (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>Выбрать файл рабочего процесса</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>Выбрать файл среды</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>Введите по одному присваиванию в формате KEY=value на строку.</translation>
     </message>
 </context>
 <context>
@@ -5898,25 +5904,25 @@ Start a workflow from the editor to follow it here.</source>
         <translation>Нет инструментов пакетов для этого типа файла</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>Сначала сохраните этот файл</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>Файловые инструменты пакетов читают сохранённый файл. Сохраните изменения и запустите инструмент снова.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>Файловый инструмент недоступен</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>Рабочий процесс инструмента больше недоступен в установленном пакете.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>Проверка сохранённого файла и установленного инструмента…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>Проверка сохранённого файла…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>Выберите обычный файл в выбранной папке.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>Сохраните этот файл перед запуском инструмента из пакета.</translation>
     </message>
 </context>
 <context>
@@ -9076,6 +9082,22 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>Эта версия уже установлена. Управляйте ею на вкладке «Установленные».</translation>
     </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Закрыть</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>Удалить %1? Данные и настройки пакета сохранятся.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>Удалить пакет</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -10221,11 +10243,6 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <translation>Обновите репозиторий перед его изменением.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>Просмотр сохранённых изменений в %1</translation>
@@ -10321,6 +10338,34 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>Выбранный корневой каталог Git не разрешает эту операцию.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Отбросить изменения</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Операция Git отменена.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>Загрузка изменений файлов…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Обновление состояния Git…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>Не удалось обновить состояние Git.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>После проверки изменения были обновлены. Откройте сравнение заново, прежде чем отбрасывать их.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Обновление репозитория Git…</translation>
     </message>
 </context>
 <context>
@@ -10425,6 +10470,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+1"/>
         <source>No</source>
         <translation>Нет</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>Проверка выбранных путей…</translation>
     </message>
 </context>
 <context>
@@ -11599,11 +11648,6 @@ Operation: %6</source>
         <translation>Запустить рабочий процесс на %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>Проверьте снимок исходников перед отправкой. Рабочий узел использует настройки YAML рабочего процесса. Явно включите необходимые исходные файлы и распакованные зависимости пакетов. Проверьте содержимое и никогда не включайте учётные данные.</translation>
@@ -11672,6 +11716,14 @@ Operation: %6</source>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>Отправка не подтверждена. Повтор использует тот же ID задания; проверьте «Активность», если ответ потерян.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>Предпросмотр снимка</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>Рабочий процесс: %1</translation>
     </message>
 </context>
 <context>
@@ -13808,11 +13860,6 @@ Configured address: %2</source>
         <translation>Пути поиска</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>Необязательный резервный корень репозитория</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>Резервный репозиторий</translation>
@@ -13822,11 +13869,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>Обзор…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>Необязательный глобальный корень данных Dockpipe</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -14036,6 +14078,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>Выберите глобальный корень</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>Выбрать резервный репозиторий</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>Выбрать корневой каталог общих данных</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Используется, если Dockpipe не удаётся найти репозиторий.</translation>
     </message>
 </context>
 <context>
@@ -15918,6 +15972,14 @@ The file may have changed on disk. Your draft has been kept; refresh before retr
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>Значения списков сейчас используют &apos;;&apos; как разделитель ввода.</translation>
     </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>Выбрать %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>Введите значение, чтобы запустить этот рабочий процесс.</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowMeta</name>
@@ -16867,6 +16929,21 @@ Chip height uses a logarithmic size scale, capped for readability.</source>
     <message>
         <source>Navigate…</source>
         <translation>Перейти…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (необязательно)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (обязательно)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Ошибка: %1</translation>
     </message>
 </context>
 </TS>

@@ -17,7 +17,10 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
+#include <QMenu>
 #include <QPlainTextEdit>
+#include <QPointer>
+#include <QProcess>
 #include <QPushButton>
 #include <QTabWidget>
 #include <QStyle>
@@ -26,6 +29,7 @@
 #include <QTimer>
 #include <cstdio>
 #include <functional>
+#include <memory>
 
 namespace {
 bool waitUntil(const std::function<bool()> &predicate)
@@ -62,6 +66,63 @@ QPushButton *button(QWidget *widget, const QString &text)
     }
     return nullptr;
 }
+
+#ifdef Q_OS_UNIX
+bool validateAndCloseWithoutWaiting(const QTemporaryDir &fixture)
+{
+    QFile cli(fixture.filePath("validator-cli"));
+    if (!cli.open(QIODevice::WriteOnly))
+        return false;
+    cli.write(R"SH(#!/bin/sh
+case "$2" in
+document)
+    cat >/dev/null
+    printf '%s\n' '{"document":{"name":"my-workflow","description":"","steps":[]},"source":"name: my-workflow\ndescription: \"\"\ndocker_preflight: false\nsteps: []\n"}'
+    ;;
+validate)
+    printf '%s' "$3" > validation-request-path
+    exec sleep 15
+    ;;
+esac
+)SH");
+    cli.close();
+    if (!cli.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner))
+        return false;
+
+    auto editor = std::make_unique<WorkflowEditorWidget>(fixture.path(), cli.fileName());
+    editor->show();
+    auto *more = editor->findChild<QPushButton *>("canvasMoreButton");
+    QPointer<QProcess> process(editor->findChild<QProcess *>("workflowEditorProcess"));
+    if (!more || !more->menu() || !process || !waitUntil([&] { return process->arguments().size() == 2
+        && process->state() == QProcess::NotRunning && !editor->operationPending(); }))
+        return false;
+
+    QAction *validate = nullptr;
+    for (auto *action : more->menu()->actions()) {
+        if (action->text() == "Validate workflow")
+            validate = action;
+    }
+    if (!validate)
+        return false;
+    validate->trigger();
+    QFile request(fixture.filePath("validation-request-path"));
+    if (!waitUntil([&] { return request.exists() && process->state() == QProcess::Running; })
+        || !request.open(QIODevice::ReadOnly))
+        return false;
+    const QString validationFile = QFile::decodeName(request.readAll());
+    if (!QFile::exists(validationFile))
+        return false;
+
+    auto independentEvent = std::make_shared<bool>(false);
+    QTimer::singleShot(0, qApp, [independentEvent] { *independentEvent = true; });
+    QElapsedTimer close;
+    close.start();
+    editor.reset();
+    if (close.elapsed() >= 300 || !process || !QFile::exists(validationFile))
+        return false;
+    return waitUntil([&] { return *independentEvent && process.isNull() && !QFile::exists(validationFile); });
+}
+#endif
 
 bool selectCard(WorkflowCanvas *canvas, const QJsonArray &path)
 {
@@ -132,6 +193,10 @@ int main(int argc, char **argv)
     if (!waitUntil([&]() { return containsLabel(&cancellable, "Operation cancelled"); }))
         return 22;
     cancellable.hide();
+    if (!validateAndCloseWithoutWaiting(temporary)) {
+        std::fputs("Closing active validation did not reap the CLI or release its temporary source asynchronously.\n", stderr);
+        return 29;
+    }
 #endif
 
     const QString cli = qEnvironmentVariable("DOCKPIPE_STUDIO_TEST_CLI");

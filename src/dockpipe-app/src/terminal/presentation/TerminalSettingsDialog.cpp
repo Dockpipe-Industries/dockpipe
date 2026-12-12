@@ -1,4 +1,6 @@
 #include "TerminalSettingsDialog.h"
+#include "ResponsiveWidth.h"
+#include "Theme.h"
 
 #include <QCheckBox>
 #include <QComboBox>
@@ -12,7 +14,9 @@
 #include <QLineEdit>
 #include <QPalette>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QSlider>
 #include <QVBoxLayout>
@@ -39,18 +43,12 @@ QLabel *description(const QString &text)
 
 QVBoxLayout *settingsPage(QTabWidget *tabs, const QString &title)
 {
-    auto *scroll = new QScrollArea;
-    scroll->setObjectName("settingsScroll");
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     auto *body = new QWidget;
     body->setObjectName("settingsBody");
     auto *layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 16, 4, 0);
     layout->setSpacing(12);
-    scroll->setWidget(body);
-    tabs->addTab(scroll, title);
+    tabs->addTab(body, title);
     return layout;
 }
 
@@ -99,15 +97,14 @@ QWidget *sliderControl(QSlider *&slider, const QString &name, const QString &tit
 }
 }
 
-TerminalSettingsDialog::TerminalSettingsDialog(QWidget *parent) : QDialog(parent)
+TerminalSettingsDialog::TerminalSettingsDialog(QWidget *parent)
+    : ContentDialog(parent, tr("Terminal settings"))
 {
     setObjectName("terminalSettingsDialog");
-    setWindowTitle(tr("Terminal settings"));
-    resize(640, 750);
     const TerminalSettings settings = TerminalPreferences::instance()->settings();
-    auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(24, 16, 24, 24);
-    layout->setSpacing(14);
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(description(tr("Make every terminal feel like yours. Saved changes apply to all terminal views.")));
     auto *tabs = new QTabWidget;
     tabs->setObjectName("settingsTabs");
@@ -178,13 +175,6 @@ TerminalSettingsDialog::TerminalSettingsDialog(QWidget *parent) : QDialog(parent
     spreadRow->setEnabled(settings.glow);
     connect(m_glow, &QCheckBox::toggled, strengthRow, &QWidget::setEnabled);
     connect(m_glow, &QCheckBox::toggled, spreadRow, &QWidget::setEnabled);
-    for (auto *form : {typography, behavior, background, decoration}) {
-        for (int row = 0; row < form->rowCount(); ++row) {
-            auto *item = form->itemAt(row, QFormLayout::LabelRole);
-            if (item && item->widget())
-                item->widget()->setMinimumWidth(144);
-        }
-    }
     auto *transparencyNote = description(tr("Transparency requires a restart and uses software rendering for terminals and browser views. WebGL sites may not work. Return to 100% opacity and restart to restore acceleration."));
     transparencyNote->setObjectName("settingsNotice");
     effects->addWidget(transparencyNote);
@@ -209,15 +199,39 @@ TerminalSettingsDialog::TerminalSettingsDialog(QWidget *parent) : QDialog(parent
     m_preview->setPlainText(tr("$ dockpipe --version\nDockpipe terminal\n\n$ Ready for your next command"));
     layout->addWidget(m_preview);
     m_preview->setToolTip(tr("Font, colors and approximate opacity. Cursor and text effects apply after saving."));
+    auto *actions = new QWidget;
+    auto *footer = new QVBoxLayout(actions);
+    footer->setContentsMargins(0, 0, 0, 0);
     m_error = description(QString());
     m_error->setObjectName("terminalSettingsError");
     m_error->hide();
-    layout->addWidget(m_error);
+    footer->addWidget(m_error);
     auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel);
     buttons->setObjectName("terminalSettingsButtons");
+    setDockpipeActionStyle(*buttons->button(QDialogButtonBox::Save), LauncherActionStyle::Primary);
+    setDockpipeActionStyle(*buttons->button(QDialogButtonBox::Cancel), LauncherActionStyle::Secondary);
     connect(buttons, &QDialogButtonBox::accepted, this, &TerminalSettingsDialog::save);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
-    layout->addWidget(buttons);
+    footer->addWidget(buttons);
+    setContent(body, actions, 640);
+    setCompactLayout([typography, behavior, background, decoration, buttons](bool compact) {
+        for (auto *form : {typography, behavior, background, decoration}) {
+            form->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
+            for (int row = 0; row < form->rowCount(); ++row) {
+                auto *item = form->itemAt(row, QFormLayout::LabelRole);
+                if (auto *label = item ? qobject_cast<QLabel *>(item->widget()) : nullptr) {
+                    label->setWordWrap(true);
+                    label->setMinimumWidth(compact ? 0 : 144);
+                }
+            }
+        }
+        for (auto *button : buttons->buttons())
+            button->setMinimumHeight(compact ? dockpipe::ui::touchTarget : 0);
+    });
+    connect(tabs, &QTabWidget::currentChanged, this, [this] {
+        if (auto *scroll = findChild<QScrollArea *>(QStringLiteral("dialogContentScroll")))
+            scroll->verticalScrollBar()->setValue(0);
+    });
     connect(m_theme, &QComboBox::currentIndexChanged, this, &TerminalSettingsDialog::updatePreview);
     connect(m_font, &QComboBox::currentTextChanged, this, &TerminalSettingsDialog::updatePreview);
     connect(m_fontSize, &QSpinBox::valueChanged, this, &TerminalSettingsDialog::updatePreview);

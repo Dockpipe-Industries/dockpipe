@@ -5,12 +5,14 @@
 #include <QApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QHelpEvent>
 #include <QJsonArray>
 #include <QLabel>
 #include <QLineEdit>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -19,6 +21,7 @@
 #include <QTextBlock>
 #include <QTextDocument>
 #include <QToolTip>
+#include <memory>
 
 class PipeLangEditorTest : public QObject {
     Q_OBJECT
@@ -68,6 +71,31 @@ private slots:
         QVERIFY(normal->height() > workspace.height() / 2);
         QVERIFY(!workspace.findChild<QLabel *>("pipeLangServerStatus"));
         QVERIFY(problems.isEmpty());
+    }
+
+    void configurationDoesNotWaitForADecision()
+    {
+        auto *stack = new QStackedWidget;
+        auto *normal = new SourceEditor;
+        auto *workflow = new SourceEditor;
+        auto *empty = new QWidget;
+        stack->addWidget(normal);
+        stack->addWidget(workflow);
+        stack->addWidget(empty);
+        FileEditorWorkspace workspace(stack, normal, workflow, empty);
+        workspace.show();
+        auto *client = workspace.findChild<PipeLangLanguageClient *>();
+        QVERIFY(client);
+
+        workspace.configurePipeLangServer();
+        QPointer<QDialog> dialog(workspace.findChild<QDialog *>("pipeLangConfiguration"));
+        QVERIFY(dialog && dialog->isVisible());
+        QVERIFY(dialog->findChild<QLineEdit *>("pipeLangNodePath"));
+        workspace.configurePipeLangServer();
+        QCOMPARE(workspace.findChildren<QDialog *>("pipeLangConfiguration").size(), 1);
+        dialog->reject();
+        QTRY_VERIFY(dialog.isNull());
+        QVERIFY(!client->isReady());
     }
 
     void transportVersionsCancellationAndRestart()
@@ -180,6 +208,98 @@ private slots:
         qunsetenv("DOCKPIPE_LSP_FIXTURE_MODE");
     }
 
+    void closingEditorReapsServerWithoutWaiting_data()
+    {
+        QTest::addColumn<QByteArray>("mode");
+        QTest::addColumn<bool>("graceful");
+        QTest::newRow("delayed-shutdown") << QByteArray("slow-shutdown") << true;
+        QTest::newRow("ignores-shutdown") << QByteArray("ignore-shutdown") << false;
+    }
+
+    void closingEditorReapsServerWithoutWaiting()
+    {
+        QFETCH(QByteArray, mode);
+        QFETCH(bool, graceful);
+        if (node().isEmpty() || compiler().isEmpty())
+            QSKIP("Select DOCKPIPE_TEST_NODE and PIPELANG_MODELC for process tests.");
+
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        const QString tracePath = root.filePath("shutdown.log");
+        qputenv("DOCKPIPE_LSP_FIXTURE_MODE", mode);
+        qputenv("DOCKPIPE_LSP_FIXTURE_SHUTDOWN_TRACE", QFile::encodeName(tracePath));
+        const auto clearFixture = qScopeGuard([] {
+            qunsetenv("DOCKPIPE_LSP_FIXTURE_MODE");
+            qunsetenv("DOCKPIPE_LSP_FIXTURE_SHUTDOWN_TRACE");
+        });
+
+        auto *stack = new QStackedWidget;
+        auto *normal = new SourceEditor;
+        auto *workflow = new SourceEditor;
+        auto *empty = new QWidget;
+        stack->addWidget(normal);
+        stack->addWidget(workflow);
+        stack->addWidget(empty);
+        auto workspace = std::make_unique<FileEditorWorkspace>(stack, normal, workflow, empty);
+        workspace->resize(900, 600);
+        workspace->show();
+
+        const QString path = root.filePath("Sample.pipe");
+        QVERIFY(workspace->addDocument(path, {}, "model Class Sample {}", false, false));
+        QPointer<PipeLangLanguageClient> client(workspace->findChild<PipeLangLanguageClient *>());
+        QVERIFY(client && client->start(fixture(root.path())));
+        QTRY_VERIFY_WITH_TIMEOUT(client->isReady(), 5000);
+        QPointer<QProcess> child(client->findChild<QProcess *>("pipeLangServerProcess"));
+        QVERIFY(child && child->processId() > 0);
+        QSignalSpy hover(client, &PipeLangLanguageClient::hoverResult);
+        QSignalSpy stopped(child, qOverload<int, QProcess::ExitStatus>(&QProcess::finished));
+        client->hover(path, 0, 0);
+
+        bool uiContinued = false;
+        QTimer::singleShot(0, this, [&uiContinued] { uiContinued = true; });
+        QElapsedTimer duration;
+        duration.start();
+        workspace.reset();
+        QVERIFY2(duration.elapsed() < 500, "Closing the editor waited for the language server.");
+        QVERIFY(client && child);
+        QTRY_VERIFY_WITH_TIMEOUT(uiContinued, 750);
+        QTRY_VERIFY_WITH_TIMEOUT(client.isNull() && child.isNull(), 5000);
+        QCOMPARE(stopped.size(), 1);
+        QCOMPARE(stopped.first().at(1).value<QProcess::ExitStatus>(),
+                 graceful ? QProcess::NormalExit : QProcess::CrashExit);
+        QVERIFY(hover.isEmpty());
+
+        QFile trace(tracePath);
+        QVERIFY(trace.open(QIODevice::ReadOnly));
+        QCOMPARE(trace.readAll(), graceful ? QByteArray("shutdown\nexit\n") : QByteArray("shutdown\n"));
+    }
+
+    void destroyingAClientReapsAnUnresponsiveProcess()
+    {
+        if (node().isEmpty() || compiler().isEmpty())
+            QSKIP("Select DOCKPIPE_TEST_NODE and PIPELANG_MODELC for process tests.");
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        qputenv("DOCKPIPE_LSP_FIXTURE_MODE", "ignore-shutdown");
+        const auto clearFixture = qScopeGuard([] { qunsetenv("DOCKPIPE_LSP_FIXTURE_MODE"); });
+
+        auto client = std::make_unique<PipeLangLanguageClient>();
+        QVERIFY(client->start(fixture(root.path())));
+        QTRY_VERIFY_WITH_TIMEOUT(client->isReady(), 5000);
+        QPointer<QProcess> child(client->findChild<QProcess *>("pipeLangServerProcess"));
+        QVERIFY(child && child->processId() > 0);
+        QSignalSpy stopped(child, qOverload<int, QProcess::ExitStatus>(&QProcess::finished));
+
+        QElapsedTimer duration;
+        duration.start();
+        client.reset();
+        QVERIFY2(duration.elapsed() < 350, "Destroying the language client waited for its process.");
+        QVERIFY(child);
+        QTRY_VERIFY_WITH_TIMEOUT(child.isNull(), 2500);
+        QCOMPARE(stopped.size(), 1);
+        QCOMPARE(stopped.first().at(1).value<QProcess::ExitStatus>(), QProcess::CrashExit);
+    }
+
     void realCompilerEditor()
     {
         if (node().isEmpty() || compiler().isEmpty() || server().isEmpty())
@@ -221,7 +341,7 @@ private slots:
             dialog->accept();
         });
         workspace.configurePipeLangServer();
-        QVERIFY(configured);
+        QTRY_VERIFY(configured);
         QTRY_VERIFY_WITH_TIMEOUT(client->isReady(), 15000);
         QTRY_VERIFY_WITH_TIMEOUT(diagnostics.size() >= 2, 15000);
         QVERIFY(diagnostics.last()[2].value<QJsonArray>().isEmpty());

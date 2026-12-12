@@ -30,6 +30,8 @@ public:
         QString details;
     };
     void setPendingActions(const QString &source, const QVector<PendingAction> &actions);
+    void setOperationFailure(const QString &source, const QString &id, const QString &title,
+                             const QString &actionLabel, const QString &details);
     int pendingActionCount() const;
     int unreadCount() const;
     QWidget *createMachinesNotice(QWidget *parent);

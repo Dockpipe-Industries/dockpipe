@@ -21,7 +21,7 @@ class QTabBar;
 class QTreeWidget;
 class QAction;
 class QProcess;
-namespace dockpipe::ui { class ResponsivePanes; }
+namespace dockpipe::ui { class OperationFeedback; class ResponsivePanes; }
 
 class EnvironmentsPage final : public QWidget {
     Q_OBJECT
@@ -66,6 +66,7 @@ signals:
     void brokerBackupRequested();
     void remoteVmHostDesktopRequested();
     void containerTargetsChanged();
+    void inventoryProblemChanged(const QString &workdir, const QString &error);
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -73,6 +74,8 @@ protected:
 private:
     void updateInventoryLayout(bool compact);
     void refresh();
+    void loadInventory(bool foreground);
+    void resetInventoryFeedback();
     void addEnvironment();
     void createVmDefinition();
     void createContainerDefinition();
@@ -144,6 +147,8 @@ private:
     QLabel *m_canvasDetails = nullptr;
     QLabel *m_listDetails = nullptr;
     QLabel *m_status = nullptr;
+    dockpipe::ui::OperationFeedback *m_inventoryFeedback = nullptr;
+    quint64 m_inventoryTicket = 0;
     QVector<QLabel *> m_inspectorTitles;
     QProcess *m_generation = nullptr;
     QProcess *m_accessMatrixCommand = nullptr;

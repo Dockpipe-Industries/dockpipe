@@ -158,15 +158,22 @@ void MainWindow::launchSurfaceWorkflow(const QString &workflowId, const QString 
     display.dockpipeBinary = DockpipeChoices::preferredDockpipeBinary(display.workdir);
     display.label = meta.displayName;
     auto *context = ensureStoredContextForDisplay(display);
-    if (!meta.inputs.isEmpty() && !configureContextForWorkflow(*context, meta, true))
-        return;
-    // Per-invocation resource binding is never persisted as a workflow default.
-    Context invocation = *context;
-    invocation.extraDockpipeEnv << "DOCKPIPE_SURFACE_ID=" + surfaceId
-                               << "DOCKPIPE_SURFACE_ACTION_ID=" + actionId
-                               << "DOCKPIPE_SURFACE_RESOURCE_ID=" + resourceId;
-    const bool showDestination = !actionId.startsWith(QStringLiteral("install-codec-"));
-    launchPackageAwareContext(invocation, workflowLaunchOptions(meta), showDestination);
+    const auto launch = [this, meta, surfaceId, actionId, resourceId](Context *configured) {
+        if (!configured)
+            return;
+
+        // Per-invocation resource binding is never persisted as a workflow default.
+        Context invocation = *configured;
+        invocation.extraDockpipeEnv << "DOCKPIPE_SURFACE_ID=" + surfaceId
+                                   << "DOCKPIPE_SURFACE_ACTION_ID=" + actionId
+                                   << "DOCKPIPE_SURFACE_RESOURCE_ID=" + resourceId;
+        const bool showDestination = !actionId.startsWith(QStringLiteral("install-codec-"));
+        launchPackageAwareContext(invocation, workflowLaunchOptions(meta), showDestination);
+    };
+    if (meta.inputs.isEmpty())
+        launch(context);
+    else
+        configureContextForWorkflow(*context, meta, true, launch);
 }
 
 bool MainWindow::launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options, bool showDestination)

@@ -22,6 +22,12 @@ class QTimer;
 class QShowEvent;
 class QDialog;
 class QVBoxLayout;
+class MachinePageStack;
+
+namespace dockpipe::ui {
+class ContentDialog;
+class OperationFeedback;
+}
 
 class RemoteWidget : public QWidget {
     Q_OBJECT
@@ -50,6 +56,7 @@ signals:
     void networkContextChanged(const QString &managedEndpoint, const QString &joinedEndpoint, bool known,
                                const QString &scopedEndpoint, bool localBroker);
     void pendingPairingsChanged(const QJsonArray &requests);
+    void pairingPollProblemChanged(const QString &details);
     void serviceProblemChanged(const QString &role, const QString &details);
     void environmentFlowFinished();
     void installProviderRequested(const QString &capability);
@@ -62,7 +69,8 @@ private:
     QWidget *buildConnection();
     void setPairingStep(int step);
     void updatePairingStepHeight();
-    void resizeManagementDialog(const QSize &preferred);
+    void mountManagementDialog();
+    void mountManagementList();
     void updateManagementPresentation();
     void beginEnvironmentFlow(int page);
     void leaveManagementPage();
@@ -71,6 +79,9 @@ private:
     QPushButton *m_pairingBack = nullptr;
     QPushButton *m_setupBack = nullptr;
     QPushButton *m_connectionBack = nullptr;
+    QLabel *m_connectionTitle = nullptr;
+    QWidget *m_connectionActionHost = nullptr;
+    QWidget *m_connectionActions = nullptr;
     QPushButton *m_connectionDone = nullptr;
     bool m_connectionFromSetup = false;
     QLabel *m_pairingTitle = nullptr;
@@ -112,14 +123,17 @@ private:
     void updateMachineSettings();
     QWidget *m_machineSettingsPanel = nullptr;
     QDialog *m_machineSettingsDialog = nullptr;
-    QDialog *m_managementDialog = nullptr;
+    dockpipe::ui::ContentDialog *m_managementDialog = nullptr;
     bool m_environmentFlow = false;
     bool m_interactiveCommand = false;
+    bool m_interactiveCancelRequested = false;
+    dockpipe::ui::OperationFeedback *m_operationFeedback = nullptr;
     QPushButton *m_canvasAdd = nullptr;
     QPushButton *m_localSettings = nullptr;
     QLabel *m_machineSettingsError = nullptr;
     QString m_settingsNode;
     QWidget *m_management = nullptr;
+    QWidget *m_managementFooter = nullptr;
     QWidget *m_canvasManagementHost = nullptr;
     QWidget *m_listManagementHost = nullptr;
     QStackedWidget *m_views = nullptr;
@@ -189,7 +203,7 @@ private:
     QLabel *m_endpointError = nullptr;
     QLineEdit *m_name = nullptr;
     QPlainTextEdit *m_output = nullptr;
-    QStackedWidget *m_pages = nullptr;
+    MachinePageStack *m_pages = nullptr;
     QTimer *m_pairingTimer = nullptr;
     QTimer *m_securityStatusTimer = nullptr;
     QPushButton *m_approve = nullptr;

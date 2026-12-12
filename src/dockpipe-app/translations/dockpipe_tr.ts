@@ -2330,11 +2330,6 @@ Başlamak için bir widget ekleyin.</translation>
         <translation>Etkinleştirme sağlığını yenile</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>Kapat</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Choose dependency change request</source>
         <translation>Bağımlılık değişikliği isteğini seçin</translation>
@@ -2400,6 +2395,10 @@ The operation did not complete successfully. Preserve and inspect the provider j
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>Sınırlı işlemin bitmesini bekleyin; kurtarma günlüğü korunmalıdır.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>Bağımlılık işleminin çıktısı</translation>
     </message>
 </context>
 <context>
@@ -4018,11 +4017,6 @@ Başlamak için bir satır seçin.</translation>
         <translation>Bağlamı düzenle</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>Her satırda bir KEY=value; dockpipe --env olarak iletilir (ör. OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>Genel</translation>
@@ -4104,6 +4098,18 @@ Başlamak için bir satır seçin.</translation>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>Env (*.env *.sh);;Tüm dosyalar (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>İş akışı dosyasına göz at</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>Ortam dosyasına göz at</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>Her satıra KEY=value biçiminde bir atama girin.</translation>
     </message>
 </context>
 <context>
@@ -5896,25 +5902,25 @@ Buradan izlemek için düzenleyiciden bir iş akışı başlatın.</translation>
         <translation>Bu dosya türü için paket aracı yok</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>Önce bu dosyayı kaydedin</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>Paket dosyası araçları kaydedilmiş dosyayı okur. Değişikliklerinizi kaydedin, ardından aracı yeniden çalıştırın.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>Dosya aracı kullanılamıyor</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>Aracın iş akışı, yüklü paketinde artık bulunmuyor.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>Kaydedilen dosya ve kurulu araç denetleniyor…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>Kaydedilen dosya denetleniyor…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>Seçilen klasörün içinde normal bir dosya seçin.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>Paket aracını çalıştırmadan önce bu dosyayı kaydedin.</translation>
     </message>
 </context>
 <context>
@@ -9074,6 +9080,22 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>Bu sürüm zaten yüklü. Yüklü sekmesinden yönetin.</translation>
     </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Kapat</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>%1 kaldırılsın mı? Paket verileri ve ayarları korunur.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>Paketi kaldır</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -10217,11 +10239,6 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Değişiklik yapmadan önce depoyu yenileyin.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>%1 içindeki kayıtlı değişiklikler inceleniyor</translation>
@@ -10317,6 +10334,34 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>Seçilen Git kökü bu işleme izin vermiyor.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Değişiklikleri at</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git işlemi iptal edildi.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>Dosya değişiklikleri yükleniyor…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Git durumu yenileniyor…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>Git durumu yenilenemedi.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>İncelemeden sonra değişiklikler güncellendi. Değişiklikleri atmadan önce karşılaştırmayı yeniden açın.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Git deposu güncelleniyor…</translation>
     </message>
 </context>
 <context>
@@ -10421,6 +10466,10 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <location line="+1"/>
         <source>No</source>
         <translation>Hayır</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>Seçilen yollar denetleniyor…</translation>
     </message>
 </context>
 <context>
@@ -11595,11 +11644,6 @@ Eylem: %5
         <translation>%1 üzerinde iş akışı çalıştır</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>Göndermeden önce kaynak anlık görüntüsünü inceleyin. Çalışan iş akışının YAML ayarlarını kullanır. Gerekli kaynak dosyalarını ve açılmış paket bağımlılıklarını açıkça ekleyin. İçeriği gözden geçirin ve kimlik bilgilerini hiçbir zaman eklemeyin.</translation>
@@ -11668,6 +11712,14 @@ Eylem: %5
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>Gönderim onaylanmadı. Yeniden deneme aynı iş kimliğini kullanır; yanıt kaybolduysa Etkinlik&apos;i inceleyin.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>Anlık görüntü önizlemesi</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>İş akışı: %1</translation>
     </message>
 </context>
 <context>
@@ -13804,11 +13856,6 @@ Configured address: %2</source>
         <translation>Keşif yolları</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>İsteğe bağlı yedek depo kökü</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>Depo yedeği</translation>
@@ -13818,11 +13865,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>Göz at…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>İsteğe bağlı genel Dockpipe veri kökü</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -14032,6 +14074,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>Genel kökü seç</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>Yedek depoya göz at</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>Genel veri kök klasörüne göz at</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Dockpipe bir depo bulamadığında kullanılır.</translation>
     </message>
 </context>
 <context>
@@ -15914,6 +15968,14 @@ Dosya diskte değişmiş olabilir. Taslağınız korundu; yeniden denemeden önc
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>Liste değerlerinde şu anda girdi ayıracı olarak &apos;;&apos; kullanılır.</translation>
     </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>%1 için göz at</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>Bu iş akışını başlatmak için bir değer girin.</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowMeta</name>
@@ -16863,6 +16925,21 @@ Yonga yüksekliği, okunabilirlik için sınırlandırılmış logaritmik dosya 
     <message>
         <source>Navigate…</source>
         <translation>Gezin…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (isteğe bağlı)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (zorunlu)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Hata: %1</translation>
     </message>
 </context>
 </TS>

@@ -2330,11 +2330,6 @@ Voeg een widget toe om te beginnen.</translation>
         <translation>Activeringsstatus vernieuwen</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>Sluiten</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Choose dependency change request</source>
         <translation>Afhankelijkheidswijzigingsverzoek kiezen</translation>
@@ -2400,6 +2395,10 @@ De bewerking is niet geslaagd. Bewaar en inspecteer het providerjournaal voordat
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>Wacht tot de begrensde bewerking is voltooid; het hersteljournaal moet behouden blijven.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>Uitvoer van de afhankelijkheidsbewerking</translation>
     </message>
 </context>
 <context>
@@ -4018,11 +4017,6 @@ Selecteer een rij om te beginnen.</translation>
         <translation>Context bewerken</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>Eén KEY=value per regel, doorgegeven als dockpipe --env (bijv. OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>Algemeen</translation>
@@ -4104,6 +4098,18 @@ Selecteer een rij om te beginnen.</translation>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>Omgeving (*.env *.sh);;Alle bestanden (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>Workflowbestand kiezen</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>Omgevingsbestand kiezen</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>Voer één toewijzing in de vorm KEY=value per regel in.</translation>
     </message>
 </context>
 <context>
@@ -5897,25 +5903,25 @@ Start een workflow vanuit de editor om deze hier te volgen.</translation>
         <translation>Geen pakkethulpmiddelen voor dit bestandstype</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>Sla dit bestand eerst op</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>Pakketbestandshulpmiddelen lezen het opgeslagen bestand. Sla uw wijzigingen op en voer het hulpmiddel opnieuw uit.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>Bestandshulpmiddel niet beschikbaar</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>De workflow van het hulpmiddel is niet meer beschikbaar in het geïnstalleerde pakket.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>Opgeslagen bestand en geïnstalleerd hulpmiddel controleren…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>Opgeslagen bestand controleren…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>Kies een gewoon bestand in de geselecteerde map.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>Sla dit bestand op voordat je een hulpmiddel uit het pakket uitvoert.</translation>
     </message>
 </context>
 <context>
@@ -9075,6 +9081,22 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>Deze versie is al geïnstalleerd. Beheer deze via het tabblad Geïnstalleerd.</translation>
     </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Sluiten</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>%1 verwijderen? Pakketgegevens en instellingen blijven behouden.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>Pakket verwijderen</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -10219,11 +10241,6 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <translation>Vernieuw de repository voordat u deze wijzigt.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>Opgeslagen wijzigingen in %1 bekijken</translation>
@@ -10319,6 +10336,34 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>De geselecteerde Git-hoofdmap staat deze bewerking niet toe.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Wijzigingen verwerpen</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Git-bewerking geannuleerd.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>Bestandswijzigingen laden…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Git-status vernieuwen…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>De Git-status kon niet worden vernieuwd.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>De wijzigingen zijn sinds de beoordeling aangepast. Open de vergelijking opnieuw voordat je ze verwerpt.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Git-repository bijwerken…</translation>
     </message>
 </context>
 <context>
@@ -10423,6 +10468,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="+1"/>
         <source>No</source>
         <translation>Nee</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>Geselecteerde paden controleren…</translation>
     </message>
 </context>
 <context>
@@ -11597,11 +11646,6 @@ Bewerking: %6</translation>
         <translation>Workflow uitvoeren op %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>Beoordeel de bronmomentopname voordat u verzendt. De worker gebruikt de YAML-instellingen van de workflow. Neem vereiste bronbestanden en uitgepakte pakketafhankelijkheden expliciet op. Controleer de inhoud en neem nooit inloggegevens op.</translation>
@@ -11670,6 +11714,14 @@ Bewerking: %6</translation>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>Indiening is niet bevestigd. Opnieuw proberen gebruikt dezelfde taak-ID; inspecteer Activiteit als het antwoord verloren is gegaan.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>Voorbeeld van de momentopname</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>Workflow: %1</translation>
     </message>
 </context>
 <context>
@@ -13806,11 +13858,6 @@ Configured address: %2</source>
         <translation>Zoekpaden</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>Optionele terugvalhoofdmap voor repository</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>Repositoryterugval</translation>
@@ -13820,11 +13867,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>Bladeren…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>Optionele globale Dockpipe-gegevenshoofdmap</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -14034,6 +14076,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>Globale hoofdmap kiezen</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>Reserve-repository kiezen</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>Hoofdmap voor globale gegevens kiezen</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Wordt gebruikt wanneer Dockpipe geen repository kan vinden.</translation>
     </message>
 </context>
 <context>
@@ -15916,6 +15970,14 @@ Het bestand is mogelijk op schijf gewijzigd. Uw concept is bewaard; vernieuw voo
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>Lijstwaarden gebruiken momenteel &apos;;&apos; als invoerscheidingsteken.</translation>
     </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>Bladeren naar %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>Voer een waarde in om deze workflow te starten.</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowMeta</name>
@@ -16865,6 +16927,21 @@ Chiphoogte gebruikt een logaritmische grootteschaal, begrensd voor leesbaarheid.
     <message>
         <source>Navigate…</source>
         <translation>Navigeren…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (optioneel)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (verplicht)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Fout: %1</translation>
     </message>
 </context>
 </TS>

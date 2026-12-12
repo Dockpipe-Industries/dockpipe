@@ -2330,11 +2330,6 @@ Añade un widget para empezar.</translation>
         <translation>Actualizar salud de activación</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>Close</source>
-        <translation>Cerrar</translation>
-    </message>
-    <message>
         <location line="+29"/>
         <source>Choose dependency change request</source>
         <translation>Elegir solicitud de cambio de dependencias</translation>
@@ -2400,6 +2395,10 @@ La operación no se completó correctamente. Conserva e inspecciona el diario de
         <location line="+19"/>
         <source>Wait for the bounded operation to finish; its recovery journal must be preserved.</source>
         <translation>Espera a que termine la operación limitada; debe conservarse su diario de recuperación.</translation>
+    </message>
+    <message>
+        <source>Dependency operation output</source>
+        <translation>Salida de la operación de dependencias</translation>
     </message>
 </context>
 <context>
@@ -4018,11 +4017,6 @@ Selecciona una fila para empezar.</translation>
         <translation>Editar contexto</translation>
     </message>
     <message>
-        <location line="+16"/>
-        <source>One KEY=value per line, passed as dockpipe --env (e.g. OPENAI_API_KEY=…)</source>
-        <translation>Un KEY=value por línea, pasado como dockpipe --env (p. ej. OPENAI_API_KEY=…)</translation>
-    </message>
-    <message>
         <location line="+6"/>
         <source>General</source>
         <translation>General</translation>
@@ -4104,6 +4098,18 @@ Selecciona una fila para empezar.</translation>
         <location line="+8"/>
         <source>Env (*.env *.sh);;All files (*)</source>
         <translation>Entorno (*.env *.sh);;Todos los archivos (*)</translation>
+    </message>
+    <message>
+        <source>Browse for a workflow file</source>
+        <translation>Buscar un archivo de flujo de trabajo</translation>
+    </message>
+    <message>
+        <source>Browse for an environment file</source>
+        <translation>Buscar un archivo de entorno</translation>
+    </message>
+    <message>
+        <source>Enter one KEY=value assignment per line.</source>
+        <translation>Introduce una asignación con el formato KEY=value por línea.</translation>
     </message>
 </context>
 <context>
@@ -5897,25 +5903,25 @@ Inicia un flujo de trabajo desde el editor para seguirlo aquí.</translation>
         <translation>No hay herramientas de paquetes para este tipo de archivo</translation>
     </message>
     <message>
-        <location line="+18"/>
-        <source>Save this file first</source>
-        <translation>Guarda primero este archivo</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Package file tools read the saved file. Save your changes, then run the tool again.</source>
-        <translation>Las herramientas de archivos de paquetes leen el archivo guardado. Guarda los cambios y vuelve a ejecutar la herramienta.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <location line="+7"/>
-        <source>File tool unavailable</source>
-        <translation>Herramienta de archivos no disponible</translation>
-    </message>
-    <message>
         <location line="-6"/>
         <source>The tool&apos;s workflow is no longer available inside its installed package.</source>
         <translation>El flujo de trabajo de la herramienta ya no está disponible dentro de su paquete instalado.</translation>
+    </message>
+    <message>
+        <source>Checking the saved file and installed tool…</source>
+        <translation>Comprobando el archivo guardado y la herramienta instalada…</translation>
+    </message>
+    <message>
+        <source>Checking the saved file…</source>
+        <translation>Comprobando el archivo guardado…</translation>
+    </message>
+    <message>
+        <source>Choose a regular file inside the selected folder.</source>
+        <translation>Selecciona un archivo normal dentro de la carpeta seleccionada.</translation>
+    </message>
+    <message>
+        <source>Save this file before running a package tool.</source>
+        <translation>Guarda este archivo antes de ejecutar una herramienta del paquete.</translation>
     </message>
 </context>
 <context>
@@ -9075,6 +9081,22 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <source>This version is already installed. Manage it from the Installed tab.</source>
         <translation>Esta versión ya está instalada. Gestiónala desde la pestaña Instalados.</translation>
     </message>
+    <message>
+        <source>%1 %2</source>
+        <translation>%1 %2</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Cerrar</translation>
+    </message>
+    <message>
+        <source>Uninstall %1? Package data and settings are kept.</source>
+        <translation>¿Desinstalar %1? Se conservarán los datos y la configuración del paquete.</translation>
+    </message>
+    <message>
+        <source>Uninstall package</source>
+        <translation>Desinstalar paquete</translation>
+    </message>
 </context>
 <context>
     <name>PackageSurfacePage</name>
@@ -10219,11 +10241,6 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>Actualiza el repositorio antes de modificarlo.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>%1…</source>
-        <translation>%1…</translation>
-    </message>
-    <message>
         <location line="+35"/>
         <source>Reviewing saved changes in %1</source>
         <translation>Revisando cambios guardados en %1</translation>
@@ -10319,6 +10336,34 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <location line="-280"/>
         <source>The selected Git root does not grant this operation.</source>
         <translation>La raíz de Git seleccionada no concede permiso para esta operación.</translation>
+    </message>
+    <message>
+        <source>Discard changes</source>
+        <translation>Descartar cambios</translation>
+    </message>
+    <message>
+        <source>Git operation cancelled.</source>
+        <translation>Operación de Git cancelada.</translation>
+    </message>
+    <message>
+        <source>Loading file changes…</source>
+        <translation>Cargando cambios de los archivos…</translation>
+    </message>
+    <message>
+        <source>Refreshing Git status…</source>
+        <translation>Actualizando el estado de Git…</translation>
+    </message>
+    <message>
+        <source>The Git status could not be refreshed.</source>
+        <translation>No se pudo actualizar el estado de Git.</translation>
+    </message>
+    <message>
+        <source>The reviewed changes have changed. Open the comparison again before discarding.</source>
+        <translation>Hay cambios nuevos desde la revisión. Vuelve a abrir la comparación antes de descartar los cambios.</translation>
+    </message>
+    <message>
+        <source>Updating the Git repository…</source>
+        <translation>Actualizando el repositorio Git…</translation>
     </message>
 </context>
 <context>
@@ -10423,6 +10468,10 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <location line="+1"/>
         <source>No</source>
         <translation>No</translation>
+    </message>
+    <message>
+        <source>Checking selected paths…</source>
+        <translation>Comprobando las rutas seleccionadas…</translation>
     </message>
 </context>
 <context>
@@ -11597,11 +11646,6 @@ Operación: %6</translation>
         <translation>Ejecutar flujo de trabajo en %1</translation>
     </message>
     <message>
-        <location line="+4"/>
-        <source>%1 → %2</source>
-        <translation>%1 → %2</translation>
-    </message>
-    <message>
         <location line="+3"/>
         <source>Review the source snapshot before sending. The worker uses the workflow&apos;s YAML settings. Include required source files and unpacked package dependencies explicitly. Review the contents and never include credentials.</source>
         <translation>Revisa la instantánea de los archivos fuente antes de enviarla. El ejecutor usa la configuración YAML del flujo de trabajo. Incluye explícitamente los archivos fuente necesarios y las dependencias de paquetes sin empaquetar. Revisa el contenido y nunca incluyas credenciales.</translation>
@@ -11670,6 +11714,14 @@ Operación: %6</translation>
         <location line="+13"/>
         <source>Submission was not confirmed. Retry uses the same job ID; inspect Activity if the response was lost.</source>
         <translation>No se confirmó el envío. Al reintentar se usa el mismo ID de trabajo; inspecciona Actividad si se perdió la respuesta.</translation>
+    </message>
+    <message>
+        <source>Snapshot preview</source>
+        <translation>Vista previa de la instantánea</translation>
+    </message>
+    <message>
+        <source>Workflow: %1</source>
+        <translation>Flujo de trabajo: %1</translation>
     </message>
 </context>
 <context>
@@ -13806,11 +13858,6 @@ Configured address: %2</source>
         <translation>Rutas de búsqueda</translation>
     </message>
     <message>
-        <location line="+8"/>
-        <source>Optional fallback repo root</source>
-        <translation>Raíz de repositorio alternativa opcional</translation>
-    </message>
-    <message>
         <location line="+1"/>
         <source>Repository fallback</source>
         <translation>Alternativa de repositorio</translation>
@@ -13820,11 +13867,6 @@ Configured address: %2</source>
         <location line="+4"/>
         <source>Browse…</source>
         <translation>Examinar…</translation>
-    </message>
-    <message>
-        <location line="-1"/>
-        <source>Optional global Dockpipe data root</source>
-        <translation>Raíz global opcional de datos de Dockpipe</translation>
     </message>
     <message>
         <location line="+1"/>
@@ -14034,6 +14076,18 @@ Configured address: %2</source>
         <location line="+7"/>
         <source>Choose global root</source>
         <translation>Elegir raíz global</translation>
+    </message>
+    <message>
+        <source>Browse for the fallback repository</source>
+        <translation>Buscar el repositorio alternativo</translation>
+    </message>
+    <message>
+        <source>Browse for the global data root</source>
+        <translation>Buscar el directorio raíz de datos globales</translation>
+    </message>
+    <message>
+        <source>Used when Dockpipe cannot discover a repository.</source>
+        <translation>Se usa cuando Dockpipe no encuentra un repositorio.</translation>
     </message>
 </context>
 <context>
@@ -15916,6 +15970,14 @@ El archivo puede haber cambiado en disco. Se ha conservado tu borrador; actualiz
         <source>List values currently use &apos;;&apos; as the input separator.</source>
         <translation>Los valores de lista usan actualmente &apos;;&apos; como separador de entrada.</translation>
     </message>
+    <message>
+        <source>Browse for %1</source>
+        <translation>Buscar %1</translation>
+    </message>
+    <message>
+        <source>Enter a value to launch this workflow.</source>
+        <translation>Introduce un valor para iniciar este flujo de trabajo.</translation>
+    </message>
 </context>
 <context>
     <name>WorkflowMeta</name>
@@ -16865,6 +16927,21 @@ La altura de la ficha usa una escala logarítmica de tamaño, limitada para faci
     <message>
         <source>Navigate…</source>
         <translation>Navegar…</translation>
+    </message>
+</context>
+<context>
+    <name>FormField</name>
+    <message>
+        <source>%1 (optional)</source>
+        <translation>%1 (opcional)</translation>
+    </message>
+    <message>
+        <source>%1 (required)</source>
+        <translation>%1 (obligatorio)</translation>
+    </message>
+    <message>
+        <source>Error: %1</source>
+        <translation>Error: %1</translation>
     </message>
 </context>
 </TS>

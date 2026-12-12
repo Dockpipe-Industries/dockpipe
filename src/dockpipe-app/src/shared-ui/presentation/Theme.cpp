@@ -17,8 +17,10 @@
 #include <QString>
 #include <QStyle>
 #include <QTextStream>
+#include <QThread>
 #include <QtGlobal>
 #include <cstdlib>
+#include <memory>
 #include <optional>
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -182,7 +184,49 @@ bool gtkThemeEnvDark()
     return t.contains(QStringLiteral("dark"));
 }
 
-bool isDarkUi(const QPalette &systemPalette)
+#ifdef Q_OS_LINUX
+std::optional<bool> desktopThemePreference()
+{
+    if (const auto preference = tryGnomeColorScheme(); preference.has_value())
+        return preference;
+    if (gtkSettingsIniPreferDark() || kdeGlobalsPreferDark())
+        return true;
+    if (tryGnomeGtkThemeDark().value_or(false) || gtkThemeEnvDark())
+        return true;
+
+    return std::nullopt;
+}
+
+void discoverDesktopThemePreference(QApplication &app)
+{
+    const int generation = app.property("dockpipeDesktopThemeGeneration").toInt();
+    if (app.property("dockpipeDesktopThemeProbeRunning").toBool()
+        || app.property("dockpipeDesktopThemeProbedGeneration").toInt() == generation) {
+        return;
+    }
+
+    app.setProperty("dockpipeDesktopThemeProbeRunning", true);
+    app.setProperty("dockpipeDesktopThemeProbedGeneration", generation);
+    auto preference = std::make_shared<std::optional<bool>>();
+    auto *probe = QThread::create([preference] { *preference = desktopThemePreference(); });
+    QObject::connect(probe, &QThread::finished, &app, [&app, preference, generation] {
+        app.setProperty("dockpipeDesktopThemeProbeRunning", false);
+        const bool current = generation == app.property("dockpipeDesktopThemeGeneration").toInt();
+        if (current && preference->has_value())
+            app.setProperty("dockpipeDesktopThemeDark", **preference);
+
+        const QVariant preview = app.property("dockpipeThemePreview");
+        const auto mode = preview.isValid() ? static_cast<LauncherThemeMode>(preview.toInt())
+                                            : dockpipeLauncherThemeMode();
+        if (mode == LauncherThemeMode::System && (!current || preference->has_value()))
+            applyDockpipeLauncherTheme(app);
+    });
+    QObject::connect(probe, &QThread::finished, probe, &QObject::deleteLater);
+    probe->start();
+}
+#endif
+
+bool isDarkUi(QApplication &app, const QPalette &systemPalette)
 {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     switch (QGuiApplication::styleHints()->colorScheme()) {
@@ -196,16 +240,13 @@ bool isDarkUi(const QPalette &systemPalette)
 #endif
 
 #ifdef Q_OS_LINUX
-    if (const auto g = tryGnomeColorScheme(); g.has_value())
-        return *g;
-    if (gtkSettingsIniPreferDark())
-        return true;
-    if (kdeGlobalsPreferDark())
-        return true;
-    if (const auto g = tryGnomeGtkThemeDark(); g.has_value() && *g)
-        return true;
-    if (gtkThemeEnvDark())
-        return true;
+    const QVariant desktopDark = app.property("dockpipeDesktopThemeDark");
+    if (desktopDark.isValid())
+        return desktopDark.toBool();
+
+    discoverDesktopThemePreference(app);
+#else
+    Q_UNUSED(app);
 #endif
 
     // Last resort (e.g. qt6ct / custom platform theme with a dark palette). Fusion alone often stays light at startup on Linux.
@@ -298,8 +339,19 @@ void applyDockpipeLauncherTheme(QApplication &app)
     LauncherThemeMode mode = dockpipeLauncherThemeMode();
     if (app.property("dockpipeThemePreview").isValid())
         mode = static_cast<LauncherThemeMode>(app.property("dockpipeThemePreview").toInt());
+#ifdef Q_OS_LINUX
+    const auto previousMode = app.property("dockpipeDesktopThemeMode");
+    if (!previousMode.isValid() || previousMode.toInt() != int(mode)) {
+        app.setProperty("dockpipeDesktopThemeMode", int(mode));
+        const int generation = app.property("dockpipeDesktopThemeGeneration").toInt();
+        app.setProperty("dockpipeDesktopThemeGeneration", generation + 1);
+        if (mode == LauncherThemeMode::System)
+            app.setProperty("dockpipeDesktopThemeDark", QVariant());
+    }
+#endif
     const bool dark = mode == LauncherThemeMode::Dark
-        || (mode == LauncherThemeMode::System && isDarkUi(qvariant_cast<QPalette>(app.property("dockpipeSystemPalette"))));
+        || (mode == LauncherThemeMode::System
+            && isDarkUi(app, qvariant_cast<QPalette>(app.property("dockpipeSystemPalette"))));
 
     applyLauncherFont(app);
 

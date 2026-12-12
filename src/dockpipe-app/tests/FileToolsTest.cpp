@@ -13,14 +13,19 @@
 #include <QLabel>
 #include <QMenu>
 #include <QPlainTextEdit>
+#include <QProgressBar>
 #include <QPointer>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTest>
 #include <QTextBrowser>
+#include <QThreadPool>
 #include <QTimer>
 #include <QToolButton>
 #include <cstdio>
+#include <memory>
 #ifdef Q_OS_UNIX
 #include <csignal>
 #endif
@@ -81,6 +86,7 @@ private slots:
     void results();
     void closingCancelsSession();
     void discoversMatchingActionsWithoutExecuting();
+    void preparationStaysResponsiveAndRejectsAChangedFile();
     void installedPackage();
 };
 
@@ -188,6 +194,80 @@ void FileToolsTest::discoversMatchingActionsWithoutExecuting()
     QVERIFY(button->isHidden());
 }
 
+void FileToolsTest::preparationStaysResponsiveAndRejectsAChangedFile()
+{
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const QString firstPath = root.filePath("first.json");
+    const QString secondPath = root.filePath("second.json");
+    for (const auto &path : {firstPath, secondPath}) {
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QVERIFY(file.write("{}\n") == 3);
+    }
+
+    ProjectFilesWidget files;
+    files.resize(1000, 700);
+    QVERIFY(FilesTest::setRoot(files, root.path()));
+    QVERIFY(FilesTest::open(files, firstPath));
+    files.show();
+
+    ResolverMeta provider;
+    provider.surface.id = "fixture.tools";
+    provider.surface.title = "Fixture tools";
+    provider.surface.packageRoot = root.path();
+    PackageSurfaceActionMeta action;
+    action.id = "inspect";
+    action.title = "Inspect document";
+    action.scope = "file";
+    action.workflow = root.filePath("uninstalled.yml");
+    action.fileExtensions = {"json"};
+    provider.surface.actions = {action};
+    FileToolsController::attach(&files, {provider});
+
+    auto *button = files.findChild<QToolButton *>("filePackageTools");
+    auto *feedback = files.findChild<QWidget *>("fileToolFeedback");
+    QVERIFY(button && feedback);
+    auto *status = feedback->findChild<QLabel *>();
+    auto *progress = feedback->findChild<QProgressBar *>("operationProgress");
+    QVERIFY(status && progress);
+    QVERIFY(QMetaObject::invokeMethod(button->menu(), "aboutToShow"));
+
+    auto *pool = QThreadPool::globalInstance();
+    const int previousThreadCount = pool->maxThreadCount();
+    auto release = std::make_shared<QSemaphore>();
+    auto started = std::make_shared<QSemaphore>();
+    const auto resetPool = qScopeGuard([pool, previousThreadCount, release] {
+        release->release();
+        pool->setMaxThreadCount(previousThreadCount);
+    });
+    pool->setMaxThreadCount(1);
+    pool->start([release, started] {
+        started->release();
+        release->acquire();
+    });
+    QVERIFY(started->tryAcquire(1, 2000));
+
+    button->menu()->actions().last()->trigger();
+    QVERIFY(!button->isEnabled());
+    QVERIFY(status->text().contains("Checking"));
+    QTRY_VERIFY_WITH_TIMEOUT(progress->isVisible(), 1000);
+    QVERIFY(FilesTest::open(files, secondPath));
+    QCOMPARE(files.currentPath(), secondPath);
+
+    release->release();
+    QTRY_VERIFY_WITH_TIMEOUT(button->isEnabled(), 2000);
+    QVERIFY(status->text().isEmpty());
+    QVERIFY(!files.findChild<FileToolDialog *>());
+
+    QVERIFY(QMetaObject::invokeMethod(button->menu(), "aboutToShow"));
+    button->menu()->actions().last()->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(button->isEnabled(), 2000);
+    QVERIFY(status->text().contains("no longer available"));
+    QVERIFY(!progress->isVisible());
+    QVERIFY(!files.findChild<FileToolDialog *>());
+}
+
 void FileToolsTest::installedPackage()
 {
     const QString consumer = qEnvironmentVariable("DOCKPIPE_FILE_TOOL_CONSUMER");
@@ -220,8 +300,8 @@ void FileToolsTest::installedPackage()
     auto *action = button->menu()->actions().last();
     QVERIFY(action->isEnabled() && !action->data().toString().isEmpty());
     action->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(files.findChild<FileToolDialog *>(), 3000);
     auto *dialog = files.findChild<FileToolDialog *>();
-    QVERIFY(dialog);
     auto *status = dialog->findChild<QLabel *>("fileToolStatus");
     QTRY_VERIFY_WITH_TIMEOUT(status->property("failed").toBool() || status->text().startsWith("Report complete"), 15000);
     QVERIFY2(!status->property("failed").toBool(), qPrintable(status->text()

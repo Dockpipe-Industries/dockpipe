@@ -344,6 +344,8 @@ if(BUILD_TESTING)
     set_tests_properties(project-git-responsive PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45 SKIP_RETURN_CODE 77)
     add_test(NAME project-git-theme COMMAND project-git-test --theme)
     set_tests_properties(project-git-theme PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    add_test(NAME project-git-async-feedback COMMAND project-git-test --async-feedback)
+    set_tests_properties(project-git-async-feedback PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 20 SKIP_RETURN_CODE 77)
 endif()
 
 if(BUILD_TESTING)
@@ -473,6 +475,7 @@ set(DOCKPIPE_UI_SOURCES
     src/git/presentation/GitCommitQueueModel.cpp src/git/presentation/GitCommitGraphDelegate.cpp src/git/presentation/GitDiffWidget.cpp src/git/presentation/GitCommitPreviewDialog.cpp src/git/presentation/GitHistoryWidget.cpp src/git/presentation/GitRepositoryWidget.cpp src/git/presentation/HostedReviewDialog.cpp src/git/presentation/GitConflictWidget.cpp
     resources/hosted-review/hosted-review.qrc
     src/shared-ui/presentation/LauncherStatusBar.cpp
+    src/shared-ui/presentation/ContentDialog.cpp
     src/git/infrastructure/RemoteGitContext.cpp
     src/git/infrastructure/ProjectGitClient.cpp src/remote/infrastructure/RemoteCommand.cpp
     src/files/presentation/ProjectFilesWidget.cpp src/files/presentation/FileExplorerView.cpp src/files/presentation/MarkdownPreview.cpp src/files/presentation/MermaidRenderer.cpp
@@ -716,6 +719,7 @@ if(BUILD_TESTING)
         src/environments/presentation/EnvironmentsPage.cpp
         src/environments/presentation/AccessMatrixDialog.cpp)
     target_link_libraries(environments-page-test PRIVATE
+        Qt6::Concurrent
         dockpipe-observability-views dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
     add_test(NAME environments-page COMMAND environments-page-test)
     set_tests_properties(environments-page PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
@@ -899,6 +903,24 @@ if(BUILD_TESTING)
         set_property(TEST dashboard-page APPEND PROPERTY ENVIRONMENT
             "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu")
     endif()
+    add_executable(content-dialog-test tests/ContentDialogTest.cpp)
+    target_link_libraries(content-dialog-test PRIVATE dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
+    add_test(NAME content-dialog COMMAND content-dialog-test)
+    set_tests_properties(content-dialog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    add_executable(prompt-dialog-test tests/PromptDialogTest.cpp src/shell/presentation/PromptDialog.cpp)
+    target_link_libraries(prompt-dialog-test PRIVATE dockpipe-launcher-ui Qt6::Concurrent Qt6::Widgets Qt6::Test)
+    add_test(NAME prompt-dialog COMMAND prompt-dialog-test)
+    set_tests_properties(prompt-dialog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    add_executable(content-form-dialogs-test tests/ContentFormDialogsTest.cpp
+        src/execution/presentation/EditContextDialog.cpp src/execution/presentation/RemoteRunDialog.cpp)
+    target_link_libraries(content-form-dialogs-test PRIVATE
+        dockpipe-browser dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
+    add_test(NAME content-form-dialogs COMMAND content-form-dialogs-test)
+    set_tests_properties(content-form-dialogs PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+    add_executable(operation-feedback-test tests/OperationFeedbackTest.cpp)
+    target_link_libraries(operation-feedback-test PRIVATE Qt6::Widgets Qt6::Test)
+    add_test(NAME operation-feedback COMMAND operation-feedback-test)
+    set_tests_properties(operation-feedback PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     add_executable(dashboard-browser-performance-test tests/DashboardBrowserPerformanceTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(dashboard-browser-performance-test PRIVATE
         dockpipe-dashboard-widgets dockpipe-browser dockpipe-launcher-ui Qt6::Test)
@@ -1025,6 +1047,7 @@ if(BUILD_TESTING)
     add_test(NAME file-tools COMMAND file-tools-test)
     set_tests_properties(file-tools PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     add_executable(pipelang-editor-test tests/PipeLangEditorTest.cpp
+        src/shared-ui/presentation/ContentDialog.cpp
         $<TARGET_OBJECTS:dockpipe-launcher-editor-objects>)
     target_include_directories(pipelang-editor-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     target_compile_definitions(pipelang-editor-test PRIVATE DOCKPIPE_LAUNCHER_UI_LIBRARY
@@ -1256,7 +1279,7 @@ if(BUILD_TESTING AND UNIX)
     add_executable(dependency-change-dialog-test tests/DependencyChangeDialogTest.cpp
         src/packages/presentation/DependencyChangeDialog.cpp)
     target_include_directories(dependency-change-dialog-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(dependency-change-dialog-test PRIVATE Qt6::Widgets)
+    target_link_libraries(dependency-change-dialog-test PRIVATE dockpipe-launcher-ui Qt6::Widgets)
     add_test(NAME dependency-change-dialog COMMAND dependency-change-dialog-test)
     set_tests_properties(dependency-change-dialog PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 endif()

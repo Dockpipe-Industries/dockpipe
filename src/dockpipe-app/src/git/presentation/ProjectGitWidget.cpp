@@ -1,5 +1,7 @@
 #include "ProjectGitWidget.h"
+#include "ContentDialog.h"
 #include "InventoryListPresentation.h"
+#include "OperationFeedback.h"
 #include "ResponsivePanes.h"
 #include <QPointer>
 #include <QTimer>
@@ -16,7 +18,10 @@
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QStackedWidget>
-#include <QMessageBox>
+#include <QCryptographicHash>
+#include <QDialogButtonBox>
+#include <QDir>
+#include <QJsonDocument>
 
 #include <QApplication>
 #include <QButtonGroup>
@@ -48,6 +53,39 @@
 #include <QVBoxLayout>
 
 namespace {
+using Feedback = dockpipe::ui::OperationFeedback;
+
+struct GitOperationTarget {
+    QString workdir;
+    QJsonObject machine;
+    QString grant;
+
+    static GitOperationTarget from(const ProjectGitWidget *view)
+    {
+        return {view->workdir(), RemoteGitContext::target(view), RemoteGitContext::root(view)};
+    }
+
+    bool matches(const ProjectGitWidget *view) const
+    {
+        const auto current = from(view);
+        return current.workdir == workdir && current.machine == machine && current.grant == grant;
+    }
+
+    QString id(const QString &operation) const
+    {
+        const auto identity = QJsonDocument(QJsonArray{workdir, machine.value("node"),
+            machine.value("fingerprint"), grant, operation}).toJson(QJsonDocument::Compact);
+        return QString::fromLatin1(QCryptographicHash::hash(identity, QCryptographicHash::Sha256).toHex());
+    }
+
+    QString label() const
+    {
+        if (!machine.isEmpty())
+            return machine.value("node").toString() + QStringLiteral(" · ") + grant;
+        return QDir::toNativeSeparators(workdir);
+    }
+};
+
 class ChangedFileDelegate final : public QStyledItemDelegate {
 public:
     using QStyledItemDelegate::QStyledItemDelegate;
@@ -75,7 +113,7 @@ public:
         const QRect row = folders ? option.rect.adjusted(8, 3, -8, -3) : option.rect.adjusted(12, 8, -12, -8);
         const QString path = index.data(Qt::UserRole).toString();
         const QFileInfo info(path);
-        FileExplorerIcons::instance().icon(info).paint(painter, QRect(row.left(), row.top() + 4, 18, 18));
+        FileExplorerIcons::instance().iconForEntry(path, false).paint(painter, QRect(row.left(), row.top() + 4, 18, 18));
         const int left = row.left() + 28;
         const int width = qMax(0, row.width() - 112);
         painter->setPen(option.palette.color(QPalette::Text));
@@ -413,19 +451,14 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
         auto *button = new QPushButton(entry.first);
         button->setObjectName("gitFile-" + entry.second);
         fileActions->addWidget(button);
-        connect(button, &QPushButton::clicked, this, [this, action = entry.second] {
+        connect(button, &QPushButton::clicked, this, [this, button, action = entry.second] {
             if (!m_activeFiles->currentItem())
                 return;
             const QString path = m_activeFiles->currentItem()->data(Qt::UserRole).toString();
             const auto reviewedSnapshot = m_snapshot.value("snapshot");
             if (action == "discard") {
-                QMessageBox dialog(QMessageBox::Question, tr("Discard saved changes"),
-                    tr("Discard the unstaged saved changes in %1? This cannot be undone.").arg(path),
-                    QMessageBox::Yes | QMessageBox::Cancel, this);
-                dialog.setTextFormat(Qt::PlainText);
-                dialog.setDefaultButton(QMessageBox::Cancel);
-                if (dialog.exec() != QMessageBox::Yes)
-                    return;
+                confirmDiscard(path, reviewedSnapshot, button);
+                return;
             }
             runRequest(QJsonObject{{"action", action}, {"paths", QJsonArray{path}}, {"confirm", true}, {"snapshot", reviewedSnapshot}});
         });
@@ -488,12 +521,12 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     connect(m_message, &QLineEdit::textChanged, this, &ProjectGitWidget::updateCommitState);
     updateCommitState();
     auto *footer = new QHBoxLayout;
-    m_status = new QLabel;
-    m_status->setObjectName("gitStatus");
-    m_status->setTextFormat(Qt::PlainText);
-    m_status->setWordWrap(true);
-    footer->addWidget(m_status, 1);
+    m_operation = new Feedback;
+    m_operation->setObjectName(QStringLiteral("projectGitOperation"));
+    m_operation->messageLabel()->setObjectName(QStringLiteral("gitStatus"));
+    footer->addWidget(m_operation, 1);
     auto *cancel = new QPushButton(CanvasIcons::icon(CanvasIcons::Symbol::Close), tr("Cancel operation"));
+    cancel->setObjectName(QStringLiteral("gitCancelOperation"));
     // Showing the cancel action during a refresh must not resize the review viewport.
     auto cancelSizePolicy = cancel->sizePolicy();
     cancelSizePolicy.setRetainSizeWhenHidden(true);
@@ -503,14 +536,14 @@ ProjectGitWidget::ProjectGitWidget(QWidget *parent) : QWidget(parent), m_command
     layout->addLayout(footer);
     connect(cancel, &QPushButton::clicked, this, [this] {
         m_reviewPending = false;
+        m_readCancelled = m_reading;
         m_command.cancel();
     });
     connect(&m_command, &ProjectGitClient::busyChanged, this, [this, cancel](bool busy) {
         m_controls->setEnabled(!busy);
         m_commitPanel->setEnabled(!busy);
         updateCommitState();
-        m_fileActions->setEnabled(!busy && !m_reviewPending && m_activeFiles->currentItem()
-            && !m_snapshot.isEmpty() && RemoteGitContext::canWrite(this));
+        updateFileActions();
         m_history->setBusy(busy);
         m_repository->setBusy(busy);
         m_conflicts->setBusy(busy);
@@ -591,6 +624,8 @@ void ProjectGitWidget::setWorkdir(const QString &workdir)
 {
     if (busy() || m_workdir == workdir || !confirmLeave())
         return;
+    cancelPassiveRefresh();
+    m_operation->reset();
     m_workdir = workdir;
     m_changesPanes->showPane(0);
     m_reviewPending = false;
@@ -603,7 +638,7 @@ void ProjectGitWidget::setWorkdir(const QString &workdir)
     m_unstagedTree->clear();
     m_stagedTree->clear();
     m_activeFiles = m_files;
-    m_diff->clear();
+    clearFileReview();
     m_message->clear();
     findChild<QLineEdit *>("gitFileFilter")->clear();
     for (const auto *name : {"gitChangedCount", "gitStagedCount", "gitConflictCount"})
@@ -612,12 +647,10 @@ void ProjectGitWidget::setWorkdir(const QString &workdir)
     findChild<QLabel *>("gitEmptyTitle")->setText(tr("Your changes, in focus"));
     findChild<QLabel *>("gitEmptyHint")->setText(tr("Refresh the repository, then select a file to review its changes."));
     m_count->setText(tr("Changed files"));
-    m_diffTitle->setText(tr("Select a file to review"));
-    m_fileActions->setEnabled(false);
     updateCommitState();
     m_heading->setText(QFileInfo(workdir).fileName());
     m_heading->setToolTip(workdir);
-    m_status->setText(tr("Refresh to review this project's changes."));
+    showStatus(tr("Refresh to review this project's changes."));
     if (isVisible())
         QTimer::singleShot(0, this, &ProjectGitWidget::refreshVisible);
 }
@@ -632,11 +665,60 @@ void ProjectGitWidget::showEvent(QShowEvent *event)
 void ProjectGitWidget::hideEvent(QHideEvent *event)
 {
     findChild<QTimer *>(QStringLiteral("projectGitStatusPoll"))->stop();
-    if (auto *passive = findChild<ProjectGitClient *>(QStringLiteral("projectGitPassiveReader")); passive && passive->busy())
-        passive->cancel();
-    // Hiding a view stops discovery only. An admitted mutation keeps its
-    // original owner, target and completion; it must not be interrupted here.
+    cancelPassiveRefresh();
+    if (m_reading && m_command.busy()) {
+        m_readCancelled = true;
+        m_command.cancel();
+    }
+    // The original owner still receives the outcome of every admitted mutation.
     QWidget::hideEvent(event);
+}
+
+void ProjectGitWidget::cancelPassiveRefresh()
+{
+    ++m_passiveGeneration;
+    if (auto *reader = findChild<ProjectGitClient *>("projectGitPassiveReader"); reader && reader->busy())
+        reader->cancel();
+}
+
+void ProjectGitWidget::showStatus(const QString &message)
+{
+    auto *label = m_operation->messageLabel();
+    label->setText(message);
+    label->setAccessibleName(message);
+    label->setVisible(!message.isEmpty());
+}
+
+void ProjectGitWidget::confirmDiscard(const QString &path, const QJsonValue &snapshot, QWidget *opener)
+{
+    if (findChild<QDialog *>("gitDiscardConfirmation"))
+        return;
+
+    const auto target = GitOperationTarget::from(this);
+    auto *dialog = new dockpipe::ui::ContentDialog(this, tr("Discard saved changes"));
+    dialog->setObjectName(QStringLiteral("gitDiscardConfirmation"));
+    auto *summary = new QLabel(tr("Discard the unstaged saved changes in %1? This cannot be undone.").arg(path));
+    summary->setTextFormat(Qt::PlainText);
+    summary->setWordWrap(true);
+
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
+    auto *discard = buttons->addButton(tr("Discard changes"), QDialogButtonBox::DestructiveRole);
+    discard->setObjectName(QStringLiteral("gitConfirmDiscard"));
+    connect(discard, &QPushButton::clicked, dialog, &QDialog::accept);
+    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+    connect(dialog, &QDialog::finished, this, [this, target, path, snapshot](int result) {
+        if (result != QDialog::Accepted || !isVisible() || !target.matches(this))
+            return;
+
+        if (m_snapshot.value("snapshot") != snapshot) {
+            showStatus(tr("The reviewed changes have changed. Open the comparison again before discarding."));
+            return;
+        }
+        runRequest(QJsonObject{{"action", "discard"}, {"paths", QJsonArray{path}},
+            {"confirm", true}, {"snapshot", snapshot}});
+    });
+    dialog->setContent(summary, buttons, 540);
+    dialog->openFor(opener, buttons->button(QDialogButtonBox::Cancel));
 }
 
 void ProjectGitWidget::refreshVisible()
@@ -651,18 +733,23 @@ void ProjectGitWidget::refreshVisible()
     if (auto *editor = m_conflicts->findChild<ProjectFilesWidget *>(); editor && editor->filesOperationPending())
         return;
     auto *reader = findChild<ProjectGitClient *>(QStringLiteral("projectGitPassiveReader"));
-    const QString root = m_workdir;
+    const auto target = GitOperationTarget::from(this);
     const QJsonObject before = m_snapshot;
-    const QJsonObject target = RemoteGitContext::target(this);
-    const QString grant = RemoteGitContext::root(this);
-    reader->run(root, {{"action", "status"}},
-        [this, root, before, target, grant](bool ok, const QJsonObject &snapshot, const QString &) {
-            if (!ok || !isVisible() || m_workdir != root || m_snapshot != before || busy()
-                || RemoteGitContext::target(this) != target || RemoteGitContext::root(this) != grant
+    const quint64 generation = ++m_passiveGeneration;
+    reader->run(target.workdir, {{"action", "status"}},
+        [this, generation, before, target](bool ok, const QJsonObject &snapshot, const QString &error) {
+            if (generation != m_passiveGeneration || !isVisible() || !target.matches(this)
+                || m_snapshot != before || busy()
                 || m_conflicts->hasUnsavedChanges() || m_message->hasFocus() || !m_message->text().isEmpty())
                 return;
             if (auto *editor = m_conflicts->findChild<ProjectFilesWidget *>(); editor && editor->filesOperationPending())
                 return;
+
+            emit operationProblemChanged(target.id("refresh"), target.label(), ok ? QString()
+                : (error.isEmpty() ? tr("The Git status could not be refreshed.") : error));
+            if (!ok)
+                return;
+
             // This passive status never drives the mutation client's busy UI.
             // A changed listing offers an explicit new comparison; unchanged
             // listings retain the already reviewed diff and viewport untouched.
@@ -679,7 +766,7 @@ void ProjectGitWidget::runAction(const QString &action)
     if (busy())
         return;
     if (m_workdir.isEmpty()) {
-        m_status->setText(tr("Open a project folder first."));
+        showStatus(tr("Open a project folder first."));
         return;
     }
     QJsonObject request{{"workdir", m_workdir}, {"action", action}, {"snapshot", m_snapshot.value("snapshot")}};
@@ -753,12 +840,11 @@ void ProjectGitWidget::runRequest(QJsonObject request)
         const bool publish = action == "push" || action == "tag-publish";
         const bool allowed = publish ? RemoteGitContext::canPublish(this) : RemoteGitContext::canWrite(this);
         if (!allowed) {
-            m_status->setText(tr("The selected Git root does not grant this operation."));
+            showStatus(tr("The selected Git root does not grant this operation."));
             return;
         }
     }
-    if (auto *passive = findChild<ProjectGitClient *>(QStringLiteral("projectGitPassiveReader")); passive && passive->busy())
-        passive->cancel();
+    cancelPassiveRefresh();
     if (!request.contains("snapshot"))
         request["snapshot"] = m_snapshot.value("snapshot");
     if (!readOnly && !confirmLeave())
@@ -767,34 +853,84 @@ void ProjectGitWidget::runRequest(QJsonObject request)
     if (busy())
         return;
     if (!readOnly && m_snapshot.isEmpty()) {
-        m_status->setText(tr("Refresh the repository before changing it."));
+        showStatus(tr("Refresh the repository before changing it."));
         return;
     }
     const QString reviewedPath = request.value("paths").toArray().isEmpty()
         ? QString() : request.value("paths").toArray().first().toString();
-    m_status->setText(tr("%1…").arg(action));
-    m_comparing = action == "compare" || action == "diff";
+    const auto target = GitOperationTarget::from(this);
+    m_reading = readOnly;
+    m_readCancelled = false;
+    const bool comparing = action == "compare" || action == "diff";
+    const bool reviewingStaged = m_activeFiles == m_staged;
+    m_comparing = comparing;
+    if (comparing) {
+        m_reviewedPath.clear();
+        updateFileActions();
+    }
+
+    QString status = tr("Updating the Git repository…");
+    if (action == "status")
+        status = tr("Refreshing Git status…");
+    else if (m_comparing)
+        status = tr("Loading file changes…");
+    const auto ticket = m_operation->begin(status);
+
     const bool clearCherryPickQueue = action == "cherry-pick" && m_history->property("gitPickingQueuedCommits").toBool();
-    m_command.run(m_workdir, request,
-        [this, action, reviewedPath, clearCherryPickQueue](bool ok, const QJsonObject &snapshot, const QString &error) {
-            const bool superseded = m_comparing && m_reviewPending;
+    m_command.run(target.workdir, request,
+        [this, action, target, ticket, readOnly, comparing, reviewingStaged, reviewedPath, clearCherryPickQueue]
+        (bool ok, const QJsonObject &snapshot, const QString &error) {
+            const bool superseded = comparing && m_reviewPending;
+            const bool cancelled = m_readCancelled;
             m_comparing = false;
-            if (superseded)
+            m_reading = false;
+            m_readCancelled = false;
+
+            const bool sameTarget = target.matches(this);
+            if (superseded || cancelled || !sameTarget) {
+                if (comparing && !superseded)
+                    clearFileReview();
+
+                m_operation->finish(ticket, Feedback::Outcome::Cancelled,
+                    cancelled && sameTarget && isVisible() ? tr("Git operation cancelled.") : QString());
+                if (!readOnly && !ok)
+                    emit operationProblemChanged(target.id(action), target.label(), error);
                 return;
+            }
 
             if (!ok) {
                 m_reviewPending = false;
-                m_snapshot = {};
-                for (const auto *name : {"gitChangedCount", "gitStagedCount", "gitConflictCount"})
-                    findChild<QLabel *>(name)->setText(QString::fromUtf8("—"));
-                findChild<QLabel *>("gitEmptyTitle")->setText(tr("Your changes, in focus"));
-                findChild<QLabel *>("gitEmptyHint")->setText(tr("Refresh the repository, then select a file to review its changes."));
-                updateCommitState();
-                m_fileActions->setEnabled(false);
-                m_status->setText(error);
+                clearFileReview();
+                if (!readOnly || action == "status") {
+                    m_snapshot = {};
+                    for (const auto *name : {"gitChangedCount", "gitStagedCount", "gitConflictCount"})
+                        findChild<QLabel *>(name)->setText(QString::fromUtf8("—"));
+                    findChild<QLabel *>("gitEmptyTitle")->setText(tr("Your changes, in focus"));
+                    findChild<QLabel *>("gitEmptyHint")->setText(tr("Refresh the repository, then select a file to review its changes."));
+                    updateCommitState();
+                }
+
+                m_operation->finish(ticket, Feedback::Outcome::Failed, error);
+                if (!isVisible() && (!readOnly || action == "status")) {
+                    const auto operation = action == "status" ? QStringLiteral("refresh") : action;
+                    emit operationProblemChanged(target.id(operation), target.label(), error);
+                }
                 return;
             }
-            if (action == "diff" || action == "compare") {
+
+            m_operation->finish(ticket, Feedback::Outcome::Succeeded);
+            if (action == "status")
+                emit operationProblemChanged(target.id("refresh"), target.label(), {});
+            else if (!readOnly)
+                emit operationProblemChanged(target.id(action), target.label(), {});
+            if (comparing) {
+                m_reviewedPath = reviewedPath;
+                m_reviewedStaged = reviewingStaged;
+                if (!hasReviewForSelection()) {
+                    clearFileReview();
+                    return;
+                }
+
                 auto review = snapshot.value("review").toObject();
                 if (action == "diff") {
                     review.insert("path", reviewedPath);
@@ -805,12 +941,13 @@ void ProjectGitWidget::runRequest(QJsonObject request)
                 m_diffTitle->setToolTip(reviewedPath);
                 const QString notice = review.value("notice").toString();
                 if (!notice.isEmpty())
-                    m_status->setText(notice);
+                    showStatus(notice);
                 else
-                    m_status->setText(snapshot.value("notice").toString(tr("Reviewing saved changes in %1").arg(reviewedPath)));
+                    showStatus(snapshot.value("notice").toString(tr("Reviewing saved changes in %1").arg(reviewedPath)));
                 if (action == "compare")
                     m_diffTitle->setText(tr("%1 · %2 → %3").arg(reviewedPath,
                         review.value("before_label").toString(), review.value("after_label").toString()));
+                updateFileActions();
                 return;
             }
             if (clearCherryPickQueue)
@@ -830,7 +967,7 @@ void ProjectGitWidget::render(const QJsonObject &snapshot)
         if (!property("projectGitPassiveApply").toBool())
             m_repository->setSnapshot(m_workdir, snapshot);
         updateCommitState();
-        m_status->setText(snapshot.value("notice").toString(snapshot.value("changes").toArray().isEmpty()
+        showStatus(snapshot.value("notice").toString(snapshot.value("changes").toArray().isEmpty()
             ? tr("Working tree is clean.") : tr("Stage changes to prepare your next commit.")));
         return;
     }
@@ -886,15 +1023,12 @@ void ProjectGitWidget::render(const QJsonObject &snapshot)
     rebuildFolderViews();
     filterFiles(findChild<QLineEdit *>("gitFileFilter")->text());
     updateCommitState();
-    m_diff->clear();
-    findChild<QStackedWidget *>("gitReviewStack")->setCurrentIndex(1);
+    clearFileReview();
     findChild<QLabel *>("gitEmptyTitle")->setText(changes.isEmpty() ? tr("All caught up") : tr("Select a file to review"));
     findChild<QLabel *>("gitEmptyHint")->setText(changes.isEmpty()
         ? tr("Your working tree is clean. New saved changes will appear here after a refresh.")
         : tr("Review unstaged edits, then stage the changes you want to commit."));
-    m_diffTitle->setText(tr("Select a file to review"));
-    m_fileActions->setEnabled(false);
-    m_status->setText(snapshot.value("notice").toString(changes.isEmpty() ? tr("Working tree is clean.")
+    showStatus(snapshot.value("notice").toString(changes.isEmpty() ? tr("Working tree is clean.")
         : tr("Stage changes to prepare your next commit.")));
     QListWidget *preferred = reviewedStaged ? m_staged : m_files;
     QListWidgetItem *selected = nullptr;
@@ -953,6 +1087,29 @@ void ProjectGitWidget::updateCommitState()
     }
 }
 
+bool ProjectGitWidget::hasReviewForSelection() const
+{
+    const auto *item = m_activeFiles->currentItem();
+    return item && !m_reviewedPath.isEmpty() && item->data(Qt::UserRole).toString() == m_reviewedPath
+        && (m_activeFiles == m_staged) == m_reviewedStaged;
+}
+
+void ProjectGitWidget::updateFileActions()
+{
+    m_fileActions->setEnabled(!busy() && !m_reviewPending && hasReviewForSelection()
+        && !m_snapshot.isEmpty() && RemoteGitContext::canWrite(this));
+}
+
+void ProjectGitWidget::clearFileReview()
+{
+    m_reviewedPath.clear();
+    m_diff->clear();
+    m_diffTitle->setText(tr("Select a file to review"));
+    m_diffTitle->setToolTip(QString());
+    findChild<QStackedWidget *>("gitReviewStack")->setCurrentIndex(1);
+    updateFileActions();
+}
+
 void ProjectGitWidget::selectFile(QListWidget *group)
 {
     if (!group->currentItem())
@@ -968,6 +1125,9 @@ void ProjectGitWidget::selectFile(QListWidget *group)
     findChild<QPushButton *>("gitFile-unstage")->setVisible(staged);
     findChild<QPushButton *>("gitFile-discard")->setVisible(!staged);
     if (busy()) {
+        if (!hasReviewForSelection())
+            clearFileReview();
+
         const bool alreadyPending = m_reviewPending;
         m_reviewPending = true;
         if (!alreadyPending && m_comparing && !RemoteGitContext::isRemote(this))
@@ -976,7 +1136,6 @@ void ProjectGitWidget::selectFile(QListWidget *group)
     }
 
     m_reviewPending = false;
-    m_fileActions->setEnabled(RemoteGitContext::canWrite(this));
     runAction("compare");
 }
 

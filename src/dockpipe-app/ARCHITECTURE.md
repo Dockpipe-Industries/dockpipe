@@ -284,6 +284,30 @@ already-sent keys before applying the new map. The physical emergency release
 chord remains Ctrl+Alt+Shift+Escape. This is local viewer behavior and changes no
 Mac keyboard preference or generic input protocol.
 
+## Operation feedback
+
+Keep process waits, filesystem discovery, and network requests off the UI
+thread. Apply results on the UI thread only while the initiating page,
+operation and target still match. Keep the controls for unrelated work
+available. Use the current operation's local state to prevent duplicate
+submissions and distinguish cancellation from failure.
+
+[OperationFeedback](src/shared-ui/presentation/OperationFeedback.h) supplies
+delayed pending state for foreground actions. Keep a status beside the owning
+control and show determinate progress when the service provides real work
+units. An error the user can fix belongs with the field or action and should
+preserve their input. Use a [content dialog](MODAL_INVENTORY.md) when a failure
+requires a decision or when the originating surface cannot present sufficient
+details. Cancel and retry should run through the same lifecycle as the first
+attempt.
+
+Send background failures the user can act on to Notifications under a stable
+producer and operation ID. Repeated failures update the same entry. Clear it
+when recovery is confirmed or the operation no longer applies. Provide the
+specific failed action, a short summary and details the user can inspect.
+The remote service and pairing flows demonstrate their notification routing in
+[RemoteWidget](src/remote/presentation/RemoteWidget.cpp).
+
 ## Actionable notifications
 
 The inbox distinguishes unresolved actions from activity the user can mark

@@ -1,6 +1,7 @@
 #include "EnvironmentsPage.h"
 #include "AccessMatrixDialog.h"
 #include "AccessScopePicker.h"
+#include "OperationFeedback.h"
 #include <algorithm>
 #include "ResourceCanvas.h"
 #include "ResponsiveWidth.h"
@@ -34,6 +35,7 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThread>
 #include <QTimer>
 #include <QTreeWidget>
 #include <QUrl>
@@ -71,6 +73,11 @@ int definitionsFixture(const QStringList &arguments)
         return 2;
 
     const auto directory = QDir::current();
+    if (directory.exists(QStringLiteral("delay-inventory")))
+        QThread::msleep(450);
+    if (directory.exists(QStringLiteral("fail-inventory")))
+        return 3;
+
     QJsonArray entries{QJsonObject{
         {"scope", "personal"},
         {"path", directory.absoluteFilePath("demo-vm.yaml")},
@@ -158,6 +165,63 @@ class EnvironmentsPageTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void inventoryFeedbackFollowsTheCurrentWorkspace()
+    {
+        QTemporaryDir slow;
+        QTemporaryDir replacement;
+        QVERIFY(slow.isValid() && replacement.isValid());
+        for (const QString &name : {QStringLiteral("delay-inventory"), QStringLiteral("fail-inventory")}) {
+            QFile marker(QDir(slow.path()).filePath(name));
+            QVERIFY(marker.open(QIODevice::WriteOnly));
+        }
+
+        EnvironmentsPage page;
+        page.show();
+        page.setWorkspace(slow.path());
+        QSignalSpy problems(&page, &EnvironmentsPage::inventoryProblemChanged);
+        page.setActive(true);
+
+        using dockpipe::ui::OperationFeedback;
+        auto *feedback = dynamic_cast<OperationFeedback *>(page.findChild<QWidget *>("environmentInventoryFeedback"));
+        QVERIFY(feedback);
+        QCOMPARE(feedback->outcome(), OperationFeedback::Outcome::Running);
+        auto *progress = feedback->findChild<QProgressBar *>("operationProgress");
+        QVERIFY(progress);
+        QTRY_VERIFY(progress->isVisible());
+
+        page.setWorkspace(replacement.path());
+        QTRY_VERIFY(!feedback->isVisible());
+        QTRY_COMPARE(problems.size(), 2);
+        QCOMPARE(problems.first().at(0).toString(), slow.path());
+        QVERIFY(problems.first().at(1).toString().isEmpty());
+        QCOMPARE(problems.last().at(0).toString(), replacement.path());
+        QVERIFY(problems.last().at(1).toString().isEmpty());
+
+        page.setActive(false);
+        page.setWorkspace(slow.path());
+        problems.clear();
+        page.setTerminalInventoryActive(true);
+        QTRY_COMPARE(problems.size(), 1);
+        QCOMPARE(problems.last().at(0).toString(), slow.path());
+        QVERIFY(!problems.last().at(1).toString().isEmpty());
+        QVERIFY(!feedback->isVisible());
+
+        page.setTerminalInventoryActive(false);
+        page.setActive(true);
+        QTRY_COMPARE(feedback->outcome(), OperationFeedback::Outcome::Failed);
+        QVERIFY(feedback->isVisible());
+        page.setWorkspace(slow.path());
+        QCOMPARE(problems.size(), 1);
+
+        page.setWorkspace(replacement.path());
+        QCOMPARE(problems.size(), 2);
+        QCOMPARE(problems.last().at(0).toString(), slow.path());
+        QVERIFY(problems.last().at(1).toString().isEmpty());
+        QTRY_COMPARE(problems.size(), 3);
+        QCOMPARE(problems.last().at(0).toString(), replacement.path());
+        QVERIFY(problems.last().at(1).toString().isEmpty());
+    }
+
     void listSearchRetainsSelectionAndFilterThroughRefresh()
     {
         EnvironmentsPage page;
@@ -366,7 +430,7 @@ private slots:
             picker->reject();
         });
         add->click();
-        QCOMPARE(openDesktop.count(), 1);
+        QTRY_COMPARE(openDesktop.count(), 1);
         QCOMPARE(apply.count(), 0);
     }
 
@@ -479,25 +543,30 @@ private slots:
         page.show();
         auto *add = page.findChild<QPushButton *>("primaryButton");
         QVERIFY(add);
-        bool compactTiles = false;
-        bool wideTiles = false;
-        QTimer::singleShot(0, &page, [&] {
-            auto *picker = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-            if (!picker)
-                return;
-
-            const auto tiles = picker->findChildren<QPushButton *>("environmentTypeTile");
-            if (tiles.size() == 3) {
-                compactTiles = picker->width() <= page.width() && tiles.at(0)->x() == tiles.at(1)->x()
-                    && tiles.at(1)->y() >= tiles.at(0)->geometry().bottom();
-                picker->resize(700, 540);
-                QCoreApplication::processEvents();
-                wideTiles = tiles.at(0)->x() != tiles.at(1)->x() && tiles.at(0)->y() == tiles.at(1)->y();
-            }
-            picker->reject();
-        });
         add->click();
-        QVERIFY(compactTiles && wideTiles);
+        auto *picker = page.findChild<QDialog *>("environmentTypePicker");
+        QVERIFY(picker);
+        QTRY_VERIFY(picker->isVisible());
+        const auto compactTiles = picker->findChildren<QPushButton *>("environmentTypeTile");
+        QCOMPARE(compactTiles.size(), 3);
+        QVERIFY(picker->width() <= page.width());
+        QCOMPARE(compactTiles.at(0)->x(), compactTiles.at(1)->x());
+        QVERIFY(compactTiles.at(1)->y() >= compactTiles.at(0)->geometry().bottom());
+        picker->reject();
+        QTRY_VERIFY(!page.findChild<QDialog *>("environmentTypePicker"));
+
+        page.resize(1100, 680);
+        add->click();
+        picker = page.findChild<QDialog *>("environmentTypePicker");
+        QVERIFY(picker);
+        QTRY_VERIFY(picker->isVisible());
+        const auto wideTiles = picker->findChildren<QPushButton *>("environmentTypeTile");
+        QCOMPARE(wideTiles.size(), 3);
+        QVERIFY(wideTiles.at(0)->x() != wideTiles.at(1)->x());
+        QCOMPARE(wideTiles.at(0)->y(), wideTiles.at(1)->y());
+        picker->reject();
+        QTRY_VERIFY(!page.findChild<QDialog *>("environmentTypePicker"));
+        page.resize(390, 680);
 
         AccessMatrixDialog matrix({}, {}, &page);
         matrix.show();
@@ -525,6 +594,43 @@ private slots:
         });
         addRule->click();
         QVERIFY(ruleDraftPreserved);
+    }
+
+    void compactContainerFormKeepsActionsOutsideItsScrollRegion()
+    {
+        EnvironmentsPage page;
+        page.resize(390, 380);
+        page.show();
+        auto *add = page.findChild<QPushButton *>("primaryButton");
+        QVERIFY(add);
+        add->setFocus();
+        add->click();
+
+        auto *picker = page.findChild<QDialog *>("environmentTypePicker");
+        QVERIFY(picker);
+        const auto tiles = picker->findChildren<QPushButton *>("environmentTypeTile");
+        const auto container = std::find_if(tiles.cbegin(), tiles.cend(), [](const auto *tile) {
+            return tile->property("environmentKind").toString() == QStringLiteral("container");
+        });
+        QVERIFY(container != tiles.cend());
+        (*container)->click();
+
+        auto *form = page.findChild<QDialog *>("environmentContainerForm");
+        QVERIFY(form);
+        QTRY_VERIFY(form->isVisible());
+        auto *scroll = form->findChild<QScrollArea *>("dialogContentScroll");
+        auto *actions = form->findChild<QDialogButtonBox *>();
+        auto *tabs = form->findChild<QTabWidget *>();
+        QVERIFY(scroll && actions && tabs);
+        QCOMPARE(form->findChildren<QScrollArea *>().size(), 1);
+        QVERIFY(!scroll->isAncestorOf(actions));
+        tabs->setCurrentIndex(1);
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+        QVERIFY(form->rect().contains(actions->geometry()));
+
+        QTest::keyClick(form, Qt::Key_Escape);
+        QTRY_VERIFY(!page.findChild<QDialog *>("environmentContainerForm"));
+        QTRY_VERIFY(add->hasFocus());
     }
 
     void hostsAndExistingVmsShareTheInventory()

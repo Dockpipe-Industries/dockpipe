@@ -1,6 +1,9 @@
 #include "DependencyChangeDialog.h"
 #include "DockpipeChoices.h"
+#include "ResponsiveWidth.h"
+#include "Theme.h"
 
+#include <QDialogButtonBox>
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
@@ -15,12 +18,12 @@
 #include <QVBoxLayout>
 
 DependencyChangeDialog::DependencyChangeDialog(const QString &workdir, QWidget *parent)
-    : QDialog(parent), m_workdir(workdir)
+    : ContentDialog(parent, tr("Dependency update and recovery")), m_workdir(workdir)
 {
-    setWindowTitle(tr("Dependency update and recovery"));
-    resize(760, 520);
-    auto *layout = new QVBoxLayout(this);
-    auto *hint = new QLabel(tr("Choose a local update request prepared for your installed resolver. Review it before applying or recovering. Use only trusted requests and resolvers. Install/recover leave processes running. Activation uses the reviewed maintenance policy to replace the connector; the broker owns health checks and bounded recovery even if this dialog closes."), this);
+    auto *body = new QWidget;
+    auto *layout = new QVBoxLayout(body);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto *hint = new QLabel(tr("Choose a local update request prepared for your installed resolver. Review it before applying or recovering. Use only trusted requests and resolvers. Install/recover leave processes running. Activation uses the reviewed maintenance policy to replace the connector; the broker owns health checks and bounded recovery even if this dialog closes."));
     hint->setWordWrap(true);
     layout->addWidget(hint);
     m_requestLabel = new QLabel(tr("No request selected"), this);
@@ -30,23 +33,17 @@ DependencyChangeDialog::DependencyChangeDialog(const QString &workdir, QWidget *
     m_choose = new QPushButton(tr("Choose request…"), this);
     layout->addWidget(m_choose);
     m_output = new QPlainTextEdit(this);
+    m_output->setAccessibleName(tr("Dependency operation output"));
     m_output->setReadOnly(true);
     layout->addWidget(m_output);
     auto *actions = new QGridLayout;
     m_reviewUpdate = new QPushButton(tr("Review update"), this);
-    m_reviewRecovery = new QPushButton(tr("Review recovery"), this);
     m_apply = new QPushButton(tr("Apply reviewed update"), this);
+    m_reviewRecovery = new QPushButton(tr("Review recovery"), this);
     m_recover = new QPushButton(tr("Recover reviewed update"), this);
     m_reviewActivation = new QPushButton(tr("Review activation"), this);
     m_activate = new QPushButton(tr("Activate reviewed connector"), this);
     m_health = new QPushButton(tr("Refresh activation health"), this);
-    actions->addWidget(m_reviewUpdate, 0, 0);
-    actions->addWidget(m_apply, 0, 1);
-    actions->addWidget(m_reviewRecovery, 1, 0);
-    actions->addWidget(m_recover, 1, 1);
-    actions->addWidget(m_reviewActivation, 2, 0);
-    actions->addWidget(m_activate, 2, 1);
-    actions->addWidget(m_health, 3, 0, 1, 2);
     m_reviewActivation->setObjectName(QStringLiteral("dependencyReviewActivation"));
     m_activate->setObjectName(QStringLiteral("dependencyActivate"));
     m_health->setObjectName(QStringLiteral("dependencyActivationHealth"));
@@ -55,9 +52,31 @@ DependencyChangeDialog::DependencyChangeDialog(const QString &workdir, QWidget *
     m_reviewUpdate->setObjectName(QStringLiteral("dependencyReviewUpdate"));
     m_reviewRecovery->setObjectName(QStringLiteral("dependencyReviewRecovery"));
     layout->addLayout(actions);
-    auto *close = new QPushButton(tr("Close"), this);
-    layout->addWidget(close);
-    connect(close, &QPushButton::clicked, this, &QDialog::reject);
+    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+    auto *close = buttons->button(QDialogButtonBox::Close);
+    close->setDefault(true);
+    setDockpipeActionStyle(*close, LauncherActionStyle::Secondary);
+    for (auto *action : {m_apply, m_recover, m_activate}) {
+        setDockpipeActionStyle(*action, LauncherActionStyle::Primary);
+        action->setAutoDefault(false);
+    }
+    setContent(body, buttons, 760);
+    setCompactLayout([this, actions, close](bool compact) {
+        const int columns = compact ? 1 : 2;
+        const int minimum = compact ? dockpipe::ui::touchTarget : 0;
+        const QList<QPushButton *> operations{
+            m_reviewUpdate, m_apply, m_reviewRecovery, m_recover, m_reviewActivation, m_activate,
+        };
+        for (int index = 0; index < operations.size(); ++index) {
+            auto *operation = operations.at(index);
+            operation->setMinimumHeight(minimum);
+            actions->addWidget(operation, index / columns, index % columns);
+        }
+        actions->addWidget(m_health, operations.size() / columns, 0, 1, columns);
+        for (auto *button : {close, m_choose, m_health})
+            button->setMinimumHeight(minimum);
+    });
+    connect(buttons, &QDialogButtonBox::rejected, this, &DependencyChangeDialog::reject);
     connect(m_choose, &QPushButton::clicked, this, &DependencyChangeDialog::chooseRequest);
     connect(m_reviewUpdate, &QPushButton::clicked, this, [this]() { execute(QStringLiteral("update"), true); });
     connect(m_reviewRecovery, &QPushButton::clicked, this, [this]() { execute(QStringLiteral("recover"), true); });
@@ -235,5 +254,5 @@ void DependencyChangeDialog::reject()
         m_output->appendPlainText(tr("Wait for the bounded operation to finish; its recovery journal must be preserved."));
         return;
     }
-    QDialog::reject();
+    ContentDialog::reject();
 }

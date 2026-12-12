@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cstdio>
+#include <iostream>
 #include <cstdlib>
 #include <functional>
 #ifndef Q_OS_WIN
@@ -71,6 +72,24 @@ int main(int argc, char **argv)
     if (application.arguments().contains(QStringLiteral("session-crash-child"))) {
         QTimer::singleShot(10, &application, []() { std::abort(); });
         return application.exec();
+    }
+
+    const bool cancelPrompt = application.arguments().contains(QStringLiteral("session-cancel-prompt-child"));
+    if (cancelPrompt || application.arguments().contains(QStringLiteral("session-answer-prompt-child"))) {
+        std::printf("::dockpipe-prompt::{\"type\":\"input\",\"message\":\"first\"}\n");
+        std::printf("::dockpipe-prompt::{\"type\":\"input\",\"message\":\"second\"}\n");
+        std::printf("both prompts were emitted\n");
+        std::fflush(stdout);
+        if (cancelPrompt) {
+            QTimer::singleShot(3000, &application, &QCoreApplication::quit);
+            return application.exec();
+        }
+
+        std::string firstResponse;
+        std::string secondResponse;
+        std::getline(std::cin, firstResponse);
+        std::getline(std::cin, secondResponse);
+        return firstResponse == "first response" && secondResponse == "second response" ? 0 : 2;
     }
 
     QTemporaryDir directory;
@@ -148,5 +167,59 @@ int main(int argc, char **argv)
                && !manager.info(context.id).errorString.isEmpty(),
                "runtime crash lost its failure/stop signals or final diagnostic"))
         return 1;
+    QList<quint64> promptIds;
+    QStringList promptPayloads;
+    int promptBatches = 0;
+    quint64 invalidatedPrompt = 0;
+    QObject::connect(&manager, &SessionManager::sessionPrompt, &application,
+                     [&](const QString &, const QString &payload, quint64 promptId) {
+        promptIds.append(promptId);
+        promptPayloads.append(payload);
+    });
+    QObject::connect(&manager, &SessionManager::sessionOutput, &application,
+                     [&](const QString &, const QString &output) {
+        if (output.contains(QStringLiteral("both prompts were emitted")))
+            ++promptBatches;
+    });
+    QObject::connect(&manager, &SessionManager::sessionPromptInvalidated, &application,
+                     [&](quint64 promptId) { invalidatedPrompt = promptId; });
+
+    context.workflow = QStringLiteral("session-cancel-prompt-child");
+    if (!check(manager.launch(context, directory.path()) && waitFor([&]() { return promptBatches == 1; })
+               && promptIds.size() == 1 && promptPayloads.last().contains(QStringLiteral("first")),
+               "parallel prompts were not presented one at a time"))
+        return 1;
+
+    const quint64 cancelledPrompt = promptIds.last();
+    manager.stop(context.id);
+    if (!check(invalidatedPrompt == cancelledPrompt && waitFor([&]() { return stops == 4; })
+               && promptIds.size() == 1,
+               "cancelled workflow left an open prompt or displayed a queued prompt"))
+        return 1;
+
+    context.workflow = QStringLiteral("session-answer-prompt-child");
+    if (!check(manager.launch(context, directory.path())
+               && waitFor([&]() { return promptBatches == 2; })
+               && promptIds.size() == 2 && promptPayloads.last().contains(QStringLiteral("first")),
+               "replacement workflow did not start with its own first prompt"))
+        return 1;
+
+    const quint64 firstPrompt = promptIds.last();
+    if (!check(!manager.replyToPrompt(context.id, cancelledPrompt, QStringLiteral("stale attempt"))
+               && manager.replyToPrompt(context.id, firstPrompt, QStringLiteral("first response"))
+               && !manager.replyToPrompt(context.id, firstPrompt, QStringLiteral("duplicate response")),
+               "cancelled or already answered prompt was allowed to write to the process"))
+        return 1;
+
+    if (!check(waitFor([&]() { return promptIds.size() == 3; })
+               && promptPayloads.last().contains(QStringLiteral("second"))
+               && manager.replyToPrompt(context.id, promptIds.last(), QStringLiteral("second response")),
+               "replacement workflow lost the second prompt"))
+        return 1;
+
+    if (!check(waitFor([&]() { return stops == 5; }) && manager.info(context.id).status == SessionStatus::Stopped,
+               "replacement process did not receive both responses in order"))
+        return 1;
+
     return 0;
 }

@@ -1,4 +1,5 @@
 #include "SettingsDialog.h"
+#include "FormField.h"
 #include "WorkspacePackageManager.h"
 #include "RemoteSecurityWidget.h"
 #include "ResponsiveWidth.h"
@@ -69,19 +70,6 @@ QFrame *settingsCard(QVBoxLayout *&layout, const QString &title)
     layout->setSpacing(12);
     layout->addWidget(settingsLabel(title, "settingsSectionTitle"));
     return card;
-}
-
-QWidget *pathRow(QLineEdit *edit, const QString &buttonText, QObject *receiver, const char *slot)
-{
-    auto *row = new QWidget;
-    auto *layout = new QHBoxLayout(row);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
-    auto *button = new QPushButton(buttonText);
-    QObject::connect(button, SIGNAL(clicked()), receiver, slot);
-    layout->addWidget(edit, 1);
-    layout->addWidget(button, 0);
-    return row;
 }
 
 } // namespace
@@ -162,12 +150,19 @@ SettingsDialog::SettingsDialog(const LauncherSettings &settings, QWidget *parent
     m_pathsForm->setVerticalSpacing(14);
 
     m_repoRootOverride = new QLineEdit(m_settings.repoRootOverride);
-    m_repoRootOverride->setPlaceholderText(tr("Optional fallback repo root"));
-    m_pathsForm->addRow(tr("Repository fallback"), pathRow(m_repoRootOverride, tr("Browse…"), this, SLOT(browseRepoRoot())));
+    auto *browseRepo = new QPushButton(tr("Browse…"));
+    browseRepo->setAccessibleName(tr("Browse for the fallback repository"));
+    connect(browseRepo, &QPushButton::clicked, this, &SettingsDialog::browseRepoRoot);
+    m_repoRootField = new dockpipe::ui::FormField(*m_pathsForm, *m_repoRootOverride,
+        tr("Repository fallback"), tr("Used when Dockpipe cannot discover a repository."),
+        dockpipe::ui::FormField::Requirement::Optional, browseRepo);
 
     m_globalRootOverride = new QLineEdit(m_settings.globalRootOverride);
-    m_globalRootOverride->setPlaceholderText(tr("Optional global Dockpipe data root"));
-    m_pathsForm->addRow(tr("Global data root"), pathRow(m_globalRootOverride, tr("Browse…"), this, SLOT(browseGlobalRoot())));
+    auto *browseGlobal = new QPushButton(tr("Browse…"));
+    browseGlobal->setAccessibleName(tr("Browse for the global data root"));
+    connect(browseGlobal, &QPushButton::clicked, this, &SettingsDialog::browseGlobalRoot);
+    m_globalRootField = new dockpipe::ui::FormField(*m_pathsForm, *m_globalRootOverride,
+        tr("Global data root"), {}, dockpipe::ui::FormField::Requirement::Optional, browseGlobal);
 
     m_extraWorkflowRoots = new QPlainTextEdit(joinLines(m_settings.extraWorkflowRoots));
     m_extraWorkflowRoots->setPlaceholderText(tr("One workflow root per line"));
@@ -377,6 +372,8 @@ void SettingsDialog::resizeEvent(QResizeEvent *event)
     m_tabs->tabBar()->setVisible(!compact);
     m_themeForm->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::DontWrapRows);
     m_pathsForm->setRowWrapPolicy(compact ? QFormLayout::WrapAllRows : QFormLayout::WrapLongRows);
+    m_repoRootField->setCompact(compact);
+    m_globalRootField->setCompact(compact);
     m_remotePresets->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
 #ifdef Q_OS_MAC
     m_desktopPermissions->setCompactLayout(compact);
@@ -401,7 +398,7 @@ void SettingsDialog::resizeEvent(QResizeEvent *event)
     const auto fieldStyle = compact
         ? QStringLiteral("QComboBox, QLineEdit { min-height: %1px; }").arg(dockpipe::ui::touchTarget)
         : QString();
-    for (auto *field : QList<QWidget *>{m_themeMode, m_language, m_repoRootOverride, m_globalRootOverride})
+    for (auto *field : {m_themeMode, m_language})
         field->setStyleSheet(fieldStyle);
 }
 

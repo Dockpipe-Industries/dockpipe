@@ -1,6 +1,7 @@
 #include "NotificationBell.h"
 
 #include "CanvasIcons.h"
+#include "ContentDialog.h"
 #include "RemoteAccessMonitor.h"
 
 #include <QAction>
@@ -13,7 +14,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
-#include <QMessageBox>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
@@ -85,12 +85,21 @@ NotificationBell::NotificationBell(RemoteAccessMonitor &monitor, QWidget *parent
                         return;
                     }
 
-                    auto *dialog = new QMessageBox(QMessageBox::Warning, tr("Notifications"), pending->title,
-                                                   QMessageBox::Close, this);
-                    dialog->setTextFormat(Qt::PlainText);
-                    dialog->setDetailedText(pending->details);
-                    dialog->setAttribute(Qt::WA_DeleteOnClose);
-                    dialog->open();
+                    auto *dialog = new dockpipe::ui::ContentDialog(this, pending->title);
+                    dialog->setObjectName(QStringLiteral("operationFailureDetails"));
+                    auto *body = new QWidget;
+                    auto *layout = new QVBoxLayout(body);
+                    layout->setContentsMargins(0, 0, 0, 0);
+                    auto *details = new QPlainTextEdit(pending->details, body);
+                    details->setObjectName(QStringLiteral("operationFailureLog"));
+                    details->setReadOnly(true);
+                    details->setAccessibleName(pending->title);
+                    layout->addWidget(details);
+
+                    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Close);
+                    connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
+                    dialog->setContent(body, buttons, 560);
+                    dialog->openFor(this, buttons->button(QDialogButtonBox::Close));
                 });
             }
         }
@@ -217,6 +226,32 @@ void NotificationBell::setPendingActions(const QString &source, const QVector<Pe
     else
         m_pendingActions.insert(source, actions);
     updateState();
+}
+
+void NotificationBell::setOperationFailure(const QString &source, const QString &id, const QString &title,
+                                           const QString &actionLabel, const QString &details)
+{
+    auto actions = m_pendingActions.value(source);
+    auto existing = std::find_if(actions.begin(), actions.end(), [&id](const auto &item) {
+        return item.id == id;
+    });
+
+    if (details.isEmpty()) {
+        if (existing == actions.end())
+            return;
+        actions.erase(existing);
+    } else {
+        const auto bounded = details.right(4096);
+        if (existing == actions.end()) {
+            actions.append({id, title, actionLabel, {}, bounded});
+        } else if (existing->details != bounded || existing->title != title || existing->actionLabel != actionLabel) {
+            *existing = {id, title, actionLabel, {}, bounded};
+        } else {
+            return;
+        }
+    }
+
+    setPendingActions(source, actions);
 }
 
 int NotificationBell::pendingActionCount() const

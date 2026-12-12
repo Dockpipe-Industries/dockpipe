@@ -1,7 +1,7 @@
 #pragma once
 
+#include "ContentDialog.h"
 #include "TerminalPreferences.h"
-#include <QDialog>
 
 class QCheckBox;
 class QComboBox;
@@ -11,7 +11,7 @@ class QPlainTextEdit;
 class QSpinBox;
 class QSlider;
 
-class TerminalSettingsDialog final : public QDialog {
+class TerminalSettingsDialog final : public dockpipe::ui::ContentDialog {
     Q_OBJECT
 public:
     explicit TerminalSettingsDialog(QWidget *parent = nullptr);
