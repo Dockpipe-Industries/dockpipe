@@ -1758,7 +1758,9 @@
       "references": {
         "workflow": "workflows/ci/core/config.yml",
         "ctest": [
-          "remote-launcher"
+          "remote-launcher",
+          "remote-launcher-apps",
+          "remote-launcher-dashboard"
         ]
       }
     },

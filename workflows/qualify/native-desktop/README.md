@@ -15,7 +15,11 @@ and complete desktop suite. Every CTest gate rejects an empty selection. Windows
 loader/import diagnostics remain advisory; the embedding test remains mandatory.
 Fresh JUnit reports must prove an exact non-skipped embedding pass before staging;
 CTest success alone cannot satisfy that gate.
-macOS offscreen dashboard tests retain software rendering settings.
+macOS requires a passing JUnit result for each launcher scenario and the browser
+benchmark. Each launcher scenario has a separate 60-second timeout and reports
+its current phase before running the checks. Run all three with
+`ctest -R '^remote-launcher'`. The offscreen browser benchmark runs alone with
+software rendering and requires p95 below 100 ms in each direction.
 The macOS workflow builds its product and test targets through one CMake
 dependency graph so the bounded workers can compile independent targets together.
 
