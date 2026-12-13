@@ -36,7 +36,23 @@
       "additionalProperties": true
     },
     "secrets": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "environments": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "requested_lease_seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 3600,
+                "description": "Forwarding preview hint only. Reuse requires explicit local approval."
+              }
+            }
+          }
+        }
+      }
     },
     "packages": {
       "type": "object"

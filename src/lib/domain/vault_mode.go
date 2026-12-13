@@ -52,6 +52,9 @@ func ValidateDockpipeProjectConfig(c *DockpipeProjectConfig) error {
 		if strings.TrimSpace(name) == "" || strings.TrimSpace(environment.Resolver) == "" {
 			return fmt.Errorf("secrets.environments requires nonempty names and resolvers")
 		}
+		if environment.RequestedLeaseSeconds < 0 || environment.RequestedLeaseSeconds > 3600 {
+			return fmt.Errorf("requested_lease_seconds must be between 0 and 3600")
+		}
 		if err := secretenv.ValidateBindings(environment.Bindings); err != nil {
 			return fmt.Errorf("secrets.environments[%s]: %w", name, err)
 		}

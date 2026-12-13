@@ -43,6 +43,7 @@ func Endpoint(value string) error {
 }
 
 type Submission struct {
+	BindingGrant string `json:"binding_grant,omitempty"`
 	// Target pins a captured profile or bundle to a worker generation. Root
 	// optionally narrows bundle delivery to an advertised machine root.
 	// Legacy node-only callers retain the separately authorized delivery contract.
@@ -56,6 +57,10 @@ type Submission struct {
 }
 
 func (s Submission) Validate() error {
+	if s.BindingGrant != "" && (!featureDigest(s.BindingGrant) || s.BundleHash == "" || s.Target.Validate() != nil) {
+		return errors.New("binding delivery requires a captured worker and bundle")
+	}
+
 	if s.Target != (FeatureTarget{}) {
 		if err := s.Target.Validate(); err != nil || s.Target.Node != s.Node {
 			return errors.New("captured workflow target must match the exact machine")
@@ -123,6 +128,8 @@ type Invitation struct {
 }
 
 type WorkerConfig struct {
+	// BindingGrants are explicitly supplied for this worker process only.
+	BindingGrants     []string            `json:"-"`
 	GuestGrant        string              `json:"guest_grant,omitempty"`
 	Features          bool                `json:"features,omitempty"`
 	MachineKey        string              `json:"machine_key,omitempty"`

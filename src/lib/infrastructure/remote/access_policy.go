@@ -170,7 +170,7 @@ func (b *Broker) awaitingWorkflowCatalog(submission contract.Submission) bool {
 	if exists && target != (contract.FeatureTarget{}) && catalog.Target != target {
 		return false
 	}
-	return !exists || !b.featureCatalogCurrent(catalog)
+	return !exists || catalog.TerminalOnly || !b.featureCatalogCurrent(catalog)
 }
 
 func (b *Broker) workerAllowsWorkflow(submission contract.Submission) bool {

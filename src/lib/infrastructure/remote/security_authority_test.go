@@ -23,6 +23,7 @@ type securityFixturePlatform struct {
 	authError    error
 	authCalls    int
 	authenticate func(context.Context) error
+	beforeSample func(context.Context)
 }
 
 func (platform *securityFixturePlatform) Authenticate(ctx context.Context, pid int) error {
@@ -37,6 +38,13 @@ func (platform *securityFixturePlatform) Authenticate(ctx context.Context, pid i
 }
 
 func (platform *securityFixturePlatform) Snapshot(ctx context.Context) (osauth.Snapshot, error) {
+	platform.mutex.Lock()
+	beforeSample := platform.beforeSample
+	platform.mutex.Unlock()
+	if beforeSample != nil {
+		beforeSample(ctx)
+	}
+
 	platform.mutex.Lock()
 	defer platform.mutex.Unlock()
 	return platform.snapshot, nil

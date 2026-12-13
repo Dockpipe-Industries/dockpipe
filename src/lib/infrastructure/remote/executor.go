@@ -131,37 +131,9 @@ func execute(ctx context.Context, executable string, profile contract.Profile, l
 	result := contract.Result{Status: "failure", ExitCode: -1, StartedAt: time.Now().UTC(), OS: runtime.GOOS, Architecture: runtime.GOARCH}
 	ctx, cancel := context.WithTimeout(ctx, time.Duration(profile.TimeoutSeconds)*time.Second)
 	defer cancel()
-	arguments := profile.CLIArguments
-	if arguments == nil {
-		arguments = []string{"--workdir", profile.Workdir}
-		if profile.WorkflowFile != "" {
-			arguments = append(arguments, "--workflow-file", profile.WorkflowFile)
-		} else {
-			arguments = append(arguments, "--workflow", profile.Workflow)
-		}
-	}
-	command := exec.CommandContext(ctx, executable, arguments...)
-	command.Dir = profile.Workdir
+	command := workerCommand(ctx, executable, workflowArguments(profile), profile)
 	command.Stdout = log
 	command.Stderr = log
-	command.Stdin = nil
-	// Do not inherit broker or provider credentials from the worker environment.
-	names := []string{"PATH", "HOME", "USER", "TMPDIR", "LANG", "LC_ALL", "DOCKPIPE_GLOBAL_ROOT"}
-	if runtime.GOOS == "windows" {
-		names = append(names, "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT",
-			"USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP")
-	}
-	if profile.App != nil && profile.App.Kind == contract.AppKindDesktop {
-		names = append(names, "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")
-	}
-
-	for _, name := range names {
-		if value, exists := os.LookupEnv(name); exists {
-			command.Env = append(command.Env, name+"="+value)
-		}
-	}
-	command.Env = append(command.Env, "DOCKPIPE_REMOTE_WORKER=1")
-	command.WaitDelay = 2 * time.Second
 	err := process.RunObserved(command, func(command *exec.Cmd) func(error) {
 		metadata := []string{"DOCKPIPE_WORKFLOW_NAME=" + profile.Workflow}
 		observation := infrastructure.ObserveExecution("", command, metadata, profile.Workdir, "host", "")
@@ -190,6 +162,46 @@ func execute(ctx context.Context, executable string, profile contract.Profile, l
 	result.LogTruncated = log.truncated
 	result.FinishedAt = time.Now().UTC()
 	return completeWorkflowArtifacts(result, profile)
+}
+
+func workflowArguments(profile contract.Profile) []string {
+	arguments := profile.CLIArguments
+	if arguments == nil {
+		arguments = []string{"--workdir", profile.Workdir}
+		if profile.WorkflowFile != "" {
+			arguments = append(arguments, "--workflow-file", profile.WorkflowFile)
+		} else {
+			arguments = append(arguments, "--workflow", profile.Workflow)
+		}
+	}
+	return arguments
+}
+
+func workerCommand(ctx context.Context,
+	executable string,
+	arguments []string,
+	profile contract.Profile) *exec.Cmd {
+	command := exec.CommandContext(ctx, executable, arguments...)
+	command.Dir = profile.Workdir
+	command.Stdin = nil
+	// Do not inherit broker or provider credentials from the worker environment.
+	names := []string{"PATH", "HOME", "USER", "TMPDIR", "LANG", "LC_ALL", "DOCKPIPE_GLOBAL_ROOT"}
+	if runtime.GOOS == "windows" {
+		names = append(names, "SystemRoot", "WINDIR", "COMSPEC", "PATHEXT",
+			"USERPROFILE", "HOMEDRIVE", "HOMEPATH", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP")
+	}
+	if profile.App != nil && profile.App.Kind == contract.AppKindDesktop {
+		names = append(names, "DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS")
+	}
+
+	for _, name := range names {
+		if value, exists := os.LookupEnv(name); exists {
+			command.Env = append(command.Env, name+"="+value)
+		}
+	}
+	command.Env = append(command.Env, "DOCKPIPE_REMOTE_WORKER=1")
+	command.WaitDelay = 2 * time.Second
+	return command
 }
 
 func completeWorkflowArtifacts(result contract.Result, profile contract.Profile) contract.Result {

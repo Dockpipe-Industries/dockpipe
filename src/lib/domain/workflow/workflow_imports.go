@@ -19,6 +19,11 @@ func ParseWorkflowFromDisk(data []byte, baseDir string, readFile func(string) ([
 	if err != nil {
 		return nil, err
 	}
+	selection, err := f.ForwardSelection()
+	if err != nil {
+		return nil, err
+	}
+
 	steps, err := flattenSteps(f.Steps)
 	if err != nil {
 		return nil, err
@@ -48,6 +53,7 @@ func ParseWorkflowFromDisk(data []byte, baseDir string, readFile func(string) ([
 		Strategy:        f.Strategy,
 		Strategies:      f.Strategies,
 		Vault:           f.Vault,
+		ForwardSecrets:  selection,
 		DockerPreflight: f.DockerPreflight,
 		CompileHooks:    f.CompileHooks,
 		Types:           f.Types,
@@ -90,6 +96,9 @@ func parseWorkflowFileRecursive(data []byte, baseDir string, readFile func(strin
 	var f workflowFile
 	if err := yaml.Unmarshal(data, &f); err != nil {
 		return nil, err
+	}
+	if depth > 0 && !f.ForwardSecrets.IsZero() {
+		return nil, fmt.Errorf("forward_secrets must be declared on the entry workflow")
 	}
 	if f.Control != nil && (len(f.Imports) > 0 || depth > 0) {
 		return nil, fmt.Errorf("control: YAML imports are not supported")

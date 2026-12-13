@@ -40,7 +40,14 @@ func ValidateWorkflowVaultField(w *Workflow) error {
 	if w == nil {
 		return nil
 	}
-	return secretenv.ValidateVaultModeString(w.Vault)
+	if w.ForwardSecrets == nil {
+		return secretenv.ValidateVaultModeString(w.Vault)
+	}
+
+	if w.Vault != "environment" {
+		return fmt.Errorf("forward_secrets requires vault: environment")
+	}
+	return w.ForwardSecrets.Validate()
 }
 
 // ValidateLoadedWorkflow checks workflow fields required for run and dockpipe workflow validate.
