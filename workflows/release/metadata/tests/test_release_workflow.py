@@ -76,8 +76,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
     def test_desktop_release_and_qualification_share_extension_capable_qt(self):
         native = yaml.load((Path(__file__).resolve().parents[4] / '.github/workflows/native-macos-symbols.yml').read_text(),
                            Loader=yaml.BaseLoader)
+        scripts_root = REPOSITORY / 'workflows/qualify/native-desktop/assets/scripts'
         native_scripts = {
-            'owned-symbols': (REPOSITORY / 'workflows/qualify/native-desktop/assets/scripts/macos.sh').read_text(),
+            'owned-symbols': (scripts_root / 'macos.sh').read_text() + (scripts_root / 'macos-qt.sh').read_text(),
             'windows-terminal': (REPOSITORY / 'workflows/qualify/native-desktop/assets/scripts/windows.ps1').read_text(),
         }
         release_scripts = [expanded(step.get('run', '')) for job in self.jobs.values()
