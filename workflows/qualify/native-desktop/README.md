@@ -41,7 +41,8 @@ The Intel macOS job has a 50-minute budget; Apple Silicon remains at 30 minutes.
 A cold Intel run exhausted the former 30-minute budget while still compiling,
 before CTest started. Its launcher compilation took 16 minutes versus 4.8 minutes
 in a passing run. Both hosts run the same native tests with two test workers,
-including the serial browser benchmark with its 100 ms limit.
+including the serial browser benchmark with its 100 ms limit. CTest prioritizes
+that benchmark so it runs before other WebEngine fixtures start their helpers.
 
 GitHub Actions provide host setup, secret references and the pinned Dockpipe
 launch adapter. Actual native execution remains required on both macOS runners
