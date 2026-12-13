@@ -94,6 +94,23 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertEqual(objects['key'], objects['restore-keys'].strip() + '${{ github.sha }}')
         self.assertTrue(objects['path'].endswith('/ccache'))
 
+        # macos-15 is also a prefix of macos-15-intel.
+        self.assertIn('runner.arch', objects['restore-keys'])
+
+    def test_dev_cache_population_is_limited_to_macos_build_inputs(self):
+        document = workflow()
+        events = document.get('on', document.get(True))
+        self.assertEqual(events['push']['branches'], ['dev'])
+        self.assertIn('.github/workflows/native-macos-symbols.yml', events['push']['paths'])
+        self.assertNotIn('src/**', events['push']['paths'])
+
+        jobs = document['jobs']
+        for name in ('windows-terminal', 'flatpak-host', 'required-host'):
+            self.assertIn("github.event_name != 'push'", jobs[name]['if'])
+
+        self.assertNotIn("github.event_name != 'push'", jobs['owned-symbols']['if'])
+        self.assertIn("github.event_name == 'push'", document['concurrency']['group'])
+
     def test_public_hosted_windows_parallelizes_compilation_without_changing_test_workers(self):
         job = workflow()['jobs']['windows-terminal']
         qualification = next(step for step in job['steps']

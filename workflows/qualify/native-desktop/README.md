@@ -4,7 +4,7 @@ Run this workflow on the matching macOS or Windows host through the checksum-loc
 repository runner. `--jobs 2` sets the default build and test parallelism.
 macOS and Windows honor `DOCKPIPE_NATIVE_BUILD_JOBS` from one to four for CMake
 compilation. Hosted Macs use `auto` to limit compilation to the physical core
-count and four workers, reserving 2 GiB for macOS and budgeting 3 GiB per worker
+count and four workers, reserving 1 GiB for macOS and budgeting 2 GiB per worker
 with a minimum of one. Self-hosted Macs use two. Public hosted Windows runners
 use four and other Windows runners use two. Go and CTest continue to
 use the requested `--jobs` count. `--check` runs the host-dispatch, deadline and
@@ -14,8 +14,17 @@ On GitHub-hosted Macs, the runner temp directory provides stable paths for
 CMake and SDK headers. Actions caches Qt by runner and installer script hash,
 and restores up to 512 MB of ccache objects per runner from compatible branch
 scopes. Each new commit can save a new snapshot. Check the build duration and
-ccache statistics in the qualification log. Missing ccache falls back to a
-normal build. The Browser SDK is verified on every run.
+ccache statistics in the qualification log. The hosted jobs use a pinned universal
+ccache binary. A download failure falls back to a normal build after at most
+30 seconds. A checksum mismatch fails qualification before extraction. The Browser SDK is verified on every run.
+
+A PR can restore caches from its base branch. Its own writes are only visible
+to that PR. Pushes to `dev` that change the native workflow, macOS scripts,
+Browser SDK lock or desktop CMake configuration run the two Mac jobs to
+populate shared caches. This run has a separate concurrency group and does
+not produce a full host qualification result. If a cache expires, the next
+build compiles from source. A manual native workflow run on `dev` with the M6
+preference off also refreshes both hosted architectures.
 
 The owning assets preserve the ordered native gates: runtime Git tests and CLI,
 matching Qt and attested Browser SDK, macOS symbol/DMG fixtures and deployed app

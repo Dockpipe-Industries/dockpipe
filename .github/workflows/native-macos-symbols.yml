@@ -16,6 +16,15 @@ on:
         type: choice
         options: [all, windows-latest, macos-15, macos-15-intel]
         default: all
+  # PR caches are scoped to the merge ref. Seed both hosted Macs from the base branch.
+  push:
+    branches: [dev]
+    paths:
+      - .github/workflows/native-macos-symbols.yml
+      - workflows/qualify/native-desktop/assets/scripts/macos*.sh
+      - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
+      - src/dockpipe-app/CMakeLists.txt
+      - src/dockpipe-app/cmake/**
   merge_group:
     types: [checks_requested]
   pull_request:
@@ -26,7 +35,7 @@ permissions:
 
 concurrency:
   group: >-
-    native-macos-symbols-${{ github.event.pull_request.number || github.ref }}${{
+    native-macos-symbols-${{ github.event_name == 'push' && 'seed-' || '' }}${{ github.event.pull_request.number || github.ref }}${{
     github.event_name == 'workflow_dispatch' && inputs.mcp_lifecycle_only &&
     format('-mcp-{0}', inputs.mcp_lifecycle_runner) || '' }}
   cancel-in-progress: true
@@ -133,18 +142,18 @@ jobs:
           cmake --version
       - name: Restore the macOS Qt SDK
         if: runner.environment == 'github-hosted'
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ runner.temp }}/dockpipe-native/Qt
           key: native-qt-v1-${{ matrix.runner }}-${{ hashFiles('workflows/qualify/native-desktop/assets/scripts/macos-qt.sh') }}
       - name: Restore macOS compiler objects
         if: runner.environment == 'github-hosted'
-        uses: actions/cache@v5
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: ${{ runner.temp }}/dockpipe-native/ccache
-          key: native-cxx-v1-${{ matrix.runner }}-${{ github.sha }}
+          key: native-cxx-v2-${{ runner.arch }}-${{ matrix.runner }}-${{ github.sha }}
           restore-keys: |
-            native-cxx-v1-${{ matrix.runner }}-
+            native-cxx-v2-${{ runner.arch }}-${{ matrix.runner }}-
       - name: Qualify the native macOS host through Dockpipe
         env:
           GH_TOKEN: ${{ github.token }}
@@ -157,7 +166,8 @@ jobs:
   windows-terminal:
     needs: [host-version, tree-scope]
     if: >-
-      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
+      ${{ github.event_name != 'push' && !cancelled() &&
+      needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
@@ -224,7 +234,8 @@ jobs:
   flatpak-host:
     needs: [host-version, tree-scope]
     if: >-
-      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
+      ${{ github.event_name != 'push' && !cancelled() &&
+      needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     uses: ./.github/workflows/flatpak.yml
     permissions:
       contents: read
@@ -272,7 +283,7 @@ jobs:
   required-host:
     name: Native desktop host qualification
     permissions: {}
-    if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.mcp_lifecycle_only) }}
+    if: ${{ always() && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || !inputs.mcp_lifecycle_only) }}
     needs: [host-version, tree-scope, owned-symbols, windows-terminal, flatpak-host, desktop-styles]
     runs-on: ubuntu-24.04
     steps:

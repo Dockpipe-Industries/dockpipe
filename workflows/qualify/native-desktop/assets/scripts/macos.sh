@@ -14,16 +14,8 @@ fi
 if [[ -n "${DOCKPIPE_NATIVE_ROOT:-}" ]]; then
   mkdir -p "$DOCKPIPE_NATIVE_ROOT"
   export RUNNER_TEMP="$DOCKPIPE_NATIVE_ROOT"
-  if command -v ccache >/dev/null || HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ccache; then
-    export CCACHE_DIR="$RUNNER_TEMP/ccache"
-    export CCACHE_TEMPDIR="$RUNNER_TEMP/ccache-tmp"
-    export CCACHE_MAXSIZE=512M
-    export CCACHE_COMPILERCHECK=content
-    export CMAKE_CXX_COMPILER_LAUNCHER=ccache
-    ccache --zero-stats
-  else
-    echo '::warning::ccache unavailable, continuing with a clean native build.'
-  fi
+  source "$scripts/macos-ccache.sh"
+  enable_native_ccache
 fi
 
 GOMAXPROCS="$jobs" python3 workflows/qualify/native-desktop/assets/scripts/workspace-git.py "$jobs"
@@ -57,8 +49,8 @@ cmake -S src/dockpipe-app -B "$build" \
 build_started=$SECONDS
 cmake --build "$build" --parallel "$build_jobs" --target dockpipe-native-desktop-qualification
 printf 'Native desktop target build took %s seconds with %s workers.\n' "$((SECONDS - build_started))" "$build_jobs"
-if [[ "${CMAKE_CXX_COMPILER_LAUNCHER:-}" == ccache ]]; then
-  ccache --show-stats
+if [[ -n "${native_ccache:-}" ]]; then
+  "$native_ccache" --show-stats
 fi
 
 macdeployqt "$build/DockPipe.app" -always-overwrite

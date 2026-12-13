@@ -7,8 +7,8 @@ native_build_workers() {
       cores="$(sysctl -n hw.physicalcpu)" || return 1
       memory="$(sysctl -n hw.memsize)" || return 1
 
-      # Reserve 2 GiB for macOS and budget 3 GiB per concurrent Qt compilation.
-      memory_limit=$(( (memory / 1073741824 - 2) / 3 ))
+      # Reserve 1 GiB for macOS and budget 2 GiB per concurrent Qt compilation.
+      memory_limit=$(( (memory / 1073741824 - 1) / 2 ))
       workers="$cores"
       if (( workers > memory_limit )); then
         workers="$memory_limit"

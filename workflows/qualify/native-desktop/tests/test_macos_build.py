@@ -24,9 +24,10 @@ class MacBuildTests(unittest.TestCase):
             native_build_workers "$1"
         """
         cases = [
-            ('auto', 3, 16, 3),
+            ('auto', 3, 7, 3),
+            ('auto', 2, 16, 2),
             ('auto', 8, 16, 4),
-            ('auto', 8, 8, 2),
+            ('auto', 8, 8, 3),
             ('auto', 2, 4, 1),
             ('2', 8, 32, 2),
             ('5', 8, 32, None),
@@ -82,3 +83,40 @@ class MacBuildTests(unittest.TestCase):
                     else:
                         self.assertEqual(result.returncode, 42)
                         self.assertIn('installer started', result.stdout)
+
+    def test_unavailable_ccache_falls_back_but_invalid_download_fails_closed(self):
+        command = """
+            unset CMAKE_CXX_COMPILER_LAUNCHER
+            curl() {
+                while [[ "$1" != --output ]]; do
+                    shift
+                done
+
+                printf 'invalid archive' > "$2"
+                return "$CURL_RESULT"
+            }
+
+            tar() {
+                echo 'unexpected extraction'
+                return 1
+            }
+
+            source ./macos-ccache.sh
+            enable_native_ccache
+            test -z "${CMAKE_CXX_COMPILER_LAUNCHER:-}"
+        """
+        with tempfile.TemporaryDirectory() as directory:
+            for curl_result in ('28', '0'):
+                with self.subTest(curl_result=curl_result):
+                    environment = dict(os.environ, RUNNER_TEMP=directory, CURL_RESULT=curl_result)
+                    result = subprocess.run(
+                        ['bash', '-eu', '-o', 'pipefail', '-c', command], cwd=SCRIPTS,
+                        env=environment, capture_output=True, text=True, timeout=5,
+                    )
+                    self.assertNotIn('unexpected extraction', result.stdout)
+                    if curl_result == '28':
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn('uncached native build', result.stdout)
+                    else:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn('FAILED', result.stdout)
