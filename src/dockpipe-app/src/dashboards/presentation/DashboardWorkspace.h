@@ -84,7 +84,7 @@ private:
     QJsonObject captureTree(QWidget *widget) const;
     void rebuild();
     void invalidateTilingPresentation();
-    void applyPanelChrome(const QString &id, bool tiled);
+    void applyPanelChrome(const QString &id, bool tiled, bool moving = false);
     void applyTilingChrome();
     void updateTileActions();
     void updateTileActionsPolling();
