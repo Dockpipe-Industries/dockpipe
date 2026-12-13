@@ -150,10 +150,13 @@ cmake_mounts=(
   "${cockpit_mounts[@]}"
   "--filesystem=$out"
 )
-# Only the compiler sees this writable cache. Keep it outside the exported app.
+# Only the CMake build sees this writable cache. Keep it outside the exported app.
+# GCC precompiled headers prevent strict ccache reuse of the launcher objects.
+compiler_options=()
 if [[ "${DOCKPIPE_FLATPAK_CCACHE:-0}" == 1 ]]; then
   compiler_cache="${RUNNER_TEMP:?}/ccache"
   mkdir -p "$compiler_cache"
+  compiler_options+=(-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON)
   cmake_mounts+=(
     "--filesystem=$compiler_cache"
     "--env=CCACHE_DIR=$compiler_cache"
@@ -168,7 +171,7 @@ flatpak build "${cmake_mounts[@]}" "$app" \
   cmake -S "$source_dir" -B "$out/qt-build" -DCMAKE_BUILD_TYPE=Release \
   "-DCMAKE_PREFIX_PATH=$browser_sdk;/app" \
   -DDOCKPIPE_BROWSER_ABI_PROFILE=flatpak-kde-6.10 \
-  "${cockpit_options[@]}" \
+  "${cockpit_options[@]}" "${compiler_options[@]}" \
   "-DDOCKPIPE_RELEASE_VERSION=$version"
 qt_build_started=$SECONDS
 # Qt embeds resource and generated translation mtimes. Use a fixed nonzero
@@ -178,7 +181,7 @@ flatpak build "${cmake_mounts[@]}" \
   cmake --build "$out/qt-build" --parallel "$qt_build_jobs"
 printf 'Flatpak desktop compilation took %s seconds with %s workers.\n' "$((SECONDS - qt_build_started))" "$qt_build_jobs"
 if [[ "${DOCKPIPE_FLATPAK_CCACHE:-0}" == 1 ]]; then
-  flatpak build "${cmake_mounts[@]}" "$app" /usr/bin/ccache --show-stats
+  flatpak build "${cmake_mounts[@]}" "$app" /usr/bin/ccache --show-stats --verbose
 fi
 
 # Tests exercise the core's public terminal/files protocols. Stage their actual

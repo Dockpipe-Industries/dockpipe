@@ -294,10 +294,12 @@ destination.mkdir(parents=True)
         self.assertEqual('app', Path(build[cmake - 1]).name)
         self.assertEqual(build[-2:], ['--parallel', '2'])
         self.assertNotIn('ccache', ' '.join(arguments + build))
+        self.assertNotIn('-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON', arguments)
 
     def test_qualification_mounts_only_the_compiler_cache_outside_the_app(self):
         configure, build, fixture = self.configure(False, cache=True)
         cache = Path(fixture).parent / 'ccache'
+        self.assertIn('-DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON', configure)
         for command in (configure, build):
             self.assertIn(f'--filesystem={cache}', command)
             self.assertIn(f'--env=CCACHE_DIR={cache}', command)

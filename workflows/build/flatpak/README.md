@@ -417,6 +417,10 @@ disposable runner. Only the 512 MB compiler cache is restored. The catalog
 can fall back to host objects for common sources. The two jobs save separate
 snapshots keyed by architecture, Browser SDK lock and commit.
 
+Cached qualification builds disable GCC precompiled headers because the
+SDK's default ccache checks reject objects built with them. This may cost
+time on an empty cache. Release builds keep their usual precompiled headers.
+
 The writable compiler cache is outside the exported app. SDK and Browser
 verification, tests, bundle creation and installed checks still run. The
 versioned release caller does not enable this cache.
