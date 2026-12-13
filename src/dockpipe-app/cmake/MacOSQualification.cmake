@@ -1,12 +1,5 @@
 # A single target lets the generator schedule the required build as one graph.
 if(APPLE AND BUILD_TESTING)
-    set_source_files_properties(tests/MacInteractionActivity.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-    foreach(target IN ITEMS dashboard-browser-performance-test terminal-widget-test)
-        target_sources(${target} PRIVATE tests/MacInteractionActivity.mm)
-        target_link_libraries(${target} PRIVATE "-framework Foundation")
-        set_target_properties(${target} PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
-    endforeach()
-
     add_custom_target(dockpipe-native-desktop-qualification)
     add_dependencies(dockpipe-native-desktop-qualification
         dockpipe-launcher
