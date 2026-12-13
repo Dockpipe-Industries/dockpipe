@@ -1,3 +1,6 @@
+/* Use direct-child selectors on fixed rows and cards. Descendant selectors
+   walk the parent chain of every matching control when live panels move. */
+
 /* Dockpipe shared layout. Color accents live in dockpipe-light.qss / dockpipe-dark.qss. */
 
 QWidget#mainCentral,
@@ -102,7 +105,7 @@ QFrame#systemMetricCard {
     border-radius: 8px;
 }
 
-QFrame#systemMetricCard QLabel {
+QFrame#systemMetricCard > QLabel {
     background: transparent;
     border: none;
 }
@@ -545,7 +548,7 @@ QListWidget#workspaceNavigation::item {
     border-radius: 8px;
 }
 
-QFrame#navigationRail QPushButton {
+QFrame#navigationRail > QPushButton {
     text-align: left;
     padding: 10px 14px;
     border: none;
@@ -655,7 +658,7 @@ QPushButton#applyStep {
 
 /* Canvas workspace: compact chrome leaves the graph as the primary surface. */
 QLabel#studioFilename { font-weight: 600; padding: 0 6px; }
-QFrame#workflowCanvasBar QPushButton, QFrame#workflowTerminalPanel QPushButton {
+QFrame#workflowCanvasBar > QPushButton, QWidget#canvasOutputTitleBar > QPushButton {
     padding: 5px 10px;
     min-height: 22px;
 }
@@ -664,14 +667,14 @@ QFrame#workflowTerminalPanel { border-top: 1px solid palette(mid); }
 QWidget#workflowStudio QTabWidget::pane { border: none; }
 QWidget#workflowStudio QGraphicsView { border: none; border-radius: 0; }
 
-QFrame#canvasDocumentControls QPushButton, QFrame#canvasRunControls QPushButton,
-QFrame#canvasViewControls QPushButton {
+QFrame#canvasDocumentControls > QPushButton, QFrame#canvasRunControls > QPushButton,
+QFrame#canvasViewControls > QPushButton {
     padding: 4px 8px;
     min-height: 24px;
     border-radius: 6px;
 }
-QFrame#canvasViewControls QPushButton { padding: 0; font-size: 16px; }
-QFrame#canvasDocumentControls QPushButton::menu-indicator { width: 0; }
+QFrame#canvasViewControls > QPushButton { padding: 0; font-size: 16px; }
+QFrame#canvasDocumentControls > QPushButton::menu-indicator { width: 0; }
 QPlainTextEdit#workflowYaml { padding: 76px 24px 70px 24px; }
 QTabWidget#canvasDocument::pane { border: 0; }
 
@@ -687,16 +690,16 @@ QFrame#workflowCanvasBar,
 QFrame#resourceCanvasOverlay { border-radius: 12px; }
 /* A transparent panel keeps its background when it also uses spatial chrome. */
 CanvasPanel[canvasWindow="true"][canvasPanelTransparent="true"] { background: transparent; }
-QFrame#canvasDocumentControls QPushButton,
-QFrame#canvasRunControls QPushButton,
-QFrame#workflowCanvasBar QPushButton {
+QFrame#canvasDocumentControls > QPushButton,
+QFrame#canvasRunControls > QPushButton,
+QFrame#workflowCanvasBar > QPushButton {
     min-height: 28px;
     padding: 4px 10px;
     font-size: 12px;
     border-radius: 7px;
 }
-QFrame#canvasViewControls QPushButton { min-height: 34px; min-width: 34px; padding: 0; }
-QFrame#canvasViewControls QPushButton#canvasZoomLevel {
+QFrame#canvasViewControls > QPushButton { min-height: 34px; min-width: 34px; padding: 0; }
+QFrame#canvasViewControls > QPushButton#canvasZoomLevel {
     min-height: 24px;
     font-size: 10px;
     font-weight: 500;
@@ -795,33 +798,33 @@ QWidget#compactCanvasDashboardView QProgressBar::chunk {
     border-radius: 3px;
     background: palette(highlight);
 }
-QWidget#compactCanvasDashboardView QListWidget,
-QWidget#compactCanvasDashboardView QTableWidget {
+QWidget#compactCanvasDashboardView > QListWidget,
+QWidget#compactCanvasDashboardView > QTableWidget {
     background: transparent;
     border: none;
     border-radius: 10px;
 }
-QWidget#compactCanvasDashboardView QListWidget::item {
+QWidget#compactCanvasDashboardView > QListWidget::item {
     padding: 5px 7px;
     border-radius: 7px;
 }
-QWidget#compactCanvasDashboardView QListWidget::item:selected {
+QWidget#compactCanvasDashboardView > QListWidget::item:selected {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
-QWidget#compactCanvasDashboardView QLineEdit {
+QWidget#compactCanvasDashboardView > QLineEdit {
     border: none;
     border-radius: 14px;
     padding: 7px 10px;
     background: palette(base);
 }
-QWidget#compactCanvasDashboardView QPushButton {
+QWidget#compactCanvasDashboardView > QPushButton {
     border: none;
     border-radius: 14px;
     padding: 7px 12px;
     background: palette(alternate-base);
 }
-QWidget#compactCanvasDashboardView QPushButton:hover {
+QWidget#compactCanvasDashboardView > QPushButton:hover {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
@@ -840,11 +843,11 @@ QLabel#dockerMetricCaption, QLabel#dockerListResults, QLabel#dockerInspectorStat
 QLabel#dockerEyebrow { font-size: 10px; font-weight: 600; letter-spacing: 1px; }
 QLabel#dockerResourceTitle { font-size: 18px; font-weight: 600; }
 QLabel#dockerEmptySelection, QLabel#dockerListEmptyState { padding: 24px; font-size: 13px; }
-QFrame#dockerSummaryCard QLabel, QWidget#dockerInspector QLabel { background: transparent; border: none; }
+QFrame#dockerSummaryCard > QLabel, QWidget#dockerInspector QLabel { background: transparent; border: none; }
 QWidget#dockerDashboard QLineEdit, QWidget#dockerDashboard QComboBox { min-height: 20px; padding: 8px 10px; border-radius: 7px; }
 QWidget#dockerDashboard QPushButton { min-height: 18px; padding: 8px 12px; border-radius: 7px; }
 QFrame#dockerViewSwitcher { border-radius: 9px; }
-QFrame#dockerViewSwitcher QPushButton { border: none; border-radius: 6px; padding: 7px 14px; }
+QFrame#dockerViewSwitcher > QPushButton { border: none; border-radius: 6px; padding: 7px 14px; }
 QTabWidget#dockerInventoryTabs::pane { border: none; background: transparent; }
 QTabWidget#dockerInventoryTabs QTabBar::tab { border: none; border-bottom: 2px solid transparent; border-radius: 0; margin-right: 16px; padding: 10px 2px; background: transparent; }
 QTabWidget#dockerInspectorTabs::pane { border-radius: 7px; }
@@ -866,7 +869,7 @@ QTabBar#workflowSections::tab { border: none; border-bottom: 2px solid transpare
 QFrame#workflowRunTableCard, QWidget#workflowRunInspector { border-radius: 12px; }
 QWidget#workflowRunInspector QLabel { border: none; background: transparent; }
 QFrame#observabilityViewSwitcher { border-radius: 9px; }
-QFrame#observabilityViewSwitcher QPushButton { border: none; border-radius: 6px; padding: 7px 12px; }
+QFrame#observabilityViewSwitcher > QPushButton { border: none; border-radius: 6px; padding: 7px 12px; }
 QWidget#executionExplorerPage QTableWidget { border: none; }
 QWidget#executionExplorerPage QHeaderView::section { padding: 10px; font-size: 11px; font-weight: 600; }
 QWidget#executionExplorerPage QTableWidget::item { padding: 8px 10px; }
@@ -877,12 +880,12 @@ QLabel#executionStatus { font-size: 11px; }
 /* Machine observability follows the same card and inspector system as Containers. */
 QFrame#systemSummaryCard, QFrame#systemCpuHistoryCard, QFrame#systemProcessCard,
 QWidget#systemProcessInspector { border-radius: 12px; }
-QFrame#systemSummaryCard QLabel, QWidget#systemProcessInspector QLabel { background: transparent; border: none; }
+QFrame#systemSummaryCard > QLabel, QWidget#systemProcessInspector QLabel { background: transparent; border: none; }
 QLabel[systemSummaryValue="true"] { font-size: 26px; font-weight: 600; }
 QLabel[systemSummaryCaption="true"] { font-size: 11px; }
-QFrame#systemSummaryCard QLabel#systemMetricTitle { font-size: 12px; font-weight: 600; }
-QFrame#systemSummaryCard QProgressBar { min-height: 6px; max-height: 6px; border: none; border-radius: 3px; }
-QFrame#systemSummaryCard QProgressBar::chunk { border-radius: 3px; }
+QFrame#systemSummaryCard > QLabel#systemMetricTitle { font-size: 12px; font-weight: 600; }
+QFrame#systemSummaryCard > QProgressBar { min-height: 6px; max-height: 6px; border: none; border-radius: 3px; }
+QFrame#systemSummaryCard > QProgressBar::chunk { border-radius: 3px; }
 QLabel#systemProcessSectionTitle { font-size: 15px; font-weight: 600; }
 QLabel#systemMonitoringCadence, QLabel#systemProcessCount, QLabel#systemInspectorLabel,
 QLabel#systemInspectorNotice, QLabel#systemProcessSubtitle { font-size: 11px; }
@@ -920,7 +923,7 @@ QFrame#machinesInventoryCard QLabel#machinesSelectedAccess {
 QWidget#machinesWorkspace { background: transparent; }
 QWidget#machinesManagement, QScrollArea#machineScroll, QWidget#machineContent { border: none; background: transparent; }
 QFrame#machinesViewSwitcher { border: 1px solid; border-radius: 10px; }
-QFrame#machinesViewSwitcher QPushButton { border: none; border-radius: 7px; padding: 7px 14px; min-height: 20px; font-weight: 600; }
+QFrame#machinesViewSwitcher > QPushButton { border: none; border-radius: 7px; padding: 7px 14px; min-height: 20px; font-weight: 600; }
 QFrame#machineMetricCard { border: 1px solid; border-radius: 12px; }
 QLabel#machineMetricTitle { font-size: 12px; font-weight: 600; }
 QLabel#machinesManagedCount, QLabel#machinesPairedCount, QLabel#machinesAwaitingCount { font-size: 27px; font-weight: 600; }
@@ -934,7 +937,7 @@ QTableWidget#managedMachines QHeaderView::section { border: none; border-bottom:
 
 /* Workflow activity uses the same summary, inventory and inspector hierarchy. */
 QFrame#workflowSummaryCard { border-radius: 12px; }
-QFrame#workflowSummaryCard QLabel { border: none; background: transparent; }
+QFrame#workflowSummaryCard > QLabel { border: none; background: transparent; }
 QLabel#workflowSummaryTitle { font-size: 12px; font-weight: 600; }
 QLabel[workflowSummaryValue="true"] { font-size: 28px; font-weight: 600; }
 QLabel#workflowSummaryCaption, QLabel#workflowRunScope, QLabel#workflowRunResults,
