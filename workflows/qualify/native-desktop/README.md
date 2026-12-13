@@ -3,10 +3,19 @@
 Run this workflow on the matching macOS or Windows host through the checksum-locked
 repository runner. `--jobs 2` sets the default build and test parallelism.
 macOS and Windows honor `DOCKPIPE_NATIVE_BUILD_JOBS` from one to four for CMake
-compilation. GitHub Actions uses four on public hosted Intel macOS and Windows
-runners, with two on Apple Silicon and other runners. Go and CTest continue to
+compilation. Hosted Macs use `auto` to limit compilation to the physical core
+count and four workers, reserving 2 GiB for macOS and budgeting 3 GiB per worker
+with a minimum of one. Self-hosted Macs use two. Public hosted Windows runners
+use four and other Windows runners use two. Go and CTest continue to
 use the requested `--jobs` count. `--check` runs the host-dispatch, deadline and
 actual CTest result-contract tests without native desktop builds.
+
+On GitHub-hosted Macs, the runner temp directory provides stable paths for
+CMake and SDK headers. Actions caches Qt by runner and installer script hash,
+and restores up to 512 MB of ccache objects per runner from compatible branch
+scopes. Each new commit can save a new snapshot. Check the build duration and
+ccache statistics in the qualification log. Missing ccache falls back to a
+normal build. The Browser SDK is verified on every run.
 
 The owning assets preserve the ordered native gates: runtime Git tests and CLI,
 matching Qt and attested Browser SDK, macOS symbol/DMG fixtures and deployed app

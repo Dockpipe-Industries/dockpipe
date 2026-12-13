@@ -64,12 +64,11 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertEqual(jobs['flatpak-host']['permissions'], {'contents': 'read', 'attestations': 'read'})
         self.assertFalse(any('cockpit' in name.lower() for name in jobs['required-host']['needs']))
 
-    def test_only_public_hosted_intel_macos_uses_four_compile_workers(self):
+    def test_hosted_macos_sizes_compilation_independently_of_tests(self):
         job = workflow()['jobs']['owned-symbols']
         qualification = next(step for step in job['steps']
                              if step.get('name') == 'Qualify the native macOS host through Dockpipe')
-        workers = ("${{ matrix.runner == 'macos-15-intel' && runner.environment == 'github-hosted' "
-                   "&& !github.event.repository.private && '4' || '2' }}")
+        workers = "${{ runner.environment == 'github-hosted' && 'auto' || '2' }}"
         self.assertEqual(qualification['env']['DOCKPIPE_NATIVE_BUILD_JOBS'], workers)
         self.assertIn('--platform macos --jobs 2', qualification['run'])
 
@@ -80,6 +79,20 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertIn('--parallel "$jobs"', ctest)
         self.assertIn('workspace-git.py "$jobs"', script)
         self.assertIn('go build -p "$jobs"', script)
+
+    def test_macos_caches_are_hosted_only_and_runner_specific(self):
+        steps = workflow()['jobs']['owned-symbols']['steps']
+        caches = [step for step in steps if step.get('uses', '').startswith('actions/cache@')]
+        self.assertEqual(len(caches), 2)
+        for cache in caches:
+            self.assertEqual(cache['if'], "runner.environment == 'github-hosted'")
+            self.assertIn('matrix.runner', cache['with']['key'])
+
+        sdk, objects = [step['with'] for step in caches]
+        self.assertIn('macos-qt.sh', sdk['key'])
+        self.assertNotIn('restore-keys', sdk)
+        self.assertEqual(objects['key'], objects['restore-keys'].strip() + '${{ github.sha }}')
+        self.assertTrue(objects['path'].endswith('/ccache'))
 
     def test_public_hosted_windows_parallelizes_compilation_without_changing_test_workers(self):
         job = workflow()['jobs']['windows-terminal']

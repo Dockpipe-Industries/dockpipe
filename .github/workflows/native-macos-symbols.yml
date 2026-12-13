@@ -131,10 +131,25 @@ jobs:
           sw_vers -productVersion
           xcrun --find clang++
           cmake --version
+      - name: Restore the macOS Qt SDK
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/dockpipe-native/Qt
+          key: native-qt-v1-${{ matrix.runner }}-${{ hashFiles('workflows/qualify/native-desktop/assets/scripts/macos-qt.sh') }}
+      - name: Restore macOS compiler objects
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/dockpipe-native/ccache
+          key: native-cxx-v1-${{ matrix.runner }}-${{ github.sha }}
+          restore-keys: |
+            native-cxx-v1-${{ matrix.runner }}-
       - name: Qualify the native macOS host through Dockpipe
         env:
           GH_TOKEN: ${{ github.token }}
-          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ matrix.runner == 'macos-15-intel' && runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
+          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && 'auto' || '2' }}
+          DOCKPIPE_NATIVE_ROOT: ${{ runner.environment == 'github-hosted' && format('{0}/dockpipe-native', runner.temp) || '' }}
         run: python3 workflows/shared/launch.py workflows/qualify/native-desktop/config.yml -- --platform macos --jobs 2
       - name: Measure scratch after build or download
         run: node .github/actions/job-scratch/storage.cjs
