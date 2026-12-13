@@ -371,8 +371,46 @@ static int measureBrowserNavigation(int argc, char **argv, const QTemporaryDir &
     return 0;
 }
 
+struct LauncherScenario {
+    QApplication &app;
+    MainWindow &window;
+    const QTemporaryDir &directory;
+    QListWidget *navigation;
+    QComboBox *target;
+    RemoteWidget *remote;
+
+    const QString cli = directory.filePath("dockpipe");
+    const QString terminalArgs = directory.filePath("exec-terminal-args");
+    const QJsonObject capturedTarget{{"node", "mac-mini"}, {"fingerprint", QString(64, 'a')},
+        {"generation", QString(64, 'b')}};
+    const QJsonObject capturedCatalog{{"target", capturedTarget},
+        {"roots", QJsonArray{QJsonObject{{"id", "project"}, {"files_read", true}}}}};
+
+    bool refreshBroker();
+    int verifyMachines(NotificationBell *startupNotifications);
+    int verifyDashboard(QWidget *browserPage, LauncherSettings &settings);
+
+    void capture(const QString &suffix) const
+    {
+        QApplication::processEvents();
+        if (!qEnvironmentVariableIsEmpty("DOCKPIPE_UI_CAPTURE")) {
+            QWidget *surface = QApplication::activeModalWidget();
+            if (!surface)
+                surface = &window;
+            surface->grab().save(qEnvironmentVariable("DOCKPIPE_UI_CAPTURE") + suffix + ".png");
+        }
+    }
+};
+
+static void reportPhase(const char *phase)
+{
+    std::fprintf(stderr, "Remote launcher phase: %s\n", phase);
+    std::fflush(stderr);
+}
+
 static int runRemoteLauncherTest(int argc, char **argv)
 {
+    reportPhase("fixture setup");
     QCoreApplication::setAttribute(Qt::AA_ShareOpenGLContexts);
     QTemporaryDir directory;
     if (!directory.isValid()) {
@@ -840,6 +878,18 @@ exec "$@"
     auto *remote = window.findChild<RemoteWidget *>();
     if (!navigation || !target || !remote || !waitUntil([&]() { return navigation->currentRow() == 2; }))
         return 2;
+
+    LauncherScenario scenario{app, window, directory, navigation, target, remote};
+    const QByteArray option = argc == 2 ? QByteArray(argv[1]) : QByteArray();
+    if (argc == 1)
+        return scenario.verifyMachines(startupNotifications);
+
+    if (argc != 2 || (option != "--apps" && option != "--dashboard")) {
+        std::fprintf(stderr, "Unknown remote launcher scenario\n");
+        return 1;
+    }
+
+    reportPhase("workspace navigation");
     auto *apps = window.findChild<BasicModeWidget *>();
     if (!apps || !apps->findChildren<QTabWidget *>().isEmpty()
         || window.findChildren<DockerObservabilityWidget *>().size() != 1
@@ -896,6 +946,11 @@ exec "$@"
         || navigation->item(8)->isHidden() || !navigation->item(11)->isHidden()
         || LauncherSettings::current().cockpit.enabled)
         return 160;
+
+    if (option == "--dashboard")
+        return scenario.verifyDashboard(browserPage, settings);
+
+    reportPhase("terminal and apps");
     navigation->setCurrentRow(9);
     auto *terminalPage = window.findChild<TerminalWidget *>();
     auto *dashboardFactory = window.findChild<DashboardWidgetFactory *>();
@@ -973,15 +1028,6 @@ exec "$@"
     navigation->setCurrentRow(1);
     if (!waitUntil([&]() { return button(apps, "Open app") != nullptr; }))
         return 14;
-    const auto capture = [&](const QString &suffix) {
-        QApplication::processEvents();
-        if (!qEnvironmentVariableIsEmpty("DOCKPIPE_UI_CAPTURE")) {
-            QWidget *surface = QApplication::activeModalWidget();
-            if (!surface)
-                surface = &window;
-            surface->grab().save(qEnvironmentVariable("DOCKPIPE_UI_CAPTURE") + suffix + ".png");
-        }
-    };
     // Cloned workflows lose source provenance but retain imported input names.
     // Configure the native fixture through the real shell and verify its durable state.
     const auto openCloneConfiguration = [&]() {
@@ -1111,7 +1157,7 @@ exec "$@"
         Q_ARG(QListWidgetItem *, pickerList->item(0)));
     if (pickerCloned != importedApp.workflowId || pickerLaunched)
         return 166;
-    capture("-apps");
+    scenario.capture("-apps");
     {
         const QColor headingColor = window.findChild<QLabel *>("appTitle")->palette().color(QPalette::WindowText);
         const auto palette = app.palette();
@@ -1123,7 +1169,7 @@ exec "$@"
         app.setStyleSheet(QString());
         app.setPalette(app.style()->standardPalette());
         app.setStyleSheet(QString::fromUtf8(shared.readAll() + light.readAll()));
-        capture("-apps-light");
+        scenario.capture("-apps-light");
         app.setStyleSheet(QString());
         app.setPalette(palette);
         app.setStyleSheet(stylesheet);
@@ -1133,10 +1179,10 @@ exec "$@"
             return 21;
     }
     window.resize(1920, 1080);
-    capture("-apps-wide");
+    scenario.capture("-apps-wide");
     window.resize(1180, 780);
     apps->setViewIconMode(false);
-    capture("-apps-compact");
+    scenario.capture("-apps-compact");
     apps->setViewIconMode(true);
     apps->setApps({});
     apps->setAppDiscoveryLoading(false);
@@ -1149,7 +1195,7 @@ exec "$@"
     findApp->click();
     if (packageRequests != 1)
         return 17;
-    capture("-apps-empty");
+    scenario.capture("-apps-empty");
     navigation->setCurrentRow(4);
     auto *dockerPage = window.findChild<DockerObservabilityWidget *>();
     if (!waitUntil([&]() {
@@ -1160,7 +1206,7 @@ exec "$@"
         return false;
     }))
         return 20;
-    capture("-docker");
+    scenario.capture("-docker");
     auto *graph = dockerPage->findChild<QGraphicsView *>("dockerGraph");
     int dependencies = 0;
     int attachments = 0;
@@ -1178,6 +1224,8 @@ exec "$@"
     containerCard->setSelected(true);
     if (!dockerPage->findChild<QWidget *>("dockerDetailsPanel")->isVisible())
         return 41;
+
+    reportPhase("container graph and shell");
     auto *logs = dockerPage->findChild<QPlainTextEdit *>("dockerSelectedLogs");
     if (!waitUntil([&]() { return logs->toPlainText().contains("Fixture logs ready")
         && logs->toPlainText().contains("Fixture error stream"); }))
@@ -1186,7 +1234,7 @@ exec "$@"
         if (table->isVisible())
             return 60;
     }
-    capture("-docker-details");
+    scenario.capture("-docker-details");
     dockerPage->findChild<QPushButton *>("dockerDashboardView")->click();
     auto *stateFilter = dockerPage->findChild<QComboBox *>("dockerStateFilter");
     auto *listResults = dockerPage->findChild<QLabel *>("dockerListResults");
@@ -1212,7 +1260,7 @@ exec "$@"
     auto *resourceTitle = dockerPage->findChild<QLabel *>("dockerResourceTitle");
     if (resourceTitle->text() != "workspace")
         return 62;
-    capture("-docker-network-inspector");
+    scenario.capture("-docker-network-inspector");
     QMetaObject::invokeMethod(related, "linkActivated", Q_ARG(QString, "container%3A" + runningContainerId));
     if (resourceTitle->text() != "pipeon")
         return 63;
@@ -1220,8 +1268,7 @@ exec "$@"
     if (!exec->isEnabled())
         return 64;
     exec->menu()->actions().first()->trigger();
-    const QString terminalArgs = directory.filePath("exec-terminal-args");
-    if (!waitUntil([&]() { return QFile::exists(terminalArgs); })) {
+    if (!waitUntil([&]() { return QFile::exists(scenario.terminalArgs); })) {
         std::fprintf(stderr, "Container shell did not reach the terminal fixture\n");
         return 65;
     }
@@ -1233,7 +1280,7 @@ exec "$@"
             + info.value("Application/name").toString().toUtf8()
             + "\ncontainers\nexec\n--container\n" + runningContainerId.toUtf8() + "\n--shell\n/bin/sh\n";
     }
-    QFile arguments(terminalArgs);
+    QFile arguments(scenario.terminalArgs);
     if (!arguments.open(QIODevice::ReadOnly)
         || !arguments.readAll().endsWith(terminalCommand))
         return 66;
@@ -1313,7 +1360,7 @@ exec "$@"
         || resource("volume:data")->isVisible() || !containerCard->isVisible())
         return 45;
     dockerPage->findChild<QWidget *>("dockerDetailsPanel")->hide();
-    capture("-docker-filtered");
+    scenario.capture("-docker-filtered");
     const QPointF movedPosition = containerCard->pos() + QPointF(25, 35);
     containerCard->setPos(movedPosition);
     const QTransform graphTransform = graph->transform();
@@ -1363,6 +1410,104 @@ exec "$@"
     navigation->setCurrentRow(4);
     if (!animation->isActive())
         return 54;
+
+    reportPhase("workflow notifications and launcher lock");
+    navigation->setCurrentRow(2);
+    if (const int notificationResult = verifyWorkflowNotifications(window, directory.path(), cli))
+        return notificationResult;
+    // Launch through the shell again: catalog metadata must rebuild transient override names.
+    QTimer acceptLaunchInputs;
+    QObject::connect(&acceptLaunchInputs, &QTimer::timeout, &window, [&]() {
+        if (auto *dialog = qobject_cast<WorkflowLaunchDialog *>(QApplication::activeModalWidget())) {
+            acceptLaunchInputs.stop();
+            dialog->accept();
+        }
+    });
+    acceptLaunchInputs.start(10);
+    QMetaObject::invokeMethod(&window, "onBasicLaunch", Qt::DirectConnection, Q_ARG(QString, "editor"));
+    const QString inputArgumentsPath = directory.filePath("declared-input-arguments");
+    if (!waitUntil([&]() { return QFile::exists(inputArgumentsPath); }))
+        return 432;
+    acceptLaunchInputs.stop();
+    QFile inputArguments(inputArgumentsPath);
+    if (!inputArguments.open(QIODevice::ReadOnly))
+        return 433;
+    const QByteArray launchedArguments = inputArguments.readAll();
+    if (!launchedArguments.contains("--var\nFIXTURE_MODE=persistent\n")
+        || !launchedArguments.contains("--var\nFIXTURE_CLEAR=\n")
+        || !launchedArguments.contains("--env\nDOCKPIPE_VSCODE_INPUT_TEXT=  exact value  \n")
+        || launchedArguments.contains("DOCKPIPE_VSCODE_INPUT_SECRET="))
+        return 434;
+    auto *inputSessions = window.findChild<SessionManager *>();
+    if (!inputSessions || !waitUntil([&]() { return !inputSessions->isRunning(configuredClone->id); }))
+        return 435;
+
+    auto *lockLauncher = window.findChild<QAction *>("lockLauncher");
+    if (!lockLauncher)
+        return 631;
+    const QString remoteLockMarker = directory.filePath("full-remote-lock-called");
+    const auto visibleLockScreen = []() -> QWidget * {
+        for (auto *widget : QApplication::topLevelWidgets()) {
+            if (widget->objectName() == "launcherLockScreen" && widget->isVisible())
+                return widget;
+        }
+        return nullptr;
+    };
+    QMetaObject::invokeMethod(&window, "onOpenSettings", Qt::DirectConnection);
+    const QPointer<SettingsDialog> draft = qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
+    if (!draft)
+        return 637;
+    auto *dashboardVisible = draft->findChild<QCheckBox *>("settingsDefaultDashboardVisible");
+    if (!dashboardVisible)
+        return 638;
+    const bool savedDashboardVisible = dashboardVisible->isChecked();
+    dashboardVisible->setChecked(!savedDashboardVisible);
+
+    lockLauncher->trigger();
+    auto *lockScreen = visibleLockScreen();
+    if (!lockScreen || window.isVisible() || QFile::exists(remoteLockMarker))
+        return 632;
+    auto *unlockApp = lockScreen->findChild<QPushButton *>("unlockLauncher");
+    if (!unlockApp || !draft || draft->isVisible())
+        return 633;
+    auto *quit = lockScreen->findChild<QPushButton *>("quitLockedLauncher");
+    if (!quit)
+        return 639;
+    quit->click();
+    if (!visibleLockScreen() || !draft)
+        return 640;
+
+    unlockApp->click();
+    if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }) ||
+        !QFile::exists(directory.filePath("unlock-app-called")) || QFile::exists(remoteLockMarker))
+        return 634;
+    if (!draft || !draft->isVisible() || dashboardVisible->isChecked() == savedDashboardVisible)
+        return 641;
+    draft->reject();
+
+    QSettings().setValue("security/lockRemoteWithLauncher", true);
+    lockLauncher->trigger();
+    if (!waitUntil([&]() { return QFile::exists(remoteLockMarker) && unlockApp->isEnabled(); }))
+        return 635;
+    unlockApp->click();
+    if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }))
+        return 636;
+    return 0;
+}
+
+bool LauncherScenario::refreshBroker()
+{
+    remote->refresh();
+    return waitUntil([&]() {
+        const int nodeIndex = target->findData("mac-mini");
+        return nodeIndex >= 0 && !target->itemData(nodeIndex, Qt::UserRole + 1).toBool();
+    });
+}
+
+int LauncherScenario::verifyMachines(NotificationBell *startupNotifications)
+{
+    reportPhase("machine discovery and compact layout");
+
     navigation->setCurrentRow(3);
     if (!waitUntil([&]() { return target->findData("mac-mini") >= 0 && button(remote, "Refresh")->isEnabled(); })) {
         std::fprintf(stderr, "Machine discovery failed\n");
@@ -1567,6 +1712,8 @@ exec "$@"
         return 22;
 
     // Host the standalone management widget for its legacy controls tests.
+
+    reportPhase("machine inventory and pairing");
     auto *inventory = environments->findChild<QStackedWidget *>(QString(), Qt::FindDirectChildrenOnly);
     if (!inventory)
         return 22;
@@ -2138,6 +2285,7 @@ exec "$@"
     if (!qEnvironmentVariableIsEmpty("DOCKPIPE_UI_CAPTURE"))
         window.grab().save(qEnvironmentVariable("DOCKPIPE_UI_CAPTURE") + "-workflows.png");
 
+    reportPhase("remote run and activity");
     const QByteArray originalDockpipeBin = qgetenv("DOCKPIPE_BIN");
     const QByteArray originalPath = qgetenv("PATH");
     const QString projectBinaryDirectory = directory.filePath("src/bin");
@@ -2171,10 +2319,6 @@ exec "$@"
     context.label = "Build project";
     context.workdir = directory.path();
     context.workflowFile = directory.filePath("work/config.yml");
-    const QJsonObject capturedTarget{{"node", "mac-mini"}, {"fingerprint", QString(64, 'a')},
-        {"generation", QString(64, 'b')}};
-    const QJsonObject capturedCatalog{{"target", capturedTarget},
-        {"roots", QJsonArray{QJsonObject{{"id", "project"}, {"files_read", true}}}}};
     RemoteRunDialog dialog(context, "mac-mini");
     dialog.setCapturedTarget(capturedTarget, "project");
     int confirmedSubmissions = 0;
@@ -2308,6 +2452,7 @@ exec "$@"
         return 44;
     const QByteArray operatorCalls = jobsCalls.readAll();
     jobsCalls.close();
+    reportPhase("service repair");
     QFile workerConnection(directory.filePath("worker-connection"));
     if (!workerConnection.open(QIODevice::WriteOnly))
         return 45;
@@ -2455,6 +2600,19 @@ exec "$@"
     inventory->removeWidget(remote);
     remote->setParent(&window);
 
+    // Restore broker operation after the receive-only service checks.
+    if (!workerConnection.remove())
+        return 202;
+
+    if (!refreshBroker())
+        return 202;
+
+    return 0;
+}
+
+int LauncherScenario::verifyDashboard(QWidget *browserPage, LauncherSettings &settings)
+{
+    reportPhase("dashboard navigation");
     auto *viewMenu = window.findChild<QMenu *>("workspaceViewMenu");
     auto *sidebarToggle = window.findChild<QToolButton *>("toggleSidebarButton");
     auto *sidebarAction = window.findChild<QAction *>("toggleSidebarAction");
@@ -2519,7 +2677,7 @@ exec "$@"
         return 171;
     nameDialog->setTextValue("Temporary dashboard");
     nameDialog->accept();
-    auto *temporaryDashboard = qobject_cast<DashboardPage *>(workspacePages->currentWidget());
+    auto *temporaryDashboard = qobject_cast<DashboardPage *>(pages->currentWidget());
     if (!temporaryDashboard)
         return 179;
     addDashboard->click();
@@ -2536,7 +2694,7 @@ exec "$@"
         || navigation->item(12)->text() != "Operations dashboard"
         || navigation->item(13)->text() != "Cockpit · Experimental")
         return 172;
-    auto *dashboard = qobject_cast<DashboardPage *>(workspacePages->currentWidget());
+    auto *dashboard = qobject_cast<DashboardPage *>(pages->currentWidget());
     if (!dashboard || !dashboard->addWidgetKind("browser") || !dashboard->addWidgetKind("logs")
         || !dashboard->addWidgetKind("workflows"))
         return 173;
@@ -2568,14 +2726,8 @@ exec "$@"
     }
     if (!foundBuild)
         return 195;
-    // The previous service fixture intentionally switched this machine into
-    // receive-only worker mode. Restore its broker role before testing delivery.
-    workerConnection.remove();
-    remote->refresh();
-    if (!waitUntil([&]() {
-        const int nodeIndex = target->findData("mac-mini");
-        return nodeIndex >= 0 && !target->itemData(nodeIndex, Qt::UserRole + 1).toBool();
-    }))
+
+    if (!refreshBroker())
         return 202;
     auto *sharedMachine = window.findChild<WorkspaceMachineMenu *>("workspaceMachineMenu");
     auto *workflowFactory = dashboard->findChild<DashboardWidgetFactory *>();
@@ -2621,7 +2773,14 @@ exec "$@"
         || !otherFolder || otherFolder->text() != "Another folder" || otherFolder->isChecked())
         return 445;
 
+    reportPhase("dashboard pairing notifications");
     auto *pairingNotifications = window.findChild<NotificationBell *>();
+    auto *pairingDialog = remote->findChild<QDialog *>("machineSetupDialog");
+    auto *requests = remote->findChild<QTableWidget *>("pairingRequests");
+    auto *pairingSteps = remote->findChild<QStackedWidget *>("machinePairingSteps");
+    if (!pairingDialog || !requests || !pairingSteps)
+        return 451;
+
     const auto pairingNoticeCount = [&]() {
         auto *menu = pairingNotifications->menu();
         QMetaObject::invokeMethod(menu, "aboutToShow", Qt::DirectConnection);
@@ -2835,10 +2994,10 @@ exec "$@"
         || navigation->item(12)->text() != "Cockpit · Experimental")
         return 188;
     navigation->setCurrentRow(8);
-    if (workspacePages->currentWidget() != browserPage)
+    if (pages->currentWidget() != browserPage)
         return 176;
     navigation->setCurrentRow(11);
-    if (workspacePages->currentWidget() != dashboard || !dashboardBrowser)
+    if (pages->currentWidget() != dashboard || !dashboardBrowser)
         return 177;
     // Closing immediately after rearranging must flush the debounce save.
     // The offscreen platform has no tray. Closing must really close the window,
@@ -2857,6 +3016,7 @@ exec "$@"
         std::fprintf(stderr, "Close refused: %s\n", qPrintable(window.statusBar()->currentMessage()));
         return 32;
     }
+    reportPhase("dashboard persistence");
     DashboardStore dashboardStore;
     QVector<DashboardDefinition> restoredDashboards;
     QString dashboardError;
@@ -2921,6 +3081,7 @@ exec "$@"
     if (!observeArgs.open(QIODevice::ReadOnly)
         || observeArgs.readAll() != "remote\nobserve\n--node\nmonitor-host\n--auth\nnever\n")
         return 245;
+    reportPhase("theme preview");
     const LauncherThemeMode originalTheme = dockpipeLauncherThemeMode();
     window.show();
     navigation->setCurrentRow(2);
@@ -3056,85 +3217,7 @@ exec "$@"
     if (!saveDockpipeLauncherThemeMode(originalTheme))
         return 376;
     resetDockpipeLauncherThemePreview(app);
-    if (const int notificationResult = verifyWorkflowNotifications(window, directory.path(), cli))
-        return notificationResult;
-    // Launch through the shell again: catalog metadata must rebuild transient override names.
-    QTimer acceptLaunchInputs;
-    QObject::connect(&acceptLaunchInputs, &QTimer::timeout, &window, [&]() {
-        if (auto *dialog = qobject_cast<WorkflowLaunchDialog *>(QApplication::activeModalWidget())) {
-            acceptLaunchInputs.stop();
-            dialog->accept();
-        }
-    });
-    acceptLaunchInputs.start(10);
-    QMetaObject::invokeMethod(&window, "onBasicLaunch", Qt::DirectConnection, Q_ARG(QString, "editor"));
-    const QString inputArgumentsPath = directory.filePath("declared-input-arguments");
-    if (!waitUntil([&]() { return QFile::exists(inputArgumentsPath); }))
-        return 432;
-    acceptLaunchInputs.stop();
-    QFile inputArguments(inputArgumentsPath);
-    if (!inputArguments.open(QIODevice::ReadOnly))
-        return 433;
-    const QByteArray launchedArguments = inputArguments.readAll();
-    if (!launchedArguments.contains("--var\nFIXTURE_MODE=persistent\n")
-        || !launchedArguments.contains("--var\nFIXTURE_CLEAR=\n")
-        || !launchedArguments.contains("--env\nDOCKPIPE_VSCODE_INPUT_TEXT=  exact value  \n")
-        || launchedArguments.contains("DOCKPIPE_VSCODE_INPUT_SECRET="))
-        return 434;
-    auto *inputSessions = window.findChild<SessionManager *>();
-    if (!inputSessions || !waitUntil([&]() { return !inputSessions->isRunning(configuredClone->id); }))
-        return 435;
 
-    auto *lockLauncher = window.findChild<QAction *>("lockLauncher");
-    if (!lockLauncher)
-        return 631;
-    const QString remoteLockMarker = directory.filePath("full-remote-lock-called");
-    const auto visibleLockScreen = []() -> QWidget * {
-        for (auto *widget : QApplication::topLevelWidgets()) {
-            if (widget->objectName() == "launcherLockScreen" && widget->isVisible())
-                return widget;
-        }
-        return nullptr;
-    };
-    QMetaObject::invokeMethod(&window, "onOpenSettings", Qt::DirectConnection);
-    const QPointer<SettingsDialog> draft = qobject_cast<SettingsDialog *>(QApplication::activeModalWidget());
-    if (!draft)
-        return 637;
-    auto *dashboardVisible = draft->findChild<QCheckBox *>("settingsDefaultDashboardVisible");
-    if (!dashboardVisible)
-        return 638;
-    const bool savedDashboardVisible = dashboardVisible->isChecked();
-    dashboardVisible->setChecked(!savedDashboardVisible);
-
-    lockLauncher->trigger();
-    auto *lockScreen = visibleLockScreen();
-    if (!lockScreen || window.isVisible() || QFile::exists(remoteLockMarker))
-        return 632;
-    auto *unlockApp = lockScreen->findChild<QPushButton *>("unlockLauncher");
-    if (!unlockApp || !draft || draft->isVisible())
-        return 633;
-    auto *quit = lockScreen->findChild<QPushButton *>("quitLockedLauncher");
-    if (!quit)
-        return 639;
-    quit->click();
-    if (!visibleLockScreen() || !draft)
-        return 640;
-
-    unlockApp->click();
-    if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }) ||
-        !QFile::exists(directory.filePath("unlock-app-called")) || QFile::exists(remoteLockMarker))
-        return 634;
-    if (!draft || !draft->isVisible() || dashboardVisible->isChecked() == savedDashboardVisible)
-        return 641;
-    draft->reject();
-
-    QSettings().setValue("security/lockRemoteWithLauncher", true);
-    lockLauncher->trigger();
-    if (!waitUntil([&]() { return QFile::exists(remoteLockMarker) && unlockApp->isEnabled(); }))
-        return 635;
-    unlockApp->click();
-    if (!waitUntil([&]() { return window.isVisible() && !visibleLockScreen(); }))
-        return 636;
     return 0;
 }
 
