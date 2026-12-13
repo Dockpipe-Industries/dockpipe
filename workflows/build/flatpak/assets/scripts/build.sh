@@ -150,6 +150,20 @@ cmake_mounts=(
   "${cockpit_mounts[@]}"
   "--filesystem=$out"
 )
+# Only the compiler sees this writable cache. Keep it outside the exported app.
+if [[ "${DOCKPIPE_FLATPAK_CCACHE:-0}" == 1 ]]; then
+  compiler_cache="${RUNNER_TEMP:?}/ccache"
+  mkdir -p "$compiler_cache"
+  cmake_mounts+=(
+    "--filesystem=$compiler_cache"
+    "--env=CCACHE_DIR=$compiler_cache"
+    --env=CCACHE_MAXSIZE=512M
+    --env=CCACHE_COMPILERCHECK=content
+    --env=CMAKE_CXX_COMPILER_LAUNCHER=/usr/bin/ccache
+  )
+  flatpak build "${cmake_mounts[@]}" "$app" /usr/bin/ccache --zero-stats
+fi
+
 flatpak build "${cmake_mounts[@]}" "$app" \
   cmake -S "$source_dir" -B "$out/qt-build" -DCMAKE_BUILD_TYPE=Release \
   "-DCMAKE_PREFIX_PATH=$browser_sdk;/app" \
@@ -163,6 +177,10 @@ flatpak build "${cmake_mounts[@]}" \
   --env=SOURCE_DATE_EPOCH=1 "$app" \
   cmake --build "$out/qt-build" --parallel "$qt_build_jobs"
 printf 'Flatpak desktop compilation took %s seconds with %s workers.\n' "$((SECONDS - qt_build_started))" "$qt_build_jobs"
+if [[ "${DOCKPIPE_FLATPAK_CCACHE:-0}" == 1 ]]; then
+  flatpak build "${cmake_mounts[@]}" "$app" /usr/bin/ccache --show-stats
+fi
+
 # Tests exercise the core's public terminal/files protocols. Stage their actual
 # adjacent providers first, then select the raw CLI explicitly in the SDK. The
 # exported shell entrypoint is tested separately in the smaller Platform.

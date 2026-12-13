@@ -219,7 +219,7 @@ class FlatpakReleaseStageTest(unittest.TestCase):
 
 class FlatpakConfigureRoutingTest(unittest.TestCase):
     """Capture CMake arguments without running a Flatpak build."""
-    def configure(self, optional, jobs=None):
+    def configure(self, optional, jobs=None, cache=False):
         with tempfile.TemporaryDirectory(prefix='flatpak-configure-routing-') as temporary:
             root = Path(temporary)
             tools = root / 'tools'
@@ -262,6 +262,8 @@ if 'cmake' in arguments and '--build' in arguments:
             environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.defpath,
                                HOME=str(root), DOCKPIPE_FLATPAK_BROWSER_SDK=str(browser),
                                CONFIGURE_CAPTURE=str(capture), BUILD_CAPTURE=str(build_capture))
+            environment['RUNNER_TEMP'] = str(root)
+            environment['DOCKPIPE_FLATPAK_CCACHE'] = '1' if cache else '0'
             environment.pop('DOCKPIPE_FLATPAK_COCKPIT_ASSETS', None)
             environment.pop('DOCKPIPE_FLATPAK_BUILD_JOBS', None)
             if optional:
@@ -291,6 +293,30 @@ destination.mkdir(parents=True)
         self.assertEqual('--env=SOURCE_DATE_EPOCH=1', build[cmake - 2])
         self.assertEqual('app', Path(build[cmake - 1]).name)
         self.assertEqual(build[-2:], ['--parallel', '2'])
+        self.assertNotIn('ccache', ' '.join(arguments + build))
+
+    def test_qualification_mounts_only_the_compiler_cache_outside_the_app(self):
+        configure, build, fixture = self.configure(False, cache=True)
+        cache = Path(fixture).parent / 'ccache'
+        for command in (configure, build):
+            self.assertIn(f'--filesystem={cache}', command)
+            self.assertIn(f'--env=CCACHE_DIR={cache}', command)
+            self.assertIn('--env=CMAKE_CXX_COMPILER_LAUNCHER=/usr/bin/ccache', command)
+            self.assertIn('--env=CCACHE_MAXSIZE=512M', command)
+
+    def test_release_flatpak_does_not_restore_or_enable_qualification_cache(self):
+        steps = workflow(HOST)['jobs']['desktop']['steps']
+        restore = next(step for step in steps if step.get('uses', '').startswith('actions/cache@'))
+        build = next(step for step in steps if 'DOCKPIPE_FLATPAK_CCACHE' in step.get('env', {}))
+        condition = "runner.environment == 'github-hosted' && (inputs.native_host_owns_scope || inputs.version == '')"
+        self.assertEqual(restore['if'], condition)
+        self.assertIn(condition, build['env']['DOCKPIPE_FLATPAK_CCACHE'])
+        self.assertEqual(restore['with']['path'], '${{ env.DOCKPIPE_CI_SCRATCH }}/ccache')
+
+        catalog = workflow(OPTIONAL)['jobs']['catalog']['steps']
+        optional = next(step for step in catalog if step.get('uses', '').startswith('actions/cache@'))
+        self.assertNotEqual(restore['with']['key'], optional['with']['key'])
+        self.assertIn(restore['with']['restore-keys'], optional['with']['restore-keys'])
 
     def test_explicit_optional_fixture_adds_its_read_only_mount_and_cmake_path(self):
         arguments, build, fixture = self.configure(True, jobs='4')

@@ -408,3 +408,15 @@ and a read-only systemctl call through the host bridge. Pipeon started its stack
 MCP endpoints and browser UI twice from the same isolated project/state, without a
 source checkout or provider credentials. That test reused an existing code-server
 image; it does not prove a clean image build, authenticated agents or model inference.
+
+## Hosted compiler caching
+
+The desktop and optional catalog qualification jobs use the pinned KDE SDK's
+ccache. Each job starts with fresh scratch at a predictable path on its
+disposable runner. Only the 512 MB compiler cache is restored. The catalog
+can fall back to host objects for common sources. The two jobs save separate
+snapshots keyed by architecture, Browser SDK lock and commit.
+
+The writable compiler cache is outside the exported app. SDK and Browser
+verification, tests, bundle creation and installed checks still run. The
+versioned release caller does not enable this cache.
