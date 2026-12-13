@@ -72,6 +72,9 @@ enum class LayoutProfilePhase {
     ActivateTab,
     RebuildTiling,
     RebuildCanvas,
+    ReparentTileFrame,
+    LayoutTileFrame,
+    ShowTileFrames,
     Panel0,
     Count = Panel0 + 16
 };
@@ -174,8 +177,11 @@ public:
             "attach-viewport", "show-viewport", "transfer-canvas-panels",
             "attach-live-frames", "finalize-chrome", "create-tab-group",
             "prepare-panel-chrome", "add-tab", "create-tab-controls",
-            "activate-tab", "rebuild-tiling", "rebuild-canvas"
+            "activate-tab", "rebuild-tiling", "rebuild-canvas",
+            "reparent-tile-frame", "layout-tile-frame", "show-tile-frames"
         };
+        static_assert(std::size(names) == static_cast<std::size_t>(LayoutProfilePhase::Panel0));
+
         for (std::size_t index = 0; index < m_buckets.size(); ++index) {
             auto &bucket = m_buckets[index];
             if (bucket.wall.count == 0)
@@ -289,14 +295,20 @@ public:
 
         auto *frameLayout = m_frame->layout();
         frameLayout->setEnabled(false);
-        if (m_frame->parentWidget() != this)
+        if (m_frame->parentWidget() != this) {
+            PROFILE_LAYOUT_START(reparent);
             slotLayout->addWidget(m_frame);
+            PROFILE_LAYOUT_PHASE(reparent, ReparentTileFrame);
+        }
 
+        PROFILE_LAYOUT_START(frameGeometry);
         m_frame->setGeometry(contentsRect());
         frameLayout->setEnabled(true);
         if (frameLayout->geometry() != m_frame->contentsRect())
             frameLayout->invalidate();
         frameLayout->activate();
+        PROFILE_LAYOUT_PHASE(frameGeometry, LayoutTileFrame);
+
         slotLayout->setEnabled(slotLayoutEnabled);
         if (showFrame)
             m_frame->show();
@@ -1224,8 +1236,11 @@ void DashboardWorkspace::rebuild()
         }
         for (auto *layout : settledLayouts)
             layout->setEnabled(true);
+
+        PROFILE_LAYOUT_START(showFrames);
         for (auto *frame : frames)
             frame->show();
+        PROFILE_LAYOUT_PHASE(showFrames, ShowTileFrames);
         PROFILE_LAYOUT_PHASE(rebuildPhase, AttachLiveFrames);
     }
     for (auto iterator = m_panels.begin(); iterator != m_panels.end(); ++iterator) {

@@ -16,6 +16,8 @@
 #include <QFile>
 #include <QLayout>
 #include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
 #include <QPainter>
 #include <QPlainTextEdit>
 #include <QPushButton>
@@ -277,6 +279,26 @@ void CanvasWidgetPresentationTest::canvasRulesFollowPresentationAndTheme()
     SessionManager sessions;
     ContextStore store;
     DashboardWidgetFactory factory(sessions, store);
+    // Fixed workflow controls use direct-child selectors so unrelated panels
+    // can change parents without walking the entire tile hierarchy.
+    std::unique_ptr<QWidget> workflows(factory.create("workflows"));
+    auto *form = workflows->findChild<QWidget *>("canvasDashboardView");
+    QVERIFY(form);
+    auto *search = form->findChild<QLineEdit *>("dashboardWorkflowSearch", Qt::FindDirectChildrenOnly);
+    QVERIFY(search);
+    QVERIFY(form->findChild<QListWidget *>("dashboardWorkflowList", Qt::FindDirectChildrenOnly));
+    QVERIFY(form->findChild<QPushButton *>("dashboardLaunchWorkflow", Qt::FindDirectChildrenOnly));
+    QVERIFY(form->findChild<QPushButton *>("dashboardCloneWorkflow", Qt::FindDirectChildrenOnly));
+
+    workflows->ensurePolished();
+    const auto searchBorder = [search]() {
+        return search->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, search);
+    };
+    const int initialBorder = searchBorder();
+    QVERIFY(initialBorder > 0);
+    form->setProperty("dashboardCanvasPresentation", true);
+    QCOMPARE(searchBorder(), 0);
+
     std::unique_ptr<QWidget> resource(factory.create("system"));
     resource->removeEventFilter(&factory);
     for (auto *timer : factory.findChildren<QTimer *>())
@@ -313,6 +335,10 @@ void CanvasWidgetPresentationTest::canvasRulesFollowPresentationAndTheme()
     lateProgress->ensurePolished();
     QCOMPARE(lateProgress->maximumHeight(), 5);
     QVERIFY(applyTheme(!light));
+    QCOMPARE(searchBorder(), 0);
+    form->setProperty("dashboardCanvasPresentation", false);
+    QCOMPARE(searchBorder(), initialBorder);
+
     QCOMPARE(metricCard->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, metricCard), 0);
     QCOMPARE(progress->maximumHeight(), 5);
     QCOMPARE(title->font().pixelSize(), 11);

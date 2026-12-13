@@ -8,6 +8,7 @@ if(APPLE AND BUILD_TESTING)
         qualification-workflow-launch-test
         dashboard-workspace-test
         dashboard-browser-performance-test
+        remote-launcher-test
         launcher-settings-test
         terminal-shell-catalog-test
         terminal-session-test
