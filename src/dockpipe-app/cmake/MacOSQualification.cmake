@@ -1,9 +1,5 @@
 # A single target lets the generator schedule the required build as one graph.
 if(APPLE AND BUILD_TESTING)
-    # Schedule the serial latency benchmark before other WebEngine fixtures
-    # can leave helper processes shutting down. COST is a scheduling estimate.
-    set_tests_properties(dashboard-browser-performance PROPERTIES COST 25)
-
     add_custom_target(dockpipe-native-desktop-qualification)
     add_dependencies(dockpipe-native-desktop-qualification
         dockpipe-launcher
