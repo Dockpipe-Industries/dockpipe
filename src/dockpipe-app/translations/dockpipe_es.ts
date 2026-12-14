@@ -8339,6 +8339,26 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <source>Navigate to another page</source>
         <translation>Ir a otra página</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Mostrar al lado</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Cerrar vista lateral</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Mostrar una herramienta del espacio de trabajo junto a esta página</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Máquinas virtuales</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Navegador web</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

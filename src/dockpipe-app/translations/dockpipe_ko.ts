@@ -8338,6 +8338,26 @@ Ctrl / ⌘ + `     출력 전환
         <source>Navigate to another page</source>
         <translation>다른 페이지로 이동</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>옆에 표시</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>측면 보기 닫기</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>이 페이지 옆에 작업 공간 도구 표시</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>가상 머신</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>웹 브라우저</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

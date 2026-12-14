@@ -8339,6 +8339,26 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Navigate to another page</source>
         <translation>Naar een andere pagina gaan</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Ernaast tonen</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Zijweergave sluiten</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Een hulpmiddel van de werkruimte naast deze pagina tonen</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Virtuele machines</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Webbrowser</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

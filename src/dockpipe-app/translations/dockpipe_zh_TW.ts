@@ -8338,6 +8338,26 @@ Ctrl / ⌘ + `     切換輸出
         <source>Navigate to another page</source>
         <translation>前往其他頁面</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>在旁邊顯示</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>關閉側邊檢視</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>在此頁面旁顯示工作區工具</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>虛擬機器</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>網頁瀏覽器</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
