@@ -8390,6 +8390,10 @@ Ctrl / ⌘ + `     출력 전환
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>이 페이지와 위젯을 표시합니다. 이 옵션을 꺼도 패키지는 설치된 상태로 유지되고 워크플로는 계속 실행됩니다.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>종료 전에 워크플로를 중지하는 중…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

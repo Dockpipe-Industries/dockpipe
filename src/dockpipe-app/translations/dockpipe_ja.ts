@@ -8390,6 +8390,10 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>このページとウィジェットを表示します。オフにしてもパッケージはインストールされたままで、ワークフローも実行を続けます。</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>終了前にワークフローを停止しています…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

@@ -8392,6 +8392,10 @@ Ctrl / ⌘ + `     Переключить вывод
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Показывать эту страницу и её виджеты. При отключении пакет останется установленным, а рабочие процессы продолжат работу.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Остановка рабочих процессов перед выходом…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

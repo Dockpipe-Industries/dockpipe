@@ -8391,6 +8391,10 @@ Selecione um cartão para editar suas propriedades</translation>
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Mostrar esta página e seus widgets. Ao desativar esta opção, o pacote permanece instalado e os fluxos de trabalho continuam em execução.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Parando os fluxos de trabalho antes de sair…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

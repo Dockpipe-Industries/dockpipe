@@ -8391,6 +8391,10 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Afficher cette page et ses widgets. Si vous désactivez cette option, le paquet reste installé et les flux de travail continuent de s’exécuter.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Arrêt des flux de travail avant de quitter…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

@@ -8392,6 +8392,10 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Показувати цю сторінку та її віджети. Якщо вимкнути цю опцію, пакунок залишиться встановленим, а робочі процеси триватимуть.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Зупинка робочих процесів перед виходом…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

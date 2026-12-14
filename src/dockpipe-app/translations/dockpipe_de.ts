@@ -8391,6 +8391,10 @@ Karte auswählen, um ihre Eigenschaften zu bearbeiten</translation>
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>Diese Seite und ihre Widgets anzeigen. Beim Deaktivieren bleibt das Paket installiert und laufende Workflows werden fortgesetzt.</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Workflows werden vor dem Beenden gestoppt…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

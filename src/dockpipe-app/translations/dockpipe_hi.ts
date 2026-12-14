@@ -8391,6 +8391,10 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
         <translation>यह पेज और इसके विजेट दिखाएँ। यह विकल्प बंद करने पर भी पैकेज इंस्टॉल रहता है और वर्कफ़्लो चलते रहते हैं।</translation>
     </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>बाहर निकलने से पहले वर्कफ़्लो रोके जा रहे हैं…</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
