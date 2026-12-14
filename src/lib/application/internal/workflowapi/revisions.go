@@ -1,6 +1,7 @@
 package workflowapi
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -122,28 +123,76 @@ func (service *Service) Revision(id string) (api.Revision, *api.APIError) {
 	return copyRevision(record.revision), nil
 }
 
-func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.APIError) {
-	service.mu.Lock()
-	defer service.mu.Unlock()
+// UseApprovalAuthenticator is configured once before serving requests.
+// Operator credentials are still required by the HTTP route.
+func (service *Service) UseApprovalAuthenticator(authenticate ApprovalAuthenticator) {
+	service.authenticateApproval = authenticate
+}
 
-	now := time.Now()
+func (service *Service) approvalCandidate(input api.ApprovalRequest, now time.Time) (revisionRecord, *api.APIError) {
 	service.prune(now)
 	if !service.stateAvailable() {
-		return api.Approval{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
+		return revisionRecord{}, problem(http.StatusServiceUnavailable, "workflow state is unavailable")
 	}
 	record, found := service.revisions[input.RevisionID]
 	if !found {
-		return api.Approval{}, problem(http.StatusNotFound, "validated revision not found")
+		return revisionRecord{}, problem(http.StatusNotFound, "validated revision not found")
 	}
 	if record.revision.Worker != service.approvalWorker(record.revision) {
-		return api.Approval{}, problem(http.StatusConflict, "the worker changed; validate and review the workflow again")
+		return revisionRecord{}, problem(http.StatusConflict, "the worker changed; validate and review the workflow again")
 	}
 	// Fixed-fixture operators already supplied the reviewed bytes. Review
 	// submitted revisions by fetching their source and supplying its digest.
-	if (record.revision.Command != nil || record.revision.PairedProfile != nil || service.worker != (api.WorkflowWorker{}) || service.fixedSource == "" || input.Digest != "") && input.Digest != record.revision.Digest {
-		return api.Approval{}, problem(http.StatusBadRequest, "the reviewed workflow digest is required")
+	fixedFixture := service.fixedSource != "" && record.revision.Command == nil &&
+		record.revision.PairedProfile == nil && service.worker == (api.WorkflowWorker{})
+	allowImplicitDigest := fixedFixture && service.authenticateApproval == nil && input.Digest == ""
+	if !allowImplicitDigest && input.Digest != record.revision.Digest {
+		return revisionRecord{}, problem(http.StatusBadRequest, "the reviewed workflow digest is required")
 	}
 
+	return record, nil
+}
+
+func (service *Service) Approve(input api.ApprovalRequest) (api.Approval, *api.APIError) {
+	return service.approve(service.ctx, input)
+}
+
+func (service *Service) approve(ctx context.Context, input api.ApprovalRequest) (api.Approval, *api.APIError) {
+	service.mu.Lock()
+	defer service.mu.Unlock()
+
+	record, failure := service.approvalCandidate(input, time.Now())
+	if failure != nil {
+		return api.Approval{}, failure
+	}
+
+	if service.authenticateApproval != nil {
+		if service.approvalPending {
+			return api.Approval{}, problem(http.StatusConflict, "another approval prompt is pending")
+		}
+		if service.stopping || service.ctx.Err() != nil || ctx.Err() != nil {
+			return api.Approval{}, problem(http.StatusForbidden, "approval cancelled")
+		}
+
+		err := service.confirmApproval(ctx, record.revision.Digest)
+		if err != nil {
+			return api.Approval{}, problem(http.StatusForbidden, "local approval authentication failed or was cancelled")
+		}
+
+		current, failure := service.approvalCandidate(input, time.Now())
+		if failure != nil {
+			return api.Approval{}, failure
+		}
+		if current.expiresAt != record.expiresAt || current.approval != record.approval {
+			return api.Approval{}, problem(http.StatusConflict, "revision or approval changed during authentication")
+		}
+		record = current
+	}
+
+	if service.stopping || service.ctx.Err() != nil || ctx.Err() != nil {
+		return api.Approval{}, problem(http.StatusForbidden, "approval cancelled")
+	}
+	now := time.Now()
 	var id [32]byte
 	if _, err := rand.Read(id[:]); err != nil {
 		return api.Approval{}, problem(http.StatusInternalServerError, "could not allocate approval")
@@ -169,4 +218,27 @@ func (service *Service) RevokeApproval(approvalID string) (api.Approval, *api.AP
 		}
 	}
 	return api.Approval{}, problem(http.StatusNotFound, "active approval not found")
+}
+
+const approvalPromptTimeout = 2 * time.Minute
+
+func (service *Service) confirmApproval(parent context.Context, digest string) error {
+	// The caller holds mu. Release it during interaction so status, revocation
+	// and shutdown remain responsive. Restore the lock even on a prompt panic.
+	service.approvalPending = true
+	service.mu.Unlock()
+	defer func() {
+		service.mu.Lock()
+		service.approvalPending = false
+	}()
+
+	ctx, cancel := context.WithTimeout(parent, approvalPromptTimeout)
+	defer cancel()
+	stop := context.AfterFunc(service.ctx, cancel)
+	defer stop()
+
+	if err := service.authenticateApproval(ctx, digest); err != nil {
+		return err
+	}
+	return ctx.Err()
 }
