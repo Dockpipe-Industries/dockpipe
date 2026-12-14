@@ -100,7 +100,7 @@ bool SessionManager::launch(const Context &ctx, const QString &logsDir)
 
 bool SessionManager::launch(const Context &ctx, const QString &logsDir, const SessionLaunchOptions &options)
 {
-    if (ctx.workdir.isEmpty())
+    if (m_shuttingDown || ctx.workdir.isEmpty())
         return false;
     if (isRunning(ctx.id))
         return false;
@@ -255,6 +255,11 @@ bool SessionManager::launch(const Context &ctx, const QString &logsDir, const Se
             return;
         }
         m_processes.remove(ctx.id);
+        if (m_shuttingDown && m_processes.isEmpty()) {
+            // Deliver final session signals and close logs before the shell exits.
+            QTimer::singleShot(0, this, &SessionManager::shutdownFinished);
+        }
+
         m_pendingOutput.remove(ctx.id);
         m_queuedPrompts.remove(ctx.id);
         const quint64 promptId = m_pendingPrompts.take(ctx.id);
@@ -334,6 +339,22 @@ bool SessionManager::launch(const Context &ctx, const QString &logsDir, const Se
     }, Qt::QueuedConnection);
 
     return true;
+}
+
+void SessionManager::beginShutdown()
+{
+    if (m_shuttingDown)
+        return;
+
+    m_shuttingDown = true;
+    const auto ids = m_processes.keys();
+    if (ids.isEmpty()) {
+        QTimer::singleShot(0, this, &SessionManager::shutdownFinished);
+        return;
+    }
+
+    for (const auto &id : ids)
+        stop(id);
 }
 
 void SessionManager::stop(const QString &contextId)
