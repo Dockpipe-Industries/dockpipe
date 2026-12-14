@@ -16,6 +16,7 @@
 #include "DockerObservabilityWidget.h"
 #include "RemoteWidget.h"
 #include "RemoteRunDialog.h"
+#include "ResponsiveWidth.h"
 #include "WorkspaceMachineMenu.h"
 #include "DashboardWidgetFactory.h"
 #include "ActivityWidget.h"
@@ -2955,8 +2956,13 @@ int LauncherScenario::verifyDashboard(QWidget *browserPage, LauncherSettings &se
     appPicker->reject();
     fullscreen->click();
     if (!waitUntil([&]() { return window.isFullScreen() && fullscreenSidebar->isVisible(); })
-        || navigation->isVisible() || window.menuBar()->isVisible()
-        || !dashboard->findChild<QLabel *>("dashboardClock")->isVisible())
+        || navigation->isVisible() || window.menuBar()->isVisible())
+        return 199;
+    const bool compact = dockpipe::ui::widthClass(dashboard->width()) == dockpipe::ui::WidthClass::Compact;
+    auto *clock = dashboard->findChild<QLabel *>("dashboardClock");
+    auto *compactActions = dashboard->findChild<QPushButton *>("compactDashboardActions");
+    if (!clock || !compactActions || clock->isVisible() != !compact
+        || fullscreen->isVisible() != !compact || compactActions->isVisible() != compact)
         return 199;
     fullscreenSidebar->click();
     auto *fullscreenNavigation = dashboard->findChild<QMenu *>("dashboardNavigationMenu");
@@ -2974,7 +2980,21 @@ int LauncherScenario::verifyDashboard(QWidget *browserPage, LauncherSettings &se
     }
     if (!qEnvironmentVariableIsEmpty("DOCKPIPE_DASHBOARD_CAPTURE"))
         window.grab().save(qEnvironmentVariable("DOCKPIPE_DASHBOARD_CAPTURE") + "-fullscreen.png");
-    fullscreen->click();
+    if (compact) {
+        auto *menu = compactActions->menu();
+        if (!menu || !QMetaObject::invokeMethod(menu, "aboutToShow", Qt::DirectConnection))
+            return 201;
+        QAction *exitFullscreen = nullptr;
+        for (auto *action : menu->actions()) {
+            if (action->text() == "Exit fullscreen")
+                exitFullscreen = action;
+        }
+        if (!exitFullscreen || !exitFullscreen->isEnabled())
+            return 201;
+        exitFullscreen->trigger();
+    } else {
+        fullscreen->click();
+    }
     if (!waitUntil([&]() { return !window.isFullScreen(); }) || !window.menuBar()->isVisible())
         return 201;
     dashboard->renameRequested();

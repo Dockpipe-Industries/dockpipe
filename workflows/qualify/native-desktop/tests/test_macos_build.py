@@ -1,6 +1,7 @@
 """Exercise hosted macOS sizing and SDK reuse without downloading Qt."""
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +12,20 @@ SCRIPTS = Path(__file__).resolve().parents[1] / 'assets/scripts'
 
 @unittest.skipUnless(os.name == 'posix' and shutil.which('bash'), 'requires Bash on a POSIX host')
 class MacBuildTests(unittest.TestCase):
+    def test_workspace_tools_are_built_selected_and_required(self):
+        root = SCRIPTS.parents[4]
+        targets = (root / 'src/dockpipe-app/cmake/MacOSQualification.cmake').read_text()
+        script = (SCRIPTS / 'macos.sh').read_text()
+        selection = re.search(r"-R '([^']+)'", script)
+        self.assertIsNotNone(selection)
+        required = re.findall(r'--require ([-a-z]+)', script)
+
+        for case in ('workspace-split-view', 'package-surface', 'native-display-session', 'terminal-widget'):
+            with self.subTest(case=case):
+                self.assertIn(case + '-test', targets.split())
+                self.assertIsNotNone(re.fullmatch(selection.group(1), case))
+                self.assertEqual(required.count(case), 1)
+
     def test_compile_workers_respect_capacity_and_explicit_overrides(self):
         command = """
             source ./macos-workers.sh
