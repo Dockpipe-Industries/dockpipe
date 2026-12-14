@@ -8351,6 +8351,14 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <source>Show a workspace tool beside this page</source>
         <translation>इस पेज के साथ कार्यक्षेत्र का कोई टूल दिखाएँ</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>वर्चुअल मशीनें</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>वेब ब्राउज़र</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

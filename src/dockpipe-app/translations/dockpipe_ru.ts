@@ -8352,6 +8352,14 @@ Ctrl / ⌘ + `     Переключить вывод
         <source>Show a workspace tool beside this page</source>
         <translation>Показать инструмент рабочей области рядом с этой страницей</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Виртуальные машины</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Веб-браузер</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

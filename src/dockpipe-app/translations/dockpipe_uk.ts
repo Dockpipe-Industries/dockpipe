@@ -8352,6 +8352,14 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <source>Show a workspace tool beside this page</source>
         <translation>Показати інструмент робочої області поруч із цією сторінкою</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Віртуальні машини</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Веббраузер</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

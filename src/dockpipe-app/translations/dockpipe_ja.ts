@@ -8350,6 +8350,14 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Show a workspace tool beside this page</source>
         <translation>このページの横にワークスペースのツールを表示</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>仮想マシン</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>ウェブブラウザー</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

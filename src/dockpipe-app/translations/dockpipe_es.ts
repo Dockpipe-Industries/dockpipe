@@ -8351,6 +8351,14 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <source>Show a workspace tool beside this page</source>
         <translation>Mostrar una herramienta del espacio de trabajo junto a esta página</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Máquinas virtuales</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Navegador web</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

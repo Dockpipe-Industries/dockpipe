@@ -8350,6 +8350,14 @@ Ctrl / ⌘ + `     切换输出
         <source>Show a workspace tool beside this page</source>
         <translation>在此页面旁显示工作区工具</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>虚拟机</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>网页浏览器</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

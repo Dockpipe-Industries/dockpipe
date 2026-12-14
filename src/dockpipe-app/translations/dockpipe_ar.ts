@@ -8355,6 +8355,14 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <source>Show a workspace tool beside this page</source>
         <translation>عرض أداة من مساحة العمل بجانب هذه الصفحة</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>الأجهزة الافتراضية</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>متصفح الويب</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

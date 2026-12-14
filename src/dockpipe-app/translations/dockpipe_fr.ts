@@ -8351,6 +8351,14 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <source>Show a workspace tool beside this page</source>
         <translation>Afficher un outil de l’espace de travail à côté de cette page</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Machines virtuelles</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Navigateur web</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
