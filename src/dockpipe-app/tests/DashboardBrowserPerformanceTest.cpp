@@ -27,6 +27,10 @@
 #include <cstdio>
 #include <functional>
 #include <memory>
+#ifdef Q_OS_MACOS
+#include "MacInteractionActivity.h"
+#include <time.h>
+#endif
 #ifdef Q_OS_LINUX
 #include <unistd.h>
 #endif
@@ -35,6 +39,17 @@ namespace {
 constexpr int IdleSampleMilliseconds = 2000;
 constexpr int WarmupCycles = 8;
 constexpr int MeasuredCycles = 50;
+
+#ifdef Q_OS_MACOS
+qint64 guiThreadTime()
+{
+    timespec timestamp{};
+    if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &timestamp) != 0)
+        return -1;
+
+    return qint64(timestamp.tv_sec) * 1000000000 + timestamp.tv_nsec;
+}
+#endif
 
 struct ProcessSample {
     qint64 cpuTicks = -1;
@@ -407,17 +422,30 @@ int main(int argc, char **argv)
     QList<qint64> toCanvas;
     QList<qint64> synchronousTiling;
     QList<qint64> synchronousCanvas;
+#ifdef Q_OS_MACOS
+    MacInteractionActivity activity;
+    QList<qint64> slowSwitchCpu;
+    slowSwitchCpu.reserve(2 * MeasuredCycles);
+#endif
     QElapsedTimer measuredDuration;
     measuredDuration.start();
     for (int cycle = 0; cycle < MeasuredCycles; ++cycle) {
         CHECK_BROWSER_PERF(measuredDuration.elapsed() < 20000);
         for (const QString &mode : {QStringLiteral("tiling"), QStringLiteral("canvas")}) {
+#ifdef Q_OS_MACOS
+            const qint64 cpuStart = guiThreadTime();
+#endif
             QElapsedTimer elapsed;
             elapsed.start();
             auto response = std::make_shared<qint64>(-1);
             QTimer::singleShot(0, &workspace, [response, elapsed]() { *response = elapsed.nsecsElapsed(); });
             workspace.setMode(mode);
             const qint64 synchronous = elapsed.nsecsElapsed();
+#ifdef Q_OS_MACOS
+            const qint64 cpuEnd = guiThreadTime();
+            if (synchronous >= 100000000 && cpuStart >= 0 && cpuEnd >= cpuStart)
+                slowSwitchCpu.append(cpuEnd - cpuStart);
+#endif
             if (mode == "tiling")
                 synchronousTiling.append(synchronous);
             else
@@ -450,6 +478,13 @@ int main(int argc, char **argv)
     const int finalDescendants = descendantCount();
     // Keep the response deadline on the zero-timer sample, including queued
     // events. Synchronous samples distinguish rebuild cost from scheduling.
+#ifdef Q_OS_MACOS
+    if (!slowSwitchCpu.isEmpty()) {
+        qInfo() << "Synchronous switches over 100 ms:" << slowSwitchCpu.size()
+                << "GUI CPU ms median:" << milliseconds(percentile(slowSwitchCpu, 50))
+                << "maximum:" << milliseconds(*std::max_element(slowSwitchCpu.begin(), slowSwitchCpu.end()));
+    }
+#endif
     reportLatency("synchronous-canvas-to-tiling", synchronousTiling);
     reportLatency("synchronous-tiling-to-canvas", synchronousCanvas);
     reportLatency("canvas-to-tiling", toTiling);

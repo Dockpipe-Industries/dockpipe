@@ -1,5 +1,6 @@
 #include "CanvasPanel.h"
 #include "DashboardWidgetFactory.h"
+#include "DashboardWorkspace.h"
 #include "ContextStore.h"
 #include "SendInputWidget.h"
 #include "SessionManager.h"
@@ -35,6 +36,7 @@ class CanvasWidgetPresentationTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase();
+    void retainedTabsRefreshStylesOnce();
     void composerKeepsDraftAndExecutionBoundary();
     void resourcePresentationKeepsMissingMetricsHonest();
     void canvasRulesFollowPresentationAndTheme_data();
@@ -46,6 +48,69 @@ void CanvasWidgetPresentationTest::initTestCase()
     QVERIFY(QFile::exists(":/theme/dockpipe.qss"));
     qApp->setStyle("Fusion");
     applyDockpipeLauncherTheme(*qApp);
+}
+
+void CanvasWidgetPresentationTest::retainedTabsRefreshStylesOnce()
+{
+    SessionManager sessions;
+    ContextStore store;
+    DashboardWidgetFactory factory(sessions, store);
+    DashboardWorkspace workspace("presentation");
+    workspace.resize(1000, 700);
+    workspace.show();
+
+    auto *first = factory.create("workflows");
+    auto *second = factory.create("workflows");
+    QVERIFY(workspace.addPanel("first", "First", first));
+    QVERIFY(workspace.addPanel("second", "Second", second));
+    workspace.setMode("tiling");
+    QVERIFY(workspace.dockPanel("second", "first", "tab"));
+    QVERIFY(workspace.activatePanel("first"));
+
+    auto *active = first->findChild<QWidget *>("dashboardWorkflowSearch");
+    auto *inactive = second->findChild<QWidget *>("dashboardWorkflowSearch");
+    QVERIFY(active);
+    QVERIFY(inactive);
+    const auto border = [](QWidget *field) {
+        return field->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, field);
+    };
+    const int tiledBorder = border(active);
+    QVERIFY(tiledBorder > 0);
+
+    class StyleChanges final : public QObject {
+    public:
+        int count = 0;
+
+        bool eventFilter(QObject *, QEvent *event) override
+        {
+            if (event->type() == QEvent::StyleChange)
+                ++count;
+
+            return false;
+        }
+    };
+
+    StyleChanges changes;
+    active->installEventFilter(&changes);
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        changes.count = 0;
+        workspace.setMode("canvas");
+        QCOMPARE(border(active), 0);
+        QCOMPARE(border(inactive), 0);
+        QCOMPARE(changes.count, 1);
+
+        changes.count = 0;
+        workspace.setMode("tiling");
+        QCOMPARE(border(active), tiledBorder);
+        QCOMPARE(border(inactive), tiledBorder);
+        QCOMPARE(changes.count, 1);
+        QVERIFY(active->isVisible());
+        QVERIFY(!inactive->isVisible());
+    }
+
+    QVERIFY(workspace.activatePanel("second"));
+    QVERIFY(inactive->isVisible());
+    QCOMPARE(border(inactive), tiledBorder);
 }
 
 void CanvasWidgetPresentationTest::composerKeepsDraftAndExecutionBoundary()

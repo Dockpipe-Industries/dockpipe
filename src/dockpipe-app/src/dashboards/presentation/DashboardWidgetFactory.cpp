@@ -197,7 +197,8 @@ QWidget *DashboardWidgetFactory::wrap(const QString &kind, const QString &pageKe
     widget->installEventFilter(this);
     m_widgets.append(widget);
     applyMachineContext(widget);
-    connect(widget, &QObject::destroyed, this, [this]() {
+    connect(widget, &QObject::destroyed, this, [this, widget]() {
+        m_visibleWidgets.remove(widget);
         m_widgets.removeIf([](const QPointer<QWidget> &entry) { return entry.isNull(); });
     });
     return widget;
@@ -457,33 +458,80 @@ bool DashboardWidgetFactory::hasVisibleKind(const QStringList &kinds) const
 
 bool DashboardWidgetFactory::eventFilter(QObject *watched, QEvent *event)
 {
-    if (event->type() == QEvent::Show)
-        QTimer::singleShot(0, this, &DashboardWidgetFactory::refresh);
-    if (event->type() == QEvent::Hide) {
-        QTimer::singleShot(0, this, [this]() {
-            if (!hasVisibleKind({"system", "executions"}))
-                m_snapshotCommand.cancel();
-            if (!hasVisibleKind({"containers"})) {
-                m_containerCommand.cancel();
-                if (auto *call = findChild<QObject *>(QStringLiteral("dashboardRemoteContainerCall")))
-                    delete call;
-            }
-            if (!hasVisibleKind({"git"}))
-                m_gitCommand.cancel();
-            if (!hasVisibleKind({"machines"}))
-                m_machineCommand.cancel();
-            if (m_upstream && m_followMain) {
-                if (!m_upstream->hasVisibleKind({"git"}))
-                    m_upstream->m_gitCommand.cancel();
-                if (!m_upstream->hasVisibleKind({"containers"})) {
-                    m_upstream->m_containerCommand.cancel();
-                    if (auto *call = m_upstream->findChild<QObject *>(QStringLiteral("dashboardRemoteContainerCall")))
-                        delete call;
-                }
-            }
-        });
+    // Moving a live frame hides and shows its children in the same event
+    // turn. Observe the settled set once, after all tabs have been attached.
+    if (!m_visibilityPending && (event->type() == QEvent::Show || event->type() == QEvent::Hide)) {
+        m_visibilityPending = true;
+        QTimer::singleShot(0, this, &DashboardWidgetFactory::reconcileVisibility);
     }
+
     return QObject::eventFilter(watched, event);
+}
+
+void DashboardWidgetFactory::reconcileVisibility()
+{
+    m_visibilityPending = false;
+    QSet<QWidget *> visible;
+    QSet<QString> shownKinds;
+    QVector<QPointer<DashboardLogWidget>> shownLogs;
+    for (const auto &widget : m_widgets) {
+        if (!widget || !widget->isVisible())
+            continue;
+
+        visible.insert(widget);
+        if (m_visibleWidgets.contains(widget))
+            continue;
+
+        const auto kind = widget->property("dashboardKind").toString();
+        shownKinds.insert(kind);
+        if (kind == "logs")
+            shownLogs.append(widget->findChild<DashboardLogWidget *>());
+    }
+
+    m_visibleWidgets = std::move(visible);
+    cancelHiddenReaders();
+
+    // Workflow lists are already populated on creation and catalog changes.
+    // Showing a panel must not refresh unrelated lists or restart their readers.
+    if (shownKinds.contains("system") || shownKinds.contains("executions"))
+        refreshSnapshot();
+    if (shownKinds.contains("containers"))
+        refreshContainers();
+    if (shownKinds.contains("git"))
+        refreshGit();
+    if (shownKinds.contains("machines"))
+        refreshMachines();
+    if (shownKinds.contains("remote-desktop"))
+        refreshRemoteDesktopMetadata();
+
+    for (const auto &logs : shownLogs) {
+        if (logs && logs->isVisible())
+            logs->refresh();
+    }
+}
+
+void DashboardWidgetFactory::cancelHiddenReaders()
+{
+    if (!hasVisibleKind({"system", "executions"}))
+        m_snapshotCommand.cancel();
+    if (!hasVisibleKind({"containers"})) {
+        m_containerCommand.cancel();
+        if (auto *call = findChild<QObject *>(QStringLiteral("dashboardRemoteContainerCall")))
+            delete call;
+    }
+    if (!hasVisibleKind({"git"}))
+        m_gitCommand.cancel();
+    if (!hasVisibleKind({"machines"}))
+        m_machineCommand.cancel();
+    if (m_upstream && m_followMain) {
+        if (!m_upstream->hasVisibleKind({"git"}))
+            m_upstream->m_gitCommand.cancel();
+        if (!m_upstream->hasVisibleKind({"containers"})) {
+            m_upstream->m_containerCommand.cancel();
+            if (auto *call = m_upstream->findChild<QObject *>(QStringLiteral("dashboardRemoteContainerCall")))
+                delete call;
+        }
+    }
 }
 
 void DashboardWidgetFactory::refresh()
