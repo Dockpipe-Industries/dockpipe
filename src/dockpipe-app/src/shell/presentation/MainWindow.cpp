@@ -94,6 +94,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWebEngineView>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QRegularExpression>
@@ -1045,6 +1046,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
             return;
 
         m_splitView->restorePage();
+        updateSideFocusActions();
         m_sideViewButton->setVisible(qobject_cast<PackageSurfacePage *>(m_stack->widget(page)) != nullptr);
         if (page == cockpitPageIndex) {
             if (!m_settings.cockpit.enabled) {
@@ -1698,7 +1700,7 @@ void MainWindow::updateWorkspaceLayout(bool dashboardFullscreen)
     const bool narrow = presentation != dockpipe::ui::WidthClass::Expanded;
     const bool compact = presentation == dockpipe::ui::WidthClass::Compact;
     if (m_splitView)
-        m_splitView->setOrientation(narrow ? Qt::Vertical : Qt::Horizontal);
+        m_splitView->setLayoutOrientation(narrow ? Qt::Vertical : Qt::Horizontal);
     const bool showRail = !dashboardFullscreen && !narrow && m_settings.sidebarVisible;
     const bool showCompactNavigation = !dashboardFullscreen && !showRail;
     const auto *focus = QApplication::focusWidget();
@@ -1738,6 +1740,7 @@ void MainWindow::ensureBrowser()
         connect(m_browserWidget, &RemoteBrowserWidget::unlockRequested, m_remoteAccess, &RemoteAccessMonitor::unlock);
     }
     connect(m_browserWidget, &RemoteBrowserWidget::refreshRequested, this, &MainWindow::refreshWorkspaceMachines);
+    connect(m_browserWidget, &RemoteBrowserWidget::activeViewChanged, this, &MainWindow::updateSideFocusActions);
     updateWorkspaceMachineAccess();
     const QSignalBlocker blocker(m_stack);
     QWidget *placeholder = m_stack->widget(browserPageIndex);
@@ -1760,6 +1763,10 @@ void MainWindow::setupSideViews(QBoxLayout *workspaceLayout)
 
     const auto addView = [this, menu](const QString &label, int page) {
         auto *action = menu->addAction(label);
+        action->setCheckable(true);
+        connect(menu, &QMenu::aboutToShow, action, [this, action, page] {
+            action->setChecked(m_splitView->sidePageIndex() == page);
+        });
         connect(action, &QAction::triggered, this, [this, page] { showSideView(page); });
     };
     addView(tr("Terminal"), terminalPageIndex);
@@ -1776,9 +1783,43 @@ void MainWindow::setupSideViews(QBoxLayout *workspaceLayout)
     });
     connect(close, &QAction::triggered, this, [this] { showSideView(-1); });
 
+    m_switchTerminalFocus = menu->addAction(tr("Switch focus between terminal and package"));
+    m_switchTerminalFocus->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F6));
+    m_switchTerminalFocus->setVisible(false);
+    button->addAction(m_switchTerminalFocus);
+    connect(m_switchTerminalFocus, &QAction::triggered, this, [this] {
+        auto *package = qobject_cast<PackageSurfacePage *>(m_stack->currentWidget());
+        if (!package || !m_terminalWidget || m_splitView->sidePage() != m_terminalWidget)
+            return;
+        auto *focus = QApplication::focusWidget();
+        if (focus == m_terminalWidget || m_terminalWidget->isAncestorOf(focus))
+            package->focusNavigationDisplay();
+        else
+            m_terminalWidget->focusSessionInput();
+    });
+
+    m_focusSideBrowser = menu->addAction(tr("Focus web page"));
+    m_focusSideBrowser->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F6));
+    m_focusSideBrowser->setVisible(false);
+    button->addAction(m_focusSideBrowser);
+    connect(m_focusSideBrowser, &QAction::triggered, this, [this] {
+        if (!m_browserWidget || m_splitView->sidePage() != m_browserWidget)
+            return;
+        auto *view = m_browserWidget->activeView();
+        if (view && view->isVisible() && view->isEnabled())
+            view->setFocus(Qt::ShortcutFocusReason);
+    });
+
     button->hide();
     workspaceLayout->addWidget(button);
     m_sideViewButton = button;
+}
+
+void MainWindow::updateSideFocusActions()
+{
+    m_switchTerminalFocus->setVisible(m_terminalWidget && m_splitView->sidePage() == m_terminalWidget);
+    m_focusSideBrowser->setVisible(m_browserWidget && m_splitView->sidePage() == m_browserWidget
+                                    && m_browserWidget->activeView());
 }
 
 void MainWindow::showSideView(int page)
@@ -1794,7 +1835,7 @@ void MainWindow::showSideView(int page)
     if (page < 0) {
         m_splitView->restorePage();
     } else {
-        auto *tool = m_stack->widget(page);
+        auto *tool = page == m_splitView->sidePageIndex() ? m_splitView->sidePage() : m_stack->widget(page);
         if (!tool || (page == terminalPageIndex && !m_terminalWidget) || !m_splitView->showBeside(tool))
             return;
         tool->setFocus(Qt::ShortcutFocusReason);
@@ -1806,6 +1847,7 @@ void MainWindow::showSideView(int page)
         else
             m_environmentsPage->showInventory();
     }
+    updateSideFocusActions();
     updateWorkspaceToolActivity(page);
     if (page == workflowsPageIndex)
         startAdvancedContextDiscovery();

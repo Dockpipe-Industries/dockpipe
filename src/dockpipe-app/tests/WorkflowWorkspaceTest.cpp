@@ -353,19 +353,39 @@ steps:
             }
             qFatal("Missing side view: %s", qPrintable(label));
         };
+        const auto checkSideMenu = [side](const QString &expected) {
+            side->menu()->aboutToShow();
+            QStringList checked;
+            for (auto *action : side->menu()->actions()) {
+                if (action->isChecked())
+                    checked.append(action->text());
+            }
+            const QStringList labels = expected.isEmpty() ? QStringList{} : QStringList{expected};
+            if (checked != labels)
+                qFatal("Unexpected active side tool: %s", qPrintable(checked.join(", ")));
+        };
+        checkSideMenu({});
         auto *workflows = stack->widget(1);
         auto *environments = stack->widget(2);
         auto *containers = stack->widget(3);
         chooseTool("Workflows");
         if (split->widget(1) != workflows || stack->currentWidget() != surface)
             qFatal("Workflows must share the workspace page beside the package");
+        checkSideMenu("Workflows");
+        chooseTool("Workflows");
+        checkSideMenu("Workflows");
+        if (split->widget(1) != workflows || split->count() != 2)
+            qFatal("Reselecting a side tool replaced its view");
         chooseTool("Containers");
+        checkSideMenu("Containers");
         if (split->widget(1) != containers || stack->widget(1) != workflows)
             qFatal("Replacing Workflows did not restore its page");
         chooseTool("Virtual Machines");
         if (split->widget(1) != environments || stack->widget(3) != containers)
             qFatal("VM controls must use the existing Environments page");
+        checkSideMenu("Virtual Machines");
         chooseTool("Close side view");
+        checkSideMenu({});
         if (split->count() != 1 || stack->widget(2) != environments || stack->currentWidget() != surface)
             qFatal("Closing the side view lost workspace state");
         navigation->setCurrentRow(0);

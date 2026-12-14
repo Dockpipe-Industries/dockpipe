@@ -173,6 +173,11 @@ bool PackageDisplayWidget::matchesProcess(const QString &id, qint64 pid, const Q
         && m_display.processStartToken == startToken;
 }
 
+bool PackageDisplayWidget::focusProcessDisplay(QWidget *hostTarget)
+{
+    return m_native->focusProcessDisplay(m_display.processId, m_display.processStartToken, hostTarget);
+}
+
 void PackageDisplayWidget::clearDisplay()
 {
     release();

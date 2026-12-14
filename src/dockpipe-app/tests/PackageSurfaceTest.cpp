@@ -263,8 +263,13 @@ void PackageSurfaceTest::keepsNavigationWindowWhileSelectingAnotherDisplay()
     page.selectResourceById("notes");
     QPointer<QWidget> retained = page.findChild<QWidget *>("surfaceNavigationDisplay");
     QVERIFY(retained && retained->isVisible());
+    auto *focus = page.findChild<QAction *>("focusPackageWindow");
+    QVERIFY(focus && focus->isVisible());
+    QCOMPARE(focus->shortcut(), QKeySequence(Qt::Key_F6));
+    QCOMPARE(focus->shortcutContext(), Qt::WidgetWithChildrenShortcut);
     page.selectResourceById("activity");
     QVERIFY(retained && retained->isHidden());
+    QVERIFY(!focus->isVisible());
     QVERIFY(page.findChild<QWidget *>("surfaceNativeDisplay")->isVisible());
     QVERIFY(page.applyEvent(event, error));
     page.setActive(false);

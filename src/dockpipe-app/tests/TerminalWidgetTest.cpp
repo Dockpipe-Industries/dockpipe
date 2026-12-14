@@ -260,6 +260,7 @@ void TerminalWidgetTest::splitViewKeepsInteractiveSession()
     host.resize(1300, 760);
     host.show();
     QVERIFY(QTest::qWaitForWindowExposed(&host));
+    QVERIFY(!terminal->focusSessionInput());
     QVERIFY(hub.sessionIds().isEmpty());
 
     QVERIFY(split->showBeside(terminal));
@@ -267,8 +268,11 @@ void TerminalWidgetTest::splitViewKeepsInteractiveSession()
     QVERIFY(!id.isEmpty());
     QTRY_VERIFY(hub.running(id));
     QTRY_VERIFY_WITH_TIMEOUT(terminal->property("terminalRendererReady").toBool(), 10000);
+    QVERIFY(terminal->focusSessionInput());
+    QCOMPARE(hub.sessionIds(), QStringList({id}));
     QVERIFY(hub.send(id, "export SPLIT_NOTE=continued"));
     split->restorePage();
+    QVERIFY(!terminal->focusSessionInput());
     pages->setCurrentWidget(terminal);
     QCOMPARE(terminal->sessionId(), id);
     QVERIFY(hub.send(id, R"(printf '%s' "$SPLIT_NOTE" > full.txt)"));

@@ -936,6 +936,54 @@ bool DesktopAppWindow::requestClose(QString &error)
 #endif
 }
 
+bool DesktopAppWindow::returnFocusToHost(QWidget *target)
+{
+#if defined(DOCKPIPE_X11_BILLBOARDS) && QT_CONFIG(xcb)
+    if (!target || !target->isVisible() || !controlAttached()
+        || target->window() != m_native->container->window())
+        return false;
+
+    // A delayed request must never take focus from another application.
+    auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    auto *connection = native->connection();
+    auto *reply = xcb_get_input_focus_reply(connection, xcb_get_input_focus(connection), nullptr);
+    if (!reply)
+        return false;
+    auto recipient = reply->focus;
+    free(reply);
+
+    // After a click, X11 can keep focus on the shell while delivering
+    // keyboard events to the embedded client below the pointer.
+    if (recipient == target->window()->winId()) {
+        constexpr int maxPointerDepth = 32;
+        for (int depth = 0; depth < maxPointerDepth && recipient != m_choice.id; ++depth) {
+            auto *pointer = xcb_query_pointer_reply(connection, xcb_query_pointer(connection, recipient), nullptr);
+            if (!pointer)
+                return false;
+            recipient = pointer->child;
+            free(pointer);
+            if (!recipient)
+                return false;
+        }
+    }
+    if (recipient != m_choice.id)
+        return false;
+
+    // With focus on an ancestor, X11 can send keys to the child under
+    // the mouse. Use a sibling outside the foreign window's parent chain.
+    target->setAttribute(Qt::WA_DontCreateNativeAncestors);
+    const auto host = target->winId();
+    auto *failure = xcb_request_check(connection, xcb_set_input_focus_checked(connection,
+        XCB_INPUT_FOCUS_PARENT, host, XCB_CURRENT_TIME));
+    const bool succeeded = !failure;
+    free(failure);
+    return succeeded;
+#else
+    Q_UNUSED(target);
+    return false;
+#endif
+}
+
 bool DesktopAppWindow::focusControl()
 {
 #if defined(DOCKPIPE_X11_BILLBOARDS) && QT_CONFIG(xcb)

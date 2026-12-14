@@ -851,6 +851,16 @@ void TerminalWidget::refreshSessions()
     }
 }
 
+bool TerminalWidget::focusSessionInput()
+{
+    if (!m_hubGuard || !m_view || !m_ready || !m_view->isVisible() || !m_view->isEnabled())
+        return false;
+    if (m_sessionId.isEmpty() || !m_hub.running(m_sessionId) || !explicitTargetAvailable())
+        return false;
+    m_view->setFocus(Qt::ShortcutFocusReason);
+    return true;
+}
+
 void TerminalWidget::selectSession(const QString &id)
 {
     if (m_sessionId == id) {
