@@ -14,6 +14,9 @@
 #include "WindowCompositor.h"
 
 #include <QApplication>
+#ifdef Q_OS_MACOS
+#include "MacInteractionActivity.h"
+#endif
 #include <QAction>
 #include <QComboBox>
 #include <QElapsedTimer>
@@ -803,15 +806,22 @@ void TerminalWidgetTest::terminalAndComposer()
     appearance.backgroundTarget = "desktop";
     appearance.opacity = 60;
     QVERIFY(TerminalPreferences::instance()->save(appearance));
-    QElapsedTimer elapsed;
-    elapsed.start();
-    for (int i = 0; i < 20; ++i) {
-        workspace.setMode("tiling");
-        QApplication::processEvents();
-        workspace.setMode("canvas");
-        QApplication::processEvents();
+    qint64 switchDuration = 0;
+    {
+#ifdef Q_OS_MACOS
+        MacInteractionActivity activity;
+#endif
+        QElapsedTimer elapsed;
+        elapsed.start();
+        for (int i = 0; i < 20; ++i) {
+            workspace.setMode("tiling");
+            QApplication::processEvents();
+            workspace.setMode("canvas");
+            QApplication::processEvents();
+        }
+        switchDuration = elapsed.elapsed();
     }
-    const qint64 switchDuration = elapsed.elapsed();
+
     QCOMPARE(terminal->sessionId(), first);
     QCOMPARE(view->page(), retainedPage.data());
     QCOMPARE(hub.sessionIds().size(), 1);

@@ -8,6 +8,7 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QPointer>
+#include <QSet>
 #include <QVector>
 
 class ContextStore;
@@ -86,6 +87,8 @@ protected:
 private:
     DashboardWidgetFactory(SessionManager &sessions, ContextStore &store, TerminalHub *terminals, QObject *parent);
     bool hasVisibleKind(const QStringList &kinds) const;
+    void reconcileVisibility();
+    void cancelHiddenReaders();
     void refreshSnapshot();
     void refreshContainers();
     void refreshGit();
@@ -111,6 +114,8 @@ private:
     ProjectGitClient m_gitCommand;
     QTimer *m_timer;
     QVector<QPointer<QWidget>> m_widgets;
+    QSet<QWidget *> m_visibleWidgets;
+    bool m_visibilityPending = false;
     QVector<WorkflowMeta> m_workflows;
     QMap<QString, QVector<PackageDisplayMeta>> m_packageDisplays;
     QString m_workdir;

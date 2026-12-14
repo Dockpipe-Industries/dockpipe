@@ -86,6 +86,16 @@ protected:
                             progressBar->setProperty("canvasOriginalMaximumHeight", progressBar->maximumHeight());
                     }
                 }
+                // The workspace moves selected panels synchronously. Qt refreshes
+                // their descendants on reparent. Metric bars need an explicit
+                // pass before restoring their programmatic height constraints.
+                if (progressBars.isEmpty()) {
+                    for (auto *parent = parentWidget(); parent; parent = parent->parentWidget()) {
+                        if (parent->property("dashboardReparentPending").toBool())
+                            return QWidget::event(event);
+                    }
+                }
+
                 // The common theme owns canvas rules. Refresh each affected
                 // widget once after its root presentation selector changes.
                 // Keep this synchronous for detached and inactive tab contents.
