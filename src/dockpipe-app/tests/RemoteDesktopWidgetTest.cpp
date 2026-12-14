@@ -2,6 +2,7 @@
 #include "RemoteAccessMonitor.h"
 #include "PackageDisplayWidget.h"
 #include "ResponsiveWidth.h"
+#include "WorkspaceSplitView.h"
 #include "RemoteDesktopSettingsDialog.h"
 
 #include <QApplication>
@@ -19,6 +20,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QStackedWidget>
 #include <QStandardItemModel>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -636,6 +638,88 @@ private slots:
         QCOMPARE(preferences.value("remote/desktopFrameRate").toInt(), frameRate);
         QCOMPARE(preferences.value("remote/desktopDecoder").toString(), decoder);
     }
+    void sideViewUsesExistingDesktopSessionPolicy_data()
+    {
+        QTest::addColumn<bool>("keepConnected");
+        QTest::addColumn<bool>("replaceTool");
+        QTest::newRow("disconnect-on-replacement") << false << true;
+        QTest::newRow("disconnect-on-close") << false << false;
+        QTest::newRow("retain-across-tools-and-main-view") << true << true;
+        QTest::newRow("revoke-while-hidden") << true << false;
+    }
+
+    void sideViewUsesExistingDesktopSessionPolicy()
+    {
+        if (qEnvironmentVariableIsEmpty("DOCKPIPE_DISPLAY_FIXTURE_ROOT"))
+            QSKIP("Requires the explicit contained display fixture.");
+        QFETCH(bool, keepConnected);
+        QFETCH(bool, replaceTool);
+        QTemporaryDir root;
+        QVERIFY(root.isValid());
+        qputenv("DOCKPIPE_DESKTOP_WIDGET_ROOT", root.path().toUtf8());
+        qputenv("DOCKPIPE_DISPLAY_CLOSE_FIXTURE", "closed");
+        RemoteAccessMonitor access;
+        QTRY_COMPARE(access.state(), RemoteAccessMonitor::State::Unlocked);
+
+        auto *pages = new QStackedWidget;
+        WorkspaceSplitView split(pages);
+        auto *chat = new QWidget;
+        auto *desktop = new RemoteDesktopWidget;
+        auto *anotherTool = new QWidget;
+        pages->addWidget(chat);
+        const int desktopIndex = pages->addWidget(desktop);
+        pages->addWidget(anotherTool);
+        desktop->setAccessMonitor(&access);
+        desktop->setResolvers({provider()});
+        split.resize(1120, 800);
+        split.show();
+        QVERIFY(split.showBeside(desktop));
+        QCOMPARE(pages->currentWidget(), chat);
+        auto *keep = desktop->findChild<QCheckBox *>("desktopKeepConnected");
+        QVERIFY(keep);
+        QVERIFY(!keep->isChecked());
+        keep->setChecked(keepConnected);
+        auto *machine = desktop->findChild<QComboBox *>("desktopMachine");
+        QTRY_COMPARE(machine->count(), 1);
+        QTRY_VERIFY(desktop->findChild<QPushButton *>("desktopRefresh")->isEnabled());
+        machine->setCurrentIndex(0);
+        QTest::mouseClick(desktop->findChild<QPushButton *>("desktopConnect"), Qt::LeftButton);
+        auto *display = desktop->findChild<PackageDisplayWidget *>();
+        QTRY_VERIFY(display->hasPackageSurface());
+        QPointer<QWidget> surface = display->findChild<QWidget *>("installedConsumerDisplay");
+        QVERIFY(surface);
+        QVERIFY(split.showBeside(desktop));
+        split.setLayoutOrientation(Qt::Vertical);
+        QTRY_VERIFY(surface && surface->isVisible());
+        QVERIFY(!surface->property("closeRequested").toBool());
+
+        if (replaceTool)
+            QVERIFY(split.showBeside(anotherTool));
+        else
+            split.restorePage();
+        QCOMPARE(pages->currentWidget(), chat);
+        QCOMPARE(pages->widget(desktopIndex), desktop);
+        if (keepConnected) {
+            QVERIFY(surface);
+            QVERIFY(!surface->property("closeRequested").toBool());
+            QVERIFY(!display->isClosing());
+        }
+        if (keepConnected && replaceTool) {
+            QVERIFY(split.showBeside(desktop));
+            QTRY_VERIFY(surface && surface->isVisible());
+            QVERIFY(!surface->property("closeRequested").toBool());
+            split.restorePage();
+            QCOMPARE(pages->widget(desktopIndex), desktop);
+            pages->setCurrentWidget(desktop);
+            QTRY_VERIFY(surface && surface->isVisible());
+            QCOMPARE(display->findChild<QWidget *>("installedConsumerDisplay"), surface.data());
+        }
+        if (keepConnected)
+            desktop->setPairedMachines({});
+        QTRY_VERIFY(!surface);
+        qunsetenv("DOCKPIPE_DISPLAY_CLOSE_FIXTURE");
+    }
+
     void fullscreenKeepsSessionUntilExplicitDisconnect_data()
     {
         QTest::addColumn<bool>("keepConnected");

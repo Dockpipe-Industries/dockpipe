@@ -1248,6 +1248,7 @@ endif()
 
 if(BUILD_TESTING)
     add_test(NAME browser-canvas-mode COMMAND browser-test canvasViewportIsContextScoped
+        browserHostStopsForwardingViewChangesDuringTeardown
         tearOutRetainsLivePageAndSessionAfterSourceCloses tabTearOutGestureIsCanvasOnly)
     set_tests_properties(browser-canvas-mode PROPERTIES ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu" TIMEOUT 45)
@@ -1283,7 +1284,8 @@ if(BUILD_TESTING)
 endif()
 
 if(BUILD_TESTING)
-    add_executable(remote-desktop-widget-test tests/RemoteDesktopWidgetTest.cpp)
+    add_executable(remote-desktop-widget-test tests/RemoteDesktopWidgetTest.cpp
+        src/shell/presentation/WorkspaceSplitView.cpp)
     target_link_libraries(remote-desktop-widget-test PRIVATE dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
     add_test(NAME remote-desktop-widget COMMAND remote-desktop-widget-test)
     set_tests_properties(remote-desktop-widget PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
