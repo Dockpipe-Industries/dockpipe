@@ -959,6 +959,9 @@ bool DashboardPage::attachPackageDisplay(const PackageDisplayMeta &display, QStr
         removePanel(id, m_workspace);
         return false;
     }
+    // A live package panel remains part of this dashboard visit when the
+    // user switches pages. Ad hoc window attachments still detach on hide.
+    window->setRetainProcessOnHide(display.processId > 0 && !display.id.isEmpty());
     window->setDisplay(display);
     m_workspace->setPanelTitle(id, display.title);
     connect(window, &PackageDisplayWidget::displayFailed, this, &DashboardPage::showSaveError);

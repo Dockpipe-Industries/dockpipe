@@ -110,7 +110,9 @@ constexpr int browserPageIndex = 7;
 constexpr int cockpitPageIndex = 8;
 constexpr int terminalPageIndex = 9;
 constexpr int desktopPageIndex = 10;
+constexpr int workflowsPageIndex = 1;
 constexpr int environmentsPageIndex = 2;
+constexpr int containersPageIndex = 3;
 
 QString statusLabel(SessionManager &sm, const QString &id, bool *runningOut, bool *failedOut)
 {
@@ -1060,14 +1062,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         if (!m_stack->widget(page)->property("dashboardId").toString().isEmpty())
             ensureDashboard(page);
         m_stack->setCurrentIndex(page);
-        m_environmentsPage->setActive(page == environmentsPageIndex);
-        m_environmentsPage->setTerminalInventoryActive(page == terminalPageIndex);
-        if (page == terminalPageIndex)
-            refreshTerminalRemoteContainers();
-        if (page != 2)
-            m_notifications->machinesLeft();
-        if (page != 1 && m_workflowRunLogs)
-            m_workflowRunLogs->hide();
+        updateWorkspaceToolActivity(page);
         for (auto surface = m_surfacePages.cbegin(); surface != m_surfacePages.cend(); ++surface) {
             if (surface.value() && surface.key() != QStringLiteral("dockpipe.vm"))
                 surface.value()->setActive(m_stack->widget(page) == surface.value());
@@ -1076,13 +1071,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         m_workspaceBar->setVisible(page == 0 || (page == 1 && m_workflowSections->currentIndex() > 0)
             || page == 3 || page == 5 || page == 6
             || (page >= terminalPageIndex && page != desktopPageIndex));
-        m_dockerWidget->setActive(page == 3 || (page == cockpitPageIndex && m_cockpit && m_cockpit->resourceSection() == "containers"));
         m_executionExplorer->setWorkdir(m_settings.projectFolder);
         m_executionExplorer->setActive(page == 4
             || (page == cockpitPageIndex && m_cockpit && m_cockpit->resourceSection() == "executions"));
-        m_workflowRuns->setWorkdir(m_settings.projectFolder);
-        m_workflowRuns->setActive(m_workflowSections->currentIndex() > 0 && (page == 1
-            || (page == cockpitPageIndex && m_cockpit && m_cockpit->activePanel() == "workflows")));
         m_pageActions[page]->setChecked(true);
         m_actIcons->setEnabled(page == 0);
         m_actList->setEnabled(page == 0);
@@ -1094,15 +1085,8 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         } else if (page == 1) {
             m_settings.uiMode = QStringLiteral("advanced");
             startAdvancedContextDiscovery();
-        } else if (page == 2) {
-            m_notifications->machinesEntered();
-        } else if (page == 3 || page == 4) {
-            m_activityWidget->setWorkdir(m_settings.projectFolder);
-            m_activityWidget->refreshLocal();
-            m_remoteWidget->setWorkdir(m_settings.projectFolder);
-            m_remoteWidget->refresh();
-        } else if (page == 6) {
-            m_projectGit->refresh();
+        } else if (page == 4) {
+            refreshWorkspaceResources();
         } else if (page == cockpitPageIndex) {
             if (m_cockpit)
                 m_cockpit->setWorkspace(m_settings.projectFolder);
@@ -1760,7 +1744,10 @@ void MainWindow::setupSideViews(QBoxLayout *workspaceLayout)
     };
     addView(tr("Terminal"), terminalPageIndex);
     addView(tr("Git"), gitPageIndex);
-    addView(tr("Browser"), browserPageIndex);
+    addView(tr("Web Browser"), browserPageIndex);
+    addView(tr("Workflows"), workflowsPageIndex);
+    addView(tr("Containers"), containersPageIndex);
+    addView(tr("Virtual Machines"), environmentsPageIndex);
     addView(tr("Remote Desktop"), desktopPageIndex);
     menu->addSeparator();
     auto *close = menu->addAction(tr("Close side view"));
@@ -1793,11 +1780,49 @@ void MainWindow::showSideView(int page)
         tool->setFocus(Qt::ShortcutFocusReason);
     }
 
+    if (page == environmentsPageIndex) {
+        if (m_surfacePages.value(QStringLiteral("dockpipe.vm")))
+            m_environmentsPage->showVirtualMachineControls();
+        else
+            m_environmentsPage->showInventory();
+    }
+    updateWorkspaceToolActivity(page);
+    if (page == workflowsPageIndex)
+        startAdvancedContextDiscovery();
+}
+
+void MainWindow::updateWorkspaceToolActivity(int page)
+{
+    m_environmentsPage->setActive(page == environmentsPageIndex);
     m_environmentsPage->setTerminalInventoryActive(page == terminalPageIndex);
+    if (page == environmentsPageIndex)
+        m_notifications->machinesEntered();
+    else
+        m_notifications->machinesLeft();
+
+    const bool cockpit = page == cockpitPageIndex && m_cockpit;
+    m_dockerWidget->setActive(page == containersPageIndex
+        || (cockpit && m_cockpit->resourceSection() == "containers"));
+    if (page != workflowsPageIndex && m_workflowRunLogs)
+        m_workflowRunLogs->hide();
+    m_workflowRuns->setWorkdir(m_settings.projectFolder);
+    m_workflowRuns->setActive(m_workflowSections->currentIndex() > 0
+        && (page == workflowsPageIndex || (cockpit && m_cockpit->activePanel() == "workflows")));
+
     if (page == terminalPageIndex)
         refreshTerminalRemoteContainers();
     else if (page == gitPageIndex)
         m_projectGit->refresh();
+    else if (page == containersPageIndex)
+        refreshWorkspaceResources();
+}
+
+void MainWindow::refreshWorkspaceResources()
+{
+    m_activityWidget->setWorkdir(m_settings.projectFolder);
+    m_activityWidget->refreshLocal();
+    m_remoteWidget->setWorkdir(m_settings.projectFolder);
+    m_remoteWidget->refresh();
 }
 
 void MainWindow::ensureTerminal()
