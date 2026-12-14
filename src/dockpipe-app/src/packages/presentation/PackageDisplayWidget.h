@@ -21,6 +21,7 @@ public:
     explicit PackageDisplayWidget(QWidget *parent = nullptr);
     ~PackageDisplayWidget() override;
     void setDisplay(const PackageDisplayMeta &display);
+    bool matchesProcess(const QString &id, qint64 pid, const QString &startToken) const;
     void clearDisplay();
     void requestClose();
     bool updatePresentationOptions(const QJsonObject &options);

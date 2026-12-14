@@ -1,6 +1,7 @@
 #include "MainWindow.h"
 #include "WorkspaceNavigationList.h"
 #include "PackageSurfacePage.h"
+#include "PackageDisplayWidget.h"
 #include "DockpipeChoices.h"
 #include "DashboardPage.h"
 #include "DashboardWidgetFactory.h"
@@ -85,6 +86,21 @@ void MainWindow::syncPackageSurfaces(const QVector<ResolverMeta> &providers)
                         guarded->openFromNavigation();
                 });
             }
+            connect(page, &PackageSurfacePage::navigationDisplayRequested, this,
+                [this, page, id = group.key()](const QString &source, qint64 pid, const QString &token, const QString &target) {
+                    auto *dashboard = qobject_cast<DashboardPage *>(m_stack->currentWidget());
+                    const int index = m_stack->indexOf(page);
+                    if (!dashboard || index < 0 || !dashboard->isVisible())
+                        return;
+                    const QString displayId = id + '/' + source;
+                    for (auto *panel : dashboard->findChildren<PackageDisplayWidget *>()) {
+                        if (panel->isVisible() && panel->matchesProcess(displayId, pid, token)) {
+                            page->selectResourceById(target);
+                            selectPage(index);
+                            return;
+                        }
+                    }
+                });
             connect(page, &PackageSurfacePage::displaysChanged, this,
                 [this, id = group.key()](const QVector<PackageDisplayMeta> &displays) {
                     if (m_dashboardFactory)
@@ -207,7 +223,7 @@ bool MainWindow::launchPackageAwareContext(const Context &context, const Session
         return false;
     if (!destination)
         return true;
-    destination->expectLaunch(context.workflow, launchId);
+    destination->expectLaunch(context.workflow, launchId, invocation.id);
     if (showDestination) {
         if (destination->property("surfaceId").toString() == "dockpipe.vm") {
             selectPage(m_stack->indexOf(m_environmentsPage));

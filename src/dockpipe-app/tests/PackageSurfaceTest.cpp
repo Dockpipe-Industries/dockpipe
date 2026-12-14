@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTableWidget>
@@ -51,6 +52,8 @@ private slots:
     void initialSelectionPrefersDisplayAndPreservesUserChoice();
     void launchRoutingRequiresExactOriginAndNeverSelectsBackgroundResources();
     void refreshesOnlyWhenActiveAndBindsResourceActions();
+    void keepsNavigationWindowWhileSelectingAnotherDisplay();
+    void focusRequestsRequireTheCurrentDisplayLaunch();
     void navigationNeedsOneExplicitGestureAndFreshSnapshot();
     void navigationCancelsOnLeaveAndSnapshotFailure();
     void cancelsOneSnapshotAndRejectsOversizedLines();
@@ -234,6 +237,94 @@ void PackageSurfaceTest::launchRoutingRequiresExactOriginAndNeverSelectsBackgrou
     row["launch_id"] = "unsafe launch id";
     event["resources"] = QJsonArray{row};
     QVERIFY(!page.applyEvent(event, error));
+}
+
+void PackageSurfaceTest::keepsNavigationWindowWhileSelectingAnotherDisplay()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto installed = provider("example");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    auto event = snapshot();
+    auto notes = event["resources"].toArray().first().toObject();
+    notes["id"] = "notes";
+    notes["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 42}, {"process_start_token", "boot:100"}};
+    auto activity = notes;
+    activity["id"] = "activity";
+    activity["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 43}, {"process_start_token", "boot:101"}};
+    event["resources"] = QJsonArray{notes, activity};
+    QString error;
+    QVERIFY(page.applyEvent(event, error));
+    page.show();
+    page.setActive(true);
+    page.selectResourceById("notes");
+    QPointer<QWidget> retained = page.findChild<QWidget *>("surfaceNavigationDisplay");
+    QVERIFY(retained && retained->isVisible());
+    page.selectResourceById("activity");
+    QVERIFY(retained && retained->isHidden());
+    QVERIFY(page.findChild<QWidget *>("surfaceNativeDisplay")->isVisible());
+    QVERIFY(page.applyEvent(event, error));
+    page.setActive(false);
+    page.setActive(true);
+    QVERIFY(!page.findChild<QWidget *>("surfaceNativeDisplay")->isVisible());
+    QVERIFY(retained && retained->isVisible());
+    page.selectResourceById("activity");
+
+    notes["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 42}, {"process_start_token", "boot:102"}};
+    event["resources"] = QJsonArray{notes, activity};
+    QVERIFY(page.applyEvent(event, error));
+    QVERIFY(retained.isNull());
+    QVERIFY(!page.findChild<QWidget *>("surfaceNavigationDisplay"));
+    page.selectResourceById("notes");
+    retained = page.findChild<QWidget *>("surfaceNavigationDisplay");
+    QVERIFY(retained);
+    page.setWorkspace("/another-workspace", "unused");
+    QVERIFY(retained.isNull());
+}
+
+void PackageSurfaceTest::focusRequestsRequireTheCurrentDisplayLaunch()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto installed = provider("example");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    auto event = snapshot();
+    auto notes = event["resources"].toArray().first().toObject();
+    notes["id"] = "notes";
+    notes["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 42}, {"process_start_token", "boot:100"}};
+    event["resources"] = QJsonArray{notes};
+    QString error;
+    QVERIFY(page.applyEvent(event, error));
+    page.show();
+    page.setActive(true);
+    page.selectResourceById("notes");
+    page.expectLaunch("example-create", "widget-launch", "session");
+    auto widget = notes;
+    widget["id"] = "recent";
+    widget["launch_id"] = "widget-launch";
+    widget["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 43}, {"process_start_token", "boot:101"}};
+    event["resources"] = QJsonArray{notes, widget};
+    QVERIFY(page.applyEvent(event, error));
+    page.setActive(false);
+    QSignalSpy focus(&page, &PackageSurfacePage::navigationDisplayRequested);
+    QSignalSpy launch(&page, &PackageSurfacePage::publicWorkflowRequested);
+    const QString marker = "::dockpipe-focus::widget-launch\n";
+    emit sessions.sessionOutput("other", marker);
+    emit sessions.sessionOutput("session", "log " + marker);
+    emit sessions.sessionOutput("session", "::dockpipe-focus::different\n");
+    QCOMPARE(focus.size(), 0);
+    emit sessions.sessionOutput("session", "previous\n" + marker);
+    QCOMPARE(focus.size(), 1);
+    QCOMPARE(focus.first().at(0).toString(), QString("recent"));
+    QCOMPARE(focus.first().at(1).toLongLong(), 43);
+    QCOMPARE(focus.first().at(2).toString(), QString("boot:101"));
+    QCOMPARE(focus.first().at(3).toString(), QString("notes"));
+    emit sessions.sessionStopped("session", 0, QProcess::NormalExit);
+    emit sessions.sessionOutput("session", marker);
+    QCOMPARE(focus.size(), 1);
+    QCOMPARE(launch.size(), 0);
 }
 
 void PackageSurfaceTest::navigationNeedsOneExplicitGestureAndFreshSnapshot()
