@@ -367,3 +367,28 @@ func TestXfceScreenLockOverridesFalseLogindHint(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowApprovalUsesSeparateActionEveryTime(t *testing.T) {
+	calls := 0
+	platform := fakePlatform(t, false, func(ctx context.Context, arguments []string) error {
+		calls++
+		if arguments[1] != "org.dockpipe.workflow.approve" {
+			t.Fatal("workflow approval reused remote unlock")
+		}
+		return nil
+	})
+
+	for range 2 {
+		if err := platform.AuthenticateWorkflowApproval(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 2 {
+		t.Fatal("authentication was cached")
+	}
+
+	locked := fakePlatform(t, true, nil)
+	if err := locked.AuthenticateWorkflowApproval(t.Context()); err == nil {
+		t.Fatal("locked session approved")
+	}
+}

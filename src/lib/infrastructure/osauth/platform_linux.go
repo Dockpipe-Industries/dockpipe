@@ -16,6 +16,7 @@ import (
 )
 
 const UnlockAction = "org.dockpipe.remote.unlock"
+const workflowApprovalAction = "org.dockpipe.workflow.approve"
 
 type linuxPlatform struct {
 	run               commandRunner
@@ -87,6 +88,16 @@ func linuxSuccessfulSuspends() (uint64, bool, error) {
 }
 
 func (platform *linuxPlatform) Authenticate(ctx context.Context, peerPID int) error {
+	return platform.authenticateAction(ctx, peerPID, UnlockAction)
+}
+
+// AuthenticateWorkflowApproval always checks the listener's own local session.
+// An HTTP request cannot supply an OS identity or select a polkit action.
+func (platform *linuxPlatform) AuthenticateWorkflowApproval(ctx context.Context) error {
+	return platform.authenticateAction(ctx, os.Getpid(), workflowApprovalAction)
+}
+
+func (platform *linuxPlatform) authenticateAction(ctx context.Context, peerPID int, action string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -99,8 +110,11 @@ func (platform *linuxPlatform) Authenticate(ctx context.Context, peerPID int) er
 		return err
 	}
 	desktop, err := readDesktopSession(ctx, platform.run, session)
+	if err != nil && action == workflowApprovalAction {
+		return errors.New("cannot verify the local approval session")
+	}
 	if err == nil && desktop.locked {
-		return errors.New("unlock the active local OS session before unlocking remote access")
+		return errors.New("unlock the active local OS session before authentication")
 	}
 	// Native account/session checks remain mandatory. An unknown screen-lock
 	// adapter is a capability decision for the authority's policy, not a reason
@@ -109,7 +123,7 @@ func (platform *linuxPlatform) Authenticate(ctx context.Context, peerPID int) er
 	defer cancel()
 	// A real registered OS agent owns the password/biometric UI. This authority
 	// does not receive passwords or accept a caller's claimed authentication.
-	_, err = platform.run(ctx, "/usr/bin/pkcheck", "--action-id", UnlockAction,
+	_, err = platform.run(ctx, "/usr/bin/pkcheck", "--action-id", action,
 		"--process", identity.subject(), "--allow-user-interaction")
 	if err != nil {
 		if ctx.Err() != nil {
@@ -140,6 +154,9 @@ func (platform *linuxPlatform) Authenticate(ctx context.Context, peerPID int) er
 		return errors.New("OS authentication login session changed")
 	}
 	desktop, err = readDesktopSession(ctx, platform.run, session)
+	if err != nil && action == workflowApprovalAction {
+		return errors.New("cannot verify the local approval session")
+	}
 	if err == nil && desktop.locked {
 		return errors.New("OS session locked while authenticating")
 	}
