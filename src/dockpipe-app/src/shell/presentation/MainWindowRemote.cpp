@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include "WorkspaceSplitView.h"
 #include "RemoteBrowserWidget.h"
 
 #include "DashboardPage.h"
@@ -568,8 +569,9 @@ void MainWindow::chooseWorkspaceMachine(const QJsonObject &target, const QString
 
 void MainWindow::refreshTerminalRemoteContainers()
 {
-    if (!m_terminalWidget || m_stack->currentWidget() != m_terminalWidget
-        || m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked)
+    if (!m_terminalWidget || m_remoteAccess->state() != RemoteAccessMonitor::State::Unlocked)
+        return;
+    if (m_stack->currentWidget() != m_terminalWidget && m_splitView->sidePage() != m_terminalWidget)
         return;
 
     const auto catalog = currentSharedMachineCatalog();

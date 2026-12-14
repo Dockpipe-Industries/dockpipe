@@ -24,6 +24,8 @@ public:
     bool acquireWindow(quint64 nativeId, QString &error, qint64 expectedPid, const QString &startToken);
     bool acquireProcessWindow(qint64 processId, const QString &startToken, QString &error);
     void setProcessDisplay(qint64 processId, const QString &startToken);
+    void setRetainProcessOnHide(bool retain);
+    bool retainProcessOnHide() const;
     static quint64 processWindowId(const QVector<DesktopAppChoice> &choices, qint64 processId, const QString &startToken, QString &error);
     quint64 acquiredWindowId() const;
     QString acquiredWindowTitle() const;
