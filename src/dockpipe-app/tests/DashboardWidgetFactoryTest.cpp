@@ -55,6 +55,7 @@ private slots:
     void filesRequireProjectAndLogsAreScoped();
     void duplicateWidgetsShareObservationReaders_data();
     void duplicateWidgetsShareObservationReaders();
+    void transientPanelMovesKeepReadersAndWorkflowLists();
     void hiddenAndDestroyedWidgetsReleaseObservationReaders();
     void unchangedLogTailPreservesSelectionAndRunModel();
     void terminalHasContextActionsWithoutInnerChrome();
@@ -631,6 +632,55 @@ void DashboardWidgetFactoryTest::duplicateWidgetsShareObservationReaders()
     QVERIFY(observations[1][1].toString().isEmpty());
     for (auto *table : dashboard.findChildren<QTableWidget *>("dashboardExecutions"))
         QCOMPARE(table->rowCount(), 0);
+}
+
+void DashboardWidgetFactoryTest::transientPanelMovesKeepReadersAndWorkflowLists()
+{
+    QTemporaryDir fixture;
+    QVERIFY(fixture.isValid());
+    ScopedEnvironment binary("DOCKPIPE_BIN", QCoreApplication::applicationFilePath().toUtf8());
+    ScopedEnvironment state("DOCKPIPE_DASHBOARD_READER_FIXTURE", fixture.path().toUtf8());
+    SessionManager sessions;
+    ContextStore store;
+    DashboardWidgetFactory factory(sessions, store);
+    QWidget dashboard;
+    auto *layout = new QVBoxLayout(&dashboard);
+    auto *executions = factory.create("executions", &dashboard);
+    auto *logs = factory.create("logs", &dashboard);
+    layout->addWidget(executions);
+    layout->addWidget(logs);
+    layout->addWidget(factory.create("workflows", &dashboard));
+
+    auto *poll = factory.findChild<QTimer *>("dashboardSnapshotPoll");
+    QVERIFY(poll);
+    poll->stop();
+    QSignalSpy observations(&factory, &DashboardWidgetFactory::snapshotChanged);
+    dashboard.show();
+    QTRY_COMPARE_WITH_TIMEOUT(observations.size(), 1, 3000);
+
+    QSignalSpy catalogs(&factory, &DashboardWidgetFactory::workflowsChanged);
+    for (int cycle = 0; cycle < 3; ++cycle) {
+        executions->hide();
+        executions->show();
+        logs->hide();
+        QCoreApplication::processEvents();
+        logs->show();
+        QCoreApplication::processEvents();
+    }
+
+    QCOMPARE(catalogs.size(), 0);
+    QCOMPARE(helperPids(fixture.path()).size(), 1);
+
+    executions->hide();
+    QCoreApplication::processEvents();
+    executions->show();
+    QTRY_COMPARE_WITH_TIMEOUT(observations.size(), 2, 3000);
+    QCOMPARE(helperPids(fixture.path()).size(), 2);
+    QCOMPARE(catalogs.size(), 0);
+
+    factory.refresh();
+    QCOMPARE(catalogs.size(), 1);
+    QTRY_COMPARE_WITH_TIMEOUT(observations.size(), 3, 3000);
 }
 
 void DashboardWidgetFactoryTest::hiddenAndDestroyedWidgetsReleaseObservationReaders()
