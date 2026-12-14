@@ -573,8 +573,10 @@ void MainWindow::quitLauncher()
     }
 
     confirmQuitAsync([](bool accepted) {
+        // All leave checks and workflow stops have finished. Like restart,
+        // explicit Quit must not send another close event or hide to the tray.
         if (accepted)
-            qApp->quit();
+            QCoreApplication::exit(0);
     });
 }
 
@@ -1583,6 +1585,9 @@ void MainWindow::offerLanguageRestart()
 
 bool MainWindow::canQuitWhileLocked() const
 {
+    if (m_sessions.hasSessions())
+        return false;
+
     if (property("leaveConfirmationPending").toBool() || property("workspaceChangePending").toBool()
         || (m_projectGit && m_projectGit->busy()) || m_cockpit)
         return false;
@@ -1631,8 +1636,19 @@ void MainWindow::confirmQuitAsync(std::function<void(bool)> completion)
         guard->confirmDashboardCloseAsync([guard, completion = std::move(completion)](bool accepted) {
             if (!guard)
                 return;
-            guard->setProperty("leaveConfirmationPending", false);
-            completion(accepted);
+            if (!accepted || !guard->m_sessions.hasSessions()) {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(accepted);
+                return;
+            }
+
+            guard->statusBar()->showMessage(tr("Stopping workflows before quitting…"));
+            connect(&guard->m_sessions, &SessionManager::shutdownFinished, guard.data(),
+                    [guard, completion = std::move(completion)] {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(true);
+            }, Qt::SingleShotConnection);
+            guard->m_sessions.beginShutdown();
         });
     };
     auto workflowFinished = [guard, filesFinished = std::move(filesFinished)](bool accepted) mutable {
