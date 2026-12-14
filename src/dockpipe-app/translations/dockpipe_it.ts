@@ -8395,6 +8395,14 @@ Seleziona una scheda per modificarne le proprietà</translation>
         <source>Stopping workflows before quitting…</source>
         <translation>Arresto dei flussi di lavoro prima di uscire…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Attiva la pagina web</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Sposta il focus tra il terminale e il pacchetto</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9320,6 +9328,10 @@ Limite dell&apos;anteprima Mermaid: i diagrammi successivi ai primi 16 vengono m
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Azione della risorsa del pacchetto non valida.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Attiva la finestra del pacchetto</translation>
     </message>
 </context>
 <context>

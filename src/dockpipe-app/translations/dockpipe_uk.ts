@@ -8396,6 +8396,14 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <source>Stopping workflows before quitting…</source>
         <translation>Зупинка робочих процесів перед виходом…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Перевести фокус на вебсторінку</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Перемикати фокус між терміналом і пакунком</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9321,6 +9329,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Недійсна дія ресурсу пакунка.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Перевести фокус на вікно пакунка</translation>
     </message>
 </context>
 <context>

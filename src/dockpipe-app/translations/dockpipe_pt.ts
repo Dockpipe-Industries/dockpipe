@@ -8395,6 +8395,14 @@ Selecione um cartão para editar suas propriedades</translation>
         <source>Stopping workflows before quitting…</source>
         <translation>Parando os fluxos de trabalho antes de sair…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Focar a página da Web</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Alternar o foco entre o terminal e o pacote</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9320,6 +9328,10 @@ Limite da prévia Mermaid: diagramas após os primeiros 16 são exibidos como c�
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Ação do recurso do pacote inválida.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Focar a janela do pacote</translation>
     </message>
 </context>
 <context>

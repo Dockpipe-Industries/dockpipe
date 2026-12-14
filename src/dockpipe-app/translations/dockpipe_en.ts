@@ -8395,6 +8395,14 @@ Select a card to edit its properties</translation>
         <source>Stopping workflows before quitting…</source>
         <translation>Stopping workflows before quitting…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Focus web page</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Switch focus between terminal and package</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9320,6 +9328,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Invalid package resource action.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Focus package window</translation>
     </message>
 </context>
 <context>

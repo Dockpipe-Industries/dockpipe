@@ -8394,6 +8394,14 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <source>Stopping workflows before quitting…</source>
         <translation>Çıkmadan önce iş akışları durduruluyor…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Web sayfasına odaklan</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Odağı terminal ile paket arasında değiştir</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9319,6 +9327,10 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Paket kaynak işlemi geçersiz.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Paket penceresine odaklan</translation>
     </message>
 </context>
 <context>

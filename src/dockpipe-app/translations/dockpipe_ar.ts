@@ -8399,6 +8399,14 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <source>Stopping workflows before quitting…</source>
         <translation>جارٍ إيقاف عمليات سير العمل قبل الخروج…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>نقل التركيز إلى صفحة الويب</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>تبديل التركيز بين الطرفية والحزمة</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9324,6 +9332,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>إجراء مورد الحزمة غير صالح.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>نقل التركيز إلى نافذة الحزمة</translation>
     </message>
 </context>
 <context>

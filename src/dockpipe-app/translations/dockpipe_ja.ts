@@ -8394,6 +8394,14 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Stopping workflows before quitting…</source>
         <translation>終了前にワークフローを停止しています…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>ウェブページにフォーカス</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>ターミナルとパッケージの間でフォーカスを切り替える</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9319,6 +9327,10 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>無効なパッケージリソースの操作です。</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>パッケージウィンドウにフォーカス</translation>
     </message>
 </context>
 <context>

@@ -8394,6 +8394,14 @@ Ctrl / ⌘ + `     切换输出
         <source>Stopping workflows before quitting…</source>
         <translation>正在退出前停止工作流…</translation>
     </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>聚焦网页</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>在终端和软件包之间切换焦点</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9319,6 +9327,10 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>无效的软件包资源操作。</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>聚焦软件包窗口</translation>
     </message>
 </context>
 <context>
