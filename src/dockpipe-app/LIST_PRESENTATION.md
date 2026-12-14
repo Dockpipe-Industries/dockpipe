@@ -9,7 +9,7 @@ Use `InventoryStatusBadge` for a status column with text in the model's display 
 | Surface | Presentation | Regression coverage |
 | --- | --- | --- |
 | Environments | Inset inventory and responsive inspector. Search covers the existing columns and reports the matching count. | `environments-page` checks filtering, no results, refresh and Canvas/List selection. |
-| Containers, Networks and Volumes | Inventory tables inside the existing card and inspector layout. | `remote-launcher` and `app-docker-remote-feature` cover existing inventory interactions. |
+| Containers, Networks and Volumes | Inventory tables inside the existing card and inspector layout. | `remote-launcher-apps` and `app-docker-remote-feature` cover existing inventory interactions. |
 | Machines | Inset inventory with the existing access filter and selected-computer actions. | `remote-launcher` covers machine inventory and setup. |
 | Workflow Runs and system processes | Inventory tables inside their existing cards. Run status uses the shared badge. | `execution-explorer` verifies the history and runtime views. |
 | Files | Embedded tree with native file and directory actions. The Folders view keeps its icon cards. | `project-files` and file explorer tests cover navigation and actions. |

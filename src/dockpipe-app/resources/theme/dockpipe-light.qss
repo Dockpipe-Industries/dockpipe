@@ -412,12 +412,12 @@ QListWidget#workspaceNavigation::item:hover {
     background: #e1e7f0;
 }
 
-QFrame#navigationRail QPushButton {
+QFrame#navigationRail > QPushButton {
     background: transparent;
     color: #536176;
 }
 
-QFrame#navigationRail QPushButton:hover {
+QFrame#navigationRail > QPushButton:hover {
     background: #dce9fb;
     color: #18559f;
 }
@@ -497,14 +497,14 @@ QFrame#canvasNotice,
 QFrame#workflowCanvasBar,
 QFrame#resourceCanvasOverlay { background: #ffffff; border: 1px solid #d3dae5; border-radius: 10px; }
 CanvasPanel QLabel,
-QFrame#canvasDocumentControls QLabel,
-QFrame#canvasRunControls QLabel,
-QFrame#canvasViewControls QLabel,
-QFrame#canvasNotice QLabel,
-QFrame#workflowCanvasBar QLabel,
+QFrame#canvasDocumentControls > QLabel,
+QFrame#canvasRunControls > QLabel,
+QFrame#canvasViewControls > QLabel,
+QFrame#canvasNotice > QLabel,
+QFrame#workflowCanvasBar > QLabel,
 QFrame#resourceCanvasOverlay QLabel { background: transparent; border: none; }
-QFrame#canvasDocumentControls QPushButton, QFrame#canvasViewControls QPushButton { background: transparent; border: none; }
-QFrame#canvasDocumentControls QPushButton:hover, QFrame#canvasViewControls QPushButton:hover { background: #d3dae5; }
+QFrame#canvasDocumentControls > QPushButton, QFrame#canvasViewControls > QPushButton { background: transparent; border: none; }
+QFrame#canvasDocumentControls > QPushButton:hover, QFrame#canvasViewControls > QPushButton:hover { background: #d3dae5; }
 
 CanvasPanel,
 QFrame#canvasDocumentControls,
@@ -514,10 +514,10 @@ QFrame#canvasNotice,
 QFrame#workflowCanvasBar,
 QFrame#resourceCanvasOverlay { background: #ffffff; border-color: #cdd6e3; }
 QFrame#workflowCanvasBar { border-top: 1px solid palette(mid); }
-QFrame#canvasDocumentControls QPushButton:hover,
-QFrame#canvasViewControls QPushButton:hover { background: #edf2f8; }
-QFrame#canvasViewControls QPushButton:checked { background: #e0f1ec; border: 1px solid #8fbeb0; }
-QFrame#canvasViewControls QPushButton:disabled { background: transparent; border: none; }
+QFrame#canvasDocumentControls > QPushButton:hover,
+QFrame#canvasViewControls > QPushButton:hover { background: #edf2f8; }
+QFrame#canvasViewControls > QPushButton:checked { background: #e0f1ec; border: 1px solid #8fbeb0; }
+QFrame#canvasViewControls > QPushButton:disabled { background: transparent; border: none; }
 QFrame#canvasControlDivider { background: #dce3ec; border: none; }
 CanvasPanel { border-color: #b9c8db; }
 QMenu { background: #ffffff; border: 1px solid #ccd5e1; color: #28394f; }
@@ -606,10 +606,10 @@ QFrame#dashboardTopBar QLabel#dashboardClock {
 QFrame#dashboardTopBar QFrame#dashboardModeSwitch {
     background: #e0e6ec; border: none; border-radius: 8px;
 }
-QFrame#dashboardTopBar QFrame#dashboardModeSwitch QPushButton {
+QFrame#dashboardTopBar QFrame#dashboardModeSwitch > QPushButton {
     padding: 2px 13px; min-height: 20px; color: #607080;
 }
-QFrame#dashboardTopBar QFrame#dashboardModeSwitch QPushButton:checked {
+QFrame#dashboardTopBar QFrame#dashboardModeSwitch > QPushButton:checked {
     background: #ffffff; color: #23303e; font-weight: 600;
 }
 QFrame#dashboardTopBar QPushButton#dashboardCanvasProject { color: #607080; }
@@ -669,9 +669,9 @@ QLabel#dockerListResults, QLabel#dockerEyebrow, QLabel#dockerEmptySelection,
 QLabel#dockerListEmptyState, QLabel#dockerInspectorStatus { color: #64758b; }
 QLabel#dockerMetricValue, QLabel#dockerPageTitle, QLabel#dockerResourceTitle { color: #1c2b3e; }
 QFrame#dockerViewSwitcher { background: #e9eef4; border: 1px solid #d3dde8; }
-QFrame#dockerViewSwitcher QPushButton { background: transparent; color: #586c83; }
-QFrame#dockerViewSwitcher QPushButton:checked { background: #ffffff; color: #204e73; }
-QFrame#dockerViewSwitcher QPushButton:hover { background: #dde7f0; }
+QFrame#dockerViewSwitcher > QPushButton { background: transparent; color: #586c83; }
+QFrame#dockerViewSwitcher > QPushButton:checked { background: #ffffff; color: #204e73; }
+QFrame#dockerViewSwitcher > QPushButton:hover { background: #dde7f0; }
 QTabWidget#dockerInventoryTabs QTabBar::tab { color: #64758b; }
 QTabWidget#dockerInventoryTabs QTabBar::tab:selected { color: #246f5b; border-bottom-color: #32917a; }
 QAbstractItemView[dockpipeInventoryList="true"] { background: #ffffff; alternate-background-color: #f7f9fc; }
@@ -691,8 +691,8 @@ QLabel#observabilityPageDescription, QLabel#workflowRunsEmpty, QLabel#executionS
 QTabBar#workflowSections::tab { color: #64758b; }
 QTabBar#workflowSections::tab:selected { color: #246f5b; border-bottom-color: #32917a; }
 QFrame#observabilityViewSwitcher { background: #e9eef4; border: 1px solid #d3dde8; }
-QFrame#observabilityViewSwitcher QPushButton { background: transparent; color: #586c83; }
-QFrame#observabilityViewSwitcher QPushButton:checked { background: #ffffff; color: #204e73; }
+QFrame#observabilityViewSwitcher > QPushButton { background: transparent; color: #586c83; }
+QFrame#observabilityViewSwitcher > QPushButton:checked { background: #ffffff; color: #204e73; }
 QWidget#executionExplorerPage QTableWidget { background: #ffffff; alternate-background-color: #f7f9fc; }
 QWidget#executionExplorerPage QHeaderView::section { background: #f1f5f9; color: #5e7087; border-bottom: 1px solid #dae3ec; }
 QWidget#executionExplorerPage QTableWidget::item:selected { background: #deebf7; color: #183d61; }
@@ -701,12 +701,12 @@ QWidget#systemPageContents { background: #f3f6fa; }
 QFrame#systemSummaryCard, QFrame#systemCpuHistoryCard, QFrame#systemProcessCard,
 QWidget#systemProcessInspector { background: #ffffff; border: 1px solid #d9e1ea; }
 QLabel[systemSummaryValue="true"], QLabel#systemProcessTitle { color: #1c2b3e; }
-QLabel[systemSummaryCaption="true"], QFrame#systemSummaryCard QLabel#systemMetricTitle,
+QLabel[systemSummaryCaption="true"], QFrame#systemSummaryCard > QLabel#systemMetricTitle,
 QLabel#systemMonitoringCadence, QLabel#systemProcessCount, QLabel#systemInspectorLabel,
 QLabel#systemInspectorNotice, QLabel#systemInspectorEyebrow, QLabel#systemProcessSubtitle,
 QLabel#systemProcessEmpty, QLabel#systemProcessesEmpty { color: #64758b; }
-QFrame#systemSummaryCard QProgressBar { background: #e4ebf3; }
-QFrame#systemSummaryCard QProgressBar::chunk { background: #32917a; }
+QFrame#systemSummaryCard > QProgressBar { background: #e4ebf3; }
+QFrame#systemSummaryCard > QProgressBar::chunk { background: #32917a; }
 QFrame#systemProcessMetricCard { background: #f5f8fb; border: 1px solid #d9e1ea; }
 QLabel#systemProcessState[tone="active"] { color: #226e4c; background: #e0f2e9; }
 QLabel#systemProcessState[tone="neutral"] { color: #596b82; background: #edf2f7; }
@@ -723,9 +723,9 @@ QFrame#machinesInventoryCard QLabel#machinesSelectedAccess { background: #f3f6fa
 QWidget#machinesWorkspace { background: #f3f6fa; color: #172638; }
 QWidget#machineContent, QWidget#machineScrollViewport, QStackedWidget#machinePages { background: #f3f6fa; }
 QFrame#machinesViewSwitcher, QFrame#machineMetricCard, QLabel#machinesSelectedAccess { background: white; border-color: #d9e1ea; }
-QFrame#machinesViewSwitcher QPushButton { background: transparent; color: #64758b; }
-QFrame#machinesViewSwitcher QPushButton:hover { background: #eaf0f6; color: #172638; }
-QFrame#machinesViewSwitcher QPushButton:checked { background: #def0eb; color: #236c5c; }
+QFrame#machinesViewSwitcher > QPushButton { background: transparent; color: #64758b; }
+QFrame#machinesViewSwitcher > QPushButton:hover { background: #eaf0f6; color: #172638; }
+QFrame#machinesViewSwitcher > QPushButton:checked { background: #def0eb; color: #236c5c; }
 QLabel#machineMetricTitle, QLabel#machineMetricCaption { color: #64758b; }
 QLabel#machinesManagedCount, QLabel#machinesAwaitingCount, QLabel#machinesSelectedAccess { color: #172638; }
 QLabel#machinesPairedCount { color: #236c5c; }
@@ -972,7 +972,7 @@ QToolButton#notificationBell:hover { background: #f8faff; color: #24354c; }
 QToolButton#notificationBell::menu-indicator { image: none; width: 0; }
 QLabel#remoteNotificationDetail, QLabel#pipeLangNotificationDetail { padding: 14px; background: transparent; color: #24354c; }
 QFrame#remoteAccessNotice { background: #fff2d9; border: none; border-bottom: 1px solid #d5deea; }
-QFrame#remoteAccessNotice QLabel { background: transparent; color: #845511; }
+QFrame#remoteAccessNotice > QLabel { background: transparent; color: #845511; }
 QPlainTextEdit#remoteUnlockDetail { color: #61748d; background: transparent; }
 
 QLabel#notificationSection { padding: 10px 14px 4px; color: #61748d; font-weight: 600; font-size: 10px; background: transparent; }

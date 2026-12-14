@@ -97,7 +97,7 @@ class NativeHostGatewayTests(unittest.TestCase):
         # macos-15 is also a prefix of macos-15-intel.
         self.assertIn('runner.arch', objects['restore-keys'])
 
-    def test_dev_cache_population_is_limited_to_macos_build_inputs(self):
+    def test_dev_cache_population_is_limited_to_desktop_build_inputs(self):
         document = workflow()
         events = document.get('on', document.get(True))
         self.assertEqual(events['push']['branches'], ['dev'])
@@ -105,11 +105,26 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertNotIn('src/**', events['push']['paths'])
 
         jobs = document['jobs']
-        for name in ('windows-terminal', 'flatpak-host', 'required-host'):
-            self.assertIn("github.event_name != 'push'", jobs[name]['if'])
+        self.assertIn("github.event_name != 'push'", jobs['required-host']['if'])
+        for name in ('owned-symbols', 'windows-terminal', 'flatpak-host'):
+            self.assertNotIn("github.event_name != 'push'", jobs[name]['if'])
 
-        self.assertNotIn("github.event_name != 'push'", jobs['owned-symbols']['if'])
+        self.assertIn('workflows/qualify/native-desktop/assets/scripts/windows*.ps1', events['push']['paths'])
+        self.assertIn('workflows/build/flatpak/assets/scripts/build.sh', events['push']['paths'])
         self.assertIn("github.event_name == 'push'", document['concurrency']['group'])
+
+    def test_windows_cache_is_hosted_x64_only_and_keeps_diagnostics_in_job_scratch(self):
+        steps = workflow()['jobs']['windows-terminal']['steps']
+        cache = next(step for step in steps if step.get('uses', '').startswith('actions/cache@'))
+        scratch = next(step for step in steps if step.get('uses') == './.github/actions/job-scratch')
+        build = next(step for step in steps if 'DOCKPIPE_WINDOWS_CCACHE' in step.get('env', {}))
+
+        condition = "runner.environment == 'github-hosted' && runner.arch == 'X64'"
+        self.assertEqual(cache['if'], condition)
+        self.assertIn(condition, scratch['with']['stable-build-path'])
+        self.assertIn(condition, build['env']['DOCKPIPE_WINDOWS_CCACHE'])
+        self.assertEqual(cache['with']['path'], '${{ env.DOCKPIPE_CI_SCRATCH }}/ccache')
+        self.assertEqual(cache['with']['key'], cache['with']['restore-keys'].strip() + '${{ github.sha }}')
 
     def test_public_hosted_windows_parallelizes_compilation_without_changing_test_workers(self):
         job = workflow()['jobs']['windows-terminal']
