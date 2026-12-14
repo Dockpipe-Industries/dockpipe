@@ -15,6 +15,7 @@ class DashboardStoreTest final : public QObject {
 private slots:
     void init();
     void roundTripAndConflicts();
+    void storesOnlyStablePackageWidgetReferences();
     void defaultDashboardPreservesCustomDashboards();
     void corruptionAndBounds();
     void legacyMigration_data();
@@ -83,6 +84,36 @@ void DashboardStoreTest::defaultDashboardPreservesCustomDashboards()
     QCOMPARE(definitions.first().panels.size(), 1);
     definitions.append({DashboardStore::newId(), "Too many", {}, {}});
     QVERIFY(!store.save(definitions, error));
+}
+
+void DashboardStoreTest::storesOnlyStablePackageWidgetReferences()
+{
+    DashboardStore store;
+    QVector<DashboardDefinition> dashboards;
+    QString error;
+    QVERIFY(store.load(dashboards, error));
+    const QString panel = DashboardStore::newId();
+    DashboardDefinition definition{DashboardStore::newId(), "Project", {{panel, "package-widget", "canvas"}}, {}};
+    const QJsonObject reference{{"display", "example.resources/active"}};
+    definition.layout = {{"version", 2}, {"mode", "canvas"}, {"panelContexts", QJsonObject{{panel, reference}}}};
+    QVERIFY2(store.save({definition}, error), qPrintable(error));
+    QVERIFY(store.load(dashboards, error));
+    QCOMPARE(dashboards.first().layout, definition.layout);
+
+    auto unsafe = reference;
+    unsafe.insert("process_id", 42);
+    definition.layout["panelContexts"] = QJsonObject{{panel, unsafe}};
+    QVERIFY(!DashboardStore::validate({definition}, error));
+    definition.layout["panelContexts"] = QJsonObject{};
+    QVERIFY(!DashboardStore::validate({definition}, error));
+    for (const QString &id : {QString("../active"), QString("bad/../active"), QString("missing")}) {
+        definition.layout["panelContexts"] = QJsonObject{{panel, QJsonObject{{"display", id}}}};
+        QVERIFY(!DashboardStore::validate({definition}, error));
+    }
+    const auto other = DashboardStore::newId();
+    definition.panels.append({other, "package-widget", "canvas"});
+    definition.layout["panelContexts"] = QJsonObject{{panel, reference}, {other, reference}};
+    QVERIFY(!DashboardStore::validate({definition}, error));
 }
 
 void DashboardStoreTest::roundTripAndConflicts()

@@ -73,6 +73,7 @@ private:
         QString displayStartToken;
         QString launchId;
         bool packageDisplay = false;
+        bool dashboardWidget = false;
         QJsonObject displayOptions;
     };
     void selectProvider();

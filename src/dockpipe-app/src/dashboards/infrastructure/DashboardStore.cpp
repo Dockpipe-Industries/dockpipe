@@ -216,6 +216,13 @@ bool DashboardStore::ensureDefaultDashboard(QVector<DashboardDefinition> &dashbo
     return true;
 }
 
+bool DashboardStore::validPackageWidgetId(const QString &identity)
+{
+    static const QRegularExpression pattern(
+        QStringLiteral("\\A[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}/[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}\\z"));
+    return pattern.match(identity).hasMatch();
+}
+
 bool DashboardStore::validate(const QVector<DashboardDefinition> &dashboards, QString &error)
 {
     const bool hasDefault = std::any_of(dashboards.cbegin(), dashboards.cend(), [](const DashboardDefinition &dashboard) {
@@ -263,6 +270,14 @@ bool DashboardStore::validate(const QVector<DashboardDefinition> &dashboards, QS
             const auto panel = std::find_if(dashboard.panels.cbegin(), dashboard.panels.cend(), [&](const auto &value) {
                 return value.id == entry.key();
             });
+            if (panel != dashboard.panels.cend() && panel->kind == "package-widget") {
+                const auto context = entry.value().toObject();
+                if (context.size() != 1 || !validPackageWidgetId(context.value("display").toString())) {
+                    error = QCoreApplication::translate("DashboardStore", "Invalid package widget reference.");
+                    return false;
+                }
+                continue;
+            }
             if (panel == dashboard.panels.cend() || !entry.value().isObject()
                 || !QStringList{"files-full", "git-full", "workflows-full", "file-preview", "git-preview",
                     "files", "git", "containers", "terminal", "send-input", "browser"}.contains(panel->kind)) {
@@ -294,12 +309,22 @@ bool DashboardStore::validate(const QVector<DashboardDefinition> &dashboards, QS
                 return false;
             }
         }
+        QSet<QString> widgetIds;
         totalPanels += dashboard.panels.size();
         for (const auto &panel : dashboard.panels) {
             if (!validId(panel.id) || panelIds.contains(panel.id) || !kindPattern.match(panel.kind).hasMatch()
                 || (panel.environment != "canvas" && panel.environment != "tiling")) {
                 error = QCoreApplication::translate("DashboardStore", "Invalid or duplicate dashboard widget identity.");
                 return false;
+            }
+            if (panel.kind == "package-widget") {
+                const QString display = contexts.value(panel.id).toObject().value("display").toString();
+                const QString key = panel.environment + '/' + display;
+                if (display.isEmpty() || widgetIds.contains(key)) {
+                    error = QCoreApplication::translate("DashboardStore", "Missing or duplicate package widget.");
+                    return false;
+                }
+                widgetIds.insert(key);
             }
             panelIds.insert(panel.id);
         }

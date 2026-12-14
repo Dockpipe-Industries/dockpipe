@@ -611,11 +611,60 @@ QString DashboardPage::panelTitle(const QString &kind) const
         return tr("Change preview");
     if (kind == "desktop-window" || kind == "package-display")
         return tr("Desktop window");
+    if (kind == "package-widget")
+        return tr("Package widget");
     for (const auto &descriptor : DashboardWidgetFactory::catalog()) {
         if (descriptor.id == kind)
             return descriptor.title;
     }
     return kind;
+}
+
+QWidget *DashboardPage::createPackageWidget(const QString &identity)
+{
+    auto *content = new QWidget;
+    content->setObjectName("dashboardPackageWidget");
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    auto *message = new QLabel(tr("%1 is unavailable. Open the widget in this workspace, then refresh.").arg(identity));
+    message->setTextFormat(Qt::PlainText);
+    message->setWordWrap(true);
+    auto *refresh = new QPushButton(tr("Refresh widget"));
+    auto *display = new PackageDisplayWidget;
+    display->setRetainProcessOnHide(true);
+    layout->addWidget(message, 1);
+    layout->addWidget(refresh);
+    layout->addWidget(display, 1);
+
+    const auto offline = [display, message, refresh] {
+        display->hide();
+        display->clearDisplay();
+        message->show();
+        refresh->show();
+    };
+    // Rebind only through the current workspace catalog. Saved layouts
+    // never carry process identities or authority to launch a workflow.
+    const auto reconcile = [this, identity, display, message, refresh, offline] {
+        for (const auto &candidate : m_factory->packageDisplays()) {
+            if (candidate.id != identity || !candidate.dashboardWidget
+                || candidate.processId <= 0 || candidate.processStartToken.isEmpty())
+                continue;
+            display->setDisplay(candidate);
+            message->hide();
+            refresh->hide();
+            display->show();
+            return;
+        }
+        offline();
+    };
+    connect(refresh, &QPushButton::clicked, m_factory, &DashboardWidgetFactory::requestPackageDisplayInventory);
+    connect(m_factory, &DashboardWidgetFactory::packageDisplaysChanged, content, reconcile);
+    auto *native = display->findChild<DesktopWindowWidget *>();
+    // Only clear this binding. A queued reset could erase a replacement
+    // already published by the next workspace or process generation.
+    connect(native, &DesktopWindowWidget::windowUnavailable, content, offline);
+    reconcile();
+    return content;
 }
 
 QWidget *DashboardPage::createContent(const QString &kind, const QString &mode, const QJsonObject &context)
@@ -645,6 +694,8 @@ QWidget *DashboardPage::createContent(const QString &kind, const QString &mode, 
         installMachineMenu(view, kind, machine);
         return view;
     }
+    if (kind == "package-widget")
+        return createPackageWidget(context.value("display").toString());
     if (kind == "package-display")
         return new PackageDisplayWidget;
     if (kind == "desktop-window") {
@@ -718,7 +769,20 @@ bool DashboardPage::addWidgetKind(const QString &kind)
 
 bool DashboardPage::addPanel(const QString &kind, bool chooseWindow, const QJsonObject &context)
 {
-    bool known = QStringList{"desktop-window", "package-display", "files-full", "git-full", "workflows-full", "file-preview", "git-preview"}.contains(kind);
+    if (kind == "package-widget") {
+        const QString display = context.value("display").toString();
+        if (!DashboardStore::validPackageWidgetId(display))
+            return false;
+        const auto contexts = m_definition.layout.value("panelContexts").toObject();
+        for (const auto &panel : m_definition.panels) {
+            if (panel.kind == kind && panel.environment == environment()
+                && contexts.value(panel.id).toObject().value("display") == display) {
+                m_workspace->activatePanel(panel.id);
+                return true;
+            }
+        }
+    }
+    bool known = QStringList{"desktop-window", "package-display", "package-widget", "files-full", "git-full", "workflows-full", "file-preview", "git-preview"}.contains(kind);
     for (const auto &descriptor : DashboardWidgetFactory::catalog())
         known = known || descriptor.id == kind;
     if (!known)
@@ -947,6 +1011,13 @@ bool DashboardPage::attachPackageDisplay(const PackageDisplayMeta &display, QStr
         if (error.isEmpty())
             error = tr("Invalid installed package display.");
         return false;
+    }
+    if (display.dashboardWidget && display.processId > 0) {
+        if (!addPanel("package-widget", false, {{"display", display.id}})) {
+            error = tr("The dashboard cannot save this package widget.");
+            return false;
+        }
+        return true;
     }
     if (!addPanel("package-display", false)) {
         error = tr("The dashboard cannot accept another display panel.");
@@ -1315,14 +1386,19 @@ void DashboardPage::bindWindow(const QString &id, QWidget *content)
         if (panel.id == id)
             workspace = workspaceFor(panel.environment);
     }
-    const auto update = [this, id, window, workspace]() {
+    const bool persistent = content->objectName() == "dashboardPackageWidget";
+    const auto update = [this, id, window, workspace, persistent]() {
         const QString title = window->acquiredWindowTitle();
-        workspace->setPanelTitle(id, title.isEmpty() ? tr("Desktop window") : title);
+        const QString fallback = persistent ? tr("Package widget") : tr("Desktop window");
+        workspace->setPanelTitle(id, title.isEmpty() ? fallback : title);
         workspace->setPanelIcon(id, window->applicationIcon());
         refreshDock();
     };
     connect(window, &DesktopWindowWidget::windowChanged, this, update);
     connect(window, &DesktopWindowWidget::applicationIconChanged, this, update);
+    // Persistent widgets keep their slot when a live window disappears.
+    if (persistent)
+        return;
     // Remove the panel after the sender has finished releasing native resources.
     connect(window, &DesktopWindowWidget::windowUnavailable, this, [this, id, workspace](const QString &reason) {
         if (!workspace->findChild<QWidget *>("dashboardPanel_" + id))

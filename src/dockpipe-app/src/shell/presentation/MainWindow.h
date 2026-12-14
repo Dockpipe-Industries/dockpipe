@@ -17,6 +17,7 @@
 #include <functional>
 
 class QCloseEvent;
+class QMenu;
 class QListWidget;
 class WorkspaceNavigationList;
 class QListWidgetItem;
@@ -133,6 +134,8 @@ private:
     void setupDashboards();
     void syncPackageSurfaces(const QVector<ResolverMeta> &providers);
     void removePackageSurface(const QString &id);
+    void setPackagePageEnabled(const QString &id, bool enabled);
+    QMenu *m_packagePagesMenu = nullptr;
     static SessionLaunchOptions workflowLaunchOptions(const WorkflowMeta &meta);
     bool launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options,
         bool showDestination = true);
