@@ -147,6 +147,7 @@ set(DOCKPIPE_APP_SOURCES
     src/dashboards/presentation/DashboardWorkflowView.cpp
     src/shell/presentation/NotificationBell.cpp
     src/shell/presentation/WorkspaceNavigationList.cpp
+    src/shell/presentation/WorkspaceSplitView.cpp
     src/shell/presentation/MainWindow.cpp
     src/shell/presentation/MainWindowRemote.cpp
     src/shell/presentation/MainWindowWorkflows.cpp
@@ -207,6 +208,13 @@ if(MSVC)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(workspace-split-view-test
+        tests/WorkspaceSplitViewTest.cpp
+        src/shell/presentation/WorkspaceSplitView.cpp)
+    target_link_libraries(workspace-split-view-test PRIVATE Qt6::Widgets)
+    add_test(NAME workspace-split-view COMMAND workspace-split-view-test)
+    set_tests_properties(workspace-split-view PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_test(NAME launcher-version COMMAND dockpipe-launcher --version)
     if(DOCKPIPE_RELEASE_VERSION)
         set_tests_properties(launcher-version PROPERTIES PASS_REGULAR_EXPRESSION "${DOCKPIPE_RELEASE_VERSION}")
@@ -821,7 +829,8 @@ if(BUILD_TESTING)
             -o "${CMAKE_CURRENT_BINARY_DIR}/native-terminal-session-results.txt,txt")
         set_tests_properties(terminal-session-win PROPERTIES TIMEOUT 60)
     endif()
-    add_executable(terminal-widget-test tests/TerminalWidgetTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    add_executable(terminal-widget-test tests/TerminalWidgetTest.cpp
+        src/shell/presentation/WorkspaceSplitView.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(terminal-widget-test PRIVATE dockpipe-browser Qt6::Test)
     add_test(NAME terminal-widget COMMAND terminal-widget-test)
     # This test measures UI heartbeat and idle CPU during controlled terminal output.

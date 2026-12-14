@@ -51,6 +51,8 @@ private slots:
     void initialSelectionPrefersDisplayAndPreservesUserChoice();
     void launchRoutingRequiresExactOriginAndNeverSelectsBackgroundResources();
     void refreshesOnlyWhenActiveAndBindsResourceActions();
+    void navigationNeedsOneExplicitGestureAndFreshSnapshot();
+    void navigationCancelsOnLeaveAndSnapshotFailure();
     void cancelsOneSnapshotAndRejectsOversizedLines();
     void coalescesInventoryRequestsUntilSnapshotFinishes();
     void publishesManagedInstanceStatesOnlyFromCompletedSnapshots();
@@ -232,6 +234,63 @@ void PackageSurfaceTest::launchRoutingRequiresExactOriginAndNeverSelectsBackgrou
     row["launch_id"] = "unsafe launch id";
     event["resources"] = QJsonArray{row};
     QVERIFY(!page.applyEvent(event, error));
+}
+
+void PackageSurfaceTest::navigationNeedsOneExplicitGestureAndFreshSnapshot()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir temporary;
+    page.setWorkspace(temporary.path(), QCoreApplication::applicationFilePath());
+    auto installed = provider("example");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    QSignalSpy launches(&page, &PackageSurfacePage::publicWorkflowRequested);
+    page.show();
+    page.setActive(true);
+    auto *cancel = page.findChild<QPushButton *>("surfaceCancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!cancel->isEnabled(), 10000);
+    QCOMPARE(launches.count(), 0);
+
+    page.openFromNavigation();
+    page.openFromNavigation();
+    QTRY_COMPARE_WITH_TIMEOUT(launches.count(), 1, 10000);
+    QCOMPARE(launches.first().at(0).toString(), QString("example-notes"));
+    QCOMPARE(launches.first().at(2).toString(), QString("open-on-navigation.notes"));
+    page.expectLaunch("example-notes", "expected");
+    page.openFromNavigation();
+    page.refresh();
+    QTRY_VERIFY_WITH_TIMEOUT(!cancel->isEnabled(), 10000);
+    QCOMPARE(launches.count(), 1);
+}
+
+void PackageSurfaceTest::navigationCancelsOnLeaveAndSnapshotFailure()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir temporary;
+    page.setWorkspace(temporary.path(), QCoreApplication::applicationFilePath());
+    auto installed = provider("example", "delayed");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    QSignalSpy launches(&page, &PackageSurfacePage::publicWorkflowRequested);
+    page.show();
+    page.setActive(true);
+    page.openFromNavigation();
+    page.setActive(false);
+    auto *cancel = page.findChild<QPushButton *>("surfaceCancel");
+    QTRY_VERIFY_WITH_TIMEOUT(!cancel->isEnabled(), 10000);
+    installed.surface.snapshot = "failed-instance-snapshot";
+    page.setProviders({installed});
+    page.setActive(true);
+    page.openFromNavigation();
+    QTRY_VERIFY_WITH_TIMEOUT(!cancel->isEnabled(), 10000);
+    QCOMPARE(launches.count(), 0);
+
+    page.setProviders({provider("ordinary")});
+    page.openFromNavigation();
+    QTRY_VERIFY_WITH_TIMEOUT(!cancel->isEnabled(), 10000);
+    QCOMPARE(launches.count(), 0);
 }
 
 void PackageSurfaceTest::refreshesOnlyWhenActiveAndBindsResourceActions()

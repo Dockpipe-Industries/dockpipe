@@ -12,6 +12,9 @@
 #include "DashboardWorkspace.h"
 #include "Theme.h"
 #include "WindowCompositor.h"
+#include "WorkspaceSplitView.h"
+
+#include <QStackedWidget>
 
 #include <QApplication>
 #ifdef Q_OS_MACOS
@@ -25,6 +28,7 @@
 #include <QEventLoop>
 #include <QProcess>
 #include <QFile>
+#include <QFileInfo>
 #include <QLabel>
 #include <QMenu>
 #include <QPlainTextEdit>
@@ -129,6 +133,7 @@ class TerminalWidgetTest final : public QObject {
 private slots:
     void firstRendererKeepsHostWindow();
     void managedOpensOnceAndReusesSessions();
+    void splitViewKeepsInteractiveSession();
     void terminalAndComposer();
     void compactPanelOwnsOnlyItsSession();
     void canvasTransparencyAndStacking();
@@ -230,6 +235,53 @@ void TerminalWidgetTest::firstRendererKeepsHostWindow()
     QCOMPARE(visibility.size(), 0);
     for (const QString &id : hub.sessionIds())
         hub.closeSession(id);
+    QTRY_VERIFY_WITH_TIMEOUT(hub.findChildren<ManagedTerminalSession *>().isEmpty(), 10000);
+#endif
+}
+
+void TerminalWidgetTest::splitViewKeepsInteractiveSession()
+{
+#ifndef Q_OS_UNIX
+    QSKIP("This fixture uses a local Unix shell.");
+#else
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    TerminalHub hub(TerminalLaunchContext::Local);
+    QWidget host;
+    prepareLauncherWindowCompositor(host);
+    auto *layout = new QVBoxLayout(&host);
+    auto *pages = new QStackedWidget;
+    auto *terminal = new TerminalWidget(hub, directory.path());
+    pages->addWidget(terminal);
+    pages->addWidget(new QWidget);
+    pages->setCurrentIndex(1);
+    auto *split = new WorkspaceSplitView(pages);
+    layout->addWidget(split);
+    host.resize(1300, 760);
+    host.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&host));
+    QVERIFY(hub.sessionIds().isEmpty());
+
+    QVERIFY(split->showBeside(terminal));
+    const QString id = terminal->sessionId();
+    QVERIFY(!id.isEmpty());
+    QTRY_VERIFY(hub.running(id));
+    QTRY_VERIFY_WITH_TIMEOUT(terminal->property("terminalRendererReady").toBool(), 10000);
+    QVERIFY(hub.send(id, "export SPLIT_NOTE=continued"));
+    split->restorePage();
+    pages->setCurrentWidget(terminal);
+    QCOMPARE(terminal->sessionId(), id);
+    QVERIFY(hub.send(id, R"(printf '%s' "$SPLIT_NOTE" > full.txt)"));
+    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(directory.filePath("full.txt")).size(), 9, 5000);
+
+    pages->setCurrentIndex(1);
+    split->setOrientation(Qt::Vertical);
+    QVERIFY(split->showBeside(terminal));
+    QCOMPARE(hub.sessionIds(), QStringList({id}));
+    QCOMPARE(terminal->sessionId(), id);
+    QVERIFY(hub.send(id, R"(printf '%s' "$SPLIT_NOTE" > beside.txt)"));
+    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(directory.filePath("beside.txt")).size(), 9, 5000);
+    hub.closeSession(id);
     QTRY_VERIFY_WITH_TIMEOUT(hub.findChildren<ManagedTerminalSession *>().isEmpty(), 10000);
 #endif
 }
