@@ -8340,6 +8340,18 @@ Wybierz kartę, aby edytować jej właściwości</translation>
         <source>Navigate to another page</source>
         <translation>Przejdź do innej strony</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Pokaż obok</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Zamknij widok boczny</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Pokaż narzędzie obszaru roboczego obok tej strony</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

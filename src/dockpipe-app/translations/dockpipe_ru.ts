@@ -8340,6 +8340,18 @@ Ctrl / ⌘ + `     Переключить вывод
         <source>Navigate to another page</source>
         <translation>Перейти на другую страницу</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Показать рядом</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Закрыть боковую панель</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Показать инструмент рабочей области рядом с этой страницей</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

@@ -8340,6 +8340,18 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <source>Navigate to another page</source>
         <translation>Перейти на іншу сторінку</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Показати поруч</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Закрити бічну панель</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Показати інструмент робочої області поруч із цією сторінкою</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

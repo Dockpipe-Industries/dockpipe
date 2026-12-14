@@ -8338,6 +8338,18 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <source>Navigate to another page</source>
         <translation>Başka bir sayfaya git</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Yanında göster</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Yan görünümü kapat</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Bu sayfanın yanında bir çalışma alanı aracı göster</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
