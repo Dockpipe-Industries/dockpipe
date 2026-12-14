@@ -206,7 +206,7 @@ routing, including any effect on the critical path.
 A manual **Native desktop qualification** run on protected `dev` prefers M6
 for Apple Silicon when the eligibility check confirms an online, idle slot.
 Busy runners, offline runners, missing configuration, and an unavailable or
-unapproved runner group select GitHub-hosted `macos-15`. If the hosted pool
+unapproved runner group select GitHub-hosted `macos-26`. If the hosted pool
 has no capacity, GitHub queues the job there. The eligibility check is a
 snapshot. If another job takes the M6 slot before GitHub assigns the selected
 job, GitHub queues the job in the M6 pool. Leave the dispatch preference off

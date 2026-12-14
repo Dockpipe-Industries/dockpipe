@@ -91,8 +91,8 @@ jobs:
                   },
               }),
               'native': ('native-macos-symbols.yml', 'workflow_dispatch', {
-                  'Native desktop host qualification': set(), 'owned-symbols (macos-15)': set(),
-                  'owned-symbols (macos-15-intel)': set(), 'windows-terminal': set(),
+                  'Native desktop host qualification': set(), 'owned-symbols (macos-26)': set(),
+                  'owned-symbols (macos-26-intel)': set(), 'windows-terminal': set(),
                   'flatpak-host / desktop': set(),
               }),
               'flatpak': ('flatpak.yml', 'workflow_dispatch', {'desktop': set()}),

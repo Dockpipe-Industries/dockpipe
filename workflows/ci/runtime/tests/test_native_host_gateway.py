@@ -47,7 +47,7 @@ class NativeHostGatewayTests(unittest.TestCase):
     def test_real_native_assertions_and_standalone_flatpak_are_required(self):
         jobs = workflow()['jobs']
         self.assertEqual(jobs['owned-symbols']['strategy']['matrix']['runner'],
-                         ['macos-15', 'macos-15-intel'])
+                         ['macos-26', 'macos-26-intel'])
         windows = (WORKFLOW.parents[2] / 'workflows/qualify/native-desktop/assets/scripts/windows.ps1').read_text()
         adapter = '\n'.join(step.get('run', '') for step in jobs['windows-terminal']['steps'])
         self.assertIn('workflows/qualify/native-desktop/config.yml -- --platform windows', adapter)
@@ -94,7 +94,7 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertEqual(objects['key'], objects['restore-keys'].strip() + '${{ github.sha }}')
         self.assertTrue(objects['path'].endswith('/ccache'))
 
-        # macos-15 is also a prefix of macos-15-intel.
+        # macos-26 is also a prefix of macos-26-intel.
         self.assertIn('runner.arch', objects['restore-keys'])
 
     def test_dev_cache_population_is_limited_to_desktop_build_inputs(self):
@@ -153,7 +153,7 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertTrue(option['default'])
 
         runner = document['jobs']['owned-symbols']['runs-on']
-        for guard in ("matrix.runner == 'macos-15'",
+        for guard in ("matrix.runner == 'macos-26'",
                       "github.repository == 'Dockpipe-Industries/dockpipe'",
                       "github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6",
                       "github.ref == 'refs/heads/dev' && github.ref_protected"):

@@ -14,7 +14,7 @@ on:
       mcp_lifecycle_runner:
         description: Select the runner for a focused MCP lifecycle run
         type: choice
-        options: [all, windows-latest, macos-15, macos-15-intel]
+        options: [all, windows-latest, macos-26, macos-26-intel]
         default: all
   # PR caches are scoped to the merge ref. Seed hosted desktop compilers from the base branch.
   push:
@@ -61,7 +61,7 @@ jobs:
       matrix:
         runner: >-
           ${{ inputs.mcp_lifecycle_runner == 'all' &&
-          fromJSON('["windows-latest", "macos-15", "macos-15-intel"]') ||
+          fromJSON('["windows-latest", "macos-26", "macos-26-intel"]') ||
           fromJSON(format('["{0}"]', inputs.mcp_lifecycle_runner)) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -119,15 +119,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: [macos-26, macos-26-intel]
     runs-on: >-
-      ${{ matrix.runner == 'macos-15' &&
+      ${{ matrix.runner == 'macos-26' &&
       github.repository == 'Dockpipe-Industries/dockpipe' &&
       github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6 &&
       github.ref == 'refs/heads/dev' && github.ref_protected &&
       needs.m6-capacity.result == 'success' && needs.m6-capacity.outputs.available == 'true' &&
       fromJSON('{"group":"dockpipe-m6","labels":["self-hosted","macOS","ARM64","dockpipe-m6-arm64"]}') || matrix.runner }}
-    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 50 || 30 }}
+    timeout-minutes: ${{ matrix.runner == 'macos-26-intel' && 50 || 30 }}
     steps:
       - uses: actions/checkout@v7
         with:

@@ -266,7 +266,7 @@ class WorkflowTests(unittest.TestCase):
     def test_intel_only_diagnostic_uses_owning_preparation_and_disables_assembly(self):
         jobs = self.workflow['jobs']
         include = jobs['build-unix']['strategy']['matrix']['include']
-        self.assertIn('fromJSON(\'[{"runner":"macos-15-intel","platform":"darwin-amd64"}]\')', include)
+        self.assertIn('fromJSON(\'[{"runner":"macos-26-intel","platform":"darwin-amd64"}]\')', include)
         steps = jobs['build-unix']['steps']
         prepare = next(step for step in steps if step.get('name') == 'Build native CLI and installers')
         self.assertEqual(prepare['run'], 'python3 workflows/shared/launch.py workflows/build/platform/config.yml -- "${{ needs.meta.outputs.version }}" --output "$DOCKPIPE_CI_SCRATCH/artifacts"')

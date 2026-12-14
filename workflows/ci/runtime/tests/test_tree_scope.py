@@ -209,8 +209,8 @@ class TreeScopeTests(unittest.TestCase):
                 self.assertIn('Trees match. Prior base qualification could not be verified.', summary)
 
     def test_native_only_reuses_a_full_native_dispatch(self):
-        required_jobs = ('Native desktop host qualification', 'owned-symbols (macos-15)',
-                         'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop')
+        required_jobs = ('Native desktop host qualification', 'owned-symbols (macos-26)',
+                         'owned-symbols (macos-26-intel)', 'windows-terminal', 'flatpak-host / desktop')
         for jobs in (required_jobs, required_jobs[:1]):
             with self.subTest(jobs=jobs):
                 receipts = self.receipts('native-macos-symbols.yml', 'workflow_dispatch',
@@ -227,8 +227,8 @@ class TreeScopeTests(unittest.TestCase):
     def native_pull_receipts(self, *, pending=False, complete_within_budget=True):
         api = f'/repos/{REPOSITORY}'
         workflow = 'native-macos-symbols.yml'
-        jobs = ('Native desktop host qualification', 'owned-symbols (macos-15)',
-                'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop')
+        jobs = ('Native desktop host qualification', 'owned-symbols (macos-26)',
+                'owned-symbols (macos-26-intel)', 'windows-terminal', 'flatpak-host / desktop')
         receipts = self.receipts(workflow, 'pull_request', dict.fromkeys(jobs, ()))
         run_path = f'{api}/actions/workflows/{workflow}/runs'
         listing = receipts[run_path]
@@ -368,8 +368,8 @@ class TreeScopeTests(unittest.TestCase):
         workflow_name = 'native-macos-symbols.yml' if native else 'ci.yml'
         jobs = CI_JOBS
         if native:
-            jobs = dict.fromkeys(('Native desktop host qualification', 'owned-symbols (macos-15)',
-                                  'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop'), ())
+            jobs = dict.fromkeys(('Native desktop host qualification', 'owned-symbols (macos-26)',
+                                  'owned-symbols (macos-26-intel)', 'windows-terminal', 'flatpak-host / desktop'), ())
         receipts = self.receipts(workflow_name, 'pull_request', jobs)
         api = f'/repos/{REPOSITORY}'
         runs_path = f'{api}/actions/workflows/{workflow_name}/runs'

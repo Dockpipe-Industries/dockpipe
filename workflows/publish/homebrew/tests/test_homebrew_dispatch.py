@@ -80,7 +80,7 @@ class HomebrewDispatchTests(unittest.TestCase):
         check = next(step for step in jobs["prepare"]["steps"] if "TAP_BASE_SHA" in step.get("env", {}))
         self.assertEqual(check["env"]["TAP_BASE_SHA"], "${{ github.event.pull_request.base.sha }}")
         self.assertIn("sync_staging.py check", check["run"])
-        self.assertEqual(jobs["verify"]["strategy"]["matrix"]["runner"], ["macos-15", "macos-15-intel"])
+        self.assertEqual(jobs["verify"]["strategy"]["matrix"]["runner"], ["macos-26", "macos-26-intel"])
         self.assertEqual(jobs["propose"]["needs"], ["prepare", "verify"])
         self.assertIn("github.event_name != 'pull_request'", jobs["propose"]["if"])
         self.assertIn("refs/heads/master", jobs["propose"]["if"])
