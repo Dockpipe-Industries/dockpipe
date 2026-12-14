@@ -1221,6 +1221,22 @@ Repository indipendente · aggiungi più viste per lavorare su più repository</
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>L’avvio di workflow remoti non è disponibile in questa vista.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Widget del pacchetto</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Aggiorna widget</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 non è disponibile. Apri il widget in questa area di lavoro, poi aggiornalo.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>La dashboard non può salvare questo widget del pacchetto.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Repository indipendente · aggiungi più viste per lavorare su più repository</
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Impossibile salvare le dashboard. Le modifiche rimangono aperte; prova a salvare di nuovo.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Riferimento al widget del pacchetto non valido.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Widget del pacchetto mancante o duplicato.</translation>
     </message>
 </context>
 <context>
@@ -8358,6 +8382,14 @@ Seleziona una scheda per modificarne le proprietà</translation>
     <message>
         <source>Web Browser</source>
         <translation>Browser web</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Pagine dei pacchetti</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Mostra questa pagina e i suoi widget. Disattivando questa opzione, il pacchetto resta installato e i flussi di lavoro continuano a essere eseguiti.</translation>
     </message>
 </context>
 <context>
