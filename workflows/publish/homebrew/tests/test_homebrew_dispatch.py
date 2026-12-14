@@ -61,6 +61,18 @@ class HomebrewDispatchTests(unittest.TestCase):
                 jobs[0]["conclusion"] = conclusion
                 self.assertFalse(DISPATCH.published_staging(self.run, jobs, self.repository))
 
+    def test_only_dev_pull_requests_skip_intel_verification(self):
+        path = Path(__file__).resolve().parents[4] / '.github/workflows/homebrew-staging.yml'
+        workflow = yaml.safe_load(path.read_text())
+
+        self.assertEqual(workflow["concurrency"]["cancel-in-progress"],
+                         "${{ github.event_name == 'pull_request' }}")
+        matrix = workflow["jobs"]["verify"]["strategy"]["matrix"]
+        self.assertEqual(matrix["runner"], (
+            "${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'dev' && "
+            """'["macos-26"]' || '["macos-26", "macos-26-intel"]') }}"""
+        ))
+
     def test_workflow_uses_trusted_code_and_scoped_token(self):
         workflow = yaml.load(
             (Path(__file__).resolve().parents[4] / '.github/workflows/homebrew-staging.yml').read_text(),
@@ -80,7 +92,6 @@ class HomebrewDispatchTests(unittest.TestCase):
         check = next(step for step in jobs["prepare"]["steps"] if "TAP_BASE_SHA" in step.get("env", {}))
         self.assertEqual(check["env"]["TAP_BASE_SHA"], "${{ github.event.pull_request.base.sha }}")
         self.assertIn("sync_staging.py check", check["run"])
-        self.assertEqual(jobs["verify"]["strategy"]["matrix"]["runner"], ["macos-26", "macos-26-intel"])
         self.assertEqual(jobs["propose"]["needs"], ["prepare", "verify"])
         self.assertIn("github.event_name != 'pull_request'", jobs["propose"]["if"])
         self.assertIn("refs/heads/master", jobs["propose"]["if"])

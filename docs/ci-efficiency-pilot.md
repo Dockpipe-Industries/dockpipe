@@ -209,8 +209,9 @@ queue, and compiler cache builds on `dev` pushes. PRs into `staging` and
 and Intel. A merged development PR can supply same-tree evidence for another
 `dev` PR only. Promotion still requires both architectures.
 
-This policy leaves SDK builds, Homebrew verification and release packaging
-unchanged.
+Homebrew verification also runs on Apple Silicon alone for PRs into `dev`.
+Other Homebrew verification runs retain both architectures. SDK builds and
+release packaging are unchanged.
 
 ## M6 macOS runner
 
