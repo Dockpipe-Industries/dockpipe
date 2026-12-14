@@ -79,26 +79,32 @@ protected:
                         cardLayout->setSpacing(cardLayout->property("canvasOriginalSpacing").toInt());
                     }
                 }
+
                 const auto progressBars = findChildren<QProgressBar *>();
                 if (canvas) {
                     for (auto *progressBar : progressBars) {
+                        // An unstyled parent change may have sent no StyleChange.
+                        progressBar->removeEventFilter(this);
                         if (!progressBar->property("canvasOriginalMaximumHeight").isValid())
                             progressBar->setProperty("canvasOriginalMaximumHeight", progressBar->maximumHeight());
                     }
                 }
-                // The workspace moves selected panels synchronously. Qt refreshes
-                // their descendants on reparent. Metric bars need an explicit
-                // pass before restoring their programmatic height constraints.
-                if (progressBars.isEmpty()) {
-                    for (auto *parent = parentWidget(); parent; parent = parent->parentWidget()) {
-                        if (parent->property("dashboardReparentPending").toBool())
-                            return QWidget::event(event);
+
+                // Qt will refresh the entire subtree on reparent. Restore the
+                // original bar height after that pass has applied the tiled theme.
+                for (auto *parent = parentWidget(); parent; parent = parent->parentWidget()) {
+                    if (!parent->property("dashboardReparentPending").toBool())
+                        continue;
+
+                    if (!canvas) {
+                        for (auto *bar : progressBars)
+                            bar->installEventFilter(this);
                     }
+
+                    return QWidget::event(event);
                 }
 
-                // The common theme owns canvas rules. Refresh each affected
-                // widget once after its root presentation selector changes.
-                // Keep this synchronous for detached and inactive tab contents.
+                // Detached views and inactive tabs keep their current parent.
                 auto presentationWidgets = findChildren<QWidget *>();
                 presentationWidgets.prepend(this);
                 for (auto *presentationWidget : presentationWidgets) {
@@ -110,23 +116,42 @@ protected:
                     QEvent styleChange(QEvent::StyleChange);
                     QCoreApplication::sendEvent(presentationWidget, &styleChange);
                 }
-                // Qt clears stylesheet height constraints when the rule leaves.
-                // Restore the programmatic bounds captured before canvas entry.
+
                 if (!canvas) {
-                    for (auto *progressBar : progressBars) {
-                        const QVariant originalMaximum = progressBar->property("canvasOriginalMaximumHeight");
-                        if (!originalMaximum.isValid())
-                            continue;
-                        progressBar->setMaximumHeight(originalMaximum.toInt());
-                        progressBar->setProperty("canvasOriginalMaximumHeight", QVariant());
-                    }
+                    for (auto *bar : progressBars)
+                        restoreMaximumHeight(bar);
                 }
+
                 updateGeometry();
             }
         }
         return QWidget::event(event);
     }
+
+    bool eventFilter(QObject *watched, QEvent *event) override
+    {
+        if (event->type() == QEvent::StyleChange) {
+            if (auto *bar = qobject_cast<QProgressBar *>(watched)) {
+                bar->removeEventFilter(this);
+                restoreMaximumHeight(bar);
+            }
+        }
+
+        return QWidget::eventFilter(watched, event);
+    }
+
+private:
+    static void restoreMaximumHeight(QProgressBar *bar)
+    {
+        const QVariant original = bar->property("canvasOriginalMaximumHeight");
+        if (!original.isValid())
+            return;
+
+        bar->setMaximumHeight(original.toInt());
+        bar->setProperty("canvasOriginalMaximumHeight", QVariant());
+    }
 };
+
 QLabel *notice(QWidget *parent, const QString &text = {})
 {
     auto *label = new QLabel(text, parent);

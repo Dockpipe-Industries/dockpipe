@@ -34,6 +34,7 @@ class CanvasWidgetPresentationTest final : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase();
+    void retainedTabsRefreshStylesOnce_data();
     void retainedTabsRefreshStylesOnce();
     void composerKeepsDraftAndExecutionBoundary();
     void resourcePresentationKeepsMissingMetricsHonest();
@@ -48,8 +49,19 @@ void CanvasWidgetPresentationTest::initTestCase()
     applyDockpipeLauncherTheme(*qApp);
 }
 
+void CanvasWidgetPresentationTest::retainedTabsRefreshStylesOnce_data()
+{
+    QTest::addColumn<QString>("kind");
+    QTest::addColumn<QString>("control");
+    QTest::newRow("workflow search") << QString("workflows") << QString("dashboardWorkflowSearch");
+    QTest::newRow("system metric card") << QString("system") << QString("systemMetricCard");
+}
+
 void CanvasWidgetPresentationTest::retainedTabsRefreshStylesOnce()
 {
+    QFETCH(QString, kind);
+    QFETCH(QString, control);
+
     SessionManager sessions;
     ContextStore store;
     DashboardWidgetFactory factory(sessions, store);
@@ -57,16 +69,27 @@ void CanvasWidgetPresentationTest::retainedTabsRefreshStylesOnce()
     workspace.resize(1000, 700);
     workspace.show();
 
-    auto *first = factory.create("workflows");
-    auto *second = factory.create("workflows");
+    auto *first = factory.create(kind);
+    auto *second = factory.create(kind);
+    QVERIFY(first);
+    QVERIFY(second);
+
+    // Keep layout switches independent of live metric collection.
+    if (kind == "system") {
+        first->removeEventFilter(&factory);
+        second->removeEventFilter(&factory);
+        for (auto *timer : factory.findChildren<QTimer *>())
+            timer->stop();
+    }
+
     QVERIFY(workspace.addPanel("first", "First", first));
     QVERIFY(workspace.addPanel("second", "Second", second));
     workspace.setMode("tiling");
     QVERIFY(workspace.dockPanel("second", "first", "tab"));
     QVERIFY(workspace.activatePanel("first"));
 
-    auto *active = first->findChild<QWidget *>("dashboardWorkflowSearch");
-    auto *inactive = second->findChild<QWidget *>("dashboardWorkflowSearch");
+    auto *active = first->findChild<QWidget *>(control);
+    auto *inactive = second->findChild<QWidget *>(control);
     QVERIFY(active);
     QVERIFY(inactive);
     const auto border = [](QWidget *field) {
@@ -88,6 +111,12 @@ void CanvasWidgetPresentationTest::retainedTabsRefreshStylesOnce()
         }
     };
 
+    auto *progress = first->findChild<QProgressBar *>();
+    if (kind == "system") {
+        QVERIFY(progress);
+        progress->setMaximumHeight(13);
+    }
+
     StyleChanges changes;
     active->installEventFilter(&changes);
     for (int cycle = 0; cycle < 2; ++cycle) {
@@ -97,11 +126,18 @@ void CanvasWidgetPresentationTest::retainedTabsRefreshStylesOnce()
         QCOMPARE(border(inactive), 0);
         QCOMPARE(changes.count, 1);
 
+        if (progress)
+            QCOMPARE(progress->maximumHeight(), 5);
+
         changes.count = 0;
         workspace.setMode("tiling");
         QCOMPARE(border(active), tiledBorder);
         QCOMPARE(border(inactive), tiledBorder);
         QCOMPARE(changes.count, 1);
+
+        if (progress)
+            QCOMPARE(progress->maximumHeight(), 13);
+
         QVERIFY(active->isVisible());
         QVERIFY(!inactive->isVisible());
     }
@@ -173,6 +209,12 @@ void CanvasWidgetPresentationTest::resourcePresentationKeepsMissingMetricsHonest
     QVERIFY(presentation);
     auto *metricCard = resource->findChild<QFrame *>("systemMetricCard");
     QVERIFY(metricCard);
+    QVERIFY(!resource->findChild<QWidget *>("systemCpuHistoryCard"));
+    for (int index = 0; index < 6; ++index) {
+        QVERIFY(resource->findChild<QLabel *>("systemMetric" + QString::number(index)));
+        QVERIFY(!resource->findChild<QLabel *>("systemMetricCaption" + QString::number(index)));
+    }
+
     const QMargins originalCardMargins = metricCard->layout()->contentsMargins();
     const int originalCardSpacing = metricCard->layout()->spacing();
     const int originalFrameWidth = metricCard->style()->pixelMetric(QStyle::PM_DefaultFrameWidth, nullptr, metricCard);
