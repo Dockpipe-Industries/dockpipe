@@ -34,6 +34,7 @@ public:
     void setRemoteContainers(const QJsonObject &catalog, const QMap<QString, QString> &containers);
     bool openEnvironmentContainer(const QString &container);
     QString sessionId() const { return m_sessionId; }
+    bool focusSessionInput();
 
 public slots:
     // Only the packaged terminal document receives this WebChannel object.

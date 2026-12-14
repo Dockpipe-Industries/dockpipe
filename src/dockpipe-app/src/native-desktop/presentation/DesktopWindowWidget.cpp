@@ -164,6 +164,17 @@ bool DesktopWindowWidget::requestClose(QString &error)
     return true;
 }
 
+bool DesktopWindowWidget::focusProcessDisplay(qint64 pid, const QString &token, QWidget *hostTarget)
+{
+    if (!isVisible() || !m_state->attached || !m_state->native || !m_state->native->matchesProcess(pid, token))
+        return false;
+
+    if (hostTarget)
+        return m_state->native->returnFocusToHost(hostTarget);
+
+    return m_state->native->controlAttached() && m_state->native->focusControl();
+}
+
 bool DesktopWindowWidget::hasInteractiveWindow() const
 {
     return m_state->native && m_state->native->controlAttached();

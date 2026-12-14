@@ -159,6 +159,7 @@ private:
     void ensureBrowser();
     void ensureTerminal();
     void setupSideViews(QBoxLayout *workspaceLayout);
+    void updateSideFocusActions();
     void showSideView(int page);
     void updateWorkspaceToolActivity(int page);
     void refreshWorkspaceResources();
@@ -257,6 +258,8 @@ private:
     QStackedWidget *m_stack = nullptr;
     WorkspaceSplitView *m_splitView = nullptr;
     QWidget *m_sideViewButton = nullptr;
+    QAction *m_focusSideBrowser = nullptr;
+    QAction *m_switchTerminalFocus = nullptr;
     BasicModeWidget *m_basicWidget = nullptr;
     RemoteBrowserWidget *m_browserWidget = nullptr;
     TerminalWidget *m_terminalWidget = nullptr;

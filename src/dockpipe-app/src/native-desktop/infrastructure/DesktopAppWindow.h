@@ -40,6 +40,7 @@ public:
     bool controlAttached() const;
     bool syncControlGeometry();
     bool focusControl();
+    bool returnFocusToHost(QWidget *target);
     bool requestClose(QString &error);
     void releaseControl();
     bool alive() const;

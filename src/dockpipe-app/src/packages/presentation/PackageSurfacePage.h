@@ -31,6 +31,7 @@ public:
     void setProviders(const QVector<ResolverMeta> &providers);
     void setActive(bool active);
     void openFromNavigation();
+    void focusNavigationDisplay();
     void refresh();
     void refreshInventory();
     void refreshProcessInventory();
@@ -107,6 +108,7 @@ private:
     QTableWidget *m_table;
     QPlainTextEdit *m_details;
     QPlainTextEdit *m_output;
+    QAction *m_focusDisplay;
     QMenu *m_actionsMenu;
     QComboBox *m_resourceSelector;
     QPushButton *m_cancel;

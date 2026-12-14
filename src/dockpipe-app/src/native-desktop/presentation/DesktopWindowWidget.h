@@ -15,6 +15,7 @@ public:
     explicit DesktopWindowWidget(QWidget *parent = nullptr);
     ~DesktopWindowWidget() override;
     bool hasInteractiveWindow() const;
+    bool focusProcessDisplay(qint64 pid, const QString &token, QWidget *hostTarget);
     bool requestClose(QString &error);
     void launchApplication(const DesktopApplicationEntry &application);
     void setApplicationHint(const QString &name);

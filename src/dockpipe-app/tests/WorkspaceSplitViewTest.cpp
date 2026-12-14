@@ -11,6 +11,8 @@ int main(int argc, char **argv)
     auto *terminal = new QLineEdit;
     auto *browser = new QLineEdit;
     auto *package = new QLineEdit;
+    for (auto *pane : {terminal, browser, package})
+        pane->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     pages->addWidget(terminal);
     pages->addWidget(browser);
     pages->addWidget(package);
@@ -46,6 +48,31 @@ int main(int argc, char **argv)
     }
 
     split.showBeside(terminal);
+    if (split.sidePageIndex() != 0)
+        qFatal("The side page lost its navigation slot");
+
+    // Simulate the sizes and notification produced by a divider drag.
+    split.setSizes({300, 900});
+    split.splitterMoved(split.sizes().first(), 1);
+    split.showBeside(browser);
+    if (split.sidePageIndex() != 1 || browser->width() < 870)
+        qFatal("Switching tools discarded the horizontal split");
+
+    split.setLayoutOrientation(Qt::Vertical);
+    if (browser->height() < 270 || browser->height() > 300)
+        qFatal("Stacked tools inherited the horizontal split");
+    split.setSizes({480, 240});
+    split.splitterMoved(split.sizes().first(), 1);
+    split.restorePage();
+    if (split.sidePageIndex() != -1)
+        qFatal("Closed tool still has a navigation slot");
+    split.showBeside(terminal);
+    if (terminal->height() < 230 || terminal->height() > 250)
+        qFatal("Reopening a side tool discarded the vertical split");
+    split.setLayoutOrientation(Qt::Horizontal);
+    if (terminal->width() < 870)
+        qFatal("Changing orientation discarded the horizontal split");
+
     pages->setCurrentIndex(0);
     split.restorePage();
     if (pages->currentWidget() != terminal || !terminal->isVisible() || changes != 1)
