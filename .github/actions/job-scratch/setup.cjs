@@ -7,7 +7,16 @@ if (cleanupFailure !== 'error' && cleanupFailure !== 'warn')
   throw new Error('cleanup-failure must be error or warn');
 
 const runnerTemp = fs.realpathSync(process.env.RUNNER_TEMP);
-const scratch = fs.mkdtempSync(path.join(runnerTemp, 'dockpipe-job-'));
+// An existing directory is never adopted or registered for cleanup.
+const stableBuildPath = process.env['INPUT_STABLE-BUILD-PATH'] === 'true';
+let scratch;
+if (stableBuildPath) {
+  scratch = path.join(runnerTemp, 'dockpipe-job-stable');
+  fs.mkdirSync(scratch, { mode: 0o700 });
+} else {
+  scratch = fs.mkdtempSync(path.join(runnerTemp, 'dockpipe-job-'));
+}
+
 fs.appendFileSync(process.env.GITHUB_STATE, `scratch=${scratch}\ncleanup_failure=${cleanupFailure}\n`);
 
 const temporary = path.join(scratch, 'tmp');

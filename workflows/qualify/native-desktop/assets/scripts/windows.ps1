@@ -65,6 +65,10 @@ $developerShell = Join-Path $visualStudio 'Common7/Tools/Launch-VsDevShell.ps1'
 if (-not $env:VCToolsInstallDir) { throw 'The Visual Studio developer environment is incomplete.' }
 # Use the developer environment's Ninja so the full suite can build in parallel.
 $ninja = (Get-Command ninja.exe -ErrorAction Stop).Source
+if ($env:DOCKPIPE_WINDOWS_CCACHE -eq '1') {
+    & (Join-Path $PSScriptRoot 'windows-ccache.ps1')
+}
+
 cmake -S src/dockpipe-app -B $build -G Ninja "-DCMAKE_MAKE_PROGRAM=$ninja" -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
 if ($LASTEXITCODE -ne 0) { throw 'Native terminal configuration failed.' }
 # Qualify the Core-only transports before compiling the full desktop.
@@ -137,6 +141,13 @@ try {
 }
 cmake --build $build --config Release --parallel $buildJobs
 if ($LASTEXITCODE -ne 0) { throw 'Native terminal compilation failed.' }
+if ($env:DOCKPIPE_WINDOWS_CCACHE -eq '1' -and $env:CMAKE_CXX_COMPILER_LAUNCHER) {
+    & $env:CMAKE_CXX_COMPILER_LAUNCHER --show-stats
+    if ($LASTEXITCODE -ne 0) {
+        throw 'Could not report Windows compiler cache statistics.'
+    }
+}
+
 # Exercise the same full desktop suite that gates the Windows release.
 $env:DOCKPIPE_BIN = $gitCli
 $env:DOCKPIPE_TERMINAL_PROVIDER = Join-Path $build 'dockpipe-terminal-host.exe'

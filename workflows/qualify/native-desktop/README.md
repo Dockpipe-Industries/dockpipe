@@ -16,13 +16,21 @@ and restores up to 512 MB of ccache objects per runner from compatible branch
 scopes. Each new commit can save a new snapshot. Check the build duration and
 ccache statistics in the qualification log. The hosted jobs use a pinned universal
 ccache binary. A download failure falls back to a normal build after at most
-30 seconds. A checksum mismatch fails qualification before extraction. The Browser SDK is verified on every run.
+30 seconds. A checksum mismatch fails qualification before extraction.
+The Browser SDK is verified on every run.
+
+Hosted x64 Windows qualification uses the checksum-pinned Windows ccache
+binary with the same download and integrity policy. It restores only compiler
+objects. The Qt installation, Browser SDK verification, Ninja build tree and
+test results are fresh. Check the cache statistics after the final Ninja build.
+The transport, embedding and full desktop test gates run on every build.
 
 A PR can restore caches from its base branch. Its own writes are only visible
-to that PR. Pushes to `dev` that change the native workflow, macOS scripts,
-Browser SDK lock or desktop CMake configuration run the two Mac jobs to
-populate shared caches. This run has a separate concurrency group and does
-not produce a full host qualification result. If a cache expires, the next
+to that PR. Selected changes to desktop workflows, platform build scripts,
+Browser SDK locks and CMake configuration on `dev` populate shared compiler
+caches for hosted Macs, Windows and the Flatpak host. This run has a separate
+concurrency group and omits the full host qualification result.
+If a cache expires, the next
 build compiles from source. A manual native workflow run on `dev` with the M6
 preference off also refreshes both hosted architectures.
 

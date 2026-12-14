@@ -1,6 +1,9 @@
 name: Dockpipe job scratch
 description: Allocate runner-owned scratch for this job and remove it after uploads and later action post steps.
 inputs:
+  stable-build-path:
+    description: Use a predictable, exclusively created scratch directory for a disposable compiler worker.
+    default: 'false'
   cleanup-failure:
     description: Report cleanup failure as an error or as a warning for jobs with immutable publication.
     default: error

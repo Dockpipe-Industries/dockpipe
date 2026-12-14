@@ -17,12 +17,13 @@ NODE = shutil.which("node")
 
 @unittest.skipUnless(NODE, "Node is required to replay Actions JavaScript entry points")
 class JobScratchTest(unittest.TestCase):
-    def start(self, runner_temp, commands, run_id, cleanup_failure="error"):
+    def start(self, runner_temp, commands, run_id, cleanup_failure="error", stable=False):
         commands.mkdir()
         environment = dict(os.environ, RUNNER_TEMP=str(runner_temp),
                            GITHUB_ENV=str(commands / "env"), GITHUB_STATE=str(commands / "state"),
                            GITHUB_RUN_ID=str(run_id), GITHUB_RUN_ATTEMPT="1", GITHUB_JOB="fixture",
                            GITHUB_STEP_SUMMARY=str(commands / "summary"))
+        environment["INPUT_STABLE-BUILD-PATH"] = str(stable).lower()
         environment["INPUT_CLEANUP-FAILURE"] = cleanup_failure
         self.run_action("setup.cjs", environment)
         for line in (commands / "env").read_text().splitlines():
@@ -103,6 +104,27 @@ class JobScratchTest(unittest.TestCase):
             self.assertEqual(active.read_text(), "active sibling")
             self.run_action("cleanup.cjs", sibling)
             self.assertEqual(list(runner.iterdir()), [])
+
+    def test_stable_scratch_is_exclusive_and_fresh_on_the_next_build(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            runner = root / "runner"
+            runner.mkdir()
+            first = self.start(runner, root / "first", 370, stable=True)
+            scratch = Path(first["DOCKPIPE_CI_SCRATCH"])
+            marker = scratch / "active"
+            marker.write_text("keep")
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                self.start(runner, root / "collision", 371, stable=True)
+            self.assertFalse((root / "collision/state").exists())
+            self.assertEqual(marker.read_text(), "keep")
+
+            self.run_action("cleanup.cjs", first)
+            second = self.start(runner, root / "second", 372, stable=True)
+            self.assertEqual(Path(second["DOCKPIPE_CI_SCRATCH"]), scratch)
+            self.assertFalse(marker.exists())
+            self.run_action("cleanup.cjs", second)
 
     def test_cleanup_refuses_runner_root_and_paths_outside_it(self):
         with tempfile.TemporaryDirectory() as temporary:

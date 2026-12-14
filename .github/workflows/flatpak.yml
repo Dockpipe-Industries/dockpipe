@@ -68,6 +68,16 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/job-scratch
+        with:
+          stable-build-path: ${{ runner.environment == 'github-hosted' && (inputs.native_host_owns_scope || inputs.version == '') }}
+      - name: Restore desktop compiler objects
+        if: runner.environment == 'github-hosted' && (inputs.native_host_owns_scope || inputs.version == '')
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/ccache
+          key: desktop-kde-v1-${{ runner.arch }}-${{ hashFiles('workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json') }}-host-${{ github.sha }}
+          restore-keys: |
+            desktop-kde-v1-${{ runner.arch }}-${{ hashFiles('workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json') }}-host-
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: '1.26.12'
@@ -106,6 +116,7 @@ jobs:
 
       - name: Build and test Flatpak desktop and generic bundled dependency
         env:
+          DOCKPIPE_FLATPAK_CCACHE: ${{ runner.environment == 'github-hosted' && (inputs.native_host_owns_scope || inputs.version == '') && '1' || '0' }}
           DOCKPIPE_FLATPAK_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
           DOCKPIPE_FLATPAK_TEST_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '1' }}
         shell: bash
