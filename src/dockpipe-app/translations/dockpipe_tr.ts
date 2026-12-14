@@ -1221,6 +1221,22 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Bu görünümde uzak iş akışı başlatılamıyor.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Paket araç takımı</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Araç takımını yenile</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 kullanılamıyor. Araç takımını bu çalışma alanında açıp yenileyin.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Pano bu paket araç takımını kaydedemiyor.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Kontrol panelleri kaydedilemedi. Değişiklikleriniz açık durumda; yeniden kaydetmeyi deneyin.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Geçersiz paket araç takımı başvurusu.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Paket araç takımı eksik veya yinelenmiş.</translation>
     </message>
 </context>
 <context>
@@ -8337,6 +8361,34 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
     <message>
         <source>Navigate to another page</source>
         <translation>Başka bir sayfaya git</translation>
+    </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Yanında göster</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Yan görünümü kapat</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Bu sayfanın yanında bir çalışma alanı aracı göster</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Sanal Makineler</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Web Tarayıcısı</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Paket sayfaları</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Bu sayfayı ve araç takımlarını göster. Bu seçenek kapatıldığında paket yüklü kalır ve iş akışları çalışmaya devam eder.</translation>
     </message>
 </context>
 <context>

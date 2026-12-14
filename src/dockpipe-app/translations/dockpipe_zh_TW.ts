@@ -1221,6 +1221,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>此檢視無法啟動遠端工作流程。</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>套件小工具</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>重新整理小工具</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 無法使用。請在此工作區開啟小工具，然後重新整理。</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>儀表板無法儲存此套件小工具。</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>無法儲存儀表板。您的變更仍保持開啟；請再次嘗試儲存。</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>套件小工具參照無效。</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>套件小工具遺失或重複。</translation>
     </message>
 </context>
 <context>
@@ -8337,6 +8361,34 @@ Ctrl / ⌘ + `     切換輸出
     <message>
         <source>Navigate to another page</source>
         <translation>前往其他頁面</translation>
+    </message>
+    <message>
+        <source>Show beside</source>
+        <translation>在旁邊顯示</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>關閉側邊檢視</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>在此頁面旁顯示工作區工具</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>虛擬機器</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>網頁瀏覽器</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>套件頁面</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>顯示此頁面及其小工具。關閉此選項後，套件仍會保留安裝，工作流程也會繼續執行。</translation>
     </message>
 </context>
 <context>
