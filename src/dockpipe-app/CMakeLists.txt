@@ -828,6 +828,12 @@ if(BUILD_TESTING)
     set_tests_properties(terminal-widget PROPERTIES TIMEOUT 45 RUN_SERIAL TRUE)
     if(APPLE)
         set_tests_properties(terminal-widget PROPERTIES ENVIRONMENT "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu")
+        if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" AND "$ENV{GITHUB_ACTIONS}" STREQUAL "true")
+            # On Intel macOS CI, promoting the test executable to a foreground app
+            # blocks Cocoa on the first Dock icon lookup. Keep native windows.
+            set_property(TEST terminal-widget APPEND PROPERTY ENVIRONMENT
+                "QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1")
+        endif()
     endif()
     add_executable(window-controls-test tests/WindowControlsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(window-controls-test PRIVATE dockpipe-launcher-ui Qt6::Test)
