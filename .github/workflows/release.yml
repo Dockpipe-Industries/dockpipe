@@ -221,7 +221,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ needs.meta.outputs.diagnose_layout == 'true' && fromJSON('[{"runner":"macos-15-intel","platform":"darwin-amd64"}]') || fromJSON('[{"runner":"ubuntu-24.04","platform":"linux-amd64"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64"},{"runner":"macos-15-intel","platform":"darwin-amd64"},{"runner":"macos-15","platform":"darwin-arm64"}]') }}
+        include: ${{ needs.meta.outputs.diagnose_layout == 'true' && fromJSON('[{"runner":"macos-26-intel","platform":"darwin-amd64"}]') || fromJSON('[{"runner":"ubuntu-24.04","platform":"linux-amd64"},{"runner":"ubuntu-24.04-arm","platform":"linux-arm64"},{"runner":"macos-26-intel","platform":"darwin-amd64"},{"runner":"macos-26","platform":"darwin-arm64"}]') }}
     runs-on: ${{ matrix.runner }}
     permissions:
       contents: read

@@ -48,6 +48,8 @@ def respond(request, timeout):
     response = responses[target.path]
     if 'by_event' in response:
         response = response['by_event'][query['event'][0]]
+    if 'by_branch' in response:
+        response = response['by_branch'][query['branch'][0]]
     if 'at_completion' in response and elapsed >= response.get('wait_seconds', 0):
         response = response['at_completion']
     if 'query' in response:
@@ -209,8 +211,8 @@ class TreeScopeTests(unittest.TestCase):
                 self.assertIn('Trees match. Prior base qualification could not be verified.', summary)
 
     def test_native_only_reuses_a_full_native_dispatch(self):
-        required_jobs = ('Native desktop host qualification', 'owned-symbols (macos-15)',
-                         'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop')
+        required_jobs = ('Native desktop host qualification', 'owned-symbols (macos-26)',
+                         'owned-symbols (macos-26-intel)', 'windows-terminal', 'flatpak-host / desktop')
         for jobs in (required_jobs, required_jobs[:1]):
             with self.subTest(jobs=jobs):
                 receipts = self.receipts('native-macos-symbols.yml', 'workflow_dispatch',
@@ -227,8 +229,8 @@ class TreeScopeTests(unittest.TestCase):
     def native_pull_receipts(self, *, pending=False, complete_within_budget=True):
         api = f'/repos/{REPOSITORY}'
         workflow = 'native-macos-symbols.yml'
-        jobs = ('Native desktop host qualification', 'owned-symbols (macos-15)',
-                'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop')
+        jobs = ('Native desktop host qualification', 'owned-symbols (macos-26)',
+                'owned-symbols (macos-26-intel)', 'windows-terminal', 'flatpak-host / desktop')
         receipts = self.receipts(workflow, 'pull_request', dict.fromkeys(jobs, ()))
         run_path = f'{api}/actions/workflows/{workflow}/runs'
         listing = receipts[run_path]
@@ -368,8 +370,8 @@ class TreeScopeTests(unittest.TestCase):
         workflow_name = 'native-macos-symbols.yml' if native else 'ci.yml'
         jobs = CI_JOBS
         if native:
-            jobs = dict.fromkeys(('Native desktop host qualification', 'owned-symbols (macos-15)',
-                                  'owned-symbols (macos-15-intel)', 'windows-terminal', 'flatpak-host / desktop'), ())
+            jobs = dict.fromkeys(('Native desktop host qualification', 'owned-symbols (macos-26)',
+                                  'windows-terminal', 'flatpak-host / desktop'), ())
         receipts = self.receipts(workflow_name, 'pull_request', jobs)
         api = f'/repos/{REPOSITORY}'
         runs_path = f'{api}/actions/workflows/{workflow_name}/runs'
@@ -419,6 +421,31 @@ class TreeScopeTests(unittest.TestCase):
                 self.assertEqual('unchanged=true\n', output)
                 self.assertIn('Run `123` attempt `2` passed the gated checks', summary)
                 self.assertIn(f'Merged PR #12 qualified merge `{"a" * 40}`', summary)
+
+    def test_merged_native_pr_without_intel_is_insufficient_for_promotion(self):
+        self.prepare_merged_pull_base()
+        api = f'/repos/{REPOSITORY}'
+
+        for branch in ('staging', 'master'):
+            with self.subTest(branch=branch):
+                receipts, _ = self.merged_pull_receipts('native')
+                runs = receipts[f'{api}/actions/workflows/native-macos-symbols.yml/runs']['by_event']
+                runs['pull_request'] = {'by_branch': {
+                    'reviewed-topic': runs['pull_request'],
+                    branch: {'body': {'total_count': 0, 'workflow_runs': []}},
+                }}
+                receipts[f'{api}/pulls/12']['body']['base']['ref'] = branch
+                event = self.same_repo_pull()
+                event['pull_request']['base']['ref'] = branch
+
+                output, _ = self.compare('pull_request', event, receipts=receipts, CI_QUALIFICATION='native')
+                self.assertEqual('unchanged=false\n', output)
+
+                jobs = receipts[f'{api}/actions/runs/123/attempts/2/jobs']['body']['jobs']
+                jobs.append({'name': 'owned-symbols (macos-26-intel)', 'conclusion': 'success'})
+
+                output, _ = self.compare('pull_request', event, receipts=receipts, CI_QUALIFICATION='native')
+                self.assertEqual('unchanged=true\n', output)
 
     def test_merged_pr_requires_exact_tree_provenance_and_full_qualification(self):
         self.prepare_merged_pull_base()

@@ -57,12 +57,12 @@ jobs:
             aqt_host: windows
             aqt_arch: win64_msvc2022_64
             qt_directory: msvc2022_64
-          - runner: macos-15-intel
+          - runner: macos-26-intel
             platform: darwin-amd64
             aqt_host: mac
             aqt_arch: clang_64
             qt_directory: macos
-          - runner: macos-15
+          - runner: macos-26
             platform: darwin-arm64
             aqt_host: mac
             aqt_arch: clang_64
