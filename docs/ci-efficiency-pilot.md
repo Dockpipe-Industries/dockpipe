@@ -201,6 +201,17 @@ the duplicate generic job should save about 33 runner minutes for a change
 like the sample. GitHub Actions measurements are still needed for the new
 routing, including any effect on the critical path.
 
+## Native desktop qualification on macOS
+
+The `owned-symbols` job runs on Apple Silicon for PRs into `dev`, their merge
+queue, and compiler cache builds on `dev` pushes. PRs into `staging` and
+`master`, their merge queues, and full manual runs qualify both Apple Silicon
+and Intel. A merged development PR can supply same-tree evidence for another
+`dev` PR only. Promotion still requires both architectures.
+
+This policy leaves SDK builds, Homebrew verification and release packaging
+unchanged.
+
 ## M6 macOS runner
 
 A manual **Native desktop qualification** run on protected `dev` prefers M6

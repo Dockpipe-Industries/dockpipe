@@ -258,6 +258,11 @@ jobs:
                       or pull['merge_commit_sha'] != base or pull['base']['ref'] != branch
                       or pull['base']['sha'] != parents[0]):
                   return None
+              # Only merged dev PRs qualify without Intel. Dispatch and promotion proofs stay dual-architecture.
+              if qualification == 'native' and branch == 'dev':
+                  required_jobs = required_jobs.copy()
+                  del required_jobs['owned-symbols (macos-26-intel)']
+
               run_id, attempt = run['id'], run['run_attempt']
               if not jobs_passed(qualification_jobs(run_id, attempt), required_jobs):
                   return None

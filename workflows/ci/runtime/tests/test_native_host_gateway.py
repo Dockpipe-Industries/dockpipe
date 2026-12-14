@@ -46,8 +46,6 @@ class NativeHostGatewayTests(unittest.TestCase):
 
     def test_real_native_assertions_and_standalone_flatpak_are_required(self):
         jobs = workflow()['jobs']
-        self.assertEqual(jobs['owned-symbols']['strategy']['matrix']['runner'],
-                         ['macos-26', 'macos-26-intel'])
         windows = (WORKFLOW.parents[2] / 'workflows/qualify/native-desktop/assets/scripts/windows.ps1').read_text()
         adapter = '\n'.join(step.get('run', '') for step in jobs['windows-terminal']['steps'])
         self.assertIn('workflows/qualify/native-desktop/config.yml -- --platform windows', adapter)
@@ -63,6 +61,16 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertNotIn('secrets', jobs['flatpak-host'])
         self.assertEqual(jobs['flatpak-host']['permissions'], {'contents': 'read', 'attestations': 'read'})
         self.assertFalse(any('cockpit' in name.lower() for name in jobs['required-host']['needs']))
+
+    def test_only_dev_pr_merge_queue_and_cache_push_select_arm64_alone(self):
+        matrix = workflow()['jobs']['owned-symbols']['strategy']['matrix']
+        self.assertEqual(matrix['runner'], (
+            "${{ fromJSON( "
+            "((github.event_name == 'pull_request' && github.base_ref == 'dev') || "
+            "(github.event_name == 'merge_group' && github.event.merge_group.base_ref == 'refs/heads/dev') || "
+            "(github.event_name == 'push' && github.ref == 'refs/heads/dev')) && "
+            """'["macos-26"]' || '["macos-26", "macos-26-intel"]') }}"""
+        ))
 
     def test_hosted_macos_sizes_compilation_independently_of_tests(self):
         job = workflow()['jobs']['owned-symbols']
