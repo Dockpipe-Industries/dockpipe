@@ -843,6 +843,7 @@ bool PackageSurfacePage::applyEvent(const QJsonObject &event, QString &error)
                 }
                 resource.displayProcessId = qint64(number);
                 resource.displayStartToken = tokenText;
+                resource.dashboardWidget = object.value("dashboard_widget").toBool();
             }
         }
         if (object.contains("launch_id")) {
@@ -936,6 +937,7 @@ bool PackageSurfacePage::applyEvent(const QJsonObject &event, QString &error)
                 display.options = resource.displayOptions;
                 display.leaseId = resource.id;
             }
+            display.dashboardWidget = resource.dashboardWidget;
             displays.append(display);
         }
     }

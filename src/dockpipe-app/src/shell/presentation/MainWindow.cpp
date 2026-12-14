@@ -1409,6 +1409,10 @@ void MainWindow::setupMenuBar()
 
     QMenu *packagesMenu = menuBar()->addMenu(tr("Packages"));
     packagesMenu->addAction(tr("Manage Packages…"), this, &MainWindow::onManagePackages);
+    m_packagePagesMenu = packagesMenu->addMenu(tr("Package pages"));
+    m_packagePagesMenu->setObjectName("packagePagesMenu");
+    m_packagePagesMenu->setToolTipsVisible(true);
+    m_packagePagesMenu->setEnabled(false);
 
     QMenu *help = menuBar()->addMenu(tr("Help"));
     help->addAction(tr("About Dockpipe…"), this, &MainWindow::onAbout);

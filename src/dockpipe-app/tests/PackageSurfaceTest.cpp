@@ -155,6 +155,7 @@ void PackageSurfaceTest::validatesNativeDisplayIdentityAndStaleAttachment()
         auto changed = event;
         auto row = resource;
         row["display"] = value;
+        row["dashboard_widget"] = true;
         changed["resources"] = QJsonArray{row};
         return changed;
     };
@@ -185,6 +186,7 @@ void PackageSurfaceTest::validatesNativeDisplayIdentityAndStaleAttachment()
     QVERIFY(page.applyEvent(withDisplay(display), error));
     QCOMPARE(offered.size(), 1);
     QCOMPARE(offered.first().processId, 42);
+    QVERIFY(offered.first().dashboardWidget);
     QCOMPARE(offered.first().processStartToken, QString("boot:100"));
     page.show();
     page.setActive(true);
