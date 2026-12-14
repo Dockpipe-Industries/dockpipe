@@ -1221,6 +1221,22 @@ Onafhankelijke repository · voeg meerdere weergaven toe voor werk in verschille
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Externe workflows kunnen niet vanuit deze weergave worden gestart.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Pakketwidget</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Widget vernieuwen</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 is niet beschikbaar. Open de widget in deze werkruimte en vernieuw deze vervolgens.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Het dashboard kan deze pakketwidget niet opslaan.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Onafhankelijke repository · voeg meerdere weergaven toe voor werk in verschille
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Dashboards konden niet worden opgeslagen. Uw wijzigingen blijven open; probeer opnieuw op te slaan.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Ongeldige verwijzing naar pakketwidget.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Pakketwidget ontbreekt of komt dubbel voor.</translation>
     </message>
 </context>
 <context>
@@ -8338,6 +8362,38 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
     <message>
         <source>Navigate to another page</source>
         <translation>Naar een andere pagina gaan</translation>
+    </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Ernaast tonen</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Zijweergave sluiten</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Een hulpmiddel van de werkruimte naast deze pagina tonen</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Virtuele machines</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Webbrowser</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Pakketpagina’s</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Deze pagina en de bijbehorende widgets tonen. Als u deze optie uitschakelt, blijft het pakket geïnstalleerd en blijven workflows actief.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Workflows stoppen vóór afsluiten…</translation>
     </message>
 </context>
 <context>

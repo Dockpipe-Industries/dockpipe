@@ -1221,6 +1221,22 @@ Unabhängiges Repository · mehrere Ansichten für repositoryübergreifende Arbe
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Remote-Workflows können in dieser Ansicht nicht gestartet werden.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Paket-Widget</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Widget aktualisieren</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 ist nicht verfügbar. Öffnen Sie das Widget in diesem Arbeitsbereich und aktualisieren Sie es dann.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Das Dashboard kann dieses Paket-Widget nicht speichern.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Unabhängiges Repository · mehrere Ansichten für repositoryübergreifende Arbe
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Dashboards konnten nicht gespeichert werden. Deine Änderungen bleiben geöffnet; versuche erneut zu speichern.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Ungültiger Verweis auf ein Paket-Widget.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Paket-Widget fehlt oder ist doppelt vorhanden.</translation>
     </message>
 </context>
 <context>
@@ -8338,6 +8362,38 @@ Karte auswählen, um ihre Eigenschaften zu bearbeiten</translation>
     <message>
         <source>Navigate to another page</source>
         <translation>Zu einer anderen Seite wechseln</translation>
+    </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Daneben anzeigen</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Seitenansicht schließen</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Ein Werkzeug des Arbeitsbereichs neben dieser Seite anzeigen</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Virtuelle Maschinen</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Webbrowser</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Paketseiten</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Diese Seite und ihre Widgets anzeigen. Beim Deaktivieren bleibt das Paket installiert und laufende Workflows werden fortgesetzt.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Workflows werden vor dem Beenden gestoppt…</translation>
     </message>
 </context>
 <context>

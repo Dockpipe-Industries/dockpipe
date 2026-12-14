@@ -1221,6 +1221,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>このビューではリモートワークフローを起動できません。</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>パッケージのウィジェット</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>ウィジェットを更新</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 は利用できません。このワークスペースでウィジェットを開いてから更新してください。</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>このパッケージのウィジェットをダッシュボードに保存できません。</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>ダッシュボードを保存できませんでした。変更は開いたままです。もう一度保存してください。</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>パッケージのウィジェット参照が無効です。</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>パッケージのウィジェットが見つからないか、重複しています。</translation>
     </message>
 </context>
 <context>
@@ -8337,6 +8361,38 @@ Ctrl / ⌘ + `     出力を切り替え
     <message>
         <source>Navigate to another page</source>
         <translation>別のページに移動</translation>
+    </message>
+    <message>
+        <source>Show beside</source>
+        <translation>横に表示</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>サイドビューを閉じる</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>このページの横にワークスペースのツールを表示</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>仮想マシン</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>ウェブブラウザー</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>パッケージのページ</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>このページとウィジェットを表示します。オフにしてもパッケージはインストールされたままで、ワークフローも実行を続けます。</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>終了前にワークフローを停止しています…</translation>
     </message>
 </context>
 <context>
