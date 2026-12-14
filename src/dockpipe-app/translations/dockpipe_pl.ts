@@ -1221,6 +1221,22 @@ Niezależne repozytorium · dodaj wiele widoków do pracy między repozytoriami<
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Uruchamianie zdalnych workflow jest niedostępne w tym widoku.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Widżet pakietu</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Odśwież widżet</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>Element %1 jest niedostępny. Otwórz widżet w tym obszarze roboczym, a następnie go odśwież.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Nie można zapisać tego widżetu pakietu na pulpicie.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Niezależne repozytorium · dodaj wiele widoków do pracy między repozytoriami<
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Nie udało się zapisać pulpitów nawigacyjnych. Zmiany pozostają otwarte; spróbuj zapisać ponownie.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Nieprawidłowe odwołanie do widżetu pakietu.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Brakujący lub zduplikowany widżet pakietu.</translation>
     </message>
 </context>
 <context>
@@ -8340,6 +8364,46 @@ Wybierz kartę, aby edytować jej właściwości</translation>
         <source>Navigate to another page</source>
         <translation>Przejdź do innej strony</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Pokaż obok</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Zamknij widok boczny</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Pokaż narzędzie obszaru roboczego obok tej strony</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Maszyny wirtualne</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Przeglądarka internetowa</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Strony pakietów</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Pokaż tę stronę i jej widżety. Po wyłączeniu tej opcji pakiet pozostanie zainstalowany, a przepływy pracy nadal będą działać.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Zatrzymywanie przepływów pracy przed zamknięciem…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Ustaw fokus na stronie internetowej</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Przełącz fokus między terminalem a pakietem</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9265,6 +9329,10 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Nieprawidłowa akcja zasobu pakietu.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Ustaw fokus w oknie pakietu</translation>
     </message>
 </context>
 <context>

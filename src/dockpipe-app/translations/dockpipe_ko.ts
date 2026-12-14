@@ -1221,6 +1221,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>이 보기에서는 원격 워크플로를 시작할 수 없습니다.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>패키지 위젯</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>위젯 새로 고침</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1을(를) 사용할 수 없습니다. 이 작업 공간에서 위젯을 연 다음 새로 고치세요.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>대시보드에 이 패키지 위젯을 저장할 수 없습니다.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>대시보드를 저장하지 못했습니다. 변경 사항은 열려 있습니다. 다시 저장하세요.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>패키지 위젯 참조가 잘못되었습니다.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>패키지 위젯이 없거나 중복되었습니다.</translation>
     </message>
 </context>
 <context>
@@ -8338,6 +8362,46 @@ Ctrl / ⌘ + `     출력 전환
         <source>Navigate to another page</source>
         <translation>다른 페이지로 이동</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>옆에 표시</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>측면 보기 닫기</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>이 페이지 옆에 작업 공간 도구 표시</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>가상 머신</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>웹 브라우저</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>패키지 페이지</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>이 페이지와 위젯을 표시합니다. 이 옵션을 꺼도 패키지는 설치된 상태로 유지되고 워크플로는 계속 실행됩니다.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>종료 전에 워크플로를 중지하는 중…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>웹 페이지로 포커스 이동</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>터미널과 패키지 간에 포커스 전환</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9263,6 +9327,10 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>올바르지 않은 패키지 리소스 작업입니다.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>패키지 창으로 포커스 이동</translation>
     </message>
 </context>
 <context>

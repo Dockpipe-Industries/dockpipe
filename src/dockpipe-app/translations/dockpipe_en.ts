@@ -1221,6 +1221,22 @@ Independent repository · add multiple views for cross-repo work</translation>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Remote workflow launch is unavailable for this view.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Package widget</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Refresh widget</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 is unavailable. Open the widget in this workspace, then refresh.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>The dashboard cannot save this package widget.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Independent repository · add multiple views for cross-repo work</translation>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Could not save dashboards. Your changes remain open; try saving again.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Invalid package widget reference.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Missing or duplicate package widget.</translation>
     </message>
 </context>
 <context>
@@ -8339,6 +8363,46 @@ Select a card to edit its properties</translation>
         <source>Navigate to another page</source>
         <translation>Navigate to another page</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Show beside</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Close side view</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Show a workspace tool beside this page</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Virtual Machines</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Web Browser</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Package pages</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Stopping workflows before quitting…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Focus web page</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Switch focus between terminal and package</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9264,6 +9328,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Invalid package resource action.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Focus package window</translation>
     </message>
 </context>
 <context>

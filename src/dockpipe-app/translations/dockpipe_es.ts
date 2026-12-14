@@ -1221,6 +1221,22 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>No se puede iniciar workflows remotos desde esta vista.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Widget del paquete</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Actualizar widget</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 no está disponible. Abre el widget en este espacio de trabajo y actualízalo.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>El panel no puede guardar este widget del paquete.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Repositorio independiente · añade varias vistas para trabajar entre repositori
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>No se pudieron guardar los paneles. Tus cambios siguen abiertos; intenta guardarlos de nuevo.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Referencia de widget de paquete no válida.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Falta un widget del paquete o está duplicado.</translation>
     </message>
 </context>
 <context>
@@ -8339,6 +8363,46 @@ Selecciona una tarjeta para editar sus propiedades</translation>
         <source>Navigate to another page</source>
         <translation>Ir a otra página</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Mostrar al lado</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Cerrar vista lateral</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Mostrar una herramienta del espacio de trabajo junto a esta página</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Máquinas virtuales</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Navegador web</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Páginas de paquetes</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Mostrar esta página y sus widgets. Al desactivar esta opción, el paquete sigue instalado y los flujos de trabajo continúan en ejecución.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Deteniendo los flujos de trabajo antes de salir…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Enfocar la página web</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Alternar el foco entre la terminal y el paquete</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9264,6 +9328,10 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Acción del recurso del paquete no válida.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Enfocar la ventana del paquete</translation>
     </message>
 </context>
 <context>

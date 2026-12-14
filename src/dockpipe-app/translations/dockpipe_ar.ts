@@ -1221,6 +1221,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>لا يتوفر تشغيل مهام سير العمل البعيدة في هذا العرض.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>عنصر واجهة الحزمة</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>تحديث عنصر الواجهة</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 غير متاح. افتح عنصر الواجهة في مساحة العمل هذه ثم حدّثه.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>يتعذر على لوحة المعلومات حفظ عنصر واجهة الحزمة هذا.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>تعذر حفظ اللوحات الرئيسية. تبقى تغييراتك مفتوحة؛ حاول الحفظ مجددًا.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>مرجع عنصر واجهة الحزمة غير صالح.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>عنصر واجهة الحزمة مفقود أو مكرر.</translation>
     </message>
 </context>
 <context>
@@ -8343,6 +8367,46 @@ Ctrl / ⌘ + `     تبديل المخرجات
         <source>Navigate to another page</source>
         <translation>الانتقال إلى صفحة أخرى</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>عرض بجانب الصفحة</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>إغلاق العرض الجانبي</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>عرض أداة من مساحة العمل بجانب هذه الصفحة</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>الأجهزة الافتراضية</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>متصفح الويب</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>صفحات الحزم</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>عرض هذه الصفحة وعناصر واجهتها. عند إيقاف هذا الخيار تبقى الحزمة مثبتة وتستمر عمليات سير العمل.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>جارٍ إيقاف عمليات سير العمل قبل الخروج…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>نقل التركيز إلى صفحة الويب</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>تبديل التركيز بين الطرفية والحزمة</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9268,6 +9332,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>إجراء مورد الحزمة غير صالح.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>نقل التركيز إلى نافذة الحزمة</translation>
     </message>
 </context>
 <context>

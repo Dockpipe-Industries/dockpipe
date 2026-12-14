@@ -1221,6 +1221,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Запуск удалённых рабочих процессов недоступен в этом представлении.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Виджет пакета</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Обновить виджет</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>Элемент %1 недоступен. Откройте виджет в этой рабочей области и обновите его.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Не удалось сохранить этот виджет пакета на панели управления.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1539,6 +1555,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Не удалось сохранить панели. Изменения остаются открытыми; повторите сохранение.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Недопустимая ссылка на виджет пакета.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Виджет пакета отсутствует или дублируется.</translation>
     </message>
 </context>
 <context>
@@ -8340,6 +8364,46 @@ Ctrl / ⌘ + `     Переключить вывод
         <source>Navigate to another page</source>
         <translation>Перейти на другую страницу</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Показать рядом</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Закрыть боковую панель</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Показать инструмент рабочей области рядом с этой страницей</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Виртуальные машины</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Веб-браузер</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Страницы пакетов</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Показывать эту страницу и её виджеты. При отключении пакет останется установленным, а рабочие процессы продолжат работу.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Остановка рабочих процессов перед выходом…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Перевести фокус на веб-страницу</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Переключить фокус между терминалом и пакетом</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9265,6 +9329,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Недействительное действие ресурса пакета.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Перевести фокус на окно пакета</translation>
     </message>
 </context>
 <context>
