@@ -1,5 +1,6 @@
 #include "PackageSurfacePage.h"
 #include "InventoryListPresentation.h"
+#include "ResponsiveWidth.h"
 
 #include "PackageDisplayWidget.h"
 #include "SurfaceLaunchEnvironment.h"
@@ -11,6 +12,7 @@
 #include <QDateTime>
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QResizeEvent>
 #include <QShowEvent>
 #include <QHideEvent>
 #include <QJsonArray>
@@ -42,16 +44,18 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
 {
     setObjectName("packageSurfacePage");
     auto *layout = new QVBoxLayout(this);
-    auto *toolbar = new QHBoxLayout;
+    m_toolbar = new QBoxLayout(QBoxLayout::TopToBottom);
     m_providerSelector = new QComboBox;
     m_providerSelector->setObjectName("surfaceProvider");
-    toolbar->addWidget(m_providerSelector, 1);
+    m_providerSelector->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    m_toolbar->addWidget(m_providerSelector);
     m_resourceSelector = new QComboBox;
     m_resourceSelector->setObjectName("surfaceResourceSelector");
-    toolbar->addWidget(m_resourceSelector, 2);
-    auto *menuBar = new QMenuBar;
-    menuBar->setObjectName("surfaceMenuBar");
-    auto *view = menuBar->addMenu(tr("View"));
+    m_resourceSelector->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    m_toolbar->addWidget(m_resourceSelector);
+    m_menuBar = new QMenuBar;
+    m_menuBar->setObjectName("surfaceMenuBar");
+    auto *view = m_menuBar->addMenu(tr("View"));
     auto *details = view->addAction(tr("Details and operation output"));
     details->setCheckable(true);
     m_focusDisplay = view->addAction(tr("Focus package window"));
@@ -61,15 +65,20 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     m_focusDisplay->setVisible(false);
     addAction(m_focusDisplay);
     connect(m_focusDisplay, &QAction::triggered, this, &PackageSurfacePage::focusNavigationDisplay);
-    m_actionsMenu = menuBar->addMenu(tr("Actions"));
-    layout->addWidget(menuBar);
-    auto *refresh = new QPushButton(tr("Refresh"));
-    refresh->setObjectName("surfaceRefresh");
-    toolbar->addWidget(refresh);
+    m_actionsMenu = m_menuBar->addMenu(tr("Actions"));
+    layout->addWidget(m_menuBar);
+    m_refreshAction = view->addAction(tr("Refresh"));
+    m_refreshAction->setObjectName("refreshPackageWindow");
+    m_cancelAction = view->addAction(tr("Cancel operation"));
+    m_refresh = new QPushButton(tr("Refresh"));
+    m_refresh->setObjectName("surfaceRefresh");
+    m_toolbarButtons = new QHBoxLayout;
+    m_toolbarButtons->addWidget(m_refresh);
     m_cancel = new QPushButton(tr("Cancel operation"));
     m_cancel->setObjectName("surfaceCancel");
-    toolbar->addWidget(m_cancel);
-    layout->addLayout(toolbar);
+    m_toolbarButtons->addWidget(m_cancel);
+    m_toolbar->addLayout(m_toolbarButtons);
+    layout->addLayout(m_toolbar);
     m_status = new QLabel(tr("Choose a provider to inspect its resources."));
     m_status->setTextFormat(Qt::PlainText);
     m_status->setObjectName("surfaceStatus");
@@ -119,12 +128,14 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     m_launchDeadline->setSingleShot(true);
     connect(m_launchDeadline, &QTimer::timeout, this, [this]() {
         cancelLaunch(m_expectedLaunchId);
-        m_status->setText(tr("The launched resource did not report a matching display within 120 seconds."));
+        setStatus(tr("The launched resource did not report a matching display within 120 seconds."));
     });
     m_actionDeadline = new QTimer(this);
     m_actionDeadline->setSingleShot(true);
     connect(m_poll, &QTimer::timeout, this, &PackageSurfacePage::refresh);
-    connect(refresh, &QPushButton::clicked, this, &PackageSurfacePage::refresh);
+    connect(m_refresh, &QPushButton::clicked, this, &PackageSurfacePage::refresh);
+    connect(m_refreshAction, &QAction::triggered, m_refresh, &QPushButton::click);
+    connect(m_cancelAction, &QAction::triggered, m_cancel, &QPushButton::click);
     connect(m_providerSelector, &QComboBox::currentIndexChanged, this, &PackageSurfacePage::selectProvider);
     connect(m_table, &QTableWidget::itemSelectionChanged, this, [this]() {
         m_navigationPending = false;
@@ -258,6 +269,29 @@ void PackageSurfacePage::setActive(bool active)
     }
 }
 
+void PackageSurfacePage::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    updateToolbarLayout();
+}
+
+void PackageSurfacePage::updateToolbarLayout()
+{
+    const auto margins = layout()->contentsMargins();
+    const int available = width() - margins.left() - margins.right();
+    const int selectorWidth = std::max(m_providerSelector->sizeHint().width(),
+                                       m_resourceSelector->sizeHint().width());
+    const int required = 2 * selectorWidth + m_toolbarButtons->sizeHint().width() + 2 * m_toolbar->spacing();
+    const bool compact = dockpipe::ui::widthClass(width()) == dockpipe::ui::WidthClass::Compact;
+    const bool stack = compact && available < required;
+    m_toolbar->setDirection(stack ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    m_toolbar->setStretch(0, stack ? 0 : 1);
+    if (stack)
+        m_toolbar->setStretch(1, 0);
+    else
+        m_toolbar->setStretch(1, compact ? 1 : 2);
+}
+
 void PackageSurfacePage::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
@@ -302,7 +336,7 @@ void PackageSurfacePage::selectProvider()
             connect(button, &QAction::triggered, this, [this, action]() { runAction(action); });
         }
     }
-    m_status->setText(tr("State has not been refreshed."));
+    setStatus(tr("State has not been refreshed."));
     updateActions();
     refresh();
 }
@@ -313,8 +347,16 @@ QString PackageSurfacePage::selectedResource() const
     return row >= 0 && row < m_resources.size() ? m_resources[row].id : QString();
 }
 
+void PackageSurfacePage::setStatus(const QString &text, bool routine)
+{
+    m_routineStatus = routine;
+    m_status->setText(text);
+    m_status->setVisible(!routine || !m_focusDisplay->isVisible());
+}
+
 void PackageSurfacePage::updateActions()
 {
+    updateToolbarLayout();
     const int row = m_table->currentRow();
     for (auto entry = m_actions.cbegin(); entry != m_actions.cend(); ++entry) {
         const bool available = entry.value().scope == "surface"
@@ -328,6 +370,14 @@ void PackageSurfacePage::updateActions()
     const bool navigation = displayVisible && m_resources[row].displayProcessId > 0
         && m_resources[row].id == navigationResourceId();
     m_focusDisplay->setVisible(navigation);
+    const bool direct = !navigationResourceId().isEmpty();
+    m_providerSelector->setVisible(!direct);
+    m_resourceSelector->setVisible(!direct || m_resources.size() > 1);
+    m_refresh->setVisible(!navigation);
+    m_cancel->setVisible(!navigation);
+    m_refreshAction->setVisible(navigation);
+    m_cancelAction->setVisible(navigation && (m_actionBusy || m_snapshotBusy));
+    m_status->setVisible(!navigation || !m_routineStatus);
     if (navigation && !m_navigationDisplay) {
         m_navigationDisplay = new PackageDisplayWidget;
         m_navigationDisplay->setObjectName("surfaceNavigationDisplay");
@@ -483,6 +533,7 @@ void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &
         && supportsWorkflow(workflowId))
         m_displayLaunches.insert(contextId, launchId);
     m_expectedLaunchId = launchId;
+    m_displayReadyReceived = false;
     m_selectInitialResource = false;
     m_launchDeadline->start(120000);
     const QSignalBlocker blockSelection(m_table);
@@ -596,7 +647,7 @@ void PackageSurfacePage::runWorkflow(const QString &file, const QString &action,
         m_output->clear();
         m_actionDeadline->start(120000);
     }
-    m_status->setText(snapshot ? tr("Refreshing… Previous state is retained.") : tr("Operation running…"));
+    setStatus(snapshot ? tr("Refreshing… Previous state is retained.") : tr("Operation running…"), snapshot);
     updateActions();
     if (!m_sessions.launch(context, ContextStore::logsDir(), options))
         finishOperation(context.id, false);
@@ -623,10 +674,15 @@ void PackageSurfacePage::requestDisplayFocus(const QString &launch, const QStrin
             return;
         }
 
+        // X11 may route keys back under the pointer when an ancestor
+        // holds focus. Both targets are siblings of the embedded window.
+        QWidget *hostTarget = m_menuBar;
+        if (m_resourceSelector->isVisible())
+            hostTarget = m_resourceSelector;
         if (m_active && m_navigationDisplay->isVisible() && selectedResource() == target
             && m_navigationDisplay->matchesProcess(target, resource.displayProcessId, resource.displayStartToken)
-            && m_navigationDisplay->focusProcessDisplay(m_resourceSelector))
-            m_resourceSelector->setFocus(Qt::ShortcutFocusReason);
+            && m_navigationDisplay->focusProcessDisplay(hostTarget))
+            hostTarget->setFocus(Qt::ShortcutFocusReason);
         return;
     }
 }
@@ -635,6 +691,13 @@ void PackageSurfacePage::receiveOutput(const QString &id, const QString &text)
 {
     const QString launch = m_displayLaunches.value(id);
     if (!launch.isEmpty()) {
+        if (launch == m_expectedLaunchId && !m_displayReadyReceived && m_active && isVisible()) {
+            const QString marker = "::dockpipe-display-ready::" + launch;
+            if (text.contains(marker) && text.split('\n').contains(marker)) {
+                m_displayReadyReceived = true;
+                refreshInventory();
+            }
+        }
         requestDisplayFocus(launch, text);
         return;
     }
@@ -690,7 +753,7 @@ void PackageSurfacePage::failOperation(const QString &id, const QString &message
         m_stateFresh = false;
         emit instanceStatesObserved({}, 0);
     }
-    m_status->setText(message);
+    setStatus(message);
     updateActions();
     if (id == m_actionId)
         m_output->appendPlainText(message);
@@ -717,11 +780,11 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
         m_actionDeadline->stop();
     }
     if (m_failures.contains(id))
-        m_status->setText(m_failures.value(id));
+        setStatus(m_failures.value(id));
     else if (!success || (snapshot && !m_snapshotReceived))
-        m_status->setText(tr("Package operation failed or returned no snapshot. Displayed state is stale."));
+        setStatus(tr("Package operation failed or returned no snapshot. Displayed state is stale."));
     else
-        m_status->setText(snapshot ? tr("State refreshed.") : tr("Operation completed. Refreshing state…"));
+        setStatus(snapshot ? tr("State refreshed.") : tr("Operation completed. Refreshing state…"), snapshot);
     m_pending.remove(id);
     updateActions();
     if (snapshot) {
@@ -808,7 +871,7 @@ bool PackageSurfacePage::applyEvent(const QJsonObject &event, QString &error)
         QString progress = event.value("phase").toString() + ": " + event.value("message").toString();
         if (event.contains("percent"))
             progress += QString(" (%1%)").arg(event.value("percent").toDouble());
-        m_status->setText(progress);
+        setStatus(progress);
         return true;
     }
     const auto values = event.value("resources");

@@ -512,6 +512,24 @@ class BrowserTest : public QObject
     Q_OBJECT
 
 private slots:
+    void browserHostStopsForwardingViewChangesDuringTeardown()
+    {
+        int changes = 0;
+        {
+            RemoteBrowserWidget browser(QUuid::createUuid().toString(QUuid::WithoutBraces));
+            browser.show();
+            QTRY_VERIFY(browser.activeView());
+            auto *local = browser.localBrowser();
+            QVERIFY(local);
+            connect(&browser, &RemoteBrowserWidget::activeViewChanged, this,
+                [&](QWebEngineView *) { ++changes; });
+
+            local->activeViewChanged(browser.activeView());
+            QCOMPARE(changes, 1);
+        }
+        QCOMPARE(changes, 1);
+    }
+
     void compactHostKeepsBrowserPage()
     {
         QTcpServer server;

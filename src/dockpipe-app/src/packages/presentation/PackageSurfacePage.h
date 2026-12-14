@@ -11,6 +11,7 @@
 struct Context;
 class SessionManager;
 class PackageDisplayWidget;
+class QBoxLayout;
 class QComboBox;
 class QLabel;
 class QPlainTextEdit;
@@ -18,6 +19,7 @@ class QPushButton;
 class QTableWidget;
 class QTimer;
 class QMenu;
+class QMenuBar;
 class QAction;
 
 // Generic installed-package resource page. All observation and actions execute
@@ -47,6 +49,7 @@ public:
     static constexpr int maximumEventBytes = 1024 * 1024;
 
 protected:
+    void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
     void hideEvent(QHideEvent *event) override;
 
@@ -103,12 +106,21 @@ private:
     QString m_binary;
     QString m_snapshotId;
     QString m_actionId;
+    void updateToolbarLayout();
+    QBoxLayout *m_toolbar;
+    QBoxLayout *m_toolbarButtons;
     QComboBox *m_providerSelector;
+    QPushButton *m_refresh;
+    QAction *m_refreshAction;
+    QAction *m_cancelAction;
     QLabel *m_status;
+    bool m_routineStatus = false;
+    void setStatus(const QString &text, bool routine = false);
     QTableWidget *m_table;
     QPlainTextEdit *m_details;
     QPlainTextEdit *m_output;
     QAction *m_focusDisplay;
+    QMenuBar *m_menuBar;
     QMenu *m_actionsMenu;
     QComboBox *m_resourceSelector;
     QPushButton *m_cancel;
@@ -120,6 +132,7 @@ private:
     QTimer *m_launchDeadline;
     QHash<QString, QString> m_displayLaunches;
     QString m_expectedLaunchId;
+    bool m_displayReadyReceived = false;
     QString m_preferredResourceId;
     bool m_selectInitialResource = false;
     QMap<QString, QByteArray> m_pending;

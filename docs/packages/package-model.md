@@ -759,6 +759,11 @@ side-by-side and stacked views while switching tools. Close the
 companion to return the tool to its normal location. Custom dashboards remain
 separate workspaces.
 
+Remote Desktop uses the same connection and preferences as the main view.
+Closing or replacing its side pane disconnects by default. Select **Keep
+connected** before switching tools to keep that session open. Removing
+the pairing still closes the display.
+
 With Terminal beside an embedded X11 package, press F6 in the package
 to reach Dockpipe, then Ctrl+Shift+F6 to focus the selected running shell.
 Press Ctrl+Shift+F6 from the terminal to return to the package. The shortcut
@@ -776,11 +781,16 @@ by emitting a complete line containing `::dockpipe-focus::<launch_id>`. Replace
 session and current display identity. The marker carries no action, path or
 workflow arguments. It cannot start a missing display.
 
-On X11 the navigation display can return focus to the resource selector
+Direct navigation with one provider hides the provider picker. The resource
+picker appears when more than one resource is available. With the navigation
+window attached, use **View** to refresh or cancel a running operation.
+Routine refresh messages stay hidden. Errors and progress remain visible.
+
+On X11 the navigation display can return focus to the page menu or its visible resource selector
 using the same marker with its own GUI launch ID. Bind this to an explicit
 keyboard gesture such as F6. Emit the marker only for that gesture. The host
 checks that the visible selection still matches the attached process and that
-the embedded window has keyboard focus. From the selector, press F6 or choose
+the embedded window has keyboard focus. From the page, press F6 or choose
 **View → Focus package window** to resume input in that display. Keys typed in
 the package window stay in that application.
 
