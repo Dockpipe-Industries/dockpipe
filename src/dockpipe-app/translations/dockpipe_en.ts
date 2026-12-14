@@ -8339,6 +8339,18 @@ Select a card to edit its properties</translation>
         <source>Navigate to another page</source>
         <translation>Navigate to another page</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Show beside</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Close side view</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Show a workspace tool beside this page</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

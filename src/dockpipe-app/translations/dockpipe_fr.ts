@@ -8339,6 +8339,18 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <source>Navigate to another page</source>
         <translation>Accéder à une autre page</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Afficher à côté</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Fermer la vue latérale</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Afficher un outil de l’espace de travail à côté de cette page</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
