@@ -83,6 +83,7 @@ private slots:
     void initTestCase();
     void denseContainersUseWidthAndKeepTypes();
     void containerStacksKeepPrivateResourcesTogether();
+    void clusterLinkAvoidsManuallyPlacedCard();
     void thresholdFiltersAndRefreshPreserveManualPlacement();
     void keyboardCanOpenAndCloseAnnouncedResourceDetails();
     void environmentsKeepAccessGroupsAndLocalComputer();
@@ -222,6 +223,41 @@ void ResourceCanvasLayoutTest::containerStacksKeepPrivateResourcesTogether()
             QCOMPARE(node.layoutGroup, QStringLiteral("container:02"));
         else
             QVERIFY(node.layoutGroup.isEmpty());
+    }
+}
+
+void ResourceCanvasLayoutTest::clusterLinkAvoidsManuallyPlacedCard()
+{
+    ResourceCanvas canvas("manualRoute", "Containers", "Docker inventory", new QWidget);
+    auto nodes = resourceGroup("container", 1, 3);
+    nodes[0].layoutGroup = "project:demo";
+    nodes[1].layoutGroup = "project:demo";
+    canvas.resize(1100, 640);
+    canvas.show();
+    canvas.setGraph(nodes, {{"container:00", "container:01", "depends", true}});
+
+    const auto *view = canvas.findChild<QGraphicsView *>();
+    QVERIFY(view);
+    const auto cards = visibleGroup(*view, {});
+    QCOMPARE(cards.size(), 3);
+    cards["container:00"]->setPos(0, 100);
+    cards["container:01"]->setPos(608, 100);
+    auto *obstacle = cards["container:02"];
+
+    const ResourceLinkItem *link = nullptr;
+    for (const auto *item : view->scene()->items()) {
+        if (auto *candidate = dynamic_cast<const ResourceLinkItem *>(item))
+            link = candidate;
+    }
+    QVERIFY(link);
+
+    QPainterPathStroker stroker;
+    stroker.setWidth(2.5);
+    for (int y : {0, 100, 0}) {
+        obstacle->setPos(304, y);
+        QVERIFY(cardsDoNotOverlap(cards));
+        const auto stroke = stroker.createStroke(link->path());
+        QVERIFY(!stroke.intersects(obstacle->sceneBoundingRect()));
     }
 }
 

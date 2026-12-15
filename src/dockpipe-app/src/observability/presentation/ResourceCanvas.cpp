@@ -526,6 +526,17 @@ void ResourceCanvas::updateEdges()
     const QPointF center = m_view->mapToScene(m_view->viewport()->rect().center());
     const auto *selected = m_nodes.value(m_selectedResource);
     const bool emphasize = selected && selected->isVisible();
+
+    // Manual placement can invalidate the gaps reserved by the flow layout.
+    QVector<QRectF> obstacles;
+    if (!m_manualPositions.isEmpty()) {
+        obstacles.reserve(m_nodes.size());
+        for (const auto *card : std::as_const(m_nodes)) {
+            if (card->isVisible())
+                obstacles.append(card->sceneBoundingRect());
+        }
+    }
+
     for (int i = 0; i < m_edges.size(); ++i) {
         const auto &edge = m_edges[i];
         const bool related = edge.from == m_selectedResource || edge.to == m_selectedResource;
@@ -547,6 +558,7 @@ void ResourceCanvas::updateEdges()
 
         const bool clustered = !m_nodes.value(edge.from)->data(layoutGroupRole).toString().isEmpty()
             || !m_nodes.value(edge.to)->data(layoutGroupRole).toString().isEmpty();
+        const QPointF directNormal = normal;
         QPointF to = destination.center() - offset;
         QPainterPath path;
         if (clustered && (qAbs(delta.x()) > 2 * cardWidth || qAbs(delta.y()) > 2 * cardHeight)) {
@@ -568,11 +580,34 @@ void ResourceCanvas::updateEdges()
                 path.lineTo(to.x(), row);
             }
             path.lineTo(to);
-        } else {
+        }
+
+        const auto blocked = [&](const QPainterPath &route) {
+            if (obstacles.isEmpty())
+                return false;
+
+            QPainterPathStroker stroker;
+            stroker.setWidth(related ? 2.5 : 1.6);
+            const auto stroke = stroker.createStroke(route);
+            const auto bounds = stroke.controlPointRect();
+            for (const auto &rect : std::as_const(obstacles)) {
+                if (bounds.intersects(rect) && rect != source && rect != destination && stroke.intersects(rect))
+                    return true;
+            }
+            return false;
+        };
+
+        if (path.isEmpty() || blocked(path)) {
             const QPointF from = source.center() + offset;
-            const QPointF bend = normal * qMax(12.0, distance / 2);
-            path.moveTo(from);
-            path.cubicTo(from + bend, to - bend, to);
+            const QPointF end = destination.center() - offset;
+            const QPointF bend = directNormal * qMax(12.0, distance / 2);
+            QPainterPath direct(from);
+            direct.cubicTo(from + bend, end - bend, end);
+            if (path.isEmpty() || !blocked(direct)) {
+                path = direct;
+                normal = directNormal;
+                to = end;
+            }
         }
         static_cast<ResourceLinkItem *>(m_paths[i])->setFlowPath(path);
         if (edge.dependency) {

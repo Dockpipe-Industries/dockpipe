@@ -248,10 +248,17 @@ protected:
         if (event->oldSize().width() == event->size().width())
             return;
 
+        auto *focused = focusWidget();
+        const bool restoreFocus = focused && focused->hasFocus() && isAncestorOf(focused);
+
         // Measure the actual translated row, including platform button spacing.
         setOrientation(Qt::Horizontal);
         if (sizeHint().width() > event->size().width())
             setOrientation(Qt::Vertical);
+
+        // Some styles hide and reinsert the buttons when rebuilding the row.
+        if (restoreFocus && !focused->hasFocus() && focused->isVisible() && focused->isEnabled())
+            focused->setFocus(Qt::OtherFocusReason);
     }
 };
 }
