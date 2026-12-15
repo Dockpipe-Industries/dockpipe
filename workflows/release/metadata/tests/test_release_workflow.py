@@ -180,6 +180,12 @@ class ReleaseWorkflowTests(unittest.TestCase):
 
     def test_artifact_verification_has_no_deployment_or_production_credentials(self):
         for name, job in self.jobs.items():
+            if name in ("homebrew-stable", "homebrew-staging"):
+                self.assertEqual(job["uses"], "./.github/workflows/homebrew-staging.yml")
+                self.assertEqual(job["permissions"], {"contents": "write"})
+                self.assertNotIn("secrets", job)
+                self.assertNotIn("environment", job)
+                continue
             if name in ("publish", "publish-staging", "devto", "sign-windows-msi"):
                 continue
             self.assertNotIn("environment", job, name)
