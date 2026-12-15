@@ -12,6 +12,7 @@
 #include <QJsonArray>
 #include <QPluginLoader>
 #include <QSignalSpy>
+#include <QShowEvent>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -20,6 +21,7 @@ class PackageDisplayTest final : public QObject {
 private slots:
     void optionsBounds();
     void transientLaunchEnvironmentPrivacy();
+    void nestedShowDuringSurfaceCreation();
     void installedConsumerLeaseAndCompatibility();
 };
 
@@ -126,6 +128,48 @@ void PackageDisplayTest::optionsBounds()
     for (int index = 0; index < 5; ++index)
         large.insert(QString::number(index), QString(4000, 'x'));
     QVERIFY(!PackageDisplayWidget::validateOptions(large, error));
+}
+
+void PackageDisplayTest::nestedShowDuringSurfaceCreation()
+{
+    const QString root = qEnvironmentVariable("DOCKPIPE_DISPLAY_FIXTURE_ROOT");
+    if (root.isEmpty())
+        QSKIP("Requires the installed SDK consumer fixture.");
+
+    // Creating a graphics child can cause a new show event before the
+    // package factory has returned its surface to the host.
+    class ShowDuringConstruction final : public QObject {
+    public:
+        bool sent = false;
+        bool eventFilter(QObject *target, QEvent *event) override
+        {
+            if (!sent && event->type() == QEvent::ChildAdded
+                && static_cast<QChildEvent *>(event)->child()->isWidgetType()) {
+                sent = true;
+                QShowEvent show;
+                QCoreApplication::sendEvent(target, &show);
+            }
+            return false;
+        }
+    } nested;
+
+    PackageDisplayMeta display;
+    display.id = "viewer";
+    display.leaseId = "viewer";
+    display.nativePackage = {1, root, {{"linux", QDir(root).filePath("assets/libdisplay-good.so")}}};
+    PackageDisplayWidget page;
+    page.setKeepSessionOnHide(true);
+    page.show();
+    page.installEventFilter(&nested);
+    page.setDisplay(display);
+    QVERIFY(nested.sent);
+    QCOMPARE(page.findChildren<QWidget *>("installedConsumerDisplay").size(), 1);
+
+    page.clearDisplay();
+    QVERIFY(page.findChildren<QWidget *>("installedConsumerDisplay").isEmpty());
+    display.leaseId = "replacement";
+    page.setDisplay(display);
+    QCOMPARE(page.findChildren<QWidget *>("installedConsumerDisplay").size(), 1);
 }
 
 void PackageDisplayTest::installedConsumerLeaseAndCompatibility()
