@@ -15,7 +15,7 @@
 #include "RemoteDesktopWidget.h"
 #include "RemoteFeatureClient.h"
 #include "RemoteWidget.h"
-#include "ResponsiveDialog.h"
+#include "ContentDialog.h"
 #include "RemoteFeatureRecoveryDialog.h"
 #include "RemoteGitContext.h"
 #include "RemoteWorkspaceFilesDispatch.h"
@@ -37,7 +37,7 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QRegularExpression>
-#include <QScrollArea>
+#include <QResizeEvent>
 #include <QSet>
 #include <QStatusBar>
 #include <QStackedWidget>
@@ -233,20 +233,45 @@ void MainWindow::openConnectionGroups()
     refreshConnectionGroups();
 }
 
+namespace {
+class TargetActions final : public QDialogButtonBox {
+public:
+    explicit TargetActions(QWidget *parent) : QDialogButtonBox(Save | Cancel, parent)
+    {
+        setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+    }
+
+protected:
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QDialogButtonBox::resizeEvent(event);
+        if (event->oldSize().width() == event->size().width())
+            return;
+
+        auto *focused = focusWidget();
+        const bool restoreFocus = focused && focused->hasFocus() && isAncestorOf(focused);
+
+        // Measure the actual translated row, including platform button spacing.
+        setOrientation(Qt::Horizontal);
+        if (sizeHint().width() > event->size().width())
+            setOrientation(Qt::Vertical);
+
+        // Some styles hide and reinsert the buttons when rebuilding the row.
+        if (restoreFocus && !focused->hasFocus() && focused->isVisible() && focused->isEnabled())
+            focused->setFocus(Qt::OtherFocusReason);
+    }
+};
+}
+
 void MainWindow::showConnectionGroups()
 {
-    auto *dialog = new dockpipe::ui::ResponsiveDialog(this);
-    dialog->setWindowTitle(tr("Blue/green targets"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    auto *dialogLayout = new QVBoxLayout(dialog);
-    auto *scroll = new QScrollArea(dialog);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setWidgetResizable(true);
+    auto *dialog = new dockpipe::ui::ContentDialog(this, tr("Blue/green targets"));
     auto *content = new QWidget;
     auto *layout = new QFormLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
     layout->setRowWrapPolicy(QFormLayout::WrapLongRows);
-    scroll->setWidget(content);
-    dialogLayout->addWidget(scroll, 1);
+    layout->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+
     auto *groups = new QComboBox(dialog);
     groups->addItem(tr("New target"));
     for (const auto &item : m_connectionGroups) {
@@ -279,13 +304,11 @@ void MainWindow::showConnectionGroups()
     detail->setWordWrap(true);
     detail->setTextFormat(Qt::PlainText);
     layout->addRow(detail);
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, dialog);
+    auto *buttons = new TargetActions(dialog);
     auto *use = buttons->addButton(tr("Use in Run on"), QDialogButtonBox::ActionRole);
     use->setEnabled(false);
-    dialogLayout->addWidget(buttons);
-    dialog->setResponsiveLayout(QSize(480, 340), [buttons](bool compact) {
-        buttons->setOrientation(compact ? Qt::Vertical : Qt::Horizontal);
-    });
+    dialog->setContent(content, buttons, 540);
+
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     connect(groups, &QComboBox::currentIndexChanged, dialog, [groups, name, blue, green, detail, use]() {
         const auto group = groups->currentData().toJsonObject();
@@ -349,7 +372,7 @@ void MainWindow::showConnectionGroups()
             }
         });
     });
-    dialog->open();
+    dialog->openFor(focusWidget(), groups);
 }
 
 void MainWindow::updateWorkspaceMachineLabels()
