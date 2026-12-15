@@ -154,6 +154,7 @@ set(DOCKPIPE_APP_SOURCES
     src/packages/presentation/DependencyChangeDialog.cpp
     src/remote/presentation/WorkspaceMachineMenu.cpp
     src/remote/presentation/RemoteWidget.cpp
+    src/remote/presentation/BrokerTunnelPanel.h
     src/native-desktop/infrastructure/DesktopRegistration.cpp
     src/packages/infrastructure/NativeRegistration.cpp
     src/packages/infrastructure/NativeRelease.cpp
@@ -335,7 +336,7 @@ if(BUILD_TESTING AND UNIX)
     target_include_directories(session-notification-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     target_link_libraries(session-notification-test PRIVATE
         dockpipe-launcher-objects dockpipe-dashboard-pages Qt6::Widgets Qt6::Network Qt6::Concurrent Qt6::Test)
-    target_link_libraries(session-notification-test PRIVATE dockpipe-desktop-permissions)
+    target_link_libraries(session-notification-test PRIVATE dockpipe-desktop-permissions dockpipe-native-worker-host)
     add_test(NAME session-notification COMMAND session-notification-test)
     set_tests_properties(session-notification PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
 endif()

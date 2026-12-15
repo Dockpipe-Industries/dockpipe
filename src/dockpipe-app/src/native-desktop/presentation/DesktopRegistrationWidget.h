@@ -8,6 +8,8 @@ class QPushButton;
 class QVBoxLayout;
 
 class DesktopRegistrationWidget final : public QWidget {
+    Q_OBJECT
+
 public:
     explicit DesktopRegistrationWidget(QWidget *parent = nullptr);
 

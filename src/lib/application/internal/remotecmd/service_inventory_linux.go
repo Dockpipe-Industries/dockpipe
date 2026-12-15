@@ -130,7 +130,7 @@ func prepareLinuxRegistration(ctx context.Context, root, role, manager string) (
 		path, selectedManager = candidate, directory.manager
 	}
 	if path == "" {
-		return serviceDefinition{}, errors.New("Linux service registration does not exist")
+		return serviceDefinition{}, errors.New("no matching Linux service registration found")
 	}
 	installation, err := currentLinuxServiceInstallation()
 	if err != nil {

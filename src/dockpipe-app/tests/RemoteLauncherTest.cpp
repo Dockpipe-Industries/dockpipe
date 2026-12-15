@@ -2706,8 +2706,8 @@ int LauncherScenario::verifyMachines(NotificationBell *startupNotifications)
 
         QMessageBox *confirmation = nullptr;
         if (!waitUntil([&] {
-                for (auto *dialog : remote->findChildren<QMessageBox *>()) {
-                    if (dialog->isVisible() && dialog->windowTitle() == "Recover tunnel") {
+                for (auto *dialog : remote->findChildren<QMessageBox *>("brokerTunnelRecoveryConfirmation")) {
+                    if (dialog->isVisible()) {
                         confirmation = dialog;
                         return true;
                     }

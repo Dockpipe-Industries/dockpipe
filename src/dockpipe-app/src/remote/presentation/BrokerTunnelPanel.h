@@ -13,6 +13,8 @@
 // Each registration owns its health query. Recovery occupies the shared action
 // slot until the exact request is rejected or applied and checked again.
 class BrokerTunnelPanel final : public QWidget {
+    Q_OBJECT
+
 public:
     BrokerTunnelPanel(const QString &directory, const QString &endpoint, RemoteCommand &actions)
         : m_directory(directory), m_endpoint(endpoint), m_actions(&actions)
@@ -117,6 +119,7 @@ private:
                     .arg(m_endpoint, m_directory, summary);
                 auto *dialog = new QMessageBox(QMessageBox::Warning, tr("Recover tunnel"), message,
                                                QMessageBox::Yes | QMessageBox::No, this);
+                dialog->setObjectName(QStringLiteral("brokerTunnelRecoveryConfirmation"));
                 m_confirmation = dialog;
                 dialog->setAttribute(Qt::WA_DeleteOnClose);
                 dialog->setTextFormat(Qt::PlainText);
