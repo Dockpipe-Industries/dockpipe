@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"time"
 
 	"dockpipe/src/lib/domain/workflowdocument"
 	api "dockpipe/src/lib/sdk/workflowapi"
@@ -61,7 +62,7 @@ func registerRESTRoutes(mux routeRegistrar, service *Service, callerToken, opera
 	mux.Handle("GET /api/v1/approval-requests/{id}", authenticatedTokens(
 		identifiedOperation(http.StatusOK, service.ApprovalStatus), callerToken, operatorToken,
 	))
-	mux.Handle("POST /api/v1/approvals", authenticated(operatorToken, operation(http.StatusCreated, service.Approve)))
+	mux.Handle("POST /api/v1/approvals", authenticated(operatorToken, service.approvalHandler()))
 	mux.Handle("DELETE /api/v1/approvals/{id}", authenticated(operatorToken, identifiedOperation(http.StatusOK, service.RevokeApproval)))
 }
 
@@ -141,6 +142,12 @@ func identifiedOperation[Output any](status int, call func(string) (Output, *api
 }
 
 func operation[Input, Output any](status int, call func(Input) (Output, *api.APIError)) http.HandlerFunc {
+	return requestOperation(status, func(r *http.Request, input Input) (Output, *api.APIError) {
+		return call(input)
+	})
+}
+
+func requestOperation[Input, Output any](status int, call func(*http.Request, Input) (Output, *api.APIError)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var input Input
 		decoder := json.NewDecoder(r.Body)
@@ -150,7 +157,7 @@ func operation[Input, Output any](status int, call func(Input) (Output, *api.API
 			return
 		}
 
-		result, failure := call(input)
+		result, failure := call(r, input)
 		writeResult(w, status, result, failure)
 	}
 }
@@ -163,4 +170,23 @@ func writeResult(w http.ResponseWriter, status int, result any, failure *api.API
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(result)
+}
+
+// Native interaction may outlast the normal HTTP write budget. Extend it
+// only for the authenticated operator endpoint on protected listeners.
+func (service *Service) approvalHandler() http.HandlerFunc {
+	approve := requestOperation(http.StatusCreated, func(r *http.Request, input api.ApprovalRequest) (api.Approval, *api.APIError) {
+		return service.approve(r.Context(), input)
+	})
+
+	return func(w http.ResponseWriter, r *http.Request) {
+		if service.authenticateApproval != nil {
+			controller := http.NewResponseController(w)
+			if err := controller.SetWriteDeadline(time.Now().Add(approvalPromptTimeout + 28*time.Second)); err != nil {
+				writeResult(w, 0, nil, problem(http.StatusServiceUnavailable, "approval transport does not support deadlines"))
+				return
+			}
+		}
+		approve(w, r)
+	}
 }

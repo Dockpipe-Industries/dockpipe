@@ -72,6 +72,9 @@ enum class LayoutProfilePhase {
     ActivateTab,
     RebuildTiling,
     RebuildCanvas,
+    ReparentTileFrame,
+    LayoutTileFrame,
+    ShowTileFrames,
     Panel0,
     Count = Panel0 + 16
 };
@@ -174,8 +177,11 @@ public:
             "attach-viewport", "show-viewport", "transfer-canvas-panels",
             "attach-live-frames", "finalize-chrome", "create-tab-group",
             "prepare-panel-chrome", "add-tab", "create-tab-controls",
-            "activate-tab", "rebuild-tiling", "rebuild-canvas"
+            "activate-tab", "rebuild-tiling", "rebuild-canvas",
+            "reparent-tile-frame", "layout-tile-frame", "show-tile-frames"
         };
+        static_assert(std::size(names) == static_cast<std::size_t>(LayoutProfilePhase::Panel0));
+
         for (std::size_t index = 0; index < m_buckets.size(); ++index) {
             auto &bucket = m_buckets[index];
             if (bucket.wall.count == 0)
@@ -289,14 +295,20 @@ public:
 
         auto *frameLayout = m_frame->layout();
         frameLayout->setEnabled(false);
-        if (m_frame->parentWidget() != this)
+        if (m_frame->parentWidget() != this) {
+            PROFILE_LAYOUT_START(reparent);
             slotLayout->addWidget(m_frame);
+            PROFILE_LAYOUT_PHASE(reparent, ReparentTileFrame);
+        }
 
+        PROFILE_LAYOUT_START(frameGeometry);
         m_frame->setGeometry(contentsRect());
         frameLayout->setEnabled(true);
         if (frameLayout->geometry() != m_frame->contentsRect())
             frameLayout->invalidate();
         frameLayout->activate();
+        PROFILE_LAYOUT_PHASE(frameGeometry, LayoutTileFrame);
+
         slotLayout->setEnabled(slotLayoutEnabled);
         if (showFrame)
             m_frame->show();
@@ -1156,12 +1168,28 @@ void DashboardWorkspace::rebuild()
         }
         m_tiles = m_retainedTiles;
         m_tileViewport = m_retainedViewport;
+
+        // Only selected, visible tabs will acquire a new parent in this pass.
+        // A minimized group can change selection while restoring its layout.
+        QSet<QWidget *> attachingPages;
+        if (!freshPresentation && m_retainedMinimized == m_minimized) {
+            for (auto *group : m_retainedGroups) {
+                if (!group->isHidden())
+                    attachingPages.insert(group->currentWidget());
+            }
+        }
+
         for (auto iterator = m_panels.cbegin(); iterator != m_panels.cend(); ++iterator) {
             if (m_floating.contains(iterator.key()))
                 continue;
-            iterator.value().frame->setInteractionEnabled(false);
-            applyPanelChrome(iterator.key(), true);
-            if (auto *page = dynamic_cast<PanelSlot *>(iterator.value().tabPage.data()))
+
+            auto *frame = iterator.value().frame;
+            auto *page = dynamic_cast<PanelSlot *>(iterator.value().tabPage.data());
+            const bool moving = page && attachingPages.contains(page) && frame->parentWidget() != page;
+            frame->setInteractionEnabled(false);
+            applyPanelChrome(iterator.key(), true, moving);
+
+            if (page)
                 page->setConstraintTrackingEnabled(true);
             iterator.value().header->setToolTip(tr("Drag onto another widget: center for a tab, edge for a split"));
         }
@@ -1208,8 +1236,11 @@ void DashboardWorkspace::rebuild()
         }
         for (auto *layout : settledLayouts)
             layout->setEnabled(true);
+
+        PROFILE_LAYOUT_START(showFrames);
         for (auto *frame : frames)
             frame->show();
+        PROFILE_LAYOUT_PHASE(showFrames, ShowTileFrames);
         PROFILE_LAYOUT_PHASE(rebuildPhase, AttachLiveFrames);
     }
     for (auto iterator = m_panels.begin(); iterator != m_panels.end(); ++iterator) {
@@ -1218,10 +1249,12 @@ void DashboardWorkspace::rebuild()
         CanvasPanel *frame = iterator.value().frame;
         auto *frameLayout = frame->layout();
         frameLayout->setEnabled(false);
-        if (frame->parentWidget() != this)
-            frame->setParent(this);
+        const bool moving = frame->parentWidget() != this;
         frame->setInteractionEnabled(true);
-        applyPanelChrome(iterator.key(), false);
+        applyPanelChrome(iterator.key(), false, moving);
+        if (moving)
+            frame->setParent(this);
+
         iterator.value().header->setToolTip(tr("Drag to move · Resize from the edges or lower-right corner"));
         const auto &geometries = m_mode == "canvas" ? m_canvasGeometry : m_floatingGeometry;
         projectPanel(iterator.key(), iterator.value(), geometries.value(iterator.key(), QRect(24, 24, 440, 300)));
@@ -2018,7 +2051,7 @@ QWidget *DashboardWorkspace::materializePanel(const QString &id, bool showFrame)
     return panel.frame;
 }
 
-void DashboardWorkspace::applyPanelChrome(const QString &id, bool tiled)
+void DashboardWorkspace::applyPanelChrome(const QString &id, bool tiled, bool moving)
 {
     const Panel &panel = m_panels[id];
     const QString kind = panel.frame->property("dashboardKind").toString();
@@ -2028,9 +2061,19 @@ void DashboardWorkspace::applyPanelChrome(const QString &id, bool tiled)
     if (changed) {
         panel.frame->setProperty("dashboardSpatial", spatial);
         panel.frame->setProperty("dashboardCapsule", spatial && kind == "send-input");
+
+        // A parent change asks Qt to repolish the whole subtree. Set the
+        // destination presentation first so that pass sees the new selectors.
+        if (moving)
+            panel.frame->setProperty("dashboardReparentPending", true);
+
         const auto widgets = panel.frame->findChildren<QWidget *>();
         for (auto *widget : widgets)
             widget->setProperty("dashboardCanvasPresentation", spatial);
+
+        if (moving)
+            panel.frame->setProperty("dashboardReparentPending", QVariant());
+
         if (auto *body = panel.frame->findChild<QWidget *>("dashboardWidget_" + kind)) {
             body->setMinimumSize(spatial ? QSize(240, 40) : QSize(260, 180));
             if (auto *bodyLayout = qobject_cast<QVBoxLayout *>(body->layout())) {
@@ -2112,8 +2155,10 @@ void DashboardWorkspace::applyPanelChrome(const QString &id, bool tiled)
     panel.frame->layout()->setSpacing(compact ? 0 : (spatial ? 1 : 4));
     if (panel.frame->property("dashboardTile").toBool() != tiled || changed) {
         panel.frame->setProperty("dashboardTile", tiled);
-        panel.frame->style()->unpolish(panel.frame);
-        panel.frame->style()->polish(panel.frame);
+        if (!moving) {
+            panel.frame->style()->unpolish(panel.frame);
+            panel.frame->style()->polish(panel.frame);
+        }
     }
 }
 

@@ -208,6 +208,54 @@ before signalling an active executor. Poll the run until the executor reports
 its terminal status and bounded combined process output.
 
 
+### Require local confirmation for each approval
+
+The listener owner selects `--approval-auth` when starting `dockpipe workflow serve`.
+The operator bearer credential remains mandatory for every mode. Clients cannot
+select the mode in a request.
+
+| Mode | Additional check on the listener host |
+| --- | --- |
+| `operator` (default) | None. Existing operator clients keep their current behavior. |
+| `os` | Linux polkit checks the active local user for each approval using the dedicated `org.dockpipe.workflow.approve` action. The packaged policy uses `auth_self` without retaining authorization. |
+| `security-key` | Linux or macOS requires a fresh verified assertion from the enrolled physical FIDO2 key. |
+
+For either interactive mode, start the listener in a trusted local terminal.
+Review the immutable revision and worker through the usual operator client.
+Supply its exact digest, even for a fixed workflow. Compare the digest on the
+listener terminal with the one you reviewed **before** responding to the OS
+prompt or entering a key PIN. Decline unexpected requests. Never send a PIN
+or password in API requests. OS authentication uses the configured system
+factors and does not itself require a hardware key.
+
+For security-key mode, first enroll one key locally using verified manufacturer
+attestation certificates. The command refuses to replace an existing owner.
+
+```sh
+dockpipe workflow register-approval-key --attestation-roots /absolute/path/to/roots.pem
+dockpipe workflow serve --approval-auth security-key --workdir /absolute/workspace \
+  --workflow-file /absolute/workspace/config.yml
+```
+
+The registry lives under `workflow-approval` in the OS account's canonical
+Dockpipe security directory. Machine pairing and workflow approvals have
+separate enrollment. Protect the listener, terminal and owner state from
+untrusted callers. This feature does not isolate processes running as the same
+OS account or protect publishing credentials available to those processes.
+
+Allow two minutes for a prompt plus transport time. Only one prompt can be
+pending per listener. An unavailable factor or cancelled prompt fails closed.
+Before issuing an approval the listener rechecks the revision, worker and any
+previous approval. A concurrent revocation or consumption invalidates the
+pending confirmation. Existing five-minute expiry, revocation and single-use
+run admission still apply. A lost reply does not establish failure. Check
+approval status before requesting another prompt.
+
+This policy covers `POST /api/v1/approvals`. It does not grant permissions to
+external services or validate mutable targets referenced by a workflow.
+The operation owner must bind those targets to the reviewed revision and
+recheck them at execution.
+
 ### Review exact Dockpipe command arguments
 
 Enable `--allow-cli-invocations` on an operator-owned listener to expose

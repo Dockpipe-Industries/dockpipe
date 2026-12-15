@@ -46,8 +46,6 @@ class NativeHostGatewayTests(unittest.TestCase):
 
     def test_real_native_assertions_and_standalone_flatpak_are_required(self):
         jobs = workflow()['jobs']
-        self.assertEqual(jobs['owned-symbols']['strategy']['matrix']['runner'],
-                         ['macos-15', 'macos-15-intel'])
         windows = (WORKFLOW.parents[2] / 'workflows/qualify/native-desktop/assets/scripts/windows.ps1').read_text()
         adapter = '\n'.join(step.get('run', '') for step in jobs['windows-terminal']['steps'])
         self.assertIn('workflows/qualify/native-desktop/config.yml -- --platform windows', adapter)
@@ -64,12 +62,21 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertEqual(jobs['flatpak-host']['permissions'], {'contents': 'read', 'attestations': 'read'})
         self.assertFalse(any('cockpit' in name.lower() for name in jobs['required-host']['needs']))
 
-    def test_only_public_hosted_intel_macos_uses_four_compile_workers(self):
+    def test_only_dev_pr_merge_queue_and_cache_push_select_arm64_alone(self):
+        matrix = workflow()['jobs']['owned-symbols']['strategy']['matrix']
+        self.assertEqual(matrix['runner'], (
+            "${{ fromJSON( "
+            "((github.event_name == 'pull_request' && github.base_ref == 'dev') || "
+            "(github.event_name == 'merge_group' && github.event.merge_group.base_ref == 'refs/heads/dev') || "
+            "(github.event_name == 'push' && github.ref == 'refs/heads/dev')) && "
+            """'["macos-26"]' || '["macos-26", "macos-26-intel"]') }}"""
+        ))
+
+    def test_hosted_macos_sizes_compilation_independently_of_tests(self):
         job = workflow()['jobs']['owned-symbols']
         qualification = next(step for step in job['steps']
                              if step.get('name') == 'Qualify the native macOS host through Dockpipe')
-        workers = ("${{ matrix.runner == 'macos-15-intel' && runner.environment == 'github-hosted' "
-                   "&& !github.event.repository.private && '4' || '2' }}")
+        workers = "${{ runner.environment == 'github-hosted' && 'auto' || '2' }}"
         self.assertEqual(qualification['env']['DOCKPIPE_NATIVE_BUILD_JOBS'], workers)
         self.assertIn('--platform macos --jobs 2', qualification['run'])
 
@@ -80,6 +87,52 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertIn('--parallel "$jobs"', ctest)
         self.assertIn('workspace-git.py "$jobs"', script)
         self.assertIn('go build -p "$jobs"', script)
+
+    def test_macos_caches_are_hosted_only_and_runner_specific(self):
+        steps = workflow()['jobs']['owned-symbols']['steps']
+        caches = [step for step in steps if step.get('uses', '').startswith('actions/cache@')]
+        self.assertEqual(len(caches), 2)
+        for cache in caches:
+            self.assertEqual(cache['if'], "runner.environment == 'github-hosted'")
+            self.assertIn('matrix.runner', cache['with']['key'])
+
+        sdk, objects = [step['with'] for step in caches]
+        self.assertIn('macos-qt.sh', sdk['key'])
+        self.assertNotIn('restore-keys', sdk)
+        self.assertEqual(objects['key'], objects['restore-keys'].strip() + '${{ github.sha }}')
+        self.assertTrue(objects['path'].endswith('/ccache'))
+
+        # macos-26 is also a prefix of macos-26-intel.
+        self.assertIn('runner.arch', objects['restore-keys'])
+
+    def test_dev_cache_population_is_limited_to_desktop_build_inputs(self):
+        document = workflow()
+        events = document.get('on', document.get(True))
+        self.assertEqual(events['push']['branches'], ['dev'])
+        self.assertIn('.github/workflows/native-macos-symbols.yml', events['push']['paths'])
+        self.assertNotIn('src/**', events['push']['paths'])
+
+        jobs = document['jobs']
+        self.assertIn("github.event_name != 'push'", jobs['required-host']['if'])
+        for name in ('owned-symbols', 'windows-terminal', 'flatpak-host'):
+            self.assertNotIn("github.event_name != 'push'", jobs[name]['if'])
+
+        self.assertIn('workflows/qualify/native-desktop/assets/scripts/windows*.ps1', events['push']['paths'])
+        self.assertIn('workflows/build/flatpak/assets/scripts/build.sh', events['push']['paths'])
+        self.assertIn("github.event_name == 'push'", document['concurrency']['group'])
+
+    def test_windows_cache_is_hosted_x64_only_and_keeps_diagnostics_in_job_scratch(self):
+        steps = workflow()['jobs']['windows-terminal']['steps']
+        cache = next(step for step in steps if step.get('uses', '').startswith('actions/cache@'))
+        scratch = next(step for step in steps if step.get('uses') == './.github/actions/job-scratch')
+        build = next(step for step in steps if 'DOCKPIPE_WINDOWS_CCACHE' in step.get('env', {}))
+
+        condition = "runner.environment == 'github-hosted' && runner.arch == 'X64'"
+        self.assertEqual(cache['if'], condition)
+        self.assertIn(condition, scratch['with']['stable-build-path'])
+        self.assertIn(condition, build['env']['DOCKPIPE_WINDOWS_CCACHE'])
+        self.assertEqual(cache['with']['path'], '${{ env.DOCKPIPE_CI_SCRATCH }}/ccache')
+        self.assertEqual(cache['with']['key'], cache['with']['restore-keys'].strip() + '${{ github.sha }}')
 
     def test_public_hosted_windows_parallelizes_compilation_without_changing_test_workers(self):
         job = workflow()['jobs']['windows-terminal']
@@ -108,7 +161,7 @@ class NativeHostGatewayTests(unittest.TestCase):
         self.assertTrue(option['default'])
 
         runner = document['jobs']['owned-symbols']['runs-on']
-        for guard in ("matrix.runner == 'macos-15'",
+        for guard in ("matrix.runner == 'macos-26'",
                       "github.repository == 'Dockpipe-Industries/dockpipe'",
                       "github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6",
                       "github.ref == 'refs/heads/dev' && github.ref_protected"):

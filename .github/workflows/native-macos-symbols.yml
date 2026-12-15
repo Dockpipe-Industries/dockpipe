@@ -14,8 +14,21 @@ on:
       mcp_lifecycle_runner:
         description: Select the runner for a focused MCP lifecycle run
         type: choice
-        options: [all, windows-latest, macos-15, macos-15-intel]
+        options: [all, windows-latest, macos-26, macos-26-intel]
         default: all
+  # PR caches are scoped to the merge ref. Seed hosted desktop compilers from the base branch.
+  push:
+    branches: [dev]
+    paths:
+      - .github/workflows/native-macos-symbols.yml
+      - workflows/qualify/native-desktop/assets/scripts/macos*.sh
+      - workflows/qualify/native-desktop/assets/scripts/windows*.ps1
+      - .github/workflows/flatpak.yml
+      - workflows/build/flatpak/assets/scripts/build.sh
+      - workflows/build/flatpak/assets/spatialweb-flatpak-browser.lock.json
+      - workflows/dependencies/browser-sdk/assets/spatialweb-browser.lock.json
+      - src/dockpipe-app/CMakeLists.txt
+      - src/dockpipe-app/cmake/**
   merge_group:
     types: [checks_requested]
   pull_request:
@@ -26,7 +39,7 @@ permissions:
 
 concurrency:
   group: >-
-    native-macos-symbols-${{ github.event.pull_request.number || github.ref }}${{
+    native-macos-symbols-${{ github.event_name == 'push' && 'seed-' || '' }}${{ github.event.pull_request.number || github.ref }}${{
     github.event_name == 'workflow_dispatch' && inputs.mcp_lifecycle_only &&
     format('-mcp-{0}', inputs.mcp_lifecycle_runner) || '' }}
   cancel-in-progress: true
@@ -48,7 +61,7 @@ jobs:
       matrix:
         runner: >-
           ${{ inputs.mcp_lifecycle_runner == 'all' &&
-          fromJSON('["windows-latest", "macos-15", "macos-15-intel"]') ||
+          fromJSON('["windows-latest", "macos-26", "macos-26-intel"]') ||
           fromJSON(format('["{0}"]', inputs.mcp_lifecycle_runner)) }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
@@ -106,15 +119,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: >-
+          ${{ fromJSON(
+          ((github.event_name == 'pull_request' && github.base_ref == 'dev') ||
+          (github.event_name == 'merge_group' && github.event.merge_group.base_ref == 'refs/heads/dev') ||
+          (github.event_name == 'push' && github.ref == 'refs/heads/dev')) &&
+          '["macos-26"]' || '["macos-26", "macos-26-intel"]') }}
     runs-on: >-
-      ${{ matrix.runner == 'macos-15' &&
+      ${{ matrix.runner == 'macos-26' &&
       github.repository == 'Dockpipe-Industries/dockpipe' &&
       github.event_name == 'workflow_dispatch' && inputs.dockpipe_m6 &&
       github.ref == 'refs/heads/dev' && github.ref_protected &&
       needs.m6-capacity.result == 'success' && needs.m6-capacity.outputs.available == 'true' &&
       fromJSON('{"group":"dockpipe-m6","labels":["self-hosted","macOS","ARM64","dockpipe-m6-arm64"]}') || matrix.runner }}
-    timeout-minutes: ${{ matrix.runner == 'macos-15-intel' && 50 || 30 }}
+    timeout-minutes: ${{ matrix.runner == 'macos-26-intel' && 50 || 30 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -131,10 +149,25 @@ jobs:
           sw_vers -productVersion
           xcrun --find clang++
           cmake --version
+      - name: Restore the macOS Qt SDK
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/dockpipe-native/Qt
+          key: native-qt-v1-${{ matrix.runner }}-${{ hashFiles('workflows/qualify/native-desktop/assets/scripts/macos-qt.sh') }}
+      - name: Restore macOS compiler objects
+        if: runner.environment == 'github-hosted'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ runner.temp }}/dockpipe-native/ccache
+          key: native-cxx-v2-${{ runner.arch }}-${{ matrix.runner }}-${{ github.sha }}
+          restore-keys: |
+            native-cxx-v2-${{ runner.arch }}-${{ matrix.runner }}-
       - name: Qualify the native macOS host through Dockpipe
         env:
           GH_TOKEN: ${{ github.token }}
-          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ matrix.runner == 'macos-15-intel' && runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
+          DOCKPIPE_NATIVE_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && 'auto' || '2' }}
+          DOCKPIPE_NATIVE_ROOT: ${{ runner.environment == 'github-hosted' && format('{0}/dockpipe-native', runner.temp) || '' }}
         run: python3 workflows/shared/launch.py workflows/qualify/native-desktop/config.yml -- --platform macos --jobs 2
       - name: Measure scratch after build or download
         run: node .github/actions/job-scratch/storage.cjs
@@ -142,7 +175,8 @@ jobs:
   windows-terminal:
     needs: [host-version, tree-scope]
     if: >-
-      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
+      ${{ !cancelled() &&
+      needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     runs-on: windows-latest
     timeout-minutes: 50
     steps:
@@ -150,12 +184,23 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/job-scratch
+        with:
+          stable-build-path: ${{ runner.environment == 'github-hosted' && runner.arch == 'X64' }}
+      - name: Restore desktop compiler objects
+        if: runner.environment == 'github-hosted' && runner.arch == 'X64'
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ${{ env.DOCKPIPE_CI_SCRATCH }}/ccache
+          key: desktop-msvc-v1-${{ runner.arch }}-${{ github.sha }}
+          restore-keys: |
+            desktop-msvc-v1-${{ runner.arch }}-
       - uses: actions/setup-go@v7
         with:
           go-version: '1.26.12'
       - name: Qualify the native Windows host through Dockpipe
         env:
           GH_TOKEN: ${{ github.token }}
+          DOCKPIPE_WINDOWS_CCACHE: ${{ runner.environment == 'github-hosted' && runner.arch == 'X64' && '1' || '0' }}
           DOCKPIPE_NATIVE_BUILD_JOBS: ${{ runner.environment == 'github-hosted' && !github.event.repository.private && '4' || '2' }}
         shell: pwsh
         run: |
@@ -209,7 +254,8 @@ jobs:
   flatpak-host:
     needs: [host-version, tree-scope]
     if: >-
-      ${{ !cancelled() && needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
+      ${{ !cancelled() &&
+      needs.host-version.result == 'success' && (needs.tree-scope.result != 'success' || needs.tree-scope.outputs.unchanged != 'true') && (github.base_ref != 'dev' || needs.host-version.outputs.mode != 'docs') && !(needs.tree-scope.result == 'success' && needs.tree-scope.outputs.style_only == 'true') }}
     uses: ./.github/workflows/flatpak.yml
     permissions:
       contents: read
@@ -257,7 +303,7 @@ jobs:
   required-host:
     name: Native desktop host qualification
     permissions: {}
-    if: ${{ always() && (github.event_name != 'workflow_dispatch' || !inputs.mcp_lifecycle_only) }}
+    if: ${{ always() && github.event_name != 'push' && (github.event_name != 'workflow_dispatch' || !inputs.mcp_lifecycle_only) }}
     needs: [host-version, tree-scope, owned-symbols, windows-terminal, flatpak-host, desktop-styles]
     runs-on: ubuntu-24.04
     steps:

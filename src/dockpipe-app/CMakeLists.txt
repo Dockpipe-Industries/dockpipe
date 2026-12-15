@@ -301,9 +301,12 @@ if(BUILD_TESTING AND UNIX)
     set_tests_properties(workflow-surface-navigation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
     set_tests_properties(workflow-workspace PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
     add_test(NAME remote-launcher COMMAND remote-launcher-test)
+    add_test(NAME remote-launcher-apps COMMAND remote-launcher-test --apps)
+    add_test(NAME remote-launcher-dashboard COMMAND remote-launcher-test --dashboard)
     add_test(NAME worker-service-startup COMMAND remote-launcher-test --worker-service-startup)
     add_test(NAME worker-service-startup-refresh COMMAND remote-launcher-test --worker-service-startup-refresh)
-    set_tests_properties(remote-launcher worker-service-startup worker-service-startup-refresh
+    set_tests_properties(remote-launcher remote-launcher-apps remote-launcher-dashboard
+        worker-service-startup worker-service-startup-refresh
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
     add_executable(session-notification-test tests/SessionNotificationTest.cpp
@@ -825,6 +828,12 @@ if(BUILD_TESTING)
     set_tests_properties(terminal-widget PROPERTIES TIMEOUT 45 RUN_SERIAL TRUE)
     if(APPLE)
         set_tests_properties(terminal-widget PROPERTIES ENVIRONMENT "QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu")
+        if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" AND "$ENV{GITHUB_ACTIONS}" STREQUAL "true")
+            # On Intel macOS CI, promoting the test executable to a foreground app
+            # blocks Cocoa on the first Dock icon lookup. Keep native windows.
+            set_property(TEST terminal-widget APPEND PROPERTY ENVIRONMENT
+                "QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1")
+        endif()
     endif()
     add_executable(window-controls-test tests/WindowControlsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(window-controls-test PRIVATE dockpipe-launcher-ui Qt6::Test)

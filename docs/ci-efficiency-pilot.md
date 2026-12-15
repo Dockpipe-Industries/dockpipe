@@ -201,12 +201,24 @@ the duplicate generic job should save about 33 runner minutes for a change
 like the sample. GitHub Actions measurements are still needed for the new
 routing, including any effect on the critical path.
 
+## Native desktop qualification on macOS
+
+The `owned-symbols` job runs on Apple Silicon for PRs into `dev`, their merge
+queue, and compiler cache builds on `dev` pushes. PRs into `staging` and
+`master`, their merge queues, and full manual runs qualify both Apple Silicon
+and Intel. A merged development PR can supply same-tree evidence for another
+`dev` PR only. Promotion still requires both architectures.
+
+Homebrew verification also runs on Apple Silicon alone for PRs into `dev`.
+Other Homebrew verification runs retain both architectures. SDK builds and
+release packaging are unchanged.
+
 ## M6 macOS runner
 
 A manual **Native desktop qualification** run on protected `dev` prefers M6
 for Apple Silicon when the eligibility check confirms an online, idle slot.
 Busy runners, offline runners, missing configuration, and an unavailable or
-unapproved runner group select GitHub-hosted `macos-15`. If the hosted pool
+unapproved runner group select GitHub-hosted `macos-26`. If the hosted pool
 has no capacity, GitHub queues the job there. The eligibility check is a
 snapshot. If another job takes the M6 slot before GitHub assigns the selected
 job, GitHub queues the job in the M6 pool. Leave the dispatch preference off
