@@ -891,6 +891,26 @@ jobs:
           AWS_DEFAULT_REGION: auto
         run: python3 workflows/shared/launch.py workflows/publish/r2/staging.yml
 
+  homebrew-stable:
+    needs: [meta, publish]
+    if: github.repository == 'Dockpipe-Industries/dockpipe' && needs.meta.outputs.dry_run == 'false'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/homebrew-staging.yml
+    with:
+      channel: stable
+      identity: ${{ needs.meta.outputs.version }}
+
+  homebrew-staging:
+    needs: [meta, publish-staging]
+    if: github.repository == 'Dockpipe-Industries/dockpipe' && needs.meta.outputs.dry_run == 'false'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/homebrew-staging.yml
+    with:
+      channel: staging
+      identity: ${{ needs.meta.outputs.candidate }}
+
   devto:
     needs: [meta, publish]
     runs-on: ubuntu-latest
