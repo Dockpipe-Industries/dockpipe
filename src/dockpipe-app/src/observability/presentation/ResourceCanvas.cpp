@@ -41,8 +41,30 @@ constexpr int accessGroupRole = 7;
 constexpr int layoutGroupRole = 8;
 constexpr qreal cardWidth = 260;
 constexpr qreal cardHeight = 126;
+constexpr qreal laneSpacing = 20;
 constexpr qreal minimumReadableZoom = 0.9;
 constexpr int viewportInset = 20;
+
+QPainterPath outsideRoute(const QRectF &source, const QRectF &destination, const QPointF &side)
+{
+    const bool horizontal = side.y() != 0;
+    const QPointF offset = side * (horizontal ? cardHeight / 2 : cardWidth / 2);
+    const QPointF from = source.center() + offset;
+    const QPointF to = destination.center() + offset;
+
+    QPainterPath path(from);
+    if (horizontal) {
+        const qreal lane = side.y() < 0 ? qMin(from.y(), to.y()) - laneSpacing : qMax(from.y(), to.y()) + laneSpacing;
+        path.lineTo(from.x(), lane);
+        path.lineTo(to.x(), lane);
+    } else {
+        const qreal lane = side.x() < 0 ? qMin(from.x(), to.x()) - laneSpacing : qMax(from.x(), to.x()) + laneSpacing;
+        path.lineTo(lane, from.y());
+        path.lineTo(lane, to.y());
+    }
+    path.lineTo(to);
+    return path;
+}
 
 class AccessGroupOutline final : public QGraphicsObject {
 public:
@@ -486,7 +508,7 @@ bool ResourceCanvas::reflowGraph()
         } else if (section == Section::Cluster) {
             group.margins = QMarginsF(16, 0, 16, 0);
             group.preferredRows = 4;
-            // Keep the stable ID ordering within each layer of the stack.
+            // Sort by column, preserving the QMap ID order within each column.
             std::stable_sort(it.value().begin(), it.value().end(), [](const auto *a, const auto *b) {
                 return a->data(2).toInt() < b->data(2).toInt();
             });
@@ -527,14 +549,12 @@ void ResourceCanvas::updateEdges()
     const auto *selected = m_nodes.value(m_selectedResource);
     const bool emphasize = selected && selected->isVisible();
 
-    // Manual placement can invalidate the gaps reserved by the flow layout.
+    // Shelves can have different margins, even before a card is moved.
     QVector<QRectF> obstacles;
-    if (!m_manualPositions.isEmpty()) {
-        obstacles.reserve(m_nodes.size());
-        for (const auto *card : std::as_const(m_nodes)) {
-            if (card->isVisible())
-                obstacles.append(card->sceneBoundingRect());
-        }
+    obstacles.reserve(m_nodes.size());
+    for (const auto *card : std::as_const(m_nodes)) {
+        if (card->isVisible())
+            obstacles.append(card->sceneBoundingRect());
     }
 
     for (int i = 0; i < m_edges.size(); ++i) {
@@ -565,7 +585,7 @@ void ResourceCanvas::updateEdges()
             // Follow the gaps between cards instead of cutting through intervening rows.
             const qreal side = delta.x() < 0 ? -1 : 1;
             const QPointF from = source.center() + QPointF(side * cardWidth / 2, 0);
-            const qreal lane = from.x() + side * 20;
+            const qreal lane = from.x() + side * laneSpacing;
             path.moveTo(from);
             path.lineTo(lane, from.y());
             if (qFuzzyIsNull(delta.x())) {
@@ -575,7 +595,7 @@ void ResourceCanvas::updateEdges()
             } else {
                 normal = QPointF(0, delta.y() < 0 ? -1 : 1);
                 to = destination.center() - normal * (cardHeight / 2);
-                const qreal row = to.y() - normal.y() * 20;
+                const qreal row = to.y() - normal.y() * laneSpacing;
                 path.lineTo(lane, row);
                 path.lineTo(to.x(), row);
             }
@@ -597,18 +617,37 @@ void ResourceCanvas::updateEdges()
             return false;
         };
 
-        if (path.isEmpty() || blocked(path)) {
+        const bool needsDetour = !path.isEmpty() && blocked(path);
+        if (path.isEmpty() || needsDetour) {
+            // Keep the original curve as the fallback if every lane is obstructed.
             const QPointF from = source.center() + offset;
-            const QPointF end = destination.center() - offset;
-            const QPointF bend = directNormal * qMax(12.0, distance / 2);
-            QPainterPath direct(from);
-            direct.cubicTo(from + bend, end - bend, end);
-            if (path.isEmpty() || !blocked(direct)) {
-                path = direct;
-                normal = directNormal;
-                to = end;
+            normal = directNormal;
+            to = destination.center() - offset;
+            const QPointF bend = normal * qMax(12.0, distance / 2);
+            path = QPainterPath(from);
+            path.cubicTo(from + bend, to - bend, to);
+        }
+
+        if (needsDetour && blocked(path)) {
+            // Try at most four outside lanes, starting parallel to the longer axis.
+            const QPointF firstSide = qAbs(delta.x()) >= qAbs(delta.y()) ? QPointF(0, -1) : QPointF(-1, 0);
+            const QPointF secondSide(firstSide.y(), firstSide.x());
+            for (const QPointF &side : {firstSide, -firstSide, secondSide, -secondSide}) {
+                // A lane along the separation axis would double back through an endpoint.
+                if ((side.x() && qAbs(delta.y()) < cardHeight) || (side.y() && qAbs(delta.x()) < cardWidth))
+                    continue;
+
+                const auto candidate = outsideRoute(source, destination, side);
+                if (blocked(candidate))
+                    continue;
+
+                path = candidate;
+                normal = -side;
+                to = path.currentPosition();
+                break;
             }
         }
+
         static_cast<ResourceLinkItem *>(m_paths[i])->setFlowPath(path);
         if (edge.dependency) {
             const QPointF arrowBase = to - normal * 8;
