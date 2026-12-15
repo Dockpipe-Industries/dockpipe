@@ -45,7 +45,8 @@ constexpr qreal laneSpacing = 20;
 constexpr qreal minimumReadableZoom = 0.9;
 constexpr int viewportInset = 20;
 
-QPainterPath outsideRoute(const QRectF &source, const QRectF &destination, const QPointF &side)
+QPainterPath outsideRoute(const QRectF &source, const QRectF &destination, const QPointF &side,
+                          const QRectF &blockers = {})
 {
     const bool horizontal = side.y() != 0;
     const QPointF offset = side * (horizontal ? cardHeight / 2 : cardWidth / 2);
@@ -54,11 +55,23 @@ QPainterPath outsideRoute(const QRectF &source, const QRectF &destination, const
 
     QPainterPath path(from);
     if (horizontal) {
-        const qreal lane = side.y() < 0 ? qMin(from.y(), to.y()) - laneSpacing : qMax(from.y(), to.y()) + laneSpacing;
+        qreal top = qMin(from.y(), to.y());
+        qreal bottom = qMax(from.y(), to.y());
+        if (!blockers.isEmpty()) {
+            top = qMin(top, blockers.top());
+            bottom = qMax(bottom, blockers.bottom());
+        }
+        const qreal lane = side.y() < 0 ? top - laneSpacing : bottom + laneSpacing;
         path.lineTo(from.x(), lane);
         path.lineTo(to.x(), lane);
     } else {
-        const qreal lane = side.x() < 0 ? qMin(from.x(), to.x()) - laneSpacing : qMax(from.x(), to.x()) + laneSpacing;
+        qreal left = qMin(from.x(), to.x());
+        qreal right = qMax(from.x(), to.x());
+        if (!blockers.isEmpty()) {
+            left = qMin(left, blockers.left());
+            right = qMax(right, blockers.right());
+        }
+        const qreal lane = side.x() < 0 ? left - laneSpacing : right + laneSpacing;
         path.lineTo(lane, from.y());
         path.lineTo(lane, to.y());
     }
@@ -602,7 +615,7 @@ void ResourceCanvas::updateEdges()
             path.lineTo(to);
         }
 
-        const auto blocked = [&](const QPainterPath &route) {
+        const auto blocked = [&](const QPainterPath &route, QRectF *blockers = nullptr) {
             if (obstacles.isEmpty())
                 return false;
 
@@ -611,10 +624,15 @@ void ResourceCanvas::updateEdges()
             const auto stroke = stroker.createStroke(route);
             const auto bounds = stroke.controlPointRect();
             for (const auto &rect : std::as_const(obstacles)) {
-                if (bounds.intersects(rect) && rect != source && rect != destination && stroke.intersects(rect))
+                if (!bounds.intersects(rect) || rect == source || rect == destination || !stroke.intersects(rect))
+                    continue;
+
+                if (!blockers)
                     return true;
+
+                *blockers = blockers->united(rect);
             }
-            return false;
+            return blockers && !blockers->isEmpty();
         };
 
         const bool needsDetour = !path.isEmpty() && blocked(path);
@@ -629,7 +647,7 @@ void ResourceCanvas::updateEdges()
         }
 
         if (needsDetour && blocked(path)) {
-            // Try at most four outside lanes, starting parallel to the longer axis.
+            // Try each side once nearby and once beyond the cards blocking that lane.
             const QPointF firstSide = qAbs(delta.x()) >= qAbs(delta.y()) ? QPointF(0, -1) : QPointF(-1, 0);
             const QPointF secondSide(firstSide.y(), firstSide.x());
             for (const QPointF &side : {firstSide, -firstSide, secondSide, -secondSide}) {
@@ -637,9 +655,13 @@ void ResourceCanvas::updateEdges()
                 if ((side.x() && qAbs(delta.y()) < cardHeight) || (side.y() && qAbs(delta.x()) < cardWidth))
                     continue;
 
-                const auto candidate = outsideRoute(source, destination, side);
-                if (blocked(candidate))
-                    continue;
+                QRectF blockers;
+                auto candidate = outsideRoute(source, destination, side);
+                if (blocked(candidate, &blockers)) {
+                    candidate = outsideRoute(source, destination, side, blockers);
+                    if (blocked(candidate))
+                        continue;
+                }
 
                 path = candidate;
                 normal = -side;

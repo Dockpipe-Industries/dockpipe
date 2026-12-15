@@ -271,7 +271,7 @@ void ResourceCanvasLayoutTest::clusterLinkAvoidsAutomaticShelf()
 void ResourceCanvasLayoutTest::clusterLinkAvoidsManuallyPlacedCard()
 {
     ResourceCanvas canvas("manualRoute", "Containers", "Docker inventory", new QWidget);
-    auto nodes = resourceGroup("container", 1, 4);
+    auto nodes = resourceGroup("container", 1, 5);
     nodes[0].layoutGroup = "project:demo";
     nodes[1].layoutGroup = "project:demo";
     canvas.resize(1100, 640);
@@ -281,7 +281,8 @@ void ResourceCanvasLayoutTest::clusterLinkAvoidsManuallyPlacedCard()
     const auto *view = canvas.findChild<QGraphicsView *>();
     QVERIFY(view);
     const auto cards = visibleGroup(*view, {});
-    QCOMPARE(cards.size(), 4);
+    QCOMPARE(cards.size(), 5);
+    cards["container:04"]->setPos(950, 400);
     cards["container:00"]->setPos(0, 100);
     cards["container:01"]->setPos(608, 100);
     cards["container:03"]->setPos(304, 400);
@@ -301,10 +302,34 @@ void ResourceCanvasLayoutTest::clusterLinkAvoidsManuallyPlacedCard()
         QVERIFY(!stroke.intersects(obstacle->sceneBoundingRect()));
     }
 
-    // Close the lower lane too. The original curve and its arrow should
-    // return to the destination's left edge when no outside lane is clear.
+    // Both nearby lanes and the direct curve cross cards. Check the
+    // wider route in each orientation, including its approach to the target.
+    auto *secondObstacle = cards["container:03"];
+    const auto verifyClearRoute = [&] {
+        QVERIFY(cardsDoNotOverlap(cards));
+        const auto path = link->path();
+        QVERIFY(!path.isEmpty());
+        const auto stroke = stroker.createStroke(path);
+        QVERIFY(!stroke.intersects(obstacle->sceneBoundingRect()));
+        QVERIFY(!stroke.intersects(secondObstacle->sceneBoundingRect()));
+    };
+
     obstacle->setPos(304, 60);
-    cards["container:03"]->setPos(304, 210);
+    secondObstacle->setPos(304, 210);
+    verifyClearRoute();
+
+    cards["container:00"]->setPos(100, 0);
+    cards["container:01"]->setPos(100, 400);
+    obstacle->setPos(40, 180);
+    secondObstacle->setPos(320, 180);
+    verifyClearRoute();
+
+    // Block both exits from the source as well as the direct curve.
+    cards["container:00"]->setPos(0, 100);
+    cards["container:01"]->setPos(608, 100);
+    obstacle->setPos(304, 60);
+    secondObstacle->setPos(0, 240);
+    cards["container:04"]->setPos(0, -40);
     QVERIFY(cardsDoNotOverlap(cards));
 
     const auto fallback = link->path();
