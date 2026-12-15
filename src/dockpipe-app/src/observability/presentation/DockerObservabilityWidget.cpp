@@ -4,6 +4,7 @@
 #include "NativeHostConnection.h"
 #include "DockpipeChoices.h"
 #include "CanvasIcons.h"
+#include "ContainerLayout.h"
 #include "DockerResourceInspector.h"
 #include "InventoryListPresentation.h"
 #include "InventoryStatusBadge.h"
@@ -1904,6 +1905,7 @@ void DockerObservabilityWidget::updateGraph(const DockerSnapshot &snapshot)
     QMap<QString, QString> containerNames;
     QMap<QString, QString> networks;
     QMap<QString, QStringList> services;
+    QMap<QString, QString> projects;
     for (const auto &container : snapshot.containers) {
         const QString key = "container:" + container.id;
         containerNames.insert(container.name, key);
@@ -1971,6 +1973,9 @@ void DockerObservabilityWidget::updateGraph(const DockerSnapshot &snapshot)
             continue;
         const auto labels = object.value("Labels").toObject();
         const QString project = labels.value("com.docker.compose.project").toString();
+        if (!project.isEmpty())
+            projects.insert(container, project);
+
         const auto dependencies = labels.value("com.docker.compose.depends_on").toString().split(',', Qt::SkipEmptyParts);
         for (const auto &dependency : dependencies) {
             const auto targets = services.value(project + "/" + dependency.section(':', 0, 0));
@@ -1998,5 +2003,6 @@ void DockerObservabilityWidget::updateGraph(const DockerSnapshot &snapshot)
         notice += tr(" %1 declared dependencies are outside this snapshot.").arg(unresolved);
     if (limited)
         notice += tr(" Relationship display limited to 4,096 links; inspect data remains available.");
+    dockpipe::ui::groupContainerResources(nodes, edges, projects);
     m_canvas->setGraph(nodes, edges, notice);
 }

@@ -29,6 +29,7 @@
 #include <QScroller>
 #include <QVBoxLayout>
 #include <QWheelEvent>
+#include <algorithm>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -37,6 +38,7 @@
 
 namespace {
 constexpr int accessGroupRole = 7;
+constexpr int layoutGroupRole = 8;
 constexpr qreal cardWidth = 260;
 constexpr qreal cardHeight = 126;
 constexpr qreal minimumReadableZoom = 0.9;
@@ -121,6 +123,7 @@ public:
         setData(5, static_cast<int>(node.status));
         setData(6, node.motionEligible);
         setData(accessGroupRole, node.accessGroup);
+        setData(layoutGroupRole, node.layoutGroup);
         setToolTip(node.title + "\n" + node.detail + "\n" + node.state);
         update();
     }
@@ -456,25 +459,39 @@ void ResourceCanvas::setGraph(const QVector<ResourceNode> &nodes, const QVector<
 bool ResourceCanvas::reflowGraph()
 {
     using namespace dockpipe::ui;
-    using Group = std::tuple<bool, int, QString>;
+    enum class Section { Cluster, Inventory, Access };
+    using Group = std::tuple<Section, int, QString>;
     QMap<Group, QVector<QGraphicsItem *>> grouped;
     for (auto *node : m_nodes) {
         if (!node->isVisible())
             continue;
 
         const QString accessGroup = node->data(accessGroupRole).toString();
-        if (accessGroup.isEmpty())
-            grouped[{false, node->data(2).toInt(), node->data(3).toString()}].append(node);
+        const QString cluster = node->data(layoutGroupRole).toString();
+        if (!accessGroup.isEmpty())
+            grouped[{Section::Access, 0, accessGroup}].append(node);
+        else if (!cluster.isEmpty())
+            grouped[{Section::Cluster, 0, cluster}].append(node);
         else
-            grouped[{true, 0, accessGroup}].append(node);
+            grouped[{Section::Inventory, node->data(2).toInt(), node->data(3).toString()}].append(node);
     }
 
     QVector<CanvasFlowGroup> groups;
     groups.reserve(grouped.size());
-    for (auto it = grouped.cbegin(); it != grouped.cend(); ++it) {
+    for (auto it = grouped.begin(); it != grouped.end(); ++it) {
         CanvasFlowGroup group;
-        if (std::get<0>(it.key()))
+        const auto section = std::get<0>(it.key());
+        if (section == Section::Access) {
             group.margins = QMarginsF(20, 44, 20, 20);
+        } else if (section == Section::Cluster) {
+            group.margins = QMarginsF(16, 0, 16, 0);
+            group.preferredRows = 4;
+            // Keep the stable ID ordering within each layer of the stack.
+            std::stable_sort(it.value().begin(), it.value().end(), [](const auto *a, const auto *b) {
+                return a->data(2).toInt() < b->data(2).toInt();
+            });
+        }
+
         for (const auto *card : it.value()) {
             const auto fixed = m_manualPositions.constFind(card->data(0).toString());
             CanvasFlowCard input{card->boundingRect().size(), std::nullopt};
@@ -528,11 +545,35 @@ void ResourceCanvas::updateEdges()
             distance = qAbs(delta.y()) - cardHeight;
         }
 
-        const QPointF from = source.center() + offset;
-        const QPointF to = destination.center() - offset;
-        const QPointF bend = normal * qMax(12.0, distance / 2);
-        QPainterPath path(from);
-        path.cubicTo(from + bend, to - bend, to);
+        const bool clustered = !m_nodes.value(edge.from)->data(layoutGroupRole).toString().isEmpty()
+            || !m_nodes.value(edge.to)->data(layoutGroupRole).toString().isEmpty();
+        QPointF to = destination.center() - offset;
+        QPainterPath path;
+        if (clustered && (qAbs(delta.x()) > 2 * cardWidth || qAbs(delta.y()) > 2 * cardHeight)) {
+            // Follow the gaps between cards instead of cutting through intervening rows.
+            const qreal side = delta.x() < 0 ? -1 : 1;
+            const QPointF from = source.center() + QPointF(side * cardWidth / 2, 0);
+            const qreal lane = from.x() + side * 20;
+            path.moveTo(from);
+            path.lineTo(lane, from.y());
+            if (qFuzzyIsNull(delta.x())) {
+                normal = QPointF(-side, 0);
+                to = destination.center() - normal * (cardWidth / 2);
+                path.lineTo(lane, to.y());
+            } else {
+                normal = QPointF(0, delta.y() < 0 ? -1 : 1);
+                to = destination.center() - normal * (cardHeight / 2);
+                const qreal row = to.y() - normal.y() * 20;
+                path.lineTo(lane, row);
+                path.lineTo(to.x(), row);
+            }
+            path.lineTo(to);
+        } else {
+            const QPointF from = source.center() + offset;
+            const QPointF bend = normal * qMax(12.0, distance / 2);
+            path.moveTo(from);
+            path.cubicTo(from + bend, to - bend, to);
+        }
         static_cast<ResourceLinkItem *>(m_paths[i])->setFlowPath(path);
         if (edge.dependency) {
             const QPointF arrowBase = to - normal * 8;

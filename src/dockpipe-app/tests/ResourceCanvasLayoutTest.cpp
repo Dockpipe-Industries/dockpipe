@@ -1,4 +1,5 @@
 #include "CanvasFlowLayout.h"
+#include "ContainerLayout.h"
 #include "ResourceCanvas.h"
 #include "ResourceLinkItem.h"
 #include "WorkflowCanvas.h"
@@ -81,6 +82,7 @@ class ResourceCanvasLayoutTest final : public QObject {
 private slots:
     void initTestCase();
     void denseContainersUseWidthAndKeepTypes();
+    void containerStacksKeepPrivateResourcesTogether();
     void thresholdFiltersAndRefreshPreserveManualPlacement();
     void keyboardCanOpenAndCloseAnnouncedResourceDetails();
     void environmentsKeepAccessGroupsAndLocalComputer();
@@ -142,6 +144,85 @@ void ResourceCanvasLayoutTest::denseContainersUseWidthAndKeepTypes()
     std::reverse(nodes.begin(), nodes.end());
     canvas.setGraph(nodes, {});
     QCOMPARE(positions(visibleGroup(*view, {})), widePositions);
+}
+
+void ResourceCanvasLayoutTest::containerStacksKeepPrivateResourcesTogether()
+{
+    ResourceCanvas canvas("stacks", "Containers", "Docker inventory", new QWidget);
+    auto nodes = resourceGroup("network", 0, 3);
+    nodes += resourceGroup("container", 1, 4);
+    nodes += resourceGroup("volume", 2, 3);
+    const QMap<QString, QString> projects{
+        {"container:00", "alpha"}, {"container:02", "alpha"},
+        {"container:01", "beta"}, {"container:03", "beta"}
+    };
+    QVector<ResourceEdge> edges{
+        {"network:00", "container:00", "private"}, {"network:00", "container:02", "private"},
+        {"network:01", "container:01", "private"}, {"network:01", "container:03", "private"},
+        {"network:02", "container:00", "bridge"}, {"network:02", "container:01", "bridge"},
+        {"container:00", "container:02", "depends", true},
+        {"container:02", "volume:00", "mount"}, {"container:03", "volume:01", "mount"}
+    };
+    dockpipe::ui::groupContainerResources(nodes, edges, projects);
+    canvas.resize(1500, 900);
+    canvas.show();
+    canvas.setGraph(nodes, edges);
+
+    const auto *view = canvas.findChild<QGraphicsView *>();
+    QVERIFY(view);
+    const auto cards = visibleGroup(*view, {});
+    QCOMPARE(cards.size(), nodes.size());
+    QVERIFY(cardsDoNotOverlap(cards));
+    const auto initial = positions(cards);
+    const qreal alpha = initial["container:00"].x();
+    const qreal beta = initial["container:01"].x();
+    QVERIFY(alpha != beta);
+    QCOMPARE(initial["network:00"].x(), alpha);
+    QCOMPARE(initial["container:02"].x(), alpha);
+    QCOMPARE(initial["volume:00"].x(), alpha);
+    QCOMPARE(initial["network:01"].x(), beta);
+    QCOMPARE(initial["container:03"].x(), beta);
+    QCOMPARE(initial["volume:01"].x(), beta);
+    QVERIFY(initial["network:02"].x() != alpha && initial["network:02"].x() != beta);
+    QVERIFY(cards.contains("volume:02"));
+
+    int links = 0;
+    for (auto *item : view->scene()->items()) {
+        const auto *link = dynamic_cast<ResourceLinkItem *>(item);
+        if (!link)
+            continue;
+
+        ++links;
+        QPainterPathStroker stroker;
+        stroker.setWidth(link->pen().widthF());
+        const auto stroke = stroker.createStroke(link->path());
+        for (const auto *card : cards)
+            QVERIFY(!stroke.intersects(card->sceneBoundingRect().adjusted(5, 5, -5, -5)));
+    }
+    QCOMPARE(links, edges.size());
+
+    std::reverse(nodes.begin(), nodes.end());
+    std::reverse(edges.begin(), edges.end());
+    dockpipe::ui::groupContainerResources(nodes, edges, projects);
+    canvas.setGraph(nodes, edges);
+    QCOMPARE(positions(visibleGroup(*view, {})), initial);
+
+    const QPointF pinned(80, 90);
+    visibleGroup(*view, {})["container:02"]->setPos(pinned);
+    canvas.resize(390, 640);
+    canvas.setGraph(nodes, edges);
+    const auto compact = visibleGroup(*view, {});
+    QCOMPARE(compact["container:02"]->pos(), pinned);
+    QVERIFY(cardsDoNotOverlap(compact));
+
+    // A standalone container keeps its own mount when project labels disappear.
+    dockpipe::ui::groupContainerResources(nodes, {{"container:02", "volume:00", "mount"}}, {});
+    for (const auto &node : nodes) {
+        if (node.id == "container:02" || node.id == "volume:00")
+            QCOMPARE(node.layoutGroup, QStringLiteral("container:02"));
+        else
+            QVERIFY(node.layoutGroup.isEmpty());
+    }
 }
 
 void ResourceCanvasLayoutTest::thresholdFiltersAndRefreshPreserveManualPlacement()
