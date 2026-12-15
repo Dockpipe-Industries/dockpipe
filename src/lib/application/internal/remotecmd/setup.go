@@ -43,6 +43,12 @@ func setup(ctx context.Context, root, listen, resolver, hostname, workdir string
 	if err := validateSetupMode(root, metadata.RemoteSetup, resolver); err != nil {
 		return err
 	}
+	if metadata.RemoteSetup != "hosted" && hostname != "" {
+		if err := remoteio.CheckBrokerAddress(ctx, "https://"+hostname, ""); err != nil {
+			return err
+		}
+	}
+
 	if checkDependencies != nil {
 		if err := checkDependencies(profilePath); err != nil {
 			return err
@@ -95,6 +101,11 @@ func setup(ctx context.Context, root, listen, resolver, hostname, workdir string
 	}
 	if hostname != "" && edge.Endpoint != "https://"+hostname {
 		return errors.New("resolver returned a different public endpoint")
+	}
+	if hostname == "" {
+		if err := remoteio.CheckBrokerAddress(ctx, edge.Endpoint, ""); err != nil {
+			return err
+		}
 	}
 	config.Endpoint = edge.Endpoint
 	if err := remoteio.WritePrivate(filepath.Join(root, "operator.json"), config); err != nil {

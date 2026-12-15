@@ -8,6 +8,22 @@ endif()
 option(DOCKPIPE_ENABLE_QUALIFICATION "Build explicit installed desktop qualification entrypoint" OFF)
 set(DOCKPIPE_RELEASE_VERSION "" CACHE STRING "Explicit release version; empty stamps a development build")
 
+set(DOCKPIPE_NATIVE_RELEASE_API "" CACHE STRING "Trusted HTTPS API for this exact distribution tag")
+set(DOCKPIPE_NATIVE_RELEASE_SOURCE "" CACHE STRING "Published source revision")
+set(DOCKPIPE_NATIVE_RELEASE_PLATFORM "" CACHE STRING "Release catalog platform")
+if(DOCKPIPE_NATIVE_RELEASE_API)
+    if(NOT DOCKPIPE_NATIVE_RELEASE_API MATCHES "^https://[A-Za-z0-9./_:+-]+/releases/tags/v[0-9a-z.-]+$"
+        OR NOT DOCKPIPE_NATIVE_RELEASE_SOURCE MATCHES "^[a-f0-9]+$"
+        OR NOT DOCKPIPE_NATIVE_RELEASE_PLATFORM MATCHES "^darwin-(arm64|amd64)$")
+        message(FATAL_ERROR "Invalid native release provenance")
+    endif()
+endif()
+set_property(SOURCE src/packages/infrastructure/NativeRelease.cpp PROPERTY COMPILE_DEFINITIONS
+    "DOCKPIPE_NATIVE_RELEASE_API=\"${DOCKPIPE_NATIVE_RELEASE_API}\""
+    "DOCKPIPE_NATIVE_RELEASE_SOURCE=\"${DOCKPIPE_NATIVE_RELEASE_SOURCE}\""
+    "DOCKPIPE_NATIVE_RELEASE_PLATFORM=\"${DOCKPIPE_NATIVE_RELEASE_PLATFORM}\""
+    "DOCKPIPE_NATIVE_RELEASE_VERSION=\"${DOCKPIPE_RELEASE_VERSION}\"")
+
 # Generate at build time so an incremental build sees commit and dirty-state changes.
 set(DOCKPIPE_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/BuildVersion.h")
 add_custom_target(dockpipe-build-version
@@ -138,6 +154,10 @@ set(DOCKPIPE_APP_SOURCES
     src/packages/presentation/DependencyChangeDialog.cpp
     src/remote/presentation/WorkspaceMachineMenu.cpp
     src/remote/presentation/RemoteWidget.cpp
+    src/native-desktop/infrastructure/DesktopRegistration.cpp
+    src/packages/infrastructure/NativeRegistration.cpp
+    src/packages/infrastructure/NativeRelease.cpp
+    src/native-desktop/presentation/DesktopRegistrationWidget.cpp
     src/remote/presentation/RemoteDesktopWidget.cpp
     src/remote/presentation/RemoteDesktopSettingsDialog.cpp
     src/remote/presentation/RemoteDesktopRecoveryDialog.cpp
@@ -303,10 +323,11 @@ if(BUILD_TESTING AND UNIX)
     add_test(NAME remote-launcher COMMAND remote-launcher-test)
     add_test(NAME remote-launcher-apps COMMAND remote-launcher-test --apps)
     add_test(NAME remote-launcher-dashboard COMMAND remote-launcher-test --dashboard)
+    add_test(NAME worker-only-startup COMMAND remote-launcher-test --worker-only-startup)
     add_test(NAME worker-service-startup COMMAND remote-launcher-test --worker-service-startup)
     add_test(NAME worker-service-startup-refresh COMMAND remote-launcher-test --worker-service-startup-refresh)
     set_tests_properties(remote-launcher remote-launcher-apps remote-launcher-dashboard
-        worker-service-startup worker-service-startup-refresh
+        worker-only-startup worker-service-startup worker-service-startup-refresh
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
     add_executable(session-notification-test tests/SessionNotificationTest.cpp
@@ -1313,9 +1334,11 @@ if(BUILD_TESTING AND UNIX)
     target_compile_features(native-worker-package-contract-test PRIVATE c_std_11)
     set_target_properties(native-worker-package-contract-test PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
     add_test(NAME native-worker-package-contract COMMAND native-worker-package-contract-test)
-    add_executable(native-worker-host-test tests/NativeWorkerHostTest.cpp)
+    add_executable(native-worker-host-test tests/NativeWorkerHostTest.cpp
+        src/native-desktop/infrastructure/DesktopRegistration.cpp src/packages/infrastructure/NativeRegistration.cpp
+        src/packages/infrastructure/NativeRelease.cpp)
     target_include_directories(native-worker-host-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
-    target_link_libraries(native-worker-host-test PRIVATE dockpipe-native-worker-host Qt6::Core Qt6::Test)
+    target_link_libraries(native-worker-host-test PRIVATE dockpipe-native-worker-host dockpipe-desktop-permissions Qt6::Core Qt6::Network Qt6::Test)
     add_test(NAME native-worker-host COMMAND native-worker-host-test)
     set_tests_properties(native-worker-host native-worker-package-contract PROPERTIES TIMEOUT 15)
 endif()

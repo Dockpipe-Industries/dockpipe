@@ -96,7 +96,7 @@ class Release:
             f"dockpipe-desktop_{self.version}_darwin_{arch}.zip",
         )
 
-    def render(self, checksums):
+    def render(self, checksums, native_upgrade=False):
         paths = (f"Formula/dockpipe{self.suffix}.rb", f"Casks/dockpipe-desktop{self.suffix}.rb")
         contents = {}
         for index, kind in enumerate(("formula", "cask")):
@@ -111,6 +111,11 @@ class Release:
 
             template = Path(__file__).with_name(f"{kind}.rb.template").read_text()
             values = {
+                "NATIVE_UPGRADE": (
+                    '\n  postflight_steps do\n'
+                    '    run "DockPipe.app/Contents/MacOS/DockPipe", args: ["--reconcile-native-workers"], base: :appdir\n'
+                    '  end\n' if native_upgrade else ""
+                ),
                 "CLASS": "DockpipeStaging" if self.suffix else "Dockpipe",
                 "VERSION": self.identity,
                 "LABEL": " (staging)" if self.suffix else "",

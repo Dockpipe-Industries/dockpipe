@@ -277,6 +277,8 @@ jobs:
         env:
           DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
+          DOCKPIPE_NATIVE_RELEASE_API: ${{ github.api_url }}/repos/${{ github.repository }}/releases/tags/${{ needs.meta.outputs.tag }}
+          DOCKPIPE_NATIVE_RELEASE_SOURCE: ${{ github.sha }}
           DOCKPIPE_NATIVE_BUILD_JOBS: ${{ matrix.platform == 'darwin-amd64' && runner.environment == 'github-hosted' && !github.event.repository.private && needs.meta.outputs.diagnose_layout != 'true' && '4' || '2' }}
           DOCKPIPE_NATIVE_TEST_JOBS: ${{ matrix.platform == 'darwin-amd64' && runner.environment == 'github-hosted' && !github.event.repository.private && needs.meta.outputs.diagnose_layout != 'true' && '2' || '1' }}
           QUALIFY_PACKAGE_DISPLAY: ${{ needs.meta.outputs.qualify_package_display }}

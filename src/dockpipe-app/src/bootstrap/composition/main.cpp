@@ -7,6 +7,7 @@
 #include "LauncherTranslations.h"
 #include "MainWindow.h"
 #include "NativeWorkerHost.h"
+#include "DesktopRegistration.h"
 #include "SingleInstanceGuard.h"
 #include "Theme.h"
 #include "WebMermaidRenderer.h"
@@ -31,6 +32,7 @@
 
 #ifdef Q_OS_UNIX
 #include <fcntl.h>
+#include <unistd.h>
 #endif
 
 static bool allowSecondInstance(int argc, char *argv[])
@@ -88,6 +90,22 @@ static int runDesktop(QApplication &app, bool startHome, bool allowSecond, bool 
         app.exit(0);
     });
     window.show();
+#ifdef Q_OS_MACOS
+    if (!allowSecond && ::geteuid() != 0 && ::geteuid() == ::getuid()) {
+        auto *upgrades = new QFutureWatcher<QStringList>(&window);
+        QObject::connect(upgrades, &QFutureWatcher<QStringList>::finished, &window, [&window, upgrades] {
+            const auto reports = upgrades->result();
+            upgrades->deleteLater();
+            if (!reports.isEmpty()) {
+                QCoreApplication::instance()->setProperty("nativeUpgradeReports", reports);
+                window.statusBar()->showMessage(QCoreApplication::translate("NativeRegistration",
+                    "Native package upgrade results are available in Connection settings."));
+                QTextStream(stderr) << reports.join('\n') << '\n';
+            }
+        });
+        upgrades->setFuture(QtConcurrent::run(reconcileInstalledNativePackages));
+    }
+#endif
     if (!qEnvironmentVariableIsEmpty("FLATPAK_ID")) {
         auto *terminalSetup = new QFutureWatcher<FlatpakTerminal::Result>(&window);
         QObject::connect(terminalSetup, &QFutureWatcher<FlatpakTerminal::Result>::finished,
@@ -117,6 +135,19 @@ int main(int argc, char *argv[])
                 fcntl(slot, F_SETFD, flags | FD_CLOEXEC);
         }
         qunsetenv("DOCKPIPE_TEST_SLOT_FD");
+    }
+#endif
+#ifdef Q_OS_MACOS
+    if (argc == 2 && std::strcmp(argv[1], "--reconcile-native-workers") == 0) {
+        QCoreApplication application(argc, argv);
+        // Never run user LaunchAgents as an elevated installer.
+        if (::geteuid() == 0 || ::getuid() != ::geteuid())
+            return 2;
+        for (const auto &report : reconcileInstalledNativePackages())
+            QTextStream(stderr) << report << '\n';
+        // Each package rolls back independently. Do not roll back a verified
+        // distribution or other successful packages on a per-service failure.
+        return 0;
     }
 #endif
     if (const auto browserHost = dispatchBrowserNetworkHost(argc, argv))

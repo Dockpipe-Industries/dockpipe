@@ -15,12 +15,13 @@ class HardwareKeyDialog;
 class DOCKPIPE_LAUNCHER_UI_EXPORT RemoteAccessMonitor : public QObject {
     Q_OBJECT
 public:
-    enum class State { Checking, Unlocked, Locked, Unavailable };
+    enum class State { Checking, Inactive, Unlocked, Locked, Unavailable };
     Q_ENUM(State)
 
     explicit RemoteAccessMonitor(QObject *parent = nullptr);
     ~RemoteAccessMonitor() override;
 
+    static bool needsOperatorAccess(const QJsonObject &info);
     State state() const;
     QString detail() const;
     bool busy() const;
@@ -29,6 +30,7 @@ public:
 
 public slots:
     void refresh();
+    void rolesChanged();
     void unlock();
     void cancelUnlock();
 
@@ -48,6 +50,7 @@ private:
     QString m_unlockError;
     QByteArray m_diagnostics;
     bool m_busy = false;
+    bool m_refreshPending = false;
     bool m_scopedClient = false;
     bool m_unlocking = false;
     QTimer m_pollTimer;

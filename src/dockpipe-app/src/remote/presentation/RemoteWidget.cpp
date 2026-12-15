@@ -1,4 +1,7 @@
 #include "RemoteWidget.h"
+#include "BrokerTunnelPanel.h"
+#include "DesktopRegistrationWidget.h"
+#include "RemoteAccessMonitor.h"
 #include "InventoryListPresentation.h"
 #include "AccessScopePicker.h"
 
@@ -666,22 +669,33 @@ QWidget *RemoteWidget::buildOverview()
     m_connectionSummary->setObjectName(QStringLiteral("remoteConnectionSummary"));
     m_connectionSummary->setTextInteractionFlags(Qt::TextSelectableByMouse);
     connectionLayout->addWidget(m_connectionSummary);
+    m_serviceRegistrations = new QVBoxLayout;
+    connectionLayout->addLayout(m_serviceRegistrations);
+#ifdef Q_OS_MACOS
+    connectionLayout->addWidget(new DesktopRegistrationWidget(connectionCard));
+#endif
     m_brokerServiceHint = textLabel(QString(), "hintText");
     m_workerServiceHint = textLabel(QString(), "hintText");
     m_updateBrokerService = new QPushButton(tr("Update connection service…"));
     m_updateWorkerService = new QPushButton(tr("Update work service…"));
     m_brokerServiceHint->setObjectName(QStringLiteral("brokerServiceHint"));
     m_workerServiceHint->setObjectName(QStringLiteral("workerServiceHint"));
-    const auto addServiceNotice = [&](QLabel *hint, QPushButton *button) {
+    m_removeBrokerService = new QPushButton(tr("Remove broker service…"));
+    m_removeWorkerService = new QPushButton(tr("Remove worker service…"));
+    const auto addServiceNotice = [&](QLabel *hint, QPushButton *update, QPushButton *remove) {
         connectionLayout->addWidget(hint);
         hint->hide();
-        button->setObjectName(QStringLiteral("secondaryButton"));
-        connectionLayout->addWidget(button, 0, Qt::AlignLeft);
-        m_actions.append(button);
-        button->hide();
+        for (auto *button : {update, remove}) {
+            button->setObjectName(QStringLiteral("secondaryButton"));
+            connectionLayout->addWidget(button, 0, Qt::AlignLeft);
+            m_actions.append(button);
+            button->hide();
+        }
     };
-    addServiceNotice(m_brokerServiceHint, m_updateBrokerService);
-    addServiceNotice(m_workerServiceHint, m_updateWorkerService);
+    addServiceNotice(m_brokerServiceHint, m_updateBrokerService, m_removeBrokerService);
+    addServiceNotice(m_workerServiceHint, m_updateWorkerService, m_removeWorkerService);
+    connect(m_removeBrokerService, &QPushButton::clicked, this, [this] { changeService("broker", false); });
+    connect(m_removeWorkerService, &QPushButton::clicked, this, [this] { changeService("worker", false); });
     connect(m_updateBrokerService, &QPushButton::clicked, this, [this]() { replaceService("broker"); });
     connect(m_updateWorkerService, &QPushButton::clicked, this, [this]() { replaceService("worker"); });
     m_securityStatus = textLabel(tr("Checking remote access lock status…"), "hintText");
@@ -1101,11 +1115,19 @@ QWidget *RemoteWidget::buildConnection()
     terminal->setObjectName("machineConnectionEnableTerminal");
     m_actions.append(terminal);
     serviceActions->addStretch();
-    connect(start, &QPushButton::clicked, this, [this] { startWorkerService(); });
+    connect(start, &QPushButton::clicked, this, [this] {
+        const QString warning = secondRoleWarning(false);
+        if (!warning.isEmpty() && QMessageBox::question(this, tr("Start receiving work"),
+                tr("Install and start the worker service?") + warning,
+                QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+            return;
+
+        startWorkerService();
+    });
     connect(terminal, &QPushButton::clicked, this, [this] {
         const auto answer = QMessageBox::question(this, tr("Enable Terminal"),
             tr("Allow the managing computer to open a shell with your account's permissions, starting in your home folder? "
-               "Dockpipe will briefly restart the background worker."),
+               "Dockpipe will start or restart the background worker.") + secondRoleWarning(false),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer == QMessageBox::Yes)
             enableHomeTerminal(false);
@@ -1141,9 +1163,94 @@ QWidget *RemoteWidget::buildConnection()
     return page;
 }
 
+bool RemoteWidget::showServiceRegistrations(const QJsonObject &info)
+{
+    while (auto *item = m_serviceRegistrations->takeAt(0)) {
+        auto *widget = item->widget();
+        if (auto *button = qobject_cast<QPushButton *>(widget))
+            m_actions.removeAll(button);
+
+        widget->hide();
+        widget->deleteLater();
+        delete item;
+    }
+
+    m_hasBrokerRegistration = m_brokerInstalled;
+    m_hasWorkerRegistration = m_workerInstalled;
+    bool needsAttention = false;
+    const auto services = info.value("services").toArray();
+    if (!services.isEmpty())
+        m_serviceRegistrations->addWidget(textLabel(tr("Local services"), "sectionTitle"));
+
+    QSet<QString> tunnelDirectories;
+    for (const auto &entry : services) {
+        const auto service = entry.toObject();
+        const QString role = service.value("role").toString();
+        if (role != "broker" && role != "worker")
+            continue;
+
+        const bool broker = role == "broker";
+        if (broker)
+            m_hasBrokerRegistration = true;
+        else
+            m_hasWorkerRegistration = true;
+
+        const QString name = service.value("name").toString();
+        const QString directory = service.value("state_directory").toString();
+        const QString status = service.value("status").toString("unknown");
+        const QString state = service.value("state").toString("unavailable");
+        if (state != "current" || (status != "running" && status != "disabled"))
+            needsAttention = true;
+
+        QStringList lines;
+        lines << tr("%1 · %2 · %3").arg(broker ? tr("Broker") : tr("Worker"), status, state);
+        lines << tr("Registration: %1 (%2)").arg(name, service.value("manager").toString());
+        lines << tr("Endpoint: %1").arg(service.value("endpoint").toString(tr("Unavailable")));
+        lines << tr("State directory: %1").arg(directory);
+        const QString detail = service.value("detail").toString();
+        if (!detail.isEmpty())
+            lines << detail;
+
+        auto *summary = textLabel(lines.join(QLatin1Char('\n')), "serviceRegistration");
+        summary->setTextFormat(Qt::PlainText);
+        summary->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        m_serviceRegistrations->addWidget(summary);
+        if (broker && !directory.isEmpty() && !tunnelDirectories.contains(directory)) {
+            tunnelDirectories.insert(directory);
+            m_serviceRegistrations->addWidget(new BrokerTunnelPanel(directory, service.value("endpoint").toString(), m_command));
+        }
+
+        if (name.isEmpty() || directory.isEmpty() || service.value("manager").toString().isEmpty())
+            continue;
+
+        const auto addAction = [&](const QString &title, bool enable) {
+            auto *button = new QPushButton(title);
+            button->setObjectName(enable ? "enableRegistration" : "removeRegistration");
+            button->setAccessibleName(tr("%1 %2").arg(title, name));
+            button->setEnabled(!m_command.busy());
+            m_serviceRegistrations->addWidget(button, 0, Qt::AlignLeft);
+            m_actions.append(button);
+            connect(button, &QPushButton::clicked, this, [this, role, service, enable] {
+                changeService(role, enable, service);
+            });
+        };
+        if (service.value("can_enable").toBool())
+            addAction(broker ? tr("Enable broker…") : tr("Enable worker…"), true);
+        if (service.value("can_remove").toBool())
+            addAction(broker ? tr("Remove broker…") : tr("Remove worker…"), false);
+    }
+
+    const auto warnings = info.value("service_warnings").toArray();
+    for (const auto &warning : warnings)
+        m_serviceRegistrations->addWidget(textLabel(warning.toString(), "hintText"));
+
+    return needsAttention || !warnings.isEmpty();
+}
+
 void RemoteWidget::updateServiceNotices(const QJsonObject &info)
 {
-    const QString brokerState = info.value("broker").toObject().value("service").toObject().value("state").toString();
+    const auto brokerService = info.value("broker").toObject().value("service").toObject();
+    const QString brokerState = brokerService.value("state").toString();
     const auto worker = info.value("worker").toObject();
     const auto workerService = worker.value("service").toObject();
 #ifdef Q_OS_WIN
@@ -1152,8 +1259,15 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
     const QString workerState = workerService.value("state").toString();
     const bool windowsBootWorker = workerService.value("manager").toString() == "windows-service";
     const bool bootWorkerRunning = workerState == "current" && workerService.value("status").toString() == "running";
-    m_brokerServiceNeedsUpdate = brokerState == "update-required" || brokerState == "missing";
-    const bool serviceNeedsAttention = m_brokerServiceNeedsUpdate || workerState == "update-required" || workerState == "missing"
+    m_brokerInstalled = brokerState == "current" || brokerState == "update-required";
+    m_workerInstalled = workerState == "current" || workerState == "update-required";
+    const bool hasInventory = info.value("services").isArray() || info.contains("service_warnings");
+    const bool inventoryNeedsAttention = showServiceRegistrations(info);
+    m_removeBrokerService->setVisible(!hasInventory && m_brokerInstalled);
+    m_removeWorkerService->setVisible(!hasInventory && m_workerInstalled && !windowsBootWorker);
+
+    m_brokerServiceNeedsUpdate = brokerState == "update-required" && brokerService.value("status").toString() != "disabled";
+    const bool serviceNeedsAttention = inventoryNeedsAttention || m_brokerServiceNeedsUpdate || workerState == "update-required"
         || (windowsBootWorker && !bootWorkerRunning);
     m_connectionSettings->setText(serviceNeedsAttention
         ? tr("Connection settings · Service needs attention") : tr("Connection settings"));
@@ -1167,8 +1281,8 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
             hint->setText(managesConnections ? tr("The service that manages connections needs an update.")
                                             : tr("The service that receives work needs an update."));
         } else if (missing) {
-            hint->setText(managesConnections ? tr("Start the connection service so other computers can connect.")
-                                            : tr("Start the work service so this computer can receive work."));
+            hint->setText(managesConnections ? tr("Broker settings saved. The connection service is not installed.")
+                                            : tr("Worker settings saved. The work service is not installed."));
         } else if (unavailable) {
             hint->setText(managesConnections ? tr("Dockpipe couldn't check the connection service.")
                                             : tr("Dockpipe couldn't check the work service."));
@@ -1177,7 +1291,7 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
         }
 
         if (missing)
-            button->setText(managesConnections ? tr("Start connection service…") : tr("Start work service…"));
+            button->setText(managesConnections ? tr("Install broker service…") : tr("Install worker service…"));
         else
             button->setText(managesConnections ? tr("Update connection service…") : tr("Update work service…"));
 
@@ -1185,6 +1299,11 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
         button->setVisible(needsUpdate || missing);
     };
     update(brokerState, true, m_brokerServiceHint, m_updateBrokerService);
+    if (hasInventory && brokerService.value("status").toString() == "disabled") {
+        m_updateBrokerService->hide();
+        m_brokerServiceHint->hide();
+    }
+
     if (windowsBootWorker) {
         m_workerServiceHint->setText(bootWorkerRunning ? tr("The Windows work service is running.")
             : tr("Check the Dockpipe Worker in Windows Services."));
@@ -1194,7 +1313,13 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
     } else {
         update(workerState, false, m_workerServiceHint, m_updateWorkerService);
     }
-    m_workerServiceRecovery->setVisible(!windowsBootWorker);
+    const bool disabledWorker = hasInventory && workerService.value("status").toString() == "disabled";
+    if (disabledWorker) {
+        m_workerServiceRecovery->setChecked(false);
+        m_updateWorkerService->hide();
+        m_workerServiceHint->hide();
+    }
+    m_workerServiceRecovery->setVisible(!windowsBootWorker && !disabledWorker);
 }
 
 void RemoteWidget::updateWorkerServiceOnStartup(const QJsonObject &service)
@@ -1203,7 +1328,8 @@ void RemoteWidget::updateWorkerServiceOnStartup(const QJsonObject &service)
         return;
 
     m_checkedWorkerUpdate = true;
-    if (service.value("state").toString() != "update-required"
+    if (service.value("status").toString() == "disabled"
+        || service.value("state").toString() != "update-required"
         || service.value("manager").toString() == "windows-service") {
         return;
     }
@@ -1252,6 +1378,63 @@ void RemoteWidget::removeMachine(const QString &node)
     });
 }
 
+void RemoteWidget::changeService(const QString &role, bool enable, const QJsonObject &registration)
+{
+    const bool broker = role == "broker";
+    if (m_command.busy() || (!broker && m_workerUpdateCommand.busy()))
+        return;
+
+    QStringList command{"service", "--role", role};
+    QString notice;
+    if (!registration.isEmpty()) {
+        const QString name = registration.value("name").toString();
+        const QString directory = registration.value("state_directory").toString();
+        const QString manager = registration.value("manager").toString();
+        command << "--state" << directory << "--registration" << name << "--manager" << manager;
+        notice = tr("Registration: %1 (%2)\nEndpoint: %3\nState directory: %4\n\n")
+            .arg(name, manager, registration.value("endpoint").toString(), directory);
+    }
+
+    QString title;
+    if (enable) {
+        title = broker ? tr("Enable broker service") : tr("Enable worker service");
+        notice += broker ? tr("Enable and start this broker to manage connections?")
+                         : tr("Enable and start this worker to accept remote work?");
+        if ((broker && m_hasWorkerRegistration) || (!broker && m_hasBrokerRegistration))
+            notice += tr("\n\nThis computer has both broker and worker registrations.");
+        command << "--enable";
+    } else {
+        title = broker ? tr("Remove broker service") : tr("Remove worker service");
+        notice += broker
+            ? tr("Stop and remove this broker service? Machines using this broker may lose their connection.")
+            : tr("Stop and remove this worker service? Active work may be interrupted and this worker will stop accepting jobs.");
+        notice += tr("\n\nDockpipe keeps pairing and remote settings for reinstall. Other registrations are unchanged.");
+        command << "--uninstall";
+    }
+
+    QMessageBox confirmation(QMessageBox::Question, title, notice, QMessageBox::Yes | QMessageBox::No, this);
+    confirmation.setTextFormat(Qt::PlainText);
+    confirmation.setDefaultButton(QMessageBox::No);
+    if (confirmation.exec() != QMessageBox::Yes)
+        return;
+
+    run(command, [this](bool ok, const QByteArray &) {
+        if (ok)
+            refresh();
+    }, 45000);
+}
+
+QString RemoteWidget::secondRoleWarning(bool addingBroker) const
+{
+    if (addingBroker && m_hasWorkerRegistration && !m_brokerInstalled)
+        return tr("\n\nThis computer already has a worker service. Installing a broker will give it both roles.");
+
+    if (!addingBroker && m_hasBrokerRegistration && !m_workerInstalled)
+        return tr("\n\nThis computer already has a broker service. Installing a worker will give it both roles.");
+
+    return {};
+}
+
 void RemoteWidget::replaceService(const QString &role)
 {
     const bool managesConnections = role == "broker";
@@ -1259,12 +1442,19 @@ void RemoteWidget::replaceService(const QString &role)
         return;
 
     const QString title = managesConnections ? m_updateBrokerService->text() : m_updateWorkerService->text();
-    if (QMessageBox::question(this, title,
-            tr("Replace this background service's configuration with the current Dockpipe installation and restart it? "
-               "This replaces custom service settings and interrupts active remote work. Pairing and remote-access settings are preserved."),
+    const bool installed = managesConnections ? m_brokerInstalled : m_workerInstalled;
+    const QString notice = installed
+        ? tr("Replace this background service's configuration with the current Dockpipe installation and restart it? "
+             "This replaces custom service settings and interrupts active remote work. Pairing and remote-access settings are preserved.")
+        : tr("Install and start this service on this computer using the saved settings?") + secondRoleWarning(managesConnections);
+    if (QMessageBox::question(this, title, notice,
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
-    run({"service", "--role", role, "--replace"}, [this, managesConnections](bool ok, const QByteArray &) {
+    QStringList command{"service", "--role", role};
+    if (installed)
+        command << "--replace";
+
+    run(command, [this, managesConnections](bool ok, const QByteArray &) {
         if (ok)
             refresh();
         else
@@ -1411,7 +1601,7 @@ QWidget *RemoteWidget::buildSetup()
         const QString notice = hosted
             ? tr("Sign in using %1? Its package may install dependencies and open browser authentication. Your broker will be hosted by the provider.").arg(provider)
             : tr("Set up %1 using %2? This may install dependencies, create a public tunnel and DNS record, and start a broker user service.")
-                  .arg(m_hostname->text().trimmed(), provider);
+                  .arg(m_hostname->text().trimmed(), provider) + secondRoleWarning(true);
         if (QMessageBox::question(this, tr("Set up remote access"), notice,
                 QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
             return;
@@ -1999,7 +2189,7 @@ void RemoteWidget::refreshNodes(bool allowAuthentication, bool scoped)
 
 void RemoteWidget::refreshSecurityStatus()
 {
-    if (!m_securityStatus || m_securityStatusCommand.busy())
+    if (!m_operatorConfigured || !m_securityStatus || m_securityStatusCommand.busy())
         return;
 
     QString error;
@@ -2013,6 +2203,8 @@ void RemoteWidget::refreshSecurityStatus()
         {QStringLiteral("remote"), QStringLiteral("security-status"),
          QStringLiteral("--auth"), QStringLiteral("never")},
         [this](bool ok, const QByteArray &output) {
+            if (!m_operatorConfigured)
+                return;
             if (!ok) {
                 m_securityStatus->setText(tr("Remote access lock status unavailable. Open Settings > Security for details."));
                 return;
@@ -2523,7 +2715,7 @@ void RemoteWidget::updateSetup()
 
 void RemoteWidget::refresh(bool allowAuthentication)
 {
-    run({"info"}, [this, allowAuthentication](bool ok, const QByteArray &data) {
+    run({"info", "--services"}, [this, allowAuthentication](bool ok, const QByteArray &data) {
         const auto document = QJsonDocument::fromJson(data);
         if (!ok || !document.isObject()) {
             m_connectionSummary->setText(tr("Connection details unavailable. Update the CLI if it does not support remote info."));
@@ -2536,21 +2728,46 @@ void RemoteWidget::refresh(bool allowAuthentication)
             updatePairingNotificationPolling();
             m_pairingAddress->setText(tr("Connection address unavailable."));
             emit networkContextChanged({}, {}, false, {}, false);
-            refreshNodes(allowAuthentication);
+            if (m_operatorConfigured)
+                refreshNodes(allowAuthentication);
             return;
         }
         const auto info = document.object();
+        const bool operatorConfigured = RemoteAccessMonitor::needsOperatorAccess(info);
+        const bool roleChanged = m_roleKnown && m_operatorConfigured != operatorConfigured;
+        m_roleKnown = true;
+        m_operatorConfigured = operatorConfigured;
+        m_securityStatus->setVisible(operatorConfigured);
+        if (!operatorConfigured)
+            m_securityStatus->clear();
+        if (roleChanged)
+            emit operatorRoleChanged();
+        if (operatorConfigured && (isVisible() || m_environmentFlow))
+            refreshSecurityStatus();
+
         updateServiceNotices(info);
         const auto broker = info.value("broker").toObject();
         const auto worker = info.value("worker").toObject();
-        updateWorkerServiceOnStartup(worker.value("service").toObject());
-        const bool managesConnections = broker.value("mode").toString() == "local";
+        const auto workerService = worker.value("service").toObject();
+        const auto brokerService = broker.value("service").toObject();
+        const bool inventory = info.value("services").isArray() || info.contains("service_warnings");
+        if (!inventory || workerService.value("status").toString() == "running")
+            updateWorkerServiceOnStartup(workerService);
+
+        const auto active = [](const QJsonObject &service) {
+            const QString status = service.value("status").toString();
+            return service.value("state").toString() != "missing" && (status.isEmpty() || status == "running");
+        };
+        const bool localBroker = broker.value("mode").toString() == "local";
+        const bool managesConnections = localBroker && active(brokerService);
         m_localPairingOwner = managesConnections;
         updatePairingNotificationPolling();
-        const bool receivesWork = !worker.isEmpty();
+        const bool receivesWork = !worker.isEmpty() && active(workerService);
+        const bool brokerAvailable = !broker.isEmpty() && (!localBroker || managesConnections);
         const QString address = broker.value("endpoint").toString();
         const QString workSource = worker.value("endpoint").toString();
-        emit networkContextChanged(address, workSource, true, info.value("scoped_endpoint").toString(), managesConnections);
+        emit networkContextChanged(brokerAvailable ? address : QString(), receivesWork ? workSource : QString(),
+                                   true, info.value("scoped_endpoint").toString(), managesConnections);
         const bool sameManager = !address.isEmpty() && !workSource.isEmpty()
             && QUrl(address).matches(QUrl(workSource), QUrl::StripTrailingSlash);
 
@@ -2562,7 +2779,7 @@ void RemoteWidget::refresh(bool allowAuthentication)
         else if (receivesWork)
             m_localConnectionRole = tr("Receives work");
 
-        m_graphRemoteEndpoint = managesConnections && sameManager ? QString() : workSource;
+        m_graphRemoteEndpoint = !receivesWork || (managesConnections && sameManager) ? QString() : workSource;
         m_graphRemoteManager = tr("Connection manager");
         QStringList summary;
 
@@ -2586,17 +2803,17 @@ void RemoteWidget::refresh(bool allowAuthentication)
                 const QString computerName = QSysInfo::machineHostName();
                 summary.append(computerName.isEmpty() ? tr("This computer manages connections.")
                     : tr("This computer (%1) manages connections.").arg(computerName));
-            } else {
+            } else if (!localBroker) {
                 summary.append(tr("A hosted service manages connections."));
                 if (sameManager)
                     m_graphRemoteManager = tr("Hosted connection manager");
             }
-            if (!provider.isEmpty())
+            if (brokerAvailable && !provider.isEmpty())
                 summary.append(tr("Provider: %1").arg(provider));
-            if (!address.isEmpty())
+            if (brokerAvailable && !address.isEmpty())
                 summary.append(tr("Connection address: %1").arg(address));
 
-            if (managesConnections && m_hostname->text().isEmpty())
+            if (localBroker && m_hostname->text().isEmpty())
                 m_hostname->setText(QUrl(address).host());
         }
 
@@ -2604,7 +2821,7 @@ void RemoteWidget::refresh(bool allowAuthentication)
             const QString workerName = worker.value("node").toString();
             summary.append(workerName.isEmpty() ? tr("This computer receives work.")
                 : tr("This computer receives work as %1.").arg(workerName));
-            if (sameManager) {
+            if (sameManager && (!localBroker || managesConnections)) {
                 summary.append(managesConnections ? tr("Work comes from this computer's connection service.")
                                                   : tr("Work comes from the hosted service above."));
             } else if (!workSource.isEmpty()) {
@@ -2612,11 +2829,17 @@ void RemoteWidget::refresh(bool allowAuthentication)
             }
         }
 
-        if (summary.isEmpty())
-            summary.append(tr("Set up remote access or connect this computer to receive work."));
+        if (summary.isEmpty()) {
+            if (m_hasBrokerRegistration || m_hasWorkerRegistration)
+                summary.append(tr("Review the local services below."));
+            else if (broker.isEmpty() && worker.isEmpty())
+                summary.append(tr("Set up remote access or connect this computer to receive work."));
+            else
+                summary.append(tr("Connection settings are saved. Check local service status below."));
+        }
         m_connectionSummary->setText(summary.join(QLatin1Char('\n')));
 
-        if (!broker.isEmpty()) {
+        if (brokerAvailable) {
             m_pairingEndpoint = address;
             m_pairingAddress->setText(address);
             refreshNodes(allowAuthentication);

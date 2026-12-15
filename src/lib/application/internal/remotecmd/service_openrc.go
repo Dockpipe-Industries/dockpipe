@@ -177,6 +177,25 @@ func changeOpenRCWorker(ctx context.Context, definition serviceDefinition, mode 
 	if filepath.Clean(strings.TrimSpace(string(resolved))) != definition.path {
 		return fmt.Errorf("OpenRC resolved a different user worker definition for %s", definition.name)
 	}
+	if mode == uninstallService {
+		if err := command(service, "--nodeps", definition.name, "stop").Run(); err != nil {
+			return fmt.Errorf("stop OpenRC user worker: %w", err)
+		}
+
+		enabled := filepath.Join(rcRoot, "runlevels", "default", definition.name)
+		if _, err := os.Lstat(enabled); os.IsNotExist(err) {
+			return nil
+		}
+		if err := requireEnabledOpenRCWorker(definition); err != nil {
+			return err
+		}
+		update, err := findOpenRCTool("rc-update")
+		if err != nil {
+			return err
+		}
+		return command(update, "del", definition.name, "default").Run()
+	}
+
 	if mode == installServiceOnly || mode == replaceServiceRegistration {
 		update, err := findOpenRCTool("rc-update")
 		if err != nil {

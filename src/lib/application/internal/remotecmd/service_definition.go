@@ -181,16 +181,13 @@ func describeService(root, role string) *serviceInfo {
 	if err != nil {
 		return &serviceInfo{State: "unavailable"}
 	}
-	info := inspectServiceDefinition(root, definition)
-	if info.State == "current" {
-		_, err := os.Lstat(filepath.Join(root, role+"-service-update.json"))
-		if err == nil {
-			info.State = "update-required"
-		} else if !os.IsNotExist(err) {
-			info.State = "unavailable"
-		}
+	manager := definition.manager
+	if runtime.GOOS == "darwin" {
+		manager = "launchd"
+	} else if runtime.GOOS == "linux" && manager == "" {
+		manager = "systemd"
 	}
-	return info
+	return &serviceInfo{State: registrationState(root, definition), Manager: manager}
 }
 
 func inspectServiceDefinition(root string, definition serviceDefinition) *serviceInfo {

@@ -8,6 +8,9 @@
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QSet>
+#include <QSaveFile>
+#include <QLockFile>
+#include <QMap>
 #include <vector>
 #include <QJsonObject>
 #include <QRegularExpression>
@@ -96,7 +99,7 @@ std::optional<QByteArray> readOwnedFile(const QString &path, qint64 maximum, boo
     if (!canonicalPath(path))
         return std::nullopt;
     const auto encoded = QFile::encodeName(path);
-    const int descriptor = ::open(encoded.constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    const int descriptor = ::open(encoded.constData(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (descriptor < 0)
         return std::nullopt;
     struct stat info {};
@@ -129,6 +132,11 @@ bool privateStateDirectory(const QString &path)
 #endif
 } // namespace
 
+bool nativeWorkerUniqueKeys(const QByteArray &validatedJson)
+{
+    return uniqueObjectKeys(validatedJson);
+}
+
 NativeWorkerHostArguments parseNativeWorkerHostArguments(int argc, char *argv[])
 {
     NativeWorkerHostArguments result;
@@ -160,7 +168,7 @@ bool verifyNativeWorkerHostFile(const QString &path, const QByteArray &sha256, b
     return false;
 }
 
-std::optional<NativeWorkerHostDescriptor> readNativeWorkerHostDescriptor(const QString &path, QString &error)
+static std::optional<NativeWorkerHostDescriptor> parseOwnedDescriptor(const QString &path, QByteArray &original, QString &error)
 {
     error = QStringLiteral("Native worker host requires an exact owned private descriptor.");
 #if defined(Q_OS_UNIX)
@@ -175,12 +183,47 @@ std::optional<NativeWorkerHostDescriptor> readNativeWorkerHostDescriptor(const Q
     const auto module = object.value("module").toObject();
     const auto cli = object.value("cli").toObject();
     const auto trust = object.value("trust").toObject();
-    if (!exactFields(object, {"schema", "module", "cli", "state_directory", "profile", "trust"})
-        || object.value("schema") != "dockpipe.native-worker-host/v1"
+    NativeWorkerHostDescriptor result;
+    QStringList fields{"schema", "module", "cli", "state_directory", "profile", "trust"};
+    if (object.value("schema") == "dockpipe.native-worker-host/v2") {
+        fields.append("compatibility");
+        const auto declaration = object.value("compatibility").toObject();
+        error = QStringLiteral("Incompatible native SDK or ABI. Obtain a compatible package and reapprove it.");
+        if (!exactFields(declaration, {"package", "version", "sdk_major", "sdk_minor", "abi", "templates"})
+            || declaration.value("sdk_major").toInt(-1) != int(DOCKPIPE_NATIVE_WORKER_SDK_MAJOR)
+            || declaration.value("sdk_minor").toInt(-1) < 0
+            || declaration.value("sdk_minor").toInt(-1) > int(DOCKPIPE_NATIVE_WORKER_SDK_MINOR)
+            || declaration.value("abi").toInt(-1) != int(DOCKPIPE_NATIVE_WORKER_ABI_V1)
+            || !declaration.value("templates").isArray())
+            return std::nullopt;
+
+        static const QRegularExpression identifier("^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}\\z");
+        result.package = declaration.value("package").toString();
+        result.packageVersion = declaration.value("version").toString();
+        if (!identifier.match(result.package).hasMatch() || !identifier.match(result.packageVersion).hasMatch())
+            return std::nullopt;
+        for (const auto &key : declaration.value("templates").toArray()) {
+            if (!identifier.match(key.toString()).hasMatch() || result.templateKeys.contains(key.toString()))
+                return std::nullopt;
+            result.templateKeys.append(key.toString());
+        }
+    } else if (object.value("schema") == "dockpipe.native-worker-host/v1") {
+        // Existing ABI 1 packages use named host template references.
+        const auto profile = object.value("profile").toObject();
+        for (const auto &key : profile.keys()) {
+            if (key.endsWith("_host_template") || key == "host_template")
+                result.templateKeys.append(key);
+        }
+    } else {
+        error = QStringLiteral("Unsupported native host contract. Review this package before upgrading.");
+        return std::nullopt;
+    }
+
+    error = QStringLiteral("Invalid native host descriptor or private state.");
+    if (!exactFields(object, fields)
         || !exactFields(module, {"path", "sha256"}) || !exactFields(cli, {"path", "sha256"})
         || !object.value("profile").isObject())
         return std::nullopt;
-    NativeWorkerHostDescriptor result;
     result.modulePath = module.value("path").toString();
     result.moduleSha256 = module.value("sha256").toString().toLatin1();
     result.cliPath = cli.value("path").toString();
@@ -202,15 +245,25 @@ std::optional<NativeWorkerHostDescriptor> readNativeWorkerHostDescriptor(const Q
     } else {
         return std::nullopt;
     }
-    if (!verifyNativeWorkerHostFile(result.modulePath, result.moduleSha256, false, error)
-        || !verifyNativeWorkerHostFile(result.cliPath, result.cliSha256, true, error))
+    if (!digest(result.moduleSha256) || !digest(result.cliSha256))
         return std::nullopt;
+    original = *content;
     error.clear();
     return result;
 #else
     Q_UNUSED(path);
     return std::nullopt;
 #endif
+}
+
+std::optional<NativeWorkerHostDescriptor> readNativeWorkerHostDescriptor(const QString &path, QString &error)
+{
+    QByteArray original;
+    auto descriptor = parseOwnedDescriptor(path, original, error);
+    if (!descriptor || !verifyNativeWorkerHostFile(descriptor->modulePath, descriptor->moduleSha256, false, error)
+        || !verifyNativeWorkerHostFile(descriptor->cliPath, descriptor->cliSha256, true, error))
+        return std::nullopt;
+    return descriptor;
 }
 
 #ifdef Q_OS_MACOS
@@ -265,4 +318,258 @@ bool nativeWorkerHostSignatureAllowed(const NativeWorkerHostDescriptor &descript
         return signature.adhoc;
     return !signature.adhoc && signature.developerId && !descriptor.teamIdentifier.isEmpty()
         && signature.teamIdentifier == descriptor.teamIdentifier && (!host || signature.hardenedRuntime);
+}
+
+bool NativeWorkerImageReview::hostMatches() const
+{
+    return descriptor.trust == NativeWorkerHostDescriptor::Trust::Production
+        || descriptor.hostSha256 == hostHash;
+}
+
+bool NativeWorkerImageReview::cliMatches() const
+{
+    return descriptor.cliSha256 == cliHash;
+}
+
+bool NativeWorkerImageReview::permitsRepair(const QByteArray &approvedHost, const QByteArray &approvedCli) const
+{
+    return moduleMatches && digest(hostHash) && digest(cliHash)
+        && hostHash == approvedHost && cliHash == approvedCli;
+}
+
+std::optional<NativeWorkerImageReview> inspectNativeWorkerImages(const QString &path, const QString &hostPath,
+    const QString &bundledCli, QString &error)
+{
+#if defined(Q_OS_UNIX)
+    NativeWorkerImageReview review;
+    const auto descriptor = parseOwnedDescriptor(path, review.original, error);
+    if (!descriptor)
+        return std::nullopt;
+    if (descriptor->cliPath != bundledCli) {
+        error = QStringLiteral("The registration belongs to another Dockpipe installation.");
+        return std::nullopt;
+    }
+
+    auto host = readOwnedFile(hostPath, MaximumImageBytes, false, true);
+    if (host)
+        review.hostHash = QCryptographicHash::hash(*host, QCryptographicHash::Sha256).toHex();
+    host.reset();
+    const auto cli = readOwnedFile(bundledCli, MaximumImageBytes, false, true);
+    if (review.hostHash.isEmpty() || !cli) {
+        error = QStringLiteral("Cannot verify the installed app and bundled CLI.");
+        return std::nullopt;
+    }
+
+    review.descriptor = *descriptor;
+    review.hostPath = hostPath;
+    review.cliHash = QCryptographicHash::hash(*cli, QCryptographicHash::Sha256).toHex();
+    review.moduleMatches = verifyNativeWorkerHostFile(descriptor->modulePath, descriptor->moduleSha256, false, error);
+    return review;
+#else
+    Q_UNUSED(path);
+    Q_UNUSED(hostPath);
+    Q_UNUSED(bundledCli);
+    error = QStringLiteral("Native worker review is unavailable on this platform.");
+    return std::nullopt;
+#endif
+}
+
+#if defined(Q_OS_UNIX)
+namespace {
+QByteArray sha256(const QByteArray &bytes)
+{
+    return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
+}
+
+bool savePrivateCopy(const QString &path, const QByteArray &bytes)
+{
+    if (QFileInfo::exists(path))
+        return readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes;
+
+    QFile output(path);
+    if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly, QFileDevice::ReadOwner | QFileDevice::WriteOwner))
+        return false;
+    const bool saved = output.write(bytes) == bytes.size() && output.flush() && ::fsync(output.handle()) == 0;
+    output.close();
+    return saved && readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes;
+}
+
+bool swapPrivateFile(const QString &path, const QByteArray &expected, const QByteArray &replacement)
+{
+    if (readOwnedFile(path, MaximumDescriptorBytes, true, false) != expected)
+        return false;
+    if (expected == replacement)
+        return true;
+
+    QSaveFile output(path);
+    output.setDirectWriteFallback(false);
+    return output.open(QIODevice::WriteOnly)
+        && output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+        && output.write(replacement) == replacement.size()
+        && readOwnedFile(path, MaximumDescriptorBytes, true, false) == expected && output.commit();
+}
+
+// Only replace unique byte sequences. In particular, unrelated package
+// options and integer values must survive without JSON reserialization.
+bool replaceUnique(QByteArray &bytes, const QByteArray &oldValue, const QByteArray &newValue)
+{
+    if (oldValue == newValue)
+        return true;
+    if (oldValue.isEmpty() || bytes.count(oldValue) != 1)
+        return false;
+    bytes.replace(oldValue, newValue);
+    return true;
+}
+
+struct UpgradePlan {
+    NativeWorkerHostDescriptor owner;
+    QByteArray host;
+    QByteArray cli;
+    QMap<QString, QByteArray> templates;
+    QSet<QString> visited;
+
+    bool prepare(const QString &path, const QByteArray &expected, QByteArray &replacement, QString &error, int depth = 0)
+    {
+        if (depth > 8 || visited.size() >= 32 || visited.contains(path)) {
+            error = "Repeated or overly deep native template reference. Review package dependencies.";
+            return false;
+        }
+        visited.insert(path);
+
+        QByteArray bytes;
+        const auto current = parseOwnedDescriptor(path, bytes, error);
+        if (!current)
+            return false;
+        error = "Native descriptor, template or package identity changed. Reapproval required.";
+        if (sha256(bytes) != expected || current->modulePath != owner.modulePath
+            || current->moduleSha256 != owner.moduleSha256 || current->cliPath != owner.cliPath
+            || current->stateDirectory != owner.stateDirectory || current->trust != owner.trust
+            || current->teamIdentifier != owner.teamIdentifier || current->hostSha256 != owner.hostSha256
+            || current->cliSha256 != owner.cliSha256
+            || (!current->package.isEmpty() && (current->package != owner.package || current->packageVersion != owner.packageVersion)))
+            return false;
+
+        replacement = bytes;
+        if (!replaceUnique(replacement, owner.cliSha256, cli))
+            return false;
+        if (owner.trust == NativeWorkerHostDescriptor::Trust::ReviewAdhoc
+            && !replaceUnique(replacement, owner.hostSha256, host))
+            return false;
+
+        auto expectedObject = QJsonDocument::fromJson(bytes).object();
+        auto expectedCli = expectedObject.value("cli").toObject();
+        expectedCli["sha256"] = QString::fromLatin1(cli);
+        expectedObject["cli"] = expectedCli;
+        if (owner.trust == NativeWorkerHostDescriptor::Trust::ReviewAdhoc) {
+            auto trust = expectedObject.value("trust").toObject();
+            trust["host_sha256"] = QString::fromLatin1(host);
+            expectedObject["trust"] = trust;
+        }
+
+        auto profile = expectedObject.value("profile").toObject();
+        for (const auto &key : current->templateKeys) {
+            const auto reference = profile.value(key).toObject();
+            const auto child = reference.value("path").toString();
+            const auto pin = reference.value("sha256").toString().toLatin1();
+            if (!exactFields(reference, {"path", "sha256"}) || !digest(pin))
+                return false;
+
+            QByteArray updated;
+            if (!prepare(child, pin, updated, error, depth + 1))
+                return false;
+            const auto updatedPin = sha256(updated);
+            if (updatedPin == pin)
+                continue;
+
+            // Copy on write keeps old and shared template graphs usable.
+            const auto destination = QFileInfo(child).dir().filePath("native-template-" + updatedPin + ".json");
+            if (!replaceUnique(replacement, child.toUtf8(), destination.toUtf8())
+                || !replaceUnique(replacement, pin, updatedPin))
+                return false;
+            profile[key] = QJsonObject{{"path", destination}, {"sha256", QString::fromLatin1(updatedPin)}};
+            templates.insert(destination, updated);
+        }
+        expectedObject["profile"] = profile;
+        return replacement.size() <= MaximumDescriptorBytes
+            && QJsonDocument(profile).toJson(QJsonDocument::Compact).size() <= DOCKPIPE_NATIVE_WORKER_PROFILE_LIMIT_V1
+            && QJsonDocument::fromJson(replacement).object() == expectedObject;
+    }
+};
+} // namespace
+#endif
+
+bool checkNativeWorkerUpgrade(const QString &path, const NativeWorkerImageReview &review, QString &error)
+{
+#if defined(Q_OS_UNIX)
+    UpgradePlan plan{review.descriptor, review.hostHash, review.cliHash, {}, {}};
+    QByteArray replacement;
+    if (!plan.prepare(path, sha256(review.original), replacement, error))
+        return false;
+
+    error.clear();
+    return true;
+#else
+    Q_UNUSED(path);
+    Q_UNUSED(review);
+    error = "Native host upgrade unavailable.";
+    return false;
+#endif
+}
+
+bool upgradeNativeWorker(const QString &path, const NativeWorkerImageReview &review,
+    const QByteArray &approvedHost, const QByteArray &approvedCli,
+    const std::function<bool()> &activate, QString &error)
+{
+    error = "The approved installation changed. Inspect it again.";
+#if defined(Q_OS_UNIX)
+    if (!activate || !review.permitsRepair(approvedHost, approvedCli)
+        || !verifyNativeWorkerHostFile(review.hostPath, approvedHost, true, error)
+        || !verifyNativeWorkerHostFile(review.descriptor.cliPath, approvedCli, true, error)
+        || !verifyNativeWorkerHostFile(review.descriptor.modulePath, review.descriptor.moduleSha256, false, error))
+        return false;
+
+    QLockFile lock(path + ".upgrade.lock");
+    if (!lock.tryLock()) {
+        error = "Registration is already being reconciled or cannot be locked.";
+        return false;
+    }
+
+    UpgradePlan plan{review.descriptor, approvedHost, approvedCli, {}, {}};
+    QByteArray replacement;
+    if (!plan.prepare(path, sha256(review.original), replacement, error))
+        return false;
+
+    error = "Could not stage the native upgrade. Original registration retained.";
+    for (auto entry = plan.templates.cbegin(); entry != plan.templates.cend(); ++entry) {
+        QString admissionError;
+        if (!savePrivateCopy(entry.key(), entry.value()) || !readNativeWorkerHostDescriptor(entry.key(), admissionError))
+            return false;
+    }
+
+    const QString backup = path + ".previous-" + sha256(review.original);
+    if (replacement != review.original && !savePrivateCopy(backup, review.original))
+        return false;
+    if (!swapPrivateFile(path, review.original, replacement))
+        return false;
+
+    const auto admitted = readNativeWorkerHostDescriptor(path, error);
+    if (admitted && admitted->cliSha256 == approvedCli
+        && (admitted->trust == NativeWorkerHostDescriptor::Trust::Production || admitted->hostSha256 == approvedHost)
+        && activate()) {
+        error.clear();
+        return true;
+    }
+
+    if (swapPrivateFile(path, replacement, review.original))
+        error = "Activation unconfirmed. Previous registration restored. Verify service status and the matching app version.";
+    else
+        error = "Registration changed during activation. Check service status and recover the private backup at " + backup;
+#else
+    Q_UNUSED(path);
+    Q_UNUSED(review);
+    Q_UNUSED(approvedHost);
+    Q_UNUSED(approvedCli);
+    Q_UNUSED(activate);
+#endif
+    return false;
 }

@@ -12,7 +12,7 @@ cask "dockpipe-desktop@SUFFIX@" do
   depends_on formula: "dockpipe-industries/dockpipe/dockpipe@SUFFIX@"
 
   app "DockPipe.app"
-
+@NATIVE_UPGRADE@
   caveats <<~EOS
     Open Dockpipe from Applications.
     The dockpipe command is provided by the dockpipe@SUFFIX@ formula.

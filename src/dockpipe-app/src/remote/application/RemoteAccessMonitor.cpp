@@ -62,6 +62,12 @@ RemoteAccessMonitor::RemoteAccessMonitor(QObject *parent)
             m_hardwareKeyDialog.clear();
         }
     });
+    connect(this, &RemoteAccessMonitor::changed, this, [this] {
+        if (!m_busy && m_refreshPending) {
+            m_refreshPending = false;
+            QTimer::singleShot(0, this, &RemoteAccessMonitor::refresh);
+        }
+    });
     m_pollTimer.start();
     QTimer::singleShot(0, this, &RemoteAccessMonitor::refresh);
 }
@@ -81,6 +87,8 @@ QString RemoteAccessMonitor::detail() const
 {
     QString summary;
     switch (m_state) {
+    case State::Inactive:
+        return tr("This computer has no operator connection to unlock.");
     case State::Checking:
         summary = tr("Checking remote access security…");
         break;
@@ -106,10 +114,66 @@ bool RemoteAccessMonitor::busy() const
     return m_busy;
 }
 
+bool RemoteAccessMonitor::needsOperatorAccess(const QJsonObject &info)
+{
+    if (!info.value("scoped_endpoint").toString().isEmpty())
+        return true;
+
+    const auto broker = info.value("broker").toObject();
+    if (broker.isEmpty())
+        return false;
+
+    const auto service = broker.value("service").toObject();
+    return broker.value("mode").toString() != "local" || service.value("state").toString() != "missing";
+}
+
+void RemoteAccessMonitor::rolesChanged()
+{
+    if (m_busy) {
+        m_refreshPending = true;
+        return;
+    }
+    refresh();
+}
+
 void RemoteAccessMonitor::refresh()
 {
-    if (!m_busy)
-        refreshStatus();
+    if (m_busy)
+        return;
+
+    QString error;
+    const QString program = DockpipeChoices::operatorDockpipeBinary(&error);
+    if (program.isEmpty()) {
+        setUnavailable(error);
+        emit changed();
+        return;
+    }
+
+    m_busy = true;
+    m_diagnostics.clear();
+    emit changed();
+    m_command.run(program, {"remote", "info", "--auth", "never"},
+                  [this](bool succeeded, const QByteArray &output) {
+        const auto document = QJsonDocument::fromJson(output);
+        if (!succeeded || !document.isObject()) {
+            setUnavailable(tr("Could not read the remote connection configuration. %1")
+                               .arg(QString::fromUtf8(m_diagnostics).trimmed()).trimmed());
+            m_pollTimer.start();
+        } else if (needsOperatorAccess(document.object())) {
+            m_pollTimer.start();
+            refreshStatus();
+            return;
+        } else {
+            m_pollTimer.stop();
+            m_state = State::Inactive;
+            m_detail.clear();
+            m_networkAccount.clear();
+            m_unlockError.clear();
+            m_scopedClient = false;
+        }
+        m_busy = false;
+        emit changed();
+    }, 30000);
 }
 
 void RemoteAccessMonitor::refreshStatus(bool finishingUnlock, bool unlockSucceeded)
@@ -144,7 +208,7 @@ void RemoteAccessMonitor::refreshStatus(bool finishingUnlock, bool unlockSucceed
 
 void RemoteAccessMonitor::unlock()
 {
-    if (m_busy)
+    if (m_busy || m_state == State::Inactive)
         return;
 
     QString error;

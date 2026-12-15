@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"time"
 
@@ -63,4 +64,18 @@ func waitForBrokerReadiness(ctx context.Context, client *remoteio.Client,
 		case <-ticker.C:
 		}
 	}
+}
+
+// Only an existing broker that proves this installation's identity may be
+// restarted behind an already live public address.
+func checkBrokerServiceAddress(ctx context.Context, root string) error {
+	var edge contract.EdgeConfig
+	err := remoteio.ReadPrivate(filepath.Join(root, "edge.json"), &edge)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return remoteio.CheckBrokerAddress(ctx, edge.Endpoint, root)
 }

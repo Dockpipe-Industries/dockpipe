@@ -5,11 +5,14 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	contract "dockpipe/src/lib/domain/remote"
 	remoteio "dockpipe/src/lib/infrastructure/remote"
 )
 
@@ -65,5 +68,32 @@ func TestBrokerReadinessHonorsCancellation(t *testing.T) {
 	}
 	if err := waitForBrokerReadiness(ctx, client, security); !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("readiness did not propagate its deadline: %v", err)
+	}
+}
+
+func TestServeRejectsLiveBrokerBeforeOpeningLocalListener(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("local edge validation requires POSIX executable mode bits")
+	}
+
+	root := privateConnectionDirectory(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/health" || r.Header.Get("Authorization") != "" {
+			t.Error("unexpected preflight")
+		}
+		_, _ = w.Write([]byte(`{"schema":"dockpipe.remote/v1"}`))
+	}))
+	defer server.Close()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeConnectionFixture(t, root, "operator.json", OperatorConfig{Listen: "127.0.0.1:47831"})
+	writeConnectionFixture(t, root, "edge.json", contract.EdgeConfig{
+		Schema: contract.Version, Endpoint: server.URL, Executable: executable, Arguments: []string{"serve"},
+	})
+
+	if err := serve(context.Background(), root); !errors.Is(err, remoteio.ErrBrokerAlreadyRunning) {
+		t.Fatalf("expected broker conflict before startup: %v", err)
 	}
 }

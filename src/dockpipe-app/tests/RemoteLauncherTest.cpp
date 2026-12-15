@@ -582,13 +582,40 @@ host:docker)
 catalog:list)
   printf '{"workflows":[{"workflow_id":"build","display_name":"Build project","description":"Compile and verify the project","config_path":"%s/work/config.yml"},{"workflow_id":"editor","display_name":"Project editor","category":"app","inputs":[{"field_name":"text","env_name":"DOCKPIPE_VSCODE_INPUT_TEXT","type":"string"},{"field_name":"empty","env_name":"DOCKPIPE_VSCODE_INPUT_EMPTY","type":"string"},{"field_name":"Storage","children":[{"field_name":"Mode","env_name":"FIXTURE_MODE","type":"string","default_value":"ephemeral"},{"field_name":"Clear","env_name":"FIXTURE_CLEAR","type":"string","default_value":"declared-default"}]},{"field_name":"password","env_name":"DOCKPIPE_VSCODE_INPUT_SECRET","type":"string","attributes":{"password":"true","secret":"true"}}]},{"workflow_id":"vscode-noinputs","display_name":"No input launch","category":"app","source":"vscode","source_kind":"launch","source_path":".vscode/launch.json","cloneable":true}],"runtimes":["host"],"resolver_details":[{"name":"example.tunnel","title":"Example Tunnel","version":"1.2.0","capability":"remote.edge","remote_setup":"local"},{"name":"example.hosted","title":"Example Hosted","version":"2.0.0","capability":"remote.broker","remote_setup":"hosted"},{"name":"unrelated.tool","capability":"editor"}]}\n' "$DOCKPIPE_TEST_ROOT" ;;
 remote:info)
-  if [ -f "$DOCKPIPE_TEST_ROOT/no-remote-connection" ]; then
+  if [ -f "$DOCKPIPE_TEST_ROOT/worker-only-startup" ]; then
+    state=update-required
+    if [ -f "$DOCKPIPE_TEST_ROOT/startup-worker-updated" ]; then state=current; fi
+    printf '{"worker":{"node":"fixture","endpoint":"https://manager.example.com","service":{"state":"%s","status":"running"}},"services":[]}\n' "$state"
+  elif [ -f "$DOCKPIPE_TEST_ROOT/no-remote-connection" ]; then
     echo '{}'
+  elif [ "$3" = "--services" ] && [ -f "$DOCKPIPE_TEST_ROOT/multiple-registrations" ]; then
+    cat <<'INVENTORY'
+{
+  "worker": {"node":"fixture","service":{"state":"update-required","status":"disabled"}},
+  "services": [
+    {
+      "role":"worker","manager":"launchd","name":"fixture.worker","state_directory":"/fixture/worker data",
+      "endpoint":"https://work.example.com","status":"disabled","state":"update-required",
+      "can_enable":true,"can_remove":false
+    },
+    {
+      "role":"broker","manager":"launchd","name":"fixture.broker","state_directory":"/fixture/old",
+      "endpoint":"https://old.example.com","status":"crash-loop","state":"current",
+      "can_enable":false,"can_remove":true,"detail":"Repeated exits"
+    }
+  ],
+  "service_warnings":["One registration could not be read"]
+}
+INVENTORY
   elif [ -f "$DOCKPIPE_TEST_ROOT/boot-worker-state" ]; then
     state=$(cat "$DOCKPIPE_TEST_ROOT/boot-worker-state")
     printf '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"windows-fixture","service":{"state":"current","manager":"windows-service","status":"%s"}}}\n' "$state"
   elif [ -f "$DOCKPIPE_TEST_ROOT/startup-worker-updated" ]; then
     echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"current"}}}'
+  elif [ -f "$DOCKPIPE_TEST_ROOT/broker-removed" ]; then
+    echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"missing"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"current"}}}'
+  elif [ -f "$DOCKPIPE_TEST_ROOT/worker-removed" ]; then
+    echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"current"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"missing"}}}'
   elif [ -f "$DOCKPIPE_TEST_ROOT/dual-service" ]; then
     echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"update-required"}}}'
   elif [ -f "$DOCKPIPE_TEST_ROOT/stale-service" ]; then
@@ -689,14 +716,43 @@ remote:pair)
   exec sleep 60 ;;
 remote:features-config)
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/feature-config-args" ;;
+remote:tunnel-health)
+  printf '%s\n' "$*" >> "$DOCKPIPE_TEST_ROOT/tunnel-calls"
+  if [ -f "$DOCKPIPE_TEST_ROOT/tunnel-recovered" ]; then
+    echo '{"connector":"running","public":"verified","last_verified":"2026-03-01T09:00:00Z","live_workers":3,"can_recover":false}'
+  else
+    echo '{"connector":"running","public":"failed","last_verified":"2026-03-01T08:00:00Z","failure":"Public check timed out","live_workers":2,"can_recover":true}'
+  fi ;;
+remote:tunnel-recover)
+  printf '%s\n' "$*" >> "$DOCKPIPE_TEST_ROOT/tunnel-calls"
+  if [ "$5" = "--dry-run" ]; then
+    if [ -f "$DOCKPIPE_TEST_ROOT/tunnel-preview" ]; then
+      request=second
+    else
+      request=first
+    fi
+    : > "$DOCKPIPE_TEST_ROOT/tunnel-preview"
+    printf '{"id":"%s","summary":"Reconnect the fixture tunnel"}\n' "$request"
+  elif [ "$5" = "--approve" ] && [ "$6" = "second" ]; then
+    : > "$DOCKPIPE_TEST_ROOT/tunnel-recovered"
+    echo '{}'
+  else
+    exit 1
+  fi ;;
 remote:service)
   printf '%s\n' "$@" >> "$DOCKPIPE_TEST_ROOT/service-calls"
   if [ -f "$DOCKPIPE_TEST_ROOT/service-fails" ]; then
     echo 'Service fixture failed' >&2
     exit 1
   fi
+  if [ "$5" = "--uninstall" ]; then
+    : > "$DOCKPIPE_TEST_ROOT/$4-removed"
+  fi
   if [ "$5" = "--replace" ]; then
     rm -f "$DOCKPIPE_TEST_ROOT/stale-service"
+  fi
+  if [ "$5" = "--update" ] && [ -f "$DOCKPIPE_TEST_ROOT/worker-only-startup" ]; then
+    : > "$DOCKPIPE_TEST_ROOT/startup-worker-updated"
   fi
   if [ "$5" = "--update" ] && [ -f "$DOCKPIPE_TEST_ROOT/startup-refresh" ]; then
     attempts=0
@@ -806,6 +862,12 @@ exec "$@"
     QSettings().setValue("workflowStudio/panels/machinesDetails", QRect(1000, 100, 730, 1800));
     const bool workerServiceStartup = argc == 2 && QByteArray(argv[1]) == "--worker-service-startup";
     const bool workerServiceRefresh = argc == 2 && QByteArray(argv[1]) == "--worker-service-startup-refresh";
+    const bool workerOnlyStartup = argc == 2 && QByteArray(argv[1]) == "--worker-only-startup";
+    if (workerOnlyStartup) {
+        QFile workerOnly(directory.filePath("worker-only-startup"));
+        if (!workerOnly.open(QIODevice::WriteOnly))
+            return 1;
+    }
     if (workerServiceStartup || workerServiceRefresh) {
         QFile stale(directory.filePath("dual-service"));
         QFile outcome(directory.filePath(workerServiceStartup ? "service-fails" : "startup-refresh"));
@@ -818,6 +880,26 @@ exec "$@"
     auto *startupNotifications = window.findChild<NotificationBell *>();
     if (!startupNotifications || startupNotifications->unreadCount() != 0)
         return 427;
+    if (workerOnlyStartup) {
+        auto *remoteWidget = window.findChild<RemoteWidget *>();
+        auto *monitor = window.findChild<RemoteAccessMonitor *>();
+        auto *hint = remoteWidget ? remoteWidget->findChild<QLabel *>("workerServiceHint") : nullptr;
+        if (!monitor || !hint || !waitUntil([&] {
+                return QFile::exists(directory.filePath("startup-worker-updated")) && hint->text().isEmpty()
+                    && monitor->state() == RemoteAccessMonitor::State::Inactive && !monitor->busy();
+            }))
+            return 2;
+
+        monitor->refresh();
+        if (!waitUntil([&] { return !monitor->busy(); })
+            || QFile::exists(directory.filePath("nodes-args"))
+            || QFile::exists(directory.filePath("security-status-args"))
+            || startupNotifications->property("needsAttention").toBool()) {
+            std::fprintf(stderr, "Worker-only startup requested operator data or showed an operator warning.\n");
+            return 3;
+        }
+        return 0;
+    }
     if (workerServiceRefresh) {
         auto *remoteWidget = window.findChild<RemoteWidget *>();
         auto *hint = remoteWidget ? remoteWidget->findChild<QLabel *>("workerServiceHint") : nullptr;
@@ -2525,6 +2607,154 @@ int LauncherScenario::verifyMachines(NotificationBell *startupNotifications)
             card->grab().save(qEnvironmentVariable("DOCKPIPE_UI_CAPTURE") + "-dual-service-update.png");
     }
 
+    const auto answerConfirmation = [](QMessageBox::StandardButton answer) {
+        QTimer::singleShot(0, [answer]() {
+            for (auto *widget : QApplication::topLevelWidgets()) {
+                if (auto *dialog = qobject_cast<QMessageBox *>(widget))
+                    dialog->button(answer)->click();
+            }
+        });
+    };
+
+    auto *removeWorker = button(remote, "Remove worker service…");
+    auto *removeBroker = button(remote, "Remove broker service…");
+    QFile removalCalls(directory.filePath("service-calls"));
+    if (!removeWorker || !removeWorker->isVisible() || !removeBroker || !removeBroker->isVisible()
+        || !removalCalls.open(QIODevice::ReadOnly))
+        return 650;
+
+    const QByteArray beforeRemoval = removalCalls.readAll();
+    removalCalls.close();
+    answerConfirmation(QMessageBox::No);
+    removeWorker->click();
+    if (!removalCalls.open(QIODevice::ReadOnly) || removalCalls.readAll() != beforeRemoval)
+        return 651;
+    removalCalls.close();
+
+    answerConfirmation(QMessageBox::Yes);
+    removeWorker->click();
+    if (!waitUntil([&] {
+            return removeWorker->isHidden() && removeBroker->isVisible() && removeBroker->isEnabled()
+                && workRepair->isVisible() && workRepair->text() == "Install worker service…";
+        })
+        || !workHint->text().contains("settings saved") || summary->text().contains("receives work")
+        || !summary->text().contains("manages connections.")
+        || !removalCalls.open(QIODevice::ReadOnly)
+        || removalCalls.readAll().mid(beforeRemoval.size()) != "remote\nservice\n--role\nworker\n--uninstall\n--auth\nauto\n"
+        || !QFile::remove(directory.filePath("worker-removed")))
+        return 652;
+
+    removalCalls.close();
+    answerConfirmation(QMessageBox::Yes);
+    removeBroker->click();
+    if (!waitUntil([&] {
+            return removeBroker->isHidden() && removeWorker->isVisible() && removeWorker->isEnabled()
+                && repair->isVisible() && repair->text() == "Install broker service…";
+        })
+        || summary->text().contains("manages connections.")
+        || summary->text().contains("https://remote.example.com")
+        || !summary->text().contains("https://manager.example.com")
+        || !removalCalls.open(QIODevice::ReadOnly)
+        || !removalCalls.readAll().endsWith("remote\nservice\n--role\nbroker\n--uninstall\n--auth\nauto\n")
+        || !QFile::remove(directory.filePath("broker-removed")))
+        return 653;
+    removalCalls.close();
+
+    QFile registrations(directory.filePath("multiple-registrations"));
+    if (!registrations.open(QIODevice::WriteOnly))
+        return 654;
+    registrations.close();
+    remote->refresh();
+
+    const auto registrationButton = [this](const QString &name) -> QPushButton * {
+        for (auto *candidate : remote->findChildren<QPushButton *>(name)) {
+            if (candidate->isVisible() && candidate->isEnabled())
+                return candidate;
+        }
+        return nullptr;
+    };
+    if (!waitUntil([&] { return registrationButton("enableRegistration") && registrationButton("removeRegistration"); })
+        || !removeWorker->isHidden() || !removeBroker->isHidden() || !workRepair->isHidden()
+        || summary->text().contains("receives work"))
+        return 655;
+
+    QStringList descriptions;
+    for (auto *label : remote->findChildren<QLabel *>("serviceRegistration")) {
+        if (label->isVisible())
+            descriptions.append(label->text());
+    }
+    if (descriptions.size() != 2 || !descriptions.first().contains("Worker · disabled · update-required")
+        || !descriptions.first().contains("/fixture/worker data") || !descriptions.first().contains("https://work.example.com")
+        || !descriptions.last().contains("Broker · crash-loop · current") || !descriptions.last().contains("Repeated exits"))
+        return 656;
+
+    if (!waitUntil([&] { return registrationButton("recoverBrokerTunnel") != nullptr; }))
+        return 659;
+
+    auto *health = remote->findChild<QLabel *>("brokerTunnelHealth");
+    if (!health || !health->text().contains("Tunnel connector: running")
+        || !health->text().contains("Signed public check: failed")
+        || !health->text().contains("Warning") || !health->text().contains("Public check timed out")
+        || !health->text().contains("Live workers: 2") || !health->text().contains("2026-03-01T08:00:00Z"))
+        return 660;
+
+    for (const auto answer : {QMessageBox::No, QMessageBox::Yes}) {
+        auto *recover = registrationButton("recoverBrokerTunnel");
+        if (!recover)
+            return 661;
+        recover->click();
+
+        QMessageBox *confirmation = nullptr;
+        if (!waitUntil([&] {
+                for (auto *dialog : remote->findChildren<QMessageBox *>()) {
+                    if (dialog->isVisible() && dialog->windowTitle() == "Recover tunnel") {
+                        confirmation = dialog;
+                        return true;
+                    }
+                }
+                return false;
+            })
+            || confirmation->defaultButton() != confirmation->button(QMessageBox::No)
+            || !confirmation->text().contains("/fixture/old")
+            || !confirmation->text().contains("Reconnect the fixture tunnel")
+            || registrationButton("removeRegistration"))
+            return 662;
+
+        confirmation->button(answer)->click();
+        if (!waitUntil([&] { return registrationButton("removeRegistration") != nullptr; }))
+            return 663;
+    }
+
+    QFile tunnelCalls(directory.filePath("tunnel-calls"));
+    if (!health->text().contains("Signed public check: verified") || !health->text().contains("Live workers: 3")
+        || health->text().contains("Warning") || registrationButton("recoverBrokerTunnel")
+        || !tunnelCalls.open(QIODevice::ReadOnly)
+        || tunnelCalls.readAll() != "remote tunnel-health --state /fixture/old --auth never\n"
+                                    "remote tunnel-recover --state /fixture/old --dry-run --auth auto\n"
+                                    "remote tunnel-recover --state /fixture/old --dry-run --auth auto\n"
+                                    "remote tunnel-recover --state /fixture/old --approve second --auth auto\n"
+                                    "remote tunnel-health --state /fixture/old --auth never\n")
+        return 664;
+
+    answerConfirmation(QMessageBox::Yes);
+    registrationButton("enableRegistration")->click();
+    if (!waitUntil([&] { return registrationButton("removeRegistration") != nullptr; })
+        || !removalCalls.open(QIODevice::ReadOnly)
+        || !removalCalls.readAll().endsWith("remote\nservice\n--role\nworker\n--state\n/fixture/worker data\n"
+                                            "--registration\nfixture.worker\n--manager\nlaunchd\n--enable\n--auth\nauto\n"))
+        return 657;
+    removalCalls.close();
+
+    answerConfirmation(QMessageBox::Yes);
+    registrationButton("removeRegistration")->click();
+    if (!waitUntil([&] { return registrationButton("enableRegistration") != nullptr; })
+        || !removalCalls.open(QIODevice::ReadOnly)
+        || !removalCalls.readAll().endsWith("remote\nservice\n--role\nbroker\n--state\n/fixture/old\n"
+                                            "--registration\nfixture.broker\n--manager\nlaunchd\n--uninstall\n--auth\nauto\n")
+        || !registrations.remove())
+        return 658;
+    removalCalls.close();
+
     connectionRecovery->setChecked(true);
     QFile bootWorkerState(directory.filePath("boot-worker-state"));
     if (!bootWorkerState.open(QIODevice::WriteOnly) || bootWorkerState.write("stopped") != 7)
@@ -2532,7 +2762,7 @@ int LauncherScenario::verifyMachines(NotificationBell *startupNotifications)
     bootWorkerState.close();
     remote->refresh();
     if (!waitUntil([&]() {
-            return repair->isEnabled() && connectionRecovery->isHidden() && !connectionRecovery->isChecked() && !workRepair->isVisible()
+            return repair->isEnabled() && connectionRecovery->isHidden() && !connectionRecovery->isChecked() && !workRepair->isVisible() && removeWorker->isHidden()
                 && workHint->isVisible() && workHint->text().contains("Windows Services");
         })) {
         std::fprintf(stderr, "Stopped Windows service state did not settle: %s\n", qPrintable(workHint->text()));
@@ -2561,14 +2791,6 @@ int LauncherScenario::verifyMachines(NotificationBell *startupNotifications)
         return 59;
     const QByteArray beforeRepair = serviceCalls.readAll();
     serviceCalls.close();
-    const auto answerConfirmation = [](QMessageBox::StandardButton answer) {
-        QTimer::singleShot(0, [answer]() {
-            for (auto *widget : QApplication::topLevelWidgets()) {
-                if (auto *dialog = qobject_cast<QMessageBox *>(widget))
-                    dialog->button(answer)->click();
-            }
-        });
-    };
     answerConfirmation(QMessageBox::No);
     repair->click();
     if (!serviceCalls.open(QIODevice::ReadOnly) || serviceCalls.readAll() != beforeRepair)

@@ -98,6 +98,17 @@ static int runFixture()
     calls.close();
 
     const QString command = arguments.value(1);
+    if (command == QStringLiteral("info")) {
+        const auto path = directory.filePath("role-info");
+        if (!QFile::exists(path)) {
+            std::puts(R"({"broker":{"mode":"local","service":{"state":"current"}}})");
+            return 0;
+        }
+
+        const auto data = readFile(path);
+        std::puts(data.constData());
+        return 0;
+    }
     if (command == QStringLiteral("unlock")) {
         if (!writeFile(directory.filePath(QStringLiteral("unlock-started")), "yes"))
             return 2;
@@ -211,7 +222,7 @@ int main(int argc, char **argv)
     CHECK(monitor.detail().startsWith(QStringLiteral("Remote access is locked. Authenticate to continue.")));
     CHECK(monitor.detail().contains(QStringLiteral("Fixture access is locked.")));
     const QString callsPath = directory.filePath(QStringLiteral("calls"));
-    CHECK(readFile(callsPath) == "remote security-status --auth never\n");
+    CHECK(readFile(callsPath) == "remote info --auth never\nremote security-status --auth never\n");
     CHECK(unlockCompletions == 0);
     CHECK(QFile::remove(directory.filePath(QStringLiteral("slow-status"))));
 
@@ -387,6 +398,37 @@ int main(int argc, char **argv)
     CHECK(notice->isVisible());
     CHECK(!host.findChild<QDialog *>("remoteUnlockDialog"));
     CHECK(indicator->text() == "Remote unavailable");
+
+    const auto rolePath = directory.filePath("role-info");
+    const auto checksBeforeRemoval = readFile(callsPath).count("remote security-status");
+    for (const auto *role : {
+             R"({"worker":{"service":{"state":"current"}}})",
+             R"({"broker":{"mode":"local","service":{"state":"missing"}},"worker":{"service":{"state":"current"}}})",
+             R"({})"}) {
+        CHECK(writeFile(rolePath, role));
+        monitor.rolesChanged();
+        CHECK(waitUntil([&] { return !monitor.busy(); }));
+        CHECK(monitor.state() == RemoteAccessMonitor::State::Inactive);
+        CHECK(!notice->isVisible() && !indicator->property("needsAttention").toBool());
+        monitor.refresh();
+        CHECK(waitUntil([&] { return !monitor.busy(); }));
+        CHECK(readFile(callsPath).count("remote security-status") == checksBeforeRemoval);
+    }
+
+    CHECK(writeFile(rolePath, R"({"worker":{"service":{"state":"current"}}})"));
+    {
+        RemoteAccessMonitor workerMonitor;
+        CHECK(waitUntil([&] { return workerMonitor.state() == RemoteAccessMonitor::State::Inactive; }));
+        CHECK(readFile(callsPath).count("remote security-status") == checksBeforeRemoval);
+    }
+    for (const auto *role : {R"({"scoped_endpoint":"https://remote.example.com"})", R"({"broker":{"mode":"hosted"}})"}) {
+        CHECK(writeFile(rolePath, role));
+        monitor.rolesChanged();
+        CHECK(waitUntil([&] { return !monitor.busy(); }));
+        CHECK(monitor.state() == RemoteAccessMonitor::State::Unavailable);
+        CHECK(notice->isVisible());
+    }
+    CHECK(QFile::remove(rolePath));
     indicator->machinesLeft();
     int openedLogs = 0;
     QObject::connect(indicator, &NotificationBell::workflowLogsRequested, &host,
