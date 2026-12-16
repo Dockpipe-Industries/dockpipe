@@ -1,6 +1,7 @@
 package remote
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"os"
@@ -11,17 +12,23 @@ import (
 
 func TestFeatureWorkerResultConflict(t *testing.T) {
 	t.Run("lost read", func(t *testing.T) {
-		testFeatureResultConflict(t, "read", false)
+		testFeatureResultConflict(t, "read", false, 1)
 	})
 	t.Run("redelivered read", func(t *testing.T) {
-		testFeatureResultConflict(t, "read", true)
+		testFeatureResultConflict(t, "read", true, 1)
+	})
+	t.Run("second rejection reports a conflict", func(t *testing.T) {
+		testFeatureResultConflict(t, "read", true, 2)
+	})
+	t.Run("further rejections stay quiet", func(t *testing.T) {
+		testFeatureResultConflict(t, "read", true, 3)
 	})
 	t.Run("lost mutation", func(t *testing.T) {
-		testFeatureResultConflict(t, "create", false)
+		testFeatureResultConflict(t, "create", false, 1)
 	})
 }
 
-func testFeatureResultConflict(t *testing.T, action string, redeliver bool) {
+func testFeatureResultConflict(t *testing.T, action string, redeliver bool, conflicts int) {
 	t.Helper()
 	broker, admin, worker, config, root, permissions, catalog := featureFixture(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
@@ -44,18 +51,17 @@ func testFeatureResultConflict(t *testing.T, action string, redeliver bool) {
 		t.Fatal(err)
 	}
 
+	wantDiagnostic := conflicts > 1
+
 	// A broker restart loses volatile reads while a result is in flight.
 	transport := worker.HTTP.Transport
 	lost := make(chan struct{})
 	worker.HTTP.Transport = machineTestTransport(func(request *http.Request) (*http.Response, error) {
-		if request.URL.Path != "/v1/features-result" {
+		if request.URL.Path != "/v1/features-result" || conflicts == 0 {
 			return transport.RoundTrip(request)
 		}
-		select {
-		case <-lost:
-			return transport.RoundTrip(request)
-		default:
-		}
+
+		conflicts--
 
 		broker.mutex.Lock()
 		operation := broker.features.state.Operations[first.ID]
@@ -71,19 +77,31 @@ func testFeatureResultConflict(t *testing.T, action string, redeliver bool) {
 			broker.features.state.Operations[first.ID] = operation
 			broker.mutex.Unlock()
 		}
-		close(lost)
+		if conflicts == 0 {
+			close(lost)
+		}
 		return response, err
 	})
 
 	done := make(chan struct{})
 	var workerErr error
+	var diagnostics bytes.Buffer
 	go func() {
 		defer close(done)
-		workerErr = runFeatureWorkerWithInstance(ctx, root, config, worker, instance)
+		workerErr = runFeatureWorkerWithInstance(ctx, root, config, worker, instance, &diagnostics)
 	}()
 	t.Cleanup(func() {
 		cancel()
 		<-done
+
+		var expected string
+		if wantDiagnostic {
+			expected = "Remote broker repeatedly rejected a read result (HTTP 409). The worker will continue polling.\n"
+		}
+
+		if diagnostics.String() != expected {
+			t.Errorf("unexpected read conflict diagnostics: %q", diagnostics.String())
+		}
 	})
 
 	select {

@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -111,10 +113,10 @@ func RunFeatureWorker(ctx context.Context, root string, config contract.WorkerCo
 	if err != nil {
 		return err
 	}
-	return runFeatureWorkerWithInstance(ctx, root, config, client, instance)
+	return runFeatureWorkerWithInstance(ctx, root, config, client, instance, os.Stderr)
 }
 
-func runFeatureWorkerWithInstance(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string) error {
+func runFeatureWorkerWithInstance(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string, diagnostics io.Writer) error {
 	if !config.Features || client == nil || client.Identity == nil || client.BrokerKey == "" || client.Identity.PublicKey != config.MachineKey {
 		return errors.New("feature worker requires explicit opt-in and paired machine keys")
 	}
@@ -163,7 +165,9 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 	for id := range journal.Records {
 		retainedUntil[id] = time.Now().Add(contract.FeatureLifetime)
 	}
+
 	var rejectedReadID string
+	var conflictReported bool
 	for ctx.Err() == nil {
 		permissions, err := loadFeaturePermissions(root)
 		if err != nil {
@@ -265,12 +269,15 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 
 		// The broker serializes assignments. If it still needs the rejected
 		// result, report failure without re-executing or caching the payload.
-		if readOnly && assignment.Request.ID == rejectedReadID {
+		redelivered := readOnly && assignment.Request.ID == rejectedReadID
+		if redelivered {
 			record = featureWorkerRecord{
 				Request: assignment.Request,
 				Result:  &contract.FeatureResult{Status: "failure", Error: "Broker rejected the read result."},
 			}
 			exists = true
+		} else {
+			conflictReported = false
 		}
 		rejectedReadID = ""
 
@@ -367,6 +374,12 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 			var rejection *HTTPError
 			if !readOnly || !errors.As(err, &rejection) || !rejection.authenticated || rejection.StatusCode != http.StatusConflict {
 				return err
+			}
+
+			// Report the second rejection once per read, without logging request data.
+			if redelivered && !conflictReported {
+				fmt.Fprintln(diagnostics, "Remote broker repeatedly rejected a read result (HTTP 409). The worker will continue polling.")
+				conflictReported = true
 			}
 
 			rejectedReadID = record.Request.ID
