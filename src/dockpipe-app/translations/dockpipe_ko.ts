@@ -11102,26 +11102,43 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <source>Refresh machines</source>
+        <translation>머신 새로 고침</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>원격 액세스가 잠겨 있습니다.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>원격 브라우저에 액세스할 수 없습니다.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+4"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>브라우저 컨텍스트가 저장되었습니다. 다시 연결하려면 이 컴퓨터를 선택하세요.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>원격 브라우저에 액세스할 수 없습니다. 컴퓨터 목록을 새로 고치거나 원격 액세스 잠금을 해제하세요.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>이전 브라우저 세션을 종료하는 중…</translation>
     </message>

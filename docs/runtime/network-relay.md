@@ -43,6 +43,14 @@ worker restart; unrelated worker capabilities continue. Confirmed public-trust
 changes rotate the network lifetime as described below. No TCP open is retried
 automatically.
 
+If Remote Browser shows **Unavailable** while other services still work, verify
+the selected machine, its broker connection and browser permission. Check the
+worker log for the stop category. An empty network catalog alone does not identify
+the cause. If the existing grant is still intended, the worker owner can restart
+the worker or turn Network off and back on, allowing the worker to observe the
+disabled state first. Select **Refresh machines** in Remote Browser to check the
+current grant again. Refreshing does not change permissions.
+
 The background worker logs a stop category for the grant, OS lock or sleep
 state, worker lock, or broker failure. Broker HTTP failures include the status
 code. The service log omits response bodies and raw transport errors.
