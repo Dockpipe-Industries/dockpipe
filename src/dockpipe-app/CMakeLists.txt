@@ -160,6 +160,8 @@ set(DOCKPIPE_APP_SOURCES
     src/packages/presentation/DependencyChangeDialog.cpp
     src/remote/presentation/WorkspaceMachineMenu.cpp
     src/remote/presentation/RemoteWidget.cpp
+    src/remote/presentation/PairingAccessDialog.cpp
+    src/remote/presentation/LocalWorkerDialog.cpp
     src/remote/presentation/BrokerTunnelPanel.h
     src/native-desktop/infrastructure/DesktopRegistration.cpp
     src/packages/infrastructure/NativeRegistration.cpp
@@ -309,6 +311,15 @@ if(BUILD_TESTING AND UNIX)
         target_link_libraries(dockpipe-launcher PRIVATE dockpipe-launcher-objects)
     endif()
 
+    add_executable(pairing-access-test tests/PairingAccessTest.cpp
+        ${launcher_ui_test_terminal} ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    target_include_directories(pairing-access-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
+    target_link_libraries(pairing-access-test PRIVATE
+        dockpipe-launcher-objects dockpipe-dashboard-pages dockpipe-desktop-permissions dockpipe-native-worker-host
+        Qt6::Widgets Qt6::Network Qt6::Concurrent Qt6::Test)
+    add_test(NAME pairing-access COMMAND pairing-access-test)
+    set_tests_properties(pairing-access PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
+
     add_executable(remote-launcher-test tests/RemoteLauncherTest.cpp tests/SystemMonitoringTest.cpp
         ${launcher_ui_test_terminal} ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_include_directories(remote-launcher-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
@@ -413,7 +424,7 @@ if(BUILD_TESTING)
 endif()
 
 # Native editor dependency; no web runtime or language servers.
-foreach(editor_target dockpipe-launcher remote-launcher-test workflow-workspace-test workflow-studio-test project-files-test project-git-test)
+foreach(editor_target dockpipe-launcher pairing-access-test remote-launcher-test workflow-workspace-test workflow-studio-test project-files-test project-git-test)
     if(TARGET ${editor_target})
         target_link_libraries(${editor_target} PRIVATE dockpipe-syntax)
         if(APPLE AND editor_target STREQUAL "dockpipe-launcher")
@@ -742,7 +753,7 @@ add_library(dockpipe-dashboard-pages OBJECT
 target_link_libraries(dockpipe-dashboard-pages PRIVATE
     dockpipe-dashboard-widgets dockpipe-browser dockpipe-launcher-ui Qt6::Widgets Qt6::Concurrent)
 
-foreach(browser_host dockpipe-launcher dockpipe-launcher-objects remote-launcher-test workflow-workspace-test session-notification-test)
+foreach(browser_host dockpipe-launcher dockpipe-launcher-objects pairing-access-test remote-launcher-test workflow-workspace-test session-notification-test)
     if(TARGET ${browser_host})
         target_link_libraries(${browser_host} PRIVATE dockpipe-browser)
     endif()

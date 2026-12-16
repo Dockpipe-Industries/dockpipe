@@ -271,6 +271,35 @@ func TestOnlinePairingPersistsIdentityBeforeApproval(t *testing.T) {
 	t.Run("scoped CLI delivery", func(t *testing.T) {
 		verifyScopedCLIDelivery(t, ctx, admin, replacement, clientRoot, scoped)
 	})
+
+	t.Run("local broker can also be a worker", func(t *testing.T) {
+		go func() { done <- pair(brokerRoot, "local-worker", false, 60) }()
+		pending = nil
+		for len(pending) == 0 && ctx.Err() == nil {
+			if err := admin.Call(ctx, "/v1/pairings", nil, &pending); err != nil {
+				t.Fatal(err)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if len(pending) != 1 || pending[0].Node != "local-worker" {
+			t.Fatal("local worker request did not reach its broker")
+		}
+		finishApproval(pending[0].Code)
+
+		var nodes []contract.NodeStatus
+		if err := admin.Call(ctx, "/v1/nodes", struct{}{}, &nodes); err != nil {
+			t.Fatal(err)
+		}
+		for _, node := range nodes {
+			if node.Node == "local-worker" && node.Status == "paired" {
+				if err := enablePairedWorker(ctx, brokerRoot, node); err != nil {
+					t.Fatal(err)
+				}
+				return
+			}
+		}
+		t.Fatal("local worker missing after approval")
+	})
 }
 
 func verifyScopedCLIDelivery(t *testing.T, ctx context.Context, admin *remoteio.Client, worker contract.WorkerConfig, clientRoot string, scoped scopedOperatorConfig) {

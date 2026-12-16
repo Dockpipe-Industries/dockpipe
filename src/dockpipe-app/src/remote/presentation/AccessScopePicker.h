@@ -26,15 +26,26 @@ class AccessChoiceCatalog final : public QObject {
 public:
     explicit AccessChoiceCatalog(QObject *parent) : QObject(parent), m_command(this)
     {
+        reload();
+    }
+
+    void reload()
+    {
+        if (loading())
+            return;
+
         const auto binary = DockpipeChoices::operatorDockpipeBinary();
         if (!binary.isEmpty()) {
             m_command.run(binary, {"remote", "access-choices", "--auth", "never"},
                           [this](bool ok, const QByteArray &output) {
-                if (ok)
-                    m_catalogs = QJsonDocument::fromJson(output).array();
+                m_catalogs = ok ? QJsonDocument::fromJson(output).array() : QJsonArray{};
+                if (onLoaded)
+                    onLoaded();
             });
         }
     }
+
+    std::function<void()> onLoaded;
 
     bool loading() const { return m_command.busy(); }
 
@@ -107,6 +118,23 @@ public:
         refresh();
     }
 
+    void selectAllResources()
+    {
+        if (!selectsStartingFolders())
+            m_mode->setCurrentIndex(m_mode->findData(QStringLiteral("all")));
+    }
+
+    bool hasPublishedChoices() const
+    {
+        const auto destination = m_destination();
+        return m_catalog && !choices(m_catalog->machine(destination.first, destination.second)).isEmpty();
+    }
+
+    bool exceedsLimit() const
+    {
+        return (selectsStartingFolders() || isLimited()) && m_selection.size() > 32;
+    }
+
     bool isLimited() const
     {
         return m_mode->currentData().toString() == QStringLiteral("limit");
@@ -118,6 +146,9 @@ public:
             grant.insert("scope", "all");
             return true;
         }
+
+        if (exceedsLimit())
+            return false;
 
         const bool hasSelection = !m_selection.isEmpty();
         if (hasSelection && m_selectionDestination != m_destination())

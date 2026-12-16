@@ -3,13 +3,13 @@
 #include "DesktopRegistrationWidget.h"
 #include "RemoteAccessMonitor.h"
 #include "InventoryListPresentation.h"
-#include "AccessScopePicker.h"
+#include "PairingAccessDialog.h"
+#include "LocalWorkerDialog.h"
 
 #include <algorithm>
 #include "DependencyChangeDialog.h"
 #include "ContentDialog.h"
 #include "HardwareKeyDialog.h"
-#include "MachineSelectionComboBox.h"
 #include "OperationFeedback.h"
 #include "ResourceCanvas.h"
 #include "ResponsiveWidth.h"
@@ -285,72 +285,6 @@ QLabel *textLabel(const QString &text, const char *style = "appSubtitle")
     return label;
 }
 
-QList<int> choosePermissionDestinations(QWidget *parent, const QStringList &names, int sourceIndex)
-{
-    dockpipe::ui::ResponsiveDialog dialog(parent);
-    dialog.setObjectName("pairingBulkMachinesDialog");
-    dialog.setWindowTitle(QObject::tr("Apply permissions to machines"));
-    auto *layout = new QVBoxLayout(&dialog);
-    layout->addWidget(textLabel(QObject::tr("Copy selected permissions from %1. Other permissions on the selected machines stay as they are.")
-                                    .arg(names.at(sourceIndex)), "hintText"));
-    layout->addWidget(textLabel(QObject::tr("Choose specific folders, containers, and workflows on each machine."), "hintText"));
-
-    auto *selectAll = new QPushButton(QObject::tr("Select all"));
-    layout->addWidget(selectAll, 0, Qt::AlignLeft);
-    auto *scroll = new QScrollArea;
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setObjectName("pairingPermissionScroll");
-    scroll->viewport()->setObjectName("pairingPermissionViewport");
-    auto *page = new QWidget;
-    page->setObjectName("pairingPermissionPage");
-    auto *list = new QVBoxLayout(page);
-    scroll->setWidget(page);
-    layout->addWidget(scroll, 1);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-    auto *apply = buttons->addButton(QObject::tr("Apply permissions"), QDialogButtonBox::AcceptRole);
-    apply->setEnabled(false);
-    QObject::connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-    QObject::connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
-
-    QList<QPair<int, QCheckBox *>> targets;
-    const auto updateApply = [&] {
-        apply->setEnabled(std::any_of(targets.cbegin(), targets.cend(), [](const auto &target) {
-            return target.second->isChecked();
-        }));
-    };
-    for (int index = 0; index < names.size(); ++index) {
-        if (index == sourceIndex)
-            continue;
-
-        auto machineName = names.at(index);
-        machineName.replace('&', "&&");
-        auto *check = new QCheckBox(machineName);
-        check->setMinimumHeight(30);
-        targets.append({index, check});
-        list->addWidget(check);
-        QObject::connect(check, &QCheckBox::toggled, &dialog, updateApply);
-    }
-    list->addStretch();
-    QObject::connect(selectAll, &QPushButton::clicked, &dialog, [&] {
-        for (const auto &target : std::as_const(targets))
-            target.second->setChecked(true);
-    });
-
-    QList<int> selected;
-    dialog.setResponsiveLayout(QSize(420, 390), [](bool) {});
-    if (dialog.exec() == QDialog::Accepted) {
-        for (const auto &target : std::as_const(targets)) {
-            if (target.second->isChecked())
-                selected.append(target.first);
-        }
-    }
-
-    return selected;
-}
-
 QVBoxLayout *pageLayout(QWidget *page)
 {
     auto *layout = new QVBoxLayout(page);
@@ -490,7 +424,7 @@ RemoteWidget::RemoteWidget(QWidget *parent)
         if (!m_command.busy())
             return;
         if (!m_hardwareKeyDialog) {
-            auto *dialog = new HardwareKeyDialog(this);
+            auto *dialog = new HardwareKeyDialog(QApplication::activeModalWidget() ? QApplication::activeModalWidget() : this);
             m_hardwareKeyDialog = dialog;
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             connect(dialog, &QDialog::rejected, &m_command, &RemoteCommand::cancel);
@@ -669,6 +603,12 @@ QWidget *RemoteWidget::buildOverview()
     m_connectionSummary->setObjectName(QStringLiteral("remoteConnectionSummary"));
     m_connectionSummary->setTextInteractionFlags(Qt::TextSelectableByMouse);
     connectionLayout->addWidget(m_connectionSummary);
+    m_enableLocalWorker = new QPushButton(tr("Enable this computer as a worker…"));
+    m_enableLocalWorker->setObjectName("enableLocalWorker");
+    m_enableLocalWorker->hide();
+    m_actions.append(m_enableLocalWorker);
+    connectionLayout->addWidget(m_enableLocalWorker, 0, Qt::AlignLeft);
+    connect(m_enableLocalWorker, &QPushButton::clicked, this, &RemoteWidget::setupLocalWorker);
     m_serviceRegistrations = new QVBoxLayout;
     connectionLayout->addLayout(m_serviceRegistrations);
 #ifdef Q_OS_MACOS
@@ -1081,6 +1021,12 @@ QWidget *RemoteWidget::buildConnection()
     connect(m_endpoint, &QLineEdit::textChanged, this, &RemoteWidget::updateActions);
     connect(m_name, &QLineEdit::textChanged, this, &RemoteWidget::updateActions);
     connect(m_request, &QPushButton::clicked, this, [this]() {
+        if (m_localPairingOwner && !m_pairingEndpoint.isEmpty()
+            && QUrl(m_endpoint->text().trimmed()).matches(QUrl(m_pairingEndpoint), QUrl::StripTrailingSlash)) {
+            setupLocalWorker();
+            return;
+        }
+
         m_connectionDone->hide();
         m_pairingCode->clear();
         m_pairingCode->hide();
@@ -1116,6 +1062,11 @@ QWidget *RemoteWidget::buildConnection()
     m_actions.append(terminal);
     serviceActions->addStretch();
     connect(start, &QPushButton::clicked, this, [this] {
+        if (!m_localWorkerName.isEmpty() && !m_workerInstalled) {
+            setupLocalWorker();
+            return;
+        }
+
         const QString warning = secondRoleWarning(false);
         if (!warning.isEmpty() && QMessageBox::question(this, tr("Start receiving work"),
                 tr("Install and start the worker service?") + warning,
@@ -1486,6 +1437,30 @@ void RemoteWidget::replaceService(const QString &role)
             m_status->show();
         }, 30000);
     }, 45000);
+}
+
+void RemoteWidget::setupLocalWorker()
+{
+    if (!m_localPairingOwner || m_pairingEndpoint.isEmpty() || m_command.busy())
+        return;
+
+    const auto binary = DockpipeChoices::operatorDockpipeBinary();
+    if (binary.isEmpty()) {
+        QMessageBox::warning(this, tr("Worker setup"), tr("Dockpipe CLI is unavailable."));
+        return;
+    }
+
+    const auto node = m_localWorkerName.isEmpty() ? m_name->text().trimmed() : m_localWorkerName;
+    bool paired = false;
+    for (int row = 0; row < m_nodes->rowCount(); ++row) {
+        const auto *item = m_nodes->item(row, 0);
+        if (item->text() == m_localWorkerName && item->data(Qt::UserRole) == "paired")
+            paired = true;
+    }
+
+    LocalWorkerDialog dialog(m_managementDialog->isVisible() ? m_managementDialog->window() : window(), binary, m_pairingEndpoint, node, paired);
+    dialog.exec();
+    refresh();
 }
 
 void RemoteWidget::startWorkerService(bool terminalSetupFailed)
@@ -2348,271 +2323,6 @@ void RemoteWidget::refreshPairings(bool allowAuthentication)
     }, allowAuthentication ? 150000 : 30000, allowAuthentication);
 }
 
-QJsonArray RemoteWidget::reviewPairingAccess(const QString &name, const QString &code)
-{
-    struct Feature {
-        const char *id;
-        const char *label;
-        const char *scope;
-        const char *section = nullptr;
-    };
-    const Feature features[] = {
-        {"monitoring.system", QT_TR_NOOP("System monitoring"), nullptr, QT_TR_NOOP("Monitoring")},
-        {"monitoring.containers", QT_TR_NOOP("Container monitoring"), nullptr},
-        {"desktop.view", QT_TR_NOOP("View desktop"), nullptr, QT_TR_NOOP("Remote desktop")},
-        {"desktop.control", QT_TR_NOOP("Control desktop"), nullptr},
-        {"desktop.administrator-input", QT_TR_NOOP("Windows administrator input"), nullptr},
-        {"files.read", QT_TR_NOOP("Read files"), "roots", QT_TR_NOOP("Files")},
-        {"files.write", QT_TR_NOOP("Edit files"), "roots"},
-        {"git.read", QT_TR_NOOP("Read Git"), "roots", QT_TR_NOOP("Git")},
-        {"git.write", QT_TR_NOOP("Change Git"), "roots"},
-        {"git.publish", QT_TR_NOOP("Publish Git changes"), "roots"},
-        {"terminal.host", QT_TR_NOOP("Full terminal access"), "roots", QT_TR_NOOP("Terminal")},
-        {"terminal.restricted", QT_TR_NOOP("Restricted terminal"), "roots"},
-        {"terminal.container", QT_TR_NOOP("Container shell"), "containers"},
-        {"containers.read", QT_TR_NOOP("Read containers"), "containers", QT_TR_NOOP("Containers")},
-        {"containers.control", QT_TR_NOOP("Manage containers"), "containers"},
-        {"browser.connect", QT_TR_NOOP("Browser"), "addresses", QT_TR_NOOP("Browser and workflows")},
-        {"workflows.run", QT_TR_NOOP("Run workflows"), "profiles"},
-    };
-    struct Permission {
-        QString id;
-        QCheckBox *check;
-        AccessScopePicker *scope;
-    };
-    struct Machine {
-        QString name;
-        QString fingerprint;
-        QScrollArea *scroll;
-        QList<Permission> permissions;
-    };
-
-    dockpipe::ui::ResponsiveDialog dialog(this);
-    dialog.setObjectName("pairingAccessDialog");
-    dialog.setWindowTitle(tr("Review access for %1").arg(name));
-    auto *catalog = new AccessChoiceCatalog(&dialog);
-    auto *layout = new QVBoxLayout(&dialog);
-    auto *heading = textLabel(tr("Match the verification code on %1.").arg(name), "hintText");
-    heading->setTextFormat(Qt::PlainText);
-    layout->addWidget(heading);
-
-    auto *verificationCode = textLabel(code, "sectionTitle");
-    verificationCode->setTextFormat(Qt::PlainText);
-    verificationCode->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    verificationCode->setAccessibleName(tr("Verification code %1").arg(code));
-    layout->addWidget(verificationCode);
-
-    auto *machines = new dockpipe::ui::MachineSelectionComboBox(tr("Machine"));
-    machines->setObjectName("pairingAccessMachine");
-    machines->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
-    auto *machineLabel = new QLabel(tr("&Machine"));
-    machineLabel->setBuddy(machines);
-    auto *machineLayout = new QBoxLayout(QBoxLayout::LeftToRight);
-    machineLayout->addWidget(machineLabel);
-    machineLayout->addWidget(machines, 1);
-    layout->addLayout(machineLayout);
-    auto *applyBulk = new QPushButton(tr("Apply to machines…"));
-    applyBulk->setObjectName("applyPairingPermissionsToMachines");
-    applyBulk->setEnabled(false);
-    layout->addWidget(applyBulk, 0, Qt::AlignLeft);
-
-    auto *pages = new QStackedWidget;
-    pages->setObjectName("pairingAccessFeatures");
-    layout->addWidget(pages, 1);
-
-    QList<Machine> destinations;
-    for (int row = 0; row < m_nodes->rowCount(); ++row) {
-        const auto *node = m_nodes->item(row, 0);
-        const auto fingerprint = node->data(MachineFingerprintRole).toString();
-        if (node->data(Qt::UserRole).toString() != "paired" || node->text() == name || fingerprint.isEmpty())
-            continue;
-
-        auto *scroll = new QScrollArea;
-        scroll->setObjectName("pairingPermissionScroll");
-        scroll->viewport()->setObjectName("pairingPermissionViewport");
-        scroll->setWidgetResizable(true);
-        scroll->setFrameShape(QFrame::NoFrame);
-        auto *page = new QWidget;
-        page->setObjectName("pairingPermissionPage");
-        auto *permissions = new QVBoxLayout(page);
-        permissions->setContentsMargins(14, 10, 14, 10);
-        permissions->setSpacing(6);
-        scroll->setWidget(page);
-        pages->addWidget(scroll);
-        machines->addItem(node->text());
-
-        Machine machine{node->text(), fingerprint, scroll, {}};
-        for (const auto &feature : features) {
-            if (feature.section) {
-                auto *section = textLabel(tr(feature.section), "sectionTitle");
-                permissions->addSpacing(6);
-                permissions->addWidget(section);
-            }
-
-            const auto featureId = QString::fromLatin1(feature.id);
-            auto *check = new QCheckBox(tr(feature.label));
-            check->setMinimumHeight(30);
-            permissions->addWidget(check);
-            if (featureId == QStringLiteral("terminal.host")) {
-                const auto description = tr("Runs with the worker account’s permissions. The selected folder only sets where the shell starts.");
-                check->setToolTip(description);
-                check->setAccessibleDescription(description);
-            }
-
-            AccessScopePicker *scope = nullptr;
-            if (feature.scope) {
-                scope = new AccessScopePicker(featureId, QString::fromLatin1(feature.scope), {},
-                                              catalog, [machineName = machine.name, fingerprint] {
-                    return qMakePair(machineName, fingerprint);
-                });
-                scope->setAccessibleName(tr("%1 access on %2").arg(tr(feature.label), machine.name));
-                auto *scopeLayout = new QHBoxLayout;
-                scopeLayout->setContentsMargins(24, 0, 0, 0);
-                scopeLayout->addWidget(scope);
-                permissions->addLayout(scopeLayout);
-                scope->hide();
-                connect(check, &QCheckBox::toggled, scope, [scroll, scope](bool enabled) {
-                    scope->setVisible(enabled);
-                    if (enabled) {
-                        QTimer::singleShot(0, scope, [scroll, scope] {
-                            if (scope->isVisible())
-                                scroll->ensureWidgetVisible(scope);
-                        });
-                    }
-                });
-            }
-            machine.permissions.append({featureId, check, scope});
-        }
-        permissions->addStretch();
-        destinations.append(std::move(machine));
-    }
-
-    if (destinations.isEmpty()) {
-        QMessageBox::information(this, tr("No paired machines"), tr("Pair a destination machine before granting access to this device."));
-        return {};
-    }
-
-    connect(machines, &QComboBox::currentIndexChanged, pages, &QStackedWidget::setCurrentIndex);
-    auto *selection = textLabel(tr("Select the permissions to grant."), "hintText");
-    layout->addWidget(selection);
-
-    auto *error = textLabel({}, "hintText");
-    error->setAccessibleName(tr("Permission selection error"));
-    error->hide();
-    layout->addWidget(error);
-
-    auto *buttons = new QDialogButtonBox(QDialogButtonBox::Cancel);
-    auto *approve = buttons->addButton(tr("Approve with security key"), QDialogButtonBox::AcceptRole);
-    approve->setEnabled(false);
-    connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-    layout->addWidget(buttons);
-
-    applyBulk->setVisible(destinations.size() > 1);
-    bool applyingBulk = false;
-    const auto updateSelection = [&] {
-        int permissionCount = 0;
-        for (int index = 0; index < destinations.size(); ++index) {
-            const auto &machine = destinations.at(index);
-            const int count = std::count_if(machine.permissions.cbegin(), machine.permissions.cend(),
-                                           [](const Permission &permission) { return permission.check->isChecked(); });
-            machines->setItemText(index, count ? tr("%1 (%2)").arg(machine.name).arg(count) : machine.name);
-            permissionCount += count;
-            if (index == machines->currentIndex())
-                applyBulk->setEnabled(count > 0);
-        }
-
-        if (permissionCount == 0)
-            selection->setText(tr("Select the permissions to grant."));
-        else if (permissionCount == 1)
-            selection->setText(tr("1 permission selected"));
-        else
-            selection->setText(tr("%1 permissions selected").arg(permissionCount));
-        approve->setEnabled(permissionCount > 0);
-        error->hide();
-    };
-    for (const auto &machine : std::as_const(destinations)) {
-        for (const auto &permission : machine.permissions) {
-            connect(permission.check, &QCheckBox::toggled, &dialog, [&] {
-                if (!applyingBulk)
-                    updateSelection();
-            });
-            if (permission.scope)
-                permission.scope->setSelectionChanged([error] { error->hide(); });
-        }
-    }
-
-    connect(machines, &QComboBox::currentIndexChanged, &dialog, updateSelection);
-    connect(applyBulk, &QPushButton::clicked, &dialog, [&] {
-        const int sourceIndex = machines->currentIndex();
-        QStringList names;
-        for (const auto &machine : std::as_const(destinations))
-            names.append(machine.name);
-
-        const auto targets = choosePermissionDestinations(&dialog, names, sourceIndex);
-        if (targets.isEmpty())
-            return;
-
-        const auto &source = destinations.at(sourceIndex);
-        applyingBulk = true;
-        for (const int targetIndex : targets) {
-            const auto &target = destinations.at(targetIndex);
-            for (int index = 0; index < source.permissions.size(); ++index) {
-                const auto &permission = source.permissions.at(index);
-                if (!permission.check->isChecked())
-                    continue;
-
-                const auto &targetPermission = target.permissions.at(index);
-                if (targetPermission.scope)
-                    targetPermission.scope->copyForDestination(*permission.scope);
-
-                targetPermission.check->setChecked(true);
-            }
-        }
-        applyingBulk = false;
-        updateSelection();
-    });
-
-    QJsonArray grants;
-    connect(approve, &QPushButton::clicked, &dialog, [&] {
-        QJsonArray candidate;
-        for (int index = 0; index < destinations.size(); ++index) {
-            const auto &machine = destinations.at(index);
-            QJsonArray permissions;
-            for (const auto &permission : machine.permissions) {
-                if (!permission.check->isChecked())
-                    continue;
-
-                QJsonObject grant{{"feature", permission.id}};
-                if (permission.scope && !permission.scope->write(grant)) {
-                    machines->setCurrentIndex(index);
-                    permission.check->setFocus();
-                    error->setText(tr("Choose the allowed scope for %1 on %2.").arg(permission.check->text(), machine.name));
-                    error->show();
-                    machine.scroll->ensureWidgetVisible(permission.scope);
-                    return;
-                }
-
-                permissions.append(grant);
-            }
-
-            if (!permissions.isEmpty()) {
-                const QJsonObject destination{{"node", machine.name}, {"fingerprint", machine.fingerprint}};
-                candidate.append(QJsonObject{{"destination", destination}, {"grants", permissions}});
-            }
-        }
-
-        if (!candidate.isEmpty()) {
-            grants = candidate;
-            dialog.accept();
-        }
-    });
-    dialog.setResponsiveLayout(QSize(540, 610), [machineLayout](bool compact) {
-        machineLayout->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
-    });
-    dialog.exec();
-    return grants;
-}
-
 void RemoteWidget::decidePairing(bool approve)
 {
     const int row = m_pairings->currentRow();
@@ -2621,15 +2331,58 @@ void RemoteWidget::decidePairing(bool approve)
     const QString code = m_pairings->item(row, 1)->text();
     const QString name = m_pairings->item(row, 0)->text();
     const bool scopedClient = m_pairings->item(row, 0)->data(PairingClientRole).toBool();
-    QJsonArray grants;
     if (approve && scopedClient) {
+        QList<PairingAccessDialog::Destination> targets;
+        for (int index = 0; index < m_nodes->rowCount(); ++index) {
+            const auto *node = m_nodes->item(index, 0);
+            const auto fingerprint = node->data(MachineFingerprintRole).toString();
+            if (node->data(Qt::UserRole).toString() == "paired" && node->text() != name && !fingerprint.isEmpty())
+                targets.append({node->text(), fingerprint, node->text() == m_localWorkerName});
+        }
+
+        if (targets.isEmpty()) {
+            QMessageBox::information(this, tr("No paired machines"),
+                tr("Enable this computer as a worker in Network settings or pair another computer first."));
+            return;
+        }
+
         const bool wasRefreshing = m_pairingTimer->isActive();
         m_pairingTimer->stop();
-        grants = reviewPairingAccess(name, code);
+        auto *owner = m_managementDialog->isVisible() ? m_managementDialog->window() : window();
+        const bool offerLocalSetup = m_localPairingOwner && !m_enableLocalWorker->isHidden();
+        PairingAccessDialog dialog(owner, name, code, targets, offerLocalSetup);
+        dialog.cancelSubmission = [this] { m_command.cancel(); };
+        dialog.submit = [this, code, review = QPointer<PairingAccessDialog>(&dialog)](const QJsonArray &grants) {
+            if (m_command.busy() || DockpipeChoices::operatorDockpipeBinary().isEmpty()) {
+                review->submissionFinished(false, tr("Dockpipe is unavailable. Check the CLI and retry."));
+                return;
+            }
+
+            m_pairingKeyError->hide();
+            QStringList arguments{"approve", "--code", code, "--interaction", "gui", "--pairing-grants",
+                                  QString::fromUtf8(QJsonDocument(grants).toJson(QJsonDocument::Compact))};
+            run(arguments, [this, review](bool ok, const QByteArray &) {
+                if (!review)
+                    return;
+                QString message = tr("Approval did not finish. Your choices are preserved. Check your key and retry.");
+                if (!m_pairingKeyError->isHidden())
+                    message = m_pairingKeyError->text();
+                else if (!ok && !m_output->toPlainText().trimmed().isEmpty())
+                    message = m_output->toPlainText().trimmed().right(400);
+
+                review->submissionFinished(ok, message);
+            }, 240000);
+        };
+        const bool approved = dialog.exec() == QDialog::Accepted;
         if (wasRefreshing)
             m_pairingTimer->start();
-        if (grants.isEmpty())
-            return;
+        if (approved) {
+            m_requestOutcome = tr("%1 is paired with the selected access. Return to that device to connect.").arg(name);
+            m_pairingSuccess->setText(tr("%1 is paired").arg(name));
+            setPairingStep(3);
+            refresh();
+        }
+        return;
     } else if (approve && QMessageBox::question(this, tr("Verify this machine"),
             tr("Does %1 show exactly this code?\n\n%2\n\nApprove only if you can verify it on that machine.").arg(name, code),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
@@ -2638,15 +2391,11 @@ void RemoteWidget::decidePairing(bool approve)
     m_pairingKeyError->hide();
     if (approve)
         arguments << "--interaction" << "gui";
-    if (!grants.isEmpty())
-        arguments << "--pairing-grants" << QString::fromUtf8(QJsonDocument(grants).toJson(QJsonDocument::Compact));
 
-    run(arguments, [this, approve, name, scopedClient](bool ok, const QByteArray &) {
+    run(arguments, [this, approve, name](bool ok, const QByteArray &) {
         if (ok) {
             if (!approve)
                 m_requestOutcome = tr("Request from %1 denied.").arg(name);
-            else if (scopedClient)
-                m_requestOutcome = tr("%1 is paired with the selected access. Return to that device to connect.").arg(name);
             else
                 m_requestOutcome = tr("%1 is paired. Start the worker on that computer to receive workflows.").arg(name);
             if (approve) {
@@ -2771,6 +2520,8 @@ void RemoteWidget::refreshInfo(bool allowAuthentication, bool requestInventory)
             m_graphRemoteManager.clear();
             m_pairingEndpoint.clear();
             m_localPairingOwner = false;
+            m_enableLocalWorker->hide();
+            m_localWorkerName.clear();
             updatePairingNotificationPolling();
             m_pairingAddress->setText(tr("Connection address unavailable."));
             emit networkContextChanged({}, {}, false, {}, false);
@@ -2824,6 +2575,9 @@ void RemoteWidget::refreshInfo(bool allowAuthentication, bool requestInventory)
         const bool sameManager = !address.isEmpty() && !workSource.isEmpty()
             && QUrl(address).matches(QUrl(workSource), QUrl::StripTrailingSlash);
 
+        m_enableLocalWorker->setVisible(managesConnections && !address.isEmpty()
+            && (worker.isEmpty() || (sameManager && !receivesWork)));
+        m_localWorkerName = sameManager && managesConnections ? worker.value("node").toString() : QString();
         m_localConnectionRole.clear();
         if (managesConnections && receivesWork)
             m_localConnectionRole = tr("Manages connections and receives work");
