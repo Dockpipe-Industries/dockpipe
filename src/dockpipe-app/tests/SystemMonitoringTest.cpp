@@ -85,6 +85,10 @@ int verifySystemMonitoring(const QString &directory)
     if (!cpu->text().contains("50.0%") || !memory->text().contains("6.0 GiB") || !network->text().contains("1.0 KiB/s"))
         return 101;
     auto *capacity = overview.findChild<QLabel *>("systemMetricCaption1");
+    auto *history = overview.findChild<QWidget *>("systemCpuHistoryCard");
+    if (!history || history->isHidden() || !capacity)
+        return 136;
+
     if (!capacity->text().contains("8.0 GiB") || !capacity->text().contains("75.0%")
         || overview.findChild<QLabel *>("systemMetric2")->text() != "No swap")
         return 136;

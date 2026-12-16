@@ -19,7 +19,7 @@ permissions:
 
 concurrency:
   group: homebrew-staging-${{ github.event.pull_request.number || 'sync' }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   prepare:
@@ -80,7 +80,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-15-intel]
+        runner: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && github.base_ref == 'dev' &&
+          '["macos-26"]' || '["macos-26", "macos-26-intel"]') }}
     runs-on: ${{ matrix.runner }}
     env:
       HOMEBREW_NO_AUTO_UPDATE: '1'

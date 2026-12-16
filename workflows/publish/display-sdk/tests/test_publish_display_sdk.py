@@ -54,10 +54,17 @@ class DisplayCandidateTests(unittest.TestCase):
                     PUBLISHER.publish(Path("not-read"), TARGET)
                 run.assert_not_called()
 
-    def test_each_qualified_platform_has_a_distinct_archive(self):
-        self.assertEqual(len({PUBLISHER.archive_name(target) for target in PUBLISHER.PLATFORMS}), 4)
-        with self.assertRaisesRegex(ValueError, "qualification lane"):
+    def test_each_dev_platform_has_a_distinct_archive(self):
+        self.assertEqual(PUBLISHER.PLATFORMS, {"linux-amd64", "windows-amd64", "darwin-arm64"})
+        self.assertEqual(len({PUBLISHER.archive_name(target) for target in PUBLISHER.PLATFORMS}), 3)
+        with self.assertRaisesRegex(ValueError, "not published from dev"):
             PUBLISHER.archive_name("linux-arm64")
+
+    def test_intel_mac_is_rejected_before_reading_artifacts_or_contacting_github(self):
+        with patch.dict(os.environ, environment(), clear=True), patch.object(PUBLISHER.SHARED, "run") as run:
+            with self.assertRaisesRegex(ValueError, "not published from dev"):
+                PUBLISHER.publish(Path("not-read"), "darwin-amd64")
+            run.assert_not_called()
 
     def test_delivery_binds_source_platform_and_native_checks(self):
         for changes in ({"source_repository": "ExampleOperator/release-candidates"}, {"source_sha": "c" * 40}, {"platform": "darwin-amd64"},

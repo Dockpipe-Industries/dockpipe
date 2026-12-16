@@ -51,7 +51,13 @@ type runFileCleanup struct {
 	monitor   bool
 }
 
+// ApprovalAuthenticator confirms one reviewed revision on the listener host.
+// An error denies the request without issuing an approval.
+type ApprovalAuthenticator func(ctx context.Context, digest string) error
+
 type Service struct {
+	authenticateApproval      ApprovalAuthenticator
+	approvalPending           bool
 	ctx                       context.Context
 	fixedSource               string
 	validate                  func(string) error
