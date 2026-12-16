@@ -65,12 +65,15 @@ SystemResourceOverview::SystemResourceOverview(QWidget *parent, bool compact) : 
         m_values[index]->setFont(valueFont);
         m_values[index]->setProperty("systemSummaryValue", !compact);
         cardLayout->addWidget(m_values[index]);
-        m_captions[index] = new QLabel;
-        m_captions[index]->setObjectName("systemMetricCaption" + QString::number(index));
-        m_captions[index]->setProperty("systemSummaryCaption", true);
-        m_captions[index]->setWordWrap(true);
-        m_captions[index]->setVisible(!compact);
-        cardLayout->addWidget(m_captions[index]);
+
+        if (!compact) {
+            m_captions[index] = new QLabel;
+            m_captions[index]->setObjectName("systemMetricCaption" + QString::number(index));
+            m_captions[index]->setProperty("systemSummaryCaption", true);
+            m_captions[index]->setWordWrap(true);
+            cardLayout->addWidget(m_captions[index]);
+        }
+
         if (index < 4) {
             m_bars[index] = new QProgressBar;
             m_bars[index]->setRange(0, 100);
@@ -83,15 +86,21 @@ SystemResourceOverview::SystemResourceOverview(QWidget *parent, bool compact) : 
     m_values[3]->setToolTip(tr("Capacity of the collector's root filesystem on Linux or system volume on Windows. Includes reserved space in used capacity."));
     m_values[4]->setToolTip(tr("Sum of non-loopback interfaces. Bridges, VPNs and virtual interfaces may count the same traffic more than once."));
     layout->addLayout(grid);
-    m_chartCard = new QFrame;
-    m_chartCard->setObjectName("systemCpuHistoryCard");
-    auto *chartLayout = new QVBoxLayout(m_chartCard);
-    chartLayout->setContentsMargins(16, 12, 16, 12);
-    m_chart = new ExecutionMetricChart;
-    m_chart->setMaximumHeight(100);
-    m_chart->setCaption(tr("CPU activity · all cores = 100% · last 60 samples"));
-    chartLayout->addWidget(m_chart);
-    layout->addWidget(m_chartCard);
+
+    // Compact dashboard cards move between parents on every layout switch.
+    // Only the full monitoring page displays captions and CPU history.
+    if (!compact) {
+        m_chartCard = new QFrame;
+        m_chartCard->setObjectName("systemCpuHistoryCard");
+        auto *chartLayout = new QVBoxLayout(m_chartCard);
+        chartLayout->setContentsMargins(16, 12, 16, 12);
+        m_chart = new ExecutionMetricChart;
+        m_chart->setMaximumHeight(100);
+        m_chart->setCaption(tr("CPU activity · all cores = 100% · last 60 samples"));
+        chartLayout->addWidget(m_chart);
+        layout->addWidget(m_chartCard);
+    }
+
     clear();
 }
 
@@ -113,10 +122,14 @@ void SystemResourceOverview::clear()
     m_previous = {};
     m_identity.clear();
     m_sampleTime = 0;
-    m_chart->clear();
-    m_chartCard->hide();
-    for (auto *caption : m_captions)
-        caption->setText(tr("Waiting for available measurements"));
+
+    if (!m_compact) {
+        m_chart->clear();
+        m_chartCard->hide();
+        for (auto *caption : m_captions)
+            caption->setText(tr("Waiting for available measurements"));
+    }
+
     for (auto *label : m_values)
         label->setText(tr("Unavailable"));
     for (auto *bar : m_bars) {
@@ -164,11 +177,14 @@ void SystemResourceOverview::applySnapshot(const QJsonObject &snapshot)
         } else {
             m_captions[0]->setText(tr("CPU measurements unavailable"));
         }
+
+        m_chartCard->setVisible(measured(resources, "cpu_total") && !boot.isEmpty() && sampleTime > 0);
+        m_chart->append(cpu);
     }
-    m_chartCard->setVisible(!m_compact && measured(resources, "cpu_total") && !boot.isEmpty() && sampleTime > 0);
+
     m_bars[0]->setEnabled(cpu.has_value());
     m_bars[0]->setValue(cpu ? qRound(*cpu) : 0);
-    m_chart->append(cpu);
+
     const QStringList totals{"memory_total", "swap_total", "disk_total"};
     const QStringList available{"memory_available", "swap_free", "disk_available"};
     for (int index = 0; index < 3; ++index) {

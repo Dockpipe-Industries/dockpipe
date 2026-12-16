@@ -39,6 +39,7 @@ func serveWorkflowAPI(ctx context.Context, args []string, output io.Writer) erro
 	statePath := flags.String("run-store", "", "optional owner-only run state directory outside the served workspace")
 	capabilitiesFile := flags.String("capabilities-file", "", "absolute operator capability configuration path")
 	fixture := flags.String("workflow-file", "", "absolute path to the operator-selected workflow")
+	approvalMode := flags.String("approval-auth", "operator", "approval authentication: operator, os, or security-key")
 	allowCommands := flags.Bool("allow-cli-invocations", false, "allow operator-approved Dockpipe argument revisions")
 	allowSubmitted := flags.Bool("allow-submitted-workflows", false, "allow explicitly approved submitted inline host workflows")
 	workerState := flags.String("workflow-broker-state", "", "absolute scoped broker session state for monitored workflows")
@@ -62,6 +63,11 @@ func serveWorkflowAPI(ctx context.Context, args []string, output io.Writer) erro
 	}
 	if *allowSubmitted == (*fixture != "") || *fixture != "" && !filepath.IsAbs(*fixture) {
 		return errors.New("choose one of an absolute --workflow-file or --allow-submitted-workflows")
+	}
+
+	authenticate, err := workflowApprovalAuthenticator(*approvalMode)
+	if err != nil {
+		return err
 	}
 
 	callerToken, operatorToken := os.Getenv(callerKey), os.Getenv(operatorKey)
@@ -220,6 +226,7 @@ func serveWorkflowAPI(ctx context.Context, args []string, output io.Writer) erro
 		_, err := validateSubmittedWorkflow(input)
 		return err
 	}, executeWorkflow, infrastructure.NewWorkflowRunID)
+	workflowService.UseApprovalAuthenticator(authenticate)
 	workflowService.UseWorkflowWorker(worker)
 	workflowService.ReconcileBrokerRuns(func(revision api.Revision) bool {
 		return revision.PairedProfile != nil ||

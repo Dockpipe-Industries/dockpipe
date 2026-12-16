@@ -2,7 +2,8 @@ name: Display SDK candidate
 
 on:
   pull_request:
-    branches: [dev]
+    types: [opened, synchronize, reopened, edited]
+    branches: [dev, staging, master]
     paths:
       - LICENSE
       - workflows/shared/**
@@ -18,7 +19,7 @@ on:
       - workflows/publish/display-sdk/tests/test_publish_display_sdk.py
       - .github/workflows/display-sdk-candidate.yml
   push:
-    branches: [dev]
+    branches: [dev, staging, master]
     paths:
       - LICENSE
       - workflows/shared/**
@@ -38,7 +39,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: display-sdk-${{ github.event.pull_request.number || github.sha }}
+  group: display-sdk-${{ github.ref }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -57,19 +58,14 @@ jobs:
             aqt_host: windows
             aqt_arch: win64_msvc2022_64
             qt_directory: msvc2022_64
-          - runner: macos-15-intel
-            platform: darwin-amd64
-            aqt_host: mac
-            aqt_arch: clang_64
-            qt_directory: macos
-          - runner: macos-15
+          - runner: macos-26
             platform: darwin-arm64
             aqt_host: mac
             aqt_arch: clang_64
             qt_directory: macos
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 35
-    steps:
+    steps: &qualify-display-sdk
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
@@ -132,13 +128,29 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  qualify-intel:
+    if: >-
+      ${{ github.base_ref == 'staging' || github.base_ref == 'master' ||
+      github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/master' }}
+    strategy:
+      matrix:
+        include:
+          - runner: macos-26-intel
+            platform: darwin-amd64
+            aqt_host: mac
+            aqt_arch: clang_64
+            qt_directory: macos
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    steps: *qualify-display-sdk
+
   publish:
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     needs: build
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux-amd64, windows-amd64, darwin-amd64, darwin-arm64]
+        platform: [linux-amd64, windows-amd64, darwin-arm64]
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     permissions:
