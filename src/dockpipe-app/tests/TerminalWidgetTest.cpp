@@ -303,12 +303,19 @@ void TerminalWidgetTest::splitViewKeepsInteractiveSession()
 
     split->setSizes({600, 660});
     split->splitterMoved(split->sizes().first(), 1);
-    const int sideWidth = terminal->width();
+    const auto savedSizes = split->sizes();
+    QCOMPARE(savedSizes.size(), 2);
+    const double sideShare = double(savedSizes.last()) / (savedSizes.first() + savedSizes.last());
     QVERIFY(split->showBeside(otherTool));
     QCOMPARE(pages->currentWidget(), draft);
     QVERIFY(!terminal->focusSessionInput());
     QVERIFY(split->showBeside(terminal));
-    QCOMPARE(terminal->width(), sideWidth);
+    // Reparenting a tool can change the host's minimum width. The splitter
+    // remembers the chosen share of the available space across tools.
+    const auto restoredSizes = split->sizes();
+    QCOMPARE(restoredSizes.size(), 2);
+    const int availableWidth = restoredSizes.first() + restoredSizes.last();
+    QCOMPARE(terminal->width(), qRound(availableWidth * sideShare));
     QCOMPARE(terminal->sessionId(), id);
     QVERIFY(terminal->focusSessionInput());
     QVERIFY(hub.send(id, report.arg("returned.txt")));
