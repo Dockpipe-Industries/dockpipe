@@ -139,8 +139,10 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     connect(m_providerSelector, &QComboBox::currentIndexChanged, this, &PackageSurfacePage::selectProvider);
     connect(m_table, &QTableWidget::itemSelectionChanged, this, [this]() {
         m_navigationPending = false;
-        if (m_table->currentRow() >= 0)
+        if (m_table->currentRow() >= 0) {
+            m_preferredResourceId.clear();
             cancelLaunch(m_expectedLaunchId);
+        }
         showResource();
     });
     connect(m_cancel, &QPushButton::clicked, this, [this]() {
@@ -163,8 +165,11 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     connect(&m_sessions, &SessionManager::sessionStopped, this, [this](const QString &id, int code, QProcess::ExitStatus status) {
         m_displayLaunches.remove(id);
         finishOperation(id, code == 0 && status == QProcess::NormalExit);
-        if (id == m_snapshotId)
+        if (id == m_snapshotId) {
             drainInventoryRequest();
+            if (m_navigationPending && !m_snapshotBusy)
+                this->refresh();
+        }
     });
     updateActions();
 }
@@ -186,6 +191,10 @@ void PackageSurfacePage::setWorkspace(const QString &workdir, const QString &bin
     cancelLaunch(m_expectedLaunchId);
     resetNavigationDisplay();
     m_resources.clear();
+    {
+        const QSignalBlocker block(m_resourceSelector);
+        m_resourceSelector->clear();
+    }
     m_preferredResourceId.clear();
     emit resourceInventoryChanged({});
     emit instanceStatesObserved({}, 0);
@@ -194,6 +203,9 @@ void PackageSurfacePage::setWorkspace(const QString &workdir, const QString &bin
     emit displaysChanged({});
     m_table->setRowCount(0);
     m_details->clear();
+    m_output->clear();
+    m_status->setText(tr("State has not been refreshed."));
+    updateActions();
 }
 
 void PackageSurfacePage::setProviders(const QVector<ResolverMeta> &providers)
@@ -313,10 +325,16 @@ void PackageSurfacePage::hideEvent(QHideEvent *event)
 void PackageSurfacePage::selectProvider()
 {
     recordInventoryTransition("provider-selection-reset");
+    m_preferredResourceId.clear();
     cancelOperations();
     cancelLaunch(m_expectedLaunchId);
     resetNavigationDisplay();
     m_resources.clear();
+    {
+        const QSignalBlocker block(m_resourceSelector);
+        m_resourceSelector->clear();
+    }
+    emit resourceInventoryChanged({});
     emit instanceStatesObserved({}, 0);
     m_display->clearDisplay();
     m_display->hide();
@@ -458,7 +476,9 @@ void PackageSurfacePage::openFromNavigation()
     // Consume this gesture only after a successful visible snapshot. Background
     // refreshes and programmatic page selection never create a launch request.
     m_navigationPending = true;
-    if (!m_snapshotBusy) {
+    // A cancelled snapshot may still own the session after a workspace switch.
+    // Its stop callback starts a fresh read only if the gesture is still pending.
+    if (!m_snapshotBusy && !m_sessions.isRunning(m_snapshotId)) {
         refresh();
         if (!m_snapshotBusy)
             m_navigationPending = false;

@@ -1,5 +1,5 @@
-name: publish-homebrew-staging
-description: Run the publish homebrew staging operation with explicit options after --.
+name: publish-homebrew
+description: Prepare a verified Homebrew pair from the published runtime metadata.
 docker_preflight: false
 steps:
   - id: run
@@ -8,4 +8,4 @@ steps:
     scopes:
       source: repo
       artifacts: artifacts
-    cmd: python3 workflows/shared/run.py python3 workflows/publish/homebrew/assets/tap/scripts/sync_staging.py
+    cmd: python3 workflows/shared/run.py python3 workflows/publish/homebrew/assets/tap/scripts/publish.py

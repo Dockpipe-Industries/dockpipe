@@ -20,11 +20,22 @@ class MacBuildTests(unittest.TestCase):
         self.assertIsNotNone(selection)
         required = re.findall(r'--require ([-a-z]+)', script)
 
+        self.assertIn('package-navigation-test', targets.split())
+        for route in ('sidebar', 'keyboard', 'compact', 'view'):
+            case = 'package-navigation-' + route
+            with self.subTest(case=case):
+                self.assertIsNotNone(re.fullmatch(selection.group(1), case))
+                self.assertEqual(required.count(case), 1)
+
         for case in ('workspace-split-view', 'package-surface', 'native-display-session', 'terminal-widget'):
             with self.subTest(case=case):
                 self.assertIn(case + '-test', targets.split())
                 self.assertIsNotNone(re.fullmatch(selection.group(1), case))
                 self.assertEqual(required.count(case), 1)
+
+        self.assertIn('dashboard-page-test', targets.split())
+        self.assertIsNotNone(re.fullmatch(selection.group(1), 'dashboard-package-widget'))
+        self.assertEqual(required.count('dashboard-package-widget'), 1)
 
     def test_compile_workers_respect_capacity_and_explicit_overrides(self):
         command = """

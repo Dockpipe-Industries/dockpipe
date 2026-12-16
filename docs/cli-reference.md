@@ -526,6 +526,18 @@ pause during the recovery window. A verified fallback still means activation
 failed. See [supervised activation](runtime/dependency-lifecycle.md#supervised-local-edge-activation)
 for exact process, platform, maintenance and health limits.
 
+Run `dockpipe remote tunnel-health --state <directory> --auth never` for
+connector and signed public status, last verification during this broker
+process, failure detail and live worker count. An existing OS operator session
+is required. When recovery is available on Linux, use
+`dockpipe remote tunnel-recover --state <directory> --dry-run --auth auto`.
+Review the candidate digest, endpoint and failed activation. Approve only that
+preview with `dockpipe remote tunnel-recover --state <directory> --approve <id> --auth auto`.
+This starts the previously approved candidate snapshot once, with a signed
+public check. A new preview, broker restart, five-minute expiry or consumption
+invalidates approval. Recovery requires a failed cutover, no active connector
+and no unresolved jobs.
+
 To recover an absent connector after a failed cutover, prepare a fresh activation
 request with `manual_recovery: {failed_activation_id, nonce, expires_at}`. Both image
 selections must be the same exact prior approved candidate or recovery snapshot;
@@ -549,6 +561,7 @@ The desktop and CLI share the typed boundaries documented in
 | `dockpipe remote terminal --prepare --request <intent.json>` | Retain and acknowledge a canonical host-terminal reference before opening effects. Container sessions always require this exchange; older host streams remain supported without the flag. |
 | `dockpipe remote feature-call --request <file.json\|->` with `terminal.host-recover` | Recover an exact original host-terminal reference under its root Terminal grant after its captured kernel boot changes; legacy sessions without a receipt remain unverified. |
 | `dockpipe remote feature-prepare --request <file.json\|->` | Prepare canonical routing metadata locally before dispatch. |
+| `dockpipe remote desktop-readiness --state <directory> --auth never` | Read saved desktop grants and verify the selected worker and its current provider with the paired broker. Check `verified` before trusting `view_ready` or `input_ready`. A restarted bridge must publish a new `instance`. Unreachable or older brokers return `verified: false` with a diagnostic. |
 | `dockpipe remote feature-status --request <metadata.json\|->` | Inspect the original operation without reconstructing or replaying it. |
 | `dockpipe remote feature-cancel --request <metadata.json\|->` | Request cancellation; acknowledgment alone does not establish the mutation outcome. |
 | `dockpipe remote feature-reconcile --request <metadata.json\|->` | Revoke a file mutation's old admission and await worker cleanup proof; a reconciled unknown remains unknown. Git/container reconciliation is unavailable without process cleanup proof. |

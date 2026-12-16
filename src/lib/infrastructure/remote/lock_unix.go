@@ -11,6 +11,17 @@ import (
 	"dockpipe/src/lib/infrastructure"
 )
 
+// BrokerLockHeld samples the serving process lock without creating it or
+// changing registration state. Only contention counts as a live holder.
+func BrokerLockHeld(root string) bool {
+	file, err := os.OpenFile(filepath.Join(root, "broker.lock"), os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	return errors.Is(syscall.Flock(int(file.Fd()), syscall.LOCK_SH|syscall.LOCK_NB), syscall.EWOULDBLOCK)
+}
+
 func Lock(path string) (func(), error) {
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|syscall.O_NOFOLLOW, 0o600)
 	if err != nil {

@@ -35,63 +35,60 @@ After installation, start with [Your first workflow](onboarding.md).
 
 Use one installation method. The DMG installer refuses an existing foreign CLI or app; users with an existing Homebrew installation should keep that installation method or remove it before switching. Re-running the DMG installer updates an installation owned by that installer. Current DMGs use ad-hoc signatures and are not yet Developer ID signed and notarized. They may be blocked by Gatekeeper; the installation instructions do not require changing macOS security settings.
 
-<!-- dockpipe:channel production -->
-The Homebrew tap currently publishes staging formulas only. For production,
-use the DMG above or the native CLI installer below.
-<!-- dockpipe:end-channel -->
-
-<!-- dockpipe:channel staging -->
 ### Homebrew tap setup
 
-Wait until the [Dockpipe default branch](https://github.com/Dockpipe-Industries/dockpipe/tree/master/Formula)
-contains the staging formula and the migration is announced.
+Choose one channel. Both install the same command and application.
+Check that your channel is listed on the [Homebrew branch](https://github.com/Dockpipe-Industries/dockpipe/tree/homebrew-tap)
+before changing an existing tap. Each channel appears after its first successful
+Homebrew release.
 
-**Existing users of the separate tap** should replace its checkout once.
-Changing the remote alone can make Homebrew replay unrelated history.
-The following commands move the old checkout to a new backup directory in
-your home folder and clone the new tap. Installed packages stay in place.
-Keep the backup until you have recovered any local edits. Resetting or
-deleting the old checkout would discard them.
+Run this once to install the tap or migrate from the old repository.
+It prepares the new checkout first and saves any existing checkout in your
+home directory. Installed applications and CLI packages stay in place.
 
 ```sh
 (
   set -eu
-  tap=dockpipe-industries/dockpipe
-  checkout="$(brew --repository "$tap")"
+  tap="$(brew --repository)/Library/Taps/dockpipe-industries/homebrew-dockpipe"
   backup="$(mktemp -d "$HOME/dockpipe-tap.XXXXXXXX")"
-  echo "Saving the old tap in $backup"
-  mv "$checkout" "$backup/tap"
-  brew tap dockpipe-industries/dockpipe https://github.com/Dockpipe-Industries/dockpipe.git
+  git clone --single-branch --branch homebrew-tap --no-tags \
+    https://github.com/Dockpipe-Industries/dockpipe.git "$backup/new"
+  git -C "$backup/new" remote set-head origin homebrew-tap
+  mkdir -p "$(dirname "$tap")"
+  if [ -e "$tap" ]; then
+    echo "Saving the previous tap in $backup/previous"
+    mv "$tap" "$backup/previous"
+  fi
+  mv "$backup/new" "$tap"
 )
-```
-
-If cloning fails, move the saved `tap` directory back to its original location
-once the destination is clear. After a successful switch, use the upgrade
-commands below for packages you already have.
-
-**New users** only need to add the tap once.
-
-```sh
-brew tap dockpipe-industries/dockpipe https://github.com/Dockpipe-Industries/dockpipe.git
-```
-
-**Homebrew on macOS (staging)** installs the GUI and CLI together.
-
-```sh
 brew update
-brew install --cask dockpipe-industries/dockpipe/dockpipe-desktop-staging
 ```
 
-The existing CLI formula is reused if already installed. To update both:
+Keep the previous checkout until you have verified the upgrade and recovered
+any local edits. To roll back, move the new checkout aside and return the
+saved checkout to its original location.
+
+<!-- dockpipe:channel production -->
+For production, install Desktop with its CLI or choose the CLI alone.
 
 ```sh
-brew update
-brew upgrade dockpipe-staging dockpipe-desktop-staging
+brew install --cask dockpipe-industries/dockpipe/dockpipe-desktop
+# CLI only
+brew install --formula dockpipe-industries/dockpipe/dockpipe
 ```
 
-Uninstalling the desktop cask removes the app and retains the CLI formula. User contexts and data are retained. The app uses its bundled matching CLI; terminal commands use the formula. See [desktop packaging](../workflows/build/desktop/README.md) for direct-installer removal and signing requirements.
-
+For an existing Desktop installation, run `brew update` and then
+`brew upgrade dockpipe dockpipe-desktop`.
 <!-- dockpipe:end-channel -->
+
+<!-- dockpipe:channel staging -->
+For staging Desktop with its CLI, run `brew install --cask dockpipe-industries/dockpipe/dockpipe-desktop-staging`.
+For an existing installation, run `brew update` and then
+`brew upgrade dockpipe-staging dockpipe-desktop-staging`.
+<!-- dockpipe:end-channel -->
+
+Uninstalling the desktop cask retains the CLI and user data. The app uses its
+bundled CLI. Terminal commands use the formula.
 
 **Windows:** run `dockpipe_VERSION_windows_amd64.msi`. The default installs the CLI, full Qt GUI runtime and a Start menu shortcut. Deselect **Dockpipe** for a CLI-only install, or change the feature later through the installer's Modify option. The ZIP is always CLI-only.
 

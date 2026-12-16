@@ -64,9 +64,11 @@ test_report="$test_tmp/ctest.junit.xml"
 TMPDIR="$test_tmp" DOCKPIPE_BIN="$git_cli" DOCKPIPE_TERMINAL_PROVIDER="$build/dockpipe-terminal-host" \
 QT_LOGGING_RULES=qt.webenginecontext.debug=true QT_QUICK_BACKEND=software QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu \
 ctest --test-dir "$RUNNER_TEMP/dockpipe-native-symbols" --verbose --no-tests=error --timeout 120 --parallel "$jobs" --output-junit "$test_report" \
-  -R '^(qualification-workflow-launch|dashboard-(workspace|browser-performance|files|file-views)|terminal-(shell-catalog|session|widget)|workspace-package-manager|workspace-split-view|package-surface|native-display-session|project-files(-graph|-markdown)?|web-mermaid-renderer|remote-launcher(-apps|-dashboard)?|launcher-settings|launcher-status-bar|browser|browser-canvas-mode|dashboard-canvas-widgets|canvas-widget-presentation|browser-extensions|browser-extension-(package|store|crx)|project-git|git-(commit-queue|repository-conflict|history-widget))$'
+  -R '^(qualification-workflow-launch|dashboard-(package-widget|workspace|browser-performance|files|file-views)|terminal-(shell-catalog|session|widget)|workspace-package-manager|workspace-split-view|package-surface|package-navigation-(sidebar|keyboard|compact|view)|native-display-session|project-files(-graph|-markdown)?|web-mermaid-renderer|remote-launcher(-apps|-dashboard)?|launcher-settings|launcher-status-bar|browser|browser-canvas-mode|dashboard-canvas-widgets|canvas-widget-presentation|browser-extensions|browser-extension-(package|store|crx)|project-git|git-(commit-queue|repository-conflict|history-widget))$'
 
 python3 workflows/shared/ctest_result.py --report "$test_report" \
   --require remote-launcher --require remote-launcher-apps --require remote-launcher-dashboard \
+  --require package-navigation-sidebar --require package-navigation-keyboard \
+  --require package-navigation-compact --require package-navigation-view \
   --require workspace-split-view --require package-surface --require native-display-session \
-  --require terminal-widget --require dashboard-browser-performance
+  --require terminal-widget --require dashboard-package-widget --require dashboard-browser-performance
