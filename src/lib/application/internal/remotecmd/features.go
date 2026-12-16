@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -246,6 +247,11 @@ func awaitFeature(parent context.Context, client featureClient, request contract
 	if !submitted && errors.Is(err, remoteio.ErrOperatorLocked) {
 		return contract.FeatureOperation{}, err
 	}
+	if !submitted && contract.FeatureAccess(request.Action) == "read" &&
+		(remoteio.IsAuthenticatedRejection(err) || remoteio.IsAccessDenied(err)) {
+		return contract.FeatureOperation{}, fmt.Errorf("broker rejected remote read, refresh the feature catalog and check worker availability and grants: %w", err)
+	}
+
 	// Detach cleanup from the interrupted operation, preserving values but
 	// disabling any interactive authentication in this short cleanup attempt.
 	cleanup := context.WithValue(context.WithoutCancel(parent), remoteAuthenticationKey{}, false)
