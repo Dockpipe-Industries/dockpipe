@@ -12,6 +12,7 @@ public:
     void updateCompactButton(QPushButton &button, int availableWidth) const;
 
 protected:
+    void keyPressEvent(QKeyEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
 
