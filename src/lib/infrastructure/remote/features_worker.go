@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -110,10 +113,10 @@ func RunFeatureWorker(ctx context.Context, root string, config contract.WorkerCo
 	if err != nil {
 		return err
 	}
-	return runFeatureWorkerWithInstance(ctx, root, config, client, instance)
+	return runFeatureWorkerWithInstance(ctx, root, config, client, instance, os.Stderr)
 }
 
-func runFeatureWorkerWithInstance(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string) error {
+func runFeatureWorkerWithInstance(ctx context.Context, root string, config contract.WorkerConfig, client *Client, instance string, diagnostics io.Writer) error {
 	if !config.Features || client == nil || client.Identity == nil || client.BrokerKey == "" || client.Identity.PublicKey != config.MachineKey {
 		return errors.New("feature worker requires explicit opt-in and paired machine keys")
 	}
@@ -162,6 +165,9 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 	for id := range journal.Records {
 		retainedUntil[id] = time.Now().Add(contract.FeatureLifetime)
 	}
+
+	var rejectedReadID string
+	var conflictReported bool
 	for ctx.Err() == nil {
 		permissions, err := loadFeaturePermissions(root)
 		if err != nil {
@@ -260,6 +266,21 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 		}
 		record, exists := journal.Records[assignment.Request.ID]
 		readOnly := contract.FeatureAccess(assignment.Request.Action) == "read"
+
+		// The broker serializes assignments. If it still needs the rejected
+		// result, report failure without re-executing or caching the payload.
+		redelivered := readOnly && assignment.Request.ID == rejectedReadID
+		if redelivered {
+			record = featureWorkerRecord{
+				Request: assignment.Request,
+				Result:  &contract.FeatureResult{Status: "failure", Error: "Broker rejected the read result."},
+			}
+			exists = true
+		} else {
+			conflictReported = false
+		}
+		rejectedReadID = ""
+
 		if !exists {
 			for id, previous := range journal.Records {
 				if previous.Result != nil && (previous.Result.Status != "unknown" || previous.Reconciled) && time.Now().After(previous.Request.Deadline) && time.Now().After(retainedUntil[id]) {
@@ -341,14 +362,34 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 		if record.Result == nil {
 			return errors.New("unfinished feature intent cannot be replayed")
 		}
-		if err := acknowledgeFeatureResult(ctx, client, record); err != nil {
-			return err
-		}
+		err = acknowledgeFeatureResult(ctx, client, record)
 		if readOnly {
-			// The broker already holds this read result. Keep the mutation
-			// journal budget available for work that needs durable receipts.
 			delete(journal.Records, record.Request.ID)
 			delete(retainedUntil, record.Request.ID)
+		}
+
+		if err != nil {
+			// Reads are volatile. A restarted broker can lose the operation
+			// before its result arrives. Never infer success or drop a mutation.
+			var rejection *HTTPError
+			if !readOnly || !errors.As(err, &rejection) || !rejection.authenticated || rejection.StatusCode != http.StatusConflict {
+				return err
+			}
+
+			// Report the second rejection once per read, without logging request data.
+			if redelivered && !conflictReported {
+				fmt.Fprintln(diagnostics, "Remote broker repeatedly rejected a read result (HTTP 409). The worker will continue polling.")
+				conflictReported = true
+			}
+
+			rejectedReadID = record.Request.ID
+			if !pause(ctx, 500*time.Millisecond) {
+				return ctx.Err()
+			}
+			continue
+		}
+
+		if readOnly {
 			continue
 		}
 		if record.HostRecovery != nil && record.Result.Status == "success" {
