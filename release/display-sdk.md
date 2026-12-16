@@ -9,7 +9,9 @@ implement the display interface and own their native runtime closures.
 ## Qualification and publication
 
 [The candidate workflow](../.github/workflows/display-sdk-candidate.yml) builds
-Qt **6.10.3** consumers on Linux amd64, Windows amd64, macOS amd64 and macOS arm64.
+Qt **6.10.3** consumers on Linux amd64, Windows amd64 and macOS arm64.
+Pull requests targeting `staging` or `master` and pushes to either branch also
+qualify macOS amd64. The same SDK path filters apply to all three branches.
 It uses aqtinstall **3.3.0** and the same native Qt kit families as the desktop
 release, without WebEngine. Linux arm64 has no qualified acquisition/CI lane in
 this workflow; do not infer its support from the portable headers.
@@ -22,13 +24,14 @@ identity binds the headers, leaf CMake/consumer sources and archive tooling;
 `source_sha` identifies the caller-supplied committed checkout. The workflow
 provides that checkout's exact `GITHUB_SHA`.
 
-Pull requests qualify artifacts only. An accepted `dev` push qualifies all four
-native matrix jobs before publication jobs can attest and publish their matching
-platform artifacts. The publisher separately rejects manual dispatch, other
+Pull requests and promotion pushes qualify artifacts only. An accepted `dev`
+push must pass all three development builds before publishing their matching
+platform artifacts. Intel Mac qualification produces a workflow artifact only.
+The publisher separately rejects manual dispatch, other
 repositories/branches/events and malformed source identities. This workflow has
 no manual publication dispatch or production-channel promotion.
 
-Each platform gets its own immutable prerelease tag:
+Each published platform gets its own immutable prerelease tag:
 
 ```text
 display-sdk-1.0.0-PLATFORM-staging.FULL_40_CHARACTER_SOURCE_SHA
@@ -68,10 +71,9 @@ Run the producer and publication contract tests:
 ```bash
 python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/build/display-sdk/tests
 python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/publish/display-sdk/tests
+python3 workflows/shared/launch.py workflows/ci/workflow-contracts/config.yml -- --suite workflows/ci/runtime/tests --pattern test_display_sdk_routing.py
 ```
 
-The publisher can run only in its accepted CI event context; there is no local
-force or bypass flag. Adding these workflows is not evidence that their hosted
-jobs ran. All four hosted acquisition/build/relocation/native-run lanes,
-attestation permissions and immutable release/readback still require an actual
-accepted CI run. Prior task-local native SDK/VM proofs remain separate evidence.
+The publisher accepts only a qualifying dev push. Local tests verify the routing
+and artifact contracts. Hosted runs are required to verify the three dev builds,
+attestation and release readback, and Intel qualification on promotion.

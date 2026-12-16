@@ -22,6 +22,10 @@ Both paths verify the public runtime pointer, release manifest checksum,
 staging push and candidate identity. Only a 404 permits the legacy pointer.
 A publisher retry must retain the original metadata job and match the prerelease.
 
+PRs targeting dev verify the checked-in pair on Apple Silicon. Other PRs
+verify both architectures. A new PR commit cancels superseded PR checks
+without interrupting staging syncs.
+
 Intel and Apple Silicon runners test the CLI, desktop, inventory and uninstall
 before a write job rechecks the candidate and both files. The repository token
 creates a single commit on a new homebrew/<candidate> branch based on dev.
