@@ -204,7 +204,7 @@ void PackageSurfacePage::setWorkspace(const QString &workdir, const QString &bin
     m_table->setRowCount(0);
     m_details->clear();
     m_output->clear();
-    m_status->setText(tr("State has not been refreshed."));
+    setStatus(tr("State has not been refreshed."));
     updateActions();
 }
 
@@ -711,6 +711,14 @@ void PackageSurfacePage::receiveOutput(const QString &id, const QString &text)
 {
     const QString launch = m_displayLaunches.value(id);
     if (!launch.isEmpty()) {
+        if (launch == m_expectedLaunchId && text.contains("::dockpipe-display-closed::")) {
+            const QString closed = "::dockpipe-display-closed::" + launch;
+            const auto lines = text.split('\n');
+            if (lines.contains(closed) || lines.contains(closed + '\r')) {
+                cancelLaunch(launch);
+                return;
+            }
+        }
         if (launch == m_expectedLaunchId && !m_displayReadyReceived && m_active && isVisible()) {
             const QString marker = "::dockpipe-display-ready::" + launch;
             if (text.contains(marker) && text.split('\n').contains(marker)) {

@@ -3232,8 +3232,21 @@ int LauncherScenario::verifyDashboard(QWidget *browserPage, LauncherSettings &se
             dashboard->findChild<QFrame *>("dashboardTopBar")->minimumSizeHint().height());
         return 206;
     }
-    if (!qEnvironmentVariableIsEmpty("DOCKPIPE_DASHBOARD_CAPTURE"))
-        window.grab().save(qEnvironmentVariable("DOCKPIPE_DASHBOARD_CAPTURE") + "-fullscreen.png");
+    // The fullscreen resize can switch the workspace bar to a vertical layout
+    // before its parent has allocated enough height for the controls.
+    auto *workspaceBar = window.findChild<QWidget *>("workspaceBar");
+    if (!workspaceBar || !waitUntil([&] {
+            return !workspaceBar->isVisible()
+                || workspaceBar->height() >= workspaceBar->minimumSizeHint().height();
+        })) {
+        std::fprintf(stderr, "Workspace bar did not fit after entering dashboard fullscreen.\n");
+        return 199;
+    }
+    if (!qEnvironmentVariableIsEmpty("DOCKPIPE_DASHBOARD_CAPTURE")
+        && !window.grab().save(qEnvironmentVariable("DOCKPIPE_DASHBOARD_CAPTURE") + "-fullscreen.png")) {
+        std::fprintf(stderr, "Failed to save the fullscreen dashboard capture.\n");
+        return 199;
+    }
     if (compact) {
         auto *menu = compactActions->menu();
         if (!menu || !QMetaObject::invokeMethod(menu, "aboutToShow", Qt::DirectConnection))

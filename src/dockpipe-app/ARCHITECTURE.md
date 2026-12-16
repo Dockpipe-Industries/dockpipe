@@ -76,6 +76,13 @@ one hint for the pending launch and requests an ordinary inventory refresh.
 Only the snapshot can resolve the launch. Normal polling remains available
 when the hint is absent.
 
+A display workflow that owns the window for its whole lifetime can emit
+`::dockpipe-display-closed::<launch-id>` on a separate line after closing
+the window and releasing its resources. The host clears a pending route only
+when both the session and the launch ID match. This works while the page is
+hidden. The signal never opens another window. A detached launcher must not
+send this line while its window can still appear.
+
 ### Package pages and workspace tools
 
 On a package page, **Show beside** moves the existing Terminal, Git,
