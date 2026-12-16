@@ -97,6 +97,7 @@ private slots:
     void thresholdFiltersAndRefreshPreserveManualPlacement();
     void keyboardCanOpenAndCloseAnnouncedResourceDetails();
     void environmentsKeepAccessGroupsAndLocalComputer();
+    void machineSelectionKeepsViewportStableUntilRelease();
     void sparseAndEmptyCanvasesFit();
     void fullFitCanShowDenseCompactInventory();
     void resetLayoutUpdatesRelations();
@@ -473,6 +474,47 @@ void ResourceCanvasLayoutTest::environmentsKeepAccessGroupsAndLocalComputer()
     details->hide();
     QTRY_COMPARE(columnCount(visibleGroup(*view, "machine")), 3);
     QVERIFY(checkGroup());
+}
+
+void ResourceCanvasLayoutTest::machineSelectionKeepsViewportStableUntilRelease()
+{
+    ResourceCanvas canvas("machineSelection", "Environments", "Inventory", new QWidget);
+    canvas.setCompactDetails(true, 300);
+    canvas.resize(1680, 1180);
+    canvas.show();
+
+    QVector<ResourceNode> nodes{{"@local", "computer", "This computer", {}, "Ready", 0},
+        {"policy", "access-policy", "Access policy", {}, "Saved", 1},
+        {"container", "container", "Container", {}, "Stopped", 2}};
+    nodes += resourceGroup("machine", 3, 8);
+    canvas.setGraph(nodes, {{"@local", "machine:06", "Paired"}});
+
+    auto *view = canvas.findChild<QGraphicsView *>();
+    auto *details = canvas.findChild<QWidget *>("machineSelectionDetailsPanel");
+    QVERIFY(view && details);
+    QVERIFY(QTest::qWaitForWindowExposed(&canvas));
+
+    auto *machine = visibleGroup(*view, "machine").value("machine:06");
+    QVERIFY(machine);
+    const QPoint click = view->mapFromScene(machine->sceneBoundingRect().center());
+    QVERIFY(view->viewport()->rect().contains(click));
+    const auto transform = view->viewportTransform();
+    const QPoint movement(2, 1);
+
+    QTest::mouseMove(view->viewport(), click);
+    QTest::mousePress(view->viewport(), Qt::LeftButton, Qt::NoModifier, click);
+    QTest::mouseMove(view->viewport(), click + movement);
+
+    QVERIFY(machine->isSelected());
+    QCOMPARE(view->viewportTransform(), transform);
+    QCOMPARE(view->mapFromScene(machine->sceneBoundingRect().center()), click + movement);
+
+    QTest::mouseRelease(view->viewport(), Qt::LeftButton, Qt::NoModifier, click + movement);
+
+    QTRY_VERIFY(details->isVisible());
+    QTRY_VERIFY(view->mapFromScene(machine->sceneBoundingRect()).boundingRect().right() < details->x());
+    QVERIFY(view->viewport()->rect().contains(view->mapFromScene(machine->sceneBoundingRect().center())));
+    QVERIFY(machine->isSelected());
 }
 
 void ResourceCanvasLayoutTest::sparseAndEmptyCanvasesFit()
