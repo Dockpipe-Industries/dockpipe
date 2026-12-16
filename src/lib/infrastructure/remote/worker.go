@@ -116,7 +116,7 @@ func runWorker(ctx context.Context, root, executable string, config contract.Wor
 			if local.containerEnvironment != nil {
 				recoveryContext = context.WithValue(recoveryContext, terminalContainerEnvironmentKey{}, local.containerEnvironment)
 			}
-			if err := runFeatureWorkerWithInstance(recoveryContext, root, config, client, instance); err != nil && featureContext.Err() == nil {
+			if err := runFeatureWorkerWithInstance(recoveryContext, root, config, client, instance, os.Stderr); err != nil && featureContext.Err() == nil {
 				fmt.Fprintln(os.Stderr, "Remote features stopped; inspect the worker's feature journal and local configuration:", err)
 			}
 		}()

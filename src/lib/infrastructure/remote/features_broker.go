@@ -624,7 +624,7 @@ func (broker *Broker) featureCatalogCurrent(catalog contract.FeatureCatalog) boo
 }
 
 func featureCatalogAllows(catalog contract.FeatureCatalog, request contract.FeatureRequest) bool {
-	if catalog.WorkflowOnly {
+	if catalog.WorkflowOnly || catalog.TerminalOnly {
 		return false
 	}
 
