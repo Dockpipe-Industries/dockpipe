@@ -151,7 +151,8 @@ QString RemoteBrowserWidget::unavailableMessage() const
         const auto target = entry.toObject().value("target").toObject();
         if (contextKey(target) == contextKey(m_target))
             return tr("Other services are visible, but Network is unavailable. Check browser access on the remote machine. "
-                      "If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.");
+                      "If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. "
+                      "Turn Network back on, then refresh machines.");
     }
 
     return tr("Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.");

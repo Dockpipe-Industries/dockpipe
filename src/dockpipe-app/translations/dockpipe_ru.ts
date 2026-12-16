@@ -11124,17 +11124,17 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
     <message>
         <location line="+11"/>
         <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>Не удалось подтвердить доступность удалённого браузера. Проверьте подключение и обновите список машин.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Другие службы видны, но функция «Сеть» недоступна. Проверьте доступ к браузеру на удалённой машине. Если функция «Сеть» уже включена, проверьте подключение и отключите её. Дождитесь, пока рабочий процесс обнаружит отключение. Снова включите функцию «Сеть» и обновите список машин.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>Нет доступа к удалённому браузеру. Убедитесь, что машина в сети и функция «Сеть» включена, затем обновите список машин.</translation>
     </message>
     <message>
         <location line="+92"/>

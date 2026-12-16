@@ -11122,17 +11122,17 @@ Limite da prévia Mermaid: diagramas após os primeiros 16 são exibidos como c�
     <message>
         <location line="+11"/>
         <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>Não foi possível confirmar a disponibilidade do navegador remoto. Verifique a conexão e atualize a lista de máquinas.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Outros serviços estão visíveis, mas a opção Rede está indisponível. Verifique o acesso ao navegador na máquina remota. Se a opção Rede já estiver ativada, verifique a conexão e desative a opção. Aguarde até que o agente detecte a desativação. Ative a opção Rede novamente e atualize a lista de máquinas.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>O acesso ao navegador remoto está indisponível. Verifique se a máquina está online e se a opção Rede está ativada. Depois, atualize a lista de máquinas.</translation>
     </message>
     <message>
         <location line="+92"/>

@@ -11122,17 +11122,17 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
     <message>
         <location line="+11"/>
         <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>De beschikbaarheid van de externe browser kon niet worden bevestigd. Controleer de verbinding en vernieuw de machinelijst.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Andere diensten zijn zichtbaar, maar Netwerk is niet beschikbaar. Controleer de browsertoegang op de externe machine. Als Netwerk al is ingeschakeld, controleer dan de verbinding en schakel Netwerk uit. Wacht tot de worker de uitschakeling heeft gedetecteerd. Schakel Netwerk weer in en vernieuw de machinelijst.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>Toegang tot de externe browser is niet beschikbaar. Controleer of de machine online is en Netwerk is ingeschakeld. Vernieuw daarna de machinelijst.</translation>
     </message>
     <message>
         <location line="+92"/>

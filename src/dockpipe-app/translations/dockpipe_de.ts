@@ -11122,17 +11122,17 @@ Mermaid-Vorschaulimit: Diagramme nach den ersten 16 werden als Quelltext angezei
     <message>
         <location line="+11"/>
         <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>Die Verfügbarkeit des Remotebrowsers konnte nicht bestätigt werden. Prüfen Sie die Verbindung und aktualisieren Sie die Maschinenliste.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Andere Dienste sind sichtbar, aber „Netzwerk“ ist nicht verfügbar. Prüfen Sie den Browserzugriff auf der Remotemaschine. Ist „Netzwerk“ bereits aktiviert, prüfen Sie die Verbindung und deaktivieren Sie „Netzwerk“. Warten Sie, bis der Worker die Deaktivierung erkannt hat. Aktivieren Sie „Netzwerk“ wieder und aktualisieren Sie die Maschinenliste.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>Der Remotezugriff auf den Browser ist nicht verfügbar. Prüfen Sie, ob die Maschine online und „Netzwerk“ aktiviert ist. Aktualisieren Sie dann die Maschinenliste.</translation>
     </message>
     <message>
         <location line="+92"/>

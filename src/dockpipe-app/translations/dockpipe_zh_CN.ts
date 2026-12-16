@@ -11120,17 +11120,17 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
     <message>
         <location line="+11"/>
         <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>无法确认远程浏览器是否可用。请检查连接并刷新机器列表。</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>其他服务可见，但“网络”不可用。请检查远程机器上的浏览器访问权限。如果“网络”已启用，请检查连接并关闭“网络”。等待工作进程检测到“网络”已关闭，然后重新启用“网络”并刷新机器列表。</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>无法访问远程浏览器。请确认机器在线且已启用“网络”，然后刷新机器列表。</translation>
     </message>
     <message>
         <location line="+92"/>

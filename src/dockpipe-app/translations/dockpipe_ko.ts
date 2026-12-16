@@ -11120,17 +11120,17 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
     <message>
         <location line="+11"/>
         <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>원격 브라우저 사용 가능 여부를 확인할 수 없습니다. 연결을 확인하고 머신 목록을 새로 고치세요.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>다른 서비스는 표시되지만 네트워크를 사용할 수 없습니다. 원격 머신에서 브라우저 접근 권한을 확인하세요. 네트워크가 이미 켜져 있다면 연결을 확인하고 네트워크를 끄세요. 작업자가 네트워크가 꺼진 것을 감지할 때까지 기다린 후 다시 켜고 머신 목록을 새로 고치세요.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>원격 브라우저에 접근할 수 없습니다. 머신이 온라인 상태이고 네트워크가 켜져 있는지 확인한 후 머신 목록을 새로 고치세요.</translation>
     </message>
     <message>
         <location line="+92"/>

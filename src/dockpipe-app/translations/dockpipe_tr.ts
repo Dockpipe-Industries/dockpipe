@@ -11120,17 +11120,17 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
     <message>
         <location line="+11"/>
         <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>Uzak tarayıcının kullanılabilirliği doğrulanamadı. Bağlantıyı kontrol edin ve makine listesini yenileyin.</translation>
     </message>
     <message>
         <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and back on, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Diğer hizmetler görünüyor ancak Ağ kullanılamıyor. Uzak makinedeki tarayıcı erişimini kontrol edin. Ağ zaten açıksa bağlantıyı kontrol edin ve Ağ özelliğini kapatın. Çalışan işlemin özelliğin kapatıldığını algılamasını bekleyin. Ardından Ağ özelliğini yeniden açın ve makine listesini yenileyin.</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+5"/>
         <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
-        <translation type="unfinished"></translation>
+        <translation>Uzak tarayıcıya erişilemiyor. Makinenin çevrimiçi ve Ağ özelliğinin açık olduğunu doğruladıktan sonra makine listesini yenileyin.</translation>
     </message>
     <message>
         <location line="+92"/>
