@@ -123,9 +123,10 @@ const usage = `dockpipe remote <command> [options]
                                                  Release one inspected assignment hold
   cancel  --id <id>                               Request cancellation
   revoke  --id <node>                             Revoke a worker
-  guest-grant --request <file>                     Authorize a host to enroll disposable workflow workers
+  guest-status --node <name>                      Explain guest authorization and enrollment deadline
+  guest-grant --request <file>                     Enroll via a host (optional persistent_node for one worker)
   guest-grant-revoke --id <grant>                   End all worker authority granted for the run
-  guest-prepare --request <file>                   Generate a disposable guest identity and print its public claim
+  guest-prepare --request <file>                   Generate a guest identity and print its public claim
   guest-enroll --request <file>                    Enroll the prepared guest using the authorized host identity
   guest-release --id <grant>                       End the host's guest grant during teardown
   remove  --id <node>                             Remove a saved worker enrollment
@@ -463,6 +464,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	return infrastructure.RunOperationWithOptions(os.Stderr, "remote."+command, "Remote "+command, nil, options, func() error {
 		switch command {
+		case "guest-status":
+			return guestStatus(ctx, root, *node)
 		case "guest-grant", "guest-grant-revoke", "guest-prepare", "guest-enroll", "guest-release":
 			return guestCommand(ctx, root, command, *activationRequest, *id)
 		case "network-config", "network-catalog", "network-proxy", "network-worker", "network-trust":

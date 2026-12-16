@@ -119,7 +119,8 @@ func TestDisposableGuestGrantWorkflowAndRevocation(t *testing.T) {
 	if err := sibling.Call(ctx, "/v1/guest-release", map[string]string{"id": grant.ID}, nil); err == nil {
 		t.Fatal("another paired host released the grant")
 	}
-	if err := guest.Call(ctx, "/v1/monitor-publish", map[string]any{}, nil); err == nil {
+	snapshot := MachineSnapshot{Schema: MonitoringSchema, Node: guestConfig.Node, State: "live"}
+	if err := guest.Call(ctx, "/v1/monitor-publish", snapshot, nil); err == nil {
 		t.Fatal("workflow-only guest accepted a monitoring call")
 	}
 	if err := admin.Call(ctx, "/v1/remove", map[string]string{"id": guestConfig.Node}, nil); err == nil {
@@ -200,6 +201,15 @@ func TestDisposableGuestGrantWorkflowAndRevocation(t *testing.T) {
 	if response := recordedWorkerCall(t, broker, guestConfig.Token, "/v1/pulse", nonce, signature, body); response.Code != http.StatusUnauthorized {
 		t.Fatalf("in-flight machine challenge survived grant expiry: %d", response.Code)
 	}
+	query := map[string]string{"node": guestConfig.Node}
+	var status contract.GuestStatus
+	if err := admin.Call(ctx, "/v1/guest-status", query, &status); err != nil || status.State != "expired" || status.Persistent {
+		t.Fatalf("expected expired guest status, got %+v, %v", status, err)
+	}
+	if err := sibling.Call(ctx, "/v1/guest-status", query, nil); err == nil {
+		t.Fatal("worker could read operator guest status")
+	}
+
 	peers, err = admin.FeatureCatalog(ctx)
 	if err != nil || len(peers) != 0 {
 		t.Fatalf("expired disposable guest remained in the workflow catalog: %v %v", peers, err)

@@ -689,7 +689,7 @@ func (broker *Broker) featureWorker(node, path string, raw []byte) (any, error) 
 			return nil, errors.New("invalid authenticated feature catalog")
 		}
 		if enrollment.GuestGrant != "" && (!catalog.WorkflowOnly || len(catalog.Apps) != 0) {
-			return nil, errors.New("disposable guests can only advertise workflow delivery")
+			return nil, errors.New("guests can only advertise workflow delivery")
 		}
 		for _, app := range catalog.Apps {
 			if !slices.Contains(catalog.WorkflowProfiles, app.Profile) {

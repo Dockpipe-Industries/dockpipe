@@ -239,7 +239,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = 1024
 	case ScopedSignInPath, ScopedOIDCAuthorizePath, contract.NetworkUserChangeFinishPath:
 		limit = hardwarekey.MaxResponseBytes + 1024
-	case bindingPath, desktopReadinessPath, "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
+	case bindingPath, desktopReadinessPath, "/v1/health", "/v1/edge-health", "/v1/guest-status", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
 		limit = 1024
 	case "/v1/job-log-publish":
 		// The payload is a base64-encoded preview plus bounded job and session IDs.
@@ -468,6 +468,8 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		return b.removeNode(raw)
 	case "/v1/pairing-open", "/v1/pairing-close", "/v1/pairings", "/v1/approve", "/v1/deny":
 		return b.pairingOperator(path, raw)
+	case "/v1/guest-status":
+		return b.guestStatus(raw)
 	case "/v1/nodes":
 		nodes := []contract.NodeStatus{}
 		for name, enrollment := range b.state.Nodes {
@@ -550,7 +552,7 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 			return nil, errors.New("node is not enrolled")
 		}
 		if node.GuestGrant != "" && request.BundleHash == "" {
-			return nil, errors.New("disposable guests only accept delivered workflows")
+			return nil, errors.New("guests only accept delivered workflows")
 		}
 		if request.Group != "" {
 			preview := contract.GroupPreview{WorkflowDelivery: request.BundleHash != "", GroupSelection: request.GroupSelection, Target: request.Target, Root: request.Root}

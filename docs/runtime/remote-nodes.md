@@ -846,10 +846,10 @@ only recover its exact previously enrolled token; it cannot mint a new identity.
 Existing workers can continue running their service without pairing again. New
 physical workers use the hardware-key flow above.
 
-### Enroll disposable workflow workers through their host
+### Enroll guest workflow workers through their host
 
 On a broker running a build with guest enrollment support, an OS-authenticated
-operator can grant one paired host permission to enroll disposable guests.
+operator can grant one paired host permission to enroll guests.
 Use a separate run name and grant only the guests and time that run needs.
 The current grant supports delivered workflows. Terminal, Browser, Remote
 Desktop and other feature grants remain independent.
@@ -859,6 +859,14 @@ Desktop and other feature grants remain independent.
    (the run name, at most 48 characters), `guests` (1 to 8), and
    `lifetime_seconds` (60 to 3600). The receipt records the authorized guest
    limit in `guests`. An exact retry returns the original grant while it is active.
+
+   By default the grant and all enrolled workers expire together. For a
+   long-lived VM, set `"guests": 1` and add `"persistent_node": "ci-builder"`
+   for a run named `ci`. The broker requires the exact node name and a signed
+   persistent claim before `expires_at`. Once enrolled, that identity can
+   reconnect after the deadline. The deadline still closes admission to new
+   identities. Upgrade the broker, host CLI and guest CLI together before
+   opting in. Existing grants keep their original deadlines.
 2. Install the pinned Dockpipe CLI in the guest. Through the owned guest
    transport, give it an owner-private JSON request containing `endpoint`,
    `node` (beginning with the run name and a hyphen), and `grant` (the
@@ -870,6 +878,16 @@ Desktop and other feature grants remain independent.
    <paired-host-state>`. Then start `dockpipe remote worker --state
    <private-guest-state>` in the guest. After the worker checks in, the guest
    appears in the workflow target picker.
+
+   For a persistent guest, install `dockpipe remote service --role worker
+   --state <private-guest-state>` inside the guest instead of running the
+   foreground worker. Preserve its private state and broker connectivity
+   across restarts. The macOS LaunchAgent starts at user login. An SSH
+   session launched on the host does not provide guest login startup.
+   To share guest disk space and process metadata, opt in inside the VM with
+   `dockpipe remote monitoring --system --state <private-guest-state>`.
+   Check sample freshness with `dockpipe remote observe --node ci-builder`.
+   Disposable guests cannot publish monitoring samples.
 4. On teardown use `dockpipe remote guest-release --id <grant> --state
    <paired-host-state>`. The broker removes guests with no unresolved jobs
    and retains the inactive records of guests with unresolved jobs. The
@@ -879,9 +897,15 @@ Desktop and other feature grants remain independent.
    assignment with `remote job-interruption-inspect` before acknowledging it.
 
 The broker rejects guest claims from other hosts, over-limit claims, and
-claims outside the grant's run. Expiry or loss of the host enrollment
-invalidates the guest's broker access and removes it from the workflow target
-picker. When the broker issues a new grant,
+claims outside the grant's run. Loss of the host enrollment invalidates all
+its guests, including persistent ones. Release the old grant and provision
+a fresh identity when recreating a VM. Never reuse a prior guest's state.
+
+Use `dockpipe remote guest-status --node ci-builder` on the broker to
+distinguish `active`, `expired`, `revoked`, `host_inactive` and `grant_missing`
+for retained enrollments. An active authorization alone cannot confirm that
+the worker is online. The older `nodes` listing groups inactive enrollments
+under `revoked`. When the broker issues a new grant,
 it also reclaims inactive grants and their guest registrations if all of their
 jobs are resolved. Keep worker state, credentials, and
 writable overlays out of shared base images and saved bootstrap media.
@@ -1199,7 +1223,7 @@ dockpipe remote job-interruption-acknowledge --id <job> --node <node> --review-t
 ```
 
 Inspect returns the retained result digest and the review token for that assignment.
-If a disposable guest's grant ended before it delivered a result, inspect returns
+If a guest's grant ended before it delivered a result, inspect returns
 `inactive_guest_without_worker_result` and an empty `result_hash`. Verify through
 the guest's host that execution stopped, preserve any available worker journal,
 and inspect external effects before acknowledging that outcome. Other assignments
