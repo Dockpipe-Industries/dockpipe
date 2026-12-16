@@ -60,7 +60,7 @@ The CLI, GUI shell and host SDK stay in this repository. A CLI-only installation
 
 Optional VM, Cockpit, DorkPipe and other packages release from their owning repositories. They consume published host/SDK artifacts and declare `min_dockpipe_version` on each installable slice that needs newer host features. Repository `dockpipe_version` and its lock select the exact producer executable; they are not a package's compatibility minimum. Native plugins additionally retain their platform, ABI and Qt checks.
 
-Host publication updates `packages/runtime/latest.json`. Marketplace discovery continues to use `packages/latest.json`, which is owned by independent package catalog promotion. A host release must not replace that catalog pointer or download optional packages to assemble its own artifacts. Immutable host payload URLs under `packages/releases/` and `packages/candidates/` remain unchanged. The staging Homebrew synchronizer falls back to the legacy combined pointer only when the new runtime pointer returns HTTP 404; corruption and other HTTP failures remain errors.
+Host publication updates `packages/runtime/latest.json`. Marketplace discovery continues to use `packages/latest.json`, which is owned by independent package catalog promotion. A host release must not replace that catalog pointer or download optional packages to assemble its own artifacts. Immutable host payload URLs under `packages/releases/` and `packages/candidates/` remain unchanged. Homebrew checks the runtime pointer for the selected channel and fails if that pointer is missing or inconsistent.
 
 A new generic capability can therefore ship as a host/SDK release before a package uses it. The package then builds and qualifies against that published contract, without requiring a synchronized host rebuild. Optional integration failures remain visible in their own strict qualification workflows.
 
@@ -116,12 +116,13 @@ user documentation linked from PRs.
 
 ---
 
-## Homebrew release follow-up
+## Homebrew publication
 
-After release artifacts are published, update Homebrew formula SHA/version:
-
-- Formula source in repo: `workflows/publish/homebrew/assets/dockpipe.rb`
-- Maintainer instructions: `workflows/publish/homebrew/README.md`
+Staging and production releases publish their Homebrew formula and cask
+automatically after the corresponding package upload succeeds. Inspect the
+native test results and the published commit on `homebrew-tap`. The release
+job supplies the version and checksums. No manual edits or follow-up PRs
+are required. See [Homebrew publication and recovery](../../workflows/publish/homebrew/README.md).
 
 ---
 

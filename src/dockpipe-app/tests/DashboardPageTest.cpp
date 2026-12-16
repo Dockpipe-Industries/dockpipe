@@ -609,6 +609,9 @@ private:
 
 class DashboardPageTest final : public QObject {
     Q_OBJECT
+public:
+    bool packageWidgetVerified = false;
+
 private slots:
     void compactDashboardSwitchesWidgets();
     void experimentalTilingGate();
@@ -2326,6 +2329,19 @@ void DashboardPageTest::restoresPackageWidgetWithoutStartingWork()
     const auto serialized = QJsonDocument(saved.layout).toJson();
     QVERIFY(!serialized.contains("boot:100"));
     QVERIFY(!serialized.contains("Private title"));
+    DashboardStore store;
+    QVector<DashboardDefinition> dashboards;
+    QString error;
+    QVERIFY2(store.load(dashboards, error), qPrintable(error));
+    QVERIFY2(store.save({saved}, error), qPrintable(error));
+    DashboardStore reopened;
+    QVERIFY2(reopened.load(dashboards, error), qPrintable(error));
+    QCOMPARE(dashboards.size(), 1);
+    QCOMPARE(dashboards.first().layout, saved.layout);
+    QCOMPARE(dashboards.first().panels.size(), 1);
+    QCOMPARE(dashboards.first().panels.first().id, id);
+    QCOMPARE(dashboards.first().panels.first().kind, QStringLiteral("package-widget"));
+
     auto *native = display->findChild<DesktopWindowWidget *>();
     QVERIFY(native);
     emit native->windowUnavailable("Widget closed");
@@ -2338,6 +2354,7 @@ void DashboardPageTest::restoresPackageWidgetWithoutStartingWork()
     QVERIFY(!display->matchesProcess("example.resources/recent", 42, "boot:101"));
     QCOMPARE(page.snapshot().panels.size(), 1);
     QCOMPARE(starts.count(), 0);
+    packageWidgetVerified = true;
 }
 
 void DashboardPageTest::packageDisplayAttachment()
@@ -2939,7 +2956,13 @@ static int runDashboardPageTests(int argc, char **argv, const QString &applicati
         return application.exec();
     }
     DashboardPageTest test;
-    return QTest::qExec(&test, argc, argv);
+    const int result = QTest::qExec(&test, argc, argv);
+    if (result == 0 && qEnvironmentVariableIsSet("DOCKPIPE_TEST_REQUIRE_PACKAGE_WIDGET")
+        && !test.packageWidgetVerified) {
+        qCritical("Required package widget restoration test did not complete.");
+        return 1;
+    }
+    return result;
 }
 
 int main(int argc, char **argv)

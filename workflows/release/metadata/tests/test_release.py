@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 MODULE_PATHS = {
@@ -154,6 +155,25 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(catalog["downloads"][platform], {"cli": bundle, "desktop": bundle})
         self.assertIn(bundle, (self.root / "SHA256SUMS.txt").read_text())
 
+    def worker_zip(self, path, images=("MacOS/DockPipe", "Helpers/dockpipe")):
+        with zipfile.ZipFile(path, "w") as archive:
+            for name in images:
+                entry = zipfile.ZipInfo("DockPipe.app/Contents/" + name)
+                entry.external_attr = 0o100755 << 16
+                archive.writestr(entry, name.encode())
+
+    def test_worker_provenance_requires_both_regular_executables(self):
+        path = self.root / "distribution.zip"
+        self.worker_zip(path, ("MacOS/DockPipe",))
+        with self.assertRaisesRegex(ValueError, "Missing or ambiguous"):
+            artifacts_module.native_worker_images(path)
+        with zipfile.ZipFile(path, "a") as archive:
+            link = zipfile.ZipInfo("DockPipe.app/Contents/Helpers/dockpipe")
+            link.external_attr = 0o120777 << 16
+            archive.writestr(link, "elsewhere")
+        with self.assertRaisesRegex(ValueError, "Invalid native worker"):
+            artifacts_module.native_worker_images(path)
+
     def test_candidate_catalog_records_provenance_before_checksums(self):
         version = "0.6.0"
         candidate = version + "-staging.123.2." + "a" * 12
@@ -176,7 +196,10 @@ class ReleaseTests(unittest.TestCase):
                 names += [f"dockpipe-desktop_{version}_{platform.replace('-', '_')}.{extension}"
                           for extension in ("dmg", "zip")]
             for name in names:
-                (self.root / name).write_bytes(b"fixture")
+                if platform.startswith("darwin") and name.endswith(".zip"):
+                    self.worker_zip(self.root / name)
+                else:
+                    (self.root / name).write_bytes(b"fixture")
         artifacts_module.prepare(self.root, version, candidate, "a" * 40)
         catalog = json.loads((self.root / "release-manifest.json").read_text())
         self.assertEqual(catalog["candidate"], candidate)
@@ -184,6 +207,10 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(catalog["channel"], "staging")
         self.assertEqual(catalog["artifact_class"], "runtime")
         for architecture, label in (("amd64", "x64"), ("arm64", "arm64")):
+            record = catalog["native_workers"][f"darwin-{architecture}"]
+            self.assertEqual(record["host_sha256"], hashlib.sha256(b"MacOS/DockPipe").hexdigest())
+            self.assertEqual(record["cli_sha256"], hashlib.sha256(b"Helpers/dockpipe").hexdigest())
+            self.assertEqual(record["archive_sha256"], artifacts_module.digest(self.root / record["archive"]))
             spk = f"dockpipe_{version}_synology_{label}.spk"
             desktop = f"dockpipe-desktop_{version}_synology_{label}.spk"
             bundle = f"dockpipe-desktop_{version}_synology_{architecture}.tar.gz"

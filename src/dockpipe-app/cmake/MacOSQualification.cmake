@@ -9,6 +9,10 @@ if(APPLE AND BUILD_TESTING)
         dashboard-workspace-test
         dashboard-browser-performance-test
         remote-launcher-test
+        workspace-split-view-test
+        package-surface-test
+        package-navigation-test
+        native-display-session-test
         launcher-settings-test
         terminal-shell-catalog-test
         terminal-session-test

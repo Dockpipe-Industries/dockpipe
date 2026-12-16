@@ -236,6 +236,14 @@ cleanup is never success, and code remains mapped until the dedicated process
 ends. The CLI reference must select the app's bundled CLI. Existing services and
 paired state remain independent in this first slice.
 
+The host reconciles each registered native worker independently. Its package
+infrastructure verifies release asset metadata, both installed image digests,
+signing policy and SDK/ABI. It stages
+pinned template copies and retains the previous private registration through
+activation. Package-specific readiness is supplied by the caller. Desktop
+readiness checks belong to the native desktop integration. They use the signed
+worker diagnostic for the selected state directory.
+
 See [Native Worker Package ABI v1](../../docs/packages/native-worker-sdk.md) for the
 bounded descriptor and lifecycle contract. Published Display SDK1.0 is unchanged.
 

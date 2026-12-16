@@ -6,9 +6,11 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"time"
 
 	contract "dockpipe/src/lib/domain/remote"
@@ -67,6 +69,10 @@ func (broker *Broker) proveEdgeHealth(raw []byte) (any, error) {
 	return edgeHealthProof{Schema: contract.EdgeActivationSchema, Nonce: request.Nonce, Signature: signature}, nil
 }
 
+// Only project a numeric provider error code from the bounded response.
+// Never forward untrusted page contents or provider request identifiers.
+var edgeErrorCode = regexp.MustCompile(`(?i)\berror(?: code)?[:\s]+([0-9]{3,5})\b`)
+
 func probeEdgePublic(ctx context.Context, endpoint, key string, client *http.Client) error {
 	nonce, err := Secret()
 	if err != nil {
@@ -84,7 +90,13 @@ func probeEdgePublic(ctx context.Context, endpoint, key string, client *http.Cli
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 4097))
-	if err != nil || len(body) > 4096 || response.StatusCode != http.StatusOK {
+	if response.StatusCode != http.StatusOK {
+		if code := edgeErrorCode.FindSubmatch(body); code != nil {
+			return fmt.Errorf("published edge returned HTTP %d (error %s)", response.StatusCode, code[1])
+		}
+		return fmt.Errorf("published edge returned HTTP %d", response.StatusCode)
+	}
+	if err != nil || len(body) > 4096 {
 		return errors.New("published edge health response failed")
 	}
 	var proof edgeHealthProof
