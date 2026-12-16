@@ -20,6 +20,9 @@ struct NativeReleaseSource {
 
 // Only production builds supply a distribution origin. Neither package
 // descriptors nor launcher preferences can replace that authority.
+/// Permit secure asset redirects only when allowRedirect is true. Failure returns empty bytes.
 using NativeReleaseFetch = std::function<QByteArray(const QUrl &, bool allowRedirect)>;
+/// Empty fetches reject the release. Use approved hashes only if error is empty.
 NativeRelease resolveNativeRelease(const NativeReleaseSource &source, const NativeReleaseFetch &fetch);
-NativeRelease installedNativeRelease();
+/// Resolve the build-time distribution coordinates. Cancellation rejects pending reads.
+NativeRelease installedNativeRelease(const std::function<bool()> &cancelled = {});

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -192,15 +193,20 @@ type windowsTaskChange struct {
 	replace              bool
 	pending              bool
 	enable               bool
+	pendingPath          string
 	automaticMarkPending func() error
 }
 
 func enableWindowsServiceTask(ctx context.Context, definition serviceDefinition) error {
-	return changeWindowsServiceTask(ctx, definition.name, definition.content, windowsTaskChange{enable: true}, runWindowsTaskScheduler)
+	change := windowsTaskChange{enable: true}
+	if len(definition.args) >= 5 {
+		change.pendingPath = filepath.Join(definition.args[4], definition.role+"-service-update.json")
+	}
+	return changeWindowsServiceTask(ctx, definition.name, definition.content, change, runWindowsTaskScheduler)
 }
 
 func changeWindowsServiceTask(ctx context.Context, name, expected string, change windowsTaskChange,
-	schedule func(context.Context, windowsTaskRequest) (windowsTaskResponse, error)) error {
+	schedule func(context.Context, windowsTaskRequest) (windowsTaskResponse, error)) (result error) {
 	if !windowsTaskNamePattern.MatchString(name) {
 		return errors.New("invalid Windows remote service task name")
 	}
@@ -217,7 +223,7 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, change
 	}
 
 	current, err := schedule(ctx, windowsTaskRequest{
-		Action: "read", Name: name, InspectInstance: change.automaticMarkPending != nil,
+		Action: "read", Name: name, InspectInstance: change.automaticMarkPending != nil || change.enable,
 	})
 	if err != nil {
 		return err
@@ -285,6 +291,7 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, change
 			return refreshWindowsWorkerTask(ctx, owner, name, expected, current.XML, current.Instance, schedule)
 		}
 	}
+	previouslyActive := current.Active
 	if change.enable && matches && current.Disabled {
 		current, err = schedule(ctx, windowsTaskRequest{
 			Action: "enable", Name: name, Current: current.XML,
@@ -315,6 +322,20 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, change
 		}
 	}
 
+	if change.enable {
+		// Restore disablement only if the exact task is still idle. A lost
+		// response to a successful start must not disable a running worker.
+		defer func() {
+			if result == nil {
+				return
+			}
+			recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+			defer cancel()
+			_, rollbackErr := schedule(recovery, windowsTaskRequest{Action: "disable-idle", Name: name, Current: current.XML})
+			result = errors.Join(result, rollbackErr)
+		}()
+	}
+
 	start := windowsTaskRequest{
 		Action: "start", Name: name, Current: current.XML, Restart: change.replace,
 	}
@@ -324,8 +345,29 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, change
 		start.XML = expected
 	}
 	started, err := schedule(ctx, start)
-	if err != nil || !armRegistration {
+	if err != nil {
 		return err
+	}
+	if change.enable && !previouslyActive && change.pendingPath != "" {
+		if _, err := os.Lstat(change.pendingPath); err == nil {
+			observed, err := schedule(ctx, windowsTaskRequest{Action: "read", Name: name, InspectInstance: true})
+			if err != nil {
+				return err
+			}
+			matches, err := compareWindowsTask(observed.XML, expected)
+			if err != nil || !matches || !observed.Exists || observed.Disabled || !observed.Active || observed.Instance == "" {
+				return errors.Join(errors.New("cannot verify a fresh scheduled instance; update remains pending"), err)
+			}
+			if armRegistration && (!started.Exists || started.XML != observed.XML) {
+				return errors.New("scheduled task changed during activation; update remains pending")
+			}
+			return os.Remove(change.pendingPath)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if !armRegistration {
+		return nil
 	}
 	if !started.Exists {
 		return errors.New("armed Windows remote service task is missing")
@@ -767,7 +809,7 @@ try {
             $reply = @{tasks = @(Read-DockpipeTasks $folder)}
         }
         'read' {
-            $active = $null -ne $task -and $task.State -in 2,4
+            $active = $null -ne $task -and (Test-TaskActive $task)
             $instanceId = ''
             if ($active -and $request.inspect_instance) {
                 $instances = $task.GetInstances(0)
@@ -788,11 +830,21 @@ try {
             $task = Get-LocalTask $folder $request.name
             $reply = @{exists = $null -ne $task; disabled = $null -ne $task -and -not $task.Enabled; xml = (Read-TaskXML $task)}
         }
+        'disable-idle' {
+            if ($null -eq $task -or $current -cne [string]$request.current -or (Test-TaskActive $task)) {
+                $reply = @{error = 'task changed or active after startup attempt; refresh service status'}
+                break
+            }
+            $task.Enabled = $false
+            $reply = @{exists = $true; disabled = $true}
+        }
         'uninstall' {
             if ($null -eq $task -or $current -cne [string]$request.current) {
                 $reply = @{error = 'task changed before removal; inspect it and retry'}
                 break
             }
+            $task.Enabled = $false
+            $current = Read-TaskXML $task
             if (Test-TaskActive $task) {
                 $task.Stop(0)
                 for ($attempt = 0; $attempt -lt 25 -and (Test-TaskActive $task); $attempt++) {
@@ -804,11 +856,16 @@ try {
                 $reply = @{exists = $false}
                 break
             }
-            if ((Test-TaskActive $task) -or (Read-TaskXML $task) -cne $current) {
+            if ($task.Enabled -or (Test-TaskActive $task) -or (Read-TaskXML $task) -cne $current) {
                 $reply = @{error = 'task is running or changed during removal'}
                 break
             }
-            $folder.DeleteTask($request.name, 0)
+            try {
+                $folder.DeleteTask($request.name, 0)
+            } catch {
+                $reply = @{error = 'cannot delete scheduled task; task remains disabled'}
+                break
+            }
             $reply = @{exists = $false}
         }
         'register' {

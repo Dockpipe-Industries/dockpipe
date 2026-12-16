@@ -16,6 +16,8 @@
 #include "PackageDisplayQualification.h"
 #endif
 
+#include <atomic>
+#include <memory>
 #include <QApplication>
 #include <QDir>
 #include <QIcon>
@@ -103,7 +105,14 @@ static int runDesktop(QApplication &app, bool startHome, bool allowSecond, bool 
                 QTextStream(stderr) << reports.join('\n') << '\n';
             }
         });
-        upgrades->setFuture(QtConcurrent::run(reconcileInstalledNativePackages));
+        const auto stopping = std::make_shared<std::atomic_bool>(false);
+        QObject::connect(&app, &QCoreApplication::aboutToQuit, upgrades, [stopping, upgrades] {
+            stopping->store(true);
+            upgrades->waitForFinished();
+        });
+        upgrades->setFuture(QtConcurrent::run([stopping] {
+            return reconcileInstalledNativePackages([stopping] { return stopping->load(); });
+        }));
     }
 #endif
     if (!qEnvironmentVariableIsEmpty("FLATPAK_ID")) {
@@ -139,10 +148,10 @@ int main(int argc, char *argv[])
 #endif
 #ifdef Q_OS_MACOS
     if (argc == 2 && std::strcmp(argv[1], "--reconcile-native-workers") == 0) {
-        QCoreApplication application(argc, argv);
         // Never run user LaunchAgents as an elevated installer.
         if (::geteuid() == 0 || ::getuid() != ::geteuid())
             return 2;
+        QCoreApplication application(argc, argv);
         for (const auto &report : reconcileInstalledNativePackages())
             QTextStream(stderr) << report << '\n';
         // Each package rolls back independently. Do not roll back a verified

@@ -9,6 +9,7 @@
 #include <QJsonArray>
 #include <QSet>
 #include <QSaveFile>
+#include <QTemporaryFile>
 #include <QLockFile>
 #include <QMap>
 #include <vector>
@@ -50,20 +51,26 @@ bool canonicalPath(const QString &path)
         && QDir::cleanPath(path) == path && QFileInfo(path).canonicalFilePath() == path;
 }
 
-// Qt validates JSON first. This bounded lexical pass only rejects duplicate
+struct StringToken {
+    qsizetype start;
+    qsizetype length;
+};
+
+// Qt validates JSON first. This bounded lexical pass rejects duplicate
 // object keys (including escaped aliases), which Qt otherwise silently replaces.
 // Each token is visited once; key decoding stays with Qt's JSON implementation.
-bool uniqueObjectKeys(const QByteArray &json)
+bool uniqueObjectKeys(const QByteArray &json, QMap<QStringList, StringToken> *fields = nullptr)
 {
     struct Scope {
         bool object = false;
         QSet<QString> keys;
+        QString key;
     };
     std::vector<Scope> scopes;
     for (qsizetype index = 0; index < json.size(); ++index) {
         const char value = json[index];
         if (value == '{' || value == '[') {
-            scopes.push_back({value == '{', {}});
+            scopes.push_back({value == '{', {}, {}});
         } else if (value == '}' || value == ']') {
             if (scopes.empty())
                 return false;
@@ -87,6 +94,16 @@ bool uniqueObjectKeys(const QByteArray &json)
                 if (scopes.back().keys.contains(key))
                     return false;
                 scopes.back().keys.insert(key);
+                scopes.back().key = key;
+            } else if (fields && scopes.size() <= 3) {
+                QStringList path;
+                for (const auto &scope : scopes) {
+                    if (!scope.object)
+                        break;
+                    path.append(scope.key);
+                }
+                if (path.size() == qsizetype(scopes.size()))
+                    fields->insert(path, {start, index - start + 1});
             }
         }
     }
@@ -386,12 +403,17 @@ bool savePrivateCopy(const QString &path, const QByteArray &bytes)
     if (QFileInfo::exists(path))
         return readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes;
 
-    QFile output(path);
-    if (!output.open(QIODevice::WriteOnly | QIODevice::NewOnly, QFileDevice::ReadOwner | QFileDevice::WriteOwner))
+    QTemporaryFile output(path + ".XXXXXX");
+    if (!output.open() || !output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
+        || output.write(bytes) != bytes.size() || !output.flush() || ::fsync(output.handle()) != 0)
         return false;
-    const bool saved = output.write(bytes) == bytes.size() && output.flush() && ::fsync(output.handle()) == 0;
-    output.close();
-    return saved && readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes;
+
+    // A same-directory hard link publishes the complete file without
+    // replacing a competing writer. The temporary name is removed on exit.
+    if (::link(QFile::encodeName(output.fileName()).constData(), QFile::encodeName(path).constData()) != 0
+        && errno != EEXIST)
+        return false;
+    return readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes;
 }
 
 bool swapPrivateFile(const QString &path, const QByteArray &expected, const QByteArray &replacement)
@@ -409,15 +431,28 @@ bool swapPrivateFile(const QString &path, const QByteArray &expected, const QByt
         && readOwnedFile(path, MaximumDescriptorBytes, true, false) == expected && output.commit();
 }
 
-// Only replace unique byte sequences. In particular, unrelated package
-// options and integer values must survive without JSON reserialization.
-bool replaceUnique(QByteArray &bytes, const QByteArray &oldValue, const QByteArray &newValue)
+// Replace only selected JSON string tokens, from right to left so offsets
+// stay valid. Package data, formatting and numeric literals remain opaque.
+bool rewriteFields(QByteArray &bytes, const QMap<QStringList, QString> &changes)
 {
-    if (oldValue == newValue)
-        return true;
-    if (oldValue.isEmpty() || bytes.count(oldValue) != 1)
+    QMap<QStringList, StringToken> tokens;
+    if (!uniqueObjectKeys(bytes, &tokens))
         return false;
-    bytes.replace(oldValue, newValue);
+
+    QMap<qsizetype, QStringList> offsets;
+    for (auto it = changes.cbegin(); it != changes.cend(); ++it) {
+        if (!tokens.contains(it.key()))
+            return false;
+        offsets.insert(tokens.value(it.key()).start, it.key());
+    }
+
+    auto it = offsets.cend();
+    while (it != offsets.cbegin()) {
+        --it;
+        const auto token = tokens.value(it.value());
+        const auto encoded = QJsonDocument(QJsonArray{changes.value(it.value())}).toJson(QJsonDocument::Compact);
+        bytes.replace(token.start, token.length, encoded.mid(1, encoded.size() - 2));
+    }
     return true;
 }
 
@@ -450,11 +485,11 @@ struct UpgradePlan {
             return false;
 
         replacement = bytes;
-        if (!replaceUnique(replacement, owner.cliSha256, cli))
-            return false;
-        if (owner.trust == NativeWorkerHostDescriptor::Trust::ReviewAdhoc
-            && !replaceUnique(replacement, owner.hostSha256, host))
-            return false;
+        QMap<QStringList, QString> changes;
+        if (owner.cliSha256 != cli)
+            changes.insert({"cli", "sha256"}, QString::fromLatin1(cli));
+        if (owner.trust == NativeWorkerHostDescriptor::Trust::ReviewAdhoc && owner.hostSha256 != host)
+            changes.insert({"trust", "host_sha256"}, QString::fromLatin1(host));
 
         auto expectedObject = QJsonDocument::fromJson(bytes).object();
         auto expectedCli = expectedObject.value("cli").toObject();
@@ -483,14 +518,13 @@ struct UpgradePlan {
 
             // Copy on write keeps old and shared template graphs usable.
             const auto destination = QFileInfo(child).dir().filePath("native-template-" + updatedPin + ".json");
-            if (!replaceUnique(replacement, child.toUtf8(), destination.toUtf8())
-                || !replaceUnique(replacement, pin, updatedPin))
-                return false;
+            changes.insert({"profile", key, "path"}, destination);
+            changes.insert({"profile", key, "sha256"}, QString::fromLatin1(updatedPin));
             profile[key] = QJsonObject{{"path", destination}, {"sha256", QString::fromLatin1(updatedPin)}};
             templates.insert(destination, updated);
         }
         expectedObject["profile"] = profile;
-        return replacement.size() <= MaximumDescriptorBytes
+        return rewriteFields(replacement, changes) && replacement.size() <= MaximumDescriptorBytes
             && QJsonDocument(profile).toJson(QJsonDocument::Compact).size() <= DOCKPIPE_NATIVE_WORKER_PROFILE_LIMIT_V1
             && QJsonDocument::fromJson(replacement).object() == expectedObject;
     }
@@ -562,6 +596,8 @@ bool upgradeNativeWorker(const QString &path, const NativeWorkerImageReview &rev
 
     if (swapPrivateFile(path, replacement, review.original))
         error = "Activation unconfirmed. Previous registration restored. Verify service status and the matching app version.";
+    else if (replacement == review.original)
+        error = "Registration changed during activation. Check service status and review the current registration.";
     else
         error = "Registration changed during activation. Check service status and recover the private backup at " + backup;
 #else

@@ -132,14 +132,16 @@ and `sha256` for a private host descriptor. Legacy v1 references use
 `host_template` or a name ending in `_host_template`. The host follows only
 these references. Package configuration outside them stays opaque.
 
-The macOS Homebrew cask invokes the installed app in headless
-`--reconcile-native-workers` mode after installation. Primary app startup also
-checks user LaunchAgents across profiles in the background, including after
-direct installs. Unchanged registrations require no network request. Removed
-services stay absent. Disabled, unloaded and manually stopped services stay
-inactive. Automatic restart applies to persistent jobs that were running or
-exited with host admission code 2. Independent package failures do not block
-later registrations.
+The first normal app launch after a macOS Homebrew upgrade or direct install
+checks user LaunchAgents across profiles in the background. This runs outside
+the cask sandbox so it can verify metadata and update user registrations.
+Unchanged registrations require no network request. Removed services stay
+absent. Disabled, unloaded and manually stopped services are skipped. Automatic
+restart requires a persistent KeepAlive policy and a job that was running or
+exited with admission code 2. RunAtLoad alone does not qualify. The app
+rechecks job state immediately before restart. Because launchd has no atomic
+conditional restart, a concurrent stop after that check can still race with
+restart. Independent package failures do not block later registrations.
 
 For changed pins, the release build identifies the exact HTTPS release tag,
 source revision, version and platform. The host checks the published tag,

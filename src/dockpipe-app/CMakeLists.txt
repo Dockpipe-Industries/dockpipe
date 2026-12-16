@@ -12,7 +12,13 @@ set(DOCKPIPE_NATIVE_RELEASE_API "" CACHE STRING "Trusted HTTPS API for this exac
 set(DOCKPIPE_NATIVE_RELEASE_SOURCE "" CACHE STRING "Published source revision")
 set(DOCKPIPE_NATIVE_RELEASE_PLATFORM "" CACHE STRING "Release catalog platform")
 if(DOCKPIPE_NATIVE_RELEASE_API)
-    if(NOT DOCKPIPE_NATIVE_RELEASE_API MATCHES "^https://[A-Za-z0-9./_:+-]+/releases/tags/v[0-9a-z.-]+$"
+    string(LENGTH "${DOCKPIPE_NATIVE_RELEASE_SOURCE}" source_length)
+    string(SUBSTRING "${DOCKPIPE_NATIVE_RELEASE_SOURCE}" 0 12 source_prefix)
+    string(REPLACE "." "[.]" release_pattern "${DOCKPIPE_RELEASE_VERSION}")
+    if(NOT DOCKPIPE_RELEASE_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$"
+        OR NOT source_length EQUAL 40
+        OR NOT DOCKPIPE_NATIVE_RELEASE_API MATCHES "/releases/tags/v${release_pattern}(-staging[.][0-9]+[.][0-9]+[.]${source_prefix})?$"
+        OR NOT DOCKPIPE_NATIVE_RELEASE_API MATCHES "^https://[A-Za-z0-9./_:+-]+/releases/tags/v[0-9a-z.-]+$"
         OR NOT DOCKPIPE_NATIVE_RELEASE_SOURCE MATCHES "^[a-f0-9]+$"
         OR NOT DOCKPIPE_NATIVE_RELEASE_PLATFORM MATCHES "^darwin-(arm64|amd64)$")
         message(FATAL_ERROR "Invalid native release provenance")

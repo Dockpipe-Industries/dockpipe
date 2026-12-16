@@ -13,7 +13,7 @@ func TestBrokerAddressRejectsOccupantExceptVerifiedRestart(t *testing.T) {
 	root, _, _, server := testBroker(t)
 	other, _, _, _ := testBroker(t)
 	ctx := context.Background()
-	for _, state := range []string{"", other} {
+	for _, state := range []string{"", t.TempDir(), other} {
 		err := CheckBrokerAddress(ctx, server.URL, state)
 		if err == nil || !strings.Contains(err.Error(), "already running") {
 			t.Fatalf("failed to block conflicting broker: %v", err)

@@ -59,8 +59,7 @@ def generate(channel, identity, source):
     manifest = download(channel, f"{release.directory}/release-manifest.json")
     sums = download(channel, f"{release.directory}/SHA256SUMS.txt")
     checksums = release.verify(pointer, manifest, sums, metadata, source or metadata["target_commitish"])
-    # Qualification can still target an older public release without the
-    # headless entrypoint. Never launch its normal desktop as a postflight.
+    # Validate published worker metadata independently of the cask installation.
     workers = json.loads(manifest).get("native_workers")
     if workers is not None:
         for arch in ("amd64", "arm64"):
@@ -70,7 +69,7 @@ def generate(channel, identity, source):
                     or not all(re.fullmatch("[a-f0-9]{64}", record.get(field, ""))
                                for field in ("host_sha256", "cli_sha256"))):
                 raise ValueError("Native worker metadata differs from the verified desktop release")
-    return release, release.render(checksums, native_upgrade=workers is not None)
+    return release, release.render(checksums)
 
 
 def current_file(path, head):

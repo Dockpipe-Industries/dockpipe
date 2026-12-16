@@ -20,8 +20,13 @@ bool secure(const QUrl &url)
         && url.userInfo().isEmpty() && !url.hasFragment();
 }
 
-QByteArray download(const QUrl &url, bool allowRedirect)
+/// Allow 15 seconds and 2 MiB per request, with at most three redirects
+/// when enabled. Cancellation, rejection or transfer failure returns empty bytes.
+QByteArray download(const QUrl &url, bool allowRedirect, const std::function<bool()> &cancelled)
 {
+    if (cancelled && cancelled())
+        return {};
+
     QNetworkAccessManager manager;
     QNetworkRequest request(url);
     request.setRawHeader("User-Agent", "Dockpipe-native-upgrade");
@@ -43,6 +48,14 @@ QByteArray download(const QUrl &url, bool allowRedirect)
     });
     QObject::connect(reply, &QNetworkReply::finished, &loop, &QEventLoop::quit);
     QObject::connect(&timeout, &QTimer::timeout, reply, &QNetworkReply::abort);
+    QTimer cancellation;
+    if (cancelled) {
+        QObject::connect(&cancellation, &QTimer::timeout, reply, [reply, &cancelled] {
+            if (cancelled())
+                reply->abort();
+        });
+        cancellation.start(100);
+    }
     timeout.start(15000);
     if (!reply->isFinished())
         loop.exec();
@@ -102,6 +115,7 @@ NativeRelease resolveNativeRelease(const NativeReleaseSource &source, const Nati
         return result;
 
     result.error = "Release metadata unavailable or inconsistent. Check connectivity and retry with the published build.";
+    // Empty fetches yield no metadata and cannot satisfy the release checks.
     const auto release = metadata(fetch(source.tagApi, false));
     if (release.value("tag_name") != tag || release.value("target_commitish") != source.revision
         || release.value("draft") != QJsonValue(false) || release.value("prerelease") != QJsonValue(staging))
@@ -148,10 +162,12 @@ NativeRelease resolveNativeRelease(const NativeReleaseSource &source, const Nati
     return result;
 }
 
-NativeRelease installedNativeRelease()
+NativeRelease installedNativeRelease(const std::function<bool()> &cancelled)
 {
     const NativeReleaseSource source{QUrl(QStringLiteral(DOCKPIPE_NATIVE_RELEASE_API)),
         QStringLiteral(DOCKPIPE_NATIVE_RELEASE_SOURCE), QStringLiteral(DOCKPIPE_NATIVE_RELEASE_VERSION),
         QStringLiteral(DOCKPIPE_NATIVE_RELEASE_PLATFORM)};
-    return resolveNativeRelease(source, download);
+    return resolveNativeRelease(source, [&](const QUrl &url, bool redirects) {
+        return download(url, redirects, cancelled);
+    });
 }

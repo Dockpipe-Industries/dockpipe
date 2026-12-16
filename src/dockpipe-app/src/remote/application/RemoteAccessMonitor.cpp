@@ -124,7 +124,8 @@ bool RemoteAccessMonitor::needsOperatorAccess(const QJsonObject &info)
         return false;
 
     const auto service = broker.value("service").toObject();
-    return broker.value("mode").toString() != "local" || service.value("state").toString() != "missing";
+    return broker.value("mode").toString() != "local" || broker.value("broker_active").toBool()
+        || service.value("state").toString() != "missing";
 }
 
 void RemoteAccessMonitor::rolesChanged()

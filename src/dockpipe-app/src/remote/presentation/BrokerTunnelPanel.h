@@ -44,7 +44,19 @@ public:
         connect(m_recover, &QPushButton::clicked, this, [this] { previewRecovery(); });
 
         m_program = DockpipeChoices::operatorDockpipeBinary();
-        checkHealth();
+        connect(&m_command, &RemoteCommand::output, this, [this](const QString &text) {
+            m_diagnostic = (m_diagnostic + text).right(2048);
+        });
+    }
+
+protected:
+    void showEvent(QShowEvent *event) override
+    {
+        QWidget::showEvent(event);
+        if (!m_checked) {
+            m_checked = true;
+            checkHealth();
+        }
     }
 
 private:
@@ -139,12 +151,18 @@ private:
 
     void applyRecovery(const QString &id)
     {
+        m_diagnostic.clear();
         m_result->setText(tr("Recovering tunnel and verifying public access…"));
         m_command.runBounded(m_program, {"remote", "tunnel-recover", "--state", m_directory,
                                          "--approve", id, "--auth", "auto"},
-            [this](bool ok, const QByteArray &) {
-                m_result->setText(ok ? tr("Recovery request completed.")
-                                     : tr("Recovery could not be confirmed. Check the current health before retrying."));
+            [this, id](bool ok, const QByteArray &output) {
+                if (ok) {
+                    m_result->setText(tr("Recovery request completed."));
+                } else {
+                    const QString detail = (m_diagnostic + QString::fromUtf8(output)).trimmed().right(2048);
+                    m_result->setText(tr("Recovery %1 could not be confirmed. Check the current health before retrying.\n%2")
+                                          .arg(id, detail));
+                }
                 checkHealth();
             }, 270000, 64 * 1024);
     }
@@ -165,5 +183,7 @@ private:
     QLabel *m_health = nullptr;
     QLabel *m_result = nullptr;
     QPushButton *m_recover = nullptr;
+    QString m_diagnostic;
+    bool m_checked = false;
     bool m_recovering = false;
 };

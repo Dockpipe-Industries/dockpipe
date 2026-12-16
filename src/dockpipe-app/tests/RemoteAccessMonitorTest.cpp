@@ -400,6 +400,11 @@ int main(int argc, char **argv)
     CHECK(indicator->text() == "Remote unavailable");
 
     const auto rolePath = directory.filePath("role-info");
+    CHECK(writeFile(rolePath, R"({"broker":{"mode":"local","broker_active":true,"service":{"state":"missing"}}})"));
+    monitor.rolesChanged();
+    CHECK(waitUntil([&] { return !monitor.busy(); }));
+    CHECK(monitor.state() == RemoteAccessMonitor::State::Unavailable);
+
     const auto checksBeforeRemoval = readFile(callsPath).count("remote security-status");
     for (const auto *role : {
              R"({"worker":{"service":{"state":"current"}}})",

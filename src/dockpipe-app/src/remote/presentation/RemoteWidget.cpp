@@ -1259,6 +1259,8 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
     const QString workerState = workerService.value("state").toString();
     const bool windowsBootWorker = workerService.value("manager").toString() == "windows-service";
     const bool bootWorkerRunning = workerState == "current" && workerService.value("status").toString() == "running";
+    m_brokerPending = brokerService.value("pending").toBool();
+    m_workerPending = workerService.value("pending").toBool();
     m_brokerInstalled = brokerState == "current" || brokerState == "update-required";
     m_workerInstalled = workerState == "current" || workerState == "update-required";
     const bool hasInventory = info.value("services").isArray() || info.contains("service_warnings");
@@ -1267,12 +1269,20 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
     m_removeWorkerService->setVisible(!hasInventory && m_workerInstalled && !windowsBootWorker);
 
     m_brokerServiceNeedsUpdate = brokerState == "update-required" && brokerService.value("status").toString() != "disabled";
-    const bool serviceNeedsAttention = inventoryNeedsAttention || m_brokerServiceNeedsUpdate || workerState == "update-required"
+    const bool serviceNeedsAttention = m_brokerPending || m_workerPending || inventoryNeedsAttention || m_brokerServiceNeedsUpdate || workerState == "update-required"
         || (windowsBootWorker && !bootWorkerRunning);
     m_connectionSettings->setText(serviceNeedsAttention
         ? tr("Connection settings · Service needs attention") : tr("Connection settings"));
 
-    const auto update = [](const QString &state, bool managesConnections, QLabel *hint, QPushButton *button) {
+    const auto update = [](const QString &state, bool pending, bool managesConnections, QLabel *hint, QPushButton *button) {
+        if (pending && state != "unavailable") {
+            hint->setText(tr("Service activation is incomplete. Retry to finish the installation."));
+            button->setText(managesConnections ? tr("Retry broker activation…") : tr("Retry worker activation…"));
+            hint->show();
+            button->show();
+            return;
+        }
+
         const bool needsUpdate = state == "update-required";
         const bool missing = state == "missing";
         const bool unavailable = state == "unavailable";
@@ -1298,7 +1308,7 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
         hint->setVisible(needsUpdate || missing || unavailable);
         button->setVisible(needsUpdate || missing);
     };
-    update(brokerState, true, m_brokerServiceHint, m_updateBrokerService);
+    update(brokerState, m_brokerPending, true, m_brokerServiceHint, m_updateBrokerService);
     if (hasInventory && brokerService.value("status").toString() == "disabled") {
         m_updateBrokerService->hide();
         m_brokerServiceHint->hide();
@@ -1311,7 +1321,7 @@ void RemoteWidget::updateServiceNotices(const QJsonObject &info)
         m_updateWorkerService->hide();
         m_workerServiceRecovery->setChecked(false);
     } else {
-        update(workerState, false, m_workerServiceHint, m_updateWorkerService);
+        update(workerState, m_workerPending, false, m_workerServiceHint, m_updateWorkerService);
     }
     const bool disabledWorker = hasInventory && workerService.value("status").toString() == "disabled";
     if (disabledWorker) {
@@ -1418,8 +1428,10 @@ void RemoteWidget::changeService(const QString &role, bool enable, const QJsonOb
     if (confirmation.exec() != QMessageBox::Yes)
         return;
 
-    run(command, [this](bool ok, const QByteArray &) {
-        if (ok)
+    run(command, [this, enable](bool ok, const QByteArray &output) {
+        if (enable && !ok)
+            m_serviceDiagnostic = (m_output->toPlainText() + QString::fromUtf8(output)).trimmed().right(4096);
+        if (ok || enable)
             refresh();
     }, 45000);
 }
@@ -1451,7 +1463,7 @@ void RemoteWidget::replaceService(const QString &role)
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
         return;
     QStringList command{"service", "--role", role};
-    if (installed)
+    if (installed || (managesConnections ? m_brokerPending : m_workerPending))
         command << "--replace";
 
     run(command, [this, managesConnections](bool ok, const QByteArray &) {
@@ -2034,7 +2046,13 @@ void RemoteWidget::run(const QStringList &arguments, RemoteCommand::Completion c
         return;
     if (allowAuthentication && timeoutMs < 150000)
         timeoutMs = 150000;
-    m_output->clear();
+    if (!m_serviceDiagnostic.isEmpty() && (arguments.first() == "info" || arguments.first() == "nodes")) {
+        m_output->setPlainText(m_serviceDiagnostic);
+        m_detailsToggle->setChecked(true);
+    } else {
+        m_serviceDiagnostic.clear();
+        m_output->clear();
+    }
     m_pendingOutput.clear();
     const bool listing = arguments.first() == "nodes" || arguments.first() == "pairings" || arguments.first() == "info";
     QStringList args{"remote"};
@@ -2202,7 +2220,11 @@ void RemoteWidget::refreshSecurityStatus()
     m_securityStatusCommand.run(program,
         {QStringLiteral("remote"), QStringLiteral("security-status"),
          QStringLiteral("--auth"), QStringLiteral("never")},
-        [this](bool ok, const QByteArray &output) {
+        [this, scope = m_securityScope](bool ok, const QByteArray &output) {
+            if (scope != m_securityScope) {
+                refreshSecurityStatus();
+                return;
+            }
             if (!m_operatorConfigured)
                 return;
             if (!ok) {
@@ -2715,7 +2737,19 @@ void RemoteWidget::updateSetup()
 
 void RemoteWidget::refresh(bool allowAuthentication)
 {
-    run({"info", "--services"}, [this, allowAuthentication](bool ok, const QByteArray &data) {
+    refreshInfo(allowAuthentication, true);
+}
+
+void RemoteWidget::refreshInfo(bool allowAuthentication, bool requestInventory)
+{
+    QStringList arguments{"info"};
+    if (requestInventory)
+        arguments << "--services";
+    run(arguments, [this, allowAuthentication, requestInventory](bool ok, const QByteArray &data) {
+        if (!ok && requestInventory) {
+            refreshInfo(allowAuthentication, false);
+            return;
+        }
         const auto document = QJsonDocument::fromJson(data);
         if (!ok || !document.isObject()) {
             m_connectionSummary->setText(tr("Connection details unavailable. Update the CLI if it does not support remote info."));
@@ -2734,7 +2768,12 @@ void RemoteWidget::refresh(bool allowAuthentication)
         }
         const auto info = document.object();
         const bool operatorConfigured = RemoteAccessMonitor::needsOperatorAccess(info);
-        const bool roleChanged = m_roleKnown && m_operatorConfigured != operatorConfigured;
+        const bool roleChanged = m_roleKnown ? m_operatorConfigured != operatorConfigured : operatorConfigured;
+        m_securityScope = QJsonDocument(QJsonObject{
+            {"root", info.value("state_directory")},
+            {"operator", info.value("scoped_endpoint")},
+            {"broker", info.value("broker")}
+        }).toJson(QJsonDocument::Compact);
         m_roleKnown = true;
         m_operatorConfigured = operatorConfigured;
         m_securityStatus->setVisible(operatorConfigured);
@@ -2745,13 +2784,13 @@ void RemoteWidget::refresh(bool allowAuthentication)
         if (operatorConfigured && (isVisible() || m_environmentFlow))
             refreshSecurityStatus();
 
-        updateServiceNotices(info);
+        updateServiceNotices(requestInventory ? info : QJsonObject{});
         const auto broker = info.value("broker").toObject();
         const auto worker = info.value("worker").toObject();
         const auto workerService = worker.value("service").toObject();
         const auto brokerService = broker.value("service").toObject();
         const bool inventory = info.value("services").isArray() || info.contains("service_warnings");
-        if (!inventory || workerService.value("status").toString() == "running")
+        if (requestInventory && (!inventory || workerService.value("status").toString() == "running"))
             updateWorkerServiceOnStartup(workerService);
 
         const auto active = [](const QJsonObject &service) {
@@ -2759,7 +2798,9 @@ void RemoteWidget::refresh(bool allowAuthentication)
             return service.value("state").toString() != "missing" && (status.isEmpty() || status == "running");
         };
         const bool localBroker = broker.value("mode").toString() == "local";
-        const bool managesConnections = localBroker && active(brokerService);
+        const bool managesConnections = localBroker && (broker.value("broker_active").toBool()
+            || active(brokerService) || (brokerService.value("status").toString() == "unknown"
+                                        && brokerService.value("state").toString() != "missing"));
         m_localPairingOwner = managesConnections;
         updatePairingNotificationPolling();
         const bool receivesWork = !worker.isEmpty() && active(workerService);

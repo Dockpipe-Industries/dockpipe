@@ -39,9 +39,8 @@ separately. The built-in publisher uses no polling or cross-repository access.
 ## Native worker upgrade
 
 The publisher validates each platform's native worker record against its
-verified cask ZIP digest. Matching releases add a `postflight_steps` invocation
-of the installed app relative to Homebrew's selected app directory. Older
-releases without the headless contract omit that invocation. The app checks
-release metadata independently before any service action. Per-package errors
-are reported to the operator without reverting the cask or successful packages.
+verified cask ZIP digest. After a fresh install or upgrade, the next normal
+app launch checks registrations in the signed-in user's context. This keeps
+metadata requests and registration writes outside the cask sandbox. Each
+package can recover independently if activation fails.
 See [native package upgrades](../../../docs/packages/native-worker-sdk.md#upgrading-registered-packages).

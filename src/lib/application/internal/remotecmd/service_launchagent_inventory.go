@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -117,7 +118,10 @@ func discoverLaunchAgents(ctx context.Context) ([]serviceRegistration, []string)
 	if err != nil {
 		return nil, []string{err.Error()}
 	}
-	return inspectLaunchAgents(ctx, filepath.Join(home, "Library", "LaunchAgents"), prepareService)
+	installation := &serviceInstallation{}
+	return inspectLaunchAgents(ctx, filepath.Join(home, "Library", "LaunchAgents"), func(ctx context.Context, root, role string) (serviceDefinition, error) {
+		return prepareServiceWithInstallation(ctx, root, role, installation)
+	})
 }
 
 func inspectLaunchAgents(ctx context.Context, directory string, prepare func(context.Context, string, string) (serviceDefinition, error)) ([]serviceRegistration, []string) {
@@ -156,6 +160,9 @@ func inspectLaunchAgents(ctx context.Context, directory string, prepare func(con
 		}
 
 		item := serviceRegistration{Name: name, Role: role, StateDirectory: root, Manager: "launchd", Status: "unknown", State: "unavailable"}
+		if disabled[name] {
+			item.Status = "disabled"
+		}
 		definition, err := prepare(ctx, root, role)
 		if err != nil || definition.path != path {
 			item.Detail = "Unable to verify this installation."
@@ -166,8 +173,11 @@ func inspectLaunchAgents(ctx context.Context, directory string, prepare func(con
 		item.State = registrationState(root, definition)
 		item.CanRemove = true
 		if disabled[name] {
-			item.Status = "disabled"
 			_, item.CanEnable = refreshWorkerServiceDefinition(string(content), definition.content)
+			if item.CanEnable {
+				_, err := inspectEnableTarget(ctx, definition)
+				item.CanEnable = err == nil
+			}
 			if !item.CanEnable {
 				item.Detail = "Review the custom or older registration before enabling it."
 			}
@@ -190,6 +200,61 @@ func inspectLaunchAgents(ctx context.Context, directory string, prepare func(con
 	return services, warnings
 }
 
+// A replaced plist does not change the invocation cached by launchd.
+func inspectEnableTarget(ctx context.Context, definition serviceDefinition) (bool, error) {
+	output, err := readLaunchAgentCommand(ctx, "launchctl", "print", launchAgentDomain()+"/"+definition.name)
+	if launchctlExitCode(err, launchctlJobNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !matchesLaunchInvocation(definition, string(output)) {
+		return false, errors.New("the loaded job uses a different definition or invocation")
+	}
+	return true, nil
+}
+
+func matchesLaunchInvocation(definition serviceDefinition, output string) bool {
+	fields := loadedWorkerLaunchAgentFields(output)
+	if len(definition.args) != 5 || fields["path"] != definition.path || fields["program"] != definition.args[0] {
+		return false
+	}
+	var arguments []string
+	for _, block := range loadedLaunchAgentBlocks.FindAllStringSubmatch(output, -1) {
+		if block[1] == "arguments" {
+			for _, line := range strings.Split(strings.TrimSuffix(block[2], "\n"), "\n") {
+				argument, ok := strings.CutPrefix(line, "\t\t")
+				if !ok {
+					return false
+				}
+				arguments = append(arguments, argument)
+			}
+		}
+	}
+	return slices.Equal(arguments, definition.args)
+}
+
+func restoreDisabledLaunchAgent(ctx context.Context, definition serviceDefinition, previous []byte) error {
+	target := launchAgentDomain() + "/" + definition.name
+	output, err := readLaunchAgentCommand(ctx, "launchctl", "print", target)
+	if err == nil {
+		fields := loadedWorkerLaunchAgentFields(string(output))
+		if !matchesLaunchInvocation(definition, string(output)) || fields["pid"] != "" || fields["state"] != "not running" {
+			return errors.New("cannot confirm the original job is stopped; leaving launchd unchanged")
+		}
+	} else if !launchctlExitCode(err, launchctlJobNotFound) {
+		return err
+	}
+
+	current, err := readServiceDefinition(definition.path)
+	if err != nil || !bytes.Equal(current, previous) {
+		return errors.New("registration changed during startup")
+	}
+	_, err = readLaunchAgentCommand(ctx, "launchctl", "disable", target)
+	return err
+}
+
 func enableLaunchAgent(ctx context.Context, definition serviceDefinition) error {
 	content, err := readServiceDefinition(definition.path)
 	if err != nil {
@@ -208,12 +273,9 @@ func enableLaunchAgent(ctx context.Context, definition serviceDefinition) error 
 	}
 
 	target := launchAgentDomain() + "/" + definition.name
-	loaded, inspectErr := readLaunchAgentCommand(ctx, "launchctl", "print", target)
-	if inspectErr != nil && !launchctlExitCode(inspectErr, launchctlJobNotFound) {
-		return inspectErr
-	}
-	if inspectErr == nil && loadedWorkerLaunchAgentFields(string(loaded))["path"] != definition.path {
-		return errors.New("the loaded job uses a different definition")
+	loaded, err := inspectEnableTarget(ctx, definition)
+	if err != nil {
+		return err
 	}
 	if _, err := readLaunchAgentCommand(ctx, "plutil", "-lint", definition.path); err != nil {
 		return err
@@ -226,17 +288,19 @@ func enableLaunchAgent(ctx context.Context, definition serviceDefinition) error 
 		return err
 	}
 
-	if inspectErr == nil {
+	if loaded {
 		_, err = readLaunchAgentCommand(ctx, "launchctl", "kickstart", target)
 	} else {
 		err = activateLaunchAgent(ctx, definition, installServiceOnly, false)
 	}
 	if err != nil {
-		return fmt.Errorf("service enabled but startup failed. Check Connection settings: %w", err)
+		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		return errors.Join(fmt.Errorf("service startup failed. Refresh Connection settings: %w", err), restoreDisabledLaunchAgent(recovery, definition, content))
 	}
 	// A fresh bootstrap used the installed executable. Finish any interrupted
 	// update only after launchd accepts it. An existing process needs review.
-	if inspectErr != nil && len(definition.args) == 5 {
+	if !loaded && len(definition.args) == 5 {
 		definition.content = refreshed
 		if err := publishServiceDefinitionAgainst(ctx, definition, content, true); err != nil {
 			return err

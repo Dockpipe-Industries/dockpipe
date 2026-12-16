@@ -16,14 +16,14 @@ QString consent()
     auto state = [&](DesktopPermission permission) {
         switch (permissions->state(permission)) {
         case DesktopPermissionState::Allowed:
-            return QStringLiteral("allowed");
+            return DesktopRegistrationWidget::tr("allowed");
         case DesktopPermissionState::NotAllowed:
-            return QStringLiteral("not allowed");
+            return DesktopRegistrationWidget::tr("not allowed");
         default:
-            return QStringLiteral("unknown");
+            return DesktopRegistrationWidget::tr("unknown");
         }
     };
-    return QStringLiteral("macOS consent · Screen Recording %1 · Accessibility %2")
+    return DesktopRegistrationWidget::tr("macOS consent · Screen Recording %1 · Accessibility %2")
         .arg(state(DesktopPermission::ScreenCapture), state(DesktopPermission::Accessibility));
 }
 
@@ -32,28 +32,28 @@ QString describe(const DesktopRegistration &row)
     QStringList lines{row.label + " · " + row.jobStatus, row.request};
     if (row.images) {
         const auto &images = *row.images;
-        auto pin = [](bool matches) { return matches ? "matches" : "changed"; };
+        auto pin = [](bool matches) { return matches ? DesktopRegistrationWidget::tr("matches") : DesktopRegistrationWidget::tr("changed"); };
         const auto &descriptor = images.descriptor;
         if (!descriptor.package.isEmpty())
             lines << descriptor.package + " " + descriptor.packageVersion;
         lines << descriptor.modulePath << descriptor.stateDirectory << images.hostPath;
-        lines << QStringLiteral("Native SDK 1.0 · ABI 1 · %1 host template references").arg(descriptor.templateKeys.size());
+        lines << DesktopRegistrationWidget::tr("Native SDK 1.0 · ABI 1 · %1 host template references").arg(descriptor.templateKeys.size());
         if (row.distributionVerified)
-            lines << QStringLiteral("Installation verified");
+            lines << DesktopRegistrationWidget::tr("Installation verified");
         const auto host = images.descriptor.trust == NativeWorkerHostDescriptor::Trust::Production
-            ? QStringLiteral("team policy %1").arg(images.descriptor.teamIdentifier)
-            : QString::fromLatin1(pin(images.hostMatches()));
-        lines << QStringLiteral("App %1 · bundled CLI %2 · module %3")
+            ? DesktopRegistrationWidget::tr("team policy %1").arg(images.descriptor.teamIdentifier)
+            : pin(images.hostMatches());
+        lines << DesktopRegistrationWidget::tr("App %1 · bundled CLI %2 · module %3")
             .arg(host, pin(images.cliMatches()), pin(images.moduleMatches));
     }
     const auto &status = row.readiness;
     if (!status.isEmpty()) {
-        auto flag = [&](const char *key) { return status.value(key).toBool() ? "yes" : "no"; };
+        auto flag = [&](const char *key) { return status.value(key).toBool() ? DesktopRegistrationWidget::tr("yes") : DesktopRegistrationWidget::tr("no"); };
         lines << status.value("node").toString() + " · " + status.value("endpoint").toString()
-              << "Worker " + status.value("worker_fingerprint").toString()
-              << "Broker " + status.value("broker_fingerprint").toString()
-              << QStringLiteral("Saved grants · view %1 · input %2").arg(flag("view_granted"), flag("input_granted"))
-              << QStringLiteral("Broker verified %1 · live view %2 · live input %3")
+              << DesktopRegistrationWidget::tr("Worker %1").arg(status.value("worker_fingerprint").toString())
+              << DesktopRegistrationWidget::tr("Broker %1").arg(status.value("broker_fingerprint").toString())
+              << DesktopRegistrationWidget::tr("Saved grants · view %1 · input %2").arg(flag("view_granted"), flag("input_granted"))
+              << DesktopRegistrationWidget::tr("Broker verified %1 · live view %2 · live input %3")
                      .arg(flag("verified"), flag("view_ready"), flag("input_ready"))
               << status.value("detail").toString();
     }
@@ -125,7 +125,9 @@ void DesktopRegistrationWidget::render(const QList<DesktopRegistration> &entries
         m_entries->addWidget(new QLabel(tr("No native package services found.")));
         return;
     }
-    m_entries->addWidget(new QLabel(consent()));
+    auto *permissions = new QLabel(consent());
+    permissions->setWordWrap(true);
+    m_entries->addWidget(permissions);
     for (const auto &entry : entries) {
         auto *summary = new QLabel(describe(entry));
         summary->setTextFormat(Qt::PlainText);

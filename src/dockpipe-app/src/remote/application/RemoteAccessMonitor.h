@@ -21,6 +21,7 @@ public:
     explicit RemoteAccessMonitor(QObject *parent = nullptr);
     ~RemoteAccessMonitor() override;
 
+    /// Classifies a CLI snapshot without contacting the live security authority.
     static bool needsOperatorAccess(const QJsonObject &info);
     State state() const;
     QString detail() const;
@@ -30,6 +31,7 @@ public:
 
 public slots:
     void refresh();
+    /// Refresh now or queue a further check if a request is in flight.
     void rolesChanged();
     void unlock();
     void cancelUnlock();

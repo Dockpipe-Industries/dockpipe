@@ -243,7 +243,7 @@ func windowsTaskHealth(task windowsTaskObservation) (string, string) {
 		return "running", ""
 	}
 
-	if len(task.RecentResults) == 2 &&
+	if windowsTaskFailed(task.LastResult) && len(task.RecentResults) == 2 &&
 		windowsTaskFailed(task.RecentResults[0]) && windowsTaskFailed(task.RecentResults[1]) {
 		return "crash-loop", fmt.Sprintf("The two most recent runs failed in the last 10 minutes. Last result 0x%08X.", task.RecentResults[0])
 	}

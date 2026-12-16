@@ -178,25 +178,33 @@ func changeOpenRCWorker(ctx context.Context, definition serviceDefinition, mode 
 		return fmt.Errorf("OpenRC resolved a different user worker definition for %s", definition.name)
 	}
 	if mode == uninstallService {
+		enabled := filepath.Join(rcRoot, "runlevels", "default", definition.name)
+		var update string
+		if _, err := os.Lstat(enabled); err == nil {
+			if err := requireEnabledOpenRCWorker(definition); err != nil {
+				return err
+			}
+			update, err = findOpenRCTool("rc-update")
+			if err != nil {
+				return err
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+
 		if err := command(service, "--nodeps", definition.name, "stop").Run(); err != nil {
 			return fmt.Errorf("stop OpenRC user worker: %w", err)
 		}
-
-		enabled := filepath.Join(rcRoot, "runlevels", "default", definition.name)
-		if _, err := os.Lstat(enabled); os.IsNotExist(err) {
+		if update == "" {
 			return nil
 		}
 		if err := requireEnabledOpenRCWorker(definition); err != nil {
 			return err
 		}
-		update, err := findOpenRCTool("rc-update")
-		if err != nil {
-			return err
-		}
 		return command(update, "del", definition.name, "default").Run()
 	}
 
-	if mode == installServiceOnly || mode == replaceServiceRegistration {
+	if mode == installServiceOnly || mode == replaceServiceRegistration || mode == enableOpenRCWorker {
 		update, err := findOpenRCTool("rc-update")
 		if err != nil {
 			return err
@@ -224,7 +232,24 @@ func changeOpenRCWorker(ctx context.Context, definition serviceDefinition, mode 
 	activate := command(service, "--nodeps", definition.name, action)
 	activate.Stdout = os.Stderr
 	if err := activate.Run(); err != nil {
-		return fmt.Errorf("%s OpenRC user worker: %w", action, err)
+		failure := fmt.Errorf("%s OpenRC user worker: %w", action, err)
+		if mode != enableOpenRCWorker {
+			return failure
+		}
+		recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		ctx = recovery
+		statusErr := command(service, "--nodeps", definition.name, "status").Run()
+		var exit *exec.ExitError
+		current, readErr := readServiceDefinition(definition.path)
+		if !errors.As(statusErr, &exit) || exit.ExitCode() != 3 || readErr != nil || string(current) != definition.content || requireEnabledOpenRCWorker(definition) != nil {
+			return failure
+		}
+		update, lookupErr := findOpenRCTool("rc-update")
+		if lookupErr != nil {
+			return errors.Join(failure, lookupErr)
+		}
+		return errors.Join(failure, command(update, "del", definition.name, "default").Run())
 	}
 	return nil
 }

@@ -646,8 +646,8 @@ Recovery may interrupt connections. Apply this request and check signed public a
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Recovery could not be confirmed. Check the current health before retrying.</source>
+        <source>Recovery %1 could not be confirmed. Check the current health before retrying.
+%2</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -3177,6 +3177,70 @@ CLI SHA-256 </source>
     <message>
         <location line="+9"/>
         <source>Verifying the registration, restarting and checking activation…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>App %1 · bundled CLI %2 · module %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Broker %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Broker verified %1 · live view %2 · live input %3</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Installation verified</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Native SDK 1.0 · ABI 1 · %1 host template references</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Saved grants · view %1 · input %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Worker %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>allowed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>changed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>macOS consent · Screen Recording %1 · Accessibility %2</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>matches</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>no</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>not allowed</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>team policy %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>yes</source>
         <translation type="unfinished"></translation>
     </message>
 </context>
@@ -13997,6 +14061,18 @@ Configured address: %2</source>
         <location line="-738"/>
         <source>The work service could not be updated.</source>
         <translation>無法更新工作執行服務。</translation>
+    </message>
+    <message>
+        <source>Retry broker activation…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Retry worker activation…</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <source>Service activation is incomplete. Retry to finish the installation.</source>
+        <translation type="unfinished"></translation>
     </message>
 </context>
 <context>

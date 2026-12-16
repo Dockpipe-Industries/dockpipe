@@ -199,6 +199,11 @@ private:
     bool m_pairingNotificationsEnabled = false;
     bool m_localPairingOwner = false;
     bool m_operatorConfigured = false;
+    void refreshInfo(bool allowAuthentication, bool requestInventory);
+    QString m_serviceDiagnostic;
+    QByteArray m_securityScope;
+    bool m_brokerPending = false;
+    bool m_workerPending = false;
     bool m_roleKnown = false;
     quint64 m_pairingNoticeGeneration = 0;
     QPointer<HardwareKeyDialog> m_hardwareKeyDialog;

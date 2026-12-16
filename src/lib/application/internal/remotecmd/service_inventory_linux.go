@@ -285,6 +285,7 @@ func discoverLinuxServices(ctx context.Context) ([]serviceRegistration, []string
 	}
 	installation, installationErr := currentLinuxServiceInstallation()
 	var registrations []serviceRegistration
+	selectors := make(map[[2]string]int)
 	var issues []string
 	for _, directory := range directories {
 		entries, err := os.ReadDir(directory.path)
@@ -308,6 +309,16 @@ func discoverLinuxServices(ctx context.Context) ([]serviceRegistration, []string
 				continue
 			}
 			registration := inspectLinuxRegistration(ctx, directory, entry.Name(), name, match[1], installation, installationErr)
+			key := [2]string{directory.manager, name}
+			if index, duplicate := selectors[key]; duplicate {
+				for _, row := range []*serviceRegistration{&registrations[index], &registration} {
+					row.CanRemove = false
+					row.CanEnable = false
+					row.Detail = "Multiple registrations match this service. Review them in the native service manager."
+				}
+			} else {
+				selectors[key] = len(registrations)
+			}
 			registrations = append(registrations, registration)
 		}
 	}
@@ -627,7 +638,16 @@ func enableLinuxService(ctx context.Context, definition serviceDefinition) error
 			return err
 		}
 		if err := activateDesktopWorker(ctx, definition); err != nil {
-			return fmt.Errorf("desktop worker is enabled but could not start: %w", err)
+			var row serviceRegistration
+			inspectLinuxDesktopHealth(root, []byte(definition.content), &row)
+			if row.Status != "stopped" {
+				return fmt.Errorf("desktop startup unconfirmed; inspect its supervisor: %w", err)
+			}
+			recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			enabled := []byte(definition.content)
+			definition.content = string(previous)
+			return errors.Join(err, publishServiceDefinitionAgainst(recovery, definition, enabled, true))
 		}
 		return nil
 	case "openrc":
@@ -635,7 +655,11 @@ func enableLinuxService(ctx context.Context, definition serviceDefinition) error
 		if !openRCWorkerAvailable(ctx, definition.flatpak, base) {
 			return errors.New("OpenRC user session is unavailable; enable the service from its owning user session")
 		}
-		return activateOpenRCWorker(ctx, definition, false)
+		entry := filepath.Join(base, "rc", "runlevels", "default", definition.name)
+		if _, err := os.Lstat(entry); !os.IsNotExist(err) {
+			return errors.New("cannot confirm OpenRC automatic startup is disabled")
+		}
+		return changeOpenRCWorker(ctx, definition, enableOpenRCWorker)
 	}
 
 	properties, err := linuxSystemdProperties(ctx, definition)
@@ -653,5 +677,20 @@ func enableLinuxService(ctx context.Context, definition serviceDefinition) error
 	if err != nil || string(current) != string(previous) {
 		return errors.New("service registration changed before enablement; inspect it before retrying")
 	}
-	return runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", "enable", "--now", definition.name+".service")
+	err = runServiceManagerCommand(ctx, definition.flatpak, "systemctl", "--user", "enable", "--now", definition.name+".service")
+	if err == nil {
+		return nil
+	}
+
+	recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	after, probeErr := linuxSystemdProperties(recovery, definition)
+	current, readErr := readServiceDefinition(definition.path)
+	_, inspected = after["DropInPaths"]
+	if probeErr != nil || readErr != nil || !inspected || string(current) != string(previous) ||
+		after["UnitFileState"] != "enabled" || (after["ActiveState"] != "inactive" && after["ActiveState"] != "failed") ||
+		after["NeedDaemonReload"] != "no" || after["DropInPaths"] != "" || !systemdUsesLinuxRegistration(definition, after) {
+		return errors.Join(err, probeErr, readErr)
+	}
+	return errors.Join(err, runServiceManagerCommand(recovery, definition.flatpak, "systemctl", "--user", "disable", definition.name+".service"))
 }

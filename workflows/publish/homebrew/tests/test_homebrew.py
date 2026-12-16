@@ -78,7 +78,7 @@ class ReleaseTests(unittest.TestCase):
                     self.assertIn(f'sha256 "{digest(name.encode())}"', content)
                     self.assertNotIn("@", content.replace("$@", ""))
 
-    def test_only_verified_worker_releases_run_headless_postflight(self):
+    def test_worker_release_validation_without_sandboxed_postflight(self):
         def generate(release, workers):
             pointer, manifest, sums, metadata, source = fixture(release, workers)
             with patch.object(publish, "github", return_value=metadata), patch.object(
@@ -96,8 +96,8 @@ class ReleaseTests(unittest.TestCase):
                     "host_sha256": digest(b"host"), "cli_sha256": digest(b"cli"),
                 }
             cask = generate(release, workers)
-            self.assertIn("postflight_steps do", cask)
-            self.assertIn('args: ["--reconcile-native-workers"], base: :appdir', cask)
+            self.assertNotIn("postflight", cask)
+            self.assertNotIn("--reconcile-native-workers", cask)
             self.assertNotIn("sudo", cask)
             workers["darwin-arm64"]["archive_sha256"] = digest(b"other")
             with self.assertRaisesRegex(ValueError, "Native worker metadata"):

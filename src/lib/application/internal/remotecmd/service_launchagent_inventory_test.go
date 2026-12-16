@@ -26,7 +26,7 @@ func TestLaunchAgentDisabledRequiresExplicitEnable(t *testing.T) {
 echo "$1" >> "$TEST_ROOT/actions"
 case "$1" in
     print-disabled)
-        if [ ! -f "$TEST_ROOT/enabled" ]; then
+        if [ ! -f "$TEST_ROOT/enabled" ] || [ -s "$TEST_ROOT/reverted" ]; then
             printf 'disabled services = {\n  "%s" => disabled\n  "other" => enabled\n}\n' "$TEST_LABEL"
         fi
         ;;
@@ -36,10 +36,15 @@ case "$1" in
         esac
         ;;
     enable)
+        : > "$TEST_ROOT/reverted"
         [ "$2" = "$TEST_TARGET" ] || exit 9
         : > "$TEST_ROOT/enabled"
         ;;
+    disable)
+        echo disabled > "$TEST_ROOT/reverted"
+        ;;
     bootstrap)
+        [ -z "$FAIL_BOOTSTRAP" ] || exit 9
         [ -f "$TEST_ROOT/enabled" ] || exit 5
         ;;
     *) exit 1 ;;
@@ -77,6 +82,17 @@ esac
 	if _, err := os.Stat(pending); err != nil {
 		t.Fatal("disabled service lost its pending marker")
 	}
+	t.Setenv("FAIL_BOOTSTRAP", "true")
+	if err := enableLaunchAgent(ctx, definition); err == nil {
+		t.Fatal("failed bootstrap reported success")
+	}
+	if marker, err := os.Stat(filepath.Join(root, "reverted")); err != nil || marker.Size() == 0 {
+		t.Fatal("idle registration was not disabled after failed startup")
+	}
+	if err := os.Truncate(filepath.Join(root, "actions"), 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("FAIL_BOOTSTRAP", "")
 	if err := enableLaunchAgent(ctx, definition); err != nil {
 		t.Fatal(err)
 	}
@@ -105,6 +121,7 @@ case "$1" in
     print-disabled) printf '"%s" => true\n' "$TEST_DISABLED" ;;
     print)
         name=${2##*/}
+        [ "$name" != "$TEST_DISABLED" ] || exit 113
         printf '\tpath = %s/%s.plist\n' "$TEST_DIR" "$name"
         if [ "$name" = "$TEST_BROKER" ]; then
             printf '\tstate = running\n\tpid = 42\n'
@@ -164,6 +181,21 @@ esac
 	}
 	if counts["disabled"] != 1 || counts["crash-loop"] != 2 || counts["running"] != 1 {
 		t.Fatalf("wrong manager states: %v", counts)
+	}
+}
+
+func TestLaunchAgentLoadedInvocationMatchesProfile(t *testing.T) {
+	root := t.TempDir()
+	executable := filepath.Join(root, "dockpipe")
+	definition := serviceDefinition{path: filepath.Join(root, "worker.plist"), args: []string{executable, "remote", "worker", "--state", root}}
+	output := fmt.Sprintf("\tpath = %s\n\tprogram = %s\n\targuments = {\n\t\t%s\n\t}\n", definition.path, executable, strings.Join(definition.args, "\n\t\t"))
+	if !matchesLaunchInvocation(definition, output) {
+		t.Fatal("matching loaded job rejected")
+	}
+	for _, stale := range []string{strings.Replace(output, "\t\tworker\n", "\t\tserve\n", 1), strings.Replace(output, "--state\n\t\t"+root, "--state\n\t\t"+root+"-old", 1), strings.Replace(output, "program = "+executable, "program = other", 1)} {
+		if matchesLaunchInvocation(definition, stale) {
+			t.Fatal("accepted stale invocation")
+		}
 	}
 }
 

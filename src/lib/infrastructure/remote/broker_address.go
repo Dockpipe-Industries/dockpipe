@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -67,7 +68,7 @@ func checkBrokerAddress(ctx context.Context, endpoint, root string, client *http
 
 	if root != "" {
 		var state BrokerState
-		if err := ReadPrivate(filepath.Join(root, "broker.json"), &state); err != nil {
+		if err := ReadPrivate(filepath.Join(root, "broker.json"), &state); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 		if state.Identity != nil && probeEdgePublic(ctx, endpoint, state.Identity.PublicKey, client) == nil {

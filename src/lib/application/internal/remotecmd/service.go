@@ -25,6 +25,7 @@ type serviceUpdateMode uint8
 
 const (
 	installServiceOnly serviceUpdateMode = iota
+	enableOpenRCWorker
 	replaceServiceRegistration
 	updateStandardWorker
 	recoverStandardOpenRCWorker

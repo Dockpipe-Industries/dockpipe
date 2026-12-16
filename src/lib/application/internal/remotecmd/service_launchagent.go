@@ -170,14 +170,15 @@ func activateLaunchAgent(ctx context.Context, definition serviceDefinition, mode
 	// release the label. Reconcile the job before either retry.
 	var activationErr error
 	for _, delay := range []time.Duration{500 * time.Millisecond, 5 * time.Second, 0} {
+		if err := requireEnabledLaunchAgent(ctx, definition.name); err != nil {
+			return err
+		}
+
 		activationErr = run("launchctl", "bootstrap", domain, definition.path)
 		if !launchctlExitCode(activationErr, 5) {
 			return activationErr
 		}
 
-		if err := requireEnabledLaunchAgent(ctx, definition.name); err != nil {
-			return err
-		}
 		if delay > 0 {
 			timer := time.NewTimer(delay)
 			select {

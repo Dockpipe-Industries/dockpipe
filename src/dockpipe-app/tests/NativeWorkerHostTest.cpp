@@ -134,8 +134,11 @@ private slots:
         const auto checksum = QCryptographicHash::hash(originalTemplate, QCryptographicHash::Sha256).toHex();
         const QJsonObject reference{{"path", path("child.json")}, {"sha256", QString::fromLatin1(checksum)}};
         auto first = legacy;
-        first["profile"] = QJsonObject{{"virtual_display_host_template", reference}, {"opaque", "retained"}};
-        write("first.json", QJsonDocument(first).toJson(), 0600);
+        first["profile"] = QJsonObject{{"virtual_display_host_template", reference}, {"opaque", QString(64, 'b')}};
+        auto escaped = QJsonDocument(first).toJson();
+        escaped.replace("child.json", "child\\u002ejson");
+        escaped.replace(QByteArray(64, 'b'), QByteArray("\\u0062") + QByteArray(63, 'b'));
+        write("first.json", escaped, 0600);
 
         auto second = legacy;
         second["schema"] = "dockpipe.native-worker-host/v2";
@@ -165,7 +168,7 @@ private slots:
             const auto profile = root.value("profile").toObject();
             const auto child = profile.value("virtual_display_host_template").toObject();
             const auto file = child.value("path").toString();
-            activated = file != path("child.json") && profile.value("opaque") == "retained"
+            activated = file != path("child.json") && profile.value("opaque") == QString(64, 'b')
                 && QCryptographicHash::hash(read(file), QCryptographicHash::Sha256).toHex() == child.value("sha256").toString().toLatin1()
                 && readNativeWorkerHostDescriptor(file, error).has_value();
             return activated;
@@ -308,6 +311,13 @@ private slots:
         reconcileNativeRegistrations({}, resolve, activate);
         reconcileNativeRegistrations(entries.mid(2), resolve, activate);
         QCOMPARE(requests, 0);
+        bool stopping = false;
+        reconcileNativeRegistrations(entries, [&] {
+            stopping = true;
+            return release;
+        }, activate, [&] { return stopping; });
+        QVERIFY(attempts.isEmpty());
+
         const auto approved = release;
         release.error = "No release metadata";
         reconcileNativeRegistrations(entries, resolve, activate);
@@ -381,6 +391,13 @@ private slots:
         QVERIFY(!selected.freshProvider(current));
         current["instance"] = QString(64, 'b');
         QVERIFY(selected.freshProvider(current));
+
+        auto viewOnly = selected;
+        viewOnly.readiness["input_granted"] = false;
+        auto viewProvider = current;
+        viewProvider["input_granted"] = false;
+        viewProvider["input_ready"] = false;
+        QVERIFY(viewOnly.freshProvider(viewProvider));
 
         for (const auto key : {"worker_fingerprint", "broker_fingerprint", "provider_artifact", "endpoint"}) {
             auto wrong = current;

@@ -651,9 +651,10 @@ Recovery may interrupt connections. Apply this request and check signed public a
         <translation>Recovery request completed.</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>Recovery could not be confirmed. Check the current health before retrying.</source>
-        <translation>Recovery could not be confirmed. Check the current health before retrying.</translation>
+        <source>Recovery %1 could not be confirmed. Check the current health before retrying.
+%2</source>
+        <translation>Recovery %1 could not be confirmed. Check the current health before retrying.
+%2</translation>
     </message>
 </context>
 <context>
@@ -3187,6 +3188,70 @@ CLI SHA-256 </translation>
         <location line="+9"/>
         <source>Verifying the registration, restarting and checking activation…</source>
         <translation>Verifying the registration, restarting and checking activation…</translation>
+    </message>
+    <message>
+        <source>App %1 · bundled CLI %2 · module %3</source>
+        <translation>App %1 · bundled CLI %2 · module %3</translation>
+    </message>
+    <message>
+        <source>Broker %1</source>
+        <translation>Broker %1</translation>
+    </message>
+    <message>
+        <source>Broker verified %1 · live view %2 · live input %3</source>
+        <translation>Broker verified %1 · live view %2 · live input %3</translation>
+    </message>
+    <message>
+        <source>Installation verified</source>
+        <translation>Installation verified</translation>
+    </message>
+    <message>
+        <source>Native SDK 1.0 · ABI 1 · %1 host template references</source>
+        <translation>Native SDK 1.0 · ABI 1 · %1 host template references</translation>
+    </message>
+    <message>
+        <source>Saved grants · view %1 · input %2</source>
+        <translation>Saved grants · view %1 · input %2</translation>
+    </message>
+    <message>
+        <source>Worker %1</source>
+        <translation>Worker %1</translation>
+    </message>
+    <message>
+        <source>allowed</source>
+        <translation>allowed</translation>
+    </message>
+    <message>
+        <source>changed</source>
+        <translation>changed</translation>
+    </message>
+    <message>
+        <source>macOS consent · Screen Recording %1 · Accessibility %2</source>
+        <translation>macOS consent · Screen Recording %1 · Accessibility %2</translation>
+    </message>
+    <message>
+        <source>matches</source>
+        <translation>matches</translation>
+    </message>
+    <message>
+        <source>no</source>
+        <translation>no</translation>
+    </message>
+    <message>
+        <source>not allowed</source>
+        <translation>not allowed</translation>
+    </message>
+    <message>
+        <source>team policy %1</source>
+        <translation>team policy %1</translation>
+    </message>
+    <message>
+        <source>unknown</source>
+        <translation>unknown</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>yes</translation>
     </message>
 </context>
 <context>
@@ -14023,6 +14088,18 @@ Configured address: %2</translation>
         <location line="-738"/>
         <source>The work service could not be updated.</source>
         <translation>The work service could not be updated.</translation>
+    </message>
+    <message>
+        <source>Retry broker activation…</source>
+        <translation>Retry broker activation…</translation>
+    </message>
+    <message>
+        <source>Retry worker activation…</source>
+        <translation>Retry worker activation…</translation>
+    </message>
+    <message>
+        <source>Service activation is incomplete. Retry to finish the installation.</source>
+        <translation>Service activation is incomplete. Retry to finish the installation.</translation>
     </message>
 </context>
 <context>

@@ -66,12 +66,16 @@ struct NativeWorkerImageReview {
     bool permitsRepair(const QByteArray &approvedHost, const QByteArray &approvedCli) const;
 };
 
+/// Returns a snapshot even for a module mismatch. Check moduleMatches and
+/// error before considering repair. Unreadable images return no snapshot.
 std::optional<NativeWorkerImageReview> inspectNativeWorkerImages(const QString &path, const QString &hostPath,
     const QString &bundledCli, QString &error);
+/// Validates a replacement plan and its dependencies without staging files.
 bool checkNativeWorkerUpgrade(const QString &path, const NativeWorkerImageReview &review, QString &error);
 
-// The caller owns distribution verification and service-specific readiness.
-// Each registration commits independently after its own activation succeeds.
+/// After validating the caller-approved images and publishing the descriptor,
+/// invokes activate to confirm readiness. Restoring descriptor bytes on failure
+/// cannot undo external service actions already performed by that callback.
 bool upgradeNativeWorker(const QString &path, const NativeWorkerImageReview &review,
     const QByteArray &approvedHost, const QByteArray &approvedCli,
     const std::function<bool()> &activate, QString &error);

@@ -90,6 +90,21 @@ fi
 			t.Fatalf("unknown registration = %#v", registration)
 		}
 	}
+	name := remoteServiceName(qualification, "worker") + ".desktop"
+	content, err := os.ReadFile(filepath.Join(config, "autostart", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeLinuxRegistrationFixture(t, filepath.Join(os.Getenv("HOME"), ".config", "autostart", name), string(content))
+	registrations, issues = discoverLinuxServices(context.Background())
+	if len(issues) != 0 || len(registrations) != 5 {
+		t.Fatalf("duplicate discovery = %#v, %v", registrations, issues)
+	}
+	for _, row := range registrations {
+		if row.StateDirectory == qualification && (row.CanEnable || row.CanRemove) {
+			t.Fatalf("ambiguous registration offered an action: %#v", row)
+		}
+	}
 }
 
 func TestLinuxRegistrationRemovalRecognizesStaleExecutable(t *testing.T) {

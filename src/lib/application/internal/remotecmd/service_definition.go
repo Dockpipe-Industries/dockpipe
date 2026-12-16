@@ -31,10 +31,23 @@ type serviceDefinition struct {
 type serviceInfo struct {
 	State   string `json:"state"`
 	Manager string `json:"manager,omitempty"`
+	Pending bool   `json:"pending,omitempty"`
 	Status  string `json:"status,omitempty"`
 }
 
 func prepareService(ctx context.Context, root, role string) (serviceDefinition, error) {
+	return prepareServiceWithInstallation(ctx, root, role, &serviceInstallation{})
+}
+
+// Shared only by a single inventory call. Each profile retains its own
+// arguments, paths and launchd label.
+type serviceInstallation struct {
+	fingerprint      string
+	bundleIdentifier string
+	bundleResolved   bool
+}
+
+func prepareServiceWithInstallation(ctx context.Context, root, role string, installation *serviceInstallation) (serviceDefinition, error) {
 	command := "serve"
 	if role == "worker" {
 		command = "worker"
@@ -59,19 +72,26 @@ func prepareService(ctx context.Context, root, role string) (serviceDefinition, 
 		}
 		arguments = flatpakServiceArguments(applicationID, command, root)
 	}
-	fingerprint, err := executableFingerprint(executable)
-	if err != nil {
-		return serviceDefinition{}, err
+	if installation.fingerprint == "" {
+		installation.fingerprint, err = executableFingerprint(executable)
+		if err != nil {
+			return serviceDefinition{}, err
+		}
 	}
+	fingerprint := installation.fingerprint
 
 	var path, content, manager string
 	switch runtime.GOOS {
 	case "darwin":
 		path = filepath.Join(home, "Library", "LaunchAgents", name+".plist")
-		bundleIdentifier, err := serviceBundleIdentifier(ctx, executable)
-		if err != nil {
-			return serviceDefinition{}, err
+		if !installation.bundleResolved {
+			installation.bundleIdentifier, err = serviceBundleIdentifier(ctx, executable)
+			if err != nil {
+				return serviceDefinition{}, err
+			}
+			installation.bundleResolved = true
 		}
+		bundleIdentifier := installation.bundleIdentifier
 		content = launchAgent(name, arguments, filepath.Join(root, role+".log"), bundleIdentifier)
 		content = strings.Replace(content, "<plist version=", "<!-- Dockpipe executable sha256: "+fingerprint+" -->\n<plist version=", 1)
 	case "linux":
@@ -187,7 +207,8 @@ func describeService(root, role string) *serviceInfo {
 	} else if runtime.GOOS == "linux" && manager == "" {
 		manager = "systemd"
 	}
-	return &serviceInfo{State: registrationState(root, definition), Manager: manager}
+	_, pendingErr := os.Lstat(filepath.Join(root, role+"-service-update.json"))
+	return &serviceInfo{State: registrationState(root, definition), Manager: manager, Pending: pendingErr == nil}
 }
 
 func inspectServiceDefinition(root string, definition serviceDefinition) *serviceInfo {

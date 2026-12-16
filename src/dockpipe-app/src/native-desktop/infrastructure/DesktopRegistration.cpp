@@ -89,10 +89,11 @@ static bool desktopConsent(const DesktopRegistration &entry)
             || permissions->state(DesktopPermission::Accessibility) == DesktopPermissionState::Allowed);
 }
 
-QStringList reconcileInstalledNativePackages()
+QStringList reconcileInstalledNativePackages(const std::function<bool()> &cancelled)
 {
-    return reconcileNativeRegistrations(discoverNativeRegistrations(), installedNativeRelease,
-        [](const NativeRegistration &verified) -> QString {
+    return reconcileNativeRegistrations(discoverNativeRegistrations(cancelled),
+        [&] { return installedNativeRelease(cancelled); },
+        [&](const NativeRegistration &verified) -> QString {
             const auto entry = checkProvider(verified);
             if (!entry.problem.isEmpty())
                 return entry.problem;
@@ -100,8 +101,10 @@ QStringList reconcileInstalledNativePackages()
                 const auto reason = entry.readiness.value("detail").toString();
                 return reason.isEmpty() ? QStringLiteral("Review the selected worker pairing and grants.") : reason;
             }
+            if (cancelled && cancelled())
+                return {};
             return reactivateDesktopRegistration(entry);
-        });
+        }, cancelled);
 }
 
 QString reactivateDesktopRegistration(const DesktopRegistration &selected)

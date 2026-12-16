@@ -4,6 +4,9 @@ package remotecmd
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -132,6 +135,10 @@ func TestWindowsServiceTaskPreservesDisabledAndRemovedRegistrations(t *testing.T
 	} {
 		t.Run(fixture.name, func(t *testing.T) {
 			var operations []string
+			readback := strings.Replace(expected, "<Settings>", "<Settings>\n    ", 1)
+			if readback == expected {
+				t.Fatal("fixture did not vary the scheduler XML")
+			}
 			schedule := func(_ context.Context, request windowsTaskRequest) (windowsTaskResponse, error) {
 				operations = append(operations, request.Action)
 				switch request.Action {
@@ -146,13 +153,13 @@ func TestWindowsServiceTaskPreservesDisabledAndRemovedRegistrations(t *testing.T
 						t.Error("replacement lacked explicit enablement or reviewed XML")
 					}
 				case "start":
-					if request.Current != expected {
+					if request.Current != readback {
 						t.Error("start did not require the reviewed XML")
 					}
 				default:
 					t.Fatalf("unexpected request: %+v", request)
 				}
-				return windowsTaskResponse{Exists: true, XML: expected}, nil
+				return windowsTaskResponse{Exists: true, XML: readback}, nil
 			}
 
 			err := changeWindowsServiceTask(context.Background(), name, expected, fixture.change, schedule)
@@ -169,6 +176,60 @@ func TestWindowsServiceTaskPreservesDisabledAndRemovedRegistrations(t *testing.T
 	}
 }
 
+func TestWindowsExplicitEnableReconcilesPendingUpdate(t *testing.T) {
+	owner, err := windowsServiceTaskOwner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	name := remoteServiceName(root, "worker")
+	args := []string{filepath.Join(root, "dockpipe-worker.exe"), "--cli", filepath.Join(root, "dockpipe.exe"), "--state", root}
+	expected, err := buildWindowsServiceTask(owner, name, args, strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(root, "worker-service-update.json")
+	if err := os.WriteFile(marker, []byte("{\"pending\":true}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, fail := range []bool{true, false} {
+		enabled := false
+		schedule := func(_ context.Context, request windowsTaskRequest) (windowsTaskResponse, error) {
+			switch request.Action {
+			case "read":
+				if enabled {
+					return windowsTaskResponse{Exists: true, Active: true, Instance: "fresh", XML: expected}, nil
+				}
+				return windowsTaskResponse{Exists: true, Disabled: true, XML: disabledWindowsTaskXML(expected)}, nil
+			case "enable":
+				enabled = true
+			case "start":
+				if fail {
+					return windowsTaskResponse{}, errors.New("start failure")
+				}
+			case "disable-idle":
+				if request.Current != expected {
+					t.Fatal("rollback did not guard XML")
+				}
+				enabled = false
+			default:
+				t.Fatal(request.Action)
+			}
+			return windowsTaskResponse{Exists: true, XML: expected}, nil
+		}
+
+		err := changeWindowsServiceTask(context.Background(), name, expected, windowsTaskChange{enable: true, pendingPath: marker}, schedule)
+		_, markerErr := os.Stat(marker)
+		if fail && (err == nil || enabled || markerErr != nil) {
+			t.Fatal("failed start did not preserve retry state")
+		}
+		if !fail && (err != nil || !enabled || !os.IsNotExist(markerErr)) {
+			t.Fatalf("fresh verified activation did not finish: %v", err)
+		}
+	}
+}
+
 func TestWindowsInventoryTaskHealth(t *testing.T) {
 	for _, fixture := range []struct {
 		name string
@@ -177,6 +238,7 @@ func TestWindowsInventoryTaskHealth(t *testing.T) {
 	}{
 		{"disabled before failure history", windowsTaskObservation{Disabled: true, State: windowsTaskReady, RecentResults: []uint32{1, 1}}, "disabled"},
 		{"running after failures", windowsTaskObservation{State: windowsTaskRunning, RecentResults: []uint32{1, 1}}, "running"},
+		{"recreated after failures", windowsTaskObservation{State: windowsTaskReady, LastResult: uint32(windows.SCHED_S_TASK_HAS_NOT_RUN), RecentResults: []uint32{1, 1}}, "stopped"},
 		{"never run", windowsTaskObservation{State: windowsTaskReady, LastResult: uint32(windows.SCHED_S_TASK_HAS_NOT_RUN)}, "stopped"},
 		{"stopped manually", windowsTaskObservation{State: windowsTaskReady, LastResult: uint32(windows.SCHED_S_TASK_TERMINATED)}, "stopped"},
 		{"single failure", windowsTaskObservation{State: windowsTaskReady, LastResult: 1, RecentResults: []uint32{1, 0}}, "failed"},

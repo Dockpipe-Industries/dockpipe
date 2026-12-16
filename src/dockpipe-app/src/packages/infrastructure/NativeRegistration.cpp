@@ -14,6 +14,9 @@
 #endif
 
 namespace {
+/// Timeout is in milliseconds. Kill on timeout or output above 256 KiB.
+/// Missing executable, start failure, abnormal/nonzero exit or exceeded limits
+/// return nullopt. Successful commands may return an engaged empty buffer.
 std::optional<QByteArray> execute(const QString &program, const QStringList &arguments, int timeout = 3000)
 {
     if (program.isEmpty())
@@ -107,8 +110,8 @@ std::optional<NativeRegistration> inspect(const QFileInfo &file)
         return result;
     // A one-shot request must never become a background job just because
     // an installation changed.
-    result.automaticRestart = result.automaticRestart && (job.value("KeepAlive").isObject()
-        || job.value("KeepAlive").toBool() || job.value("RunAtLoad").toBool());
+    result.automaticRestart = result.automaticRestart && (!job.value("KeepAlive").toObject().isEmpty()
+        || job.value("KeepAlive").toBool());
     if (!images.moduleMatches)
         result.problem = "The native module changed. Reinstall or reapprove its package before upgrading.";
     else if (!verifyNativeWorkerInstallation(images.descriptor, host))
@@ -158,12 +161,14 @@ bool NativeRegistration::sameSelection(const NativeRegistration &other) const
         && images->cliHash == other.images->cliHash;
 }
 
-QList<NativeRegistration> discoverNativeRegistrations()
+QList<NativeRegistration> discoverNativeRegistrations(const std::function<bool()> &cancelled)
 {
     QList<NativeRegistration> results;
 #ifdef Q_OS_MACOS
     const QDir agents(QDir::home().filePath("Library/LaunchAgents"));
     for (const auto &file : agents.entryInfoList({"*.plist"}, QDir::Files | QDir::NoSymLinks)) {
+        if (cancelled && cancelled())
+            break;
         if (auto registration = inspect(file))
             results.append(*registration);
     }
@@ -216,11 +221,15 @@ NativeRegistration verifyNativeRegistration(const NativeRegistration &selected, 
 }
 
 QStringList reconcileNativeRegistrations(const QList<NativeRegistration> &entries,
-    const std::function<NativeRelease()> &resolve, const NativeActivation &activate)
+    const std::function<NativeRelease()> &resolve, const NativeActivation &activate,
+    const std::function<bool()> &cancelled)
 {
     QStringList reports;
     std::optional<NativeRelease> release;
     for (const auto &entry : entries) {
+        if (cancelled && cancelled())
+            break;
+
         const auto prefix = entry.label + " · ";
         if (!entry.problem.isEmpty()) {
             reports.append(prefix + entry.problem);
@@ -235,11 +244,17 @@ QStringList reconcileNativeRegistrations(const QList<NativeRegistration> &entrie
 
         if (!release)
             release = resolve();
+        if (cancelled && cancelled())
+            break;
+
         const auto verified = verifyNativeRegistration(entry, *release);
         if (!verified.distributionVerified) {
             reports.append(prefix + verified.problem);
             continue;
         }
+        if (cancelled && cancelled())
+            break;
+
         reports.append(prefix + activate(verified));
     }
     return reports;
@@ -270,6 +285,18 @@ QString upgradeRegisteredService(const NativeRegistration &selected, const std::
             return false;
         const QRegularExpression pidField("^\\tpid = ([0-9]+)$", QRegularExpression::MultilineOption);
         const auto previousPid = pidField.match(QString::fromUtf8(*before)).captured(1);
+        // launchd has no atomic restart-if-running operation. Narrow the
+        // stop race by checking the selected process immediately before restart.
+        if (selected.automaticRestart) {
+            const auto latest = execute(manager, {"print", service});
+            if (!latest)
+                return false;
+            const auto output = QString::fromUtf8(*latest);
+            if (pidField.match(output).captured(1) != previousPid
+                || (!previousPid.isEmpty() && !output.contains("\tstate = running\n"))
+                || (previousPid.isEmpty() && !output.contains("\tlast exit code = 2\n")))
+                return false;
+        }
         if (!execute(manager, {"kickstart", "-k", service}))
             return false;
 
@@ -286,7 +313,12 @@ QString upgradeRegisteredService(const NativeRegistration &selected, const std::
                 return false;
             pid = match.captured(1);
         }
-        return ready();
+        if (!ready())
+            return false;
+
+        const auto finalState = execute(manager, {"print", service});
+        const auto output = QString::fromUtf8(finalState.value_or(QByteArray()));
+        return output.contains("\tstate = running\n") && pidField.match(output).captured(1) == pid;
     };
 
     QString error;
