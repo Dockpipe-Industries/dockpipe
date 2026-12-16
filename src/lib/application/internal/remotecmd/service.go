@@ -25,10 +25,12 @@ type serviceUpdateMode uint8
 
 const (
 	installServiceOnly serviceUpdateMode = iota
+	enableOpenRCWorker
 	replaceServiceRegistration
 	updateStandardWorker
 	recoverStandardOpenRCWorker
 	recoverLaunchAgentRegistration
+	uninstallService
 )
 
 func installServiceWithReplacement(ctx context.Context, root, role string, replace bool) error {
@@ -83,9 +85,27 @@ func installRemoteService(ctx context.Context, root, role string, mode serviceUp
 		}
 	}
 
+	if role == "broker" {
+		if err := checkBrokerServiceAddress(ctx, root); err != nil {
+			return err
+		}
+	}
+
 	definition, err := prepareService(ctx, root, role)
 	if err != nil {
 		return err
+	}
+	if runtime.GOOS == "darwin" {
+		disabled, err := disabledLaunchAgents(ctx)
+		if err != nil {
+			return err
+		}
+		if disabled[definition.name] {
+			if automatic {
+				return nil
+			}
+			return fmt.Errorf("macOS has disabled %s. Choose Enable service in Connection settings", definition.name)
+		}
 	}
 	if definition.manager == "xdg-autostart" {
 		if err := requireDesktopWorkerSession(); err != nil {

@@ -277,6 +277,8 @@ jobs:
         env:
           DOCKPIPE_RELEASE_ROOT: ${{ env.DOCKPIPE_CI_SCRATCH }}
           DOCKPIPE_ADAPTER_0: ${{ needs.meta.outputs.version }}
+          DOCKPIPE_NATIVE_RELEASE_API: ${{ github.api_url }}/repos/${{ github.repository }}/releases/tags/${{ needs.meta.outputs.tag }}
+          DOCKPIPE_NATIVE_RELEASE_SOURCE: ${{ github.sha }}
           DOCKPIPE_NATIVE_BUILD_JOBS: ${{ matrix.platform == 'darwin-amd64' && runner.environment == 'github-hosted' && !github.event.repository.private && needs.meta.outputs.diagnose_layout != 'true' && '4' || '2' }}
           DOCKPIPE_NATIVE_TEST_JOBS: ${{ matrix.platform == 'darwin-amd64' && runner.environment == 'github-hosted' && !github.event.repository.private && needs.meta.outputs.diagnose_layout != 'true' && '2' || '1' }}
           QUALIFY_PACKAGE_DISPLAY: ${{ needs.meta.outputs.qualify_package_display }}
@@ -890,6 +892,26 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
         run: python3 workflows/shared/launch.py workflows/publish/r2/staging.yml
+
+  homebrew-stable:
+    needs: [meta, publish]
+    if: github.repository == 'Dockpipe-Industries/dockpipe' && needs.meta.outputs.dry_run == 'false'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/homebrew-staging.yml
+    with:
+      channel: stable
+      identity: ${{ needs.meta.outputs.version }}
+
+  homebrew-staging:
+    needs: [meta, publish-staging]
+    if: github.repository == 'Dockpipe-Industries/dockpipe' && needs.meta.outputs.dry_run == 'false'
+    permissions:
+      contents: write
+    uses: ./.github/workflows/homebrew-staging.yml
+    with:
+      channel: staging
+      identity: ${{ needs.meta.outputs.candidate }}
 
   devto:
     needs: [meta, publish]

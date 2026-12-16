@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,7 +22,7 @@ func TestBidirectionalClientsShareOneBrokerWithoutSharingAuthority(t *testing.T)
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
-	provision := func(node string, run func(context.Context, string, string, contract.WorkerConfig) error) (*Client, contract.AccessRule, string) {
+	provision := func(node string, run func(context.Context, string, string, contract.WorkerConfig) error) (*Client, contract.AccessRule, string, func()) {
 		t.Helper()
 		checkout := t.TempDir()
 		executable := remoteTestExecutable(t, checkout, "success")
@@ -46,7 +47,7 @@ func TestBidirectionalClientsShareOneBrokerWithoutSharingAuthority(t *testing.T)
 		done := make(chan error, 1)
 		state := filepath.Join(t.TempDir(), "worker")
 		go func() { done <- run(workerContext, state, executable, config) }()
-		t.Cleanup(func() {
+		stopWorker := sync.OnceFunc(func() {
 			stop()
 			select {
 			case err := <-done:
@@ -57,6 +58,8 @@ func TestBidirectionalClientsShareOneBrokerWithoutSharingAuthority(t *testing.T)
 				t.Errorf("worker %s did not stop", node)
 			}
 		})
+
+		t.Cleanup(stopWorker)
 
 		identity := remoteidentityMustNew(t)
 		token, err := Secret()
@@ -75,10 +78,10 @@ func TestBidirectionalClientsShareOneBrokerWithoutSharingAuthority(t *testing.T)
 			Source:    contract.ConnectionMember{Node: node, Fingerprint: remoteidentity.Fingerprint(workerIdentity.PublicKey)},
 			ClientKey: identity.PublicKey, ClientTokenHash: Hash(token),
 		}
-		return client, rule, checkout
+		return client, rule, checkout, stopWorker
 	}
-	firstClient, firstRule, firstCheckout := provision("first", RunWorker)
-	secondClient, secondRule, secondCheckout := provision("second", RunWorkflowWorker)
+	firstClient, firstRule, firstCheckout, stopFirst := provision("first", RunWorker)
+	secondClient, secondRule, secondCheckout, _ := provision("second", RunWorkflowWorker)
 
 	wait := func(ready func() bool) {
 		t.Helper()
@@ -177,6 +180,9 @@ func TestBidirectionalClientsShareOneBrokerWithoutSharingAuthority(t *testing.T)
 		}
 	}
 
+	// The remaining assertions concern the two signed-in clients. Join the
+	// first worker so its next poll cannot race the deliberate revocation.
+	stopFirst()
 	if err := owner.Call(ctx, "/v1/revoke", map[string]string{"id": "first"}, nil); err != nil {
 		t.Fatal(err)
 	}

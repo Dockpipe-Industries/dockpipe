@@ -56,6 +56,7 @@ private:
     QVBoxLayout *m_layout;
     std::unique_ptr<LauncherNativeLibraryScope> m_nativeLibrary;
     std::unique_ptr<QPluginLoader> m_loader;
+    bool m_acquiring = false;
     bool m_handedOff = false;
     bool m_closing = false;
     bool m_closeOnHide = false;

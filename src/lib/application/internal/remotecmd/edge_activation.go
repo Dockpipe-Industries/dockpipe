@@ -35,11 +35,15 @@ func activateEdge(ctx context.Context, root, path, approval string, preview bool
 	if preview {
 		operation = "/v1/edge-plan"
 	}
+	return executeEdgeActivation(ctx, client, operation, request, request.ID(), preview)
+}
+
+func executeEdgeActivation(ctx context.Context, client *remoteio.Client, operation string, request any, expectedID string, preview bool) error {
 	var result contract.EdgeActivationStatus
 	if err := client.Call(ctx, operation, request, &result); err != nil {
-		return fmt.Errorf("edge request not acknowledged; inspect edge-status --id %s before resubmitting: %w", request.ID(), err)
+		return fmt.Errorf("edge request not acknowledged; inspect edge-status --id %s before resubmitting: %w", expectedID, err)
 	}
-	if result.ID != request.ID() || result.Schema != contract.EdgeActivationSchema {
+	if result.ID != expectedID || result.Schema != contract.EdgeActivationSchema {
 		return errors.New("broker returned a different activation identity")
 	}
 	if preview {
@@ -52,14 +56,14 @@ func activateEdge(ctx context.Context, root, path, approval string, preview bool
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			return fmt.Errorf("activation observation ended; broker retains bounded recovery authority; inspect edge-status --id %s", request.ID())
+			return fmt.Errorf("activation observation ended; broker retains bounded recovery authority; inspect edge-status --id %s", expectedID)
 		case <-timer.C:
 		}
-		if err := client.Call(ctx, "/v1/edge-status", map[string]string{"id": request.ID()}, &result); err != nil {
-			return fmt.Errorf("activation status is unknown; inspect edge-status --id %s without replay: %w", request.ID(), err)
+		if err := client.Call(ctx, "/v1/edge-status", map[string]string{"id": expectedID}, &result); err != nil {
+			return fmt.Errorf("activation status is unknown; inspect edge-status --id %s without replay: %w", expectedID, err)
 		}
 	}
-	if result.ID != request.ID() || result.Schema != contract.EdgeActivationSchema {
+	if result.ID != expectedID || result.Schema != contract.EdgeActivationSchema {
 		return errors.New("broker returned a different activation identity")
 	}
 	if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {

@@ -29,8 +29,10 @@ const usage = `dockpipe remote <command> [options]
 	                [--lock-on-screen-lock=true] [--lock-on-sleep=true]
   setup   --resolver <name> [--hostname <hostname>]  Package-owned remote setup
   edge-activate --request <json> --dry-run|--approve <id>  Supervised local edge activation
+  tunnel-health                                  Inspect the supervised connector, signed endpoint and live workers
+  tunnel-recover --dry-run|--approve <id>        Preview or approve one exact connector recovery
   edge-status --id <activation-id>                  Inspect activation and recovery health
-  info                                           Show configuration without credentials
+  info [--services]                              Show configuration and optionally inspect local services
   init    [--listen 127.0.0.1:47831]               Initialize a private broker
   serve                                          Run broker and configured edge
   backup --output <new-file> [--state <directory>]  Export encrypted local broker state while stopped
@@ -71,6 +73,7 @@ const usage = `dockpipe remote <command> [options]
                                                 Bounded native desktop control; never carries media/input
   desktop --stdio --request <intent-file>        Private viewer signaling bridge
   desktop-worker --stdio                        Private native provider signaling bridge
+  desktop-readiness [--state <directory>]        Verify this worker's grants and live provider at its paired broker
   desktop-cleanup --stdio --request <private-file> Exact revoked desktop cleanup with native proof
   desktop-relay --stdio --request <private-file> Opaque binary relay for an existing desktop session
   desktop-administrator-approval|desktop-administrator-grant|desktop-administrator-service --request <json|->
@@ -127,6 +130,8 @@ const usage = `dockpipe remote <command> [options]
   guest-release --id <grant>                       End the host's guest grant during teardown
   remove  --id <node>                             Remove a saved worker enrollment
   service --role broker|worker                    Install a user service; --replace updates and restarts it
+  service --role broker|worker --enable           Enable a disabled user service and start it
+  service --role broker|worker --uninstall        Stop and remove a user service, keeping saved settings and pairing
   service --role worker --update                  Update an existing standard worker registration
   worker-service --state <directory>             Run the Windows boot worker under Service Control Manager
 Remote commands use --state <directory> unless specified otherwise. Workers support Linux, macOS, and Windows.
@@ -218,6 +223,11 @@ func Run(args []string, checkDependencies func(string) error) error {
 	flags.Var(&includes, "include", "additional source path inside workdir (repeatable)")
 	flags.Var(&dependencies, "dependency", "unpacked package directory to deliver (repeatable)")
 	flags.Var(&artifacts, "artifact", "exact result file relative to delivered workdir (repeatable)")
+	services := flags.Bool("services", false, "inspect local service registrations across state directories")
+	enable := flags.Bool("enable", false, "enable and start the selected disabled user service")
+	registration := flags.String("registration", "", "expected service name from remote info --services")
+	manager := flags.String("manager", "", "expected native manager from remote info --services")
+	uninstall := flags.Bool("uninstall", false, "stop and remove the selected user service without deleting saved settings or pairing")
 	replaceService := flags.Bool("replace", false, "replace the user-service definition and restart it")
 	updateService := flags.Bool("update", false, "update an existing standard worker registration")
 	role := flags.String("role", "", "broker or worker service")
@@ -240,6 +250,18 @@ func Run(args []string, checkDependencies func(string) error) error {
 	}
 	if (command == "desktop" || command == "desktop-worker" || command == "desktop-relay" || command == "desktop-administrator-relay" || command == "desktop-cleanup") && !*desktopStdio {
 		return errors.New("desktop bridges require --stdio private signaling transport")
+	}
+	if *services && command != "info" {
+		return errors.New("--services is supported only by remote info")
+	}
+	if *enable && (command != "service" || *uninstall || *replaceService || *updateService) {
+		return errors.New("--enable requires remote service and cannot be combined with other service actions")
+	}
+	if (*registration != "" || *manager != "") && ((!*uninstall && !*enable) || *registration == "" || *manager == "" || *state == "") {
+		return errors.New("use --registration and --manager together with --state and --enable or --uninstall")
+	}
+	if *uninstall && (command != "service" || *replaceService || *updateService) {
+		return errors.New("--uninstall requires remote service and cannot be combined with --replace or --update")
 	}
 	if *replaceService && command != "service" {
 		return errors.New("--replace is supported only by remote service")
@@ -363,8 +385,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 	if *expectedDigest != "" && command != "submit" && !desktopWorkerService {
 		return errors.New("--expected-digest is supported only by submit")
 	}
-	if *activationApproval != "" && command != "edge-activate" {
-		return errors.New("--approve requires edge-activate")
+	if *activationApproval != "" && command != "edge-activate" && command != "tunnel-recover" {
+		return errors.New("--approve requires edge-activate or tunnel-recover")
 	}
 	if *reviewToken != "" && command != "job-interruption-acknowledge" {
 		return errors.New("--review-token requires job-interruption-acknowledge")
@@ -372,8 +394,8 @@ func Run(args []string, checkDependencies func(string) error) error {
 	if *activationRequest != "" && command != "group-save" && command != "edge-activate" && command != "feature-prepare" && command != "feature-call" && command != "feature-status" && command != "feature-cancel" && command != "feature-reconcile" && command != "features-config" && command != "terminal" && command != "terminal-status" && command != "terminal-close" && !desktopRequestCommand(command) && command != "network-config" && command != "network-proxy" && command != "network-trust" && !guestRequestCommand(command) && !desktopWorkerService {
 		return errors.New("--request requires edge-activate or an explicit feature request command")
 	}
-	if *dryRun && command != "submit" && command != "edge-activate" {
-		return errors.New("--dry-run and --expected-digest are supported only by remote submit")
+	if *dryRun && command != "submit" && command != "edge-activate" && command != "tunnel-recover" {
+		return errors.New("--dry-run requires submit, edge-activate or tunnel-recover")
 	}
 	if (*workflow != "" || len(includes)+len(dependencies)+len(artifacts) != 0) && command != "submit" {
 		return errors.New("workflow delivery options are supported only by remote submit")
@@ -457,8 +479,16 @@ func Run(args []string, checkDependencies func(string) error) error {
 			return desktopCleanupBridge(ctx, root, *activationRequest)
 		case "desktop-worker":
 			return desktopWorkerBridge(ctx, root)
+		case "desktop-readiness":
+			status, err := remoteio.InspectDesktopReadiness(ctx, root)
+			if err != nil {
+				return err
+			}
+			return json.NewEncoder(os.Stdout).Encode(status)
 		case "desktop-config", "desktop-catalog", "desktop-open", "desktop-status", "desktop-pulse", "desktop-signal", "desktop-close":
 			return desktopCommand(ctx, root, command, *activationRequest)
+		case "tunnel-health", "tunnel-recover":
+			return tunnelCommand(ctx, root, command, *activationApproval, *dryRun)
 		case "edge-activate":
 			return activateEdge(ctx, root, *activationRequest, *activationApproval, *dryRun)
 		case "edge-status":
@@ -499,9 +529,19 @@ func Run(args []string, checkDependencies func(string) error) error {
 		case "terminal-status", "terminal-close":
 			return inspectTerminal(ctx, root, *activationRequest, command == "terminal-close")
 		case "info":
-			info, err := describeRemote(root)
-			if err != nil {
-				return err
+			info, configErr := describeRemote(root)
+			if *services {
+				inventory, err := inventoryServices(ctx, info)
+				if err != nil {
+					return err
+				}
+				if configErr != nil {
+					inventory.Warnings = append(inventory.Warnings, "Saved connection settings could not be read. Check remote info for details.")
+				}
+				return json.NewEncoder(os.Stdout).Encode(inventory)
+			}
+			if configErr != nil {
+				return configErr
 			}
 			return json.NewEncoder(os.Stdout).Encode(info)
 		case "init":
@@ -547,6 +587,9 @@ func Run(args []string, checkDependencies func(string) error) error {
 		case "service-worker-desktop":
 			return superviseDesktopWorker(ctx, root, *activationRequest, *expectedDigest, *desktopStdio)
 		case "service":
+			if *uninstall || *enable {
+				return manageRegistration(ctx, root, *role, *registration, *manager, *enable)
+			}
 			if *updateService {
 				return installRemoteService(ctx, root, "worker", updateStandardWorker)
 			}

@@ -130,6 +130,9 @@ protected:
 
 class TerminalWidgetTest final : public QObject {
     Q_OBJECT
+public:
+    bool splitSessionVerified = false;
+
 private slots:
     void firstRendererKeepsHostWindow();
     void managedOpensOnceAndReusesSessions();
@@ -241,20 +244,35 @@ void TerminalWidgetTest::firstRendererKeepsHostWindow()
 
 void TerminalWidgetTest::splitViewKeepsInteractiveSession()
 {
-#ifndef Q_OS_UNIX
-    QSKIP("This fixture uses a local Unix shell.");
-#else
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     TerminalHub hub(TerminalLaunchContext::Local);
+#ifdef Q_OS_WIN
+    const auto profiles = hub.shellProfiles();
+    QVERIFY(!profiles.isEmpty());
+    const auto shell = QFileInfo(profiles.first().program).fileName().toLower();
+    QVERIFY2(shell == "powershell.exe" || shell == "pwsh.exe", "Expected a PowerShell default profile.");
+    const QString initialize = QStringLiteral(
+        R"($splitNote = 'continued'; Set-Content -LiteralPath pid.txt -Value $PID -Encoding Ascii)");
+    const QString report = QStringLiteral(
+        R"(Set-Content -LiteralPath %1 -Value "${PID}:$splitNote" -Encoding Ascii -NoNewline)");
+#else
+    const QString initialize = QStringLiteral(R"(SPLIT_NOTE=continued; echo "$$" > pid.txt)");
+    const QString report = QStringLiteral(R"(printf '%s:%s' "$$" "$SPLIT_NOTE" > %1)");
+#endif
+
     QWidget host;
     prepareLauncherWindowCompositor(host);
     auto *layout = new QVBoxLayout(&host);
     auto *pages = new QStackedWidget;
     auto *terminal = new TerminalWidget(hub, directory.path());
+    auto *draft = new QPlainTextEdit;
+    draft->setPlainText(QStringLiteral("Unsent workspace draft"));
+    auto *otherTool = new QWidget;
     pages->addWidget(terminal);
-    pages->addWidget(new QWidget);
-    pages->setCurrentIndex(1);
+    pages->addWidget(draft);
+    pages->addWidget(otherTool);
+    pages->setCurrentWidget(draft);
     auto *split = new WorkspaceSplitView(pages);
     layout->addWidget(split);
     host.resize(1300, 760);
@@ -267,23 +285,46 @@ void TerminalWidgetTest::splitViewKeepsInteractiveSession()
     QVERIFY(!id.isEmpty());
     QTRY_VERIFY(hub.running(id));
     QTRY_VERIFY_WITH_TIMEOUT(terminal->property("terminalRendererReady").toBool(), 10000);
-    QVERIFY(hub.send(id, "export SPLIT_NOTE=continued"));
+    QCOMPARE(hub.sessionIds(), QStringList({id}));
+    const auto readOutput = [&](const QString &name) {
+        QFile file(directory.filePath(name));
+        if (!file.open(QIODevice::ReadOnly))
+            return QByteArray();
+
+        return file.readAll();
+    };
+    QVERIFY(hub.send(id, initialize));
+    QTRY_VERIFY_WITH_TIMEOUT(readOutput("pid.txt").endsWith('\n'), 5000);
+    const QByteArray pid = readOutput("pid.txt").trimmed();
+    QVERIFY(pid.toLongLong() > 0);
+    const QByteArray expected = pid + ":continued";
+
+    QVERIFY(split->showBeside(otherTool));
+    QCOMPARE(pages->currentWidget(), draft);
+    QVERIFY(split->showBeside(terminal));
+    QCOMPARE(terminal->sessionId(), id);
+    QVERIFY(hub.send(id, report.arg("returned.txt")));
+    QTRY_COMPARE_WITH_TIMEOUT(readOutput("returned.txt"), expected, 5000);
+
     split->restorePage();
     pages->setCurrentWidget(terminal);
     QCOMPARE(terminal->sessionId(), id);
-    QVERIFY(hub.send(id, R"(printf '%s' "$SPLIT_NOTE" > full.txt)"));
-    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(directory.filePath("full.txt")).size(), 9, 5000);
+    QVERIFY(hub.send(id, report.arg("full.txt")));
+    QTRY_COMPARE_WITH_TIMEOUT(readOutput("full.txt"), expected, 5000);
 
-    pages->setCurrentIndex(1);
+    pages->setCurrentWidget(draft);
     split->setOrientation(Qt::Vertical);
     QVERIFY(split->showBeside(terminal));
     QCOMPARE(hub.sessionIds(), QStringList({id}));
     QCOMPARE(terminal->sessionId(), id);
-    QVERIFY(hub.send(id, R"(printf '%s' "$SPLIT_NOTE" > beside.txt)"));
-    QTRY_COMPARE_WITH_TIMEOUT(QFileInfo(directory.filePath("beside.txt")).size(), 9, 5000);
+    QVERIFY(hub.send(id, report.arg("beside.txt")));
+    QTRY_COMPARE_WITH_TIMEOUT(readOutput("beside.txt"), expected, 5000);
+    split->restorePage();
+    QCOMPARE(pages->currentWidget(), draft);
+    QCOMPARE(draft->toPlainText(), QStringLiteral("Unsent workspace draft"));
     hub.closeSession(id);
     QTRY_VERIFY_WITH_TIMEOUT(hub.findChildren<ManagedTerminalSession *>().isEmpty(), 10000);
-#endif
+    splitSessionVerified = true;
 }
 
 void TerminalWidgetTest::managedOpensOnceAndReusesSessions()
@@ -1078,7 +1119,8 @@ int main(int argc, char **argv)
     previewDockpipeLauncherTheme(application, qEnvironmentVariable("DOCKPIPE_TEST_THEME") == "light"
         ? LauncherThemeMode::Light : LauncherThemeMode::Dark);
     const QString settingsImages = qEnvironmentVariable("DOCKPIPE_TERMINAL_SETTINGS_IMAGES");
-    if (!settingsImages.isEmpty()) {
+    const bool requireSplitSession = qEnvironmentVariableIsSet("DOCKPIPE_TEST_REQUIRE_SPLIT_SESSION");
+    if (!settingsImages.isEmpty() && !requireSplitSession) {
         TerminalSettingsDialog dialog;
         dialog.show();
         QTest::qWait(100);
@@ -1091,6 +1133,13 @@ int main(int argc, char **argv)
         return 0;
     }
     TerminalWidgetTest test;
-    return QTest::qExec(&test, argc, argv);
+    const int result = QTest::qExec(&test, argc, argv);
+    // QtTest can return success when one slot skipped and another passed.
+    if (result == 0 && requireSplitSession && !test.splitSessionVerified) {
+        qCritical("Required splitViewKeepsInteractiveSession did not complete.");
+        return 1;
+    }
+
+    return result;
 }
 #include "TerminalWidgetTest.moc"
