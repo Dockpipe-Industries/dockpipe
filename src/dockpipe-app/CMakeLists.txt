@@ -814,6 +814,29 @@ if(BUILD_TESTING)
     add_test(NAME package-native-display COMMAND package-native-display-test)
     set_tests_properties(package-native-display PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
+    # Run the main-window gestures without a shell or a provider installation.
+    add_executable(package-navigation-test tests/NavigationMain.cpp tests/PackageNavigationTest.cpp)
+    target_include_directories(package-navigation-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
+    if(TARGET dockpipe-launcher-objects)
+        target_sources(package-navigation-test PRIVATE
+            ${workflow_workspace_test_terminal} ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+        target_link_libraries(package-navigation-test PRIVATE dockpipe-launcher-objects)
+        add_dependencies(workflow-workspace-test package-navigation-test)
+    else()
+        set(navigation_sources ${DOCKPIPE_APP_SOURCES})
+        list(REMOVE_ITEM navigation_sources src/bootstrap/composition/main.cpp)
+        target_sources(package-navigation-test PRIVATE ${navigation_sources})
+        target_link_libraries(package-navigation-test PRIVATE
+            dockpipe-observability-views dockpipe-git-views dockpipe-dashboard-widgets dockpipe-dashboard-tour)
+    endif()
+    target_link_libraries(package-navigation-test PRIVATE
+        dockpipe-dashboard-pages dockpipe-desktop-permissions dockpipe-native-worker-host
+        dockpipe-syntax dockpipe-browser Qt6::Widgets Qt6::Network Qt6::Concurrent Qt6::Test)
+    foreach(route sidebar keyboard compact view)
+        add_test(NAME package-navigation-${route} COMMAND package-navigation-test --package-route=${route})
+        set_tests_properties(package-navigation-${route} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
+    endforeach()
+
     add_executable(package-surface-test tests/PackageSurfaceTest.cpp src/packages/presentation/PackageSurfacePage.cpp)
     target_include_directories(package-surface-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     target_link_libraries(package-surface-test PRIVATE dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
@@ -872,6 +895,7 @@ if(BUILD_TESTING)
                 "QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1")
         endif()
     endif()
+    set_property(TEST terminal-widget APPEND PROPERTY ENVIRONMENT "DOCKPIPE_TEST_REQUIRE_SPLIT_SESSION=1")
     add_executable(window-controls-test tests/WindowControlsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(window-controls-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME window-controls COMMAND window-controls-test)
