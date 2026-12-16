@@ -42,7 +42,8 @@ func cmdWorkflow(args []string, baseEnviron []string) error {
 	if len(args) == 0 {
 		return usageError(`usage: dockpipe workflow build-control <config.yml> --sdk <prefix> --sdk-sha256 <digest>
        dockpipe workflow validate [path]
-       dockpipe workflow serve --workdir <absolute path> (--workflow-file <absolute path> | --allow-submitted-workflows)
+       dockpipe workflow serve --workdir <absolute path> (--workflow-file <absolute path> | --allow-submitted-workflows) [--approval-auth operator|os|security-key]
+       dockpipe workflow register-approval-key --attestation-roots <manufacturer.pem>
        dockpipe workflow run-reviewed --path <workspace-relative YAML> --workdir <absolute path> --expected-sha256 <digest>
        dockpipe workflow run-package-reviewed --archive <absolute file path> --entry <member> --workdir <absolute path> --expected-sha256 <digest>
        dockpipe workflow test [--workdir <path>] [--only <workflow>]
@@ -65,12 +66,15 @@ func cmdWorkflow(args []string, baseEnviron []string) error {
 		return cmdWorkflowRunReviewed(args[1:], baseEnviron)
 	case "run-package-reviewed":
 		return cmdWorkflowRunReviewedPackage(args[1:], baseEnviron)
-	case "serve":
+	case "serve", "register-approval-key":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		stopOnShutdown := context.AfterFunc(ctx, stop)
 		defer stopOnShutdown()
 
+		if args[0] == "register-approval-key" {
+			return registerWorkflowApprovalKey(ctx, args[1:])
+		}
 		return serveWorkflowAPI(ctx, args[1:], os.Stdout)
 	case "validate":
 		path := ""
