@@ -31,6 +31,9 @@ type edgeActivationJournal struct {
 // EdgeSupervisor is part of the existing broker process. It owns its children
 // and one bounded activation/recovery transaction, independently of HTTP clients.
 type EdgeSupervisor struct {
+	pendingRecovery *contract.EdgeActivationRequest
+	lastVerified    time.Time
+
 	baseline      edgeBaseline
 	watchInterval time.Duration
 	done          chan struct{}
@@ -368,7 +371,7 @@ func (supervisor *EdgeSupervisor) activate(journal *edgeActivationJournal) {
 		_ = supervisor.publish(journal, "failed", "Running baseline image does not match the approved recovery digest; no connector was stopped.", "")
 		return
 	}
-	if err := supervisor.public(supervisor.ctx, supervisor.base.Endpoint); err != nil {
+	if err := supervisor.verifyPublic(supervisor.ctx); err != nil {
 		_ = supervisor.publish(journal, "failed", "Baseline public broker identity/TLS probe failed; no connector was stopped.", digest)
 		return
 	}
@@ -531,7 +534,7 @@ func (supervisor *EdgeSupervisor) check(ctx context.Context, child managedEdge, 
 		}
 	}
 	if public {
-		return supervisor.public(ctx, supervisor.base.Endpoint)
+		return supervisor.verifyPublic(ctx)
 	}
 	return nil
 }

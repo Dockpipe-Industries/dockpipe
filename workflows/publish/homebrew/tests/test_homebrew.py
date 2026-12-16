@@ -1,416 +1,226 @@
-"""Exercise staging tap provenance, update safety, and workflow publication gates."""
+"""Verify the two publication channels without writing GitHub refs."""
 import base64
 import hashlib
 import json
 import os
 from pathlib import Path
-import re
-import subprocess
 import sys
 import tempfile
 import unittest
-import urllib.error
 from unittest.mock import patch
 
-import yaml
 
-
-TAP = Path(__file__).resolve().parents[4] / 'workflows/publish/homebrew/assets/tap'
-sys.path.insert(0, str(TAP / 'scripts'))
-import staging_formula as formula
-import sync_staging as sync
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "assets/tap/scripts"))
+import publish
+from tap_release import Release, parse_checksums
 sys.path.pop(0)
 
 
-class HomebrewTests(unittest.TestCase):
+SHA = "a" * 40
+STABLE = Release("stable", "1.2.3")
+STAGING = Release("staging", "1.2.3-staging.42.1.aaaaaaaaaaaa")
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def fixture(release, workers=None):
+    pointer = {
+        "artifact_class": "runtime",
+        "version": release.version,
+        "manifest": f"{release.directory}/release-manifest.json",
+    }
+    if release.channel == "staging":
+        pointer.update(channel="staging", candidate=release.identity)
+
+    catalog = dict(pointer, schema=1, source_sha=SHA)
+    if workers is not None:
+        catalog["native_workers"] = workers
+    manifest = json.dumps(catalog).encode()
+    files = {"release-manifest.json": manifest}
+    for arch in ("amd64", "arm64"):
+        for name in release.filenames(arch):
+            files[name] = name.encode()
+
+    sums = "".join(f"{digest(data)}  {name}\n" for name, data in files.items()).encode()
+    files["SHA256SUMS.txt"] = sums
+    metadata = {
+        "tag_name": "v" + release.identity,
+        "target_commitish": SHA,
+        "draft": False,
+        "prerelease": release.channel == "staging",
+        "assets": [{"name": name, "digest": "sha256:" + digest(data)} for name, data in files.items()],
+    }
+    return pointer, manifest, sums, metadata, SHA
+
+
+def pair(release):
+    return release.render(release.verify(*fixture(release)))
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_each_channel_pins_four_native_assets_and_matching_cli(self):
+        for release in (STABLE, STAGING):
+            files = pair(release)
+            suffix = release.suffix
+            formula = files[f"Formula/dockpipe{suffix}.rb"]
+            cask = files[f"Casks/dockpipe-desktop{suffix}.rb"]
+            self.assertIn(f'depends_on formula: "dockpipe-industries/dockpipe/dockpipe{suffix}"', cask)
+            self.assertIn('app "DockPipe.app"', cask)
+            self.assertIn('depends_on :macos', formula)
+            self.assertIn('system bin/"dockpipe", "--workflow-file"', formula)
+            domain = "packages.staging.dockpipe.com" if suffix else "packages.dockpipe.com"
+            for arch in ("amd64", "arm64"):
+                for content, name in zip((formula, cask), release.filenames(arch)):
+                    self.assertIn(f'version "{release.identity}"', content)
+                    self.assertIn(f'https://{domain}/{release.directory}/{name}', content)
+                    self.assertIn(f'sha256 "{digest(name.encode())}"', content)
+                    self.assertNotIn("@", content.replace("$@", ""))
+
+    def test_worker_release_validation_without_sandboxed_postflight(self):
+        def generate(release, workers):
+            pointer, manifest, sums, metadata, source = fixture(release, workers)
+            with patch.object(publish, "github", return_value=metadata), patch.object(
+                    publish, "download", side_effect=[json.dumps(pointer).encode(), manifest, sums]):
+                _, files = publish.generate(release.channel, release.identity, source)
+                return files[f"Casks/dockpipe-desktop{release.suffix}.rb"]
+
+        for release in (STAGING, STABLE):
+            self.assertNotIn("--reconcile-native-workers", generate(release, None))
+            workers = {}
+            for arch in ("amd64", "arm64"):
+                archive = release.filenames(arch)[1]
+                workers[f"darwin-{arch}"] = {
+                    "archive": archive, "archive_sha256": digest(archive.encode()),
+                    "host_sha256": digest(b"host"), "cli_sha256": digest(b"cli"),
+                }
+            cask = generate(release, workers)
+            self.assertNotIn("postflight", cask)
+            self.assertNotIn("--reconcile-native-workers", cask)
+            self.assertNotIn("sudo", cask)
+            workers["darwin-arm64"]["archive_sha256"] = digest(b"other")
+            with self.assertRaisesRegex(ValueError, "Native worker metadata"):
+                generate(release, workers)
+
+    def test_wrong_ref_draft_channel_and_stale_inputs_fail(self):
+        for release in (STABLE, STAGING):
+            for key, value in (("target_commitish", "b" * 40), ("draft", True),
+                               ("prerelease", release == STABLE), ("tag_name", "v1.2.4")):
+                inputs = fixture(release)
+                inputs[3][key] = value
+                with self.assertRaises(ValueError):
+                    release.verify(*inputs)
+            for key in ("version", "manifest", "artifact_class", "candidate", "channel"):
+                inputs = fixture(release)
+                inputs[0][key] = "wrong"
+                with self.assertRaises(ValueError):
+                    release.verify(*inputs)
+
+    def test_missing_and_modified_assets_fail(self):
+        for index in range(6):
+            inputs = fixture(STAGING)
+            inputs[3]["assets"].pop(index)
+            with self.assertRaises(ValueError):
+                STAGING.verify(*inputs)
+        pointer, manifest, sums, metadata, source = fixture(STABLE)
+        with self.assertRaises(ValueError):
+            STABLE.verify(pointer, manifest + b" ", sums, metadata, source)
+        with self.assertRaises(ValueError):
+            STABLE.verify(pointer, manifest, sums.replace(b"1.2.3", b"1.2.4"), metadata, source)
+
+    def test_version_and_checksum_validation(self):
+        for name in ("../bad", '1.2.3";system("bad")', STAGING.identity):
+            with self.assertRaises(ValueError):
+                Release("stable", name)
+        for text in ("invalid", "a" * 64 + "  ../bad", ("b" * 64 + "  file\n") * 2):
+            with self.assertRaises(ValueError):
+                parse_checksums(text)
+        with self.assertRaises(ValueError):
+            STAGING.render({})
+
+    def test_numeric_order(self):
+        self.assertGreater(Release("stable", "1.10.0").order, STABLE.order)
+        self.assertGreater(Release("staging", "1.2.3-staging.42.10.aaaaaaaaaaaa").order, STAGING.order)
+
+
+class TapTests(unittest.TestCase):
     def setUp(self):
-        self.candidate = "0.6.0-staging.123.2.aaaaaaaaaaaa"
-        self.pointer = {"candidate": self.candidate, "version": "0.6.0", "channel": "staging",
-                        "manifest": f"packages/candidates/{self.candidate}/release-manifest.json"}
-        self.catalog = {"schema": 1, "version": "0.6.0", "channel": "staging",
-                        "candidate": self.candidate, "source_sha": "a" * 40}
-        self.run = {"id": 123, "run_attempt": 2, "head_sha": "a" * 40, "head_branch": "staging",
-                    "event": "push", "path": ".github/workflows/ci.yml",
-                    "repository": {"full_name": sync.SOURCE}, "status": "completed", "conclusion": "success"}
-        self.checksums = {}
-        for arch in ("arm64", "amd64"):
-            self.checksums[f"dockpipe_0.6.0_darwin_{arch}.tar.gz"] = "b" * 64
-            self.checksums[f"dockpipe-desktop_0.6.0_darwin_{arch}.zip"] = "d" * 64
+        self.files = {}
+        self.head = None
+        self.updates = []
+        self.api = patch.object(publish, "github", side_effect=self.request)
+        self.api.start()
+        self.addCleanup(self.api.stop)
 
-    def contents(self):
-        return {sync.FORMULA: formula.render(self.candidate, self.checksums),
-                sync.CASK: formula.render_cask(self.candidate, self.checksums)}
+    def request(self, path, payload=None, allow_missing=False, method="GET"):
+        if path == "git/ref/heads/homebrew-tap":
+            if self.head is None:
+                self.assertTrue(allow_missing)
+                return None
+            return {"object": {"sha": self.head}}
+        if path == f"git/commits/{self.head}":
+            return {"tree": {"sha": "previous-tree"}}
+        if path.startswith("contents/"):
+            name, ref = path.removeprefix("contents/").split("?ref=")
+            self.assertEqual(ref, self.head)
+            if name not in self.files:
+                self.assertTrue(allow_missing)
+                return None
+            encoded = base64.b64encode(self.files[name].encode()).decode()
+            return {"type": "file", "encoding": "base64", "content": encoded}
+        if path == "git/trees":
+            self.assertEqual(payload.get("base_tree"), "previous-tree" if self.head else None)
+            self.pending = {entry["path"]: entry["content"] for entry in payload["tree"]}
+            return {"sha": "next-tree"}
+        if path == "git/commits":
+            self.assertEqual(payload["parents"], [self.head] if self.head else [])
+            self.assertEqual(payload["tree"], "next-tree")
+            return {"sha": f"commit-{len(self.updates)}"}
+        if path == "git/refs":
+            self.assertIsNone(self.head)
+            self.assertEqual(method, "POST")
+            self.assertEqual(payload["ref"], "refs/heads/homebrew-tap")
+        elif path == "git/refs/heads/homebrew-tap":
+            self.assertEqual(method, "PATCH")
+            self.assertFalse(payload["force"])
+        else:
+            self.fail(f"Unexpected request {path}")
+        self.head = payload["sha"]
+        self.files.update(self.pending)
+        self.updates.append(self.head)
 
-    def test_cask_requires_verified_native_apps_and_cli_dependency(self):
-        rendered = formula.render_cask(self.candidate, self.checksums)
-        for arch in ("arm64", "amd64"):
-            self.assertIn(f"dockpipe-desktop_0.6.0_darwin_{arch}.zip", rendered)
-        self.assertIn('depends_on formula: "dockpipe-industries/dockpipe/dockpipe-staging"', rendered)
-        self.assertIn('app "DockPipe.app"', rendered)
-        self.assertIn('depends_on macos: ">= :ventura"', rendered)
-        self.checksums.pop("dockpipe-desktop_0.6.0_darwin_arm64.zip")
-        with self.assertRaises(ValueError):
-            formula.render_cask(self.candidate, self.checksums)
+    def test_atomic_creation_preserves_other_channel_and_is_idempotent(self):
+        for release in (STAGING, STABLE, STAGING):
+            publish.publish(release, pair(release))
+        self.assertEqual(self.files, {**pair(STAGING), **pair(STABLE)})
+        self.assertEqual(len(self.updates), 2)
+        newer = Release("stable", "1.2.4")
+        publish.publish(newer, pair(newer))
+        self.assertEqual(self.files, {**pair(STAGING), **pair(newer)})
 
-    def test_formula_pins_both_standalone_cli_platforms(self):
-        rendered = formula.render(self.candidate, self.checksums)
-        self.assertIn(f'version "{self.candidate}"', rendered)
-        for filename, checksum in self.checksums.items():
-            if filename.startswith("dockpipe-desktop"):
-                continue
-            self.assertIn(f'{formula.ORIGIN}/packages/candidates/{self.candidate}/{filename}', rendered)
-            self.assertIn(f'sha256 "{checksum}"', rendered)
-        self.assertNotIn('packages/core', rendered)
-        self.assertNotIn('packages/workflows', rendered)
-        self.assertNotIn('packages/resolvers', rendered)
-        self.assertNotIn('dockpipe-packages_', rendered)
-        self.assertNotIn('@RELEASE_VERSION@', rendered)
-        self.assertNotIn("@CANDIDATE@", rendered)
-        self.assertNotIn("@PLATFORMS@", rendered)
-        self.assertNotIn('conflicts_with "dockpipe"', rendered)
-
-    def test_rejects_unpinned_inputs_and_ruby_injection(self):
-        for candidate in ("0.6.0", '../bad', self.candidate + '"; system("bad")'):
+    def test_no_rollback_or_same_version_replacement(self):
+        publish.publish(STABLE, pair(STABLE))
+        for release in (Release("stable", "1.2.2"), STABLE):
+            changed = {path: data + "\n" for path, data in pair(release).items()}
             with self.assertRaises(ValueError):
-                formula.render(candidate, self.checksums)
-        self.checksums.pop("dockpipe_0.6.0_darwin_arm64.tar.gz")
-        with self.assertRaises(ValueError):
-            formula.render(self.candidate, self.checksums)
-        for text in ("oops", "b" * 64 + "  ../bad", "b" * 64 + "  file\n" + "c" * 64 + "  file"):
-            with self.assertRaises(ValueError):
-                formula.parse_checksums(text)
+                publish.publish(release, changed)
+        self.assertEqual(len(self.updates), 1)
 
-    def test_requires_exact_successful_staging_push_provenance(self):
-        self.assertTrue(sync.completed_candidate(self.pointer, self.catalog, self.run))
-        for key, value in (("id", 999), ("run_attempt", 1), ("head_sha", "b" * 40),
-                           ("head_branch", "master"), ("event", "pull_request"),
-                           ("repository", {"full_name": "fork/dockpipe"}), ("path", "other.yml")):
-            with self.subTest(key=key), self.assertRaises(ValueError):
-                sync.completed_candidate(self.pointer, self.catalog, dict(self.run, **{key: value}))
-        for status, conclusion in (("in_progress", None), ("completed", "failure"), ("completed", "cancelled")):
-            run = dict(self.run, status=status, conclusion=conclusion)
-            with patch.object(sync, "github", return_value=run):
-                self.assertFalse(sync.completed_candidate(self.pointer, self.catalog, run))
-        for pointer in (dict(self.pointer, channel="stable"), dict(self.pointer, manifest="https://evil.test/x")):
-            with self.assertRaises(ValueError):
-                sync.completed_candidate(pointer, self.catalog, self.run)
-        with self.assertRaises(ValueError):
-            sync.completed_candidate(self.pointer, dict(self.catalog, source_sha="b" * 40), self.run)
-
-    def test_downloaded_catalog_must_match_release_checksum(self):
-        catalog = json.dumps(self.catalog).encode()
-        checksums = dict(self.checksums, **{"release-manifest.json": hashlib.sha256(catalog).hexdigest()})
-        checksum_text = "".join(f"{digest}  {name}\n" for name, digest in checksums.items()).encode()
-        downloads = [json.dumps(self.pointer).encode(), catalog, checksum_text]
-        with patch.object(sync, "download", side_effect=downloads), patch.object(sync, "github", return_value=self.run):
-            self.assertEqual(sync.latest_release(), (self.candidate, self.contents()))
-        downloads[1] = catalog + b" "
-        with patch.object(sync, "download", side_effect=downloads), patch.object(sync, "github", return_value=self.run):
-            with self.assertRaisesRegex(ValueError, "checksum mismatch"):
-                sync.latest_release()
-
-    def test_runtime_pointer_falls_back_only_when_missing(self):
-        catalog = json.dumps(self.catalog).encode()
-        checksums = dict(self.checksums, **{"release-manifest.json": hashlib.sha256(catalog).hexdigest()})
-        checksum_text = "".join(f"{digest}  {name}\n" for name, digest in checksums.items()).encode()
-        missing = urllib.error.HTTPError("https://example.invalid/runtime/latest.json", 404, "missing", {}, None)
-        responses = [missing, json.dumps(self.pointer).encode(), catalog, checksum_text]
-        with patch.object(sync, "download", side_effect=responses) as download, \
-                patch.object(sync, "github", return_value=self.run):
-            self.assertEqual(sync.latest_release(), (self.candidate, self.contents()))
-            self.assertEqual(download.call_args_list[0].args, ("packages/runtime/latest.json",))
-            self.assertEqual(download.call_args_list[1].args, ("packages/latest.json",))
-        for response in (b"invalid JSON", urllib.error.HTTPError(
-                "https://example.invalid/runtime/latest.json", 503, "unavailable", {}, None)):
-            with self.subTest(response=type(response).__name__):
-                with patch.object(sync, "download", side_effect=[response]) as download:
-                    with self.assertRaises((ValueError, urllib.error.HTTPError)):
-                        sync.latest_release()
-                    self.assertEqual(download.call_count, 1)
-
-    def test_forward_updates_and_idempotency(self):
-        current = formula.render(self.candidate, self.checksums)
-        self.assertFalse(sync.require_forward_update(current, self.candidate, current))
-        newer = "0.6.0-staging.124.1.bbbbbbbbbbbb"
-        self.assertTrue(sync.require_forward_update(current, newer, formula.render(newer, self.checksums)))
-        for candidate in ("0.6.0-staging.122.9.bbbbbbbbbbbb", "0.6.0-staging.123.1.aaaaaaaaaaaa",
-                          "0.6.0-staging.123.2.bbbbbbbbbbbb"):
-            with self.assertRaises(ValueError):
-                sync.require_forward_update(current, candidate, formula.render(candidate, self.checksums))
-
-    def test_checked_in_pair_matches_templates_and_pinned_checksums(self):
-        repository = Path(__file__).resolve().parents[4]
-        cli = (repository / sync.FORMULA).read_text()
-        desktop = (repository / sync.CASK).read_text()
-        candidate = re.search(r'^  version "([^"]+)"$', cli, re.MULTILINE)[1]
-        checksums = dict(re.findall(r'url ".*/([^/"]+)"\n    sha256 "([0-9a-f]{64})"', cli + desktop))
-
-        self.assertEqual(cli, formula.render(candidate, checksums))
-        self.assertEqual(desktop, formula.render_cask(candidate, checksums))
-
-    def test_pr_checks_destination_and_current_proposal(self):
-        contents = self.contents()
-        base_sha = "1" * 40
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            for name, content in contents.items():
-                path = directory / name
-                path.parent.mkdir()
-                path.write_text(content)
-
-            with patch.object(sync, "github", return_value=None) as api:
-                sync.check_pair(directory, base_sha, "initial-import")
-                self.assertEqual(api.call_count, 2)
-                for request in api.call_args_list:
-                    self.assertTrue(request.args[0].endswith(f"?ref={base_sha}"))
-
-                branch = f"homebrew/{self.candidate}"
-                with patch.object(sync, "latest_release", return_value=(self.candidate, contents)):
-                    sync.check_pair(directory, base_sha, branch)
-
-                with patch.object(sync, "latest_release", return_value=None):
-                    with self.assertRaisesRegex(ValueError, "current verified release"):
-                        sync.check_pair(directory, base_sha, branch)
-
-                newer = "0.6.0-staging.124.1.bbbbbbbbbbbb"
-                next_cask = formula.render_cask(newer, self.checksums)
-                api.side_effect = [None, {"content": base64.b64encode(next_cask.encode()).decode()}]
-                with self.assertRaisesRegex(ValueError, "roll back"):
-                    sync.check_pair(directory, base_sha, "staging")
-
-                (directory / sync.CASK).write_text(next_cask)
-                with self.assertRaisesRegex(ValueError, "candidates differ"):
-                    sync.check_pair(directory, base_sha, "staging")
-
-    def test_proposal_is_atomic_and_restricted_to_the_tested_pair(self):
-        contents = self.contents()
-        with tempfile.TemporaryDirectory() as temporary:
-            directory = Path(temporary)
-            summary = directory / "summary"
-            environment = {
-                "GITHUB_REPOSITORY": sync.SOURCE,
-                "GITHUB_REF": "refs/heads/master",
-                "GITHUB_STEP_SUMMARY": str(summary),
-            }
-            (directory / "candidate.txt").write_text(self.candidate)
-            for path, content in contents.items():
-                (directory / Path(path).name).write_text(content)
-
-            old = {"content": base64.b64encode(b'  version "0.6.0-staging.122.1.bbbbbbbbbbbb"').decode()}
-            current = [{"content": base64.b64encode(value.encode()).decode()} for value in contents.values()]
-            base = [{"object": {"sha": "dev-head"}}, {"sha": "dev-head", "tree": {"sha": "base"}}]
-            head = {"object": {"sha": "proposal"}}
-            responses = base + [old, old, {"sha": "tree"}, None, {"sha": "proposal"}, head, *current, head]
-
-            with patch.dict(os.environ, environment), patch.object(sync, "latest_release", return_value=(self.candidate, contents)):
-                with patch.object(sync, "github", side_effect=responses) as api:
-                    sync.propose(directory)
-
-                writes = [call for call in api.call_args_list if call.kwargs.get("method") == "POST"]
-                tree, commit, reference = writes
-                self.assertEqual(tree.args[1]["base_tree"], "base")
-                self.assertEqual({entry["path"]: entry["content"] for entry in tree.args[1]["tree"]}, contents)
-                self.assertEqual(commit.args[1]["parents"], ["dev-head"])
-                self.assertEqual(reference.args[1]["ref"], f"refs/heads/homebrew/{self.candidate}")
-                self.assertIn(f"compare/dev...homebrew/{self.candidate}", summary.read_text())
-
-                with patch.object(sync, "github", side_effect=base + current) as api:
-                    sync.propose(directory)
-                    self.assertEqual(api.call_count, 4)
-
-                unrelated = {"parents": [{"sha": "dev-head"}], "tree": {"sha": "other"}}
-                with patch.object(sync, "github", side_effect=responses[:5] + [head, unrelated]):
-                    with self.assertRaisesRegex(ValueError, "manual review"):
-                        sync.propose(directory)
-
-                (directory / Path(sync.CASK).name).write_text("changed")
-                with self.assertRaisesRegex(ValueError, "Tested tap content"):
-                    sync.propose(directory)
-
-    def test_untrusted_refs_cannot_propose(self):
-        for repository, ref in [(sync.SOURCE, "refs/heads/dev"), ("fork/dockpipe", "refs/heads/master")]:
-            with patch.dict(os.environ, GITHUB_REPOSITORY=repository, GITHUB_REF=ref):
-                with self.assertRaisesRegex(ValueError, "trusted master"):
-                    sync.propose(Path("prepared"))
-
-
-class RuntimePointerTransportTests(unittest.TestCase):
-    def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory()
-        self.addCleanup(self.temporary.cleanup)
-        self.directory = Path(self.temporary.name)
-        self.fixture = self.directory / "responses.json"
-        self.calls = self.directory / "calls.jsonl"
-        curl = self.directory / "curl"
-        curl.write_text('''#!/usr/bin/env python3
-import json
-import os
-from pathlib import Path
-import sys
-
-arguments = sys.argv[1:]
-url = arguments[-1]
-path = url.split(".com/", 1)[1]
-with Path(os.environ["CURL_TEST_CALLS"]).open("a") as stream:
-    stream.write(json.dumps(path) + "\\n")
-response = json.loads(Path(os.environ["CURL_TEST_RESPONSES"]).read_text())[path]
-if "transport_exit" in response:
-    sys.stdout.write(response.get("status", "000"))
-    sys.exit(response["transport_exit"])
-status = response.get("status", 200)
-Path(arguments[arguments.index("--output") + 1]).write_bytes(response.get("body", "").encode())
-sys.stdout.write(str(status))
-sys.exit(22 if status >= 400 else 0)
-''')
-        curl.chmod(0o755)
-        environment = {
-            "PATH": str(self.directory) + os.pathsep + os.environ["PATH"],
-            "CURL_TEST_RESPONSES": str(self.fixture),
-            "CURL_TEST_CALLS": str(self.calls),
-        }
-        self.environment = patch.dict(os.environ, environment)
-        self.environment.start()
-        self.addCleanup(self.environment.stop)
-        self.candidate = "0.6.0-staging.123.2.aaaaaaaaaaaa"
-        self.base = f"packages/candidates/{self.candidate}"
-        pointer = {
-            "candidate": self.candidate,
-            "version": "0.6.0",
-            "channel": "staging",
-            "manifest": f"{self.base}/release-manifest.json",
-        }
-        catalog = dict(pointer, schema=1, source_sha="a" * 40)
-        catalog_bytes = json.dumps(catalog)
-        checksums = {
-            "release-manifest.json": hashlib.sha256(catalog_bytes.encode()).hexdigest(),
-            "dockpipe-core-0.6.0.tar.gz": "b" * 64,
-        }
-        for architecture in ("amd64", "arm64"):
-            checksums[f"dockpipe_0.6.0_darwin_{architecture}.tar.gz"] = "c" * 64
-            checksums[f"dockpipe-desktop_0.6.0_darwin_{architecture}.zip"] = "d" * 64
-        checksum_body = "".join(f"{digest}  {name}\n" for name, digest in checksums.items())
-        self.responses = {
-            "packages/runtime/latest.json": {"body": json.dumps(pointer)},
-            "packages/latest.json": {"body": "Marketplace metadata is independent"},
-            f"{self.base}/release-manifest.json": {"body": catalog_bytes},
-            f"{self.base}/SHA256SUMS.txt": {"body": checksum_body},
-        }
-        self.run = {
-            "id": 123,
-            "run_attempt": 2,
-            "head_sha": "a" * 40,
-            "head_branch": "staging",
-            "event": "push",
-            "path": ".github/workflows/ci.yml",
-            "repository": {"full_name": sync.SOURCE},
-            "status": "completed",
-            "conclusion": "success",
-        }
-
-    def release(self):
-        self.fixture.write_text(json.dumps(self.responses))
-        with patch.object(sync, "github", return_value=self.run):
-            return sync.latest_release()
-
-    def requested_paths(self):
-        return [json.loads(line) for line in self.calls.read_text().splitlines()]
-
-    def test_runtime_pointer_does_not_read_marketplace_pointer(self):
-        candidate, contents = self.release()
-        self.assertEqual(candidate, self.candidate)
-        self.assertEqual(set(contents), {sync.FORMULA, sync.CASK})
-        self.assertNotIn("packages/latest.json", self.requested_paths())
-
-    def test_real_curl_http_404_admits_legacy_fallback(self):
-        self.responses["packages/latest.json"] = self.responses["packages/runtime/latest.json"]
-        self.responses["packages/runtime/latest.json"] = {"status": 404}
-        self.assertEqual(self.release()[0], self.candidate)
-        self.assertEqual(self.requested_paths()[:2], [
-            "packages/runtime/latest.json", "packages/latest.json",
-        ])
-
-    def test_http_errors_do_not_admit_fallback(self):
-        for status in (403, 429, 500, 503):
-            with self.subTest(status=status):
-                self.calls.unlink(missing_ok=True)
-                self.responses["packages/runtime/latest.json"] = {"status": status}
-                with self.assertRaises(subprocess.CalledProcessError) as failure:
-                    self.release()
-                self.assertEqual(failure.exception.returncode, 22)
-                self.assertEqual(self.requested_paths(), ["packages/runtime/latest.json"])
-
-    def test_transport_failure_does_not_admit_fallback(self):
-        self.responses["packages/runtime/latest.json"] = {"transport_exit": 28, "status": "404"}
-        with self.assertRaises(subprocess.CalledProcessError) as failure:
-            self.release()
-        self.assertEqual(failure.exception.returncode, 28)
-        self.assertEqual(self.requested_paths(), ["packages/runtime/latest.json"])
-
-    def test_invalid_runtime_json_does_not_admit_fallback(self):
-        self.responses["packages/runtime/latest.json"] = {"body": "invalid JSON"}
-        with self.assertRaises(ValueError):
-            self.release()
-        self.assertEqual(self.requested_paths(), ["packages/runtime/latest.json"])
-
-    def test_invalid_runtime_identity_does_not_admit_fallback(self):
-        self.responses["packages/runtime/latest.json"] = {"body": '{"candidate":"invalid"}'}
-        with self.assertRaises(ValueError):
-            self.release()
-        self.assertEqual(self.requested_paths(), ["packages/runtime/latest.json"])
-
-    def test_download_preserves_response_body_bytes(self):
-        body = "payload\n200\nUnicode: λ\n"
-        self.responses["body"] = {"body": body}
-        self.fixture.write_text(json.dumps(self.responses))
-        self.assertEqual(sync.download("body"), body.encode())
-
-    def test_failed_source_run_cannot_prepare_candidate(self):
-        self.run["conclusion"] = "failure"
-        self.assertIsNone(self.release())
-        self.assertEqual(self.requested_paths(), [
-            "packages/runtime/latest.json", f"{self.base}/release-manifest.json",
-        ])
-
-    def test_publisher_retry_requires_the_original_metadata_job_and_exact_release(self):
-        run_path = f"{sync.SOURCE}/actions/runs/123"
-        release_path = f"{sync.SOURCE}/releases/tags/v{self.candidate}"
-        original = dict(self.run, conclusion="failure")
-        latest = dict(self.run, run_attempt=3)
-        meta = {"name": "staging-release / meta", "conclusion": "success",
-                "started_at": "2026-11-25T04:37:37Z", "completed_at": "2026-11-25T04:37:54Z"}
-        release = {"tag_name": f"v{self.candidate}", "target_commitish": self.run["head_sha"],
-                   "draft": False, "prerelease": True}
-        publisher = {"name": "staging-release / Publish staging candidate", "conclusion": "success"}
-        responses = {
-            f"{run_path}/attempts/2": original,
-            run_path: latest,
-            release_path: release,
-            f"{run_path}/attempts/2/jobs?per_page=100": {"jobs": [meta]},
-            f"{run_path}/attempts/3/jobs?per_page=100": {"jobs": [dict(meta), publisher]},
-        }
-        self.fixture.write_text(json.dumps(self.responses))
-        with patch.object(sync, "github", side_effect=lambda path, **kwargs: responses[path]):
-            candidate, contents = sync.latest_release()
-            self.assertEqual(candidate, self.candidate)
-            self.assertNotIn('resource "core"', contents[sync.FORMULA])
-
-            publisher["conclusion"] = "failure"
-            self.assertIsNone(sync.latest_release())
-            publisher["conclusion"] = "success"
-
-            retained_meta = responses[f"{run_path}/attempts/3/jobs?per_page=100"]["jobs"][0]
-            retained_meta["started_at"] = "2026-11-25T06:08:35Z"
-            self.assertIsNone(sync.latest_release())
-            retained_meta["started_at"] = meta["started_at"]
-
-            release["target_commitish"] = "b" * 40
-            self.assertIsNone(sync.latest_release())
-
-    def test_release_checksum_mismatch_fails_closed(self):
-        self.responses[f"{self.base}/release-manifest.json"]["body"] += " "
-        with self.assertRaisesRegex(ValueError, "checksum mismatch"):
-            self.release()
-
-
-if __name__ == "__main__":
-    unittest.main()
+    def test_publish_rechecks_tested_files_and_release_context(self):
+        for release, branch in ((STAGING, "staging"), (STABLE, "master")):
+            environment = dict(GITHUB_REPOSITORY=publish.SOURCE, GITHUB_SHA=SHA,
+                               GITHUB_REF=f"refs/heads/{branch}", GITHUB_EVENT_NAME="push",
+                               TAP_SOURCE=SHA, TAP_IDENTITY=release.identity, TAP_CHANNEL=release.channel)
+            with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, environment):
+                directory = Path(root)
+                with patch.object(publish, "generate", return_value=(release, pair(release))):
+                    publish.run("prepare", directory)
+                    for key, bad in (("GITHUB_EVENT_NAME", "pull_request"), ("GITHUB_SHA", "b" * 40),
+                                     ("GITHUB_REPOSITORY", "fork/repo"), ("GITHUB_REF", "refs/heads/dev")):
+                        with patch.dict(os.environ, {key: bad}), self.assertRaises(ValueError):
+                            publish.run("publish", directory)
+                    publish.run("publish", directory)
+                    next(directory.glob("Formula/*.rb")).write_text("modified")
+                    with self.assertRaises(ValueError):
+                        publish.run("publish", directory)

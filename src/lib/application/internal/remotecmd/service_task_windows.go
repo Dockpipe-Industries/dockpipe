@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -26,6 +27,7 @@ import (
 )
 
 const windowsTaskNamespace = "http://schemas.microsoft.com/windows/2004/02/mit/task"
+const windowsTaskEnabledPath = "/Task/Settings/Enabled"
 const windowsTaskOwnerPath = "/Task/Principals/Principal/UserId"
 const windowsTaskTriggerUserPath = "/Task/Triggers/LogonTrigger/UserId"
 const maxWindowsTaskXML = 32 << 10
@@ -157,24 +159,54 @@ func readWindowsServiceTask(ctx context.Context, name, expected string) (exists 
 	if err != nil || !response.Exists {
 		return false, false, err
 	}
-	matches, err = compareWindowsTask(response.XML, expected)
+	actual, err := windowsTaskSemantics(response.XML)
+	if err != nil {
+		return true, false, err
+	}
+	want, err := windowsTaskSemantics(expected)
+	if err != nil {
+		return true, false, err
+	}
+	// Disablement is operational state, separate from executable drift.
+	if actual[windowsTaskEnabledPath] == "false" {
+		delete(actual, windowsTaskEnabledPath)
+	}
+	matches, err = matchWindowsTaskDefinitions(actual, want, windowsServiceTaskAccount)
 	return true, matches, err
 }
 
 func activateWindowsServiceTask(ctx context.Context, name, expected string, replace bool) error {
-	return changeWindowsServiceTask(ctx, name, expected, replace, false, nil)
+	return changeWindowsServiceTask(ctx, name, expected, windowsTaskChange{replace: replace}, runWindowsTaskScheduler)
 }
 
 func updateWindowsWorkerTask(ctx context.Context, name, expected string, pending bool, markPending func() error) (bool, error) {
 	updated := false
-	err := changeWindowsServiceTask(ctx, name, expected, true, pending, func() error {
+	change := windowsTaskChange{replace: true, pending: pending, automaticMarkPending: func() error {
 		updated = true
 		return markPending()
-	})
+	}}
+	err := changeWindowsServiceTask(ctx, name, expected, change, runWindowsTaskScheduler)
 	return updated, err
 }
 
-func changeWindowsServiceTask(ctx context.Context, name, expected string, replace, pending bool, automaticMarkPending func() error) error {
+type windowsTaskChange struct {
+	replace              bool
+	pending              bool
+	enable               bool
+	pendingPath          string
+	automaticMarkPending func() error
+}
+
+func enableWindowsServiceTask(ctx context.Context, definition serviceDefinition) error {
+	change := windowsTaskChange{enable: true}
+	if len(definition.args) >= 5 {
+		change.pendingPath = filepath.Join(definition.args[4], definition.role+"-service-update.json")
+	}
+	return changeWindowsServiceTask(ctx, definition.name, definition.content, change, runWindowsTaskScheduler)
+}
+
+func changeWindowsServiceTask(ctx context.Context, name, expected string, change windowsTaskChange,
+	schedule func(context.Context, windowsTaskRequest) (windowsTaskResponse, error)) (result error) {
 	if !windowsTaskNamePattern.MatchString(name) {
 		return errors.New("invalid Windows remote service task name")
 	}
@@ -190,14 +222,28 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 		return errors.New("Windows remote service task definition does not match its current owner or registration name")
 	}
 
-	current, err := runWindowsTaskScheduler(ctx, windowsTaskRequest{
-		Action: "read", Name: name, InspectInstance: automaticMarkPending != nil,
+	current, err := schedule(ctx, windowsTaskRequest{
+		Action: "read", Name: name, InspectInstance: change.automaticMarkPending != nil || change.enable,
 	})
 	if err != nil {
 		return err
 	}
-	if automaticMarkPending != nil && !current.Exists {
-		return nil
+	if !current.Exists {
+		if change.automaticMarkPending != nil {
+			return nil
+		}
+		if change.enable {
+			return errors.New("Windows task is missing; install the service before enabling it")
+		}
+	}
+	if change.enable && current.Exists && !current.Disabled {
+		return errors.New("Windows task is already enabled; review its status before restarting or updating it")
+	}
+	if current.Disabled && !change.enable {
+		if change.automaticMarkPending != nil {
+			return nil
+		}
+		return errors.New("Windows task is disabled; use Enable service to resume it")
 	}
 
 	var matches bool
@@ -206,50 +252,63 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 		if err != nil {
 			return err
 		}
+		if currentDefinition[windowsTaskEnabledPath] == "false" && !current.Disabled {
+			return errors.New("Windows task enablement changed during inspection; retry")
+		}
 		if currentDefinition[windowsTaskOwnerPath] != owner {
 			return errors.New("existing Windows remote service task is not bound to the current owner SID")
 		}
+		if change.enable {
+			if _, _, err := managedWindowsTaskRegistration(name, owner, currentDefinition); err != nil {
+				return err
+			}
+			delete(currentDefinition, windowsTaskEnabledPath)
+		}
+
 		matches, err = matchWindowsTaskDefinitions(currentDefinition, definition, windowsServiceTaskAccount)
 		if err != nil {
 			return err
 		}
-		if !matches && !replace {
+		if !matches && !change.replace && !change.enable {
 			return errors.New("existing Windows remote service task differs; review it before replacement")
 		}
-		if automaticMarkPending != nil {
-			if matches && !pending {
+		if change.automaticMarkPending != nil {
+			if matches && !change.pending {
 				return nil
 			}
-			if pending && current.Active {
+			if change.pending && current.Active {
 				return errors.New("a Windows worker is already active after an interrupted update; review its version before restarting it")
 			}
-			descriptionPath := "/Task/RegistrationInfo/Description"
-			fingerprint, present := strings.CutPrefix(currentDefinition[descriptionPath], "Dockpipe executable sha256: ")
-			digest, decodeErr := hex.DecodeString(fingerprint)
-			if !present || decodeErr != nil || len(digest) != 32 {
-				return errors.New("existing work service has no Dockpipe executable fingerprint; review it in Connection settings")
-			}
-			currentDefinition[descriptionPath] = definition[descriptionPath]
-			managed, err := matchWindowsTaskDefinitions(currentDefinition, definition, windowsServiceTaskAccount)
-			if err != nil {
+			if err := verifyManagedTask(currentDefinition, definition); err != nil {
 				return err
-			}
-			if !managed {
-				return errors.New("work service has custom settings or uses a different installation path; review it in Connection settings")
 			}
 			if current.Active && current.Instance == "" {
 				return errors.New("the current Windows worker instance could not be identified; review it in Connection settings")
 			}
-			if err := automaticMarkPending(); err != nil {
+			if err := change.automaticMarkPending(); err != nil {
 				return err
 			}
-			return refreshWindowsWorkerTask(ctx, owner, name, expected, current.XML, current.Instance, runWindowsTaskScheduler)
+			return refreshWindowsWorkerTask(ctx, owner, name, expected, current.XML, current.Instance, schedule)
 		}
 	}
-	armRegistration := !matches || replace
+	previouslyActive := current.Active
+	if change.enable && matches && current.Disabled {
+		current, err = schedule(ctx, windowsTaskRequest{
+			Action: "enable", Name: name, Current: current.XML,
+		})
+		if err != nil {
+			return err
+		}
+		matches, err = compareWindowsTask(current.XML, expected)
+		if !current.Exists || current.Disabled || !matches || err != nil {
+			return errors.Join(errors.New("enabled Windows task differs from its reviewed definition"), err)
+		}
+	}
+
+	armRegistration := !matches || change.replace
 	if !matches {
-		current, err = runWindowsTaskScheduler(ctx, windowsTaskRequest{
-			Action: "register", Name: name, Owner: owner, XML: expected, Current: current.XML,
+		current, err = schedule(ctx, windowsTaskRequest{
+			Action: "register", Name: name, Owner: owner, XML: expected, Current: current.XML, Enable: change.enable,
 		})
 		if err != nil {
 			return err
@@ -263,17 +322,52 @@ func changeWindowsServiceTask(ctx context.Context, name, expected string, replac
 		}
 	}
 
+	if change.enable {
+		// Restore disablement only if the exact task is still idle. A lost
+		// response to a successful start must not disable a running worker.
+		defer func() {
+			if result == nil {
+				return
+			}
+			recovery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 8*time.Second)
+			defer cancel()
+			_, rollbackErr := schedule(recovery, windowsTaskRequest{Action: "disable-idle", Name: name, Current: current.XML})
+			result = errors.Join(result, rollbackErr)
+		}()
+	}
+
 	start := windowsTaskRequest{
-		Action: "start", Name: name, Current: current.XML, Restart: replace,
+		Action: "start", Name: name, Current: current.XML, Restart: change.replace,
 	}
 	if armRegistration {
 		start.ArmRegistration = true
 		start.Owner = owner
 		start.XML = expected
 	}
-	started, err := runWindowsTaskScheduler(ctx, start)
-	if err != nil || !armRegistration {
+	started, err := schedule(ctx, start)
+	if err != nil {
 		return err
+	}
+	if change.enable && !previouslyActive && change.pendingPath != "" {
+		if _, err := os.Lstat(change.pendingPath); err == nil {
+			observed, err := schedule(ctx, windowsTaskRequest{Action: "read", Name: name, InspectInstance: true})
+			if err != nil {
+				return err
+			}
+			matches, err := compareWindowsTask(observed.XML, expected)
+			if err != nil || !matches || !observed.Exists || observed.Disabled || !observed.Active || observed.Instance == "" {
+				return errors.Join(errors.New("cannot verify a fresh scheduled instance; update remains pending"), err)
+			}
+			if armRegistration && (!started.Exists || started.XML != observed.XML) {
+				return errors.New("scheduled task changed during activation; update remains pending")
+			}
+			return os.Remove(change.pendingPath)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if !armRegistration {
+		return nil
 	}
 	if !started.Exists {
 		return errors.New("armed Windows remote service task is missing")
@@ -339,6 +433,47 @@ type windowsTaskElement struct {
 	Attributes []xml.Attr           `xml:",any,attr"`
 	Value      string               `xml:",chardata"`
 	Children   []windowsTaskElement `xml:",any"`
+}
+
+func verifyManagedTask(currentDefinition, definition map[string]string) error {
+	fingerprint, present := strings.CutPrefix(currentDefinition[windowsTaskFingerprintPath], windowsTaskFingerprintPrefix)
+	digest, decodeErr := hex.DecodeString(fingerprint)
+	if !present || decodeErr != nil || len(digest) != 32 {
+		return errors.New("existing service has no Dockpipe executable fingerprint; review it in Connection settings")
+	}
+	currentDefinition[windowsTaskFingerprintPath] = definition[windowsTaskFingerprintPath]
+	managed, err := matchWindowsTaskDefinitions(currentDefinition, definition, windowsServiceTaskAccount)
+	if err != nil {
+		return err
+	}
+	if !managed {
+		return errors.New("service has custom settings or uses a different installation path; review it in Connection settings")
+	}
+	return nil
+}
+
+func uninstallWindowsServiceTask(ctx context.Context, definition serviceDefinition) error {
+	current, err := runWindowsTaskScheduler(ctx, windowsTaskRequest{Action: "read", Name: definition.name})
+	if err != nil || !current.Exists {
+		return err
+	}
+
+	actual, err := windowsTaskSemantics(current.XML)
+	if err != nil {
+		return err
+	}
+	owner, err := windowsServiceTaskOwner()
+	if err != nil {
+		return err
+	}
+	if _, _, err := managedWindowsTaskRegistration(definition.name, owner, actual); err != nil {
+		return err
+	}
+
+	_, err = runWindowsTaskScheduler(ctx, windowsTaskRequest{
+		Action: "uninstall", Name: definition.name, Current: current.XML,
+	})
+	return err
 }
 
 func compareWindowsTask(actual, expected string) (bool, error) {
@@ -453,7 +588,7 @@ var windowsTaskDefaults = map[string]string{
 	"/Task/Settings/RunOnlyIfIdle":                                    "false",
 	"/Task/Settings/RunOnlyIfNetworkAvailable":                        "false",
 	"/Task/Settings/WakeToRun":                                        "false",
-	"/Task/Settings/Enabled":                                          "true",
+	windowsTaskEnabledPath:                                            "true",
 	"/Task/Settings/Hidden":                                           "false",
 	"/Task/Settings/Priority":                                         "7",
 	"/Task/Settings/UseUnifiedSchedulingEngine":                       "false",
@@ -557,6 +692,7 @@ type windowsTaskRequest struct {
 	Owner           string `json:"owner,omitempty"`
 	XML             string `json:"xml,omitempty"`
 	Current         string `json:"current,omitempty"`
+	Enable          bool   `json:"enable,omitempty"`
 	Restart         bool   `json:"restart,omitempty"`
 	ArmRegistration bool   `json:"arm_registration,omitempty"`
 	InspectInstance bool   `json:"inspect_instance,omitempty"`
@@ -564,11 +700,13 @@ type windowsTaskRequest struct {
 }
 
 type windowsTaskResponse struct {
-	Exists   bool   `json:"exists"`
-	Active   bool   `json:"active"`
-	Instance string `json:"instance,omitempty"`
-	XML      string `json:"xml,omitempty"`
-	Error    string `json:"error,omitempty"`
+	Exists   bool                     `json:"exists"`
+	Disabled bool                     `json:"disabled"`
+	Tasks    []windowsTaskObservation `json:"tasks,omitempty"`
+	Active   bool                     `json:"active"`
+	Instance string                   `json:"instance,omitempty"`
+	XML      string                   `json:"xml,omitempty"`
+	Error    string                   `json:"error,omitempty"`
 }
 
 func runWindowsTaskScheduler(ctx context.Context, request windowsTaskRequest) (windowsTaskResponse, error) {
@@ -612,7 +750,7 @@ func runWindowsTaskScheduler(ctx context.Context, request windowsTaskRequest) (w
 	return response, nil
 }
 
-const windowsTaskSchedulerScript = `
+const windowsTaskSchedulerScript = windowsTaskInventoryScript + `
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Console]::InputEncoding = [Text.UTF8Encoding]::new($false)
@@ -640,6 +778,10 @@ function Find-WorkerInstance($task, $instanceId) {
     return $null
 }
 
+function Test-TaskActive($task) {
+    return $task.State -in 2,4 -or $task.GetInstances(0).Count -gt 0
+}
+
 function Read-TaskXML($task) {
     if ($null -eq $task) {
         return ''
@@ -656,11 +798,18 @@ try {
     $service = New-Object -ComObject 'Schedule.Service'
     $service.Connect()
     $folder = $service.GetFolder('\')
-    $task = Get-LocalTask $folder $request.name
-    $current = Read-TaskXML $task
+    $task = $null
+    $current = ''
+    if ($request.action -ne 'discover') {
+        $task = Get-LocalTask $folder $request.name
+        $current = Read-TaskXML $task
+    }
     switch -Exact ($request.action) {
+        'discover' {
+            $reply = @{tasks = @(Read-DockpipeTasks $folder)}
+        }
         'read' {
-            $active = $null -ne $task -and $task.State -in 2,4
+            $active = $null -ne $task -and (Test-TaskActive $task)
             $instanceId = ''
             if ($active -and $request.inspect_instance) {
                 $instances = $task.GetInstances(0)
@@ -670,11 +819,62 @@ try {
                     }
                 }
             }
-            $reply = @{exists = $null -ne $task; active = $active; instance = $instanceId; xml = $current}
+            $reply = @{exists = $null -ne $task; disabled = $null -ne $task -and -not $task.Enabled; active = $active; instance = $instanceId; xml = $current}
+        }
+        'enable' {
+            if ($null -eq $task -or $current -cne [string]$request.current) {
+                $reply = @{error = 'task changed before enabling; inspect it and retry'}
+                break
+            }
+            $task.Enabled = $true
+            $task = Get-LocalTask $folder $request.name
+            $reply = @{exists = $null -ne $task; disabled = $null -ne $task -and -not $task.Enabled; xml = (Read-TaskXML $task)}
+        }
+        'disable-idle' {
+            if ($null -eq $task -or $current -cne [string]$request.current -or (Test-TaskActive $task)) {
+                $reply = @{error = 'task changed or active after startup attempt; refresh service status'}
+                break
+            }
+            $task.Enabled = $false
+            $reply = @{exists = $true; disabled = $true}
+        }
+        'uninstall' {
+            if ($null -eq $task -or $current -cne [string]$request.current) {
+                $reply = @{error = 'task changed before removal; inspect it and retry'}
+                break
+            }
+            $task.Enabled = $false
+            $current = Read-TaskXML $task
+            if (Test-TaskActive $task) {
+                $task.Stop(0)
+                for ($attempt = 0; $attempt -lt 25 -and (Test-TaskActive $task); $attempt++) {
+                    Start-Sleep -Milliseconds 80
+                }
+            }
+            $task = Get-LocalTask $folder $request.name
+            if ($null -eq $task) {
+                $reply = @{exists = $false}
+                break
+            }
+            if ($task.Enabled -or (Test-TaskActive $task) -or (Read-TaskXML $task) -cne $current) {
+                $reply = @{error = 'task is running or changed during removal'}
+                break
+            }
+            try {
+                $folder.DeleteTask($request.name, 0)
+            } catch {
+                $reply = @{error = 'cannot delete scheduled task; task remains disabled'}
+                break
+            }
+            $reply = @{exists = $false}
         }
         'register' {
             if ($current -cne [string]$request.current) {
                 $reply = @{error = 'task changed during registration; inspect it and retry'}
+                break
+            }
+            if ($null -ne $task -and -not $task.Enabled -and -not $request.enable) {
+                $reply = @{error = 'task is disabled; use Enable service to resume it'}
                 break
             }
             # TASK_CREATE or TASK_UPDATE, never implicit create-or-update.
@@ -687,6 +887,10 @@ try {
         'start' {
             if ($null -eq $task -or $current -cne [string]$request.current) {
                 $reply = @{error = 'task changed before start; inspect it and retry'}
+                break
+            }
+            if (-not $task.Enabled) {
+                $reply = @{error = 'task is disabled; use Enable service to resume it'}
                 break
             }
             if ($request.restart -and $task.State -in 2,4) {
@@ -738,5 +942,5 @@ try {
     while ($null -ne $exception.InnerException) { $exception = $exception.InnerException }
     $reply = @{error = ('scheduler operation failed (HRESULT 0x{0:X8})' -f $exception.HResult)}
 }
-[Console]::WriteLine(($reply | ConvertTo-Json -Compress))
+[Console]::WriteLine(($reply | ConvertTo-Json -Compress -Depth 4))
 `

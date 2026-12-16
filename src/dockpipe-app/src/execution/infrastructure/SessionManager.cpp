@@ -160,7 +160,9 @@ bool SessionManager::launch(const Context &ctx, const QString &logsDir, const Se
         // Output signals can synchronously cancel and finish this process.
         // Keep parsing storage independent of hash entries removed by teardown.
         QByteArray pending = m_pendingOutput.take(ctx.id);
-        pending += proc->readAll();
+        // A queued launch can be cancelled before QProcess opens its channels.
+        if (proc->isReadable())
+            pending += proc->readAll();
         if (m_info.value(ctx.id).stopRequested)
             return;
 

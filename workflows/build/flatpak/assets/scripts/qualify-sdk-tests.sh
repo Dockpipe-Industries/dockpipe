@@ -25,7 +25,7 @@ esac
 # sandbox disables Chromium sandboxing. The installed package keeps it enabled.
 state="$out/sdk-test"
 mkdir -p "$state"/{home,config,data,state,cache}
-test_report="$state/ctest.junit.xml"
+test_report="$(mktemp "$state/ctest.XXXXXXXX.xml")"
 flatpak build --filesystem="$source_dir:ro" --filesystem="$out:ro" --filesystem="$out/qt-build" --filesystem="$state" --filesystem="$browser_sdk:ro" --env=QT_QPA_PLATFORM=offscreen \
   --env="HOME=$state/home" --env="XDG_CONFIG_HOME=$state/config" \
   --env="XDG_DATA_HOME=$state/data" --env="XDG_STATE_HOME=$state/state" \
@@ -42,4 +42,8 @@ flatpak build --filesystem="$source_dir:ro" --filesystem="$out:ro" --filesystem=
   ctest --test-dir "$out/qt-build" --output-on-failure --no-tests=error --timeout 120 \
     --label-exclude installed-platform --output-junit "$test_report" "${ctest_parallel[@]}"
 
-python3 "$root/workflows/shared/ctest_result.py" --report "$test_report" --timings-only
+python3 "$root/workflows/shared/ctest_result.py" --report "$test_report" \
+  --require package-navigation-sidebar --require package-navigation-keyboard \
+  --require package-navigation-compact --require package-navigation-view \
+  --require workspace-split-view --require package-surface \
+  --require native-display-session --require terminal-widget --require dashboard-package-widget

@@ -31,3 +31,15 @@ func updateWindowsWorkerTask(context.Context, string, string, bool, func() error
 func lockService(root string) (func(), error) {
 	return remoteio.Lock(filepath.Join(root, "service.lock"))
 }
+
+func uninstallWindowsServiceTask(context.Context, serviceDefinition) error {
+	return errWindowsServiceTaskUnavailable
+}
+
+func discoverWindowsServices(context.Context) ([]serviceRegistration, []string) {
+	return nil, []string{errWindowsServiceTaskUnavailable.Error()}
+}
+
+func enableWindowsServiceTask(context.Context, serviceDefinition) error {
+	return errWindowsServiceTaskUnavailable
+}

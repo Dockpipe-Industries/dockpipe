@@ -147,3 +147,11 @@ Dockpipe runs anything, anywhere, in isolation. Keep it simple. Keep it composab
   callers need to know about a deadline, a side effect, or a failure condition.
   Describe the contract and meaningful parameters, results, cancellation, and
   failure behavior where they affect callers.
+
+## External Code Reviews
+
+- Always create pull requests in draft mode.
+- Never mark a pull request as ready for review.
+- Never trigger CodeRabbit reviews or re-reviews.
+- Address existing CodeRabbit findings when instructed.
+- Only a human may authorize an external review.
