@@ -25,7 +25,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def fixture(release):
+def fixture(release, workers=None):
     pointer = {
         "artifact_class": "runtime",
         "version": release.version,
@@ -35,6 +35,8 @@ def fixture(release):
         pointer.update(channel="staging", candidate=release.identity)
 
     catalog = dict(pointer, schema=1, source_sha=SHA)
+    if workers is not None:
+        catalog["native_workers"] = workers
     manifest = json.dumps(catalog).encode()
     files = {"release-manifest.json": manifest}
     for arch in ("amd64", "arm64"):
@@ -75,6 +77,31 @@ class ReleaseTests(unittest.TestCase):
                     self.assertIn(f'https://{domain}/{release.directory}/{name}', content)
                     self.assertIn(f'sha256 "{digest(name.encode())}"', content)
                     self.assertNotIn("@", content.replace("$@", ""))
+
+    def test_worker_release_validation_without_sandboxed_postflight(self):
+        def generate(release, workers):
+            pointer, manifest, sums, metadata, source = fixture(release, workers)
+            with patch.object(publish, "github", return_value=metadata), patch.object(
+                    publish, "download", side_effect=[json.dumps(pointer).encode(), manifest, sums]):
+                _, files = publish.generate(release.channel, release.identity, source)
+                return files[f"Casks/dockpipe-desktop{release.suffix}.rb"]
+
+        for release in (STAGING, STABLE):
+            self.assertNotIn("--reconcile-native-workers", generate(release, None))
+            workers = {}
+            for arch in ("amd64", "arm64"):
+                archive = release.filenames(arch)[1]
+                workers[f"darwin-{arch}"] = {
+                    "archive": archive, "archive_sha256": digest(archive.encode()),
+                    "host_sha256": digest(b"host"), "cli_sha256": digest(b"cli"),
+                }
+            cask = generate(release, workers)
+            self.assertNotIn("postflight", cask)
+            self.assertNotIn("--reconcile-native-workers", cask)
+            self.assertNotIn("sudo", cask)
+            workers["darwin-arm64"]["archive_sha256"] = digest(b"other")
+            with self.assertRaisesRegex(ValueError, "Native worker metadata"):
+                generate(release, workers)
 
     def test_wrong_ref_draft_channel_and_stale_inputs_fail(self):
         for release in (STABLE, STAGING):

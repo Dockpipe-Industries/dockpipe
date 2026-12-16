@@ -80,6 +80,16 @@ dependency heartbeat overwrites their prompts. A password prompt may hide typed 
 
 ## Cloudflare setup
 
+Before running local provider setup with a hostname, Dockpipe checks its public
+health endpoint without credentials. If a broker answers, setup stops before
+provider changes. Connect to the existing broker or choose another hostname.
+For provider-assigned addresses the check runs when the address becomes known.
+Installing or updating a service at a live address requires a signed response
+from the saved broker identity. At login, a registered broker also checks for
+a live broker before starting its listener. If networking is unavailable at
+login, startup can continue. These checks cannot reserve a hostname or detect
+an offline broker.
+
 With a domain already managed by your Cloudflare account:
 
 ```bash
@@ -134,6 +144,76 @@ installer and service management procedure.
 **Update work service…** to review a customized worker or switch its installation
 path. Manual replacement asks before changing custom settings and restarting the
 service. Failures from either service appear in **Notifications → View details**.
+
+**Local services** lists discovered user registrations across state directories,
+including older and test installations. Run `dockpipe remote info --services`
+to inspect the same inventory. Each row identifies its role, manager, state
+directory and saved endpoint where available. The installation state (current,
+update required or unavailable) is separate from the observed process status.
+A suspected crash loop reflects repeated launches or manager failure history.
+Desktop autostart can report supervisor ownership but has no restart history.
+A running process does not prove that a worker is connected to its broker.
+
+**Tunnel health** is shown separately for each broker registration. A running,
+unlocked broker can still be unreachable through its public address. Check the
+connector state, signed public result, last successful check since broker
+startup, and failure reason. HTTP 530 with Cloudflare error 1033 indicates a
+tunnel outage. The live worker count uses fresh authenticated feature catalogs.
+A paired worker without a current catalog does not contribute to this count.
+
+**Recover tunnel…** previews one restart of the approved candidate snapshot
+after a failed cutover. Review the endpoint and digest before confirming.
+Recovery requires a local OS-authenticated session, Linux image verification,
+no running connector and no unresolved jobs. The result includes a new signed
+public check. [CLI recovery](../cli-reference.md#supervised-dependency-activation)
+has the same eligibility and approval requirements.
+
+**Refresh native registrations** on macOS lists registered native package
+LaunchAgents. An exit code of 2 can indicate failed descriptor admission.
+Compare the app, bundled CLI and package module separately. Homebrew and
+normal app startup reconcile compatible services automatically. Dockpipe
+verifies release metadata and both installed executables. When a check fails,
+review the startup results here and check the affected service again after
+restoring connectivity or resolving a compatibility or consent issue.
+[Native package upgrades](../packages/native-worker-sdk.md#upgrading-registered-packages)
+describes template handling, reapproval and rollback.
+
+For a desktop worker choose **Check desktop** in the intended state directory.
+Compare the worker and broker fingerprints even when the node name is familiar.
+Saved view and input grants, macOS permissions and live broker capabilities are
+separate checks. **Repair and restart desktop…** requires a verified pairing
+with view granted. Active sessions may disconnect. A new provider must publish
+the saved capabilities for the same pairing. If verification fails, inspect
+permission settings and run **Check desktop** again. No consent is requested
+automatically.
+
+The global remote lock indicator checks for an operator connection before
+requesting authority status. A worker-only computer and a computer with no
+remote connection do not need a local broker to unlock. Removing the local
+broker service keeps its settings but stops local authority checks. Hosted
+and scoped operator connections still receive their own security checks.
+
+On macOS, a disabled LaunchAgent can return bootstrap error 5 even when its
+plist is valid. Automatic updates leave disabled jobs alone. Choose **Enable
+worker…** or **Enable broker…** to enable and start that registration. The CLI
+equivalent is `dockpipe remote service --role worker --state <directory> --enable`.
+For a specific inventory entry, pass its `--registration <name>` and
+`--manager <manager>` together with `--state` for either action. Service names
+and state directories must match. When a registration cannot be verified, use
+the owning service manager to review it.
+
+Use **Remove broker…** or **Remove worker…** in Connection
+settings to stop that local user service and remove its startup registration.
+The confirmation describes the interruption. Dockpipe keeps the other role,
+pairing, provider resources and saved settings. Use **Install broker service…**
+or **Install worker service…** to restore a registration. Adding a second role
+requires confirmation in the app. A Windows boot worker is managed separately
+through Windows Services.
+
+The CLI equivalents are `dockpipe remote service --role broker --uninstall` and
+`dockpipe remote service --role worker --uninstall`. Use the same installation,
+user and state directory that registered the service. Custom registrations need
+manual review. This is separate from removing a machine's enrollment.
 
 For the CLI, `dockpipe remote service --role worker --update` performs the startup
 check. Use `dockpipe remote service --role broker --replace` (or `--role worker`)

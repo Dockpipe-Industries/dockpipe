@@ -233,3 +233,13 @@ invokes the adjacent reader against an isolated temporary directory. These sourc
 gates require native matrix execution before claiming released platform parity.
 Network-free packaging tests: `python3 -B -m unittest discover -s
 workflows/dependencies/browser-sdk/tests -p test_browser_runtime.py -v`.
+
+## Native worker provenance
+
+For macOS releases the build records the exact release API tag URL, source
+revision and architecture from the publishing workflow. Release assembly hashes
+the two final executables in each cask archive and records those digests and
+the archive digest under `native_workers` in the release manifest. The host
+verifies this data on upgrades. A build without release coordinates cannot
+automatically approve replacement images. See the
+[native SDK contract](../../../docs/packages/native-worker-sdk.md#upgrading-registered-packages).

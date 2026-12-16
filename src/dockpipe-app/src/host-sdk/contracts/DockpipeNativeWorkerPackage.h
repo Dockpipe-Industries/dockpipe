@@ -8,6 +8,10 @@
 extern "C" {
 #endif
 
+/* The host accepts packages for this SDK major up to this minor. Package
+ * release versions are independent of both the SDK and the host release. */
+#define DOCKPIPE_NATIVE_WORKER_SDK_MAJOR 1u
+#define DOCKPIPE_NATIVE_WORKER_SDK_MINOR 0u
 #define DOCKPIPE_NATIVE_WORKER_ABI_V1 1u
 #define DOCKPIPE_NATIVE_WORKER_ENTRY_V1 "dockpipe_native_worker_package_v1"
 #define DOCKPIPE_NATIVE_WORKER_PROFILE_LIMIT_V1 16384u

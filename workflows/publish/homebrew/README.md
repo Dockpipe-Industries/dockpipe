@@ -35,3 +35,12 @@ Check the published branch and test the [one-time setup](../../../docs/install.m
 on a Mac. Verify both a fresh install and an upgrade from the old tap. Keep
 the old tap available until the replacement is verified. Retire its scheduler
 separately. The built-in publisher uses no polling or cross-repository access.
+
+## Native worker upgrade
+
+The publisher validates each platform's native worker record against its
+verified cask ZIP digest. After a fresh install or upgrade, the next normal
+app launch checks registrations in the signed-in user's context. This keeps
+metadata requests and registration writes outside the cask sandbox. Each
+package can recover independently if activation fails.
+See [native package upgrades](../../../docs/packages/native-worker-sdk.md#upgrading-registered-packages).
