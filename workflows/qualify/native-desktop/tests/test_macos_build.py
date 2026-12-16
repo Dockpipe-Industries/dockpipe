@@ -33,6 +33,10 @@ class MacBuildTests(unittest.TestCase):
                 self.assertIsNotNone(re.fullmatch(selection.group(1), case))
                 self.assertEqual(required.count(case), 1)
 
+        self.assertIn('dashboard-page-test', targets.split())
+        self.assertIsNotNone(re.fullmatch(selection.group(1), 'dashboard-package-widget'))
+        self.assertEqual(required.count('dashboard-package-widget'), 1)
+
     def test_compile_workers_respect_capacity_and_explicit_overrides(self):
         command = """
             source ./macos-workers.sh

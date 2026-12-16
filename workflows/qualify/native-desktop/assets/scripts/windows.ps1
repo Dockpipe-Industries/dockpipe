@@ -170,5 +170,5 @@ python workflows/shared/ctest_result.py --report $qualificationReport `
   --require package-navigation-sidebar --require package-navigation-keyboard `
   --require package-navigation-compact --require package-navigation-view `
   --require workspace-split-view --require package-surface `
-  --require native-display-session --require terminal-widget
+  --require native-display-session --require terminal-widget --require dashboard-package-widget
 if ($LASTEXITCODE -ne 0) { throw 'Native workspace tests did not all pass.' }

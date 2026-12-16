@@ -59,7 +59,7 @@ class CtestResultTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         results.require_passes(report, ['desktop-app-window-win'])
 
-    def test_full_workspace_reports_require_navigation_and_workspace_results(self):
+    def test_full_workspace_reports_require_workspace_and_widget_results(self):
         root = Path(__file__).resolve().parents[3]
         checks = (
             ('qualify/native-desktop/assets/scripts/windows.ps1', '$qualificationReport'),
@@ -74,7 +74,8 @@ class CtestResultTests(unittest.TestCase):
                     with self.subTest(case=case):
                         self.assertEqual(validation.split().count(case), 1)
                         self.assertIn('--require ' + case, validation)
-                for case in ('workspace-split-view', 'package-surface', 'native-display-session', 'terminal-widget'):
+                for case in ('workspace-split-view', 'package-surface', 'native-display-session',
+                             'terminal-widget', 'dashboard-package-widget'):
                     self.assertEqual(validation.split().count(case), 1)
                     self.assertIn('--require ' + case, validation)
                 if path.endswith('.ps1'):
