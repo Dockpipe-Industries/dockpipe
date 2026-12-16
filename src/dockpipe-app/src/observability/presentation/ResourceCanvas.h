@@ -82,7 +82,8 @@ private:
     QRect graphViewport() const;
     QRectF graphBounds() const;
     bool reflowGraph();
-    void updateGraphViewport();
+    bool deferViewportUpdateDuringDrag();
+    void updateGraphViewport(bool refreshEdges = false);
     void updateAccessibleSelection();
     void openDetailsFrom(QWidget *opener);
     void closeDetails();

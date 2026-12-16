@@ -165,8 +165,19 @@ public:
 
     QRectF boundingRect() const override { return QRectF(-3, -3, cardWidth + 6, cardHeight + 6); }
     std::function<void()> moved;
+    std::function<void()> afterUngrab;
 
 protected:
+    bool sceneEvent(QEvent *event) override
+    {
+        // Qt still owns the mouse grab while delivering UngrabMouse. Queue
+        // against the card so a graph refresh cancels the pending update.
+        if (event->type() == QEvent::UngrabMouse && afterUngrab)
+            QMetaObject::invokeMethod(this, std::exchange(afterUngrab, {}), Qt::QueuedConnection);
+
+        return QGraphicsObject::sceneEvent(event);
+    }
+
     QVariant itemChange(GraphicsItemChange change, const QVariant &value) override
     {
         if (change == ItemPositionHasChanged && moved)
@@ -684,6 +695,9 @@ void ResourceCanvas::updateEdges()
         m_paths[i]->setPath(path);
     }
     updateAccessGroups();
+    if (deferViewportUpdateDuringDrag())
+        return;
+
     const QRectF bounds = graphBounds();
     const QRectF extent = bounds.isEmpty() ? QRectF(-150, -150, 300, 300)
                                            : bounds.adjusted(-180, -160, 180, 160);
@@ -884,6 +898,9 @@ void ResourceCanvas::focusAccessGroup(const QString &name)
 
 void ResourceCanvas::keepSelectionVisible(QGraphicsItem *node)
 {
+    if (deferViewportUpdateDuringDrag())
+        return;
+
     const QRect available = graphViewport();
     const QRect selected = m_view->mapFromScene(node->sceneBoundingRect()).boundingRect();
     if (!available.contains(selected))
@@ -1061,15 +1078,35 @@ void ResourceCanvas::presentGraph(bool fitAll)
     m_fitted = true;
 }
 
-void ResourceCanvas::updateGraphViewport()
+bool ResourceCanvas::deferViewportUpdateDuringDrag()
 {
+    auto *card = dynamic_cast<ResourceCard *>(m_view->scene()->mouseGrabberItem());
+    if (!card)
+        return false;
+
+    // Scrolling replays the last mouse move. Moving a grabbed card in that
+    // replay updates its edges and can recursively scroll the view again.
+    if (!card->afterUngrab)
+        card->afterUngrab = [this]() { updateGraphViewport(true); };
+
+    return true;
+}
+
+void ResourceCanvas::updateGraphViewport(bool refreshEdges)
+{
+    if (deferViewportUpdateDuringDrag())
+        return;
+
     const QRect available = graphViewport();
-    if (available == m_layoutViewport)
+    const bool viewportChanged = available != m_layoutViewport;
+    if (!viewportChanged && !refreshEdges)
         return;
 
     m_layoutViewport = available;
-    if (reflowGraph())
+    const bool moved = viewportChanged && reflowGraph();
+    if (moved || refreshEdges)
         updateEdges();
+
     if (!m_userAdjusted)
         presentGraph(false);
     else if (isVisible()) {
