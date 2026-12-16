@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -310,5 +311,22 @@ func TestFeatureOnlyPairingNeverGrantsWorkflowDelivery(t *testing.T) {
 	}
 	if err := Run([]string{"nodes", "--allow-features"}, nil); err == nil {
 		t.Fatal("worker feature enrollment flag accepted by an operator command")
+	}
+}
+
+func TestFeatureReadRejectionDoesNotReportUnknownOutcome(t *testing.T) {
+	config := scopedSignInFixture(t, filepath.Join(t.TempDir(), "client"), func(w http.ResponseWriter, r *http.Request, broker http.Handler) {
+		broker.ServeHTTP(w, r)
+	})
+	session := issueScopedFixtureSession(t, config)
+	client, err := config.client(session.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.HTTP.CloseIdleConnections()
+
+	operation, err := awaitFeature(t.Context(), client, featureRequestFixture(t))
+	if !remoteio.IsAccessDenied(err) || operation.Request.ID != "" || !strings.Contains(err.Error(), "feature catalog") {
+		t.Fatalf("expected confirmed read rejection without an unknown receipt, got %q, %v", operation.Status, err)
 	}
 }
