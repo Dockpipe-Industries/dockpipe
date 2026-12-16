@@ -11102,7 +11102,7 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
         <source>Refresh machines</source>
         <translation>マシンを更新</translation>
     </message>
@@ -11123,9 +11123,9 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <translation>リモートブラウザーが利用可能かどうかを確認できませんでした。接続を確認し、マシン一覧を更新してください。</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
-        <translation>他のサービスは表示されていますが、「ネットワーク」は利用できません。リモートマシンでブラウザーへのアクセス権を確認してください。「ネットワーク」がすでに有効な場合は、接続を確認してから「ネットワーク」を無効にしてください。ワーカーが無効化を検知するまで待ち、再度有効にしてマシン一覧を更新してください。</translation>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>他のサービスは表示されていますが、「ネットワーク」は利用できません。リモートマシンでブラウザーへのアクセス権を確認してください。「ネットワーク」がすでに有効な場合は、接続を確認してから「ネットワーク」を無効にしてください。ワーカーが無効化を検知できるように1秒以上待ち、再度有効にしてマシン一覧を更新してください。</translation>
     </message>
     <message>
         <location line="+5"/>

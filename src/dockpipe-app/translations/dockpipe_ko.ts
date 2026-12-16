@@ -11102,7 +11102,7 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
         <source>Refresh machines</source>
         <translation>머신 새로 고침</translation>
     </message>
@@ -11123,9 +11123,9 @@ Mermaid 미리 보기 한도: 처음 16개 이후의 다이어그램은 소스�
         <translation>원격 브라우저 사용 가능 여부를 확인할 수 없습니다. 연결을 확인하고 머신 목록을 새로 고치세요.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
-        <translation>다른 서비스는 표시되지만 네트워크를 사용할 수 없습니다. 원격 머신에서 브라우저 접근 권한을 확인하세요. 네트워크가 이미 켜져 있다면 연결을 확인하고 네트워크를 끄세요. 작업자가 네트워크가 꺼진 것을 감지할 때까지 기다린 후 다시 켜고 머신 목록을 새로 고치세요.</translation>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>다른 서비스는 표시되지만 네트워크를 사용할 수 없습니다. 원격 머신에서 브라우저 접근 권한을 확인하세요. 네트워크가 이미 켜져 있다면 연결을 확인하고 네트워크를 끄세요. 작업자가 네트워크가 꺼진 것을 감지할 수 있도록 1초 이상 기다린 후 다시 켜고 머신 목록을 새로 고치세요.</translation>
     </message>
     <message>
         <location line="+5"/>

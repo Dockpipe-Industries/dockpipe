@@ -11104,7 +11104,7 @@ Limite dell&apos;anteprima Mermaid: i diagrammi successivi ai primi 16 vengono m
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
         <source>Refresh machines</source>
         <translation>Aggiorna macchine</translation>
     </message>
@@ -11125,9 +11125,9 @@ Limite dell&apos;anteprima Mermaid: i diagrammi successivi ai primi 16 vengono m
         <translation>Impossibile verificare la disponibilità del browser remoto. Controlla la connessione e aggiorna l’elenco delle macchine.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
-        <translation>Gli altri servizi sono visibili, ma Rete non è disponibile. Controlla l’accesso al browser sulla macchina remota. Se Rete è già attiva, verifica la connessione e disattiva Rete. Attendi che il worker rilevi la disattivazione. Riattiva Rete e aggiorna l’elenco delle macchine.</translation>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Gli altri servizi sono visibili, ma Rete non è disponibile. Controlla l’accesso al browser sulla macchina remota. Se Rete è già attiva, verifica la connessione e disattiva Rete. Attendi almeno un secondo affinché il worker rilevi la disattivazione. Riattiva Rete e aggiorna l’elenco delle macchine.</translation>
     </message>
     <message>
         <location line="+5"/>

@@ -11104,7 +11104,7 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
         <source>Refresh machines</source>
         <translation>Machines vernieuwen</translation>
     </message>
@@ -11125,9 +11125,9 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <translation>De beschikbaarheid van de externe browser kon niet worden bevestigd. Controleer de verbinding en vernieuw de machinelijst.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
-        <translation>Andere diensten zijn zichtbaar, maar Netwerk is niet beschikbaar. Controleer de browsertoegang op de externe machine. Als Netwerk al is ingeschakeld, controleer dan de verbinding en schakel Netwerk uit. Wacht tot de worker de uitschakeling heeft gedetecteerd. Schakel Netwerk weer in en vernieuw de machinelijst.</translation>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Andere diensten zijn zichtbaar, maar Netwerk is niet beschikbaar. Controleer de browsertoegang op de externe machine. Als Netwerk al is ingeschakeld, controleer dan de verbinding en schakel Netwerk uit. Wacht minstens één seconde zodat de worker de uitschakeling kan detecteren. Schakel Netwerk weer in en vernieuw de machinelijst.</translation>
     </message>
     <message>
         <location line="+5"/>

@@ -22,6 +22,23 @@
 #include <QWebEngineView>
 #include <algorithm>
 
+namespace {
+bool advertisesOtherServices(const QJsonObject &catalog)
+{
+    if (catalog.value("docker_read").toBool() || !catalog.value("apps").toArray().isEmpty())
+        return true;
+
+    for (const auto &value : catalog.value("roots").toArray()) {
+        const auto root = value.toObject();
+        if (root.value("files_read").toBool() || root.value("git_read").toBool()
+            || root.value("terminal").toBool() || root.value("restricted_terminal").toBool())
+            return true;
+    }
+
+    return false;
+}
+}
+
 RemoteBrowserWidget::RemoteBrowserWidget(const QString &contextId, QWidget *parent)
     : QWidget(parent), m_contextId(contextId), m_machine(new WorkspaceMachineMenu(this)),
       m_refresh(new QToolButton(this)),
@@ -148,10 +165,11 @@ QString RemoteBrowserWidget::unavailableMessage() const
         return tr("Could not confirm remote browser availability. Check the connection and refresh machines.");
 
     for (const auto &entry : m_catalog) {
-        const auto target = entry.toObject().value("target").toObject();
-        if (contextKey(target) == contextKey(m_target))
+        const auto catalog = entry.toObject();
+        const auto target = catalog.value("target").toObject();
+        if (contextKey(target) == contextKey(m_target) && advertisesOtherServices(catalog))
             return tr("Other services are visible, but Network is unavailable. Check browser access on the remote machine. "
-                      "If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. "
+                      "If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. "
                       "Turn Network back on, then refresh machines.");
     }
 

@@ -11104,7 +11104,7 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
         <source>Refresh machines</source>
         <translation>Actualizar máquinas</translation>
     </message>
@@ -11125,9 +11125,9 @@ Límite de vista previa de Mermaid: los diagramas posteriores a los primeros 16 
         <translation>No se pudo confirmar la disponibilidad del navegador remoto. Compruebe la conexión y actualice la lista de máquinas.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
-        <translation>Otros servicios están visibles, pero Red no está disponible. Compruebe el acceso al navegador en la máquina remota. Si Red ya está activada, compruebe la conexión y desactive Red. Espere a que el agente detecte la desactivación. Vuelva a activar Red y actualice la lista de máquinas.</translation>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Otros servicios están visibles, pero Red no está disponible. Compruebe el acceso al navegador en la máquina remota. Si Red ya está activada, compruebe la conexión y desactive Red. Espere al menos un segundo para que el agente detecte la desactivación. Vuelva a activar Red y actualice la lista de máquinas.</translation>
     </message>
     <message>
         <location line="+5"/>

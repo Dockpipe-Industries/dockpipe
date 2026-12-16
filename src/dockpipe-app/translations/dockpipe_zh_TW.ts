@@ -11102,7 +11102,7 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
         <source>Refresh machines</source>
         <translation>重新整理電腦</translation>
     </message>
@@ -11123,9 +11123,9 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
         <translation>無法確認遠端瀏覽器是否可用。請檢查連線並重新整理機器清單。</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
-        <translation>其他服務可見，但「網路」無法使用。請檢查遠端機器上的瀏覽器存取權限。如果「網路」已啟用，請檢查連線並關閉「網路」。等候背景工作程序偵測到「網路」已關閉，再重新啟用「網路」並重新整理機器清單。</translation>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>其他服務可見，但「網路」無法使用。請檢查遠端機器上的瀏覽器存取權限。如果「網路」已啟用，請檢查連線並關閉「網路」。請等候至少一秒鐘，讓背景工作程序偵測到「網路」已關閉，再重新啟用「網路」並重新整理機器清單。</translation>
     </message>
     <message>
         <location line="+5"/>

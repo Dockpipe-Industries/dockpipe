@@ -11106,7 +11106,7 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
         <source>Refresh machines</source>
         <translation>Odśwież maszyny</translation>
     </message>
@@ -11127,9 +11127,9 @@ Limit podglądu Mermaid: diagramy po pierwszych 16 są pokazywane jako źródło
         <translation>Nie udało się potwierdzić dostępności zdalnej przeglądarki. Sprawdź połączenie i odśwież listę maszyn.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
-        <translation>Inne usługi są widoczne, ale funkcja Sieć jest niedostępna. Sprawdź dostęp do przeglądarki na zdalnej maszynie. Jeśli funkcja Sieć jest już włączona, sprawdź połączenie i wyłącz tę funkcję. Poczekaj, aż proces roboczy wykryje jej wyłączenie. Włącz ją ponownie i odśwież listę maszyn.</translation>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Inne usługi są widoczne, ale funkcja Sieć jest niedostępna. Sprawdź dostęp do przeglądarki na zdalnej maszynie. Jeśli funkcja Sieć jest już włączona, sprawdź połączenie i wyłącz tę funkcję. Poczekaj co najmniej sekundę, aby proces roboczy mógł wykryć jej wyłączenie. Włącz ją ponownie i odśwież listę maszyn.</translation>
     </message>
     <message>
         <location line="+5"/>

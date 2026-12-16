@@ -11102,7 +11102,7 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+40"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
         <source>Refresh machines</source>
         <translation>Makineleri yenile</translation>
     </message>
@@ -11123,9 +11123,9 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <translation>Uzak tarayıcının kullanılabilirliği doğrulanamadı. Bağlantıyı kontrol edin ve makine listesini yenileyin.</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait for the worker to detect the change. Turn Network back on, then refresh machines.</source>
-        <translation>Diğer hizmetler görünüyor ancak Ağ kullanılamıyor. Uzak makinedeki tarayıcı erişimini kontrol edin. Ağ zaten açıksa bağlantıyı kontrol edin ve Ağ özelliğini kapatın. Çalışan işlemin özelliğin kapatıldığını algılamasını bekleyin. Ardından Ağ özelliğini yeniden açın ve makine listesini yenileyin.</translation>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Diğer hizmetler görünüyor ancak Ağ kullanılamıyor. Uzak makinedeki tarayıcı erişimini kontrol edin. Ağ zaten açıksa bağlantıyı kontrol edin ve Ağ özelliğini kapatın. Çalışan işlemin özelliğin kapatıldığını algılaması için en az bir saniye bekleyin. Ardından Ağ özelliğini yeniden açın ve makine listesini yenileyin.</translation>
     </message>
     <message>
         <location line="+5"/>

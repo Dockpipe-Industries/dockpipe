@@ -361,9 +361,24 @@ void BrowserNetworkHostTest::explainsUnavailableNetworkForSelectedMachine()
     QVERIFY(widget.m_refresh->isHidden());
 
     widget.m_unlocked = true;
-    widget.m_catalog = QJsonArray{QJsonObject{{"target", target}}};
+    widget.m_catalog = QJsonArray{QJsonObject{{"target", target}, {"workflow_only", true}}};
     widget.applyNetworkCatalog(true, "[]");
-    QVERIFY(context->m_status->text().contains("turn Network off and wait for the worker to detect the change"));
+    QVERIFY(context->m_status->text().contains("Check that the machine is online"));
+
+    const QJsonArray grants{
+        QJsonObject{{"docker_read", true}},
+        QJsonObject{{"apps", QJsonArray{QJsonObject{{"id", "editor"}}}}},
+        QJsonObject{{"roots", QJsonArray{QJsonObject{{"terminal", true}}}}}
+    };
+    for (const auto &grant : grants) {
+        auto entry = grant.toObject();
+        entry["target"] = target;
+        widget.m_catalog = QJsonArray{entry};
+        widget.applyNetworkCatalog(true, "[]");
+        QVERIFY(context->m_status->text().contains("Other services are visible"));
+    }
+
+    QVERIFY(context->m_status->text().contains("turn Network off and wait at least one second"));
     QVERIFY(!widget.m_refresh->isHidden());
     QVERIFY(!context->m_relay);
     QVERIFY(!context->m_host);
@@ -395,13 +410,13 @@ void BrowserNetworkHostTest::explainsUnavailableNetworkForSelectedMachine()
     widget.m_refresh->click();
     QCOMPARE(refresh.size(), 1);
     QTRY_VERIFY_WITH_TIMEOUT(!widget.m_catalogCommand->busy(), 3000);
-    QVERIFY(context->m_status->text().contains("turn Network off and wait for the worker to detect the change"));
+    QVERIFY(context->m_status->text().contains("turn Network off and wait at least one second"));
     QVERIFY(widget.m_refresh->isEnabled());
 #endif
 
     auto other = target;
     other["fingerprint"] = QString(64, 'b');
-    widget.m_catalog = QJsonArray{QJsonObject{{"target", other}}};
+    widget.m_catalog = QJsonArray{QJsonObject{{"target", other}, {"docker_read", true}}};
     widget.applyNetworkCatalog(true, "[]");
     QVERIFY(context->m_status->text().contains("Check that the machine is online"));
 
