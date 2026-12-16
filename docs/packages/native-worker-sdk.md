@@ -57,7 +57,7 @@ The `open` process is a waiter, not the native worker. Its exit status does not
 replace the package's exact completion and cleanup evidence. A successful module
 load or an enabled Settings row does not establish effective native access.
 
-The descriptor is an owned0600 canonical regular file, at most32KiB. It contains
+The v1 descriptor is an owned 0600 canonical regular file, at most 32 KiB. It contains
 exactly:
 
 ```json
@@ -103,3 +103,76 @@ permission widget remains the local consent UI; native macOS user approval is
 still required. Do not claim one-app permission consolidation from a component
 build alone: qualify the actual canonical app, LaunchServices/login invocation,
 permission status, provider update, revocation and exact cleanup separately.
+
+
+## Upgrading registered packages
+
+A worker package can declare its own version and required host contract by
+using `dockpipe.native-worker-host/v2` and adding one field to the v1
+descriptor. The compatibility object has this shape.
+
+```json
+{
+  "compatibility": {
+    "package": "example.renderer",
+    "version": "3.2.0",
+    "sdk_major": 1,
+    "sdk_minor": 0,
+    "abi": 1,
+    "templates": ["renderer_host_template"]
+  }
+}
+```
+
+The installed host must support the declared ABI, SDK major and at least the
+requested SDK minor. The package version is independent of the app version.
+Legacy v1 registrations retain their original SDK 1.0 / ABI 1 contract.
+A template key names a top-level profile member containing exactly `path`
+and `sha256` for a private host descriptor. Legacy v1 references use
+`host_template` or a name ending in `_host_template`. The host follows only
+these references. Package configuration outside them stays opaque.
+
+The first normal app launch after a macOS Homebrew upgrade or direct install
+checks user LaunchAgents across profiles in the background. This runs outside
+the cask sandbox so it can verify metadata and update user registrations.
+Unchanged registrations require no network request. Removed services stay
+absent. Disabled, unloaded and manually stopped services are skipped. Automatic
+restart requires a persistent KeepAlive policy and a job that was running or
+exited with admission code 2. RunAtLoad alone does not qualify. The app
+rechecks job state immediately before restart. Because launchd has no atomic
+conditional restart, a concurrent stop after that check can still race with
+restart. Independent package failures do not block later registrations.
+
+For changed pins, the release build identifies the exact HTTPS release tag,
+source revision, version and platform. The host checks the published tag,
+channel and source, verifies the manifest digest against the release assets,
+matches the platform archive digest and checks the installed app and bundled
+CLI against both image digests from that manifest. It downloads metadata only.
+Neither package settings nor local checksums can substitute for publication.
+Production still requires the approved Developer ID chain. Ad-hoc review
+builds retain their signing mode. The installed module must match its original
+pin. No service is upgraded from missing or inconsistent release evidence.
+
+Open **Connection settings** to review startup results and inspect individual
+registrations. If the published release was unreachable, check connectivity
+and retry the check. Reinstall or reapprove a package requiring a different
+module, signing policy, app location or unsupported ABI. An explicit repair
+uses the same release checks and asks before restarting a selected service.
+
+The host checks the selected command and descriptor again, including the original state
+directory, module and trust policy across the template graph. At most 32
+descriptors and eight levels of dependencies are accepted. Repeated references,
+cycles, ambiguous substitutions or drift stop the upgrade. The host stages
+private content-addressed template copies beside the originals and saves a
+private `.previous-<digest>` copy before replacing the root atomically. The
+old graph remains available to other services. The app does not rewrite grants,
+consent, package binaries or pairing.
+
+Activation requires a stable running service. A package integration may require
+additional evidence such as a new provider at the paired broker. Failure restores
+the previous descriptor if the active file still matches the staged revision.
+Concurrent changes require manual review. After interruption, check the service
+and compare its registration with the retained previous copy. Restoring a
+descriptor does not reinstall an old app or guarantee a running process. Use
+the matching verified distribution if reverting the installation. Each service
+has its own upgrade and rollback, independent of other package versions.

@@ -631,6 +631,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     m_stack->addWidget(m_basicWidget);
     m_stack->addWidget(m_advancedPage);
     m_remoteWidget = new RemoteWidget(this);
+    connect(m_remoteWidget, &RemoteWidget::operatorRoleChanged, m_remoteAccess, &RemoteAccessMonitor::rolesChanged);
     m_remoteWidget->hide();
     const auto updatePairingNotifications = [this] {
         m_remoteWidget->setPairingNotificationsEnabled(m_remoteAccess->state() == RemoteAccessMonitor::State::Unlocked

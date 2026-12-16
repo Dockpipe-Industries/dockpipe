@@ -2,6 +2,7 @@ package remotecmd
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"os"
@@ -32,6 +33,29 @@ func serve(ctx context.Context, root string) error {
 	if err := validateListen(config.Listen); err != nil {
 		return err
 	}
+
+	// An existing login service can start without passing through setup or
+	// installation. Check before opening our own listener so it cannot answer.
+	var edge contract.EdgeConfig
+	edgeErr := remoteio.ReadPrivate(filepath.Join(root, "edge.json"), &edge)
+	hasEdge := edgeErr == nil
+	if hasEdge {
+		if err := validateEdge(edge); err != nil {
+			return err
+		}
+
+		// Login can precede networking. Only a positive conflict should
+		// prevent the existing supervisor from recovering an offline edge.
+		if err := remoteio.CheckBrokerAddress(ctx, edge.Endpoint, ""); errors.Is(err, remoteio.ErrBrokerAlreadyRunning) {
+			return err
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	} else if !os.IsNotExist(edgeErr) {
+		return edgeErr
+	}
+
 	broker, err := remoteio.NewBroker(root)
 	if err != nil {
 		return err
@@ -63,19 +87,13 @@ func serve(ctx context.Context, root string) error {
 	go func() { failures <- server.Serve(listener) }()
 
 	var edgeFailures <-chan error
-	var edge contract.EdgeConfig
-	if err := remoteio.ReadPrivate(filepath.Join(root, "edge.json"), &edge); err == nil {
-		if err := validateEdge(edge); err != nil {
-			return err
-		}
+	if hasEdge {
 		closeEdge, failures, err := broker.StartEdgeSupervisor(ctx, root, edge)
 		if err != nil {
 			return err
 		}
 		defer closeEdge()
 		edgeFailures = failures
-	} else if !os.IsNotExist(err) {
-		return err
 	}
 	select {
 	case <-ctx.Done():

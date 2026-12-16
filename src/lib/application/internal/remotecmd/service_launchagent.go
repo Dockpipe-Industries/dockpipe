@@ -35,6 +35,10 @@ func (err launchAgentBootstrapError) Unwrap() error {
 // Do not make an unloaded LaunchAgent eligible for recovery simply because
 // its executable changed. Establish update intent before allowing a retry.
 func updateStandardLaunchAgent(ctx context.Context, definition serviceDefinition, previous []byte, pendingPath string, pending bool) error {
+	if err := requireEnabledLaunchAgent(ctx, definition.name); err != nil {
+		return err
+	}
+
 	content, err := readServiceDefinition(definition.path)
 	if err != nil {
 		return err
@@ -112,6 +116,9 @@ func activateLaunchAgent(ctx context.Context, definition serviceDefinition, mode
 	if err := run("launchctl", "print", domain); err != nil {
 		return fmt.Errorf("the paired user's macOS desktop session must be signed in: %w", err)
 	}
+	if err := requireEnabledLaunchAgent(ctx, definition.name); err != nil {
+		return err
+	}
 	if err := run("plutil", "-lint", definition.path); err != nil {
 		return err
 	}
@@ -163,6 +170,10 @@ func activateLaunchAgent(ctx context.Context, definition serviceDefinition, mode
 	// release the label. Reconcile the job before either retry.
 	var activationErr error
 	for _, delay := range []time.Duration{500 * time.Millisecond, 5 * time.Second, 0} {
+		if err := requireEnabledLaunchAgent(ctx, definition.name); err != nil {
+			return err
+		}
+
 		activationErr = run("launchctl", "bootstrap", domain, definition.path)
 		if !launchctlExitCode(activationErr, 5) {
 			return activationErr

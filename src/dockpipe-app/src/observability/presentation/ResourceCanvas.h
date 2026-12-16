@@ -29,6 +29,7 @@ struct ResourceNode {
     bool inactive = false;
     bool motionEligible = true;
     QString accessGroup;
+    QString layoutGroup;
 };
 
 struct ResourceEdge {
