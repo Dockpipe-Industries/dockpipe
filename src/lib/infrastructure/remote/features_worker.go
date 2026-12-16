@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -162,6 +163,7 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 	for id := range journal.Records {
 		retainedUntil[id] = time.Now().Add(contract.FeatureLifetime)
 	}
+	var rejectedReadID string
 	for ctx.Err() == nil {
 		permissions, err := loadFeaturePermissions(root)
 		if err != nil {
@@ -260,6 +262,18 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 		}
 		record, exists := journal.Records[assignment.Request.ID]
 		readOnly := contract.FeatureAccess(assignment.Request.Action) == "read"
+
+		// The broker serializes assignments. If it still needs the rejected
+		// result, report failure without re-executing or caching the payload.
+		if readOnly && assignment.Request.ID == rejectedReadID {
+			record = featureWorkerRecord{
+				Request: assignment.Request,
+				Result:  &contract.FeatureResult{Status: "failure", Error: "Broker rejected the read result."},
+			}
+			exists = true
+		}
+		rejectedReadID = ""
+
 		if !exists {
 			for id, previous := range journal.Records {
 				if previous.Result != nil && (previous.Result.Status != "unknown" || previous.Reconciled) && time.Now().After(previous.Request.Deadline) && time.Now().After(retainedUntil[id]) {
@@ -341,14 +355,28 @@ func runFeatureWorkerWithInstance(ctx context.Context, root string, config contr
 		if record.Result == nil {
 			return errors.New("unfinished feature intent cannot be replayed")
 		}
-		if err := acknowledgeFeatureResult(ctx, client, record); err != nil {
-			return err
-		}
+		err = acknowledgeFeatureResult(ctx, client, record)
 		if readOnly {
-			// The broker already holds this read result. Keep the mutation
-			// journal budget available for work that needs durable receipts.
 			delete(journal.Records, record.Request.ID)
 			delete(retainedUntil, record.Request.ID)
+		}
+
+		if err != nil {
+			// Reads are volatile. A restarted broker can lose the operation
+			// before its result arrives. Never infer success or drop a mutation.
+			var rejection *HTTPError
+			if !readOnly || !errors.As(err, &rejection) || !rejection.authenticated || rejection.StatusCode != http.StatusConflict {
+				return err
+			}
+
+			rejectedReadID = record.Request.ID
+			if !pause(ctx, 500*time.Millisecond) {
+				return ctx.Err()
+			}
+			continue
+		}
+
+		if readOnly {
 			continue
 		}
 		if record.HostRecovery != nil && record.Result.Status == "success" {

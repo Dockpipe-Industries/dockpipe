@@ -858,3 +858,21 @@ func TestTerminalNaturalExitPublishesFinalChunkBeforeClosed(t *testing.T) {
 	}
 	t.Fatal("terminal did not publish its full output and close")
 }
+
+func TestTerminalOnlyCatalogCannotQueueFileRead(t *testing.T) {
+	broker, admin, _, _, _, catalog := terminalFixture(t)
+	if catalog.Roots[0].FilesRead || catalog.Roots[0].FilesWrite || catalog.Roots[0].GitRead {
+		t.Error("terminal heartbeat advertised workspace features")
+	}
+
+	request := fileFeatureRequest(t, catalog, "read")
+	if _, err := admin.SubmitFeature(context.Background(), request); !IsAuthenticatedRejection(err) {
+		t.Fatalf("expected rejection without a feature worker, got %v", err)
+	}
+
+	broker.mutex.Lock()
+	defer broker.mutex.Unlock()
+	if _, exists := broker.features.state.Operations[request.ID]; exists {
+		t.Fatal("read queued without a feature worker")
+	}
+}
