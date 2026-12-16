@@ -59,6 +59,16 @@ def generate(channel, identity, source):
     manifest = download(channel, f"{release.directory}/release-manifest.json")
     sums = download(channel, f"{release.directory}/SHA256SUMS.txt")
     checksums = release.verify(pointer, manifest, sums, metadata, source or metadata["target_commitish"])
+    # Validate published worker metadata independently of the cask installation.
+    workers = json.loads(manifest).get("native_workers")
+    if workers is not None:
+        for arch in ("amd64", "arm64"):
+            archive = release.filenames(arch)[1]
+            record = workers.get(f"darwin-{arch}", {})
+            if (record.get("archive") != archive or record.get("archive_sha256") != checksums[archive]
+                    or not all(re.fullmatch("[a-f0-9]{64}", record.get(field, ""))
+                               for field in ("host_sha256", "cli_sha256"))):
+                raise ValueError("Native worker metadata differs from the verified desktop release")
     return release, release.render(checksums)
 
 

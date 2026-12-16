@@ -275,3 +275,25 @@ int runNativeWorkerHostMac(const NativeWorkerHostDescriptor &descriptor)
         return nativeWorkerHostResultExitCode(result);
     }
 }
+
+QString bundledNativeWorkerCli()
+{
+    @autoreleasepool {
+        const auto bundle = QFileInfo(QString::fromUtf8(NSBundle.mainBundle.bundleURL.path.UTF8String)).canonicalFilePath();
+        return QDir(bundle).filePath(QStringLiteral("Contents/Helpers/dockpipe"));
+    }
+}
+
+bool verifyNativeWorkerInstallation(const NativeWorkerHostDescriptor &descriptor, const QString &hostPath)
+{
+    @autoreleasepool {
+        NSBundle *bundle = NSBundle.mainBundle;
+        const auto executable = QFileInfo(QString::fromUtf8(bundle.executableURL.path.UTF8String)).canonicalFilePath();
+        const auto path = QFileInfo(QString::fromUtf8(bundle.bundleURL.path.UTF8String)).canonicalFilePath();
+        return [bundle.bundleIdentifier isEqualToString:@"com.dockpipe.launcher"]
+            && !executable.isEmpty() && hostPath == executable && descriptor.cliPath == bundledNativeWorkerCli()
+            && signatureAllowed(path, descriptor, true)
+            && signatureAllowed(descriptor.cliPath, descriptor, false)
+            && signatureAllowed(descriptor.modulePath, descriptor, false);
+    }
+}

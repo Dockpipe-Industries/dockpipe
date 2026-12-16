@@ -12,6 +12,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 PLATFORMS = ("linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64")
@@ -170,6 +171,30 @@ def stage_store(directory, destination):
         publish_staged_store(staged, destination)
 
 
+def native_worker_images(path):
+    """Bind both shipped executables to the same final archive consumed by the cask."""
+    members = {
+        "host_sha256": "DockPipe.app/Contents/MacOS/DockPipe",
+        "cli_sha256": "DockPipe.app/Contents/Helpers/dockpipe",
+    }
+    images = {"archive": path.name, "archive_sha256": digest(path)}
+    with zipfile.ZipFile(path) as archive:
+        for field, name in members.items():
+            entries = [entry for entry in archive.infolist() if entry.filename == name]
+            if len(entries) != 1:
+                raise ValueError(f"Missing or ambiguous native worker executable {name}")
+            entry = entries[0]
+            mode = entry.external_attr >> 16
+            if not stat.S_ISREG(mode) or not mode & 0o111 or not 0 < entry.file_size <= 128 * 1024 * 1024:
+                raise ValueError(f"Invalid native worker executable {name}")
+            checksum = hashlib.sha256()
+            with archive.open(entry) as stream:
+                for block in iter(lambda: stream.read(1024 * 1024), b""):
+                    checksum.update(block)
+            images[field] = checksum.hexdigest()
+    return images
+
+
 def prepare(directory, version, candidate="", source_sha=""):
     if candidate and (not re.fullmatch(re.escape(version) + r"-staging\.[0-9]+\.[0-9]+\.[0-9a-f]{12}", candidate)
                       or not re.fullmatch(r"[0-9a-f]{40}", source_sha)
@@ -177,6 +202,7 @@ def prepare(directory, version, candidate="", source_sha=""):
         raise ValueError("Invalid staging candidate provenance")
     stores = {}
     downloads = {}
+    native_workers = {}
     for platform in PLATFORMS:
         store = directory / "stores" / platform
         if store.exists():
@@ -220,6 +246,8 @@ def prepare(directory, version, candidate="", source_sha=""):
         for name in required:
             if not (directory / name).is_file():
                 raise ValueError(f"Missing release artifact: {name}")
+        if platform.startswith("darwin"):
+            native_workers[platform] = native_worker_images(directory / required[-1])
     flatpak_store = directory / "stores" / FLATPAK_PLATFORM
     flatpak_bundle = f"dockpipe-desktop_{version}_linux_amd64.flatpak"
     if flatpak_store.exists() or (directory / flatpak_bundle).exists():
@@ -236,6 +264,8 @@ def prepare(directory, version, candidate="", source_sha=""):
         downloads[FLATPAK_PLATFORM] = {"cli": flatpak_bundle, "desktop": flatpak_bundle}
     catalog = {"schema": 1, "artifact_class": "runtime", "version": version,
                "stores": stores, "downloads": downloads}
+    if native_workers:
+        catalog["native_workers"] = native_workers
     if source_sha:
         catalog["source_sha"] = source_sha
     if candidate:

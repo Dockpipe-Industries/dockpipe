@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QPluginLoader>
 #include <QPointer>
+#include <QScopedValueRollback>
 #include <QShowEvent>
 #include <QSysInfo>
 #include <QTimer>
@@ -224,7 +225,7 @@ void PackageDisplayWidget::release()
 
 void PackageDisplayWidget::acquire()
 {
-    if (m_handedOff || m_closing || !isVisible())
+    if (m_acquiring || m_handedOff || m_closing || !isVisible())
         return;
     if (m_display.processId > 0) {
         m_native->show();
@@ -233,6 +234,9 @@ void PackageDisplayWidget::acquire()
     }
     if (m_display.nativePackage.interfaceVersion == 0 || m_surface)
         return;
+    // A graphics child can recreate the native window and deliver another
+    // show event before createDisplay returns. Only the outer call owns it.
+    QScopedValueRollback<bool> acquiring(m_acquiring, true);
     QString error;
     const auto fail = [this](const QString &message) {
         m_status->setText(message.left(4096));
@@ -297,6 +301,10 @@ void PackageDisplayWidget::acquire()
         m_nativeLibrary.reset();
         return;
     }
+    if (!isVisible()) {
+        release();
+        return;
+    }
     leases.insert(leaseKey(), this);
     m_surface->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     m_layout->addWidget(m_surface, 1);
@@ -318,6 +326,12 @@ void PackageDisplayWidget::showEvent(QShowEvent *event)
 
 void PackageDisplayWidget::hideEvent(QHideEvent *event)
 {
+    // Keep the package loaded across a transient hide during construction.
+    // acquire() checks final visibility before activating the new surface.
+    if (m_acquiring && !m_surface) {
+        QWidget::hideEvent(event);
+        return;
+    }
     if (m_keepSessionOnHide && m_surface && !m_closing) {
         m_surface->clearFocus();
     } else if (m_closeOnHide && (m_surface || m_closing)) {

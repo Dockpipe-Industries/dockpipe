@@ -52,7 +52,9 @@ int fixture(const QStringList &arguments)
             {"idle_seconds", 300}, {"absolute_seconds", 3600}, {"lock_on_screen_lock", true}, {"lock_on_sleep", true},
             {"capabilities", QJsonObject{{"idle", true}, {"screen_lock", true}, {"sleep", true}}}});
     } else if (command == "info") {
-        response = QJsonDocument(QJsonObject{{"state_directory", qEnvironmentVariable("DOCKPIPE_DESKTOP_WIDGET_ROOT")}});
+        const QJsonObject broker{{"mode", "local"}, {"service", QJsonObject{{"state", "current"}}}};
+        response = QJsonDocument(QJsonObject{{"state_directory", qEnvironmentVariable("DOCKPIPE_DESKTOP_WIDGET_ROOT")},
+            {"broker", broker}});
     } else if (command == "nodes") {
         response = QJsonDocument(QJsonArray{QJsonObject{{"node", "fixture"}, {"status", "paired"}, {"fingerprint", QString(64, 'a')}},
             QJsonObject{{"node", "removed"}, {"status", "revoked"}, {"fingerprint", QString(64, 'e')}}});
