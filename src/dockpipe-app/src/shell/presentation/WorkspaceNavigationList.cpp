@@ -1,6 +1,7 @@
 #include "WorkspaceNavigationList.h"
 
 #include <QCoreApplication>
+#include <QKeyEvent>
 #include <QPushButton>
 #include <QStyle>
 #include <QTimer>
@@ -42,6 +43,19 @@ void WorkspaceNavigationList::updateCompactButton(QPushButton &button, int avail
     button.setText(visible);
     button.setAccessibleName(QCoreApplication::translate("WorkspaceNavigationList", "Navigate workspace. Current page %1")
                                  .arg(title));
+}
+
+void WorkspaceNavigationList::keyPressEvent(QKeyEvent *event)
+{
+    // Item views can treat Return as an edit request on macOS.
+    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+        event->accept();
+        auto *item = currentItem();
+        if (item && item->flags().testFlag(Qt::ItemIsEnabled) && !event->isAutoRepeat())
+            emit activated(currentIndex());
+        return;
+    }
+    QListWidget::keyPressEvent(event);
 }
 
 void WorkspaceNavigationList::resizeEvent(QResizeEvent *event)
