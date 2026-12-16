@@ -824,10 +824,14 @@ if(BUILD_TESTING)
         add_dependencies(workflow-workspace-test package-navigation-test)
     else()
         set(navigation_sources ${DOCKPIPE_APP_SOURCES})
-        list(REMOVE_ITEM navigation_sources src/bootstrap/composition/main.cpp)
+        # This target is created after the shared UI source split. Compiling
+        # those classes again would generate definitions for DLL imports.
+        list(REMOVE_ITEM navigation_sources
+            src/bootstrap/composition/main.cpp ${DOCKPIPE_UI_SOURCES} ${launcher_editor_sources})
         target_sources(package-navigation-test PRIVATE ${navigation_sources})
         target_link_libraries(package-navigation-test PRIVATE
-            dockpipe-observability-views dockpipe-git-views dockpipe-dashboard-widgets dockpipe-dashboard-tour)
+            dockpipe-launcher-ui dockpipe-observability-views dockpipe-git-views
+            dockpipe-dashboard-widgets dockpipe-dashboard-tour)
     endif()
     target_link_libraries(package-navigation-test PRIVATE
         dockpipe-dashboard-pages dockpipe-desktop-permissions dockpipe-native-worker-host
