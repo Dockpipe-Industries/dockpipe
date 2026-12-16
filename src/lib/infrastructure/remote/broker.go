@@ -239,7 +239,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = 1024
 	case ScopedSignInPath, ScopedOIDCAuthorizePath, contract.NetworkUserChangeFinishPath:
 		limit = hardwarekey.MaxResponseBytes + 1024
-	case bindingPath, "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
+	case bindingPath, desktopReadinessPath, "/v1/health", "/v1/edge-health", "/v1/job-log", contract.JobInterruptionInspectPath, contract.JobInterruptionAcknowledgePath:
 		limit = 1024
 	case "/v1/job-log-publish":
 		// The payload is a base64-encoded preview plus bounded job and session IDs.
@@ -251,7 +251,7 @@ func (b *Broker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		limit = contract.MaxAccessPolicyBody
 	case "/v1/approve-begin":
 		limit = contract.MaxPairingGrantsBody
-	case ScopedSignOutPath, ScopedStatusPath, "/v1/group-list", "/v1/group-save", "/v1/group-preview", "/v1/machine-challenge":
+	case contract.TunnelHealthPath, contract.TunnelPlanPath, contract.TunnelRecoverPath, ScopedSignOutPath, ScopedStatusPath, "/v1/group-list", "/v1/group-save", "/v1/group-preview", "/v1/machine-challenge":
 		limit = 1024
 	case "/v1/approve":
 		limit = hardwarekey.MaxResponseBytes + 1024
@@ -419,6 +419,8 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 	switch path {
 	case "/v1/guest-grant", "/v1/guest-grant-revoke":
 		return b.manageGuestGrant(path, raw)
+	case contract.TunnelPlanPath, contract.TunnelRecoverPath:
+		return b.tunnelRecovery(path, raw)
 	case "/v1/edge-plan", "/v1/edge-activate":
 		if b.edge == nil {
 			return nil, errors.New("edge supervision is unavailable")
@@ -427,10 +429,8 @@ func (b *Broker) operatorFor(path string, raw []byte, clientKey string) (any, er
 		if err := Decode(raw, &request); err != nil {
 			return nil, err
 		}
-		for _, job := range b.state.Jobs {
-			if !job.Resolved() {
-				return nil, errors.New("active jobs block connector replacement")
-			}
+		if b.hasUnresolvedJobs() {
+			return nil, errors.New("active jobs block connector replacement")
 		}
 		return b.edge.accept(request, path == "/v1/edge-plan")
 	case "/v1/edge-status":
@@ -683,6 +683,9 @@ func (b *Broker) worker(node, path string, raw []byte) (any, error) {
 	}
 	if path == "/v1/desktop-worker" {
 		return b.desktopWorker(node, raw)
+	}
+	if path == desktopReadinessPath {
+		return b.desktopReadiness(node, raw)
 	}
 	if path == "/v1/terminal-worker" {
 		return b.terminalWorker(node, raw)

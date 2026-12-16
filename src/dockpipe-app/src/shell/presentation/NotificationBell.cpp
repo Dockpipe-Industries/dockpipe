@@ -399,7 +399,7 @@ void NotificationBell::updateState()
             m_promptDetail->setPlainText(explanation);
         m_promptUnlock->setEnabled(locked && !m_monitor.busy());
         m_promptUnlock->setText(m_unlockRequested ? tr("Authenticating…") : tr("Unlock remote access"));
-        if (state == State::Unlocked)
+        if (state == State::Unlocked || state == State::Inactive)
             m_prompt->accept();
     }
     // Consume one visit only after the fresh, non-interactive status check ends.

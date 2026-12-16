@@ -6,10 +6,10 @@
 #include <QWidget>
 #include <QPointer>
 #include <QJsonArray>
+#include <QJsonObject>
 
 class ResourceCanvas;
 class HardwareKeyDialog;
-class QJsonObject;
 class QLabel;
 class QComboBox;
 class QLineEdit;
@@ -50,6 +50,7 @@ public:
 protected:
     void showEvent(QShowEvent *event) override;
 signals:
+    void operatorRoleChanged();
     void nodesChanged(const QStringList &nodes);
     void pairedMachinesChanged(const QJsonArray &machines);
     void machineInventoryChanged(const QVector<ResourceNode> &nodes, const QVector<ResourceEdge> &edges);
@@ -103,6 +104,9 @@ private:
     void refreshSecurityStatus();
     void startWorkerService(bool terminalSetupFailed = false);
     void enableHomeTerminal(bool pairingCompleted);
+    void changeService(const QString &role, bool enable, const QJsonObject &registration = {});
+    bool showServiceRegistrations(const QJsonObject &info);
+    QString secondRoleWarning(bool addingBroker) const;
     void replaceService(const QString &role);
     void updateServiceNotices(const QJsonObject &info);
     void setSetupProviderMode(ProviderSetupMode mode);
@@ -149,6 +153,8 @@ private:
     QLabel *m_listResults = nullptr;
     QLabel *m_selectedMachine = nullptr;
     bool m_machineInventoryLoaded = false;
+    bool m_brokerInstalled = false;
+    bool m_workerInstalled = false;
     bool m_brokerServiceNeedsUpdate = false;
     QPushButton *m_detailsToggle = nullptr;
     QString m_workdir;
@@ -166,8 +172,13 @@ private:
     QLabel *m_setupHint = nullptr;
     QPushButton *m_installProvider = nullptr;
     QLabel *m_connectionSummary = nullptr;
+    QVBoxLayout *m_serviceRegistrations = nullptr;
+    bool m_hasBrokerRegistration = false;
+    bool m_hasWorkerRegistration = false;
     QLabel *m_brokerServiceHint = nullptr;
     QLabel *m_workerServiceHint = nullptr;
+    QPushButton *m_removeBrokerService = nullptr;
+    QPushButton *m_removeWorkerService = nullptr;
     QPushButton *m_updateBrokerService = nullptr;
     QPushButton *m_updateWorkerService = nullptr;
     QPushButton *m_workerServiceRecovery = nullptr;
@@ -187,6 +198,13 @@ private:
     QString m_requestedPairingCode;
     bool m_pairingNotificationsEnabled = false;
     bool m_localPairingOwner = false;
+    bool m_operatorConfigured = false;
+    void refreshInfo(bool allowAuthentication, bool requestInventory);
+    QString m_serviceDiagnostic;
+    QByteArray m_securityScope;
+    bool m_brokerPending = false;
+    bool m_workerPending = false;
+    bool m_roleKnown = false;
     quint64 m_pairingNoticeGeneration = 0;
     QPointer<HardwareKeyDialog> m_hardwareKeyDialog;
     QLabel *m_status = nullptr;

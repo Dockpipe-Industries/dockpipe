@@ -180,8 +180,9 @@ For a direct-installer removal, first verify the receipt with
 `/Applications/DockPipe.app/Contents/MacOS/dockpipe-cli`. Remove that link and
 `/Applications/DockPipe.app` with administrator permission, then run
 `sudo pkgutil --forget com.dockpipe.desktop`. Do not remove a command managed by
-another installer. For Homebrew use `brew uninstall --cask dockpipe-desktop-staging`;
-the CLI formula remains unless separately removed. All methods retain user data.
+another installer. For Homebrew use `brew uninstall --cask dockpipe-desktop` or
+`brew uninstall --cask dockpipe-desktop-staging` for your channel.
+The CLI formula remains unless separately removed. All methods retain user data.
 
 ## Activation order
 
@@ -189,8 +190,8 @@ the CLI formula remains unless separately removed. All methods retain user data.
 2. Configure and qualify Apple signing before presenting DMGs as normal public
    desktop downloads; staging outputs must retain their qualification status.
 3. Publish a candidate containing the desktop artifacts and complete checksums.
-4. Copy reviewed tap source changes to the public tap and pass its native cask
-   checks before publishing the generated cask.
+4. Confirm the automatic Homebrew job passes both native checks and publishes
+   the matching formula and cask together on the `homebrew-tap` branch.
 
 No live tap or release update is performed by editing these source files.
 
@@ -232,3 +233,13 @@ invokes the adjacent reader against an isolated temporary directory. These sourc
 gates require native matrix execution before claiming released platform parity.
 Network-free packaging tests: `python3 -B -m unittest discover -s
 workflows/dependencies/browser-sdk/tests -p test_browser_runtime.py -v`.
+
+## Native worker provenance
+
+For macOS releases the build records the exact release API tag URL, source
+revision and architecture from the publishing workflow. Release assembly hashes
+the two final executables in each cask archive and records those digests and
+the archive digest under `native_workers` in the release manifest. The host
+verifies this data on upgrades. A build without release coordinates cannot
+automatically approve replacement images. See the
+[native SDK contract](../../../docs/packages/native-worker-sdk.md#upgrading-registered-packages).

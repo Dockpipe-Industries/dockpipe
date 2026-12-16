@@ -1,5 +1,12 @@
 # TASK-036 Remote Node Onboarding
 
+[Issue #462](https://github.com/Dockpipe-Industries/dockpipe/issues/462) tracks
+cross-directory inventory, disabled-service recovery, per-role removal,
+a second-role warning, occupied broker address checks, role-aware authority
+monitoring, tunnel health and recovery, and verified native desktop repair. See
+[remote nodes](../../../runtime/remote-nodes.md) for the operator contract.
+Native service-manager qualification remains open.
+
 The [0.6.41 staging desktop issue list](staging-desktop-triage.md) records the
 remote workspace picker, connection setup, Files editor, macOS permissions,
 Homebrew, and Windows responsiveness and security reports. Each issue has

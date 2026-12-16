@@ -46,6 +46,11 @@ void emitEvent(const QJsonObject &event)
 class PackageSurfaceTest final : public QObject {
     Q_OBJECT
 private slots:
+    void clearsResourceSelectorWhenOwnershipChanges();
+    void pendingResourceBelongsToItsProvider();
+    void explicitSelectionSupersedesPendingResource();
+    void workspaceChangeClearsOperationFeedback();
+    void navigationWaitsForPreviousWorkspaceSnapshot();
     void retainsSnapshotOnMalformedOrExhaustedInput();
     void validatesNativeDisplayIdentityAndStaleAttachment();
     void validatesInstalledWidgetProtocol();
@@ -114,6 +119,173 @@ void PackageSurfaceTest::validatesInstalledWidgetProtocol()
     row["display"] = QJsonObject{{"kind", "package-native"}, {"options", QJsonObject{}}, {"library", "/override.so"}};
     event["resources"] = QJsonArray{row};
     QVERIFY(!page.applyEvent(event, error));
+}
+
+void PackageSurfaceTest::clearsResourceSelectorWhenOwnershipChanges()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto *selector = page.findChild<QComboBox *>("surfaceResourceSelector");
+    QVERIFY(selector);
+    const auto first = provider("first");
+    page.setProviders({first});
+    QString error;
+    for (int change = 0; change < 3; ++change) {
+        QVERIFY(page.applyEvent(snapshot(), error));
+        page.selectResourceById("resource-one");
+        QCOMPARE(selector->currentData().toString(), QString("resource-one"));
+        QSignalSpy selections(selector, &QComboBox::currentIndexChanged);
+        QSignalSpy inventory(&page, &PackageSurfacePage::resourceInventoryChanged);
+        if (change == 0)
+            page.setWorkspace("new-workspace", "dockpipe");
+        else if (change == 1)
+            page.setProviders({provider("second")});
+        else
+            page.setProviders({});
+        QCOMPARE(selector->count(), 0);
+        QCOMPARE(selector->currentIndex(), -1);
+        QVERIFY(selector->currentText().isEmpty());
+        QVERIFY(selections.isEmpty());
+        QCOMPARE(inventory.size(), 1);
+        QVERIFY(inventory.first().first().toJsonArray().isEmpty());
+    }
+}
+
+void PackageSurfaceTest::pendingResourceBelongsToItsProvider()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto *providers = page.findChild<QComboBox *>("surfaceProvider");
+    auto *resources = page.findChild<QComboBox *>("surfaceResourceSelector");
+    QVERIFY(providers && resources);
+    const auto first = provider("first");
+    const auto second = provider("second");
+    page.setProviders({first, second});
+    QString error;
+    page.selectResourceById("resource-one");
+    page.setProviders({first, second});
+    QVERIFY(page.applyEvent(snapshot(), error));
+    QCOMPARE(resources->currentData().toString(), QString("resource-one"));
+
+    page.selectResourceById("later");
+    providers->setCurrentIndex(1);
+    auto next = snapshot();
+    auto item = next["resources"].toArray().first().toObject();
+    item["id"] = "later";
+    next["resources"] = QJsonArray{item};
+    QVERIFY(page.applyEvent(next, error));
+    QCOMPARE(resources->count(), 1);
+    QCOMPARE(resources->currentIndex(), -1);
+
+    page.selectResourceById("resource-one");
+    page.setProviders({});
+    page.setProviders({second});
+    QVERIFY(page.applyEvent(snapshot(), error));
+    QCOMPARE(resources->currentIndex(), -1);
+}
+
+void PackageSurfaceTest::explicitSelectionSupersedesPendingResource()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto *resources = page.findChild<QComboBox *>("surfaceResourceSelector");
+    QVERIFY(resources);
+    page.setProviders({provider("first")});
+    QString error;
+    QVERIFY(page.applyEvent(snapshot(), error));
+    page.selectResourceById("later");
+    resources->setCurrentIndex(0);
+    QCOMPARE(resources->currentData().toString(), QString("resource-one"));
+    auto next = snapshot();
+    auto entries = next["resources"].toArray();
+    auto item = entries.first().toObject();
+    item["id"] = "later";
+    entries.append(item);
+    next["resources"] = entries;
+    QVERIFY(page.applyEvent(next, error));
+    QCOMPARE(resources->currentData().toString(), QString("resource-one"));
+}
+
+void PackageSurfaceTest::workspaceChangeClearsOperationFeedback()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir original;
+    QTemporaryDir replacement;
+    QVERIFY(original.isValid() && replacement.isValid());
+    const QString binary = QCoreApplication::applicationFilePath();
+    page.setWorkspace(original.path(), binary);
+    page.setProviders({provider("first")});
+    page.show();
+    page.setActive(true);
+    auto *inspect = page.findChild<QAction *>("surfaceAction-inspect");
+    auto *output = page.findChild<QPlainTextEdit *>("surfaceOutput");
+    auto *status = page.findChild<QLabel *>("surfaceStatus");
+    auto *cancel = page.findChild<QPushButton *>("surfaceCancel");
+    QVERIFY(inspect && output && status && cancel);
+    QTRY_VERIFY_WITH_TIMEOUT(inspect->isEnabled() && !cancel->isEnabled(), 10000);
+    inspect->trigger();
+    QTRY_VERIFY_WITH_TIMEOUT(output->toPlainText().contains("workspace inspection"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!cancel->isEnabled(), 10000);
+    page.setActive(false);
+    QString error;
+    QVERIFY(page.applyEvent({{"schema", 1}, {"kind", "progress"}, {"phase", "inspect"},
+                             {"message", "previous workspace"}}, error));
+    page.setWorkspace(original.path(), binary);
+    QVERIFY(output->toPlainText().contains("workspace inspection"));
+    QVERIFY(status->text().contains("previous workspace"));
+
+    page.setWorkspace(replacement.path(), binary);
+    QVERIFY(output->toPlainText().isEmpty());
+    QVERIFY(!status->text().contains("previous workspace"));
+    QVERIFY(!inspect->isEnabled());
+    QVERIFY(!cancel->isEnabled());
+}
+
+void PackageSurfaceTest::navigationWaitsForPreviousWorkspaceSnapshot()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir first;
+    QTemporaryDir second;
+    QVERIFY(first.isValid() && second.isValid());
+    const QString binary = QCoreApplication::applicationFilePath();
+    page.setWorkspace(first.path(), binary);
+    auto installed = provider("example", "delayed");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    QSignalSpy starts(&sessions, &SessionManager::sessionStarted);
+    QSignalSpy stops(&sessions, &SessionManager::sessionStopped);
+    QSignalSpy launches(&page, &PackageSurfacePage::publicWorkflowRequested);
+    page.show();
+    page.setActive(true);
+    auto *poll = page.findChild<QTimer *>("surfacePoll");
+    QVERIFY(poll);
+    poll->stop();
+    QTRY_COMPARE_WITH_TIMEOUT(starts.size(), 1, 10000);
+    QVERIFY(page.inventoryDiagnostic().value("snapshot_running").toBool());
+
+    page.setWorkspace(second.path(), binary);
+    page.setActive(true);
+    poll->stop();
+    page.openFromNavigation();
+    page.openFromNavigation();
+    QCOMPARE(launches.size(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(launches.size(), 1, 3000);
+    QCOMPARE(stops.size(), 2);
+    QCOMPARE(starts.size(), 2);
+    QCOMPARE(launches.size(), 1);
+    QCOMPARE(launches.first().at(0).toString(), QString("example-notes"));
+    QVERIFY(page.inventoryDiagnostic().value("state_fresh").toBool());
+
+    page.refresh();
+    QTRY_COMPARE_WITH_TIMEOUT(starts.size(), 3, 10000);
+    page.setWorkspace(first.path(), binary);
+    page.openFromNavigation();
+    page.setActive(false);
+    QTRY_COMPARE_WITH_TIMEOUT(stops.size(), 3, 10000);
+    QCOMPARE(starts.size(), 3);
+    QCOMPARE(launches.size(), 1);
 }
 
 void PackageSurfaceTest::retainsSnapshotOnMalformedOrExhaustedInput()
@@ -572,6 +744,7 @@ int main(int argc, char **argv)
                 if (value.startsWith("DOCKPIPE_SURFACE_RESOURCE_ID="))
                     resource = value.mid(QString("DOCKPIPE_SURFACE_RESOURCE_ID=").size());
             }
+            std::puts("workspace inspection");
             emitEvent({{"schema", 1}, {"kind", "progress"}, {"phase", "inspect"}, {"message", "bound " + resource}});
         } else {
             emitEvent(snapshot());

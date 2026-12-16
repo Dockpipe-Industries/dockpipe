@@ -94,6 +94,11 @@ args=(-S "$root/src/dockpipe-app" -B "$build" -DCMAKE_BUILD_TYPE=Release
       "-DDOCKPIPE_ENABLE_QUALIFICATION=$enable_qualification")
 prefixes="$browser_sdk${CMAKE_PREFIX_PATH:+;$CMAKE_PREFIX_PATH}"
 if [[ "$(uname -s)" == Darwin ]]; then
+  if [[ -n "${DOCKPIPE_NATIVE_RELEASE_API:-}" ]]; then
+    args+=("-DDOCKPIPE_NATIVE_RELEASE_API=$DOCKPIPE_NATIVE_RELEASE_API"
+           "-DDOCKPIPE_NATIVE_RELEASE_SOURCE=${DOCKPIPE_NATIVE_RELEASE_SOURCE:?missing source revision}"
+           "-DDOCKPIPE_NATIVE_RELEASE_PLATFORM=$browser_platform")
+  fi
   args+=("-DCMAKE_OSX_ARCHITECTURES=$(uname -m)" -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0)
 else
   export DOCKPIPE_QT_ROOT="${DOCKPIPE_QT_ROOT:-/opt/Qt/6.10.3/$qt_kit}"
