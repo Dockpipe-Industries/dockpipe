@@ -588,6 +588,8 @@ remote:info)
     printf '{"worker":{"node":"fixture","endpoint":"https://manager.example.com","service":{"state":"%s","status":"running"}},"services":[]}\n' "$state"
   elif [ -f "$DOCKPIPE_TEST_ROOT/no-remote-connection" ]; then
     echo '{}'
+  elif [ "$3" = "--services" ] && [ -f "$DOCKPIPE_TEST_ROOT/partially-removed" ]; then
+    echo '{"services":[]}'
   elif [ "$3" = "--services" ] && [ -f "$DOCKPIPE_TEST_ROOT/multiple-registrations" ]; then
     cat <<'INVENTORY'
 {
@@ -748,6 +750,11 @@ remote:service)
       : > "$DOCKPIPE_TEST_ROOT/activation-pending"
     fi
     echo 'Service fixture failed' >&2
+    exit 1
+  fi
+  if [ -f "$DOCKPIPE_TEST_ROOT/fail-removal-cleanup" ] && [ "$5" = "--state" ] && [ "$6" = "/fixture/old" ] && [ "${11}" = "--uninstall" ]; then
+    : > "$DOCKPIPE_TEST_ROOT/partially-removed"
+    echo 'Fixture cleanup failed after removal' >&2
     exit 1
   fi
   if [ "$5" = "--uninstall" ]; then
@@ -2750,9 +2757,28 @@ int LauncherScenario::verifyMachines(NotificationBell *startupNotifications)
         return 657;
     removalCalls.close();
 
+    QFile cleanupFailure(directory.filePath("fail-removal-cleanup"));
+    if (!cleanupFailure.open(QIODevice::WriteOnly))
+        return 665;
+    cleanupFailure.close();
+    const int beforeCleanup = startupNotifications->pendingActionCount();
+    answerConfirmation(QMessageBox::Yes);
+    registrationButton("removeRegistration")->click();
+    if (!waitUntil([&] {
+            return refreshNodes->isEnabled() && remote->findChildren<QLabel *>("serviceRegistration").isEmpty();
+        })
+        || startupNotifications->pendingActionCount() != beforeCleanup + 1
+        || !cleanupFailure.remove() || !QFile::remove(directory.filePath("partially-removed")))
+        return 666;
+
+    // Restore the fixture registration for the successful removal case.
+    remote->refresh();
+    if (!waitUntil([&] { return registrationButton("removeRegistration") != nullptr; }))
+        return 667;
     answerConfirmation(QMessageBox::Yes);
     registrationButton("removeRegistration")->click();
     if (!waitUntil([&] { return registrationButton("enableRegistration") != nullptr; })
+        || startupNotifications->pendingActionCount() != beforeCleanup
         || !removalCalls.open(QIODevice::ReadOnly)
         || !removalCalls.readAll().endsWith("remote\nservice\n--role\nbroker\n--state\n/fixture/old\n"
                                             "--registration\nfixture.broker\n--manager\nlaunchd\n--uninstall\n--auth\nauto\n")

@@ -1431,8 +1431,8 @@ void RemoteWidget::changeService(const QString &role, bool enable, const QJsonOb
     run(command, [this, enable](bool ok, const QByteArray &output) {
         if (enable && !ok)
             m_serviceDiagnostic = (m_output->toPlainText() + QString::fromUtf8(output)).trimmed().right(4096);
-        if (ok || enable)
-            refresh();
+        // Even a failed uninstall may already have stopped or removed the job.
+        refresh();
     }, 45000);
 }
 
