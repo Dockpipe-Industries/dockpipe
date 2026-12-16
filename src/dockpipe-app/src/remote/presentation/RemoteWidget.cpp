@@ -1466,13 +1466,25 @@ void RemoteWidget::replaceService(const QString &role)
     if (installed || (managesConnections ? m_brokerPending : m_workerPending))
         command << "--replace";
 
-    run(command, [this, managesConnections](bool ok, const QByteArray &) {
-        if (ok)
+    run(command, [this, managesConnections](bool ok, const QByteArray &output) {
+        if (ok) {
             refresh();
-        else
+            return;
+        }
+
+        // A failed activation may already have written a pending marker.
+        // Refresh just the inventory so no automatic update retries the mutation.
+        m_serviceDiagnostic = (m_output->toPlainText() + QString::fromUtf8(output)).trimmed().right(4096);
+        run({"info", "--services"}, [this, managesConnections](bool loaded, const QByteArray &snapshot) {
+            const auto document = QJsonDocument::fromJson(snapshot);
+            if (loaded && document.isObject())
+                updateServiceNotices(document.object());
+
             m_status->setText(managesConnections
                 ? tr("The connection service change did not finish. Your pairing is preserved. See details before trying again.")
                 : tr("The work service change did not finish. Your pairing is preserved. See details before trying again."));
+            m_status->show();
+        }, 30000);
     }, 45000);
 }
 

@@ -15,6 +15,7 @@
 #include <vector>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <cerrno>
 #include <cstdio>
 #include <cstring>
 
@@ -398,14 +399,37 @@ QByteArray sha256(const QByteArray &bytes)
     return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex();
 }
 
+bool syncDescriptor(int descriptor)
+{
+#ifdef Q_OS_MACOS
+    if (::fcntl(descriptor, F_FULLFSYNC) == 0)
+        return true;
+    if (errno != ENOTSUP && errno != EINVAL && errno != ENOTTY)
+        return false;
+#endif
+    return ::fsync(descriptor) == 0;
+}
+
+bool syncParent(const QString &path)
+{
+    const auto parent = QFile::encodeName(QFileInfo(path).absolutePath());
+    const int directory = ::open(parent.constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
+    if (directory < 0)
+        return false;
+
+    const bool synced = syncDescriptor(directory);
+    ::close(directory);
+    return synced;
+}
+
 bool savePrivateCopy(const QString &path, const QByteArray &bytes)
 {
     if (QFileInfo::exists(path))
-        return readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes;
+        return readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes && syncParent(path);
 
     QTemporaryFile output(path + ".XXXXXX");
     if (!output.open() || !output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
-        || output.write(bytes) != bytes.size() || !output.flush() || ::fsync(output.handle()) != 0)
+        || output.write(bytes) != bytes.size() || !output.flush() || !syncDescriptor(output.handle()))
         return false;
 
     // A same-directory hard link publishes the complete file without
@@ -413,7 +437,7 @@ bool savePrivateCopy(const QString &path, const QByteArray &bytes)
     if (::link(QFile::encodeName(output.fileName()).constData(), QFile::encodeName(path).constData()) != 0
         && errno != EEXIST)
         return false;
-    return readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes;
+    return readOwnedFile(path, MaximumDescriptorBytes, true, false) == bytes && syncParent(path);
 }
 
 bool swapPrivateFile(const QString &path, const QByteArray &expected, const QByteArray &replacement)
@@ -427,7 +451,7 @@ bool swapPrivateFile(const QString &path, const QByteArray &expected, const QByt
     output.setDirectWriteFallback(false);
     return output.open(QIODevice::WriteOnly)
         && output.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)
-        && output.write(replacement) == replacement.size()
+        && output.write(replacement) == replacement.size() && output.flush() && syncDescriptor(output.handle())
         && readOwnedFile(path, MaximumDescriptorBytes, true, false) == expected && output.commit();
 }
 
@@ -586,20 +610,22 @@ bool upgradeNativeWorker(const QString &path, const NativeWorkerImageReview &rev
     if (!swapPrivateFile(path, review.original, replacement))
         return false;
 
+    // Once committed, even a directory sync failure needs guarded rollback.
+    const bool published = replacement == review.original || syncParent(path);
     const auto admitted = readNativeWorkerHostDescriptor(path, error);
-    if (admitted && admitted->cliSha256 == approvedCli
+    if (published && admitted && admitted->cliSha256 == approvedCli
         && (admitted->trust == NativeWorkerHostDescriptor::Trust::Production || admitted->hostSha256 == approvedHost)
         && activate()) {
         error.clear();
         return true;
     }
 
-    if (swapPrivateFile(path, replacement, review.original))
+    if (swapPrivateFile(path, replacement, review.original) && (replacement == review.original || syncParent(path)))
         error = "Activation unconfirmed. Previous registration restored. Verify service status and the matching app version.";
     else if (replacement == review.original)
         error = "Registration changed during activation. Check service status and review the current registration.";
     else
-        error = "Registration changed during activation. Check service status and recover the private backup at " + backup;
+        error = "Could not confirm registration rollback. Check service status and recover the private backup at " + backup;
 #else
     Q_UNUSED(path);
     Q_UNUSED(review);

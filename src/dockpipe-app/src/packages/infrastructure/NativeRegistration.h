@@ -30,7 +30,8 @@ struct NativeRegistration {
 QList<NativeRegistration> discoverNativeRegistrations(const std::function<bool()> &cancelled = {});
 /// Only distributionVerified rows may proceed to activation after live checks.
 NativeRegistration verifyNativeRegistration(const NativeRegistration &selected, const NativeRelease &release);
-/// May publish descriptors and restart the selected job. Empty means success.
+/// May publish descriptors and restart the selected job.
+/// Returns a success confirmation or a failure diagnostic.
 QString upgradeRegisteredService(const NativeRegistration &selected, const std::function<bool()> &ready);
 /// Runs a bounded CLI query. Empty indicates unavailable or invalid evidence.
 QJsonObject nativeWorkerDiagnostic(const NativeWorkerImageReview &review, const QString &command);

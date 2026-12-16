@@ -618,6 +618,8 @@ INVENTORY
     echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"current"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"missing"}}}'
   elif [ -f "$DOCKPIPE_TEST_ROOT/dual-service" ]; then
     echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}},"worker":{"endpoint":"https://manager.example.com","node":"mac-mini","service":{"state":"update-required"}}}'
+  elif [ -f "$DOCKPIPE_TEST_ROOT/activation-pending" ]; then
+    echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"missing","pending":true}}}'
   elif [ -f "$DOCKPIPE_TEST_ROOT/stale-service" ]; then
     echo '{"broker":{"mode":"local","endpoint":"https://remote.example.com","service":{"state":"update-required"}}}'
   elif [ -f "$DOCKPIPE_TEST_ROOT/worker-connection" ]; then
@@ -742,6 +744,9 @@ remote:tunnel-recover)
 remote:service)
   printf '%s\n' "$@" >> "$DOCKPIPE_TEST_ROOT/service-calls"
   if [ -f "$DOCKPIPE_TEST_ROOT/service-fails" ]; then
+    if [ -f "$DOCKPIPE_TEST_ROOT/stale-service" ]; then
+      : > "$DOCKPIPE_TEST_ROOT/activation-pending"
+    fi
     echo 'Service fixture failed' >&2
     exit 1
   fi
@@ -749,7 +754,7 @@ remote:service)
     : > "$DOCKPIPE_TEST_ROOT/$4-removed"
   fi
   if [ "$5" = "--replace" ]; then
-    rm -f "$DOCKPIPE_TEST_ROOT/stale-service"
+    rm -f "$DOCKPIPE_TEST_ROOT/stale-service" "$DOCKPIPE_TEST_ROOT/activation-pending"
   fi
   if [ "$5" = "--update" ] && [ -f "$DOCKPIPE_TEST_ROOT/worker-only-startup" ]; then
     : > "$DOCKPIPE_TEST_ROOT/startup-worker-updated"
@@ -2803,7 +2808,8 @@ int LauncherScenario::verifyMachines(NotificationBell *startupNotifications)
     answerConfirmation(QMessageBox::Yes);
     repair->click();
     if (!waitUntil([&]() { return hasRemoteStatus("The connection service change did not finish."); })
-        || !repair->isVisible() || startupNotifications->pendingActionCount() != noticesBeforeRepair + 1) {
+        || !repair->isVisible() || repair->text() != "Retry broker activation…"
+        || startupNotifications->pendingActionCount() != noticesBeforeRepair + 1) {
         return 62;
     }
     serviceFails.remove();

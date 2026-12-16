@@ -17,7 +17,8 @@ struct DesktopRegistration : NativeRegistration {
 QList<DesktopRegistration> discoverDesktopRegistrations();
 /// May fetch release metadata and query the broker. Failures populate problem.
 DesktopRegistration checkDesktopRegistration(const DesktopRegistration &selected);
-/// Rechecks consent and readiness and may restart a service. Empty means success.
+/// Rechecks consent and readiness and may restart a service.
+/// Returns a success confirmation or a failure diagnostic.
 QString reactivateDesktopRegistration(const DesktopRegistration &selected);
 /// Blocking discovery and verification may restart eligible jobs. Returns per-job reports.
 QStringList reconcileInstalledNativePackages(const std::function<bool()> &cancelled = {});
