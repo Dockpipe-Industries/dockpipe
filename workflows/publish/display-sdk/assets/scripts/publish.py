@@ -14,7 +14,7 @@ SPEC = importlib.util.spec_from_file_location(
 SHARED = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(SHARED)
 SOURCE_REPOSITORY = SHARED.SOURCE_REPOSITORY
-PLATFORMS = {"linux-amd64", "windows-amd64", "darwin-amd64", "darwin-arm64"}
+PLATFORMS = {"linux-amd64", "windows-amd64", "darwin-arm64"}
 VERSION = "1.0.0"
 MAX_ARCHIVE_BYTES = 4 << 20
 MAX_METADATA_BYTES = 128 << 10
@@ -22,7 +22,7 @@ MAX_METADATA_BYTES = 128 << 10
 
 def archive_name(target):
     if target not in PLATFORMS:
-        raise ValueError("Display SDK platform has no candidate qualification lane")
+        raise ValueError("Display SDK platform is not published from dev")
     return f"DockPipeDisplaySDK-{VERSION}-{target}.tar.gz"
 
 

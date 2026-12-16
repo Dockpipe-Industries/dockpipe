@@ -47,13 +47,19 @@ func (t *terminalHardwareInteraction) Choose(ctx context.Context, options hardwa
 	}
 	defer term.Restore(int(t.file.Fd()), state)
 	input := term.NewTerminal(&contextTerminalIO{ctx: ctx, file: t.file}, "")
-	fmt.Fprintf(input, "%s\n%s\n", safeTerminalHardwareText(options.Title), safeTerminalHardwareText(options.Details))
+	if _, err := fmt.Fprintf(input, "%s\n%s\n", safeTerminalHardwareText(options.Title), safeTerminalHardwareText(options.Details)); err != nil {
+		return 0, nil, err
+	}
 	index := 0
 	if len(devices) == 1 {
-		fmt.Fprintf(input, "Key: %s\n", safeTerminalHardwareText(devices[0].Name))
+		if _, err := fmt.Fprintf(input, "Key: %s\n", safeTerminalHardwareText(devices[0].Name)); err != nil {
+			return 0, nil, err
+		}
 	} else {
 		for position, device := range devices {
-			fmt.Fprintf(input, "%d. %s\n", position+1, safeTerminalHardwareText(device.Name))
+			if _, err := fmt.Fprintf(input, "%d. %s\n", position+1, safeTerminalHardwareText(device.Name)); err != nil {
+				return 0, nil, err
+			}
 		}
 		input.SetPrompt("Choose key number (or Ctrl+C to cancel): ")
 		selection, err := input.ReadLine()
