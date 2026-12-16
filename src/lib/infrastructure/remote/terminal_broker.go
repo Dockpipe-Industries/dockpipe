@@ -131,6 +131,14 @@ func (broker *Broker) publishTerminalCatalog(catalog contract.FeatureCatalog) co
 	catalog.Roots = append([]contract.FeatureRoot(nil), catalog.Roots...)
 	for index := range catalog.Roots {
 		root := &catalog.Roots[index]
+		if catalog.TerminalOnly {
+			root.FilesRead = false
+			root.FilesWrite = false
+			root.GitRead = false
+			root.GitWrite = false
+			root.GitPublish = false
+		}
+
 		root.Terminal = root.Terminal && available
 		verified := terminalRootEntry(terminal, root.ID)
 		root.RestrictedTerminal = available && verified.RestrictedTerminal
