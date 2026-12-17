@@ -11174,26 +11174,43 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>Обновить список машин</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>Удалённый доступ заблокирован.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>Доступ к удалённому браузеру недоступен.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>Не удалось подтвердить доступность удалённого браузера. Проверьте подключение и обновите список машин.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Другие службы видны, но функция «Сеть» недоступна. Проверьте доступ к браузеру на удалённой машине. Если функция «Сеть» уже включена, проверьте подключение и отключите её. Подождите не менее одной секунды, чтобы рабочий узел обнаружил отключение. Снова включите функцию «Сеть» и обновите список машин.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>Нет доступа к удалённому браузеру. Убедитесь, что машина в сети и функция «Сеть» включена, затем обновите список машин.</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>Контекст браузера сохранён. Выберите этот компьютер для переподключения.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>Доступ к удалённому браузеру недоступен. Обновите список компьютеров или разблокируйте удалённый доступ.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>Завершение предыдущего сеанса браузера…</translation>
     </message>

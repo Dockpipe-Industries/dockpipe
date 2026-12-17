@@ -11170,26 +11170,43 @@ Mermaid 預覽限制：前 16 個之後的圖表將顯示為原始碼。
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>重新整理電腦</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>遠端存取已鎖定。</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>無法存取遠端瀏覽器。</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>無法確認遠端瀏覽器是否可用。請檢查連線並重新整理機器清單。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>其他服務可見，但「網路」無法使用。請檢查遠端機器上的瀏覽器存取權限。如果「網路」已啟用，請檢查連線並關閉「網路」。請等候至少一秒鐘，讓背景工作程序偵測到「網路」已關閉，再重新啟用「網路」並重新整理機器清單。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>無法存取遠端瀏覽器。請確認機器已上線且已啟用「網路」，再重新整理機器清單。</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>瀏覽器情境已儲存。選取此電腦以重新連線。</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>無法存取遠端瀏覽器。請重新整理電腦清單或解除遠端存取鎖定。</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>正在關閉上一個瀏覽器工作階段…</translation>
     </message>

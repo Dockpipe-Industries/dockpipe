@@ -16,12 +16,32 @@
 #include <QSet>
 #include <QStackedWidget>
 #include <QStandardPaths>
+#include <QStyle>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWebEngineView>
 #include <algorithm>
 
+namespace {
+bool advertisesOtherServices(const QJsonObject &catalog)
+{
+    if (catalog.value("docker_read").toBool() || !catalog.value("apps").toArray().isEmpty())
+        return true;
+
+    for (const auto &value : catalog.value("roots").toArray()) {
+        const auto root = value.toObject();
+        if (root.value("files_read").toBool() || root.value("git_read").toBool()
+            || root.value("terminal").toBool() || root.value("restricted_terminal").toBool())
+            return true;
+    }
+
+    return false;
+}
+}
+
 RemoteBrowserWidget::RemoteBrowserWidget(const QString &contextId, QWidget *parent)
     : QWidget(parent), m_contextId(contextId), m_machine(new WorkspaceMachineMenu(this)),
+      m_refresh(new QToolButton(this)),
       m_stack(new QStackedWidget(this)), m_catalogCommand(new RemoteCommand(this))
 {
     setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
@@ -32,15 +52,20 @@ RemoteBrowserWidget::RemoteBrowserWidget(const QString &contextId, QWidget *pare
     auto *toolbar = new QHBoxLayout;
     toolbar->setObjectName(QStringLiteral("browserNetworkToolbar"));
     toolbar->addWidget(m_machine, 0, Qt::AlignLeft);
+    m_refresh->setMinimumSize(dockpipe::ui::touchTarget, dockpipe::ui::touchTarget);
+    m_refresh->setIcon(style()->standardIcon(QStyle::SP_BrowserReload));
+    m_refresh->setToolTip(tr("Refresh machines"));
+    m_refresh->setAccessibleName(m_refresh->toolTip());
+    toolbar->addWidget(m_refresh, 0, Qt::AlignLeft);
+    toolbar->setStretch(1, 1);
     layout->addLayout(toolbar);
     m_stack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Expanding);
     layout->addWidget(m_stack, 1);
     connect(m_machine, &WorkspaceMachineMenu::contextRequested, this, &RemoteBrowserWidget::setMachineContext);
     connect(m_machine, &WorkspaceMachineMenu::groupContextRequested, this, &RemoteBrowserWidget::selectMachineContext);
-    connect(m_machine, &WorkspaceMachineMenu::refreshRequested, this, [this] {
-        refreshNetworkCatalog();
-        emit refreshRequested();
-    });
+    connect(m_machine, &WorkspaceMachineMenu::refreshRequested, this, &RemoteBrowserWidget::requestRefresh);
+    connect(m_refresh, &QToolButton::clicked, this, &RemoteBrowserWidget::requestRefresh);
+    connect(m_catalogCommand, &RemoteCommand::busyChanged, m_refresh, &QToolButton::setDisabled);
     connect(m_machine, &WorkspaceMachineMenu::unlockRequested, this, &RemoteBrowserWidget::unlockRequested);
     const auto saved = QJsonDocument::fromJson(QSettings().value(
         QStringLiteral("browserMachines/") + m_contextId).toByteArray()).object();
@@ -96,6 +121,7 @@ void RemoteBrowserWidget::setMachineCatalog(const QJsonArray &catalog, bool unlo
     if (!unlocked) {
         m_catalogCommand->cancel();
         m_networkCatalog = {};
+        m_networkCatalogKnown = false;
         for (auto *context : m_contexts)
             context->stop(tr("Remote access is locked."));
     }
@@ -105,37 +131,70 @@ void RemoteBrowserWidget::setMachineCatalog(const QJsonArray &catalog, bool unlo
         refreshNetworkCatalog();
 }
 
+void RemoteBrowserWidget::requestRefresh()
+{
+    refreshNetworkCatalog();
+    emit refreshRequested();
+}
+
+void RemoteBrowserWidget::applyNetworkCatalog(bool success, const QByteArray &bytes)
+{
+    const auto document = success && bytes.size() <= 256 * 1024
+        ? QJsonDocument::fromJson(bytes) : QJsonDocument{};
+    m_networkCatalogKnown = document.isArray() && document.array().size() <= 64;
+    m_networkCatalog = m_networkCatalogKnown ? document.array() : QJsonArray{};
+    updateMachineMenu();
+
+    // Inactive contexts whose permission disappeared must also stop.
+    for (auto it = m_contexts.begin(); it != m_contexts.end(); ++it) {
+        bool available = false;
+        for (const auto &entry : m_networkCatalog) {
+            const auto catalog = entry.toObject();
+            const auto target = catalog.value("target").toObject();
+            if (catalog.value("enabled").toBool() && contextKey(target) == it.key()) {
+                available = true;
+                it.value()->setTarget(target);
+            }
+        }
+        if (!available)
+            it.value()->stop(tr("Remote browser access is unavailable."));
+    }
+    activateContext();
+}
+
+QString RemoteBrowserWidget::unavailableMessage() const
+{
+    if (!m_unlocked)
+        return tr("Remote access is locked.");
+
+    if (!m_networkCatalogKnown)
+        return tr("Could not confirm remote browser availability. Check the connection and refresh machines.");
+
+    for (const auto &entry : m_catalog) {
+        const auto catalog = entry.toObject();
+        const auto target = catalog.value("target").toObject();
+        if (contextKey(target) == contextKey(m_target) && advertisesOtherServices(catalog))
+            return tr("Other services are visible, but Network is unavailable. Check browser access on the remote machine. "
+                      "If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. "
+                      "Turn Network back on, then refresh machines.");
+    }
+
+    return tr("Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.");
+}
+
 void RemoteBrowserWidget::refreshNetworkCatalog()
 {
     if (!m_unlocked || m_catalogCommand->busy())
         return;
     QString error;
     const auto binary = DockpipeChoices::operatorDockpipeBinary(&error);
-    if (binary.isEmpty())
+    if (binary.isEmpty()) {
+        applyNetworkCatalog(false, {});
         return;
+    }
+
     m_catalogCommand->run(binary, {"remote", "network-catalog", "--auth", "never"}, [this](bool success, const QByteArray &bytes) {
-        m_networkCatalog = {};
-        if (success && bytes.size() <= 256 * 1024) {
-            const auto entries = QJsonDocument::fromJson(bytes).array();
-            if (entries.size() <= 64)
-                m_networkCatalog = entries;
-        }
-        updateMachineMenu();
-        // Inactive contexts whose permission disappeared must also stop.
-        for (auto it = m_contexts.begin(); it != m_contexts.end(); ++it) {
-            bool available = false;
-            for (const auto &entry : m_networkCatalog) {
-                const auto catalog = entry.toObject();
-                const auto target = catalog.value("target").toObject();
-                if (catalog.value("enabled").toBool() && contextKey(target) == it.key()) {
-                    available = true;
-                    it.value()->setTarget(target);
-                }
-            }
-            if (!available)
-                it.value()->stop(tr("Remote browser access is unavailable."));
-        }
-        activateContext();
+        applyNetworkCatalog(success, bytes);
         QString binaryError;
         const auto binary = DockpipeChoices::operatorDockpipeBinary(&binaryError);
         if (binary.isEmpty() || !m_unlocked)
@@ -215,6 +274,7 @@ void RemoteBrowserWidget::activateContext()
             it.value()->stop(tr("Browser context saved. Select this machine to reconnect."));
     }
     if (m_target.isEmpty()) {
+        m_refresh->hide();
         if (!m_local) {
             m_local = new BrowserWidget(m_stack);
             m_stack->addWidget(m_local);
@@ -261,8 +321,9 @@ void RemoteBrowserWidget::activateContext()
     }
     context->setPresentation(m_chromeVisible, m_canvasPresentation, m_canvasViewport, m_backgroundSuspended);
     m_stack->setCurrentWidget(context);
+    m_refresh->setVisible(m_unlocked && networkTarget.isEmpty());
     if (!m_unlocked || networkTarget.isEmpty()) {
-        context->stop(tr("Remote browser access is unavailable. Refresh machines or unlock remote access."));
+        context->stop(unavailableMessage());
     } else {
         context->setTarget(networkTarget);
         m_waitingForDrain = std::any_of(m_contexts.cbegin(), m_contexts.cend(),
