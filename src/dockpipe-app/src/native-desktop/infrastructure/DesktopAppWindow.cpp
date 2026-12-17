@@ -91,6 +91,36 @@ private:
     static inline XErrorHandler s_previous = nullptr;
 };
 
+// Use the private display so Qt's event queue stays untouched. A property
+// notification supplies a server timestamp without mapping a window.
+xcb_timestamp_t focusTimestamp(Display *display)
+{
+    XErrorScope errors(display);
+    const Window probe = XCreateSimpleWindow(display, DefaultRootWindow(display), 0, 0, 1, 1, 0, 0, 0);
+    XSelectInput(display, probe, PropertyChangeMask);
+    XChangeProperty(display, probe, XA_WM_NAME, XA_STRING, 8, PropModeReplace, nullptr, 0);
+    XDestroyWindow(display, probe);
+    XEvent event{};
+    if (errors.failed() || !XCheckTypedWindowEvent(display, probe, PropertyNotify, &event))
+        return XCB_CURRENT_TIME;
+    return event.xproperty.time;
+}
+
+bool belongsToClient(xcb_connection_t *connection, xcb_window_t window, xcb_window_t client)
+{
+    constexpr int maxDepth = 32;
+    for (int depth = 0; window && depth < maxDepth; ++depth) {
+        if (window == client)
+            return true;
+        auto *tree = xcb_query_tree_reply(connection, xcb_query_tree(connection, window), nullptr);
+        if (!tree)
+            return false;
+        window = tree->parent;
+        free(tree);
+    }
+    return false;
+}
+
 QByteArray property(Display *display, Window window, const char *name, Atom type, long words, bool *valid = nullptr)
 {
     Atom actual = 0;
@@ -932,6 +962,66 @@ bool DesktopAppWindow::requestClose(QString &error)
     return true;
 #else
     error = unavailableReason();
+    return false;
+#endif
+}
+
+bool DesktopAppWindow::returnFocusToHost(QWidget *target)
+{
+#if defined(DOCKPIPE_X11_BILLBOARDS) && QT_CONFIG(xcb)
+    if (!target || !target->isVisible() || !controlAttached()
+        || target->window() != m_native->container->window())
+        return false;
+
+    // A delayed request must never take focus from another application.
+    auto *native = qGuiApp->nativeInterface<QNativeInterface::QX11Application>();
+    auto *connection = native->connection();
+    const auto timestamp = focusTimestamp(m_native->display);
+    if (timestamp == XCB_CURRENT_TIME)
+        return false;
+    auto *reply = xcb_get_input_focus_reply(connection, xcb_get_input_focus(connection), nullptr);
+    if (!reply)
+        return false;
+    auto recipient = reply->focus;
+    free(reply);
+
+    // After a click, X11 can keep focus on the shell while delivering
+    // keyboard events to the embedded client below the pointer.
+    if (recipient == target->window()->winId()) {
+        constexpr int maxPointerDepth = 32;
+        for (int depth = 0; depth < maxPointerDepth && recipient != m_choice.id; ++depth) {
+            auto *pointer = xcb_query_pointer_reply(connection, xcb_query_pointer(connection, recipient), nullptr);
+            if (!pointer)
+                return false;
+            recipient = pointer->child;
+            free(pointer);
+            if (!recipient)
+                return false;
+        }
+        if (recipient != m_choice.id)
+            return false;
+    } else if (!belongsToClient(connection, recipient, m_choice.id)) {
+        return false;
+    }
+
+    // With focus on an ancestor, X11 can send keys to the child under
+    // the mouse. Use a sibling outside the foreign window's parent chain.
+    target->setAttribute(Qt::WA_DontCreateNativeAncestors);
+    const auto host = target->winId();
+    auto *failure = xcb_request_check(connection, xcb_set_input_focus_checked(connection,
+        XCB_INPUT_FOCUS_PARENT, host, timestamp));
+    if (failure) {
+        free(failure);
+        return false;
+    }
+
+    // X11 silently ignores old timestamps after a focus change.
+    auto *current = xcb_get_input_focus_reply(connection, xcb_get_input_focus(connection), nullptr);
+    const bool focused = current && current->focus == host;
+    free(current);
+    return focused;
+#else
+    Q_UNUSED(target);
     return false;
 #endif
 }

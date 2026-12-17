@@ -46,6 +46,11 @@
     "display": {
       "$ref": "package-native-display.schema.json"
     },
+    "dashboard_widget": {
+      "type": "boolean",
+      "default": false,
+      "description": "Allow a reusable native-window display to be saved by its public surface and resource IDs."
+    },
     "launch_id": {
       "type": "string",
       "minLength": 1,

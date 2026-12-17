@@ -3,6 +3,7 @@
 #include "DashboardPage.h"
 #include "ResponsiveWidth.h"
 #include "WorkspaceNavigationList.h"
+#include "WorkspaceSplitView.h"
 #include "WindowCompositor.h"
 #include "LauncherStatusBar.h"
 #include "ProjectFilesWidget.h"
@@ -93,6 +94,7 @@
 #include <QTimer>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWebEngineView>
 #include <QFontDatabase>
 #include <QGuiApplication>
 #include <QRegularExpression>
@@ -104,11 +106,14 @@
 
 namespace {
 
+constexpr int gitPageIndex = 6;
 constexpr int browserPageIndex = 7;
 constexpr int cockpitPageIndex = 8;
 constexpr int terminalPageIndex = 9;
 constexpr int desktopPageIndex = 10;
+constexpr int workflowsPageIndex = 1;
 constexpr int environmentsPageIndex = 2;
+constexpr int containersPageIndex = 3;
 
 QString statusLabel(SessionManager &sm, const QString &id, bool *runningOut, bool *failedOut)
 {
@@ -569,8 +574,10 @@ void MainWindow::quitLauncher()
     }
 
     confirmQuitAsync([](bool accepted) {
+        // All leave checks and workflow stops have finished. Like restart,
+        // explicit Quit must not send another close event or hide to the tray.
         if (accepted)
-            qApp->quit();
+            QCoreApplication::exit(0);
     });
 }
 
@@ -943,7 +950,14 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
             QString name = item->text();
             name.replace('&', "&&");
             const int page = item->data(Qt::UserRole).toInt();
-            auto *action = compactMenu->addAction(name, this, [this, page] { selectPage(page); });
+            const QPointer<QWidget> target = m_stack->widget(page);
+            auto *action = compactMenu->addAction(name, this, [this, target] {
+                if (!target || m_stack->indexOf(target) < 0)
+                    return;
+                selectPage(m_stack->indexOf(target));
+                if (auto *surface = qobject_cast<PackageSurfacePage *>(target.data()))
+                    surface->openFromNavigation();
+            });
             action->setCheckable(true);
             action->setChecked(page == selectedPage());
         }
@@ -1022,13 +1036,19 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
     workspaceLayout->addWidget(m_workspacePath, 1);
     setupWorkspaceMachineMenu(workspaceLayout);
     workspace->addWidget(workspaceBar);
-    workspace->addWidget(m_stack, 1);
+    m_splitView = new WorkspaceSplitView(m_stack);
+    setupSideViews(workspaceLayout);
+    workspace->addWidget(m_splitView, 1);
     shell->addLayout(workspace, 1);
     outer->addLayout(shell, 1);
     connect(m_navigation, &QListWidget::currentRowChanged, this, [this](int row) {
         const int page = row < 0 ? -1 : m_navigation->item(row)->data(Qt::UserRole).toInt();
         if (!m_stack->widget(page))
             return;
+
+        m_splitView->restorePage();
+        updateSideFocusActions();
+        m_sideViewButton->setVisible(qobject_cast<PackageSurfacePage *>(m_stack->widget(page)) != nullptr);
         if (page == cockpitPageIndex) {
             if (!m_settings.cockpit.enabled) {
                 selectPage(0);
@@ -1047,14 +1067,7 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         if (!m_stack->widget(page)->property("dashboardId").toString().isEmpty())
             ensureDashboard(page);
         m_stack->setCurrentIndex(page);
-        m_environmentsPage->setActive(page == environmentsPageIndex);
-        m_environmentsPage->setTerminalInventoryActive(page == terminalPageIndex);
-        if (page == terminalPageIndex)
-            refreshTerminalRemoteContainers();
-        if (page != 2)
-            m_notifications->machinesLeft();
-        if (page != 1 && m_workflowRunLogs)
-            m_workflowRunLogs->hide();
+        updateWorkspaceToolActivity(page);
         for (auto surface = m_surfacePages.cbegin(); surface != m_surfacePages.cend(); ++surface) {
             if (surface.value() && surface.key() != QStringLiteral("dockpipe.vm"))
                 surface.value()->setActive(m_stack->widget(page) == surface.value());
@@ -1063,13 +1076,9 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         m_workspaceBar->setVisible(page == 0 || (page == 1 && m_workflowSections->currentIndex() > 0)
             || page == 3 || page == 5 || page == 6
             || (page >= terminalPageIndex && page != desktopPageIndex));
-        m_dockerWidget->setActive(page == 3 || (page == cockpitPageIndex && m_cockpit && m_cockpit->resourceSection() == "containers"));
         m_executionExplorer->setWorkdir(m_settings.projectFolder);
         m_executionExplorer->setActive(page == 4
             || (page == cockpitPageIndex && m_cockpit && m_cockpit->resourceSection() == "executions"));
-        m_workflowRuns->setWorkdir(m_settings.projectFolder);
-        m_workflowRuns->setActive(m_workflowSections->currentIndex() > 0 && (page == 1
-            || (page == cockpitPageIndex && m_cockpit && m_cockpit->activePanel() == "workflows")));
         m_pageActions[page]->setChecked(true);
         m_actIcons->setEnabled(page == 0);
         m_actList->setEnabled(page == 0);
@@ -1081,20 +1090,21 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent), m_sessions(this)
         } else if (page == 1) {
             m_settings.uiMode = QStringLiteral("advanced");
             startAdvancedContextDiscovery();
-        } else if (page == 2) {
-            m_notifications->machinesEntered();
-        } else if (page == 3 || page == 4) {
-            m_activityWidget->setWorkdir(m_settings.projectFolder);
-            m_activityWidget->refreshLocal();
-            m_remoteWidget->setWorkdir(m_settings.projectFolder);
-            m_remoteWidget->refresh();
-        } else if (page == 6) {
-            m_projectGit->refresh();
+        } else if (page == 4) {
+            refreshWorkspaceResources();
         } else if (page == cockpitPageIndex) {
             if (m_cockpit)
                 m_cockpit->setWorkspace(m_settings.projectFolder);
         }
     });
+    const auto openSurface = [this](QListWidgetItem *item) {
+        if (item != m_navigation->currentItem() || item->data(Qt::UserRole).toInt() != m_stack->currentIndex())
+            return;
+        if (auto *surface = qobject_cast<PackageSurfacePage *>(m_stack->currentWidget()))
+            surface->openFromNavigation();
+    };
+    connect(m_navigation, &QListWidget::itemClicked, this, openSurface);
+    connect(m_navigation, &QListWidget::itemActivated, this, openSurface);
     connect(m_navigation, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         if (item->data(Qt::UserRole).toInt() == 2)
             m_notifications->machinesEntered();
@@ -1404,6 +1414,10 @@ void MainWindow::setupMenuBar()
 
     QMenu *packagesMenu = menuBar()->addMenu(tr("Packages"));
     packagesMenu->addAction(tr("Manage Packages…"), this, &MainWindow::onManagePackages);
+    m_packagePagesMenu = packagesMenu->addMenu(tr("Package pages"));
+    m_packagePagesMenu->setObjectName("packagePagesMenu");
+    m_packagePagesMenu->setToolTipsVisible(true);
+    m_packagePagesMenu->setEnabled(false);
 
     QMenu *help = menuBar()->addMenu(tr("Help"));
     help->addAction(tr("About Dockpipe…"), this, &MainWindow::onAbout);
@@ -1574,6 +1588,9 @@ void MainWindow::offerLanguageRestart()
 
 bool MainWindow::canQuitWhileLocked() const
 {
+    if (m_sessions.hasSessions())
+        return false;
+
     if (property("leaveConfirmationPending").toBool() || property("workspaceChangePending").toBool()
         || (m_projectGit && m_projectGit->busy()) || m_cockpit)
         return false;
@@ -1622,8 +1639,28 @@ void MainWindow::confirmQuitAsync(std::function<void(bool)> completion)
         guard->confirmDashboardCloseAsync([guard, completion = std::move(completion)](bool accepted) {
             if (!guard)
                 return;
-            guard->setProperty("leaveConfirmationPending", false);
-            completion(accepted);
+            if (!accepted) {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(false);
+                return;
+            }
+
+            // All leave prompts succeeded. Do not accept new edits while
+            // sessions drain or the final close event waits in the queue.
+            guard->setEnabled(false);
+            if (!guard->m_sessions.hasSessions()) {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(true);
+                return;
+            }
+
+            guard->statusBar()->showMessage(tr("Stopping workflows before quitting…"));
+            connect(&guard->m_sessions, &SessionManager::shutdownFinished, guard.data(),
+                    [guard, completion = std::move(completion)] {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(true);
+            }, Qt::SingleShotConnection);
+            guard->m_sessions.beginShutdown();
         });
     };
     auto workflowFinished = [guard, filesFinished = std::move(filesFinished)](bool accepted) mutable {
@@ -1672,6 +1709,8 @@ void MainWindow::updateWorkspaceLayout(bool dashboardFullscreen)
     const auto presentation = dockpipe::ui::widthClass(logicalWidth);
     const bool narrow = presentation != dockpipe::ui::WidthClass::Expanded;
     const bool compact = presentation == dockpipe::ui::WidthClass::Compact;
+    if (m_splitView)
+        m_splitView->setLayoutOrientation(narrow ? Qt::Vertical : Qt::Horizontal);
     const bool showRail = !dashboardFullscreen && !narrow && m_settings.sidebarVisible;
     const bool showCompactNavigation = !dashboardFullscreen && !showRail;
     const auto *focus = QApplication::focusWidget();
@@ -1711,6 +1750,7 @@ void MainWindow::ensureBrowser()
         connect(m_browserWidget, &RemoteBrowserWidget::unlockRequested, m_remoteAccess, &RemoteAccessMonitor::unlock);
     }
     connect(m_browserWidget, &RemoteBrowserWidget::refreshRequested, this, &MainWindow::refreshWorkspaceMachines);
+    connect(m_browserWidget, &RemoteBrowserWidget::activeViewChanged, this, &MainWindow::updateSideFocusActions);
     updateWorkspaceMachineAccess();
     const QSignalBlocker blocker(m_stack);
     QWidget *placeholder = m_stack->widget(browserPageIndex);
@@ -1719,6 +1759,142 @@ void MainWindow::ensureBrowser()
     if (selectedPage() == browserPageIndex)
         m_stack->setCurrentWidget(m_browserWidget);
     delete placeholder;
+}
+
+void MainWindow::setupSideViews(QBoxLayout *workspaceLayout)
+{
+    auto *button = new QToolButton;
+    button->setObjectName(QStringLiteral("workspaceSideView"));
+    button->setText(tr("Show beside"));
+    button->setAccessibleName(tr("Show a workspace tool beside this page"));
+    button->setPopupMode(QToolButton::InstantPopup);
+    auto *menu = new QMenu(button);
+    button->setMenu(menu);
+
+    const auto addView = [this, menu](const QString &label, int page) {
+        auto *action = menu->addAction(label);
+        action->setCheckable(true);
+        connect(menu, &QMenu::aboutToShow, action, [this, action, page] {
+            action->setChecked(m_splitView->sidePageIndex() == page);
+        });
+        connect(action, &QAction::triggered, this, [this, page] { showSideView(page); });
+    };
+    addView(tr("Terminal"), terminalPageIndex);
+    addView(tr("Git"), gitPageIndex);
+    addView(tr("Web Browser"), browserPageIndex);
+    addView(tr("Workflows"), workflowsPageIndex);
+    addView(tr("Containers"), containersPageIndex);
+    addView(tr("Virtual Machines"), environmentsPageIndex);
+    addView(tr("Remote Desktop"), desktopPageIndex);
+    menu->addSeparator();
+    auto *close = menu->addAction(tr("Close side view"));
+    connect(menu, &QMenu::aboutToShow, this, [this, close] {
+        close->setEnabled(m_splitView->sidePage() != nullptr);
+    });
+    connect(close, &QAction::triggered, this, [this] { showSideView(-1); });
+
+    m_switchTerminalFocus = menu->addAction(tr("Switch focus between terminal and package"));
+    m_switchTerminalFocus->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F6));
+    m_switchTerminalFocus->setVisible(false);
+    button->addAction(m_switchTerminalFocus);
+    connect(m_switchTerminalFocus, &QAction::triggered, this, [this] {
+        auto *package = qobject_cast<PackageSurfacePage *>(m_stack->currentWidget());
+        if (!package || !m_terminalWidget || m_splitView->sidePage() != m_terminalWidget)
+            return;
+        auto *focus = QApplication::focusWidget();
+        if (focus == m_terminalWidget || m_terminalWidget->isAncestorOf(focus))
+            package->focusNavigationDisplay();
+        else
+            m_terminalWidget->focusSessionInput();
+    });
+
+    m_focusSideBrowser = menu->addAction(tr("Focus web page"));
+    m_focusSideBrowser->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_F6));
+    m_focusSideBrowser->setVisible(false);
+    button->addAction(m_focusSideBrowser);
+    connect(m_focusSideBrowser, &QAction::triggered, this, [this] {
+        if (!m_browserWidget || m_splitView->sidePage() != m_browserWidget)
+            return;
+        auto *view = m_browserWidget->activeView();
+        if (view && view->isVisible() && view->isEnabled())
+            view->setFocus(Qt::ShortcutFocusReason);
+    });
+
+    button->hide();
+    workspaceLayout->addWidget(button);
+    m_sideViewButton = button;
+}
+
+void MainWindow::updateSideFocusActions()
+{
+    m_switchTerminalFocus->setVisible(m_terminalWidget && m_splitView->sidePage() == m_terminalWidget);
+    m_focusSideBrowser->setVisible(m_browserWidget && m_splitView->sidePage() == m_browserWidget
+                                    && m_browserWidget->activeView());
+}
+
+void MainWindow::showSideView(int page)
+{
+    if (!qobject_cast<PackageSurfacePage *>(m_stack->currentWidget()))
+        return;
+
+    if (page == terminalPageIndex)
+        ensureTerminal();
+    else if (page == browserPageIndex)
+        ensureBrowser();
+
+    if (page < 0) {
+        m_splitView->restorePage();
+    } else {
+        auto *tool = page == m_splitView->sidePageIndex() ? m_splitView->sidePage() : m_stack->widget(page);
+        if (!tool || (page == terminalPageIndex && !m_terminalWidget) || !m_splitView->showBeside(tool))
+            return;
+        tool->setFocus(Qt::ShortcutFocusReason);
+    }
+
+    if (page == environmentsPageIndex) {
+        if (m_surfacePages.value(QStringLiteral("dockpipe.vm")))
+            m_environmentsPage->showVirtualMachineControls();
+        else
+            m_environmentsPage->showInventory();
+    }
+    updateSideFocusActions();
+    updateWorkspaceToolActivity(page);
+    if (page == workflowsPageIndex)
+        startAdvancedContextDiscovery();
+}
+
+void MainWindow::updateWorkspaceToolActivity(int page)
+{
+    m_environmentsPage->setActive(page == environmentsPageIndex);
+    m_environmentsPage->setTerminalInventoryActive(page == terminalPageIndex);
+    if (page == environmentsPageIndex)
+        m_notifications->machinesEntered();
+    else
+        m_notifications->machinesLeft();
+
+    const bool cockpit = page == cockpitPageIndex && m_cockpit;
+    m_dockerWidget->setActive(page == containersPageIndex
+        || (cockpit && m_cockpit->resourceSection() == "containers"));
+    if (page != workflowsPageIndex && m_workflowRunLogs)
+        m_workflowRunLogs->hide();
+    m_workflowRuns->setWorkdir(m_settings.projectFolder);
+    m_workflowRuns->setActive(m_workflowSections->currentIndex() > 0
+        && (page == workflowsPageIndex || (cockpit && m_cockpit->activePanel() == "workflows")));
+
+    if (page == terminalPageIndex)
+        refreshTerminalRemoteContainers();
+    else if (page == gitPageIndex)
+        m_projectGit->refresh();
+    else if (page == containersPageIndex)
+        refreshWorkspaceResources();
+}
+
+void MainWindow::refreshWorkspaceResources()
+{
+    m_activityWidget->setWorkdir(m_settings.projectFolder);
+    m_activityWidget->refreshLocal();
+    m_remoteWidget->setWorkdir(m_settings.projectFolder);
+    m_remoteWidget->refresh();
 }
 
 void MainWindow::ensureTerminal()
@@ -2335,16 +2511,16 @@ void MainWindow::onTrayActivate(QSystemTrayIcon::ActivationReason reason)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (property("closeConfirmed").toBool()) {
+        setProperty("closeConfirmed", false);
+        QMainWindow::closeEvent(event);
+        return;
+    }
     if (m_tray && m_tray->isVisible() && QSystemTrayIcon::isSystemTrayAvailable()) {
         persistDashboards();
         releaseDashboardWindows();
         hide();
         event->ignore();
-        return;
-    }
-    if (property("closeConfirmed").toBool()) {
-        setProperty("closeConfirmed", false);
-        QMainWindow::closeEvent(event);
         return;
     }
     event->ignore();
@@ -2356,8 +2532,16 @@ void MainWindow::closeEvent(QCloseEvent *event)
         // A nested QWidget::close() can be ignored while the originating close
         // event is active. Async approval retries after that event has returned.
         QTimer::singleShot(0, this, [this] {
-            if (isVisible())
-                close();
+            if (!property("closeConfirmed").toBool())
+                return;
+            // A hidden window cannot trigger lastWindowClosed. Quit explicitly
+            // if the tray hid the launcher while the sessions were draining.
+            if (!isVisible()) {
+                setProperty("closeConfirmed", false);
+                QCoreApplication::exit(0);
+                return;
+            }
+            close();
         });
     });
     if (property("closeConfirmed").toBool()) {

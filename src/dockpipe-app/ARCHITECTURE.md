@@ -55,6 +55,46 @@ window controllers. They are placed according to their actual effects, not
 labelled pure domain services. Split those further when a concrete change needs
 the seam; do not add pass-through interfaces or move external implementations in.
 
+### Opening an installed display from navigation
+
+A single-provider page may opt in by making its first surface action a
+public workflow with ID field `id: open-on-navigation.<resource-id>` and
+a unique `workflow_id`. Use this only for opening a display. The resource
+suffix identifies an existing display to select on return. Ordinary actions,
+private workflow files and multi-provider pages do not opt in.
+
+A click or activation in the workspace rail, compact menu or View menu
+requests one visible snapshot. Only after success may the page select the
+matching display or request the declared workflow through its normal route.
+Discovery, passive selection, background polling and startup do not launch
+it. Leaving, changing the provider or workspace, or a failed refresh clears
+the request. Older launchers retain the ordinary Actions menu.
+
+After registering a window, the launching session can emit a complete
+`::dockpipe-display-ready::<launch-id>` line. The active, visible page accepts
+one hint for the pending launch and requests an ordinary inventory refresh.
+Only the snapshot can resolve the launch. Normal polling remains available
+when the hint is absent.
+
+A display workflow that owns the window for its whole lifetime can emit
+`::dockpipe-display-closed::<launch-id>` on a separate line after closing
+the window and releasing its resources. The host clears a pending route only
+when both the session and the launch ID match. This works while the page is
+hidden. The signal never opens another window. A detached launcher must not
+send this line while its window can still appear.
+
+### Package pages and workspace tools
+
+On a package page, **Show beside** moves the existing Terminal, Git,
+Browser or Remote Desktop page into a resizable pane. Narrow layouts
+stack the views vertically. **Close side view** and navigation return the
+same widget to its original slot. The shell keeps its navigation indices
+stable while the tool is visible. Opening a package alone creates no
+terminal or browser. Tool selection stays in the host. The package gains
+no access to terminal input, session data, browser contents or Git actions.
+The existing target selection, access checks and Remote Desktop connection
+preferences still apply.
+
 ## Adaptive presentation
 
 Classify available content width in Qt logical pixels, including on scaled

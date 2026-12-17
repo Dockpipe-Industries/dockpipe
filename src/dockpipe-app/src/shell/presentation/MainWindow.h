@@ -17,6 +17,7 @@
 #include <functional>
 
 class QCloseEvent;
+class QMenu;
 class QListWidget;
 class WorkspaceNavigationList;
 class QListWidgetItem;
@@ -25,6 +26,7 @@ class QLineEdit;
 class QPlainTextEdit;
 class QFrame;
 class QStackedWidget;
+class WorkspaceSplitView;
 class QTabWidget;
 class QTabBar;
 class QAction;
@@ -132,11 +134,14 @@ private:
     void setupDashboards();
     void syncPackageSurfaces(const QVector<ResolverMeta> &providers);
     void removePackageSurface(const QString &id);
+    void setPackagePageEnabled(const QString &id, bool enabled);
+    QMenu *m_packagePagesMenu = nullptr;
     static SessionLaunchOptions workflowLaunchOptions(const WorkflowMeta &meta);
     bool launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options,
         bool showDestination = true);
     void launchSurfaceWorkflow(const QString &workflowId, const QString &surfaceId,
                                const QString &actionId, const QString &resourceId);
+    QVector<ResolverMeta> m_surfaceLaunchProviders;
     QMap<QString, QPointer<PackageSurfacePage>> m_surfacePages;
     void applyDefaultDashboardVisibility();
     void applyTilingAvailability();
@@ -154,6 +159,11 @@ private:
     void updateStatusBarVisibility();
     void ensureBrowser();
     void ensureTerminal();
+    void setupSideViews(QBoxLayout *workspaceLayout);
+    void updateSideFocusActions();
+    void showSideView(int page);
+    void updateWorkspaceToolActivity(int page);
+    void refreshWorkspaceResources();
     void refreshTerminalRemoteContainers();
     void openRemoteContainerExec(const QJsonObject &catalog, const QString &container, const QString &shell);
     void setupWorkspaceMachineMenu(QHBoxLayout *layout);
@@ -247,6 +257,10 @@ private:
     NativeHostConnection *m_nativeHost = nullptr;
     QTabWidget *m_executionTabs = nullptr;
     QStackedWidget *m_stack = nullptr;
+    WorkspaceSplitView *m_splitView = nullptr;
+    QWidget *m_sideViewButton = nullptr;
+    QAction *m_focusSideBrowser = nullptr;
+    QAction *m_switchTerminalFocus = nullptr;
     BasicModeWidget *m_basicWidget = nullptr;
     RemoteBrowserWidget *m_browserWidget = nullptr;
     TerminalWidget *m_terminalWidget = nullptr;

@@ -1346,6 +1346,22 @@ Independent repository · add multiple views for cross-repo work</translation>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Remote workflow launch is unavailable for this view.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Package widget</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Refresh widget</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 is unavailable. Open the widget in this workspace, then refresh.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>The dashboard cannot save this package widget.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1664,6 +1680,14 @@ Independent repository · add multiple views for cross-repo work</translation>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Could not save dashboards. Your changes remain open; try saving again.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Invalid package widget reference.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Missing or duplicate package widget.</translation>
     </message>
 </context>
 <context>
@@ -8609,6 +8633,46 @@ Select a card to edit its properties</translation>
         <source>Navigate to another page</source>
         <translation>Navigate to another page</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Show beside</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Close side view</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Show a workspace tool beside this page</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Virtual Machines</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Web Browser</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Package pages</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Stopping workflows before quitting…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Focus web page</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Switch focus between terminal and package</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9542,6 +9606,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Invalid package resource action.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Focus package window</translation>
     </message>
 </context>
 <context>
@@ -11114,26 +11182,43 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>Refresh machines</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>Remote access is locked.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>Remote browser access is unavailable.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>Could not confirm remote browser availability. Check the connection and refresh machines.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>Browser context saved. Select this machine to reconnect.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>Remote browser access is unavailable. Refresh machines or unlock remote access.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>Closing the previous browser session…</translation>
     </message>

@@ -41,8 +41,23 @@ and complete desktop suite. Every CTest gate rejects an empty selection. Windows
 loader/import diagnostics remain advisory; the embedding test remains mandatory.
 Fresh JUnit reports must prove an exact non-skipped embedding pass before staging;
 CTest success alone cannot satisfy that gate.
-macOS requires a passing JUnit result for each launcher scenario and the browser
-benchmark. Each launcher scenario has a separate 60-second timeout and reports
+macOS requires a passing JUnit result for each launcher scenario, the browser
+benchmark and all four workspace checks. The workspace checks cover split-view
+navigation, package surfaces, native display session shutdown and terminal
+interaction. Run them together with
+`ctest -R '^(workspace-split-view|package-surface|native-display-session|terminal-widget)$'`.
+From the package widget layer, macOS, Windows and Flatpak also require
+`dashboard-package-widget`. It runs the restoration test in its own process,
+checks the saved layout after reopening the store and verifies that a workspace
+switch clears the display without starting work. A skipped restoration fails
+qualification even if another Qt test succeeds.
+
+macOS, Windows and Flatpak require four separate package navigation results.
+Run them with `ctest -R '^package-navigation-(sidebar|keyboard|compact|view)$'`.
+These offscreen tests check launch requests from the sidebar, keyboard,
+compact menu and View menu. Verify the installed chat opens separately.
+
+Each launcher scenario has a separate 60-second timeout and reports
 its current phase before running the checks. Run all three with
 `ctest -R '^remote-launcher'`. The offscreen browser benchmark runs alone with
 software rendering and requires p95 below 100 ms in each direction.

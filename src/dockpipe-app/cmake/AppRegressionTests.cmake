@@ -45,6 +45,8 @@ add_executable(app-session-async-test tests/SessionManagerTest.cpp)
 target_link_libraries(app-session-async-test PRIVATE app-session-test-support Qt6::Test)
 add_test(NAME app-session-async COMMAND app-session-async-test)
 set_tests_properties(app-session-async PROPERTIES TIMEOUT 30)
+set_tests_properties(app-session-start-failure app-session-async PROPERTIES
+    FAIL_REGULAR_EXPRESSION "QIODevice::read [(]QProcess[)]: device not open")
 
 # The shared library owns the SessionManager meta-object.
 set_target_properties(app-session-start-failure-test app-session-async-test PROPERTIES AUTOMOC OFF)

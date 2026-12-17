@@ -1340,6 +1340,22 @@ Dépôt indépendant · ajoutez plusieurs vues pour travailler entre dépôts</t
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Le lancement de workflows distants n’est pas disponible dans cette vue.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Widget du paquet</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Actualiser le widget</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 est indisponible. Ouvrez le widget dans cet espace de travail, puis actualisez-le.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Le tableau de bord ne peut pas enregistrer ce widget du paquet.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Dépôt indépendant · ajoutez plusieurs vues pour travailler entre dépôts</t
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Impossible d’enregistrer les tableaux de bord. Vos modifications restent ouvertes ; réessayez de les enregistrer.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Référence de widget de paquet non valide.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Widget de paquet absent ou en double.</translation>
     </message>
 </context>
 <context>
@@ -8599,6 +8623,46 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
         <source>Navigate to another page</source>
         <translation>Accéder à une autre page</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Afficher à côté</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Fermer la vue latérale</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Afficher un outil de l’espace de travail à côté de cette page</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Machines virtuelles</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Navigateur web</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Pages des paquets</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Afficher cette page et ses widgets. Si vous désactivez cette option, le paquet reste installé et les flux de travail continuent de s’exécuter.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Arrêt des flux de travail avant de quitter…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Activer la page web</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Basculer le focus entre le terminal et le paquet</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9532,6 +9596,10 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Action de ressource de paquet non valide.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Activer la fenêtre du paquet</translation>
     </message>
 </context>
 <context>
@@ -11104,26 +11172,43 @@ Limite de l’aperçu Mermaid : les diagrammes au-delà des 16 premiers sont aff
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>Actualiser les machines</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>L’accès distant est verrouillé.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>L’accès au navigateur distant est indisponible.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>Impossible de confirmer la disponibilité du navigateur distant. Vérifiez la connexion et actualisez la liste des machines.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>D’autres services sont visibles, mais Réseau est indisponible. Vérifiez l’accès au navigateur sur la machine distante. Si Réseau est déjà activé, vérifiez la connexion et désactivez Réseau. Attendez au moins une seconde pour que l’agent détecte la désactivation. Réactivez Réseau, puis actualisez la liste des machines.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>L’accès au navigateur distant est indisponible. Vérifiez que la machine est en ligne et que Réseau est activé, puis actualisez la liste des machines.</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>Contexte du navigateur enregistré. Sélectionnez cette machine pour vous reconnecter.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>L’accès au navigateur distant est indisponible. Actualisez les machines ou déverrouillez l’accès distant.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>Fermeture de la session de navigation précédente…</translation>
     </message>

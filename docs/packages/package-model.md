@@ -700,12 +700,27 @@ unsupported, or reused identities fail without attaching another window. One vis
 view owns a display at a time: switching pages or layouts releases the native window
 before the next view acquires it. Package and CLI workflows remain usable without the desktop.
 
-Attached displays belong only to the desktop session. Their resource identifiers,
-process identities, native handles and panel arrangement are excluded from saved
-dashboards. Closing or releasing their panel restores the external window; it does
-not close the application or stop the resource. Resource shutdown remains an explicit
-package workflow action. Automatic desktop acquisition remains limited to Tiling;
-package displays can be explicitly attached in either layout.
+By default, attached displays and their panel arrangements last only for the
+desktop session. Users can attach package displays in Canvas or Tiling. Only
+Tiling supports automatic desktop acquisition. Releasing a panel leaves the
+resource running. Shutdown requires a separate package workflow action.
+
+To offer a reusable widget, set `"dashboard_widget": true` on a snapshot
+resource alongside its `native-window` display. For example, a resource named
+`recent` on surface `example.resources` gives the saved panel a display key
+of `example.resources/recent`. Each component must start with an ASCII letter
+or digit and contain at most 80 ASCII letters, digits, dots, underscores or
+hyphens. Displays with other IDs and displays on surfaces shared by several
+providers remain available for the current visit only. Saved panels stay
+offline while the surface has more than one provider.
+Choose stable public IDs. Keep private or transient resources out of
+saved layouts by omitting the field.
+
+A custom dashboard stores the key and layout. Process identities, native handles,
+launch IDs and credentials stay out of the saved panel. Restoring the panel
+does not start the workflow. It can reconnect when a fresh snapshot advertises
+the matching reusable display and the host verifies the window again. Each
+layout allows one panel per key.
 
 For GUI-origin display routing, a resource may include an optional `launch_id`
 containing 1–128 ASCII letters, digits, dots, underscores or hyphens. When a local
@@ -725,6 +740,67 @@ Subsequent background snapshots never select a newly appearing terminal resource
 The operator can explicitly select a resource or open it through the dashboard picker.
 The package page presents a screen-dominant native view with compact provider/resource
 selectors and View/Actions menus; package metadata supplies all operation labels.
+
+### Opening a display from the sidebar
+
+For a single-provider page, put a public surface action first in the descriptor
+to open a particular display on explicit navigation. For example, the following
+entry targets the resource `notes` and names an installed workflow.
+
+```json
+{"id":"open-on-navigation.notes","title":"Open notes","scope":"surface","workflow_id":"example-notes"}
+```
+
+Use a unique workflow ID. After a successful visible snapshot the host selects
+the existing display or requests the workflow through its usual configuration
+and authorization path. Discovery and passive selection never request this
+launch. Leaving the page can hide its retained window until the user returns.
+**Show beside** brings an existing Dockpipe tool into the page. A check mark
+identifies the open tool. Choose it again to return focus to it. Drag the
+divider to set the tool size. The window remembers separate proportions for
+side-by-side and stacked views while switching tools. Close the
+companion to return the tool to its normal location. Custom dashboards remain
+separate workspaces.
+
+Remote Desktop uses the same connection and preferences as the main view.
+Closing or replacing its side pane disconnects by default. Select **Keep
+connected** before switching tools to keep that session open. Removing
+the pairing still closes the display.
+
+With Terminal beside an embedded X11 package, press F6 in the package
+to reach Dockpipe, then Ctrl+Shift+F6 to focus the selected running shell.
+Press Ctrl+Shift+F6 from the terminal to return to the package. The shortcut
+does not create or restart a terminal session.
+
+When a local Web Browser tab is open beside the package, choose
+**Show beside → Focus web page** or press Ctrl+Shift+F6 in Dockpipe.
+Press Tab to reach the next page control if needed. From an embedded X11
+package, first press F6 to return keyboard focus to Dockpipe. Loading a
+page does not trigger this shortcut.
+
+A live dashboard widget may request focus for the existing navigation display
+by emitting a complete line containing `::dockpipe-focus::<launch_id>`. Replace
+`<launch_id>` with the widget's own GUI launch ID. The host checks the emitting
+session and current display identity. The marker carries no action, path or
+workflow arguments. It cannot start a missing display.
+
+Direct navigation with one provider hides the provider picker. The resource
+picker appears when more than one resource is available. With the navigation
+window attached, use **View** to refresh or cancel a running operation.
+Routine refresh messages stay hidden. Errors and progress remain visible.
+
+On X11 the navigation display can return focus to the page menu or its visible resource selector
+using the same marker with its own GUI launch ID. Bind this to an explicit
+keyboard gesture such as F6. Emit the marker only for that gesture. The host
+checks that the visible selection still matches the attached process and that
+the embedded window has keyboard focus. From the page, press F6 or choose
+**View → Focus package window** to resume input in that display. Keys typed in
+the package window stay in that application.
+
+Use **Packages → Package pages** to hide a top-level page and its widget
+contributions for this desktop user. This leaves the package installed and
+independent workflows running. Re-enabling looks up the current catalog.
+The VM surface remains part of Environments.
 
 ### Package-owned native display widgets
 

@@ -145,6 +145,40 @@ func TestPackageNativeDisplaySchema(t *testing.T) {
 	}
 }
 
+func TestPackageSurfaceResourceDashboardWidgetSchema(t *testing.T) {
+	schema, err := jsonschema.Compile("schema/package-surface-resource.schema.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resource := map[string]any{
+		"id":      "recent",
+		"title":   "Recent items",
+		"state":   "running",
+		"details": map[string]any{},
+		"actions": []any{},
+		"display": map[string]any{
+			"kind":                "native-window",
+			"process_id":          42,
+			"process_start_token": "boot:100",
+		},
+	}
+
+	for _, enabled := range []bool{true, false} {
+		resource["dashboard_widget"] = enabled
+		if err := schema.Validate(resource); err != nil {
+			t.Fatalf("dashboard_widget=%t rejected: %v", enabled, err)
+		}
+	}
+
+	for _, invalid := range []any{"true", 1, nil, map[string]any{}} {
+		resource["dashboard_widget"] = invalid
+		if err := schema.Validate(resource); err == nil {
+			t.Fatalf("accepted invalid dashboard_widget value %v", invalid)
+		}
+	}
+}
+
 func TestPackageSurfaceResourceLaunchSchema(t *testing.T) {
 	schema, err := jsonschema.Compile("schema/package-surface-resource.schema.json")
 	if err != nil {

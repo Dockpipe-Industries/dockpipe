@@ -1340,6 +1340,22 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Bu görünümde uzak iş akışı başlatılamıyor.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Paket araç takımı</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Araç takımını yenile</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 kullanılamıyor. Araç takımını bu çalışma alanında açıp yenileyin.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Pano bu paket araç takımını kaydedemiyor.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Bağımsız depo · depolar arası çalışma için birden çok görünüm ekley
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Kontrol panelleri kaydedilemedi. Değişiklikleriniz açık durumda; yeniden kaydetmeyi deneyin.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Geçersiz paket araç takımı başvurusu.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Paket araç takımı eksik veya yinelenmiş.</translation>
     </message>
 </context>
 <context>
@@ -8598,6 +8622,46 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <source>Navigate to another page</source>
         <translation>Başka bir sayfaya git</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Yanında göster</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Yan görünümü kapat</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Bu sayfanın yanında bir çalışma alanı aracı göster</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Sanal Makineler</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Web Tarayıcısı</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Paket sayfaları</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Bu sayfayı ve araç takımlarını göster. Bu seçenek kapatıldığında paket yüklü kalır ve iş akışları çalışmaya devam eder.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Çıkmadan önce iş akışları durduruluyor…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Web sayfasına odaklan</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Odağı terminal ile paket arasında değiştir</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9531,6 +9595,10 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Paket kaynak işlemi geçersiz.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Paket penceresine odaklan</translation>
     </message>
 </context>
 <context>
@@ -11102,26 +11170,43 @@ Mermaid önizleme sınırı: İlk 16 diyagramdan sonrakiler kaynak olarak göste
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>Makineleri yenile</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>Uzak erişim kilitli.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>Uzak tarayıcı erişimi kullanılamıyor.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>Uzak tarayıcının kullanılabilirliği doğrulanamadı. Bağlantıyı kontrol edin ve makine listesini yenileyin.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Diğer hizmetler görünüyor ancak Ağ kullanılamıyor. Uzak makinedeki tarayıcı erişimini kontrol edin. Ağ zaten açıksa bağlantıyı kontrol edin ve Ağ özelliğini kapatın. Çalışan işlemin özelliğin kapatıldığını algılaması için en az bir saniye bekleyin. Ardından Ağ özelliğini yeniden açın ve makine listesini yenileyin.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>Uzak tarayıcıya erişilemiyor. Makinenin çevrimiçi ve Ağ özelliğinin açık olduğunu doğruladıktan sonra makine listesini yenileyin.</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>Tarayıcı bağlamı kaydedildi. Yeniden bağlanmak için bu makineyi seçin.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>Uzak tarayıcı erişimi kullanılamıyor. Makineleri yenileyin veya uzak erişimin kilidini açın.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>Önceki tarayıcı oturumu kapatılıyor…</translation>
     </message>

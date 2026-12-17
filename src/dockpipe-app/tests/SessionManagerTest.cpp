@@ -221,5 +221,35 @@ int main(int argc, char **argv)
                "replacement process did not receive both responses in order"))
         return 1;
 
+    context.workflow = QStringLiteral("session-lifecycle-child");
+    if (!check(manager.launch(context, directory.path()) && waitFor([&]() { return manager.isReady(context.id); }),
+               "shutdown fixture did not start"))
+        return 1;
+
+    Context pending = context;
+    pending.id = QStringLiteral("queued");
+    if (!check(manager.launch(pending, directory.path()), "second session was not queued"))
+        return 1;
+
+    int completions = 0;
+    int finalStops = 0;
+    const int startsBeforeQuit = starts;
+    QObject::connect(&manager, &SessionManager::shutdownFinished, &application, [&] {
+        ++completions;
+        finalStops = stops;
+    });
+    manager.beginShutdown();
+    manager.beginShutdown();
+    Context late = context;
+    late.id = QStringLiteral("late");
+    if (!check(completions == 0 && !manager.launch(late, directory.path()),
+               "shutdown finished synchronously or admitted a new session"))
+        return 1;
+    if (!check(waitFor([&] { return completions == 1; }) && finalStops == 7
+               && starts == startsBeforeQuit && !manager.hasSessions()
+               && !manager.launch(late, directory.path()),
+               "shutdown lost final outcomes, spawned a queued start or allowed relaunch"))
+        return 1;
+
     return 0;
 }

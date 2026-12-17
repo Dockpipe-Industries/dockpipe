@@ -43,6 +43,7 @@ public:
     bool save(const QVector<DashboardDefinition> &dashboards, QString &error);
     static QString filePath();
     static QString newId();
+    static bool validPackageWidgetId(const QString &identity);
     static bool validate(const QVector<DashboardDefinition> &dashboards, QString &error);
     static QJsonObject layoutForEnvironment(const DashboardDefinition &dashboard, const QString &environment);
 

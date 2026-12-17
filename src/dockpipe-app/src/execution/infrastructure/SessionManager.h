@@ -46,10 +46,15 @@ public:
     bool launch(const Context &ctx, const QString &logsDir);
     bool launch(const Context &ctx, const QString &logsDir, const SessionLaunchOptions &options);
     void stop(const QString &contextId);
+    bool hasSessions() const { return !m_processes.isEmpty(); }
+    // Call after quit confirmation. Reject further launches while the CLI
+    // records final outcomes for all sessions owned by this manager.
+    void beginShutdown();
     void sendInput(const QString &contextId, const QString &text);
     bool replyToPrompt(const QString &contextId, quint64 promptId, const QString &text);
 
 signals:
+    void shutdownFinished();
     void sessionStarted(const QString &contextId);
     void sessionReady(const QString &contextId);
     void sessionStopped(const QString &contextId, int exitCode, QProcess::ExitStatus);
@@ -62,6 +67,7 @@ private:
     void showNextPrompt(const QString &contextId);
     void invalidatePrompt(const QString &contextId);
 
+    bool m_shuttingDown = false;
     quint64 m_nextPromptId = 0;
     QHash<QString, quint64> m_pendingPrompts;
     QHash<QString, QQueue<QString>> m_queuedPrompts;
