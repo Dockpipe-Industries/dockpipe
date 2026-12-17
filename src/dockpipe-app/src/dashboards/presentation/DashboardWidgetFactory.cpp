@@ -1,4 +1,5 @@
 #include "DashboardWidgetFactory.h"
+#include "DashboardStore.h"
 #include "DashboardWidgetSurface.h"
 #include <QMetaMethod>
 
@@ -712,6 +713,8 @@ QVector<PackageDisplayMeta> DashboardWidgetFactory::packageDisplays() const
     for (auto source = m_packageDisplays.cbegin(); source != m_packageDisplays.cend(); ++source) {
         for (auto display : source.value()) {
             display.id = source.key() + '/' + display.id;
+            // A valid live resource ID may exceed the saved layout's stricter limits.
+            display.dashboardWidget = display.dashboardWidget && DashboardStore::validPackageWidgetId(display.id);
             result.append(display);
         }
     }
