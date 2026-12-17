@@ -75,6 +75,7 @@ private:
         QJsonObject displayOptions;
     };
     void selectProvider();
+    QString navigationResourceId() const;
     void finishNavigation();
     void recordInventoryTransition(const QString &transition);
     void drainInventoryRequest();

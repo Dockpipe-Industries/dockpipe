@@ -318,8 +318,7 @@ void PackageSurfacePage::updateActions()
     const bool hasDisplay = row >= 0 && row < m_resources.size() && (m_resources[row].displayProcessId > 0 || m_resources[row].packageDisplay);
     const bool displayVisible = hasDisplay && m_stateFresh && m_active && isVisible() && m_expectedLaunchId.isEmpty();
     const bool retainProcess = hasDisplay && m_resources[row].displayProcessId > 0
-        && m_providers.size() == 1 && provider() && !provider()->surface.actions.isEmpty()
-        && provider()->surface.actions.first().id == QStringLiteral("open-on-navigation.") + m_resources[row].id;
+        && m_resources[row].id == navigationResourceId();
     m_display->setRetainProcessOnHide(retainProcess);
     m_display->setVisible(displayVisible);
     m_table->setVisible(!hasDisplay);
@@ -354,19 +353,23 @@ void PackageSurfacePage::showResource()
     updateActions();
 }
 
-void PackageSurfacePage::openFromNavigation()
+QString PackageSurfacePage::navigationResourceId() const
 {
-    if (!m_active || !isVisible() || m_workdir.isEmpty() || m_providers.size() != 1 || !provider()
-        || m_actionBusy || !m_expectedLaunchId.isEmpty() || m_navigationPending || m_processOnlySnapshot)
-        return;
-
+    if (m_providers.size() != 1 || !provider() || provider()->surface.actions.isEmpty())
+        return {};
     const auto &actions = provider()->surface.actions;
-    if (actions.isEmpty())
-        return;
     const auto &action = actions.first();
     const QString prefix = QStringLiteral("open-on-navigation.");
     if (action.scope != "surface" || !action.id.startsWith(prefix) || action.id.size() == prefix.size()
         || !supportsWorkflow(action.workflowId))
+        return {};
+    return action.id.mid(prefix.size());
+}
+
+void PackageSurfacePage::openFromNavigation()
+{
+    if (!m_active || !isVisible() || m_workdir.isEmpty() || navigationResourceId().isEmpty()
+        || m_actionBusy || !m_expectedLaunchId.isEmpty() || m_navigationPending || m_processOnlySnapshot)
         return;
 
     // Consume this gesture only after a successful visible snapshot. Background
@@ -391,7 +394,7 @@ void PackageSurfacePage::finishNavigation()
         return;
 
     const auto action = provider()->surface.actions.first();
-    const QString resourceId = action.id.mid(QStringLiteral("open-on-navigation.").size());
+    const QString resourceId = navigationResourceId();
     for (const auto &resource : m_resources) {
         if (resource.id == resourceId && (resource.displayProcessId > 0 || resource.packageDisplay)) {
             selectResourceById(resourceId);
@@ -615,6 +618,9 @@ void PackageSurfacePage::failOperation(const QString &id, const QString &message
         return;
     m_failures[id] = message;
     if (id == m_snapshotId) {
+        // Cancel only the gesture that belonged to this snapshot. A new
+        // gesture can arrive while the failed session is stopping.
+        m_navigationPending = false;
         recordInventoryTransition("snapshot-failed");
         m_stateFresh = false;
         emit instanceStatesObserved({}, 0);
@@ -654,7 +660,8 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
     m_pending.remove(id);
     updateActions();
     if (snapshot) {
-        finishNavigation();
+        if (!m_failures.contains(id))
+            finishNavigation();
         if (m_stateFresh && m_providers.size() == 1)
             emit instanceStatesObserved(m_snapshotInstanceStates, m_snapshotStartedAt);
         else
