@@ -15,12 +15,35 @@
 #include <memory>
 #include <QMenu>
 #include <QMessageBox>
+#include <QSettings>
 #include <QSignalBlocker>
 #include <QStackedWidget>
+
+namespace {
+const QString disabledPagesKey = QStringLiteral("packages/disabledPages");
+}
+
+void MainWindow::setPackagePageEnabled(const QString &id, bool enabled)
+{
+    QSettings settings;
+    auto disabled = settings.value(disabledPagesKey).toStringList();
+    disabled.removeAll(id);
+    if (!enabled)
+        disabled.append(id);
+    settings.setValue(disabledPagesKey, disabled);
+
+    // Rebuild from the latest catalog on enable. A package may have been
+    // upgraded or removed while its page was disabled.
+    if (enabled)
+        startWorkflowCatalogDiscovery();
+    else
+        removePackageSurface(id);
+}
 
 void MainWindow::syncPackageSurfaces(const QVector<ResolverMeta> &providers)
 {
     QMap<QString, QVector<ResolverMeta>> groups;
+    m_surfaceLaunchProviders.clear();
     for (const auto &provider : providers) {
         if (provider.capability == "remote.desktop" || provider.surface.id.isEmpty() || provider.surface.snapshot.isEmpty())
             continue;
@@ -35,7 +58,41 @@ void MainWindow::syncPackageSurfaces(const QVector<ResolverMeta> &providers)
                     contribution.surface.actions.removeAt(index);
             }
         }
+        // Page visibility controls navigation only. Workflows still need installed bindings.
+        m_surfaceLaunchProviders.append(contribution);
         groups[provider.surface.id].append(contribution);
+    }
+    if (m_packagePagesMenu) {
+        m_packagePagesMenu->clear();
+        const auto disabled = QSettings().value(disabledPagesKey).toStringList();
+        for (const auto &id : groups.keys()) {
+            // VM controls live under Environments, outside top-level package navigation.
+            if (id == QStringLiteral("dockpipe.vm"))
+                continue;
+            QString title = groups[id].first().surface.title;
+            auto *toggle = m_packagePagesMenu->addAction(title.replace('&', "&&"));
+            toggle->setData(id);
+            toggle->setCheckable(true);
+            toggle->setChecked(!disabled.contains(id));
+            toggle->setToolTip(tr("Show this page and its widgets. Turning it off keeps the package installed and workflows running."));
+            const auto canDisable = [this, id] {
+                const auto page = m_surfacePages.value(id);
+                return !page || page->canDisablePage();
+            };
+            connect(m_packagePagesMenu, &QMenu::aboutToShow, toggle, [toggle, canDisable] {
+                toggle->setEnabled(!toggle->isChecked() || canDisable());
+            });
+            connect(toggle, &QAction::triggered, this, [this, id, toggle, canDisable](bool enabled) {
+                if (!enabled && !canDisable()) {
+                    toggle->setChecked(true);
+                    return;
+                }
+                setPackagePageEnabled(id, enabled);
+            });
+            if (!toggle->isChecked())
+                groups.remove(id);
+        }
+        m_packagePagesMenu->setEnabled(!m_packagePagesMenu->isEmpty());
     }
     for (const auto &id : m_surfacePages.keys()) {
         if (!groups.contains(id))
@@ -113,6 +170,19 @@ void MainWindow::syncPackageSurfaces(const QVector<ResolverMeta> &providers)
                 connect(page, &PackageSurfacePage::instanceStatesObserved,
                         m_environmentsPage, &EnvironmentsPage::setVmObservations);
         }
+        if (group.key() != QStringLiteral("dockpipe.vm")) {
+            const int index = m_stack->indexOf(page);
+            const QString title = group.value().first().surface.title;
+            QString menuTitle = title;
+            m_pageActions.at(index)->setText(menuTitle.replace('&', "&&"));
+            for (int row = 0; row < m_navigation->count(); ++row) {
+                auto *item = m_navigation->item(row);
+                if (item->data(Qt::UserRole + 2).toString() == group.key()) {
+                    item->setText(title);
+                    break;
+                }
+            }
+        }
         QString workdir = m_settings.projectFolder;
         if (group.key() == QStringLiteral("dockpipe.vm")) {
             const auto consoleWorkdir = page->property("environmentConsoleWorkdir").toString();
@@ -177,8 +247,10 @@ void MainWindow::launchSurfaceWorkflow(const QString &workflowId, const QString 
     display.dockpipeBinary = DockpipeChoices::preferredDockpipeBinary(display.workdir);
     display.label = meta.displayName;
     auto *context = ensureStoredContextForDisplay(display);
-    const auto launch = [this, meta, surfaceId, actionId, resourceId](Context *configured) {
-        if (!configured)
+    const auto source = m_surfacePages.value(surfaceId);
+    const bool fromPage = !source.isNull();
+    const auto launch = [this, meta, surfaceId, actionId, resourceId, source, fromPage](Context *configured) {
+        if (!configured || (fromPage && !source))
             return;
 
         // Per-invocation resource binding is never persisted as a workflow default.
@@ -197,23 +269,16 @@ void MainWindow::launchSurfaceWorkflow(const QString &workflowId, const QString 
 
 bool MainWindow::launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options, bool showDestination)
 {
-    QPointer<PackageSurfacePage> destination;
-    for (const auto &page : m_surfacePages) {
-        if (!page || !page->supportsWorkflow(context.workflow))
-            continue;
-        // An ambiguous contribution cannot silently choose an unrelated provider.
-        if (destination)
-            return m_sessions.launch(context, ContextStore::logsDir(), options);
-        destination = page;
-    }
     Context invocation = context;
+    QString surfaceId;
+    QString error;
+    if (!PackageSurfacePage::prepareLaunchContext(m_surfaceLaunchProviders, invocation, surfaceId, error)) {
+        QMessageBox::information(this, tr("Package launch unavailable"), error);
+        return false;
+    }
+    const auto destination = m_surfacePages.value(surfaceId);
     const QString launchId = destination ? QUuid::createUuid().toString(QUuid::WithoutBraces) : QString();
     if (destination) {
-        QString error;
-        if (!destination->prepareLaunchContext(invocation, error)) {
-            QMessageBox::information(this, tr("Package launch unavailable"), error);
-            return false;
-        }
         invocation.extraDockpipeEnv.removeIf([](const QString &entry) {
             return entry.startsWith("DOCKPIPE_SURFACE_LAUNCH_ID=");
         });

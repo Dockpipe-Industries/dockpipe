@@ -247,6 +247,11 @@ const ResolverMeta *PackageSurfacePage::provider() const
     return index >= 0 && index < m_providers.size() ? &m_providers[index] : nullptr;
 }
 
+bool PackageSurfacePage::canDisablePage() const
+{
+    return !m_actionBusy && !m_sessions.isRunning(m_actionId);
+}
+
 void PackageSurfacePage::setActive(bool active)
 {
     if (!active) {
@@ -475,19 +480,30 @@ bool PackageSurfacePage::supportsWorkflow(const QString &workflowId) const
     return matchingProviders == 1;
 }
 
-bool PackageSurfacePage::prepareLaunchContext(Context &invocation, QString &error) const
+bool PackageSurfacePage::prepareLaunchContext(const QVector<ResolverMeta> &providers, Context &invocation,
+                                              QString &surfaceId, QString &error)
 {
-    if (!supportsWorkflow(invocation.workflow)) {
-        error = tr("The installed package launch action is ambiguous or unavailable.");
-        return false;
-    }
-    for (const auto &contribution : m_providers) {
-        for (const auto &action : contribution.surface.actions) {
-            if (action.scope == "surface" && action.workflowId == invocation.workflow)
-                return SurfaceLaunchEnvironment::apply(invocation, action, contribution.surface.packageRoot, error);
+    surfaceId.clear();
+    const PackageSurfaceActionMeta *match = nullptr;
+    const PackageSurfaceMeta *owner = nullptr;
+    for (const auto &provider : providers) {
+        for (const auto &action : provider.surface.actions) {
+            if (action.scope != "surface" || action.workflowId.isEmpty() || action.workflowId != invocation.workflow)
+                continue;
+            if (match) {
+                error = tr("The installed package launch action is ambiguous or unavailable.");
+                return false;
+            }
+            match = &action;
+            owner = &provider.surface;
         }
     }
-    return false;
+    if (!match)
+        return true;
+    if (!SurfaceLaunchEnvironment::apply(invocation, *match, owner->packageRoot, error))
+        return false;
+    surfaceId = owner->id;
+    return true;
 }
 
 void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &launchId, const QString &contextId)
@@ -907,6 +923,7 @@ bool PackageSurfacePage::applyEvent(const QJsonObject &event, QString &error)
                 }
                 resource.displayProcessId = qint64(number);
                 resource.displayStartToken = tokenText;
+                resource.dashboardWidget = object.value("dashboard_widget").toBool();
             }
         }
         if (object.contains("launch_id")) {
@@ -1000,6 +1017,8 @@ bool PackageSurfacePage::applyEvent(const QJsonObject &event, QString &error)
                 display.options = resource.displayOptions;
                 display.leaseId = resource.id;
             }
+            // Saved keys have no provider component. Keep shared surfaces live-only.
+            display.dashboardWidget = resource.dashboardWidget && m_providers.size() == 1;
             displays.append(display);
         }
     }

@@ -1340,6 +1340,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>इस दृश्य में दूरस्थ वर्कफ़्लो शुरू करना उपलब्ध नहीं है।</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>पैकेज विजेट</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>विजेट रीफ़्रेश करें</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 उपलब्ध नहीं है। इस कार्यक्षेत्र में विजेट खोलें, फिर रीफ़्रेश करें।</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>डैशबोर्ड इस पैकेज विजेट को सहेज नहीं सकता।</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>डैशबोर्ड सहेजे नहीं जा सके। आपके बदलाव खुले हैं; फिर सहेजने का प्रयास करें।</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>पैकेज विजेट का संदर्भ अमान्य है।</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>पैकेज विजेट गायब है या दो बार जोड़ा गया है।</translation>
     </message>
 </context>
 <context>
@@ -8618,6 +8642,14 @@ Ctrl / ⌘ + `     आउटपुट बदलें
     <message>
         <source>Web Browser</source>
         <translation>वेब ब्राउज़र</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>पैकेज के पेज</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>यह पेज और इसके विजेट दिखाएँ। यह विकल्प बंद करने पर भी पैकेज इंस्टॉल रहता है और वर्कफ़्लो चलते रहते हैं।</translation>
     </message>
 </context>
 <context>

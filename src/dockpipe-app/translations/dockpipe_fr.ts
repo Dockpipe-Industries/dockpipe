@@ -1340,6 +1340,22 @@ Dépôt indépendant · ajoutez plusieurs vues pour travailler entre dépôts</t
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Le lancement de workflows distants n’est pas disponible dans cette vue.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Widget du paquet</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Actualiser le widget</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 est indisponible. Ouvrez le widget dans cet espace de travail, puis actualisez-le.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Le tableau de bord ne peut pas enregistrer ce widget du paquet.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Dépôt indépendant · ajoutez plusieurs vues pour travailler entre dépôts</t
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Impossible d’enregistrer les tableaux de bord. Vos modifications restent ouvertes ; réessayez de les enregistrer.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Référence de widget de paquet non valide.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Widget de paquet absent ou en double.</translation>
     </message>
 </context>
 <context>
@@ -8618,6 +8642,14 @@ Sélectionnez une carte pour modifier ses propriétés</translation>
     <message>
         <source>Web Browser</source>
         <translation>Navigateur web</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Pages des paquets</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Afficher cette page et ses widgets. Si vous désactivez cette option, le paquet reste installé et les flux de travail continuent de s’exécuter.</translation>
     </message>
 </context>
 <context>

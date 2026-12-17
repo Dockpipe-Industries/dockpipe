@@ -1340,6 +1340,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Запуск віддалених робочих процесів недоступний у цьому поданні.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Віджет пакунка</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Оновити віджет</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>Елемент %1 недоступний. Відкрийте віджет у цій робочій області й оновіть його.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Не вдалося зберегти цей віджет пакунка на панелі керування.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Не вдалося зберегти панелі. Зміни залишаються відкритими; повторіть збереження.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Неприпустиме посилання на віджет пакунка.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Віджет пакунка відсутній або дублюється.</translation>
     </message>
 </context>
 <context>
@@ -8619,6 +8643,14 @@ Ctrl / ⌘ + `     Перемкнути вивід
     <message>
         <source>Web Browser</source>
         <translation>Веббраузер</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Сторінки пакунків</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Показувати цю сторінку та її віджети. Якщо вимкнути цю опцію, пакунок залишиться встановленим, а робочі процеси триватимуть.</translation>
     </message>
 </context>
 <context>

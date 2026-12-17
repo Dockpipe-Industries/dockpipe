@@ -1340,6 +1340,22 @@ Niezależne repozytorium · dodaj wiele widoków do pracy między repozytoriami<
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Uruchamianie zdalnych workflow jest niedostępne w tym widoku.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Widżet pakietu</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Odśwież widżet</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>Element %1 jest niedostępny. Otwórz widżet w tym obszarze roboczym, a następnie go odśwież.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Nie można zapisać tego widżetu pakietu na pulpicie.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Niezależne repozytorium · dodaj wiele widoków do pracy między repozytoriami<
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Nie udało się zapisać pulpitów nawigacyjnych. Zmiany pozostają otwarte; spróbuj zapisać ponownie.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Nieprawidłowe odwołanie do widżetu pakietu.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Brakujący lub zduplikowany widżet pakietu.</translation>
     </message>
 </context>
 <context>
@@ -8619,6 +8643,14 @@ Wybierz kartę, aby edytować jej właściwości</translation>
     <message>
         <source>Web Browser</source>
         <translation>Przeglądarka internetowa</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Strony pakietów</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Pokaż tę stronę i jej widżety. Po wyłączeniu tej opcji pakiet pozostanie zainstalowany, a przepływy pracy nadal będą działać.</translation>
     </message>
 </context>
 <context>

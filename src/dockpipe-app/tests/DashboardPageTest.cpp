@@ -609,6 +609,9 @@ private:
 
 class DashboardPageTest final : public QObject {
     Q_OBJECT
+public:
+    bool packageWidgetVerified = false;
+
 private slots:
     void compactDashboardSwitchesWidgets();
     void experimentalTilingGate();
@@ -627,6 +630,8 @@ private slots:
     void desktopLaunchAcquisition();
     void staleDesktopPanelsAreNotRestored();
     void packageDisplayAttachment();
+    void limitsPersistenceToStablePackageWidgetIds();
+    void restoresPackageWidgetWithoutStartingWork();
     void installedWidgetAttachment();
     void packageDisplayIdentitySelection();
     void packageDisplayPickersOfferLiveResourcesInBothLayouts();
@@ -2290,6 +2295,98 @@ void DashboardPageTest::installedWidgetAttachment()
     }
 }
 
+void DashboardPageTest::limitsPersistenceToStablePackageWidgetIds()
+{
+    SessionManager sessions;
+    ContextStore contexts;
+    DashboardWidgetFactory factory(sessions, contexts);
+    const QString surface(80, 's');
+    const QString resource(80, 'r');
+    PackageDisplayMeta display{resource, "Live", 42, "boot:100"};
+    display.dashboardWidget = true;
+    factory.setPackageDisplays(surface, {display});
+    const auto saved = factory.packageDisplays();
+    QCOMPARE(saved.size(), 1);
+    QCOMPARE(saved.first().id, surface + '/' + resource);
+    QCOMPARE(factory.packageWidget(saved.first().id).processId, 42);
+    QVERIFY(saved.first().dashboardWidget);
+
+    for (const auto &id : {resource + "x", QString("nested/resource"), QString("live display")}) {
+        display.id = id;
+        factory.setPackageDisplays(surface, {display});
+        const auto live = factory.packageDisplays();
+        QCOMPARE(live.size(), 1);
+        QCOMPARE(live.first().id, surface + '/' + id);
+        QCOMPARE(live.first().processId, 42);
+        QCOMPARE(factory.packageWidget(saved.first().id).processId, 0);
+        QCOMPARE(factory.packageWidget(live.first().id).processId, 0);
+        QVERIFY(!live.first().dashboardWidget);
+    }
+}
+
+void DashboardPageTest::restoresPackageWidgetWithoutStartingWork()
+{
+    SessionManager sessions;
+    ContextStore contexts;
+    DashboardWidgetFactory factory(sessions, contexts);
+    QSignalSpy starts(&sessions, &SessionManager::sessionStarted);
+    QSignalSpy requests(&factory, &DashboardWidgetFactory::packageDisplayInventoryRequested);
+    auto definition = emptyDashboard();
+    const auto id = DashboardStore::newId();
+    definition.panels.append({id, "package-widget", "canvas"});
+    const QJsonObject reference{{"display", "example.resources/recent"}};
+    definition.layout = {{"version", 2}, {"mode", "canvas"}, {"panelContexts", QJsonObject{{id, reference}}}};
+    DashboardPage page(definition, &factory);
+    auto *content = page.findChild<QWidget *>("dashboardPackageWidget");
+    QVERIFY(content);
+    auto *display = content->findChild<PackageDisplayWidget *>();
+    auto *refresh = content->findChild<QPushButton *>();
+    QVERIFY(display && refresh);
+    QVERIFY(display->isHidden());
+    QCOMPARE(requests.count(), 0);
+    refresh->click();
+    QCOMPARE(requests.count(), 1);
+
+    PackageDisplayMeta recent{"recent", "Private title", 42, "boot:100"};
+    factory.setPackageDisplays("example.resources", {recent});
+    QVERIFY(display->isHidden());
+    recent.dashboardWidget = true;
+    factory.setPackageDisplays("example.resources", {recent});
+    QVERIFY(display->matchesProcess("example.resources/recent", 42, "boot:100"));
+    const auto saved = page.snapshot();
+    QCOMPARE(saved.panels.size(), 1);
+    QCOMPARE(saved.layout.value("panelContexts").toObject().value(id).toObject(), reference);
+    const auto serialized = QJsonDocument(saved.layout).toJson();
+    QVERIFY(!serialized.contains("boot:100"));
+    QVERIFY(!serialized.contains("Private title"));
+    DashboardStore store;
+    QVector<DashboardDefinition> dashboards;
+    QString error;
+    QVERIFY2(store.load(dashboards, error), qPrintable(error));
+    QVERIFY2(store.save({saved}, error), qPrintable(error));
+    DashboardStore reopened;
+    QVERIFY2(reopened.load(dashboards, error), qPrintable(error));
+    QCOMPARE(dashboards.size(), 1);
+    QCOMPARE(dashboards.first().layout, saved.layout);
+    QCOMPARE(dashboards.first().panels.size(), 1);
+    QCOMPARE(dashboards.first().panels.first().id, id);
+    QCOMPARE(dashboards.first().panels.first().kind, QStringLiteral("package-widget"));
+
+    auto *native = display->findChild<DesktopWindowWidget *>();
+    QVERIFY(native);
+    emit native->windowUnavailable("Widget closed");
+    recent.processStartToken = "boot:101";
+    factory.setPackageDisplays("example.resources", {recent});
+    drainEvents();
+    QVERIFY(display->matchesProcess("example.resources/recent", 42, "boot:101"));
+    factory.setWorkdir("/different-workspace");
+    QVERIFY(display->isHidden());
+    QVERIFY(!display->matchesProcess("example.resources/recent", 42, "boot:101"));
+    QCOMPARE(page.snapshot().panels.size(), 1);
+    QCOMPARE(starts.count(), 0);
+    packageWidgetVerified = true;
+}
+
 void DashboardPageTest::packageDisplayAttachment()
 {
     if (qEnvironmentVariable("DOCKPIPE_OWNED_NATIVE_DISPLAY_TEST") != "1")
@@ -2889,7 +2986,13 @@ static int runDashboardPageTests(int argc, char **argv, const QString &applicati
         return application.exec();
     }
     DashboardPageTest test;
-    return QTest::qExec(&test, argc, argv);
+    const int result = QTest::qExec(&test, argc, argv);
+    if (result == 0 && qEnvironmentVariableIsSet("DOCKPIPE_TEST_REQUIRE_PACKAGE_WIDGET")
+        && !test.packageWidgetVerified) {
+        qCritical("Required package widget restoration test did not complete.");
+        return 1;
+    }
+    return result;
 }
 
 int main(int argc, char **argv)

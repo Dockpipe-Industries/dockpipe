@@ -20,6 +20,7 @@ struct PackageDisplayMeta {
     PackageNativeDisplayMeta nativePackage;
     QJsonObject options;
     QString leaseId;
+    bool dashboardWidget = false;
 };
 
 struct WorkflowInputMeta {
