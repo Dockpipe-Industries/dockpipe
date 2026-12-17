@@ -51,6 +51,7 @@ private slots:
     void explicitSelectionSupersedesPendingResource();
     void workspaceChangeClearsOperationFeedback();
     void navigationWaitsForPreviousWorkspaceSnapshot();
+    void navigationSurvivesReturnDuringSnapshotStop();
     void retainsSnapshotOnMalformedOrExhaustedInput();
     void validatesNativeDisplayIdentityAndStaleAttachment();
     void validatesInstalledWidgetProtocol();
@@ -240,6 +241,30 @@ void PackageSurfaceTest::workspaceChangeClearsOperationFeedback()
     QVERIFY(!status->text().contains("previous workspace"));
     QVERIFY(!inspect->isEnabled());
     QVERIFY(!cancel->isEnabled());
+}
+
+void PackageSurfaceTest::navigationSurvivesReturnDuringSnapshotStop()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    page.setWorkspace(temporary.path(), QCoreApplication::applicationFilePath());
+    auto installed = provider("example", "delayed");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    QSignalSpy starts(&sessions, &SessionManager::sessionStarted);
+    QSignalSpy launches(&page, &PackageSurfacePage::publicWorkflowRequested);
+    page.show();
+    page.setActive(true);
+    QTRY_COMPARE_WITH_TIMEOUT(starts.size(), 1, 10000);
+    page.openFromNavigation();
+    page.setActive(false);
+    page.setActive(true);
+    page.openFromNavigation();
+    QCOMPARE(launches.size(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(launches.size(), 1, 10000);
+    QCOMPARE(starts.size(), 2);
 }
 
 void PackageSurfaceTest::navigationWaitsForPreviousWorkspaceSnapshot()

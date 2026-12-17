@@ -752,7 +752,8 @@ void DesktopWindowWidget::showEvent(QShowEvent *event)
         if (m_state->native && m_state->attached) {
             updateCaptureVisibility();
             advanceNativeWindow();
-            return;
+            if (m_state->native && m_state->attached)
+                return;
         }
         m_state->displayDeadline.restart();
         m_state->displayTimer->start();

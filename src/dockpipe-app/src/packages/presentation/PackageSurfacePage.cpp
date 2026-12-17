@@ -683,6 +683,9 @@ void PackageSurfacePage::failOperation(const QString &id, const QString &message
         return;
     m_failures[id] = message;
     if (id == m_snapshotId) {
+        // Cancel only the gesture that belonged to this snapshot. A new
+        // gesture can arrive while the failed session is stopping.
+        m_navigationPending = false;
         recordInventoryTransition("snapshot-failed");
         m_stateFresh = false;
         emit instanceStatesObserved({}, 0);
@@ -722,7 +725,8 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
     m_pending.remove(id);
     updateActions();
     if (snapshot) {
-        finishNavigation();
+        if (!m_failures.contains(id))
+            finishNavigation();
         if (m_stateFresh && m_providers.size() == 1)
             emit instanceStatesObserved(m_snapshotInstanceStates, m_snapshotStartedAt);
         else
