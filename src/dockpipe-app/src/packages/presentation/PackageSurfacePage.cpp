@@ -467,19 +467,30 @@ bool PackageSurfacePage::supportsWorkflow(const QString &workflowId) const
     return matchingProviders == 1;
 }
 
-bool PackageSurfacePage::prepareLaunchContext(Context &invocation, QString &error) const
+bool PackageSurfacePage::prepareLaunchContext(const QVector<ResolverMeta> &providers, Context &invocation,
+                                              QString &surfaceId, QString &error)
 {
-    if (!supportsWorkflow(invocation.workflow)) {
-        error = tr("The installed package launch action is ambiguous or unavailable.");
-        return false;
-    }
-    for (const auto &contribution : m_providers) {
-        for (const auto &action : contribution.surface.actions) {
-            if (action.scope == "surface" && action.workflowId == invocation.workflow)
-                return SurfaceLaunchEnvironment::apply(invocation, action, contribution.surface.packageRoot, error);
+    surfaceId.clear();
+    const PackageSurfaceActionMeta *match = nullptr;
+    const PackageSurfaceMeta *owner = nullptr;
+    for (const auto &provider : providers) {
+        for (const auto &action : provider.surface.actions) {
+            if (action.scope != "surface" || action.workflowId.isEmpty() || action.workflowId != invocation.workflow)
+                continue;
+            if (match) {
+                error = tr("The installed package launch action is ambiguous or unavailable.");
+                return false;
+            }
+            match = &action;
+            owner = &provider.surface;
         }
     }
-    return false;
+    if (!match)
+        return true;
+    if (!SurfaceLaunchEnvironment::apply(invocation, *match, owner->packageRoot, error))
+        return false;
+    surfaceId = owner->id;
+    return true;
 }
 
 void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &launchId, const QString &contextId)

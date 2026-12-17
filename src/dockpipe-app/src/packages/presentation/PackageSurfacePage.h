@@ -36,7 +36,8 @@ public:
     void refreshProcessInventory();
     QJsonObject inventoryDiagnostic() const;
     bool supportsWorkflow(const QString &workflowId) const;
-    bool prepareLaunchContext(Context &invocation, QString &error) const;
+    static bool prepareLaunchContext(const QVector<ResolverMeta> &providers, Context &invocation,
+                                     QString &surfaceId, QString &error);
     void expectLaunch(const QString &workflowId, const QString &launchId, const QString &contextId = {});
     void cancelLaunch(const QString &launchId);
     bool ownsSession(const QString &id) const { return id == m_snapshotId || id == m_actionId; }

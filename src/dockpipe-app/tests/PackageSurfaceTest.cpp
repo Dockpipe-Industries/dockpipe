@@ -1,4 +1,6 @@
 #include "PackageSurfacePage.h"
+#include "PackageDisplayWidget.h"
+#include "Context.h"
 #include "SessionManager.h"
 #include <QApplication>
 #include <QAction>
@@ -50,6 +52,7 @@ private slots:
     void pendingResourceBelongsToItsProvider();
     void explicitSelectionSupersedesPendingResource();
     void workspaceChangeClearsOperationFeedback();
+    void workflowBindingsDoNotRequireAVisiblePage();
     void navigationWaitsForPreviousWorkspaceSnapshot();
     void navigationSurvivesReturnDuringSnapshotStop();
     void retainsSnapshotOnMalformedOrExhaustedInput();
@@ -266,6 +269,28 @@ void PackageSurfaceTest::navigationSurvivesReturnDuringSnapshotStop()
     QCOMPARE(launches.size(), 0);
     QTRY_COMPARE_WITH_TIMEOUT(launches.size(), 1, 10000);
     QCOMPARE(starts.size(), 2);
+}
+
+void PackageSurfaceTest::workflowBindingsDoNotRequireAVisiblePage()
+{
+    auto installed = provider("example");
+    auto &action = installed.surface.actions.last();
+    action.launchEnvironment[PackageDisplayWidget::platformName()] = {
+        {"EXAMPLE_TOOL", {"missing-executable", {}}}
+    };
+    Context invocation = Context::createNew();
+    invocation.workflow = action.workflowId;
+    QString surface;
+    QString error;
+    QVERIFY(!PackageSurfacePage::prepareLaunchContext({installed}, invocation, surface, error));
+    QVERIFY(!error.isEmpty());
+    QVERIFY(surface.isEmpty());
+    action.launchEnvironment.clear();
+    QVERIFY(!PackageSurfacePage::prepareLaunchContext({installed, installed}, invocation, surface, error));
+    QVERIFY(PackageSurfacePage::prepareLaunchContext({installed}, invocation, surface, error));
+    QCOMPARE(surface, installed.surface.id);
+    QVERIFY(PackageSurfacePage::prepareLaunchContext({}, invocation, surface, error));
+    QVERIFY(surface.isEmpty());
 }
 
 void PackageSurfaceTest::navigationWaitsForPreviousWorkspaceSnapshot()
