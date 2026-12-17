@@ -141,6 +141,7 @@ private:
         bool showDestination = true);
     void launchSurfaceWorkflow(const QString &workflowId, const QString &surfaceId,
                                const QString &actionId, const QString &resourceId);
+    QVector<ResolverMeta> m_surfaceLaunchProviders;
     QMap<QString, QPointer<PackageSurfacePage>> m_surfacePages;
     void applyDefaultDashboardVisibility();
     void applyTilingAvailability();

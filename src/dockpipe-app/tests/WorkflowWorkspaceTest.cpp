@@ -308,11 +308,12 @@ steps:
         const QString originalSource = source->toPlainText();
         source->appendPlainText("# unsaved restart fixture");
         if (!saveLanguage("fr", true, 2, 1) || prompts != 2 || cancellations != 1 || restarts != 0
-            || !source->toPlainText().contains("# unsaved restart fixture"))
+            || !window.isEnabled() || !source->toPlainText().contains("# unsaved restart fixture"))
             return 73;
         source->setPlainText(originalSource);
         // Quit completion includes asynchronous surface shutdown.
-        if (!saveLanguage("fr", true, 3, 1) || prompts != 3 || !waitUntil([&]() { return restarts == 1; })) {
+        if (!saveLanguage("fr", true, 3, 1) || prompts != 3 || !waitUntil([&]() { return restarts == 1; })
+            || window.isEnabled() || source->isEnabled()) {
             std::fprintf(stderr, "Restart completion failed: prompts=%d restarts=%d cancellations=%d pending=%d sourceRestored=%d\n",
                 prompts, restarts, cancellations, window.property("leaveConfirmationPending").toBool(),
                 source->toPlainText() == originalSource);
