@@ -493,3 +493,38 @@ provider descendant cleanup and recovery retain the specific trust and platform
 limitations described above. No universal OS isolation or all-adapter
 validation claim follows from this checkpoint. RDP/Cloudflare private connectivity
 has not begun.
+
+### Interactive terminal timing (#479)
+
+The Linux loopback fixture uses a real PTY, a paired worker and a local broker.
+It submits 12 individual printable keys without Enter and waits for both native
+acknowledgement and polled output before each subsequent key. It reports timings
+and counts only. Change the delay to 0 for the loopback control.
+
+```sh
+DOCKPIPE_TEST_TERMINAL_LATENCY=1 \
+DOCKPIPE_TEST_TERMINAL_SINGLE_KEY=1 \
+DOCKPIPE_TEST_TERMINAL_LATENCY_RTT_MS=50 \
+go test ./src/lib/infrastructure/remote -run '^TestTerminalInputEchoLatencyMeasurement$' -count=1 -v
+```
+
+| Added RTT | Worker | Median ack | Median echo | First echo | Keys/s including first key |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 50 ms | dev 20519c1b8 | 225.2 ms | 225.6 ms | 398 ms | 4.17 |
+| 50 ms | Overlapped challenge | 123.5 ms | 123.9 ms | 397 ms | 6.82 |
+| 0 ms | dev 20519c1b8 | 22.4 ms | 22.7 ms | 196 ms | 26.89 |
+| 0 ms | Overlapped challenge | 22.0 ms | 22.4 ms | 193 ms | 27.29 |
+
+At 50 ms, 24 worker exchanges delivered and acknowledged 12 inputs. Each
+exchange previously waited for its own signed challenge. During the 250 ms
+interactive window the worker requests one fresh challenge ahead, saving about
+two RTTs per successive key. The worker still waits up to 20 ms between
+interactive polls unless woken. The first key can still pay the 200 ms idle
+poll interval. The next challenge shares the normal per-machine budget and
+authentication failure still closes sessions without retrying input.
+
+These samples include broker output polling with a local operator and exclude
+desktop rendering. Source inspection found a 4 ms native provider command
+timer, separate Windows ConPTY read/write loops, and xterm rendering of
+received bytes. Windows scheduling, PowerShell line editing, operator network
+delay and visible frame latency were not measured.
