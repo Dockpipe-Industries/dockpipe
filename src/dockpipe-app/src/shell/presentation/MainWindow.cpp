@@ -2469,16 +2469,16 @@ void MainWindow::onTrayActivate(QSystemTrayIcon::ActivationReason reason)
 
 void MainWindow::closeEvent(QCloseEvent *event)
 {
+    if (property("closeConfirmed").toBool()) {
+        setProperty("closeConfirmed", false);
+        QMainWindow::closeEvent(event);
+        return;
+    }
     if (m_tray && m_tray->isVisible() && QSystemTrayIcon::isSystemTrayAvailable()) {
         persistDashboards();
         releaseDashboardWindows();
         hide();
         event->ignore();
-        return;
-    }
-    if (property("closeConfirmed").toBool()) {
-        setProperty("closeConfirmed", false);
-        QMainWindow::closeEvent(event);
         return;
     }
     event->ignore();
@@ -2490,8 +2490,16 @@ void MainWindow::closeEvent(QCloseEvent *event)
         // A nested QWidget::close() can be ignored while the originating close
         // event is active. Async approval retries after that event has returned.
         QTimer::singleShot(0, this, [this] {
-            if (isVisible())
-                close();
+            if (!property("closeConfirmed").toBool())
+                return;
+            // A hidden window cannot trigger lastWindowClosed. Quit explicitly
+            // if the tray hid the launcher while the sessions were draining.
+            if (!isVisible()) {
+                setProperty("closeConfirmed", false);
+                QCoreApplication::exit(0);
+                return;
+            }
+            close();
         });
     });
     if (property("closeConfirmed").toBool()) {
