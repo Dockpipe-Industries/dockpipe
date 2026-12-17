@@ -3,6 +3,7 @@
 #include "BrowserNetworkTrust.h"
 #include "BrowserWidget.h"
 #include "RemoteBrowserWidget.h"
+#include "RemoteCommand.h"
 #include "WorkspaceMachineMenu.h"
 
 #include <QApplication>
@@ -22,6 +23,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTimer>
+#include <QToolButton>
 #include <QWindow>
 #include <QVBoxLayout>
 #include <QSettings>
@@ -198,6 +200,7 @@ private slots:
     void missingIsolatedSessionSupportPreventsRelayAndHostStartup();
     void verifiesIdentityBoundTrustSnapshots();
     void retainsOfflineMachineWithoutCreatingLocalBrowser();
+    void explainsUnavailableNetworkForSelectedMachine();
     void nodeOnlyMenuExposesNetworkMachines();
     void helperUsesAuthenticatedLoopbackProxyAndStopsOnParentEof();
     void shutdownDrainsHostBeforeRelay();
@@ -340,6 +343,87 @@ void BrowserNetworkHostTest::retainsOfflineMachineWithoutCreatingLocalBrowser()
             QCOMPARE(process->state(), QProcess::NotRunning);
     }
     settings.remove("browserMachines/" + contextId);
+}
+
+void BrowserNetworkHostTest::explainsUnavailableNetworkForSelectedMachine()
+{
+    const QString contextId = QStringLiteral("test-browser-network-recovery");
+    const QJsonObject target{{"node", "worker"}, {"fingerprint", QString(64, 'a')}};
+    const QString settingsKey = "browserMachines/" + contextId;
+    QSettings settings;
+    settings.setValue(settingsKey, QJsonDocument(QJsonObject{{"target", target}}).toJson());
+    const auto cleanup = qScopeGuard([&] { settings.remove(settingsKey); });
+
+    RemoteBrowserWidget widget(contextId);
+    auto *context = widget.m_contexts.value(widget.contextKey(target));
+    QVERIFY(context);
+    QCOMPARE(context->m_status->text(), QStringLiteral("Remote access is locked."));
+    QVERIFY(widget.m_refresh->isHidden());
+
+    widget.m_unlocked = true;
+    widget.m_catalog = QJsonArray{QJsonObject{{"target", target}, {"workflow_only", true}}};
+    widget.applyNetworkCatalog(true, "[]");
+    QVERIFY(context->m_status->text().contains("Check that the machine is online"));
+
+    const QJsonArray grants{
+        QJsonObject{{"docker_read", true}},
+        QJsonObject{{"apps", QJsonArray{QJsonObject{{"id", "editor"}}}}},
+        QJsonObject{{"roots", QJsonArray{QJsonObject{{"terminal", true}}}}}
+    };
+    for (const auto &grant : grants) {
+        auto entry = grant.toObject();
+        entry["target"] = target;
+        widget.m_catalog = QJsonArray{entry};
+        widget.applyNetworkCatalog(true, "[]");
+        QVERIFY(context->m_status->text().contains("Other services are visible"));
+    }
+
+    QVERIFY(context->m_status->text().contains("turn Network off and wait at least one second"));
+    QVERIFY(!widget.m_refresh->isHidden());
+    QVERIFY(!context->m_relay);
+    QVERIFY(!context->m_host);
+    QVERIFY(!widget.localBrowser());
+
+    widget.applyNetworkCatalog(false, "[]");
+    QVERIFY(context->m_status->text().contains("Could not confirm"));
+    widget.applyNetworkCatalog(true, "invalid");
+    QVERIFY(context->m_status->text().contains("Could not confirm"));
+
+#ifdef Q_OS_UNIX
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    QFile command(directory.filePath("dockpipe"));
+    QVERIFY(command.open(QIODevice::WriteOnly));
+    command.write("#!/bin/sh\necho '[]'\n");
+    command.close();
+    QVERIFY(command.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+    const auto previousBinary = qgetenv("DOCKPIPE_BIN");
+    const auto restoreBinary = qScopeGuard([&] {
+        if (previousBinary.isNull())
+            qunsetenv("DOCKPIPE_BIN");
+        else
+            qputenv("DOCKPIPE_BIN", previousBinary);
+    });
+    qputenv("DOCKPIPE_BIN", QFile::encodeName(command.fileName()));
+
+    QSignalSpy refresh(&widget, &RemoteBrowserWidget::refreshRequested);
+    widget.m_refresh->click();
+    QCOMPARE(refresh.size(), 1);
+    QTRY_VERIFY_WITH_TIMEOUT(!widget.m_catalogCommand->busy(), 3000);
+    QVERIFY(context->m_status->text().contains("turn Network off and wait at least one second"));
+    QVERIFY(widget.m_refresh->isEnabled());
+#endif
+
+    auto other = target;
+    other["fingerprint"] = QString(64, 'b');
+    widget.m_catalog = QJsonArray{QJsonObject{{"target", other}, {"docker_read", true}}};
+    widget.applyNetworkCatalog(true, "[]");
+    QVERIFY(context->m_status->text().contains("Check that the machine is online"));
+
+    widget.setMachineCatalog({}, false);
+    QVERIFY(widget.m_refresh->isHidden());
+    QCOMPARE(context->m_status->text(), QStringLiteral("Remote access is locked."));
+    QCOMPARE(widget.machineTarget(), target);
 }
 
 void BrowserNetworkHostTest::nodeOnlyMenuExposesNetworkMachines()

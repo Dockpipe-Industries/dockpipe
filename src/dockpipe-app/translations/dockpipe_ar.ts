@@ -11164,26 +11164,43 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>تحديث الأجهزة</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>الوصول البعيد مقفل.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>الوصول إلى المتصفح البعيد غير متاح.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>تعذر التأكد من توفر المتصفح البعيد. تحقق من الاتصال وحدّث قائمة الأجهزة.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>تظهر خدمات أخرى، لكن الشبكة غير متاحة. تحقق من إذن الوصول إلى المتصفح على الجهاز البعيد. إذا كانت الشبكة مفعّلة، فتحقق من الاتصال وعطّل الشبكة وانتظر ثانية واحدة على الأقل حتى يرصد العامل تعطيلها، ثم أعد تفعيلها وحدّث قائمة الأجهزة.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>الوصول إلى المتصفح البعيد غير متاح. تأكد من أن الجهاز متصل وأن الشبكة مفعّلة، ثم حدّث قائمة الأجهزة.</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>حُفظ سياق المتصفح. حدد هذا الجهاز لإعادة الاتصال.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>الوصول إلى المتصفح البعيد غير متاح. حدّث الأجهزة أو افتح قفل الوصول البعيد.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>جارٍ إغلاق جلسة المتصفح السابقة…</translation>
     </message>
