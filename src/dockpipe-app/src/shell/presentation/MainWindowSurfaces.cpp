@@ -75,7 +75,18 @@ void MainWindow::syncPackageSurfaces(const QVector<ResolverMeta> &providers)
             toggle->setCheckable(true);
             toggle->setChecked(!disabled.contains(id));
             toggle->setToolTip(tr("Show this page and its widgets. Turning it off keeps the package installed and workflows running."));
-            connect(toggle, &QAction::triggered, this, [this, id](bool enabled) {
+            const auto canDisable = [this, id] {
+                const auto page = m_surfacePages.value(id);
+                return !page || page->canDisablePage();
+            };
+            connect(m_packagePagesMenu, &QMenu::aboutToShow, toggle, [toggle, canDisable] {
+                toggle->setEnabled(!toggle->isChecked() || canDisable());
+            });
+            connect(toggle, &QAction::triggered, this, [this, id, toggle, canDisable](bool enabled) {
+                if (!enabled && !canDisable()) {
+                    toggle->setChecked(true);
+                    return;
+                }
                 setPackagePageEnabled(id, enabled);
             });
             if (!toggle->isChecked())

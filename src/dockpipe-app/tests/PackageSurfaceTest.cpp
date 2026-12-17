@@ -415,6 +415,10 @@ void PackageSurfaceTest::validatesNativeDisplayIdentityAndStaleAttachment()
     page.show();
     page.setActive(true);
     QVERIFY(page.findChild<QWidget *>("surfaceNativeDisplay")->isVisible());
+    page.setProviders({provider("first"), provider("second")});
+    QVERIFY(page.applyEvent(withDisplay(display), error));
+    QCOMPARE(offered.size(), 1);
+    QVERIFY(!offered.first().dashboardWidget);
     page.setWorkspace("/changed-workspace", "unused");
     QVERIFY(offered.isEmpty());
     QVERIFY(changes >= 2);
@@ -700,8 +704,10 @@ void PackageSurfaceTest::refreshesOnlyWhenActiveAndBindsResourceActions()
     QCOMPARE(publicWorkflow.count(), 1);
     QCOMPARE(publicWorkflow.first()[0].toString(), QString("example-create"));
     page.findChild<QAction *>("surfaceAction-inspect")->trigger();
+    QVERIFY(!page.canDisablePage());
     QTRY_VERIFY_WITH_TIMEOUT(output.count() >= 2, 10000);
     QTRY_VERIFY_WITH_TIMEOUT(!cancel->isEnabled(), 10000);
+    QVERIFY(page.canDisablePage());
     bool bound = false;
     for (const auto &record : output)
         bound = bound || record[1].toString().contains("bound resource-one");

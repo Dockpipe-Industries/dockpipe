@@ -645,20 +645,18 @@ QWidget *DashboardPage::createPackageWidget(const QString &identity)
     // Rebind only through the current workspace catalog. Saved layouts
     // never carry process identities or authority to launch a workflow.
     const auto reconcile = [this, identity, display, message, refresh, offline] {
-        for (const auto &candidate : m_factory->packageDisplays()) {
-            if (candidate.id != identity || !candidate.dashboardWidget
-                || candidate.processId <= 0 || candidate.processStartToken.isEmpty())
-                continue;
-            display->setDisplay(candidate);
-            // A visible rebind can synchronously signal windowUnavailable and clear this display.
-            if (!display->matchesProcess(identity, candidate.processId, candidate.processStartToken))
-                return;
-            message->hide();
-            refresh->hide();
-            display->show();
+        const auto candidate = m_factory->packageWidget(identity);
+        if (candidate.processId <= 0 || candidate.processStartToken.isEmpty()) {
+            offline();
             return;
         }
-        offline();
+        display->setDisplay(candidate);
+        // A visible rebind can synchronously signal windowUnavailable and clear this display.
+        if (!display->matchesProcess(identity, candidate.processId, candidate.processStartToken))
+            return;
+        message->hide();
+        refresh->hide();
+        display->show();
     };
     connect(refresh, &QPushButton::clicked, m_factory, &DashboardWidgetFactory::requestPackageDisplayInventory);
     connect(m_factory, &DashboardWidgetFactory::packageDisplaysChanged, content, reconcile);

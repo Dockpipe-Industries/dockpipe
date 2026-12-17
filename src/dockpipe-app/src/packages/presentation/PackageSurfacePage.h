@@ -29,6 +29,7 @@ public:
     ~PackageSurfacePage() override;
     void setWorkspace(const QString &workdir, const QString &binary);
     void setProviders(const QVector<ResolverMeta> &providers);
+    bool canDisablePage() const;
     void setActive(bool active);
     void openFromNavigation();
     void refresh();

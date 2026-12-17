@@ -424,6 +424,7 @@ void DashboardWidgetFactory::setWorkdir(const QString &workdir)
     if (m_workdir == workdir)
         return;
     m_workdir = workdir;
+    m_packageWidgets.clear();
     m_packageDisplays.clear();
     emit packageDisplaysChanged();
     m_workflows.clear();
@@ -700,23 +701,34 @@ void DashboardWidgetFactory::refreshMachines()
 
 void DashboardWidgetFactory::setPackageDisplays(const QString &source, const QVector<PackageDisplayMeta> &displays)
 {
-    if (displays.isEmpty())
-        m_packageDisplays.remove(source);
-    else
-        m_packageDisplays[source] = displays;
+    const auto previous = m_packageDisplays.take(source);
+    for (const auto &display : previous)
+        m_packageWidgets.remove(display.id);
+
+    if (!displays.isEmpty()) {
+        auto &qualified = m_packageDisplays[source];
+        qualified.reserve(displays.size());
+        for (auto display : displays) {
+            display.id = source + '/' + display.id;
+            // A live resource ID may exceed the saved layout's stricter limits.
+            display.dashboardWidget = display.dashboardWidget && DashboardStore::validPackageWidgetId(display.id);
+            if (display.dashboardWidget)
+                m_packageWidgets.insert(display.id, display);
+            qualified.append(display);
+        }
+    }
     emit packageDisplaysChanged();
+}
+
+PackageDisplayMeta DashboardWidgetFactory::packageWidget(const QString &identity) const
+{
+    return m_packageWidgets.value(identity);
 }
 
 QVector<PackageDisplayMeta> DashboardWidgetFactory::packageDisplays() const
 {
     QVector<PackageDisplayMeta> result;
-    for (auto source = m_packageDisplays.cbegin(); source != m_packageDisplays.cend(); ++source) {
-        for (auto display : source.value()) {
-            display.id = source.key() + '/' + display.id;
-            // A valid live resource ID may exceed the saved layout's stricter limits.
-            display.dashboardWidget = display.dashboardWidget && DashboardStore::validPackageWidgetId(display.id);
-            result.append(display);
-        }
-    }
+    for (const auto &displays : m_packageDisplays)
+        result.append(displays);
     return result;
 }
