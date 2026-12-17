@@ -2482,7 +2482,7 @@ void DashboardPageTest::packageDisplayAttachment()
 #ifdef DOCKPIPE_X11_BILLBOARDS
     if (isolatedClients) {
         QCOMPARE(pointer.focusedWindow(), quint64(inlineDisplay.winId()));
-        QVERIFY(panel->focusProcessDisplay(identity.processId, identity.processStartToken));
+        QVERIFY(panel->focusProcessDisplay(identity.processId, identity.processStartToken, nullptr));
         QTRY_COMPARE_WITH_TIMEOUT(pointer.focusedWindow(), id, 3000);
     }
 #endif
