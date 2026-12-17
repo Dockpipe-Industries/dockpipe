@@ -657,7 +657,12 @@ remote:nodes)
     sleep 0.3
   fi
   printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/nodes-args"
-  if [ "$4" = "auto" ]; then printf '%s\n' "$@" > "$DOCKPIPE_TEST_ROOT/nodes-auto-args"; fi
+  if [ "$4" = "auto" ]; then
+    # The test opens this file as soon as it appears.
+    pending="$DOCKPIPE_TEST_ROOT/nodes-auto-args.$$"
+    printf '%s\n' "$@" > "$pending" || exit 1
+    mv "$pending" "$DOCKPIPE_TEST_ROOT/nodes-auto-args" || exit 1
+  fi
   echo '[{"node":"mac-mini","status":"paired"},{"node":"studio-invite","status":"invited"}]' ;;
 remote:remove)
   if [ -f "$DOCKPIPE_TEST_ROOT/remove-fails" ]; then
