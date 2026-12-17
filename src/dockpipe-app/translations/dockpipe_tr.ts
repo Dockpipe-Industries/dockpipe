@@ -8610,6 +8610,14 @@ Yakınlaştırmak için kaydırın · Kaydırmak için arka planı sürükleyin
         <source>Show a workspace tool beside this page</source>
         <translation>Bu sayfanın yanında bir çalışma alanı aracı göster</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Sanal Makineler</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Web Tarayıcısı</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

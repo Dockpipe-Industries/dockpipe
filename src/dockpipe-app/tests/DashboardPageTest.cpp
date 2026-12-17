@@ -2352,6 +2352,32 @@ void DashboardPageTest::packageDisplayAttachment()
         QCOMPARE(fixture.state(), QProcess::Running);
         QTRY_VERIFY_WITH_TIMEOUT(!DesktopAppWindow::availableWindows(error, id).isEmpty(), 5000);
     }
+
+    const PackageDisplayMeta live{"example/recent", "Recent", identity.processId, identity.processStartToken};
+    QVERIFY2(page.attachPackageDisplay(live, error), qPrintable(error));
+    auto *panel = page.findChild<DesktopWindowWidget *>();
+    QVERIFY(panel);
+    QTRY_VERIFY_WITH_TIMEOUT(panel->hasInteractiveWindow(), 5000);
+    page.hide();
+    QCOMPARE(panel->acquiredWindowId(), id);
+    page.show();
+    QTRY_VERIFY_WITH_TIMEOUT(panel->hasInteractiveWindow(), 5000);
+    QCOMPARE(panel->acquiredWindowId(), id);
+
+    page.hide();
+    DesktopWindowWidget inlineDisplay;
+    inlineDisplay.resize(600, 400);
+    inlineDisplay.show();
+    inlineDisplay.setProcessDisplay(identity.processId, identity.processStartToken);
+    QTRY_VERIFY_WITH_TIMEOUT(inlineDisplay.hasInteractiveWindow(), 5000);
+    QVERIFY(!panel->hasInteractiveWindow());
+    page.show();
+    QTRY_VERIFY_WITH_TIMEOUT(panel->hasInteractiveWindow(), 5000);
+    QVERIFY(!inlineDisplay.hasInteractiveWindow());
+    page.releaseDesktopWindows();
+    QCOMPARE(page.panelCount(), 0);
+    QCOMPARE(fixture.state(), QProcess::Running);
+    QTRY_VERIFY_WITH_TIMEOUT(!DesktopAppWindow::availableWindows(error, id).isEmpty(), 5000);
 }
 
 void DashboardPageTest::staleDesktopPanelsAreNotRestored()

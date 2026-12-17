@@ -8611,6 +8611,14 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Show a workspace tool beside this page</source>
         <translation>Een hulpmiddel van de werkruimte naast deze pagina tonen</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Virtuele machines</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Webbrowser</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

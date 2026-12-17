@@ -32,7 +32,9 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QMenu>
 #include <QMenuBar>
+#include <QSplitter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QProxyStyle>
@@ -332,6 +334,35 @@ steps:
         navigation->setCurrentRow(surfaceRow);
         if (stack->currentWidget() != surface || !surface->isVisible())
             return 53;
+
+        auto *side = window.findChild<QToolButton *>("workspaceSideView");
+        auto *split = window.findChild<QSplitter *>("workspaceSplitView");
+        if (!side || !side->isVisible() || !side->menu() || !split)
+            qFatal("Package workspace tools are missing");
+        const auto chooseTool = [side](const QString &label) {
+            for (auto *action : side->menu()->actions()) {
+                if (action->text() == label) {
+                    action->trigger();
+                    return;
+                }
+            }
+            qFatal("Missing side view: %s", qPrintable(label));
+        };
+        auto *workflows = stack->widget(1);
+        auto *environments = stack->widget(2);
+        auto *containers = stack->widget(3);
+        chooseTool("Workflows");
+        if (split->widget(1) != workflows || stack->currentWidget() != surface)
+            qFatal("Workflows must share the workspace page beside the package");
+        chooseTool("Containers");
+        if (split->widget(1) != containers || stack->widget(1) != workflows)
+            qFatal("Replacing Workflows did not restore its page");
+        chooseTool("Virtual Machines");
+        if (split->widget(1) != environments || stack->widget(3) != containers)
+            qFatal("VM controls must use the existing Environments page");
+        chooseTool("Close side view");
+        if (split->count() != 1 || stack->widget(2) != environments || stack->currentWidget() != surface)
+            qFatal("Closing the side view lost workspace state");
         navigation->setCurrentRow(0);
         surface->publicWorkflowRequested("demo", "example.resources", "create", {});
         const QString launchPath = temporary.filePath("surface-launch-id");

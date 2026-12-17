@@ -157,6 +157,8 @@ private:
     void ensureTerminal();
     void setupSideViews(QBoxLayout *workspaceLayout);
     void showSideView(int page);
+    void updateWorkspaceToolActivity(int page);
+    void refreshWorkspaceResources();
     void refreshTerminalRemoteContainers();
     void openRemoteContainerExec(const QJsonObject &catalog, const QString &container, const QString &shell);
     void setupWorkspaceMachineMenu(QHBoxLayout *layout);

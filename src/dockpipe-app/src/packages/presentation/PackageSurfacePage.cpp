@@ -26,6 +26,7 @@
 #include <QTableWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 
 namespace {
 const QByteArray eventPrefix("::dockpipe-surface::");
@@ -139,8 +140,24 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
         failOperation(m_actionId, tr("Operation timed out. Refresh to inspect the current state."));
     });
     connect(&m_sessions, &SessionManager::sessionOutput, this, &PackageSurfacePage::receiveOutput);
-    connect(&m_sessions, &SessionManager::sessionFailed, this, &PackageSurfacePage::failOperation);
+    connect(&m_sessions, &SessionManager::sessionFailed, this, [this](const QString &id, const QString &error) {
+        if (id == m_pendingFocusSession)
+            m_pendingFocusSession.clear();
+        m_displayLaunches.remove(id);
+        const bool terminal = !m_sessions.isRunning(id);
+        failOperation(id, error);
+        // Startup failures remove the process without emitting sessionStopped.
+        // A running process still owns its slot until its stop notification.
+        if (terminal && ownsSession(id)) {
+            finishOperation(id, false);
+            if (id == m_snapshotId)
+                drainInventoryRequest();
+        }
+    });
     connect(&m_sessions, &SessionManager::sessionStopped, this, [this](const QString &id, int code, QProcess::ExitStatus status) {
+        if (id == m_pendingFocusSession)
+            m_pendingFocusSession.clear();
+        m_displayLaunches.remove(id);
         finishOperation(id, code == 0 && status == QProcess::NormalExit);
         if (id == m_snapshotId) {
             drainInventoryRequest();
@@ -166,6 +183,7 @@ void PackageSurfacePage::setWorkspace(const QString &workdir, const QString &bin
     m_workdir = workdir;
     m_binary = binary;
     cancelLaunch(m_expectedLaunchId);
+    resetNavigationDisplay();
     m_resources.clear();
     {
         const QSignalBlocker block(m_resourceSelector);
@@ -231,10 +249,22 @@ const ResolverMeta *PackageSurfacePage::provider() const
 
 void PackageSurfacePage::setActive(bool active)
 {
-    if (!active)
+    if (!active) {
         m_navigationPending = false;
+        // A live panel may move to a dashboard while this page is away.
+        // Return to the retained window without briefly taking the panel back.
+        if (m_active && m_navigationDisplay && m_expectedLaunchId.isEmpty() && m_preferredResourceId.isEmpty()) {
+            const QString id = navigationResourceId();
+            if (!id.isEmpty() && selectedResource() != id) {
+                m_active = false;
+                selectResourceById(id);
+            }
+        }
+    }
     if (active && !m_active && m_preferredResourceId.isEmpty() && selectedResource().isEmpty())
         m_selectInitialResource = true;
+    if (active)
+        m_pendingFocusSession.clear();
     m_active = active;
     updateActions();
     if (active && isVisible()) {
@@ -271,6 +301,7 @@ void PackageSurfacePage::selectProvider()
     m_preferredResourceId.clear();
     cancelOperations();
     cancelLaunch(m_expectedLaunchId);
+    resetNavigationDisplay();
     m_resources.clear();
     {
         const QSignalBlocker block(m_resourceSelector);
@@ -317,10 +348,24 @@ void PackageSurfacePage::updateActions()
     }
     const bool hasDisplay = row >= 0 && row < m_resources.size() && (m_resources[row].displayProcessId > 0 || m_resources[row].packageDisplay);
     const bool displayVisible = hasDisplay && m_stateFresh && m_active && isVisible() && m_expectedLaunchId.isEmpty();
-    const bool retainProcess = hasDisplay && m_resources[row].displayProcessId > 0
+    // Keep at most one opted-in window attached while other package views
+    // use the ordinary display. Never acquire a hidden process on refresh.
+    const bool navigation = displayVisible && m_resources[row].displayProcessId > 0
         && m_resources[row].id == navigationResourceId();
-    m_display->setRetainProcessOnHide(retainProcess);
-    m_display->setVisible(displayVisible);
+    if (navigation && !m_navigationDisplay) {
+        m_navigationDisplay = new PackageDisplayWidget;
+        m_navigationDisplay->setObjectName("surfaceNavigationDisplay");
+        m_navigationDisplay->setMinimumHeight(200);
+        m_navigationDisplay->setRetainProcessOnHide(true);
+        m_navigationDisplay->hide();
+        static_cast<QVBoxLayout *>(layout())->insertWidget(3, m_navigationDisplay, 4);
+    }
+    if (m_navigationDisplay && !navigation)
+        m_navigationDisplay->hide();
+    if (!displayVisible || navigation) {
+        m_display->hide();
+        m_display->clearDisplay();
+    }
     m_table->setVisible(!hasDisplay);
     if (displayVisible) {
         const auto &resource = m_resources[row];
@@ -330,9 +375,9 @@ void PackageSurfacePage::updateActions()
             display.options = resource.displayOptions;
             display.leaseId = resource.id;
         }
-        m_display->setDisplay(display);
-    } else if (!retainProcess || (m_active && isVisible())) {
-        m_display->clearDisplay();
+        auto *target = navigation ? m_navigationDisplay : m_display;
+        target->setDisplay(display);
+        target->show();
     }
     m_cancel->setEnabled(m_actionBusy || m_snapshotBusy);
     m_providerSelector->setEnabled(!m_actionBusy);
@@ -351,6 +396,12 @@ void PackageSurfacePage::showResource()
         m_details->setPlainText(lines.join('\n'));
     }
     updateActions();
+}
+
+void PackageSurfacePage::resetNavigationDisplay()
+{
+    delete m_navigationDisplay;
+    m_navigationDisplay = nullptr;
 }
 
 QString PackageSurfacePage::navigationResourceId() const
@@ -439,7 +490,7 @@ bool PackageSurfacePage::prepareLaunchContext(Context &invocation, QString &erro
     return false;
 }
 
-void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &launchId)
+void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &launchId, const QString &contextId)
 {
     for (int index = 0; index < m_providers.size(); ++index) {
         for (const auto &action : m_providers[index].surface.actions) {
@@ -448,6 +499,10 @@ void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &
         }
     }
     m_navigationPending = false;
+    if (!contextId.isEmpty() && !launchId.isEmpty() && !navigationResourceId().isEmpty()
+        && supportsWorkflow(workflowId))
+        m_displayLaunches.insert(contextId, launchId);
+    m_pendingFocusSession.clear();
     m_expectedLaunchId = launchId;
     m_selectInitialResource = false;
     m_launchDeadline->start(120000);
@@ -568,8 +623,51 @@ void PackageSurfacePage::runWorkflow(const QString &file, const QString &action,
         finishOperation(context.id, false);
 }
 
+void PackageSurfacePage::requestDisplayFocus(const QString &session, const QString &text)
+{
+    const QString launch = m_displayLaunches.value(session);
+    if (launch.isEmpty() || !m_navigationDisplay || m_actionBusy || !m_expectedLaunchId.isEmpty())
+        return;
+    const QString marker = QStringLiteral("::dockpipe-focus::") + launch;
+    if (!text.contains(marker))
+        return;
+    const auto lines = text.split('\n');
+    if (!lines.contains(marker) && !lines.contains(marker + '\r'))
+        return;
+
+    if (!m_active && (!m_stateFresh || !m_pendingFocusSession.isEmpty()) && !m_workdir.isEmpty() && provider()) {
+        // Keep only the latest gesture. An interrupted poll may still be stopping.
+        const bool needsRefresh = m_pendingFocusSession.isEmpty();
+        m_pendingFocusSession = session;
+        if (needsRefresh)
+            refreshInventory();
+        return;
+    }
+    focusCurrentDisplay(session);
+}
+
+void PackageSurfacePage::focusCurrentDisplay(const QString &session)
+{
+    const QString launch = m_displayLaunches.value(session);
+    const QString target = navigationResourceId();
+    if (launch.isEmpty() || target.isEmpty() || !m_navigationDisplay || !m_stateFresh
+        || m_actionBusy || !m_expectedLaunchId.isEmpty())
+        return;
+    for (const auto &resource : m_resources) {
+        if (resource.launchId == launch && resource.displayProcessId > 0 && resource.id != target) {
+            emit navigationDisplayRequested(resource.id, resource.displayProcessId, resource.displayStartToken, target);
+            return;
+        }
+    }
+}
+
 void PackageSurfacePage::receiveOutput(const QString &id, const QString &text)
 {
+    const QString launch = m_displayLaunches.value(id);
+    if (!launch.isEmpty()) {
+        requestDisplayFocus(id, text);
+        return;
+    }
     if ((id != m_snapshotId || !m_snapshotBusy) && (id != m_actionId || !m_actionBusy))
         return;
     if (m_failures.contains(id))
@@ -669,6 +767,12 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
         if (m_processOnlySnapshot && m_active)
             QTimer::singleShot(0, this, &PackageSurfacePage::refresh);
         m_processOnlySnapshot = false;
+        if (!m_pendingFocusSession.isEmpty() && !m_inventoryRefreshPending) {
+            const QString session = m_pendingFocusSession;
+            m_pendingFocusSession.clear();
+            if (!m_active && m_stateFresh)
+                focusCurrentDisplay(session);
+        }
     } else {
         refresh();
     }
@@ -676,6 +780,8 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
 
 void PackageSurfacePage::cancelOperations()
 {
+    m_pendingFocusSession.clear();
+    m_displayLaunches.clear();
     m_navigationPending = false;
     m_inventoryRefreshPending = false;
     m_snapshotDeadline->stop();
@@ -843,6 +949,13 @@ bool PackageSurfacePage::applyEvent(const QJsonObject &event, QString &error)
     m_table->blockSignals(true);
     m_table->clearSelection();
     m_table->setCurrentCell(-1, -1);
+    if (m_navigationDisplay && !m_processOnlySnapshot) {
+        const bool present = std::any_of(resources.cbegin(), resources.cend(), [this](const Resource &resource) {
+            return m_navigationDisplay->matchesProcess(resource.id, resource.displayProcessId, resource.displayStartToken);
+        });
+        if (!present)
+            resetNavigationDisplay();
+    }
     m_resources = resources;
     m_stateFresh = true;
     m_table->setRowCount(resources.size());

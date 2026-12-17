@@ -37,7 +37,7 @@ public:
     QJsonObject inventoryDiagnostic() const;
     bool supportsWorkflow(const QString &workflowId) const;
     bool prepareLaunchContext(Context &invocation, QString &error) const;
-    void expectLaunch(const QString &workflowId, const QString &launchId);
+    void expectLaunch(const QString &workflowId, const QString &launchId, const QString &contextId = {});
     void cancelLaunch(const QString &launchId);
     bool ownsSession(const QString &id) const { return id == m_snapshotId || id == m_actionId; }
     bool applyEvent(const QJsonObject &event, QString &error);
@@ -51,6 +51,7 @@ protected:
 
 signals:
     void launchResolved(const QString &launchId);
+    void navigationDisplayRequested(const QString &source, qint64 pid, const QString &startToken, const QString &target);
     void displaysChanged(const QVector<PackageDisplayMeta> &displays);
     void instanceStatesObserved(const QHash<QString, QString> &states, qint64 observedAt);
     void resourceInventoryChanged(const QJsonArray &resources);
@@ -76,6 +77,7 @@ private:
     };
     void selectProvider();
     QString navigationResourceId() const;
+    void resetNavigationDisplay();
     void finishNavigation();
     void recordInventoryTransition(const QString &transition);
     void drainInventoryRequest();
@@ -84,6 +86,8 @@ private:
     void runAction(const PackageSurfaceActionMeta &action);
     void runWorkflow(const QString &file, const QString &action, const QString &resource, bool snapshot,
                      bool processOnly = false);
+    void requestDisplayFocus(const QString &session, const QString &text);
+    void focusCurrentDisplay(const QString &session);
     void receiveOutput(const QString &contextId, const QString &text);
     void finishOperation(const QString &contextId, bool success);
     void failOperation(const QString &contextId, const QString &message);
@@ -107,10 +111,13 @@ private:
     QComboBox *m_resourceSelector;
     QPushButton *m_cancel;
     PackageDisplayWidget *m_display;
+    PackageDisplayWidget *m_navigationDisplay = nullptr;
     QTimer *m_poll;
     QTimer *m_snapshotDeadline;
     QTimer *m_actionDeadline;
     QTimer *m_launchDeadline;
+    QHash<QString, QString> m_displayLaunches;
+    QString m_pendingFocusSession;
     QString m_expectedLaunchId;
     QString m_preferredResourceId;
     bool m_selectInitialResource = false;

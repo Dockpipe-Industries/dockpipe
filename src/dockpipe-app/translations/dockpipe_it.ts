@@ -8611,6 +8611,14 @@ Seleziona una scheda per modificarne le proprietà</translation>
         <source>Show a workspace tool beside this page</source>
         <translation>Mostra uno strumento dell’area di lavoro accanto a questa pagina</translation>
     </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Macchine virtuali</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Browser web</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

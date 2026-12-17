@@ -168,6 +168,12 @@ void PackageDisplayWidget::setDisplay(const PackageDisplayMeta &display)
         acquire();
 }
 
+bool PackageDisplayWidget::matchesProcess(const QString &id, qint64 pid, const QString &startToken) const
+{
+    return pid > 0 && m_display.id == id && m_display.processId == pid
+        && m_display.processStartToken == startToken;
+}
+
 void PackageDisplayWidget::clearDisplay()
 {
     release();

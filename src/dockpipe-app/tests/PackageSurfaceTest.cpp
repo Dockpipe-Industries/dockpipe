@@ -7,6 +7,7 @@
 #include <QJsonDocument>
 #include <QLabel>
 #include <QPlainTextEdit>
+#include <QPointer>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QTableWidget>
@@ -57,6 +58,10 @@ private slots:
     void initialSelectionPrefersDisplayAndPreservesUserChoice();
     void launchRoutingRequiresExactOriginAndNeverSelectsBackgroundResources();
     void refreshesOnlyWhenActiveAndBindsResourceActions();
+    void keepsNavigationWindowWhileSelectingAnotherDisplay();
+    void focusRequestsRequireTheCurrentDisplayLaunch();
+    void failedSnapshotStartupDrainsQueuedRefresh();
+    void interruptedPollRefreshesBeforeDashboardFocus();
     void navigationNeedsOneExplicitGestureAndFreshSnapshot();
     void navigationCancelsOnLeaveAndSnapshotFailure();
     void cancelsOneSnapshotAndRejectsOversizedLines();
@@ -433,6 +438,161 @@ void PackageSurfaceTest::launchRoutingRequiresExactOriginAndNeverSelectsBackgrou
     QVERIFY(!page.applyEvent(event, error));
 }
 
+void PackageSurfaceTest::keepsNavigationWindowWhileSelectingAnotherDisplay()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto installed = provider("example");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    auto event = snapshot();
+    auto notes = event["resources"].toArray().first().toObject();
+    notes["id"] = "notes";
+    notes["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 42}, {"process_start_token", "boot:100"}};
+    auto activity = notes;
+    activity["id"] = "activity";
+    activity["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 43}, {"process_start_token", "boot:101"}};
+    event["resources"] = QJsonArray{notes, activity};
+    QString error;
+    QVERIFY(page.applyEvent(event, error));
+    page.show();
+    page.setActive(true);
+    page.selectResourceById("notes");
+    QPointer<QWidget> retained = page.findChild<QWidget *>("surfaceNavigationDisplay");
+    QVERIFY(retained && retained->isVisible());
+    page.selectResourceById("activity");
+    QVERIFY(retained && retained->isHidden());
+    QVERIFY(page.findChild<QWidget *>("surfaceNativeDisplay")->isVisible());
+    QVERIFY(page.applyEvent(event, error));
+    page.setActive(false);
+    page.setActive(true);
+    QVERIFY(!page.findChild<QWidget *>("surfaceNativeDisplay")->isVisible());
+    QVERIFY(retained && retained->isVisible());
+    page.selectResourceById("activity");
+
+    notes["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 42}, {"process_start_token", "boot:102"}};
+    event["resources"] = QJsonArray{notes, activity};
+    QVERIFY(page.applyEvent(event, error));
+    QVERIFY(retained.isNull());
+    QVERIFY(!page.findChild<QWidget *>("surfaceNavigationDisplay"));
+    page.selectResourceById("notes");
+    retained = page.findChild<QWidget *>("surfaceNavigationDisplay");
+    QVERIFY(retained);
+    page.setWorkspace("/another-workspace", "unused");
+    QVERIFY(retained.isNull());
+}
+
+void PackageSurfaceTest::failedSnapshotStartupDrainsQueuedRefresh()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    page.setWorkspace(temporary.path(), temporary.filePath("missing-dockpipe"));
+    page.setProviders({provider("example", "focus-inventory")});
+    QSignalSpy failures(&sessions, &SessionManager::sessionFailed);
+    page.refreshInventory();
+    page.refreshInventory();
+    QVERIFY(page.inventoryDiagnostic().value("pending_request").toBool());
+    QTRY_COMPARE(failures.size(), 2);
+    const auto state = page.inventoryDiagnostic();
+    QVERIFY(!state.value("snapshot_busy").toBool());
+    QVERIFY(!state.value("snapshot_running").toBool());
+    QVERIFY(!state.value("pending_request").toBool());
+    QVERIFY(!state.value("state_fresh").toBool());
+
+    page.setWorkspace(temporary.path(), QCoreApplication::applicationFilePath());
+    page.refreshInventory();
+    QTRY_VERIFY(page.inventoryDiagnostic().value("state_fresh").toBool());
+}
+
+void PackageSurfaceTest::interruptedPollRefreshesBeforeDashboardFocus()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    page.setWorkspace(temporary.path(), QCoreApplication::applicationFilePath());
+    auto installed = provider("example", "focus-inventory");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    page.show();
+    page.setActive(true);
+    QTRY_VERIFY_WITH_TIMEOUT(page.inventoryDiagnostic().value("state_fresh").toBool(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.inventoryDiagnostic().value("snapshot_busy").toBool(), 10000);
+    page.selectResourceById("notes");
+    page.expectLaunch("example-create", "widget-launch", "session");
+    page.refresh();
+    auto *selector = page.findChild<QComboBox *>("surfaceResourceSelector");
+    QVERIFY(selector);
+    QTRY_COMPARE_WITH_TIMEOUT(selector->currentData().toString(), QString("recent"), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.inventoryDiagnostic().value("snapshot_busy").toBool(), 10000);
+
+    QSignalSpy focus(&page, &PackageSurfacePage::navigationDisplayRequested);
+    page.refresh();
+    page.setActive(false);
+    QVERIFY(!page.inventoryDiagnostic().value("state_fresh").toBool());
+    const QString marker = "::dockpipe-focus::widget-launch\r\n";
+    emit sessions.sessionOutput("session", marker);
+    emit sessions.sessionOutput("session", marker);
+    QCOMPARE(focus.size(), 0);
+    QTRY_COMPARE_WITH_TIMEOUT(focus.size(), 1, 10000);
+    QCOMPARE(focus.first().at(0).toString(), QString("recent"));
+    QCOMPARE(focus.first().at(3).toString(), QString("notes"));
+
+    page.setActive(true);
+    page.setActive(false);
+    emit sessions.sessionOutput("session", marker);
+    emit sessions.sessionStopped("session", 0, QProcess::NormalExit);
+    QTRY_VERIFY_WITH_TIMEOUT(!page.inventoryDiagnostic().value("snapshot_busy").toBool(), 10000);
+    QVERIFY(page.inventoryDiagnostic().value("state_fresh").toBool());
+    QCOMPARE(focus.size(), 1);
+}
+
+void PackageSurfaceTest::focusRequestsRequireTheCurrentDisplayLaunch()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto installed = provider("example");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    auto event = snapshot();
+    auto notes = event["resources"].toArray().first().toObject();
+    notes["id"] = "notes";
+    notes["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 42}, {"process_start_token", "boot:100"}};
+    event["resources"] = QJsonArray{notes};
+    QString error;
+    QVERIFY(page.applyEvent(event, error));
+    page.show();
+    page.setActive(true);
+    page.selectResourceById("notes");
+    page.expectLaunch("example-create", "widget-launch", "session");
+    auto widget = notes;
+    widget["id"] = "recent";
+    widget["launch_id"] = "widget-launch";
+    widget["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 43}, {"process_start_token", "boot:101"}};
+    event["resources"] = QJsonArray{notes, widget};
+    QVERIFY(page.applyEvent(event, error));
+    page.setActive(false);
+    QSignalSpy focus(&page, &PackageSurfacePage::navigationDisplayRequested);
+    QSignalSpy launch(&page, &PackageSurfacePage::publicWorkflowRequested);
+    const QString marker = "::dockpipe-focus::widget-launch\n";
+    emit sessions.sessionOutput("other", marker);
+    emit sessions.sessionOutput("session", "log " + marker);
+    emit sessions.sessionOutput("session", "::dockpipe-focus::different\n");
+    QCOMPARE(focus.size(), 0);
+    emit sessions.sessionOutput("session", "previous\n" + marker);
+    QCOMPARE(focus.size(), 1);
+    QCOMPARE(focus.first().at(0).toString(), QString("recent"));
+    QCOMPARE(focus.first().at(1).toLongLong(), 43);
+    QCOMPARE(focus.first().at(2).toString(), QString("boot:101"));
+    QCOMPARE(focus.first().at(3).toString(), QString("notes"));
+    emit sessions.sessionStopped("session", 0, QProcess::NormalExit);
+    emit sessions.sessionOutput("session", marker);
+    QCOMPARE(focus.size(), 1);
+    QCOMPARE(launch.size(), 0);
+}
+
 void PackageSurfaceTest::navigationNeedsOneExplicitGestureAndFreshSnapshot()
 {
     SessionManager sessions;
@@ -636,6 +796,19 @@ int main(int argc, char **argv)
 {
     if (argc > 2 && QByteArray(argv[1]) == "--workflow-file") {
         const QByteArray workflow(argv[2]);
+        if (workflow == "focus-inventory") {
+            auto event = snapshot();
+            auto notes = event["resources"].toArray().first().toObject();
+            notes["id"] = "notes";
+            notes["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 42}, {"process_start_token", "boot:100"}};
+            auto widget = notes;
+            widget["id"] = "recent";
+            widget["launch_id"] = "widget-launch";
+            widget["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 43}, {"process_start_token", "boot:101"}};
+            event["resources"] = QJsonArray{notes, widget};
+            emitEvent(event);
+            return 0;
+        }
         if (workflow == "delayed")
             QThread::msleep(200);
         if (workflow == "wait") {
