@@ -324,6 +324,11 @@ void PackageDisplayWidget::showEvent(QShowEvent *event)
     acquire();
 }
 
+void PackageDisplayWidget::setRetainProcessOnHide(bool enabled)
+{
+    m_native->setRetainProcessOnHide(enabled);
+}
+
 void PackageDisplayWidget::hideEvent(QHideEvent *event)
 {
     // Keep the package loaded across a transient hide during construction.
@@ -332,7 +337,9 @@ void PackageDisplayWidget::hideEvent(QHideEvent *event)
         QWidget::hideEvent(event);
         return;
     }
-    if (m_keepSessionOnHide && m_surface && !m_closing) {
+    if (m_native->retainProcessOnHide() && m_display.processId > 0 && !m_closing) {
+        m_native->clearFocus();
+    } else if (m_keepSessionOnHide && m_surface && !m_closing) {
         m_surface->clearFocus();
     } else if (m_closeOnHide && (m_surface || m_closing)) {
         requestClose();

@@ -30,6 +30,7 @@ public:
     bool showOptionalCodecSettings();
     void setCloseOnHide(bool enabled) { m_closeOnHide = enabled; }
     void setKeepSessionOnHide(bool enabled) { m_keepSessionOnHide = enabled; }
+    void setRetainProcessOnHide(bool enabled);
     bool isClosing() const { return m_closing; }
     static bool validateOptions(const QJsonObject &options, QString &error);
     static QString platformName();

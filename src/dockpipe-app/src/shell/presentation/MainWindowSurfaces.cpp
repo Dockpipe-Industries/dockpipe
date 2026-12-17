@@ -78,8 +78,11 @@ void MainWindow::syncPackageSurfaces(const QVector<ResolverMeta> &providers)
                     view->addAction(action);
                 const QPointer<PackageSurfacePage> guarded(page);
                 connect(action, &QAction::triggered, this, [this, guarded]() {
+                    if (!guarded)
+                        return;
+                    selectPage(m_stack->indexOf(guarded));
                     if (guarded)
-                        selectPage(m_stack->indexOf(guarded));
+                        guarded->openFromNavigation();
                 });
             }
             connect(page, &PackageSurfacePage::displaysChanged, this,

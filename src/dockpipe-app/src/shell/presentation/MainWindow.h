@@ -25,6 +25,7 @@ class QLineEdit;
 class QPlainTextEdit;
 class QFrame;
 class QStackedWidget;
+class WorkspaceSplitView;
 class QTabWidget;
 class QTabBar;
 class QAction;
@@ -154,6 +155,8 @@ private:
     void updateStatusBarVisibility();
     void ensureBrowser();
     void ensureTerminal();
+    void setupSideViews(QBoxLayout *workspaceLayout);
+    void showSideView(int page);
     void refreshTerminalRemoteContainers();
     void openRemoteContainerExec(const QJsonObject &catalog, const QString &container, const QString &shell);
     void setupWorkspaceMachineMenu(QHBoxLayout *layout);
@@ -247,6 +250,8 @@ private:
     NativeHostConnection *m_nativeHost = nullptr;
     QTabWidget *m_executionTabs = nullptr;
     QStackedWidget *m_stack = nullptr;
+    WorkspaceSplitView *m_splitView = nullptr;
+    QWidget *m_sideViewButton = nullptr;
     BasicModeWidget *m_basicWidget = nullptr;
     RemoteBrowserWidget *m_browserWidget = nullptr;
     TerminalWidget *m_terminalWidget = nullptr;

@@ -8599,6 +8599,18 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <source>Navigate to another page</source>
         <translation>दूसरे पृष्ठ पर जाएँ</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>साथ में दिखाएँ</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>साइड व्यू बंद करें</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>इस पेज के साथ कार्यक्षेत्र का कोई टूल दिखाएँ</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

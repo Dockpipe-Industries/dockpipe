@@ -119,8 +119,11 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     connect(refresh, &QPushButton::clicked, this, &PackageSurfacePage::refresh);
     connect(m_providerSelector, &QComboBox::currentIndexChanged, this, &PackageSurfacePage::selectProvider);
     connect(m_table, &QTableWidget::itemSelectionChanged, this, [this]() {
-        if (m_table->currentRow() >= 0)
+        m_navigationPending = false;
+        if (m_table->currentRow() >= 0) {
+            m_preferredResourceId.clear();
             cancelLaunch(m_expectedLaunchId);
+        }
         showResource();
     });
     connect(m_cancel, &QPushButton::clicked, this, [this]() {
@@ -139,8 +142,11 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     connect(&m_sessions, &SessionManager::sessionFailed, this, &PackageSurfacePage::failOperation);
     connect(&m_sessions, &SessionManager::sessionStopped, this, [this](const QString &id, int code, QProcess::ExitStatus status) {
         finishOperation(id, code == 0 && status == QProcess::NormalExit);
-        if (id == m_snapshotId)
+        if (id == m_snapshotId) {
             drainInventoryRequest();
+            if (m_navigationPending && !m_snapshotBusy)
+                this->refresh();
+        }
     });
     updateActions();
 }
@@ -161,6 +167,10 @@ void PackageSurfacePage::setWorkspace(const QString &workdir, const QString &bin
     m_binary = binary;
     cancelLaunch(m_expectedLaunchId);
     m_resources.clear();
+    {
+        const QSignalBlocker block(m_resourceSelector);
+        m_resourceSelector->clear();
+    }
     m_preferredResourceId.clear();
     emit resourceInventoryChanged({});
     emit instanceStatesObserved({}, 0);
@@ -169,6 +179,9 @@ void PackageSurfacePage::setWorkspace(const QString &workdir, const QString &bin
     emit displaysChanged({});
     m_table->setRowCount(0);
     m_details->clear();
+    m_output->clear();
+    m_status->setText(tr("State has not been refreshed."));
+    updateActions();
 }
 
 void PackageSurfacePage::setProviders(const QVector<ResolverMeta> &providers)
@@ -218,6 +231,8 @@ const ResolverMeta *PackageSurfacePage::provider() const
 
 void PackageSurfacePage::setActive(bool active)
 {
+    if (!active)
+        m_navigationPending = false;
     if (active && !m_active && m_preferredResourceId.isEmpty() && selectedResource().isEmpty())
         m_selectInitialResource = true;
     m_active = active;
@@ -244,6 +259,7 @@ void PackageSurfacePage::showEvent(QShowEvent *event)
 void PackageSurfacePage::hideEvent(QHideEvent *event)
 {
     QWidget::hideEvent(event);
+    m_navigationPending = false;
     m_poll->stop();
     if (m_snapshotBusy)
         failOperation(m_snapshotId, tr("Refresh paused. Displayed state is stale."));
@@ -252,9 +268,15 @@ void PackageSurfacePage::hideEvent(QHideEvent *event)
 void PackageSurfacePage::selectProvider()
 {
     recordInventoryTransition("provider-selection-reset");
+    m_preferredResourceId.clear();
     cancelOperations();
     cancelLaunch(m_expectedLaunchId);
     m_resources.clear();
+    {
+        const QSignalBlocker block(m_resourceSelector);
+        m_resourceSelector->clear();
+    }
+    emit resourceInventoryChanged({});
     emit instanceStatesObserved({}, 0);
     m_display->clearDisplay();
     m_display->hide();
@@ -295,6 +317,9 @@ void PackageSurfacePage::updateActions()
     }
     const bool hasDisplay = row >= 0 && row < m_resources.size() && (m_resources[row].displayProcessId > 0 || m_resources[row].packageDisplay);
     const bool displayVisible = hasDisplay && m_stateFresh && m_active && isVisible() && m_expectedLaunchId.isEmpty();
+    const bool retainProcess = hasDisplay && m_resources[row].displayProcessId > 0
+        && m_resources[row].id == navigationResourceId();
+    m_display->setRetainProcessOnHide(retainProcess);
     m_display->setVisible(displayVisible);
     m_table->setVisible(!hasDisplay);
     if (displayVisible) {
@@ -306,9 +331,9 @@ void PackageSurfacePage::updateActions()
             display.leaseId = resource.id;
         }
         m_display->setDisplay(display);
-    }
-    else
+    } else if (!retainProcess || (m_active && isVisible())) {
         m_display->clearDisplay();
+    }
     m_cancel->setEnabled(m_actionBusy || m_snapshotBusy);
     m_providerSelector->setEnabled(!m_actionBusy);
 }
@@ -326,6 +351,57 @@ void PackageSurfacePage::showResource()
         m_details->setPlainText(lines.join('\n'));
     }
     updateActions();
+}
+
+QString PackageSurfacePage::navigationResourceId() const
+{
+    if (m_providers.size() != 1 || !provider() || provider()->surface.actions.isEmpty())
+        return {};
+    const auto &actions = provider()->surface.actions;
+    const auto &action = actions.first();
+    const QString prefix = QStringLiteral("open-on-navigation.");
+    if (action.scope != "surface" || !action.id.startsWith(prefix) || action.id.size() == prefix.size()
+        || !supportsWorkflow(action.workflowId))
+        return {};
+    return action.id.mid(prefix.size());
+}
+
+void PackageSurfacePage::openFromNavigation()
+{
+    if (!m_active || !isVisible() || m_workdir.isEmpty() || navigationResourceId().isEmpty()
+        || m_actionBusy || !m_expectedLaunchId.isEmpty() || m_navigationPending || m_processOnlySnapshot)
+        return;
+
+    // Consume this gesture only after a successful visible snapshot. Background
+    // refreshes and programmatic page selection never create a launch request.
+    m_navigationPending = true;
+    // A cancelled snapshot may still own the session after a workspace switch.
+    // Its stop callback starts a fresh read only if the gesture is still pending.
+    if (!m_snapshotBusy && !m_sessions.isRunning(m_snapshotId)) {
+        refresh();
+        if (!m_snapshotBusy)
+            m_navigationPending = false;
+    }
+}
+
+void PackageSurfacePage::finishNavigation()
+{
+    if (!m_navigationPending)
+        return;
+    m_navigationPending = false;
+    if (!m_stateFresh || !isVisible() || !m_active || m_actionBusy || !m_expectedLaunchId.isEmpty()
+        || !provider() || m_processOnlySnapshot)
+        return;
+
+    const auto action = provider()->surface.actions.first();
+    const QString resourceId = navigationResourceId();
+    for (const auto &resource : m_resources) {
+        if (resource.id == resourceId && (resource.displayProcessId > 0 || resource.packageDisplay)) {
+            selectResourceById(resourceId);
+            return;
+        }
+    }
+    runAction(action);
 }
 
 void PackageSurfacePage::refresh()
@@ -371,6 +447,7 @@ void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &
                 m_providerSelector->setCurrentIndex(index);
         }
     }
+    m_navigationPending = false;
     m_expectedLaunchId = launchId;
     m_selectInitialResource = false;
     m_launchDeadline->start(120000);
@@ -439,6 +516,7 @@ QJsonObject PackageSurfacePage::inventoryDiagnostic() const
 
 void PackageSurfacePage::runAction(const PackageSurfaceActionMeta &action)
 {
+    m_navigationPending = false;
     if (!provider() || m_actionBusy)
         return;
     const QString resource = action.scope == "resource" ? selectedResource() : QString();
@@ -540,6 +618,9 @@ void PackageSurfacePage::failOperation(const QString &id, const QString &message
         return;
     m_failures[id] = message;
     if (id == m_snapshotId) {
+        // Cancel only the gesture that belonged to this snapshot. A new
+        // gesture can arrive while the failed session is stopping.
+        m_navigationPending = false;
         recordInventoryTransition("snapshot-failed");
         m_stateFresh = false;
         emit instanceStatesObserved({}, 0);
@@ -579,6 +660,8 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
     m_pending.remove(id);
     updateActions();
     if (snapshot) {
+        if (!m_failures.contains(id))
+            finishNavigation();
         if (m_stateFresh && m_providers.size() == 1)
             emit instanceStatesObserved(m_snapshotInstanceStates, m_snapshotStartedAt);
         else
@@ -593,6 +676,7 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
 
 void PackageSurfacePage::cancelOperations()
 {
+    m_navigationPending = false;
     m_inventoryRefreshPending = false;
     m_snapshotDeadline->stop();
     m_actionDeadline->stop();
@@ -627,6 +711,7 @@ void PackageSurfacePage::captureInstanceStates()
 
 void PackageSurfacePage::selectResourceById(const QString &id)
 {
+    m_navigationPending = false;
     m_preferredResourceId = id;
     m_selectInitialResource = false;
     for (int row = 0; row < m_resources.size(); ++row) {

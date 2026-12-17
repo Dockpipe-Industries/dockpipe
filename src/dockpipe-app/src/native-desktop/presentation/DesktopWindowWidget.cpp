@@ -63,6 +63,7 @@ private:
 
 struct DesktopWindowWidget::State {
     qint64 displayProcessId = 0;
+    bool retainProcessOnHide = false;
     QString displayStartToken;
     QTimer *displayTimer = nullptr;
     QElapsedTimer displayDeadline;
@@ -352,6 +353,16 @@ bool DesktopWindowWidget::acquireWindow(quint64 nativeId, QString &error, qint64
     }
     error = tr("This desktop window is no longer available or cannot be embedded.");
     return false;
+}
+
+bool DesktopWindowWidget::retainProcessOnHide() const
+{
+    return m_state->retainProcessOnHide;
+}
+
+void DesktopWindowWidget::setRetainProcessOnHide(bool retain)
+{
+    m_state->retainProcessOnHide = retain;
 }
 
 void DesktopWindowWidget::setProcessDisplay(qint64 processId, const QString &startToken)
@@ -722,6 +733,10 @@ void DesktopWindowWidget::hideEvent(QHideEvent *event)
 {
     QWidget::hideEvent(event);
     if (m_state->displayProcessId > 0) {
+        if (m_state->retainProcessOnHide && m_state->native && m_state->attached) {
+            updateCaptureVisibility();
+            return;
+        }
         releaseWindow();
         return;
     }
@@ -734,6 +749,12 @@ void DesktopWindowWidget::showEvent(QShowEvent *event)
 {
     QWidget::showEvent(event);
     if (m_state->displayProcessId > 0) {
+        if (m_state->native && m_state->attached) {
+            updateCaptureVisibility();
+            advanceNativeWindow();
+            if (m_state->native && m_state->attached)
+                return;
+        }
         m_state->displayDeadline.restart();
         m_state->displayTimer->start();
         advanceProcessDisplay();

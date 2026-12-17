@@ -8599,6 +8599,18 @@ Seleziona una scheda per modificarne le proprietà</translation>
         <source>Navigate to another page</source>
         <translation>Vai a un’altra pagina</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Mostra accanto</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Chiudi vista laterale</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Mostra uno strumento dell’area di lavoro accanto a questa pagina</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

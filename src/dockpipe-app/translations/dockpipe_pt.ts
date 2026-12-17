@@ -8599,6 +8599,18 @@ Selecione um cartão para editar suas propriedades</translation>
         <source>Navigate to another page</source>
         <translation>Ir para outra página</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Mostrar ao lado</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Fechar exibição lateral</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Mostrar uma ferramenta do espaço de trabalho ao lado desta página</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

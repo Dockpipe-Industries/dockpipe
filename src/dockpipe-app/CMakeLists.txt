@@ -174,6 +174,7 @@ set(DOCKPIPE_APP_SOURCES
     src/dashboards/presentation/DashboardWorkflowView.cpp
     src/shell/presentation/NotificationBell.cpp
     src/shell/presentation/WorkspaceNavigationList.cpp
+    src/shell/presentation/WorkspaceSplitView.cpp
     src/shell/presentation/MainWindow.cpp
     src/shell/presentation/MainWindowRemote.cpp
     src/shell/presentation/MainWindowWorkflows.cpp
@@ -234,6 +235,13 @@ if(MSVC)
 endif()
 
 if(BUILD_TESTING)
+    add_executable(workspace-split-view-test
+        tests/WorkspaceSplitViewTest.cpp
+        src/shell/presentation/WorkspaceSplitView.cpp)
+    target_link_libraries(workspace-split-view-test PRIVATE Qt6::Widgets)
+    add_test(NAME workspace-split-view COMMAND workspace-split-view-test)
+    set_tests_properties(workspace-split-view PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
     add_test(NAME launcher-version COMMAND dockpipe-launcher --version)
     if(DOCKPIPE_RELEASE_VERSION)
         set_tests_properties(launcher-version PROPERTIES PASS_REGULAR_EXPRESSION "${DOCKPIPE_RELEASE_VERSION}")
@@ -806,6 +814,33 @@ if(BUILD_TESTING)
     add_test(NAME package-native-display COMMAND package-native-display-test)
     set_tests_properties(package-native-display PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
 
+    # Run the main-window gestures without a shell or a provider installation.
+    add_executable(package-navigation-test tests/NavigationMain.cpp tests/PackageNavigationTest.cpp)
+    target_include_directories(package-navigation-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
+    if(TARGET dockpipe-launcher-objects)
+        target_sources(package-navigation-test PRIVATE
+            ${workflow_workspace_test_terminal} ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+        target_link_libraries(package-navigation-test PRIVATE dockpipe-launcher-objects)
+        add_dependencies(workflow-workspace-test package-navigation-test)
+    else()
+        set(navigation_sources ${DOCKPIPE_APP_SOURCES})
+        # This target is created after the shared UI source split. Compiling
+        # those classes again would generate definitions for DLL imports.
+        list(REMOVE_ITEM navigation_sources
+            src/bootstrap/composition/main.cpp ${DOCKPIPE_UI_SOURCES} ${launcher_editor_sources})
+        target_sources(package-navigation-test PRIVATE ${navigation_sources})
+        target_link_libraries(package-navigation-test PRIVATE
+            dockpipe-launcher-ui dockpipe-observability-views dockpipe-git-views
+            dockpipe-dashboard-widgets dockpipe-dashboard-tour)
+    endif()
+    target_link_libraries(package-navigation-test PRIVATE
+        dockpipe-dashboard-pages dockpipe-desktop-permissions dockpipe-native-worker-host
+        dockpipe-syntax dockpipe-browser Qt6::Widgets Qt6::Network Qt6::Concurrent Qt6::Test)
+    foreach(route sidebar keyboard compact view)
+        add_test(NAME package-navigation-${route} COMMAND package-navigation-test --package-route=${route})
+        set_tests_properties(package-navigation-${route} PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
+    endforeach()
+
     add_executable(package-surface-test tests/PackageSurfaceTest.cpp src/packages/presentation/PackageSurfacePage.cpp)
     target_include_directories(package-surface-test PRIVATE ${DOCKPIPE_APP_INCLUDE_DIRECTORIES})
     target_link_libraries(package-surface-test PRIVATE dockpipe-launcher-ui Qt6::Widgets Qt6::Test)
@@ -849,7 +884,8 @@ if(BUILD_TESTING)
             -o "${CMAKE_CURRENT_BINARY_DIR}/native-terminal-session-results.txt,txt")
         set_tests_properties(terminal-session-win PROPERTIES TIMEOUT 60)
     endif()
-    add_executable(terminal-widget-test tests/TerminalWidgetTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
+    add_executable(terminal-widget-test tests/TerminalWidgetTest.cpp
+        src/shell/presentation/WorkspaceSplitView.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(terminal-widget-test PRIVATE dockpipe-browser Qt6::Test)
     add_test(NAME terminal-widget COMMAND terminal-widget-test)
     # This test measures UI heartbeat and idle CPU during controlled terminal output.
@@ -863,6 +899,7 @@ if(BUILD_TESTING)
                 "QT_MAC_DISABLE_FOREGROUND_APPLICATION_TRANSFORM=1")
         endif()
     endif()
+    set_property(TEST terminal-widget APPEND PROPERTY ENVIRONMENT "DOCKPIPE_TEST_REQUIRE_SPLIT_SESSION=1")
     add_executable(window-controls-test tests/WindowControlsTest.cpp ${DOCKPIPE_LAUNCHER_RESOURCE_OBJECTS})
     target_link_libraries(window-controls-test PRIVATE dockpipe-launcher-ui Qt6::Test)
     add_test(NAME window-controls COMMAND window-controls-test)

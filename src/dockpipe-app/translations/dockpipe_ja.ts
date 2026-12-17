@@ -8598,6 +8598,18 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Navigate to another page</source>
         <translation>別のページに移動</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>横に表示</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>サイドビューを閉じる</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>このページの横にワークスペースのツールを表示</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>

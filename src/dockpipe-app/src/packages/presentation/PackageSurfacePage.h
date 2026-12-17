@@ -30,6 +30,7 @@ public:
     void setWorkspace(const QString &workdir, const QString &binary);
     void setProviders(const QVector<ResolverMeta> &providers);
     void setActive(bool active);
+    void openFromNavigation();
     void refresh();
     void refreshInventory();
     void refreshProcessInventory();
@@ -74,6 +75,8 @@ private:
         QJsonObject displayOptions;
     };
     void selectProvider();
+    QString navigationResourceId() const;
+    void finishNavigation();
     void recordInventoryTransition(const QString &transition);
     void drainInventoryRequest();
     void updateActions();
@@ -118,6 +121,7 @@ private:
     QStringList m_inventoryTransitions;
     bool m_inventoryRefreshPending = false;
     bool m_active = false;
+    bool m_navigationPending = false;
     bool m_snapshotBusy = false;
     bool m_actionBusy = false;
     bool m_snapshotReceived = false;
