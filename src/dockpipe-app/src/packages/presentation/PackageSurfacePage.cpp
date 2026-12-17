@@ -162,7 +162,15 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
         if (id == m_pendingFocusSession)
             m_pendingFocusSession.clear();
         m_displayLaunches.remove(id);
+        const bool terminal = !m_sessions.isRunning(id);
         failOperation(id, error);
+        // Startup failures remove the process without emitting sessionStopped.
+        // A running process still owns its slot until its stop notification.
+        if (terminal && ownsSession(id)) {
+            finishOperation(id, false);
+            if (id == m_snapshotId)
+                drainInventoryRequest();
+        }
     });
     connect(&m_sessions, &SessionManager::sessionStopped, this, [this](const QString &id, int code, QProcess::ExitStatus status) {
         if (id == m_pendingFocusSession)

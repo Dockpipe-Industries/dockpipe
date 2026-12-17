@@ -710,7 +710,8 @@ resource alongside its `native-window` display. For example, a resource named
 `recent` on surface `example.resources` gives the saved panel a display key
 of `example.resources/recent`. Each component must start with an ASCII letter
 or digit and contain at most 80 ASCII letters, digits, dots, underscores or
-hyphens. Choose stable public IDs. Keep private or transient resources out of
+hyphens. Displays with other IDs remain available for the current visit only.
+Choose stable public IDs. Keep private or transient resources out of
 saved layouts by omitting the field.
 
 A custom dashboard stores the key and layout. Process identities, native handles,
