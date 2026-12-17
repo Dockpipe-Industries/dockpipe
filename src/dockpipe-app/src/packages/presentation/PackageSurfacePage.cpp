@@ -265,6 +265,11 @@ const ResolverMeta *PackageSurfacePage::provider() const
     return index >= 0 && index < m_providers.size() ? &m_providers[index] : nullptr;
 }
 
+bool PackageSurfacePage::canDisablePage() const
+{
+    return !m_actionBusy && !m_sessions.isRunning(m_actionId);
+}
+
 void PackageSurfacePage::setActive(bool active)
 {
     if (!active) {
@@ -1118,7 +1123,8 @@ bool PackageSurfacePage::applyEvent(const QJsonObject &event, QString &error)
                 display.options = resource.displayOptions;
                 display.leaseId = resource.id;
             }
-            display.dashboardWidget = resource.dashboardWidget;
+            // Saved keys have no provider component. Keep shared surfaces live-only.
+            display.dashboardWidget = resource.dashboardWidget && m_providers.size() == 1;
             displays.append(display);
         }
     }

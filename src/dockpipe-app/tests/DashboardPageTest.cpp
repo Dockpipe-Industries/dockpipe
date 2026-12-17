@@ -2308,6 +2308,7 @@ void DashboardPageTest::limitsPersistenceToStablePackageWidgetIds()
     const auto saved = factory.packageDisplays();
     QCOMPARE(saved.size(), 1);
     QCOMPARE(saved.first().id, surface + '/' + resource);
+    QCOMPARE(factory.packageWidget(saved.first().id).processId, 42);
     QVERIFY(saved.first().dashboardWidget);
 
     for (const auto &id : {resource + "x", QString("nested/resource"), QString("live display")}) {
@@ -2317,6 +2318,8 @@ void DashboardPageTest::limitsPersistenceToStablePackageWidgetIds()
         QCOMPARE(live.size(), 1);
         QCOMPARE(live.first().id, surface + '/' + id);
         QCOMPARE(live.first().processId, 42);
+        QCOMPARE(factory.packageWidget(saved.first().id).processId, 0);
+        QCOMPARE(factory.packageWidget(live.first().id).processId, 0);
         QVERIFY(!live.first().dashboardWidget);
     }
 }
@@ -2466,8 +2469,23 @@ void DashboardPageTest::packageDisplayAttachment()
     QTRY_VERIFY_WITH_TIMEOUT(inlineDisplay.hasInteractiveWindow(), 5000);
     QVERIFY(!panel->hasInteractiveWindow());
     page.show();
+#ifdef DOCKPIPE_X11_BILLBOARDS
+    IsolatedNativePointer pointer;
+    if (isolatedClients) {
+        QVERIFY(pointer.initialize());
+        pointer.focus(inlineDisplay.winId());
+        QCOMPARE(pointer.focusedWindow(), quint64(inlineDisplay.winId()));
+    }
+#endif
     QTRY_VERIFY_WITH_TIMEOUT(panel->hasInteractiveWindow(), 5000);
     QVERIFY(!inlineDisplay.hasInteractiveWindow());
+#ifdef DOCKPIPE_X11_BILLBOARDS
+    if (isolatedClients) {
+        QCOMPARE(pointer.focusedWindow(), quint64(inlineDisplay.winId()));
+        QVERIFY(panel->focusProcessDisplay(identity.processId, identity.processStartToken));
+        QTRY_COMPARE_WITH_TIMEOUT(pointer.focusedWindow(), id, 3000);
+    }
+#endif
     page.releaseDesktopWindows();
     QCOMPARE(page.panelCount(), 0);
     QCOMPARE(fixture.state(), QProcess::Running);
