@@ -630,6 +630,7 @@ private slots:
     void desktopLaunchAcquisition();
     void staleDesktopPanelsAreNotRestored();
     void packageDisplayAttachment();
+    void limitsPersistenceToStablePackageWidgetIds();
     void restoresPackageWidgetWithoutStartingWork();
     void installedWidgetAttachment();
     void packageDisplayIdentitySelection();
@@ -2291,6 +2292,32 @@ void DashboardPageTest::installedWidgetAttachment()
         page.releaseDesktopWindows();
         QCOMPARE(page.panelCount(), 0);
         drainEvents();
+    }
+}
+
+void DashboardPageTest::limitsPersistenceToStablePackageWidgetIds()
+{
+    SessionManager sessions;
+    ContextStore contexts;
+    DashboardWidgetFactory factory(sessions, contexts);
+    const QString surface(80, 's');
+    const QString resource(80, 'r');
+    PackageDisplayMeta display{resource, "Live", 42, "boot:100"};
+    display.dashboardWidget = true;
+    factory.setPackageDisplays(surface, {display});
+    const auto saved = factory.packageDisplays();
+    QCOMPARE(saved.size(), 1);
+    QCOMPARE(saved.first().id, surface + '/' + resource);
+    QVERIFY(saved.first().dashboardWidget);
+
+    for (const auto &id : {resource + "x", QString("nested/resource"), QString("live display")}) {
+        display.id = id;
+        factory.setPackageDisplays(surface, {display});
+        const auto live = factory.packageDisplays();
+        QCOMPARE(live.size(), 1);
+        QCOMPARE(live.first().id, surface + '/' + id);
+        QCOMPARE(live.first().processId, 42);
+        QVERIFY(!live.first().dashboardWidget);
     }
 }
 
