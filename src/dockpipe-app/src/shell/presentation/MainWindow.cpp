@@ -1637,9 +1637,18 @@ void MainWindow::confirmQuitAsync(std::function<void(bool)> completion)
         guard->confirmDashboardCloseAsync([guard, completion = std::move(completion)](bool accepted) {
             if (!guard)
                 return;
-            if (!accepted || !guard->m_sessions.hasSessions()) {
+            if (!accepted) {
                 guard->setProperty("leaveConfirmationPending", false);
-                completion(accepted);
+                completion(false);
+                return;
+            }
+
+            // All leave prompts succeeded. Do not accept new edits while
+            // sessions drain or the final close event waits in the queue.
+            guard->setEnabled(false);
+            if (!guard->m_sessions.hasSessions()) {
+                guard->setProperty("leaveConfirmationPending", false);
+                completion(true);
                 return;
             }
 
