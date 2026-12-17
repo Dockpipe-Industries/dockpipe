@@ -63,6 +63,7 @@ private slots:
     void refreshesOnlyWhenActiveAndBindsResourceActions();
     void keepsNavigationWindowWhileSelectingAnotherDisplay();
     void focusRequestsRequireTheCurrentDisplayLaunch();
+    void failedSnapshotStartupDrainsQueuedRefresh();
     void interruptedPollRefreshesBeforeDashboardFocus();
     void navigationNeedsOneExplicitGestureAndFreshSnapshot();
     void navigationCancelsOnLeaveAndSnapshotFailure();
@@ -506,6 +507,30 @@ void PackageSurfaceTest::keepsNavigationWindowWhileSelectingAnotherDisplay()
     QVERIFY(retained);
     page.setWorkspace("/another-workspace", "unused");
     QVERIFY(retained.isNull());
+}
+
+void PackageSurfaceTest::failedSnapshotStartupDrainsQueuedRefresh()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    QTemporaryDir temporary;
+    QVERIFY(temporary.isValid());
+    page.setWorkspace(temporary.path(), temporary.filePath("missing-dockpipe"));
+    page.setProviders({provider("example", "focus-inventory")});
+    QSignalSpy failures(&sessions, &SessionManager::sessionFailed);
+    page.refreshInventory();
+    page.refreshInventory();
+    QVERIFY(page.inventoryDiagnostic().value("pending_request").toBool());
+    QTRY_COMPARE(failures.size(), 2);
+    const auto state = page.inventoryDiagnostic();
+    QVERIFY(!state.value("snapshot_busy").toBool());
+    QVERIFY(!state.value("snapshot_running").toBool());
+    QVERIFY(!state.value("pending_request").toBool());
+    QVERIFY(!state.value("state_fresh").toBool());
+
+    page.setWorkspace(temporary.path(), QCoreApplication::applicationFilePath());
+    page.refreshInventory();
+    QTRY_VERIFY(page.inventoryDiagnostic().value("state_fresh").toBool());
 }
 
 void PackageSurfaceTest::interruptedPollRefreshesBeforeDashboardFocus()
