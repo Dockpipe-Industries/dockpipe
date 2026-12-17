@@ -1340,6 +1340,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Запуск віддалених робочих процесів недоступний у цьому поданні.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Віджет пакунка</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Оновити віджет</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>Елемент %1 недоступний. Відкрийте віджет у цій робочій області й оновіть його.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Не вдалося зберегти цей віджет пакунка на панелі керування.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Не вдалося зберегти панелі. Зміни залишаються відкритими; повторіть збереження.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Неприпустиме посилання на віджет пакунка.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Віджет пакунка відсутній або дублюється.</translation>
     </message>
 </context>
 <context>
@@ -8600,6 +8624,46 @@ Ctrl / ⌘ + `     Перемкнути вивід
         <source>Navigate to another page</source>
         <translation>Перейти на іншу сторінку</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Показати поруч</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Закрити бічну панель</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Показати інструмент робочої області поруч із цією сторінкою</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Віртуальні машини</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Веббраузер</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Сторінки пакунків</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Показувати цю сторінку та її віджети. Якщо вимкнути цю опцію, пакунок залишиться встановленим, а робочі процеси триватимуть.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Зупинка робочих процесів перед виходом…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Перевести фокус на вебсторінку</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Перемикати фокус між терміналом і пакунком</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9533,6 +9597,10 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Недійсна дія ресурсу пакунка.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Перевести фокус на вікно пакунка</translation>
     </message>
 </context>
 <context>
@@ -11106,26 +11174,43 @@ Mermaid preview limit: diagrams after the first 16 are shown as source.
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>Оновити машини</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>Віддалений доступ заблоковано.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>Доступ до віддаленого браузера недоступний.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>Не вдалося підтвердити доступність віддаленого браузера. Перевірте підключення й оновіть список машин.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Інші служби видно, але функція «Мережа» недоступна. Перевірте доступ до браузера на віддаленій машині. Якщо функцію «Мережа» вже ввімкнено, перевірте підключення та вимкніть її. Зачекайте щонайменше одну секунду, щоб робочий вузол виявив вимкнення. Знову ввімкніть функцію «Мережа» й оновіть список машин.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>Немає доступу до віддаленого браузера. Переконайтеся, що машина в мережі й функцію «Мережа» ввімкнено, а потім оновіть список машин.</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>Контекст браузера збережено. Виберіть цей комп’ютер для повторного підключення.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>Доступ до віддаленого браузера недоступний. Оновіть список комп’ютерів або розблокуйте віддалений доступ.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>Завершення попереднього сеансу браузера…</translation>
     </message>

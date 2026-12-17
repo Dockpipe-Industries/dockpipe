@@ -1340,6 +1340,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>इस दृश्य में दूरस्थ वर्कफ़्लो शुरू करना उपलब्ध नहीं है।</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>पैकेज विजेट</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>विजेट रीफ़्रेश करें</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 उपलब्ध नहीं है। इस कार्यक्षेत्र में विजेट खोलें, फिर रीफ़्रेश करें।</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>डैशबोर्ड इस पैकेज विजेट को सहेज नहीं सकता।</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>डैशबोर्ड सहेजे नहीं जा सके। आपके बदलाव खुले हैं; फिर सहेजने का प्रयास करें।</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>पैकेज विजेट का संदर्भ अमान्य है।</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>पैकेज विजेट गायब है या दो बार जोड़ा गया है।</translation>
     </message>
 </context>
 <context>
@@ -8599,6 +8623,46 @@ Ctrl / ⌘ + `     आउटपुट बदलें
         <source>Navigate to another page</source>
         <translation>दूसरे पृष्ठ पर जाएँ</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>साथ में दिखाएँ</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>साइड व्यू बंद करें</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>इस पेज के साथ कार्यक्षेत्र का कोई टूल दिखाएँ</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>वर्चुअल मशीनें</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>वेब ब्राउज़र</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>पैकेज के पेज</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>यह पेज और इसके विजेट दिखाएँ। यह विकल्प बंद करने पर भी पैकेज इंस्टॉल रहता है और वर्कफ़्लो चलते रहते हैं।</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>बाहर निकलने से पहले वर्कफ़्लो रोके जा रहे हैं…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>वेब पेज पर फ़ोकस करें</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>टर्मिनल और पैकेज के बीच फ़ोकस बदलें</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9532,6 +9596,10 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>पैकेज संसाधन कार्रवाई अमान्य है।</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>पैकेज विंडो पर फ़ोकस करें</translation>
     </message>
 </context>
 <context>
@@ -11104,26 +11172,43 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>मशीनें रीफ़्रेश करें</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>रिमोट ऐक्सेस लॉक है।</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>रिमोट ब्राउज़र ऐक्सेस उपलब्ध नहीं है।</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>दूरस्थ ब्राउज़र की उपलब्धता की पुष्टि नहीं हो सकी। कनेक्शन जाँचें और मशीनों की सूची रीफ़्रेश करें।</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>अन्य सेवाएँ दिख रही हैं, लेकिन नेटवर्क उपलब्ध नहीं है। दूरस्थ मशीन पर ब्राउज़र की पहुँच जाँचें। अगर नेटवर्क पहले से चालू है, तो कनेक्शन जाँचें और नेटवर्क बंद करें। कम से कम एक सेकंड प्रतीक्षा करें ताकि वर्कर नेटवर्क के बंद होने का पता लगा सके। फिर नेटवर्क दोबारा चालू करें और मशीनों की सूची रीफ़्रेश करें।</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>दूरस्थ ब्राउज़र तक पहुँच उपलब्ध नहीं है। जाँचें कि मशीन ऑनलाइन है और नेटवर्क चालू है, फिर मशीनों की सूची रीफ़्रेश करें।</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>ब्राउज़र संदर्भ सहेजा गया। दोबारा कनेक्ट करने के लिए यह मशीन चुनें।</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>रिमोट ब्राउज़र ऐक्सेस उपलब्ध नहीं है। मशीनें रीफ़्रेश करें या रिमोट ऐक्सेस अनलॉक करें।</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>पिछला ब्राउज़र सत्र बंद हो रहा है…</translation>
     </message>

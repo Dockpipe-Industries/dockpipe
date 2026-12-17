@@ -32,12 +32,15 @@
 #include <QLabel>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QMenu>
 #include <QMenuBar>
+#include <QSplitter>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QProxyStyle>
 #include <QStyle>
 #include <QSettings>
+#include <QPointer>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QThread>
@@ -122,6 +125,10 @@ for argument in "$@"; do
 done
 case "$operation" in
 catalog:list)
+    if [ "$DOCKPIPE_SURFACE_CATALOG_TEST" = "upgrade" ]; then
+        printf '{"workflows":[],"resolver_details":[{"name":"example.first","version":"2.0.0","title":"Updated provider","surface":{"schema":1,"id":"example.resources","title":"Updated resources","snapshot":"/unused.yml","actions":[]}}]}'
+        exit 0
+    fi
     if [ "$DOCKPIPE_SURFACE_CATALOG_TEST" = "1" ]; then
         printf '{"workflows":[{"workflow_id":"demo","display_name":"Development","config_path":"%s/config.yml"}],"resolver_details":[{"name":"example.first","title":"First provider","surface":{"schema":1,"id":"example.resources","title":"Example Resources","snapshot":"/unused.yml","actions":[{"id":"create","title":"Create","scope":"surface","workflow_id":"demo","launch_environment":{"%s":{"PACKAGE_TEST_INHERITED":{"inherit":"PACKAGE_TEST_ORIGINAL"}}}}]}},{"name":"example.second","title":"Second provider","surface":{"schema":1,"id":"example.resources","title":"Example Resources","snapshot":"/unused.yml","actions":[]}}]}' "$DOCKPIPE_TEST_ROOT" "$DOCKPIPE_TEST_SURFACE_PLATFORM"
         exit 0
@@ -301,11 +308,12 @@ steps:
         const QString originalSource = source->toPlainText();
         source->appendPlainText("# unsaved restart fixture");
         if (!saveLanguage("fr", true, 2, 1) || prompts != 2 || cancellations != 1 || restarts != 0
-            || !source->toPlainText().contains("# unsaved restart fixture"))
+            || !window.isEnabled() || !source->toPlainText().contains("# unsaved restart fixture"))
             return 73;
         source->setPlainText(originalSource);
         // Quit completion includes asynchronous surface shutdown.
-        if (!saveLanguage("fr", true, 3, 1) || prompts != 3 || !waitUntil([&]() { return restarts == 1; })) {
+        if (!saveLanguage("fr", true, 3, 1) || prompts != 3 || !waitUntil([&]() { return restarts == 1; })
+            || window.isEnabled() || source->isEnabled()) {
             std::fprintf(stderr, "Restart completion failed: prompts=%d restarts=%d cancellations=%d pending=%d sourceRestored=%d\n",
                 prompts, restarts, cancellations, window.property("leaveConfirmationPending").toBool(),
                 source->toPlainText() == originalSource);
@@ -332,6 +340,55 @@ steps:
         navigation->setCurrentRow(surfaceRow);
         if (stack->currentWidget() != surface || !surface->isVisible())
             return 53;
+
+        auto *side = window.findChild<QToolButton *>("workspaceSideView");
+        auto *split = window.findChild<QSplitter *>("workspaceSplitView");
+        if (!side || !side->isVisible() || !side->menu() || !split)
+            qFatal("Package workspace tools are missing");
+        const auto chooseTool = [side](const QString &label) {
+            for (auto *action : side->menu()->actions()) {
+                if (action->text() == label) {
+                    action->trigger();
+                    return;
+                }
+            }
+            qFatal("Missing side view: %s", qPrintable(label));
+        };
+        const auto checkSideMenu = [side](const QString &expected) {
+            side->menu()->aboutToShow();
+            QStringList checked;
+            for (auto *action : side->menu()->actions()) {
+                if (action->isChecked())
+                    checked.append(action->text());
+            }
+            const QStringList labels = expected.isEmpty() ? QStringList{} : QStringList{expected};
+            if (checked != labels)
+                qFatal("Unexpected active side tool: %s", qPrintable(checked.join(", ")));
+        };
+        checkSideMenu({});
+        auto *workflows = stack->widget(1);
+        auto *environments = stack->widget(2);
+        auto *containers = stack->widget(3);
+        chooseTool("Workflows");
+        if (split->widget(1) != workflows || stack->currentWidget() != surface)
+            qFatal("Workflows must share the workspace page beside the package");
+        checkSideMenu("Workflows");
+        chooseTool("Workflows");
+        checkSideMenu("Workflows");
+        if (split->widget(1) != workflows || split->count() != 2)
+            qFatal("Reselecting a side tool replaced its view");
+        chooseTool("Containers");
+        checkSideMenu("Containers");
+        if (split->widget(1) != containers || stack->widget(1) != workflows)
+            qFatal("Replacing Workflows did not restore its page");
+        chooseTool("Virtual Machines");
+        if (split->widget(1) != environments || stack->widget(3) != containers)
+            qFatal("VM controls must use the existing Environments page");
+        checkSideMenu("Virtual Machines");
+        chooseTool("Close side view");
+        checkSideMenu({});
+        if (split->count() != 1 || stack->widget(2) != environments || stack->currentWidget() != surface)
+            qFatal("Closing the side view lost workspace state");
         navigation->setCurrentRow(0);
         surface->publicWorkflowRequested("demo", "example.resources", "create", {});
         const QString launchPath = temporary.filePath("surface-launch-id");
@@ -359,10 +416,57 @@ steps:
         const QString capture = qEnvironmentVariable("DOCKPIPE_UI_CAPTURE");
         if (!capture.isEmpty())
             window.grab().save(capture + "-surfaces.png");
+        auto *pages = window.findChild<QMenu *>("packagePagesMenu");
+        auto *view = window.findChild<QMenu *>("workspaceViewMenu");
+        const auto routeCount = [view](const QString &title) {
+            int count = 0;
+            for (auto *action : view->actions()) {
+                if (action->text() == title)
+                    ++count;
+            }
+            return count;
+        };
+        if (!pages || !view || pages->actions().size() != 1 || !pages->actions().first()->isChecked())
+            qFatal("Expected one enabled page for both installed providers");
+
+        chooseTool("Workflows");
+        QPointer<PackageSurfacePage> original = surface;
+        pages->actions().first()->trigger();
+        if (original || split->count() != 1 || stack->widget(1) != workflows || side->isVisible()
+            || routeCount("Example Resources") != 0 || pages->actions().first()->isChecked())
+            qFatal("Disabling the selected page left an active route or borrowed tool");
+        QPointer<QAction> previousToggle = pages->actions().first();
+        QMetaObject::invokeMethod(&window, "rebuildUi", Qt::DirectConnection);
+        if (!waitUntil([&] { return previousToggle.isNull(); })
+            || window.findChild<PackageSurfacePage *>() || pages->actions().size() != 1
+            || pages->actions().first()->isChecked())
+            qFatal("Discovery restored a disabled contribution");
+
+        pages->actions().first()->trigger();
+        if (!waitUntil([&] { return window.findChild<PackageSurfacePage *>() != nullptr; }))
+            qFatal("Could not re-enable the installed page");
+        auto *replacement = window.findChild<PackageSurfacePage *>();
+        if (replacement->isVisible() || routeCount("Example Resources") != 1
+            || replacement->inventoryDiagnostic().value("snapshot_busy").toBool())
+            qFatal("Re-enabling a page must not open it or start a snapshot");
+        navigation->setCurrentRow(surfaceRow);
+        if (stack->currentWidget() != replacement)
+            qFatal("Re-enabled page is not reachable");
+        qputenv("DOCKPIPE_SURFACE_CATALOG_TEST", "upgrade");
+        QMetaObject::invokeMethod(&window, "rebuildUi", Qt::DirectConnection);
+        if (!waitUntil([&] { return routeCount("Updated resources") == 1; })
+            || navigation->currentItem()->text() != "Updated resources"
+            || routeCount("Example Resources") != 0 || stack->currentWidget() != replacement
+            || replacement->findChild<QComboBox *>("surfaceProvider")->count() != 1
+            || replacement->supportsWorkflow("demo"))
+            qFatal("The upgraded page kept stale actions, labels or providers");
+
         qunsetenv("DOCKPIPE_SURFACE_CATALOG_TEST");
         QMetaObject::invokeMethod(&window, "rebuildUi", Qt::DirectConnection);
         if (!waitUntil([&]() { return window.findChildren<PackageSurfacePage *>().isEmpty(); }))
             return 54;
+        if (routeCount("Updated resources") || !pages->actions().isEmpty() || pages->isEnabled())
+            qFatal("Uninstall left a package route or preference action");
         if (!stack->widget(2) || !window.findChild<QListWidget *>("workspaceNavigation"))
             return 55;
         std::puts("Package surface grouping, dynamic navigation, provider selection and removal passed.");

@@ -21,6 +21,10 @@ public:
     explicit PackageDisplayWidget(QWidget *parent = nullptr);
     ~PackageDisplayWidget() override;
     void setDisplay(const PackageDisplayMeta &display);
+    bool matchesProcess(const QString &id, qint64 pid, const QString &startToken) const;
+    /// Request focus for the visible attached X11 process, or return it to hostTarget.
+    /// Return false if unsupported, detached, stale or the request fails.
+    bool focusProcessDisplay(QWidget *hostTarget = nullptr);
     void clearDisplay();
     void requestClose();
     bool updatePresentationOptions(const QJsonObject &options);
@@ -30,6 +34,7 @@ public:
     bool showOptionalCodecSettings();
     void setCloseOnHide(bool enabled) { m_closeOnHide = enabled; }
     void setKeepSessionOnHide(bool enabled) { m_keepSessionOnHide = enabled; }
+    void setRetainProcessOnHide(bool enabled);
     bool isClosing() const { return m_closing; }
     static bool validateOptions(const QJsonObject &options, QString &error);
     static QString platformName();

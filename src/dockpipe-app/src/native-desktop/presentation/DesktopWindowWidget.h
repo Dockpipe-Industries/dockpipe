@@ -15,6 +15,10 @@ public:
     explicit DesktopWindowWidget(QWidget *parent = nullptr);
     ~DesktopWindowWidget() override;
     bool hasInteractiveWindow() const;
+    /// Require a visible, attached X11 client matching the process and start token.
+    /// Request client focus with a null target, otherwise confirm focus returned to the host.
+    /// Return false for unsupported platforms, mismatches or failed requests.
+    bool focusProcessDisplay(qint64 pid, const QString &token, QWidget *hostTarget);
     bool requestClose(QString &error);
     void launchApplication(const DesktopApplicationEntry &application);
     void setApplicationHint(const QString &name);
@@ -24,6 +28,8 @@ public:
     bool acquireWindow(quint64 nativeId, QString &error, qint64 expectedPid, const QString &startToken);
     bool acquireProcessWindow(qint64 processId, const QString &startToken, QString &error);
     void setProcessDisplay(qint64 processId, const QString &startToken);
+    void setRetainProcessOnHide(bool retain);
+    bool retainProcessOnHide() const;
     static quint64 processWindowId(const QVector<DesktopAppChoice> &choices, qint64 processId, const QString &startToken, QString &error);
     quint64 acquiredWindowId() const;
     QString acquiredWindowTitle() const;

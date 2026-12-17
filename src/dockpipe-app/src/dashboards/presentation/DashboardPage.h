@@ -69,6 +69,7 @@ protected:
     void hideEvent(QHideEvent *event) override;
 
 private:
+    QWidget *createPackageWidget(const QString &identity);
     QWidget *createContent(const QString &kind, const QString &environment, const QJsonObject &context = {});
     void tearOutBrowserTab(BrowserWidget *source, QWebEngineView *view, const QPoint &globalPosition);
     QString panelTitle(const QString &kind) const;

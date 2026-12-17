@@ -59,6 +59,28 @@ class CtestResultTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         results.require_passes(report, ['desktop-app-window-win'])
 
+    def test_full_workspace_reports_require_workspace_and_widget_results(self):
+        root = Path(__file__).resolve().parents[3]
+        checks = (
+            ('qualify/native-desktop/assets/scripts/windows.ps1', '$qualificationReport'),
+            ('build/flatpak/assets/scripts/qualify-sdk-tests.sh', '"$test_report"'),
+        )
+        for path, report in checks:
+            with self.subTest(script=path):
+                script = (root / 'workflows' / path).read_text()
+                validation = script.split('--report ' + report, 1)[1]
+                for route in ('sidebar', 'keyboard', 'compact', 'view'):
+                    case = 'package-navigation-' + route
+                    with self.subTest(case=case):
+                        self.assertEqual(validation.split().count(case), 1)
+                        self.assertIn('--require ' + case, validation)
+                for case in ('workspace-split-view', 'package-surface', 'native-display-session',
+                             'terminal-widget', 'dashboard-package-widget'):
+                    self.assertEqual(validation.split().count(case), 1)
+                    self.assertIn('--require ' + case, validation)
+                if path.endswith('.ps1'):
+                    self.assertIn('if ($LASTEXITCODE -ne 0) { throw', validation)
+
 
 if __name__ == '__main__':
     unittest.main()

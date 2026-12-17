@@ -1340,6 +1340,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>此视图无法启动远程工作流。</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>软件包小组件</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>刷新小组件</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 不可用。请在此工作区打开小组件，然后刷新。</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>仪表板无法保存此软件包小组件。</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>无法保存仪表板。您的更改仍保持打开；请再次尝试保存。</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>软件包小组件引用无效。</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>软件包小组件缺失或重复。</translation>
     </message>
 </context>
 <context>
@@ -8598,6 +8622,46 @@ Ctrl / ⌘ + `     切换输出
         <source>Navigate to another page</source>
         <translation>转到其他页面</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>在旁边显示</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>关闭侧边视图</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>在此页面旁显示工作区工具</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>虚拟机</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>网页浏览器</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>软件包页面</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>显示此页面及其小组件。关闭此选项后，软件包仍保留安装，工作流继续运行。</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>正在退出前停止工作流…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>聚焦网页</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>在终端和软件包之间切换焦点</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9531,6 +9595,10 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>无效的软件包资源操作。</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>聚焦软件包窗口</translation>
     </message>
 </context>
 <context>
@@ -11102,26 +11170,43 @@ Mermaid 预览限制：前 16 个之后的图表将显示为源代码。
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>刷新机器</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>远程访问已锁定。</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>无法访问远程浏览器。</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>无法确认远程浏览器是否可用。请检查连接并刷新机器列表。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>其他服务可见，但“网络”不可用。请检查远程机器上的浏览器访问权限。如果“网络”已启用，请检查连接并关闭“网络”。请等待至少一秒钟，以便工作进程检测到“网络”已关闭，然后重新启用“网络”并刷新机器列表。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>无法访问远程浏览器。请确认机器在线且已启用“网络”，然后刷新机器列表。</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>浏览器上下文已保存。选择此计算机以重新连接。</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>无法访问远程浏览器。请刷新计算机列表或解锁远程访问。</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>正在关闭上一个浏览器会话…</translation>
     </message>

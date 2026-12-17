@@ -4,6 +4,7 @@
 #include "ProjectGitClient.h"
 #include "WorkflowCatalogData.h"
 
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QObject>
@@ -54,6 +55,7 @@ public:
     void setRemoteDesktopMachines(const QJsonArray &machines);
     void refreshRemoteDesktopMetadata();
     void setPackageDisplays(const QString &source, const QVector<PackageDisplayMeta> &displays);
+    PackageDisplayMeta packageWidget(const QString &identity) const;
     QVector<PackageDisplayMeta> packageDisplays() const;
     void requestPackageDisplayInventory() { emit packageDisplayInventoryRequested(); }
     TerminalHub &terminals() const { return *m_terminals; }
@@ -117,6 +119,7 @@ private:
     QSet<QWidget *> m_visibleWidgets;
     bool m_visibilityPending = false;
     QVector<WorkflowMeta> m_workflows;
+    QHash<QString, PackageDisplayMeta> m_packageWidgets;
     QMap<QString, QVector<PackageDisplayMeta>> m_packageDisplays;
     QString m_workdir;
     quint64 m_generation = 0;

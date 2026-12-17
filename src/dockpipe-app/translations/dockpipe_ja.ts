@@ -1340,6 +1340,22 @@ Independent repository · add multiple views for cross-repo work</source>
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>このビューではリモートワークフローを起動できません。</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>パッケージのウィジェット</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>ウィジェットを更新</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 は利用できません。このワークスペースでウィジェットを開いてから更新してください。</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>このパッケージのウィジェットをダッシュボードに保存できません。</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Independent repository · add multiple views for cross-repo work</source>
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>ダッシュボードを保存できませんでした。変更は開いたままです。もう一度保存してください。</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>パッケージのウィジェット参照が無効です。</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>パッケージのウィジェットが見つからないか、重複しています。</translation>
     </message>
 </context>
 <context>
@@ -8598,6 +8622,46 @@ Ctrl / ⌘ + `     出力を切り替え
         <source>Navigate to another page</source>
         <translation>別のページに移動</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>横に表示</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>サイドビューを閉じる</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>このページの横にワークスペースのツールを表示</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>仮想マシン</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>ウェブブラウザー</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>パッケージのページ</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>このページとウィジェットを表示します。オフにしてもパッケージはインストールされたままで、ワークフローも実行を続けます。</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>終了前にワークフローを停止しています…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>ウェブページにフォーカス</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>ターミナルとパッケージの間でフォーカスを切り替える</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9531,6 +9595,10 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>無効なパッケージリソースの操作です。</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>パッケージウィンドウにフォーカス</translation>
     </message>
 </context>
 <context>
@@ -11102,26 +11170,43 @@ Mermaid プレビューの上限: 最初の 16 個を超える図はソースと
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>マシンを更新</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>リモートアクセスはロックされています。</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>リモートブラウザーへのアクセスは利用できません。</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>リモートブラウザーが利用可能かどうかを確認できませんでした。接続を確認し、マシン一覧を更新してください。</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>他のサービスは表示されていますが、「ネットワーク」は利用できません。リモートマシンでブラウザーへのアクセス権を確認してください。「ネットワーク」がすでに有効な場合は、接続を確認してから「ネットワーク」を無効にしてください。ワーカーが無効化を検知できるように1秒以上待ち、再度有効にしてマシン一覧を更新してください。</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>リモートブラウザーにアクセスできません。マシンがオンラインで「ネットワーク」が有効になっていることを確認し、マシン一覧を更新してください。</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>ブラウザーコンテキストを保存しました。このマシンを選択して再接続してください。</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>リモートブラウザーへのアクセスは利用できません。マシンを更新するか、リモートアクセスのロックを解除してください。</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>前のブラウザーセッションを終了しています…</translation>
     </message>

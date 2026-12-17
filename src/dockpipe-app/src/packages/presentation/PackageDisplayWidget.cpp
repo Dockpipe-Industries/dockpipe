@@ -168,6 +168,17 @@ void PackageDisplayWidget::setDisplay(const PackageDisplayMeta &display)
         acquire();
 }
 
+bool PackageDisplayWidget::matchesProcess(const QString &id, qint64 pid, const QString &startToken) const
+{
+    return pid > 0 && m_display.id == id && m_display.processId == pid
+        && m_display.processStartToken == startToken;
+}
+
+bool PackageDisplayWidget::focusProcessDisplay(QWidget *hostTarget)
+{
+    return m_native->focusProcessDisplay(m_display.processId, m_display.processStartToken, hostTarget);
+}
+
 void PackageDisplayWidget::clearDisplay()
 {
     release();
@@ -324,6 +335,11 @@ void PackageDisplayWidget::showEvent(QShowEvent *event)
     acquire();
 }
 
+void PackageDisplayWidget::setRetainProcessOnHide(bool enabled)
+{
+    m_native->setRetainProcessOnHide(enabled);
+}
+
 void PackageDisplayWidget::hideEvent(QHideEvent *event)
 {
     // Keep the package loaded across a transient hide during construction.
@@ -332,7 +348,9 @@ void PackageDisplayWidget::hideEvent(QHideEvent *event)
         QWidget::hideEvent(event);
         return;
     }
-    if (m_keepSessionOnHide && m_surface && !m_closing) {
+    if (m_native->retainProcessOnHide() && m_display.processId > 0 && !m_closing) {
+        m_native->clearFocus();
+    } else if (m_keepSessionOnHide && m_surface && !m_closing) {
         m_surface->clearFocus();
     } else if (m_closeOnHide && (m_surface || m_closing)) {
         requestClose();

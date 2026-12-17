@@ -40,6 +40,9 @@ public:
     bool controlAttached() const;
     bool syncControlGeometry();
     bool focusControl();
+    /// Return true only after X11 confirms focus on a visible same-window target.
+    /// Requires an attached client receiving input. Other platforms return false.
+    bool returnFocusToHost(QWidget *target);
     bool requestClose(QString &error);
     void releaseControl();
     bool alive() const;

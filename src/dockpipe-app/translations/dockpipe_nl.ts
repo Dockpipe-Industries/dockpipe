@@ -1340,6 +1340,22 @@ Onafhankelijke repository · voeg meerdere weergaven toe voor werk in verschille
         <source>Remote workflow launch is unavailable for this view.</source>
         <translation>Externe workflows kunnen niet vanuit deze weergave worden gestart.</translation>
     </message>
+    <message>
+        <source>Package widget</source>
+        <translation>Pakketwidget</translation>
+    </message>
+    <message>
+        <source>Refresh widget</source>
+        <translation>Widget vernieuwen</translation>
+    </message>
+    <message>
+        <source>%1 is unavailable. Open the widget in this workspace, then refresh.</source>
+        <translation>%1 is niet beschikbaar. Open de widget in deze werkruimte en vernieuw deze vervolgens.</translation>
+    </message>
+    <message>
+        <source>The dashboard cannot save this package widget.</source>
+        <translation>Het dashboard kan deze pakketwidget niet opslaan.</translation>
+    </message>
 </context>
 <context>
     <name>DashboardRepositoryPanel</name>
@@ -1658,6 +1674,14 @@ Onafhankelijke repository · voeg meerdere weergaven toe voor werk in verschille
         <location line="+5"/>
         <source>Could not save dashboards. Your changes remain open; try saving again.</source>
         <translation>Dashboards konden niet worden opgeslagen. Uw wijzigingen blijven open; probeer opnieuw op te slaan.</translation>
+    </message>
+    <message>
+        <source>Invalid package widget reference.</source>
+        <translation>Ongeldige verwijzing naar pakketwidget.</translation>
+    </message>
+    <message>
+        <source>Missing or duplicate package widget.</source>
+        <translation>Pakketwidget ontbreekt of komt dubbel voor.</translation>
     </message>
 </context>
 <context>
@@ -8599,6 +8623,46 @@ Selecteer een kaart om de eigenschappen te bewerken</translation>
         <source>Navigate to another page</source>
         <translation>Naar een andere pagina gaan</translation>
     </message>
+    <message>
+        <source>Show beside</source>
+        <translation>Ernaast tonen</translation>
+    </message>
+    <message>
+        <source>Close side view</source>
+        <translation>Zijweergave sluiten</translation>
+    </message>
+    <message>
+        <source>Show a workspace tool beside this page</source>
+        <translation>Een hulpmiddel van de werkruimte naast deze pagina tonen</translation>
+    </message>
+    <message>
+        <source>Virtual Machines</source>
+        <translation>Virtuele machines</translation>
+    </message>
+    <message>
+        <source>Web Browser</source>
+        <translation>Webbrowser</translation>
+    </message>
+    <message>
+        <source>Package pages</source>
+        <translation>Pakketpagina’s</translation>
+    </message>
+    <message>
+        <source>Show this page and its widgets. Turning it off keeps the package installed and workflows running.</source>
+        <translation>Deze pagina en de bijbehorende widgets tonen. Als u deze optie uitschakelt, blijft het pakket geïnstalleerd en blijven workflows actief.</translation>
+    </message>
+    <message>
+        <source>Stopping workflows before quitting…</source>
+        <translation>Workflows stoppen vóór afsluiten…</translation>
+    </message>
+    <message>
+        <source>Focus web page</source>
+        <translation>Focus op webpagina</translation>
+    </message>
+    <message>
+        <source>Switch focus between terminal and package</source>
+        <translation>Focus wisselen tussen terminal en pakket</translation>
+    </message>
 </context>
 <context>
     <name>ManagedTerminalSession</name>
@@ -9532,6 +9596,10 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
         <location line="+7"/>
         <source>Invalid package resource action.</source>
         <translation>Ongeldige pakketresourceactie.</translation>
+    </message>
+    <message>
+        <source>Focus package window</source>
+        <translation>Focus op pakketvenster</translation>
     </message>
 </context>
 <context>
@@ -11104,26 +11172,43 @@ Mermaid-voorbeeldlimiet: diagrammen na de eerste 16 worden als broncode getoond.
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>Machines vernieuwen</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>Externe toegang is vergrendeld.</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>Toegang tot de externe browser is niet beschikbaar.</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>De beschikbaarheid van de externe browser kon niet worden bevestigd. Controleer de verbinding en vernieuw de machinelijst.</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>Andere diensten zijn zichtbaar, maar Netwerk is niet beschikbaar. Controleer de browsertoegang op de externe machine. Als Netwerk al is ingeschakeld, controleer dan de verbinding en schakel Netwerk uit. Wacht minstens één seconde zodat de worker de uitschakeling kan detecteren. Schakel Netwerk weer in en vernieuw de machinelijst.</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>Toegang tot de externe browser is niet beschikbaar. Controleer of de machine online is en Netwerk is ingeschakeld. Vernieuw daarna de machinelijst.</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>Browsercontext opgeslagen. Selecteer deze computer om opnieuw verbinding te maken.</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>Toegang tot de externe browser is niet beschikbaar. Vernieuw de computers of ontgrendel externe toegang.</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>Vorige browsersessie sluiten…</translation>
     </message>
