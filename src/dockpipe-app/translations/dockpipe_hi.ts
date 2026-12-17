@@ -11116,26 +11116,43 @@ Mermaid पूर्वावलोकन सीमा: पहले 16 के �
 <context>
     <name>RemoteBrowserWidget</name>
     <message>
-        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+93"/>
+        <location filename="../src/browser/presentation/RemoteBrowserWidget.cpp" line="+57"/>
+        <source>Refresh machines</source>
+        <translation>मशीनें रीफ़्रेश करें</translation>
+    </message>
+    <message>
+        <location line="+63"/>
+        <location line="+42"/>
         <source>Remote access is locked.</source>
         <translation>रिमोट ऐक्सेस लॉक है।</translation>
     </message>
     <message>
-        <location line="+36"/>
+        <location line="-8"/>
         <source>Remote browser access is unavailable.</source>
         <translation>रिमोट ब्राउज़र ऐक्सेस उपलब्ध नहीं है।</translation>
     </message>
     <message>
-        <location line="+78"/>
+        <location line="+11"/>
+        <source>Could not confirm remote browser availability. Check the connection and refresh machines.</source>
+        <translation>दूरस्थ ब्राउज़र की उपलब्धता की पुष्टि नहीं हो सकी। कनेक्शन जाँचें और मशीनों की सूची रीफ़्रेश करें।</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Other services are visible, but Network is unavailable. Check browser access on the remote machine. If Network is already enabled, verify the connection, turn Network off and wait at least one second for the worker to detect the change. Turn Network back on, then refresh machines.</source>
+        <translation>अन्य सेवाएँ दिख रही हैं, लेकिन नेटवर्क उपलब्ध नहीं है। दूरस्थ मशीन पर ब्राउज़र की पहुँच जाँचें। अगर नेटवर्क पहले से चालू है, तो कनेक्शन जाँचें और नेटवर्क बंद करें। कम से कम एक सेकंड प्रतीक्षा करें ताकि वर्कर नेटवर्क के बंद होने का पता लगा सके। फिर नेटवर्क दोबारा चालू करें और मशीनों की सूची रीफ़्रेश करें।</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>Remote browser access is unavailable. Check that the machine is online and Network is enabled, then refresh machines.</source>
+        <translation>दूरस्थ ब्राउज़र तक पहुँच उपलब्ध नहीं है। जाँचें कि मशीन ऑनलाइन है और नेटवर्क चालू है, फिर मशीनों की सूची रीफ़्रेश करें।</translation>
+    </message>
+    <message>
+        <location line="+92"/>
         <source>Browser context saved. Select this machine to reconnect.</source>
         <translation>ब्राउज़र संदर्भ सहेजा गया। दोबारा कनेक्ट करने के लिए यह मशीन चुनें।</translation>
     </message>
     <message>
-        <location line="+40"/>
-        <source>Remote browser access is unavailable. Refresh machines or unlock remote access.</source>
-        <translation>रिमोट ब्राउज़र ऐक्सेस उपलब्ध नहीं है। मशीनें रीफ़्रेश करें या रिमोट ऐक्सेस अनलॉक करें।</translation>
-    </message>
-    <message>
+        <location line="+58"/>
         <source>Closing the previous browser session…</source>
         <translation>पिछला ब्राउज़र सत्र बंद हो रहा है…</translation>
     </message>
