@@ -48,6 +48,7 @@ void emitEvent(const QJsonObject &event)
 class PackageSurfaceTest final : public QObject {
     Q_OBJECT
 private slots:
+    void reflowsResourceControlsWithoutChangingSelection();
     void clearsResourceSelectorWhenOwnershipChanges();
     void pendingResourceBelongsToItsProvider();
     void explicitSelectionSupersedesPendingResource();
@@ -62,6 +63,8 @@ private slots:
     void launchRoutingRequiresExactOriginAndNeverSelectsBackgroundResources();
     void refreshesOnlyWhenActiveAndBindsResourceActions();
     void keepsNavigationWindowWhileSelectingAnotherDisplay();
+    void readinessRefreshesOnlyThePendingDisplayOnce();
+    void closeClearsOnlyTheMatchingPendingDisplay();
     void ordinaryPackageFocusReturnsToResourceSelector();
     void focusRequestsRequireTheCurrentDisplayLaunch();
     void failedSnapshotStartupDrainsQueuedRefresh();
@@ -73,6 +76,44 @@ private slots:
     void publishesManagedInstanceStatesOnlyFromCompletedSnapshots();
     void stopsOnceWhenOutputFailureCancelsSynchronously();
 };
+
+void PackageSurfaceTest::reflowsResourceControlsWithoutChangingSelection()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto vm = provider("vm");
+    vm.title = "QEMU virtual machine integration";
+    page.setProviders({provider("local"), vm});
+    auto *providers = page.findChild<QComboBox *>("surfaceProvider");
+    auto *resources = page.findChild<QComboBox *>("surfaceResourceSelector");
+    auto *refresh = page.findChild<QPushButton *>("surfaceRefresh");
+    auto *cancel = page.findChild<QPushButton *>("surfaceCancel");
+    QVERIFY(providers && resources && refresh && cancel);
+    providers->setCurrentIndex(1);
+    QSignalSpy changed(providers, &QComboBox::currentIndexChanged);
+    page.resize(960, 600);
+    page.show();
+    QTRY_VERIFY(providers->geometry().right() < resources->x());
+
+    page.resize(380, 600);
+    QTRY_VERIFY(providers->geometry().bottom() < resources->y());
+    QVERIFY(resources->geometry().bottom() < refresh->y());
+    QVERIFY(refresh->geometry().right() < cancel->x());
+    QVERIFY(cancel->width() >= cancel->sizeHint().width());
+    QVERIFY(providers->width() >= providers->sizeHint().width());
+    QVERIFY(page.rect().contains(cancel->geometry()));
+
+    page.resize(960, 600);
+    QTRY_VERIFY(resources->geometry().right() < refresh->x());
+    QVERIFY(providers->geometry().right() < resources->x());
+    QCOMPARE(providers->currentData().toString(), QString("vm"));
+    QCOMPARE(changed.count(), 0);
+
+    page.setProviders({provider("Chat")});
+    page.resize(580, 600);
+    QTRY_VERIFY(resources->geometry().right() < refresh->x());
+    QVERIFY(providers->geometry().right() < resources->x());
+}
 
 void PackageSurfaceTest::initialSelectionPrefersDisplayAndPreservesUserChoice()
 {
@@ -494,6 +535,20 @@ void PackageSurfaceTest::keepsNavigationWindowWhileSelectingAnotherDisplay()
     QVERIFY(retained && retained->isVisible());
     auto *focus = page.findChild<QAction *>("focusPackageWindow");
     QVERIFY(focus && focus->isVisible());
+    auto *selector = page.findChild<QComboBox *>("surfaceResourceSelector");
+    auto *refresh = page.findChild<QAction *>("refreshPackageWindow");
+    QVERIFY(page.findChild<QComboBox *>("surfaceProvider")->isHidden());
+    QVERIFY(page.findChild<QPushButton *>("surfaceRefresh")->isHidden());
+    QVERIFY(page.findChild<QPushButton *>("surfaceCancel")->isHidden());
+    QVERIFY(refresh && refresh->isVisible());
+    QVERIFY(selector && selector->isVisible());
+    event["resources"] = QJsonArray{notes};
+    QVERIFY(page.applyEvent(event, error));
+    QVERIFY(selector->isHidden());
+    QVERIFY(retained && retained->isVisible());
+    event["resources"] = QJsonArray{notes, activity};
+    QVERIFY(page.applyEvent(event, error));
+    QVERIFY(selector->isVisible());
     QCOMPARE(focus->shortcut(), QKeySequence(Qt::Key_F6));
     QCOMPARE(focus->shortcutContext(), Qt::WidgetWithChildrenShortcut);
     page.selectResourceById("activity");
@@ -517,6 +572,75 @@ void PackageSurfaceTest::keepsNavigationWindowWhileSelectingAnotherDisplay()
     QVERIFY(retained);
     page.setWorkspace("/another-workspace", "unused");
     QVERIFY(retained.isNull());
+}
+
+void PackageSurfaceTest::closeClearsOnlyTheMatchingPendingDisplay()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto installed = provider("example");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    QSignalSpy resolved(&page, &PackageSurfacePage::launchResolved);
+    QSignalSpy requests(&page, &PackageSurfacePage::publicWorkflowRequested);
+
+    page.expectLaunch("example-notes", "first", "session");
+    const QString marker = "::dockpipe-display-closed::first\n";
+    emit sessions.sessionOutput("other", marker);
+    emit sessions.sessionOutput("session", "log " + marker);
+    emit sessions.sessionOutput("session", "::dockpipe-display-closed::different\n");
+    QCOMPARE(resolved.size(), 0);
+    emit sessions.sessionOutput("session", marker);
+    emit sessions.sessionOutput("session", marker);
+    QCOMPARE(resolved.size(), 1);
+    QCOMPARE(resolved.first().first().toString(), QString("first"));
+
+    page.expectLaunch("example-notes", "second", "next");
+    emit sessions.sessionOutput("session", marker);
+    emit sessions.sessionOutput("session", "::dockpipe-display-closed::second\n");
+    emit sessions.sessionOutput("next", marker);
+    QCOMPARE(resolved.size(), 1);
+    emit sessions.sessionOutput("next", "previous\n::dockpipe-display-closed::second\r\n");
+    QCOMPARE(resolved.size(), 2);
+    QCOMPARE(resolved.last().first().toString(), QString("second"));
+    QCOMPARE(requests.size(), 0);
+}
+
+void PackageSurfaceTest::readinessRefreshesOnlyThePendingDisplayOnce()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    auto installed = provider("example");
+    installed.surface.actions.prepend({"open-on-navigation.notes", "Open notes", "surface", {}, "example-notes"});
+    page.setProviders({installed});
+    page.show();
+    page.expectLaunch("example-notes", "first", "session");
+    QSignalSpy resolved(&page, &PackageSurfacePage::launchResolved);
+    const auto requests = [&page]() {
+        return page.inventoryDiagnostic()["transitions"].toArray().toVariantList().count("inventory-request");
+    };
+    const QString marker = "::dockpipe-display-ready::first\n";
+    emit sessions.sessionOutput("session", marker);
+    page.setActive(true);
+    emit sessions.sessionOutput("other", marker);
+    emit sessions.sessionOutput("session", "log " + marker);
+    emit sessions.sessionOutput("session", "::dockpipe-display-ready::different\n");
+    QCOMPARE(requests(), 0);
+    emit sessions.sessionOutput("session", "previous\n" + marker);
+    emit sessions.sessionOutput("session", marker);
+    QCOMPARE(requests(), 1);
+    QCOMPARE(resolved.size(), 0);
+
+    page.cancelLaunch("first");
+    page.expectLaunch("example-notes", "second", "other");
+    emit sessions.sessionOutput("session", marker);
+    QCOMPARE(requests(), 1);
+    emit sessions.sessionOutput("other", "log ::dockpipe-display-ready::second\r\n");
+    QCOMPARE(requests(), 1);
+    emit sessions.sessionOutput("other", "::dockpipe-display-ready::second\r\n");
+    QCOMPARE(requests(), 2);
+    emit sessions.sessionOutput("other", "::dockpipe-display-ready::second\n");
+    QCOMPARE(requests(), 2);
 }
 
 void PackageSurfaceTest::ordinaryPackageFocusReturnsToResourceSelector()
