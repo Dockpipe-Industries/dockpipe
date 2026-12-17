@@ -2308,6 +2308,7 @@ void DashboardPageTest::limitsPersistenceToStablePackageWidgetIds()
     const auto saved = factory.packageDisplays();
     QCOMPARE(saved.size(), 1);
     QCOMPARE(saved.first().id, surface + '/' + resource);
+    QCOMPARE(factory.packageWidget(saved.first().id).processId, 42);
     QVERIFY(saved.first().dashboardWidget);
 
     for (const auto &id : {resource + "x", QString("nested/resource"), QString("live display")}) {
@@ -2317,6 +2318,8 @@ void DashboardPageTest::limitsPersistenceToStablePackageWidgetIds()
         QCOMPARE(live.size(), 1);
         QCOMPARE(live.first().id, surface + '/' + id);
         QCOMPARE(live.first().processId, 42);
+        QCOMPARE(factory.packageWidget(saved.first().id).processId, 0);
+        QCOMPARE(factory.packageWidget(live.first().id).processId, 0);
         QVERIFY(!live.first().dashboardWidget);
     }
 }
