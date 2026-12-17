@@ -36,7 +36,8 @@ public:
     void refreshProcessInventory();
     QJsonObject inventoryDiagnostic() const;
     bool supportsWorkflow(const QString &workflowId) const;
-    bool prepareLaunchContext(Context &invocation, QString &error) const;
+    static bool prepareLaunchContext(const QVector<ResolverMeta> &providers, Context &invocation,
+                                     QString &surfaceId, QString &error);
     void expectLaunch(const QString &workflowId, const QString &launchId, const QString &contextId = {});
     void cancelLaunch(const QString &launchId);
     bool ownsSession(const QString &id) const { return id == m_snapshotId || id == m_actionId; }
@@ -87,7 +88,8 @@ private:
     void runAction(const PackageSurfaceActionMeta &action);
     void runWorkflow(const QString &file, const QString &action, const QString &resource, bool snapshot,
                      bool processOnly = false);
-    void requestDisplayFocus(const QString &launch, const QString &text);
+    void requestDisplayFocus(const QString &session, const QString &text);
+    void focusCurrentDisplay(const QString &session);
     void receiveOutput(const QString &contextId, const QString &text);
     void finishOperation(const QString &contextId, bool success);
     void failOperation(const QString &contextId, const QString &message);
@@ -117,6 +119,7 @@ private:
     QTimer *m_actionDeadline;
     QTimer *m_launchDeadline;
     QHash<QString, QString> m_displayLaunches;
+    QString m_pendingFocusSession;
     QString m_expectedLaunchId;
     QString m_preferredResourceId;
     bool m_selectInitialResource = false;

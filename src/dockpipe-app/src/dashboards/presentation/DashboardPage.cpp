@@ -650,6 +650,9 @@ QWidget *DashboardPage::createPackageWidget(const QString &identity)
                 || candidate.processId <= 0 || candidate.processStartToken.isEmpty())
                 continue;
             display->setDisplay(candidate);
+            // A visible rebind can synchronously signal windowUnavailable and clear this display.
+            if (!display->matchesProcess(identity, candidate.processId, candidate.processStartToken))
+                return;
             message->hide();
             refresh->hide();
             display->show();

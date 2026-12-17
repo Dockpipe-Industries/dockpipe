@@ -43,6 +43,7 @@ void MainWindow::setPackagePageEnabled(const QString &id, bool enabled)
 void MainWindow::syncPackageSurfaces(const QVector<ResolverMeta> &providers)
 {
     QMap<QString, QVector<ResolverMeta>> groups;
+    m_surfaceLaunchProviders.clear();
     for (const auto &provider : providers) {
         if (provider.capability == "remote.desktop" || provider.surface.id.isEmpty() || provider.surface.snapshot.isEmpty())
             continue;
@@ -57,6 +58,8 @@ void MainWindow::syncPackageSurfaces(const QVector<ResolverMeta> &providers)
                     contribution.surface.actions.removeAt(index);
             }
         }
+        // Page visibility controls navigation only. Workflows still need installed bindings.
+        m_surfaceLaunchProviders.append(contribution);
         groups[provider.surface.id].append(contribution);
     }
     if (m_packagePagesMenu) {
@@ -255,23 +258,16 @@ void MainWindow::launchSurfaceWorkflow(const QString &workflowId, const QString 
 
 bool MainWindow::launchPackageAwareContext(const Context &context, const SessionLaunchOptions &options, bool showDestination)
 {
-    QPointer<PackageSurfacePage> destination;
-    for (const auto &page : m_surfacePages) {
-        if (!page || !page->supportsWorkflow(context.workflow))
-            continue;
-        // An ambiguous contribution cannot silently choose an unrelated provider.
-        if (destination)
-            return m_sessions.launch(context, ContextStore::logsDir(), options);
-        destination = page;
-    }
     Context invocation = context;
+    QString surfaceId;
+    QString error;
+    if (!PackageSurfacePage::prepareLaunchContext(m_surfaceLaunchProviders, invocation, surfaceId, error)) {
+        QMessageBox::information(this, tr("Package launch unavailable"), error);
+        return false;
+    }
+    const auto destination = m_surfacePages.value(surfaceId);
     const QString launchId = destination ? QUuid::createUuid().toString(QUuid::WithoutBraces) : QString();
     if (destination) {
-        QString error;
-        if (!destination->prepareLaunchContext(invocation, error)) {
-            QMessageBox::information(this, tr("Package launch unavailable"), error);
-            return false;
-        }
         invocation.extraDockpipeEnv.removeIf([](const QString &entry) {
             return entry.startsWith("DOCKPIPE_SURFACE_LAUNCH_ID=");
         });
