@@ -141,10 +141,14 @@ PackageSurfacePage::PackageSurfacePage(SessionManager &sessions, QWidget *parent
     });
     connect(&m_sessions, &SessionManager::sessionOutput, this, &PackageSurfacePage::receiveOutput);
     connect(&m_sessions, &SessionManager::sessionFailed, this, [this](const QString &id, const QString &error) {
+        if (id == m_pendingFocusSession)
+            m_pendingFocusSession.clear();
         m_displayLaunches.remove(id);
         failOperation(id, error);
     });
     connect(&m_sessions, &SessionManager::sessionStopped, this, [this](const QString &id, int code, QProcess::ExitStatus status) {
+        if (id == m_pendingFocusSession)
+            m_pendingFocusSession.clear();
         m_displayLaunches.remove(id);
         finishOperation(id, code == 0 && status == QProcess::NormalExit);
         if (id == m_snapshotId) {
@@ -251,6 +255,8 @@ void PackageSurfacePage::setActive(bool active)
     }
     if (active && !m_active && m_preferredResourceId.isEmpty() && selectedResource().isEmpty())
         m_selectInitialResource = true;
+    if (active)
+        m_pendingFocusSession.clear();
     m_active = active;
     updateActions();
     if (active && isVisible()) {
@@ -488,6 +494,7 @@ void PackageSurfacePage::expectLaunch(const QString &workflowId, const QString &
     if (!contextId.isEmpty() && !launchId.isEmpty() && !navigationResourceId().isEmpty()
         && supportsWorkflow(workflowId))
         m_displayLaunches.insert(contextId, launchId);
+    m_pendingFocusSession.clear();
     m_expectedLaunchId = launchId;
     m_selectInitialResource = false;
     m_launchDeadline->start(120000);
@@ -608,17 +615,35 @@ void PackageSurfacePage::runWorkflow(const QString &file, const QString &action,
         finishOperation(context.id, false);
 }
 
-void PackageSurfacePage::requestDisplayFocus(const QString &launch, const QString &text)
+void PackageSurfacePage::requestDisplayFocus(const QString &session, const QString &text)
 {
-    if (!m_navigationDisplay || !m_stateFresh || m_actionBusy || !m_expectedLaunchId.isEmpty())
+    const QString launch = m_displayLaunches.value(session);
+    if (launch.isEmpty() || !m_navigationDisplay || m_actionBusy || !m_expectedLaunchId.isEmpty())
         return;
-    // SessionManager delivers complete lines. Only accept this launch's
-    // exact marker and never interpret workflow output as an action or path.
     const QString marker = QStringLiteral("::dockpipe-focus::") + launch;
     if (!text.contains(marker))
         return;
+    const auto lines = text.split('\n');
+    if (!lines.contains(marker) && !lines.contains(marker + '\r'))
+        return;
+
+    if (!m_active && (!m_stateFresh || !m_pendingFocusSession.isEmpty()) && !m_workdir.isEmpty() && provider()) {
+        // Keep only the latest gesture. An interrupted poll may still be stopping.
+        const bool needsRefresh = m_pendingFocusSession.isEmpty();
+        m_pendingFocusSession = session;
+        if (needsRefresh)
+            refreshInventory();
+        return;
+    }
+    focusCurrentDisplay(session);
+}
+
+void PackageSurfacePage::focusCurrentDisplay(const QString &session)
+{
+    const QString launch = m_displayLaunches.value(session);
     const QString target = navigationResourceId();
-    if (target.isEmpty() || !text.split('\n').contains(marker))
+    if (launch.isEmpty() || target.isEmpty() || !m_navigationDisplay || !m_stateFresh
+        || m_actionBusy || !m_expectedLaunchId.isEmpty())
         return;
     for (const auto &resource : m_resources) {
         if (resource.launchId == launch && resource.displayProcessId > 0 && resource.id != target) {
@@ -632,7 +657,7 @@ void PackageSurfacePage::receiveOutput(const QString &id, const QString &text)
 {
     const QString launch = m_displayLaunches.value(id);
     if (!launch.isEmpty()) {
-        requestDisplayFocus(launch, text);
+        requestDisplayFocus(id, text);
         return;
     }
     if ((id != m_snapshotId || !m_snapshotBusy) && (id != m_actionId || !m_actionBusy))
@@ -734,6 +759,12 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
         if (m_processOnlySnapshot && m_active)
             QTimer::singleShot(0, this, &PackageSurfacePage::refresh);
         m_processOnlySnapshot = false;
+        if (!m_pendingFocusSession.isEmpty() && !m_inventoryRefreshPending) {
+            const QString session = m_pendingFocusSession;
+            m_pendingFocusSession.clear();
+            if (!m_active && m_stateFresh)
+                focusCurrentDisplay(session);
+        }
     } else {
         refresh();
     }
@@ -741,6 +772,7 @@ void PackageSurfacePage::finishOperation(const QString &id, bool success)
 
 void PackageSurfacePage::cancelOperations()
 {
+    m_pendingFocusSession.clear();
     m_displayLaunches.clear();
     m_navigationPending = false;
     m_inventoryRefreshPending = false;
