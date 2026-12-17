@@ -31,6 +31,8 @@ public:
     void setProviders(const QVector<ResolverMeta> &providers);
     void setActive(bool active);
     void openFromNavigation();
+    /// Focus the active page's visible X11 process when fresh and attached.
+    /// Otherwise use the resource selector. Hidden and inactive pages ignore requests.
     void focusNavigationDisplay();
     void refresh();
     void refreshInventory();

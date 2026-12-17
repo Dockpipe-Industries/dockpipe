@@ -413,8 +413,13 @@ QString PackageSurfacePage::navigationResourceId() const
 
 void PackageSurfacePage::focusNavigationDisplay()
 {
-    if (m_navigationDisplay && m_active && m_stateFresh && m_navigationDisplay->isVisible())
-        m_navigationDisplay->focusProcessDisplay();
+    if (!m_active || !isVisible())
+        return;
+    auto *display = m_navigationDisplay && m_navigationDisplay->isVisible() ? m_navigationDisplay : m_display;
+    if (m_stateFresh && display->isVisible() && display->focusProcessDisplay())
+        return;
+    if (m_resourceSelector->isVisible() && m_resourceSelector->isEnabled())
+        m_resourceSelector->setFocus(Qt::ShortcutFocusReason);
 }
 
 void PackageSurfacePage::openFromNavigation()
@@ -638,12 +643,15 @@ void PackageSurfacePage::requestDisplayFocus(const QString &launch, const QStrin
         if (resource.launchId != launch || resource.displayProcessId <= 0)
             continue;
 
-        if (resource.id != target) {
+        // A dashboard widget and its navigation window can share a launch.
+        if (m_active != (resource.id == target))
+            continue;
+        if (!m_active) {
             emit navigationDisplayRequested(resource.id, resource.displayProcessId, resource.displayStartToken, target);
             return;
         }
 
-        if (m_active && m_navigationDisplay->isVisible() && selectedResource() == target
+        if (m_navigationDisplay->isVisible() && selectedResource() == target
             && m_navigationDisplay->matchesProcess(target, resource.displayProcessId, resource.displayStartToken)
             && m_navigationDisplay->focusProcessDisplay(m_resourceSelector))
             m_resourceSelector->setFocus(Qt::ShortcutFocusReason);

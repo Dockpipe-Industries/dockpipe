@@ -58,6 +58,7 @@ private slots:
     void launchRoutingRequiresExactOriginAndNeverSelectsBackgroundResources();
     void refreshesOnlyWhenActiveAndBindsResourceActions();
     void keepsNavigationWindowWhileSelectingAnotherDisplay();
+    void ordinaryPackageFocusReturnsToResourceSelector();
     void focusRequestsRequireTheCurrentDisplayLaunch();
     void navigationNeedsOneExplicitGestureAndFreshSnapshot();
     void navigationCancelsOnLeaveAndSnapshotFailure();
@@ -462,6 +463,24 @@ void PackageSurfaceTest::keepsNavigationWindowWhileSelectingAnotherDisplay()
     QVERIFY(retained.isNull());
 }
 
+void PackageSurfaceTest::ordinaryPackageFocusReturnsToResourceSelector()
+{
+    SessionManager sessions;
+    PackageSurfacePage page(sessions);
+    page.setProviders({provider("first"), provider("second")});
+    QString error;
+    QVERIFY(page.applyEvent(snapshot(), error));
+    page.show();
+    page.setActive(true);
+    auto *providers = page.findChild<QComboBox *>("surfaceProvider");
+    auto *resources = page.findChild<QComboBox *>("surfaceResourceSelector");
+    QVERIFY(providers && resources);
+    providers->setFocus();
+    QCOMPARE(page.focusWidget(), providers);
+    page.focusNavigationDisplay();
+    QCOMPARE(page.focusWidget(), resources);
+}
+
 void PackageSurfaceTest::focusRequestsRequireTheCurrentDisplayLaunch()
 {
     SessionManager sessions;
@@ -482,6 +501,7 @@ void PackageSurfaceTest::focusRequestsRequireTheCurrentDisplayLaunch()
     page.expectLaunch("example-create", "widget-launch", "session");
     auto widget = notes;
     widget["id"] = "recent";
+    notes["launch_id"] = "widget-launch";
     widget["launch_id"] = "widget-launch";
     widget["display"] = QJsonObject{{"kind", "native-window"}, {"process_id", 43}, {"process_start_token", "boot:101"}};
     event["resources"] = QJsonArray{notes, widget};
